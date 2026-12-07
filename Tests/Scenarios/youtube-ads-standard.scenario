@@ -1,0 +1,52 @@
+# Standard blocks YouTube's ads as Brave's default does (asked on X, 7 Dec 2026), not only Strict (#845): while the
+# built-in lists are on, Cra fetches uBlock filters and its Quick fixes and runs their rules for YouTube's own sites,
+# and only those. Here a local list stands in for them (CRA_STANDARD_YOUTUBE_LISTS), and www.youtube-nocookie.com
+# for YouTube (www.youtube.com is HSTS-preloaded, so the fixture's plain HTTP can't serve it). The watch page's player
+# data loses its ads; pausing the site gives them back; switching ad blocking off stops the fetch and the rules.
+port 47614
+arg --host-resolver-rules=MAP www.youtube-nocookie.com 127.0.0.1, MAP video.example 127.0.0.1
+env CRA_STANDARD_YOUTUBE_LISTS=http://127.0.0.1:47614/youtube-rules.txt
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"adAwayEnabled":true,"anudeepEnabled":true}
+
+expect-log GET /youtube-rules\.txt
+# Only the three YouTube rules; the person's own lists are none, and nothing else of the list is in use.
+expect-log block lists: [0-9]+ domains, 0 added lists, .*, 0 scriptlets, 0 procedural; YouTube: 3 scriptlets, 0 procedural
+cra://open?url=http://www.youtube-nocookie.com:47614/video-player.html?n=standard
+expect-log loaded www\.youtube-nocookie\.com \(HTTP 200\)
+# The fixture answers before the engine's document-start scripts reach a new tab (they go in once its first load
+# has started), so the check runs on the next load. YouTube itself, over the network, gets them on the first.
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'standard:'+inlineAds+','+parsedAds+','+fetchedAds"}
+expect-log Cra cdp Runtime.evaluate .*"value":"standard:0,0,0"
+
+# Another site the list names isn't YouTube: Standard leaves it alone.
+cra://open?url=http://video.example:47614/video-player.html?n=other
+expect-log loaded video\.example \(HTTP 200\)
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'other:'+inlineAds"}
+expect-log Cra cdp Runtime.evaluate .*"value":"other:2"
+
+# Paused on YouTube: the player data comes back whole. With the built-in lists on, the new set takes about two
+# seconds to reach the engine (their 26,000 domains are merged again), so the reload waits for it.
+cra://debug?toggleSiteFilters=http://www.youtube-nocookie.com:47614/video-player.html
+wait 3
+cra://open?url=http://www.youtube-nocookie.com:47614/video-player.html?n=paused
+expect-log loaded www\.youtube-nocookie\.com \(HTTP 200\).*
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'paused:'+inlineAds+','+parsedAds"}
+expect-log Cra cdp Runtime.evaluate .*"value":"paused:2,3"
+cra://debug?toggleSiteFilters=http://www.youtube-nocookie.com:47614/video-player.html
+wait 3
+
+# Ads and trackers off: the YouTube rules go with the built-in lists.
+cra://debug?blockAds=off
+expect-log block lists: 0 domains, 0 added lists, .*, 0 scriptlets, 0 procedural$
+wait 1
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'off:'+inlineAds+','+parsedAds"}
+expect-log Cra cdp Runtime.evaluate .*"value":"off:2,3"

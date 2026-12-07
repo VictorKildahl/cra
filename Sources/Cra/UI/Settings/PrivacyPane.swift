@@ -18,7 +18,7 @@ struct PrivacyPane: View {
                     SettingsPlainRow("Blocking",
                                        detail: store.settings.adBlockingLevel == .strict
                                            ? "Strict also blocks the ads and trackers EasyList and EasyPrivacy know about. It catches more, and now and then a page needs ads turned off for it."
-                                           : "Standard blocks well-known ad and tracker servers and rarely gets in a page’s way.",
+                                           : "Standard blocks well-known ad and tracker servers and YouTube’s ads, and rarely gets in a page’s way.",
                                        trailing: {
                         Picker("Blocking", selection: $store.settings.adBlockingLevel) {
                             Text("Standard").tag(AdBlockingLevel.standard)
@@ -53,6 +53,14 @@ struct PrivacyPane: View {
                 SecureDNSRows(error: $dnsError, footnote: dnsFootnote)
             }
             if let dnsError { SettingsFootnote(dnsError).foregroundStyle(.red) }
+
+            // GitHub #1311: Google Translate instead of Apple's on-device translation, Victor's yes (7 Dec 2026).
+            SettingsHeader("Translation").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsToggleRow("Translate with Google",
+                                  detail: "Translate pages with Google Translate, which is faster on long pages but sends the page’s text to Google. Off, pages are translated on this Mac by Apple, and Google is used only for a language Apple can’t translate.",
+                                  isOn: $store.settings.translateWithGoogle)
+            }
 
             SettingsHeader("Data").padding(.top, 20)
             SettingsFeatureCard {

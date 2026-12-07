@@ -381,6 +381,7 @@ enum ShortcutDescriptions {
         "promoteLittleWindow": "Move the Little Window’s or Peek’s page into the space its Open in button names.",
         "closeLittleWindows": "Close all Little Windows.",
         "settings": "Open Settings.",
+        "shareCra": "Copy or share a link that helps a friend move from Arc to Cra.",
         "setDefaultBrowser": "Make Cra the default browser.",
         "importData": "Bring tabs, spaces and extensions over from Arc or Dia.",
         "connectAgent": "Let Claude, Codex, Cursor or another AI agent on this Mac use Cra.",

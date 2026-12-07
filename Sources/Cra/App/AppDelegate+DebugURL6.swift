@@ -71,6 +71,9 @@ extension AppDelegate {
             CraLog.note("floating sidebar \(f): \(main.floatingSidebar?.cornersReadout ?? "no controller")")
             return true
         }
+        // floatingSidebar=retitle: AppKit lays the sidebar panel's title bar out again while it is out, as a screen
+        // recording starting makes it (#1306).
+        if dict["floatingSidebar"] == "retitle" { main.floatingSidebar?.debugRetitle(); return true }
         // floatingSidebar=pressZoom: its green button pressed, as a click does (#1175).
         if dict["floatingSidebar"] == "pressZoom" { main.floatingSidebar?.trafficLights?.debugPressZoom(); return true }
         if dict["floatingSidebar"] == "release" { main.floatingSidebar?.heldOut = false; return true }

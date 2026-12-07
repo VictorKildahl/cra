@@ -13,6 +13,10 @@ if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { ex
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
     MCPConnection.bridge(path: CommandLine.arguments[2])
 }
+// The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
+    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)), path: AppPaths.file("mcp.sock").path)
+}
 
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
@@ -55,6 +59,8 @@ MainActor.assumeIsolated {
         // WebKit's data for a deleted profile goes with its Chromium folder (PageEngines).
         ProfileCleanup.removed = { name in MainActor.assumeIsolated { WebKitStores.removeProfile(folderName: name) } }
         ProfileCleanup.run()
+        // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
+        ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
     }
 
     // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).

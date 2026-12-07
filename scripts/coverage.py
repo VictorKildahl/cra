@@ -20,7 +20,7 @@ every suite has run. Lint is separate (scripts/lint.py).
 Suites run CRA_TEST_JOBS at a time (default: one per core), CraCore's `swift test` among them;
 most of a harness's time is waiting, not computing. The longest start first (FIRST), the harnesses
 that link CraCore once its library is built (scripts/harness-cracore.sh), and the ones in SERIAL
-(on screen, sheets, git) run alone afterwards.
+(on screen, sheets, git) one at a time, never two at once, beside the others.
 
 The summary goes to stdout and, in CI, to the job summary (GITHUB_STEP_SUMMARY). Progress and
 test failures go to stderr.
@@ -40,8 +40,8 @@ CHANGED_MIN = 70.0
 CORE_MIN = 85.0
 NOT_HARNESSES = {"scripts/test-update.sh", "scripts/test.sh"}
 JOBS = max(1, int(os.environ.get("CRA_TEST_JOBS") or os.cpu_count() or 1))
-# Run alone, after the others: windows ordered on screen or sheets that need the key window,
-# and the two that failed while another run of every suite shared the Mac.
+# One at a time, never two at once, beside the other suites: windows ordered on screen or sheets that need the
+# key window, and the two that failed while another run of every suite shared the Mac.
 SERIAL = ["scripts/test-dialogs.sh", "scripts/test-pager-mask.sh",
           "scripts/test-pip-overlay.sh", "scripts/test-chromium-window-corners.sh", "scripts/test-feed-counts.sh"]
 # Started first, so none of them is what is left running at the end: the longest on CI (28 Nov 2026).
@@ -165,14 +165,15 @@ def all_coverage(work, failures):
     # FIRST, then the longest by the last run's times (build/test-times.tsv), then those with none, in order.
     times = read_times()
     tasks.sort(key=lambda t: (FIRST.index(t[0]), 0) if t[0] in FIRST else (len(FIRST), -times.get(t[0], 0.0)))
+    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026).
+    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in harnesses if h in SERIAL],
+                            daemon=True)
+    lane.start()
     try:
         core = run_all(tasks, JOBS)["CraCore"]
     finally:
+        lane.join()
         write_times()
-    serial_env = dict(env, CRA_SWIFTC_JOBS=build_jobs)
-    for h in harnesses:
-        if h in SERIAL:
-            suite(h, ["bash", h], failures, env=serial_env)
     raws = glob.glob(os.path.join(work, "*.profraw"))
     binaries = sorted(glob.glob(os.path.join(keep, "*")))
     if not raws or not binaries:
@@ -187,8 +188,12 @@ def core_coverage(failures, build_jobs="4"):
     pkg = os.path.join(ROOT, "Packages/CraCore")
     if not os.path.isdir(pkg):
         return {}
+    # File hashing: CI restores the last run's .build onto a fresh checkout, where every source is newer than its
+    # object; with hashes only the files whose bytes changed compile again (all touched: 86 s -> 37 s here). Only
+    # here, not in test.sh: a plain `swift test` with other flags would build everything again after this one.
     suite("CraCore", ["swift", "test", "-j", build_jobs, "--disable-index-store",
-                      "--package-path", pkg, "--enable-code-coverage"], failures)
+                      "--package-path", pkg, "--enable-code-coverage",
+                      "-Xswiftc", "-enable-incremental-file-hashing"], failures)
     if "CraCore" in failures:
         return {}
     # Per line, as the harnesses are: the JSON's segments only mark where regions start, so the
@@ -251,7 +256,8 @@ def main():
 
     table = ["| File | Lines | Covered |", "|---|---:|---:|"]
     for f in sorted(cov):
-        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f:
+        # build/harness-inc/: generated sources the harness compile cache copies there (scripts/harness-cache/xcrun).
+        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f or f.startswith(os.path.join(ROOT, "build") + "/"):
             continue
         lines = cov[f]
         hit = sum(1 for c in lines.values() if c > 0)

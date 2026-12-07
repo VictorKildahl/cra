@@ -82,6 +82,14 @@ final class AgentPill {
         showing.allObjects.filter { $0.parent === window && $0.isVisible }
     }
 
+    /// Tests (cra://debug?mcpPillPanels): the pill panels on `window`, whoever still holds their pill, as "drawn=<n>
+    /// attached=<n>": those with a capsule showing, and all those still attached to it. A pill that went leaves neither.
+    static func panelsReadout(over window: NSWindow) -> String {
+        let attached = showing.allObjects.filter { $0.parent === window }
+        let drawn = attached.filter { $0.isVisible && ($0.contentView?.layer?.sublayers?.first?.opacity ?? 0) > 0 }
+        return "drawn=\(drawn.count) attached=\(attached.count)"
+    }
+
     init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -612,7 +620,12 @@ final class AgentPill {
         button.add(flash, forKey: "press")
         CraLog.note("mcp pill: Take Over")
         run?()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.dismiss() }
+        // Held here, not weakly: onGone just let a pill per page go from its window, so nothing else holds it, and
+        // without this it never went, staying over the page with its Take Over dead and every later pill on top of it.
+        // A step shown meanwhile (another agent's, in this pill per window) keeps it up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [self] in
+            if takeOver == nil { dismiss() }
+        }
     }
 
     private func hovered(_ inside: Bool) {
@@ -686,9 +699,10 @@ final class AgentPill {
         guard isShown else { return }
         view.hitRect = .zero
         CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in
+        // Held until the fade is over, as onGone may have let the pill go: its panel leaves the window then.
+        CATransaction.setCompletionBlock { [self] in
             MainActor.assumeIsolated {
-                guard let self, self.pill.opacity == 0 else { return }
+                guard self.pill.opacity == 0 else { return }
                 Self.showing.remove(self.panel)
                 self.panel.parent?.removeChildWindow(self.panel)
                 self.panel.orderOut(nil)

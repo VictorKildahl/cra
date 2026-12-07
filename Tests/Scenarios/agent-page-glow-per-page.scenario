@@ -6,6 +6,7 @@
 # while the pill is up, stays on the agent's page in front whatever tab the agent's last step was in, and goes at once
 # on Take Over.
 # A test agent's steps (cra://debug?mcpStep) show the pill without an MCP client; cra://debug?mcpGlow reads the glow.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout mcp glow, 7 Dec 2026)
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 seed mcp.json {"lingerSeconds": 60}

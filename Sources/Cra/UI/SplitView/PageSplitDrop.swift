@@ -97,6 +97,12 @@ final class PageSplitDrop: PageDropTarget {
         if opensNewTab, let owner, case .link(let link)? = Self.payload(on: info.draggingPasteboard) {
             Self.openInNewTab(link, store: owner.store, window: owner.windowID)
             owner.refresh()
+            // From another app, the window comes forward with its new tab, as Arc's does (#1332).
+            if !NSApp.isActive, LinkDropActivation.bringsCraForward(.emptyWindow, craIsActive: false) {
+                CraLog.note("splitDrop: a link from another app on a window with no page brings Cra forward")
+                owner.showWindow(nil)
+                if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+            }
             return true
         }
         guard let owner, let target = current, let payload = Self.payload(on: info.draggingPasteboard) else { return false }

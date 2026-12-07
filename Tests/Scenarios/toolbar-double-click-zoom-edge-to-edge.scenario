@@ -3,6 +3,7 @@
 # toolbar-double-click-zoom scenario). It did nothing there (GitHub #685, neolytic, 0.1.54). The double click is a
 # real one, through the window server as a mouse sends it (scripts/hid-click/click.m): edge to edge the toolbar sits
 # in the hidden title bar's band at the window's top.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout toolbar zoom real, 7 Dec 2026)
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=600 stalls50=10

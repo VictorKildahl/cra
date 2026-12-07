@@ -46,7 +46,85 @@ enum PageWatchServiceTests {
         await aSentenceThatCouldNotBeReadTakesNoBaseline()
         await anEditWhileThePageLoadsIsCheckedAgain()
         await aSentenceEditedToALimitAsksThePageAsItStands()
+        await notifyMeAndPageBannersShareOneCenter()
         print("Page watch: \(checks) checks passed")
+    }
+
+    // promise: #1310
+    /// Notify Me posts on Cra's NSUserNotificationCenter, the one Chromium posts page banners through from Cra's process:
+    /// UNUserNotificationCenter beside it made macOS drop every page notification (#1310). The relay stays that center's
+    /// delegate whoever sets one, hands Chromium its notifications, and keeps Notify Me's to itself.
+    @MainActor
+    static func notifyMeAndPageBannersShareOneCenter() async {
+        let made = (NSUserNotificationCenter.self as AnyObject).perform(NSSelectorFromString("_centerForBundleIdentifier:"),
+                                                                        with: "dk.kildahl.cra.harness")
+        guard let center = made?.takeUnretainedValue() as? NSUserNotificationCenter else {
+            return expect(false, "a notification center for the harness")
+        }
+        let first = ChromiumDelegate()
+        center.delegate = first
+        let relay = NotificationCenterRelay.install(on: center)
+        expect(center.delegate === relay && relay.chromium === first, "the relay takes the delegate already set as Chromium's")
+        expect(NotificationCenterRelay.install(on: center) === relay, "installing again gives the same relay")
+
+        // Chromium's banner service starts again and sets its delegate: the relay stays, with the new one behind it.
+        let chromium = ChromiumDelegate()
+        center.delegate = chromium
+        expect(center.delegate === relay && relay.chromium === chromium, "Chromium setting its delegate keeps the relay in place")
+
+        var opened: [[String: String]] = []
+        var active = true
+        relay.own = { opened.append($0) }
+        relay.ownBanner = { !active }
+        let page = NSUserNotification()
+        page.userInfo = ["notificationId": "slack-1"]
+        let own = NSUserNotification()
+        own.userInfo = [PageWatchNotifier.urlKey: kettle, PageWatchNotifier.watchKey: "w"]
+        for note in [page, own] { note.setValue(NSUserNotification.ActivationType.contentsClicked.rawValue, forKey: "activationType") }
+
+        relay.userNotificationCenter(center, didActivate: page)
+        relay.userNotificationCenter(center, didActivate: own)
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        expect(chromium.activated == ["slack-1"], "a page's click goes to Chromium, not Notify Me's: \(chromium.activated)")
+        expect(opened.map { $0[PageWatchNotifier.urlKey] } == [kettle], "Notify Me's click opens its page: \(opened)")
+
+        expect(relay.userNotificationCenter(center, shouldPresent: page), "a page's banner shows as Chromium says, Cra in front or not")
+        expect(!relay.userNotificationCenter(center, shouldPresent: own), "no Notify Me banner while Cra is in front (the toast says it)")
+        active = false
+        expect(relay.userNotificationCenter(center, shouldPresent: own), "a Notify Me banner while Cra is behind")
+
+        relay.userNotificationCenter(center, didRemoveDeliveredNotifications: [page, own] as NSArray)
+        relay.userNotificationCenter(center, didDismissAlert: own)
+        expect(chromium.removed == [["slack-1"]] && chromium.dismissed.isEmpty, "Chromium hears only of its own going: \(chromium.removed)")
+
+        relay.userNotificationCenter(center, didDeliver: page)
+        expect(relay.debugState.hasSuffix("page notifications delivered 1"), "macOS taking a page's notification is counted: \(relay.debugState)")
+
+        // Its service stops: nothing to hand on to, and the relay still answers.
+        center.delegate = nil
+        expect(center.delegate === relay && relay.chromium == nil, "Chromium clearing its delegate leaves the relay")
+        relay.userNotificationCenter(center, didActivate: page)
+        expect(chromium.activated.count == 1, "nothing goes to a delegate Chromium let go of")
+    }
+
+    /// Chromium's AlertNSNotificationCenterDelegate as the relay sees it, private methods included.
+    final class ChromiumDelegate: NSObject, NSUserNotificationCenterDelegate {
+        var activated: [String] = []
+        var dismissed: [String] = []
+        var removed: [[String]] = []
+        private func id(_ note: NSUserNotification) -> String { note.userInfo?["notificationId"] as? String ?? "?" }
+        func userNotificationCenter(_ center: NSUserNotificationCenter, didActivate notification: NSUserNotification) {
+            activated.append(id(notification))
+        }
+        func userNotificationCenter(_ center: NSUserNotificationCenter, shouldPresent notification: NSUserNotification) -> Bool { true }
+        @objc(userNotificationCenter:didDismissAlert:)
+        func userNotificationCenter(_ center: NSUserNotificationCenter, didDismissAlert notification: NSUserNotification) {
+            dismissed.append(id(notification))
+        }
+        @objc(userNotificationCenter:didRemoveDeliveredNotifications:)
+        func userNotificationCenter(_ center: NSUserNotificationCenter, didRemoveDeliveredNotifications notifications: NSArray) {
+            removed.append(notifications.compactMap { ($0 as? NSUserNotification).map(id) })
+        }
     }
 
     private static func expect(_ condition: Bool, _ message: String) {
@@ -82,6 +160,8 @@ enum PageWatchServiceTests {
             return pages[url]
         }
         func release() { waiting.forEach { $0.resume() }; waiting.removeAll() }
+        /// A call this test is keeping waiting (`hold`).
+        var isHolding: Bool { !waiting.isEmpty }
     }
 
     /// The model, scripted stage by stage: by default it reads "the price drops below $100" as a limit of 100 and
@@ -119,6 +199,8 @@ enum PageWatchServiceTests {
         }
 
         func release() { waiting.forEach { $0.resume() }; waiting.removeAll() }
+        /// A call this test is keeping waiting (`hold`).
+        var isHolding: Bool { !waiting.isEmpty }
     }
 
     /// Notification Center as macOS would hold it.
@@ -180,8 +262,17 @@ enum PageWatchServiceTests {
         func current(_ id: UUID) -> PageWatch? { service.watches.watch(id: id) }
 
         /// Lets the service's tasks run to where they wait. A baseline is a load and up to three model calls, each
-        /// several hops; fifty yields were sometimes one short of that.
-        func settle() async { for _ in 0..<200 { await Task.yield() } }
+        /// several hops; fifty yields were sometimes one short of that. The calls' closures aren't on the main actor, so
+        /// each goes through the shared threads and back: on a loaded machine (CI) that outlasts any count of yields, and
+        /// a stage was missing. So it also waits, up to 2 s, while a check is running and none of its calls is held here.
+        func settle() async {
+            for _ in 0..<200 { await Task.yield() }
+            let deadline = Date().addingTimeInterval(2)
+            while service.checkingID != nil, !site.isHolding, !model.isHolding, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+                for _ in 0..<20 { await Task.yield() }
+            }
+        }
 
         func advance(_ seconds: TimeInterval) async {
             clock.advance(by: seconds)

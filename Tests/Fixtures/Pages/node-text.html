@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>node text fixture</title>
+<meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
+<body>
+<div id="filler">page</div>
+<script>
+// As YouTube's watch page: an inline script a list rewrites before it runs, on a page that requires Trusted Types.
+if (window.marker !== 1) { window.ran = 'original'; }
+</script>
+</body>

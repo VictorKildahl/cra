@@ -1388,7 +1388,7 @@ final class ShellView: NSView {
         guard let card = paneCards.first(where: { !$0.isHidden && $0.frame.minX <= x && x < $0.frame.maxX }) ?? focusedCard,
               card.hasPage else { return .margin }
         let barOnTop = card.showToolbar && (!card.toolbarIsFloating || card.toolbarRevealed)
-        guard barOnTop else { return .page(card.pageColor) }
+        guard barOnTop else { return LoadingIndicator.pageGround(page: card.pageColor, tab: card.toolbarColor) }
         return card.developerBar != nil ? .developerBar : .toolbar(card.toolbarColor)
     }
 

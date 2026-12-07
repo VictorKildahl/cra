@@ -5,6 +5,28 @@ import CoreGraphics
 /// MCP's stdio JSON-RPC envelope and the tools exposed by the running browser.
 public enum MCPProtocol {
     public static let messageLimit = 1_048_576
+    /// A tab title or folder name an agent gives, as the sidebar shows it: one line of at most 200 characters, without
+    /// control characters (an escape or newline in a label) or bidi overrides (which make a name read backwards).
+    public static func label(_ text: String) -> String {
+        let bidi: ClosedRange<UInt32> = 0x202A...0x202E, isolates: ClosedRange<UInt32> = 0x2066...0x2069
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if scalar.properties.generalCategory == .control || scalar == "\u{2028}" || scalar == "\u{2029}" {
+                scalars.append(" ")
+            } else if !bidi.contains(scalar.value) && !isolates.contains(scalar.value) {
+                scalars.append(scalar)
+            }
+        }
+        return String(String(scalars).trimmingCharacters(in: .whitespaces).prefix(200))
+    }
+
+    /// The most a string argument holds (tools with their own, smaller limits say so in their schema).
+    public static let stringLimit = 100_000
+    /// A tabId that names no tab agents may use: a closed tab and one in a profile closed to agents read the same
+    /// (Discussion #1183), so the words don't tell them apart.
+    public static let unknownTab = "No tab with that tabId is open to agents. tabs_list shows the ones they can use."
+    /// The answer to a line over messageLimit, before the connection closes.
+    public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
@@ -47,12 +69,13 @@ public enum MCPProtocol {
     public static let tools: [[String: Any]] = [
         tool("tabs_list", "List the user's tabs in sidebar order (space, section, folder) with stable IDs, plus this connection's windowless pages. active marks the tab on screen in the window the user last used; selected marks each window's shown tab; dialog shows an open alert/confirm/prompt.", [:], []),
         tool("tabs_search", "Search open tabs by all query words across title and URL. Optional exact, case-insensitive space, folder and section filters. Results keep sidebar order; limit defaults to 50 and is capped at 200.", ["query": "string", "space": "string", "folder": "string", "section": "string", "limit": "integer"], ["query"]),
-        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden 1280x800 page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect, has no extensions and is needed only for page_download; it cannot be combined with splitWith. Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean"], ["url"]),
+        tool("tab_open", "Open an HTTP(S) page in the sidebar of the current space, or of the space named by space (names in tabs_list), signed in like any tab. By default it opens like a ⌘-clicked link: loading in the background, not selected, without taking the user's screen. splitWith (a tabId from tabs_list) creates or extends a split beside that tab; the new pane inherits its space, and the returned tabId works with page tools. If the target is currently visible in a window, select=true is required before its view changes. select=true focuses the new tab or pane; activate=true brings Cra to the front. windowless=true instead makes a hidden page outside the sidebar (max eight per connection, 24 in all) that closes on disconnect and has no extensions; it cannot be combined with splitWith. It is 1280x800 unless width and height say otherwise (deviceScaleFactor, mobile=true and colorScheme emulate a phone or light/dark appearance; page_viewport changes them later), and clean=true opens it in an empty profile of this connection's own (no cookies, storage or extensions of the user's) instead of a space's. captureNetwork=true starts network capture before loading so requests from the initial load are logged for page_network (default false; unavailable on sites that open in Safari's engine). Returns tabId; with splitWith, also splitId and paneTabIds.", ["url": "string", "space": "string", "splitWith": "string", "windowless": "boolean", "select": "boolean", "activate": "boolean", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "clean": "boolean", "captureNetwork": "boolean"], ["url"]),
+        tool("page_viewport", "Set the size and color scheme a windowless page this connection opened lays out with, as a responsive test does: width and height in CSS pixels (100-4096), deviceScaleFactor (1-4), mobile=true for a phone's layout rules, and colorScheme (light, dark, or no-preference to follow the browser's appearance). Arguments left out keep their value. Settings stay across navigations; reset=true goes back to 1280x800 and the browser's color scheme. Sidebar tabs keep their window's size and appearance. Returns the viewport and emulation state the page now reports.", ["tabId": "string", "width": "integer", "height": "integer", "deviceScaleFactor": "number", "mobile": "boolean", "colorScheme": "string", "reset": "boolean"], ["tabId"]),
         tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings Cra to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
         tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
         tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string"], ["tabId"]),
         tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass interactive=true (only controls and headings) or query (case-insensitive words of an element's name, or a role). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "interactive": "boolean", "query": "string"], ["tabId"]),
-        tool("page_navigate", "Navigate an existing tab using its signed-in profile. Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
+        tool("page_navigate", "Navigate an existing tab using its signed-in profile. captureNetwork=true starts network capture before navigating if not already capturing (default false preserves current capture state). Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
         tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, body text and a CSS target state visible/hidden/attached/detached. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
         tool("page_screenshot", "Capture the visible viewport as a JPEG (max 1280px), hidden tabs included, with x/y coordinate mapping for page_click, page_hover and page_scroll and no disk write. Optional fullPage captures the whole document; ref (including same-site iframes and open shadow roots) or selector captures one element; format chooses jpeg or png. Every image comes back inline, at most 1280px on its longest side. Only viewport screenshots update x/y coordinates.", ["tabId": "string", "fullPage": "boolean", "ref": "string", "selector": "string", "format": "string"], ["tabId"]),
@@ -71,15 +94,15 @@ public enum MCPProtocol {
         tool("download_cancel", "Cancel a windowless tab's active download and remove its partial file. Completed downloads are retained.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
         tool("page_select", "Choose an option by value or visible label. A <select> uses real focus and type-ahead. A custom dropdown (combobox, typeahead, a button that opens a listbox) is opened or typed into, then its matching option clicked. Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_dialog", "Answer the page's open JavaScript dialog (alert, confirm, prompt, or Leave site?). action accept or dismiss; promptText fills a prompt. While a dialog is open every other page tool on that tab reports it.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
-        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
-        tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing; default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
+        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in; a step naming another tab is refused). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
+        tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing (or pass captureNetwork=true to tab_open or page_navigate to capture from the initial load); default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
         tool("site_notes", "Keep plain-text notes per site for later visits (how this site's forms work, where things are): action get, set, append, delete or list. site is a host like mail.google.com, or give tabId for that tab's site. page_snapshot shows a site's notes first. At most 8 KB a site; Cra never reads them itself.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
         tool("history_search", "Search the user's browsing history, newest first: query words must all appear in the title or URL. days back (default 7, up to 90) and limit (default 50, up to 200). Only when the user turned on Settings ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
         tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"]),
-        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"])
+        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -90,7 +113,13 @@ public enum MCPProtocol {
         var fields: [String: [String: Any]] = properties.mapValues { ["type": $0] }
         fields["tabId"]?["description"] = "Exact tab UUID from tabs_list or tab_open."
         fields["splitWith"]?["description"] = "Tab UUID from tabs_list; add the new page to this tab's split, creating a split if needed."
-        if name == "tab_open" { fields["splitWith"]?["format"] = "uuid"; fields["splitWith"]?["maxLength"] = 36 }
+        if name == "tab_open" {
+            fields["splitWith"]?["format"] = "uuid"; fields["splitWith"]?["maxLength"] = 36
+            fields["captureNetwork"]?["description"] = "Start network capture before the initial load so requests appear in page_network (default false; unavailable on Safari-engine sites)."
+        }
+        if name == "page_navigate" {
+            fields["captureNetwork"]?["description"] = "Start network capture before navigating if not already capturing (default false preserves current capture state)."
+        }
         fields["ref"]?["description"] = "Stable element ref from page_snapshot in this tab and document."
         fields["selector"]?["description"] = "CSS selector matching one element of the main document."
         fields["x"]?["description"] = "Horizontal position in pixels of the last page_screenshot of this tab."
@@ -144,12 +173,26 @@ public enum MCPProtocol {
             fields["properties"]?["minItems"] = 1
             fields["properties"]?["maxItems"] = MCPStyles.maxProperties
             fields["properties"]?["description"] = "Optional CSS property names (up to 50, including --* custom properties) to filter computed styles and matched rules."
+            fields["box"]?["description"] = "Include the element's rendered box model (viewport-relative border-box x, y, width, height, plus padding, border, and margin edge widths in CSS pixels; default false)."
             fields["includeInherited"]?["description"] = "Include inherited CSS rules from ancestor elements (default false)."
             fields["includeUserAgent"]?["description"] = "Include browser user-agent stylesheet rules (default false)."
             fields["limit"]?["maximum"] = MCPStyles.maxRuleLimit
             fields["limit"]?["description"] = "Maximum matched rules to return (default 30, max 100)."
             fields["offset"]?["description"] = "Zero-based offset into matched rules for pagination."
         }
+        for key in ["width", "height"] {
+            fields[key]?["minimum"] = MCPViewport.sizeRange.lowerBound; fields[key]?["maximum"] = MCPViewport.sizeRange.upperBound
+        }
+        fields["width"]?["description"] = "Viewport width in CSS pixels (windowless pages)."
+        fields["height"]?["description"] = "Viewport height in CSS pixels (windowless pages)."
+        fields["deviceScaleFactor"]?["minimum"] = MCPViewport.scaleRange.lowerBound
+        fields["deviceScaleFactor"]?["maximum"] = MCPViewport.scaleRange.upperBound
+        fields["deviceScaleFactor"]?["description"] = "Device pixel ratio, 1 to 4 (default 1)."
+        fields["mobile"]?["description"] = "Lay the page out as a phone does: meta viewport and overlay scrollbars."
+        fields["colorScheme"]?["enum"] = MCPViewport.colorSchemes
+        fields["colorScheme"]?["description"] = "Emulated prefers-color-scheme: light, dark, or no-preference to follow the browser's appearance (windowless pages)."
+        fields["clean"]?["description"] = "Open the windowless page in an empty profile of this connection's own instead of a space's."
+        fields["reset"]?["description"] = "Go back to the standard 1280x800 viewport and the browser's color scheme."
         fields["clickCount"]?["minimum"] = 1; fields["clickCount"]?["maximum"] = 3
         fields["timeoutMs"]?["minimum"] = 0; fields["timeoutMs"]?["maximum"] = 10000
         fields["dy"]?["minimum"] = -2000; fields["dy"]?["maximum"] = 2000
@@ -177,7 +220,8 @@ public enum MCPProtocol {
         for (key, value) in arguments {
             guard let property = properties[key], let type = property["type"] as? String else { return "\(name) has no argument \(key)." }
             if type == "string" {
-                guard let text = value as? String, text.utf8.count <= 100_000 else { return "\(key) must be a string." }
+                guard let text = value as? String else { return "\(key) must be a string." }
+                guard text.utf8.count <= stringLimit else { return "\(key) is over 100 KB, more than Cra takes in one argument." }
                 if let options = property["enum"] as? [String], !options.contains(text) {
                     return "\(key) must be one of " + options.joined(separator: ", ") + "."
                 }
@@ -255,6 +299,7 @@ public enum MCPProtocol {
         if name == "tab_open", arguments["splitWith"] != nil, arguments["windowless"] as? Bool == true {
             return "splitWith cannot be combined with windowless=true."
         }
+        if let issue = MCPViewport.problem(name: name, arguments: arguments) { return issue }
         if name == "page_scroll", (arguments["dy"] as? NSNumber)?.doubleValue ?? 0 == 0, (arguments["dx"] as? NSNumber)?.doubleValue ?? 0 == 0 { return "page_scroll needs a nonzero dy or dx." }
         if arguments["state"] != nil, arguments["selector"] == nil { return "state needs a selector." }
         if let text = arguments["promptText"] as? String, text.utf8.count > 10_000 { return "promptText is too long." }
@@ -294,6 +339,29 @@ public enum MCPProtocol {
         let parts = value.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, Set(parts).count == parts.count, parts.allSatisfy({ flags[$0] != nil }) else { return nil }
         return parts.reduce(0) { $0 | flags[$1]! }
+    }
+
+    /// What a call gets while Cra asks the user to allow its agent; `cra` waits and tries again while it does.
+    public static func askingMessage(_ name: String) -> String {
+        "Cra is asking the user to allow \(name). Wait for their answer, then try again."
+    }
+
+    /// The `_meta` key that marks the answer as Cra asking the user. `cra` retries on the key alone, never on the words,
+    /// which a page could put in an error of its own (an exception's text) to have a call repeated.
+    public static let askingKey = "cra/asking"
+
+    /// The answer to a call while Cra asks the user to allow its agent.
+    public static func asking(_ name: String) -> [String: Any] {
+        var result = content(askingMessage(name), failed: true)
+        result["_meta"] = [askingKey: true]
+        return result
+    }
+
+    /// Whether a reply line is Cra asking the user (asking(_:)).
+    public static func isAsking(reply line: Data) -> Bool {
+        let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
+        let meta = (reply?["result"] as? [String: Any])?["_meta"] as? [String: Any]
+        return meta?[askingKey] as? Bool == true
     }
 
     public static func responseTimeout(_ data: Data) -> Double {

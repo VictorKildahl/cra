@@ -2,6 +2,8 @@ import Foundation
 import Testing
 @testable import CraCore
 
+#if os(macOS)
+
 struct ProcessExitTests {
     @Test func waitReturnsOnceTheProcessHasEndedAndAgainAfter() throws {
         let process = Process()
@@ -26,3 +28,4 @@ struct ProcessExitTests {
         #expect(process.terminationReason == .uncaughtSignal)
     }
 }
+#endif

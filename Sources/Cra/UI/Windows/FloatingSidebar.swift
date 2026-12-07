@@ -724,6 +724,7 @@ final class FloatingSidebarController {
         }
         p.order(.above, relativeTo: s.windowNumber)
         trafficLights?.adopt()
+        (p as? FloatingSidebarPanel)?.refreshLights()
     }
 
     /// The shadow's panel and the sidebar's, bottom first, while they are on the window.
@@ -1061,6 +1062,22 @@ final class FloatingSidebarController {
         return "none"
     }
 
+    /// cra://debug?floatingSidebar=retitle (#1306): AppKit lays the panel's title bar out again while the sidebar is out,
+    /// as it does when a screen recording starts, taking the buttons back into it. Its full-screen role, there and back.
+    func debugRetitle() {
+        guard let p = panel else { return }
+        let was = p.collectionBehavior
+        let other: TrafficLightLayout.PanelFullScreenRole = TrafficLightLayout.floatingPanelRole(windowFullScreen: windowFullScreen()) == .primary ? .auxiliary : .primary
+        p.collectionBehavior = Self.collection(was, role: other)
+        p.collectionBehavior = was
+    }
+
+    /// Whether the panel's buttons draw in colour while the sidebar is out (#1321): `yes` or `no`, `-` while it isn't out.
+    var lightsColourReadout: String {
+        guard isShown, let p = panel else { return "-" }
+        return WindowLights.drawActive(p) && p.keyAppearance() ? "yes" : "no"
+    }
+
     /// The panel's own buttons while the sidebar is out (#1205): each "hidden" or its alpha, "+" while it is still in
     /// the sidebar's row and "!" once AppKit took it back into the panel's title bar; then the close button's centre
     /// from the sidebar's top left, in points. "none" while the sidebar isn't out.
@@ -1128,6 +1145,51 @@ final class FloatingSidebarShadowPanel: FloatingSidebarPanelBase {}
 final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// The panel carries the browser window's traffic lights (FloatingTrafficLights), so they answer for that window, as
+    /// Apple's apps draw it: in colour while it is the window in use and grey while it isn't, whether or not the sidebar
+    /// has the keyboard. They were grey until an empty click in the sidebar made the panel key and turned them red
+    /// (GitHub #1321). macOS 26's glass buttons ask this, macOS 14 and 15's the per-button hook below.
+    @objc(_hasActiveAppearanceIgnoringKeyFocus)
+    func lightsActive() -> Bool { WindowLights.appKitAnswer(self) || parent.map(WindowLights.drawActive) == true }
+
+    @objc(_hasActiveAppearanceForStandardWindowButton:)
+    func lightsActive(forStandardWindowButton type: UInt) -> Bool { lightsActive() }
+
+    /// On screen the glass buttons of a window that isn't key also go by its key appearance, so the panel has it while
+    /// its browser window is in use: the sidebar looks part of the window in use, as it is.
+    @objc(hasKeyAppearance)
+    func keyAppearance() -> Bool { WindowLights.appKitKeyAppearance(self) || parent.map(WindowLights.drawActive) == true }
+
+    private static let keyStateChanged = NSSelectorFromString("_windowChangedKeyState")
+    private var watchers: [NSObjectProtocol] = []
+
+    override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        // AppKit redraws a window's buttons when that window's own state changes, not its browser window's: the lights
+        // kept the look they had as the sidebar first came out, grey, until the panel itself took the keyboard. They
+        // draw again, after AppKit's own update, whenever a window or the app goes in or out of use.
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
+                                          NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                                          NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification]
+        watchers = names.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.refreshLights() } }
+            }
+        }
+    }
+
+    deinit { watchers.forEach(NotificationCenter.default.removeObserver) }
+
+    /// The buttons ask the panel again (lightsActive) and draw with its answer.
+    func refreshLights() {
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = standardWindowButton(type) else { continue }
+            if button.responds(to: Self.keyStateChanged) { button.perform(Self.keyStateChanged) }
+            button.needsDisplay = true
+        }
+    }
 }
 
 /// The panel's native button group travels with the sidebar and acts on the browser window.
@@ -1182,6 +1244,27 @@ final class FloatingTrafficLights: NSView {
             button.action = action
         }
     }
+
+    /// AppKit lays the panel's title bar out again whenever something asks it to, not only when the sidebar comes out:
+    /// a screen recording starting does (CleanShot X, macOS's screencapture -v), and the buttons then showed at the title
+    /// bar's place, up and left of this row, until the sidebar came out again (GitHub #1306). A button leaving this row
+    /// comes back once AppKit is done, on the next turn. Not while this row goes itself: NSView takes its buttons out as
+    /// it is freed, and a weak reference to it then stops Cra.
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        guard !freeing, !adoptQueued, window != nil, places.contains(where: { $0.button === subview }) else { return }
+        adoptQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.adoptQueued = false
+            self.adopt()
+        }
+    }
+
+    private var adoptQueued = false
+    private var freeing = false
+
+    deinit { freeing = true }
 
     required init?(coder: NSCoder) { fatalError() }
 

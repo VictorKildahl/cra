@@ -36,8 +36,10 @@ cat > "$T/agent.sb" <<'SB'
 (allow file-map-executable (subpath "/System") (subpath "/usr/lib") (subpath "/Library/Apple"))
 SB
 status=0
-# sandbox-exec becomes the binary, so its pid is the one a crash report names.
-sandbox-exec -f "$T/agent.sb" "$1" --mcp "$T/no-cra.sock" </dev/null >"$T/out" 2>&1 & pid=$!
+# sandbox-exec becomes the binary, so its pid is the one a crash report names. CRA_MCP_NO_OPEN: a bridge that finds no
+# Cra on its socket opens one (MCPAgentLaunch.noOpenKey), and from this sandbox that Cra came up on the user's own data
+# folder; with agents off (CI) the bridge's answer was the agents-off message instead of reaching the socket.
+CRA_MCP_NO_OPEN=1 sandbox-exec -f "$T/agent.sb" "$1" --mcp "$T/no-cra.sock" </dev/null >"$T/out" 2>&1 & pid=$!
 wait "$pid" || status=$?
 out="$(cat "$T/out")"
 if [ "$status" -eq 1 ] && grep -q "Cra MCP is unavailable" <<<"$out"; then

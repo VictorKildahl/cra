@@ -18,7 +18,8 @@ public enum MobileRecentTabs {
     /// brought over (ATH3 in docs/arc-search-reference.md). The most recently used come first, then the
     /// ones never used, in the sidebar's order. Closed phone tabs follow, newest first (the archive keeps no
     /// incognito tab), leaving out a page that is open in a normal tab on the phone. A page listed twice, whatever its scheme,
-    /// "www.", trailing slash or fragment (`MobileSuggestions.pageKey`), shows once.
+    /// "www.", host case, trailing slash, fragment or default port (80 or 443) (`MobileSuggestions.pageKey`),
+    /// shows once; another port is another page.
     public static func rows(open: [MobileTab], archived: [MobileTab], mac: SidebarDocument?,
                             limit: Int = MobileSearchSheet.visibleRows) -> [Row] {
         let pinned = (mac.map(MobileSpaces.tabsWithPlace(in:)) ?? []).filter { $0.pinned && !$0.tab.url.isEmpty }

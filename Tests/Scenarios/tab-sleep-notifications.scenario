@@ -1,0 +1,23 @@
+# promise: #1310
+# GitHub #1310: a tab whose site may show notifications (Slack, Gmail) stays awake when tab sleep comes for it, or it
+# sends none after its 4 hours out of sight. Chromium's freezing policy says "has notification permission"
+# (Cra.getFreezingState), as it does for a call or a device. Victor's decision, 7 Dec 2026. Run here with a one-second
+# threshold (cra://debug?sleepTabs=1), as tab-sleep-probe does.
+budget rss=800 stalls50=30
+pace 0.5
+
+cra://open?url=${PAGE}?n=notifies
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"Notification.requestPermission().then(r=>document.title='asked:'+r),'asking'","userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Allow
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'permission:'+Notification.permission"}
+expect-log Cra cdp Runtime.evaluate .*"value":"permission:granted"
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep keeps 127\.0\.0\.1 awake: notifications
+reject-log tab sleep (unloads|discards) 127\.0\.0\.1

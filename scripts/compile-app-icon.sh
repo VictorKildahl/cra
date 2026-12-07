@@ -20,7 +20,7 @@ ICON="$PWD/resources/AppIcon.icon"
 # The same inputs make the same files, so they are kept in build/app-icon-cache/<stamp>: the Xcode, the macOS that draws
 # the pictures, CRA_RELEASE, the icon's files and these two scripts (scripts/build.sh's stamp). The build and CraCore's
 # icon tests then compile it once a change, not each time.
-STAMP="$({ xcodebuild -version 2>/dev/null | head -1; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
   cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
 CACHE="$PWD/build/app-icon-cache/$STAMP"
@@ -35,7 +35,7 @@ ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executable
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/cra-app-icon.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-XCODE="$(xcodebuild -version 2>/dev/null | awk 'NR == 1 { print $2 }')"
+XCODE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$(xcode-select -p)/../version.plist" 2>/dev/null || true)"
 if [ "${XCODE%%.*}" -lt 27 ] 2>/dev/null; then
   if [ "${CRA_RELEASE:-}" = 1 ]; then
     echo "compile-app-icon.sh: a release needs Xcode 27 (this is Xcode $XCODE): it renders the icon's macOS 27 features" >&2

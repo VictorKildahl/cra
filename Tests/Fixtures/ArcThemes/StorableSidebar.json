@@ -1,0 +1,111 @@
+{
+  "sidebar": {
+    "containers": [
+      {
+        "global": {}
+      },
+      {
+        "spaces": [
+          "sunny-id",
+          {
+            "customInfo": {
+              "windowTheme": {
+                "background": {
+                  "single": {
+                    "_0": {
+                      "contentOverBackgroundAppearance": "light",
+                      "isVibrant": true,
+                      "style": {
+                        "color": {
+                          "_0": {
+                            "blendedGradient": {
+                              "_0": {
+                                "baseColors": [
+                                  {
+                                    "alpha": 1,
+                                    "blue": 0.3457501530647278,
+                                    "colorSpace": "extendedSRGB",
+                                    "green": 0.8349388241767883,
+                                    "red": 0.9725341200828552
+                                  },
+                                  {
+                                    "alpha": 1,
+                                    "blue": 0.33059829473495483,
+                                    "colorSpace": "extendedSRGB",
+                                    "green": 0.9583556056022644,
+                                    "red": 0.6419472098350525
+                                  }
+                                ],
+                                "modifiers": {
+                                  "intensityFactor": 0.25217215013901756,
+                                  "noiseFactor": 0.35,
+                                  "overlay": "grain"
+                                },
+                                "overlayColors": [
+                                  {
+                                    "alpha": 0,
+                                    "blue": 0,
+                                    "colorSpace": "extendedSRGB",
+                                    "green": 0,
+                                    "red": 0
+                                  },
+                                  {
+                                    "alpha": 1,
+                                    "blue": 0.40259188413619995,
+                                    "colorSpace": "extendedSRGB",
+                                    "green": 0.45889586210250854,
+                                    "red": 1.0189919471740723
+                                  }
+                                ],
+                                "translucencyStyle": "light",
+                                "wheel": {
+                                  "analogous": {}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "primaryColorPalette": {
+                  "midTone": {
+                    "alpha": 1,
+                    "blue": -0.2314479947090149,
+                    "colorSpace": "extendedSRGB",
+                    "green": 0.7032328248023987,
+                    "red": 0.913607656955719
+                  },
+                  "shaded": {
+                    "alpha": 1,
+                    "blue": -0.2314479947090149,
+                    "colorSpace": "extendedSRGB",
+                    "green": 0.7032328248023987,
+                    "red": 0.913607656955719
+                  },
+                  "shadedDark": {
+                    "alpha": 1,
+                    "blue": -0.08024805039167404,
+                    "colorSpace": "extendedSRGB",
+                    "green": 0.33624404668807983,
+                    "red": 0.4369257688522339
+                  },
+                  "tintedLight": {
+                    "alpha": 1,
+                    "blue": 0.7377796769142151,
+                    "colorSpace": "extendedSRGB",
+                    "green": 0.9305835962295532,
+                    "red": 0.9889748692512512
+                  }
+                }
+              }
+            },
+            "title": "Sunny"
+          }
+        ],
+        "items": []
+      }
+    ]
+  }
+}

@@ -2,6 +2,7 @@
 # comes to the front, at the top of Today, and the tab clicked stays on its page. Back (⌘[, the Go
 # menu, a plain click) keeps going back in the tab, and on the new tab closes it back to the one it came from.
 # promise: #797
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout history new tab, 7 Dec 2026)
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}

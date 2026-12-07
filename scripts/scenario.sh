@@ -78,6 +78,9 @@
 #                               took the front from it (requires screen) (#1280)
 #   click toolbar-empty double  a real double click the same way on the focused page's toolbar where no button is (#685)
 #   click page-top double       the same 5 pt into the focused page's top (#685)
+#   click page-top move         the pointer only moves there: off the sidebar wherever the hand left it, for a scenario
+#                               about what the pointer outside it does (#531)
+#   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click row <id> [move]       a real click the same way on the middle of the sidebar row (or favorite) for that item; with `move`
@@ -86,6 +89,9 @@
 #                               cra://debug?memberCardPoint=); with `move` the pointer only moves there, so the card reads it
 #   drag row <id> <target> [dy]  a real drag the same way of that item's sidebar row onto the middle of <target>'s row, dy
 #                               points lower (negative: higher), held there and let go, as a hand drags a row (#831)
+#   drag link <fx,fy> <url> [front|behind]  a real drag of a link from another app (a small window of
+#                               scripts/hid-click/link-drag.m that comes to the front first) onto the window, let go at
+#                               fractions fx,fy of its frame; with front or behind, a problem unless Cra then is (#1332)
 #   drag theme-pad <dx,dy> <dx,dy>  a real drag the same way on the open theme editor's pad, from the first point to the
 #   drag theme-slider|theme-dial <dx,dy> <dx,dy>  the same on its intensity slider or grain dial, from that control's
 #                               centre (#1214)
@@ -103,6 +109,8 @@
 #                               the recorder saw "killed" then counts as no crash
 #   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
 #                               copy forward from outside (scripts/front-app/front.m), which Cra can't do over the app in use
+#   requires real-mac <why>    can't pass on GitHub's virtual Mac (its GPU, display or timing): skipped where
+#                               CRA_SCENARIO_VM=1 (the Nightly), run on a Mac
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
 # HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there.
@@ -152,12 +160,35 @@ if [ "${1:-}" = "all" ]; then
   shard="${CRA_SCENARIO_SHARD:-1/1}"
   k="${shard%/*}"; n="${shard#*/}"
   [[ "$k" =~ ^[0-9]+$ && "$n" =~ ^[0-9]+$ && "$k" -ge 1 && "$k" -le "$n" ]] || { echo "CRA_SCENARIO_SHARD is k/n, 1 <= k <= n: $shard" >&2; exit 2; }
-  failed=()
+  # CRA_LANES=<n> runs those that need no screen, fixed port or snapshot n at a time, at most three of them starting at
+  # once (as web-features does: most of a scenario is waiting), each one's output printed as it ends; the others run one
+  # by one after them. Nightly's shards ran out of their 75 minutes about halfway down their lists, one at a time.
+  failed=() quiet=() alone=()
   i=0
   for f in Tests/Scenarios/*.scenario; do
     i=$((i + 1))
     [ $(((i - 1) % n)) -eq $((k - 1)) ] || continue
     name="$(basename "$f" .scenario)"
+    if [ "${CRA_LANES:-1}" -gt 1 ] && ! grep -qE '^(requires screen|port |snapshot)' "$f"; then quiet+=("$name"); else alone+=("$name"); fi
+  done
+  if [ ${#quiet[@]} -gt 0 ]; then
+    mkdir -p build/scenarios
+    RESULTS="$(mktemp /tmp/cra-scenarios.XXXXXX)"
+    CRA_LAUNCH_DIR="$(mktemp -d /tmp/cra-launch-slots.XXXXXX)"
+    export CRA_LAUNCH_DIR
+    lane_one() {
+      "$1" "$2" > "build/scenarios/$2.out" 2>&1; local code=$?
+      until mkdir "$CRA_LAUNCH_DIR/print" 2>/dev/null; do sleep 0.05; done
+      cat "build/scenarios/$2.out"; echo "$2 $code" >> "$3"
+      rmdir "$CRA_LAUNCH_DIR/print"
+    }
+    export -f lane_one
+    printf '%s\n' "${quiet[@]}" | xargs -P "$CRA_LANES" -I{} bash -c 'lane_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
+    while read -r name code; do [ "$code" = 0 ] || failed+=("$name"); done < "$RESULTS"
+    rm -rf "$RESULTS" "$CRA_LAUNCH_DIR"
+    unset CRA_LAUNCH_DIR
+  fi
+  for name in ${alone[@]+"${alone[@]}"}; do
     "$0" "$name" || failed+=("$name")
   done
   [ ${#failed[@]} -eq 0 ] && { echo "All scenarios passed"; exit 0; }
@@ -165,8 +196,9 @@ if [ "${1:-}" = "all" ]; then
 fi
 
 # web-features: every scenario Tests/web-features.tsv names (docs/web-features.md), what scripts/release.sh runs on
-# a release's build. Those that run without the screen go CRA_LANES at a time (default 3), the screen ones one by
-# one after them (CRA_SCENARIO_SCREEN=1). build/scenarios/web-features.txt says how it went, with the engine.
+# a release's build. Those that run without the screen go CRA_LANES at a time (default 6; most of a scenario is waiting,
+# so 3 lanes took 552 s and 6 about half), at most three of them starting at once (CRA_LAUNCH_SLOTS), the screen ones
+# one by one after them (CRA_SCENARIO_SCREEN=1). build/scenarios/web-features.txt says how it went, with the engine.
 if [ "${1:-}" = "web-features" ]; then
   names=$(python3 -I scripts/web-features.py --scenarios) || exit 2
   mkdir -p build/scenarios
@@ -178,8 +210,11 @@ if [ "${1:-}" = "web-features" ]; then
   done
   run_one() { "$1" "$2" > "build/scenarios/$2.out" 2>&1; echo "$2 $?" >> "$3"; }
   export -f run_one
-  printf '%s\n' ${quiet[@]+"${quiet[@]}"} | xargs -P "${CRA_LANES:-3}" -I{} bash -c 'run_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
+  CRA_LAUNCH_DIR="$(mktemp -d /tmp/cra-launch-slots.XXXXXX)"
+  export CRA_LAUNCH_DIR
+  printf '%s\n' ${quiet[@]+"${quiet[@]}"} | xargs -P "${CRA_LANES:-6}" -I{} bash -c 'run_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
   for n in ${screen[@]+"${screen[@]}"}; do run_one "$0" "$n" "$RESULTS"; done
+  rm -rf "$CRA_LAUNCH_DIR"
   failed=() skipped=() passed=()
   while read -r n code; do
     if [ "$code" != 0 ]; then failed+=("$n")
@@ -247,6 +282,9 @@ FILE="Tests/Scenarios/$NAME.scenario"
 # The app's executable: Cra, or CraEngine for a build on Chrome's own framework (CRA_ENGINE=chromium).
 EXE="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist" 2>/dev/null || echo Cra)"
 [ -x "$EXE" ] || { echo "No Cra at $APP (scripts/build.sh; budgets are a release build's)"; exit 2; }
+if why=$(real_mac_reason "$FILE"); then
+  echo "$NAME: skipped on the virtual Mac ($why)"; exit 0
+fi
 if grep -q '^requires screen' "$FILE" && [ "${CRA_SCENARIO_SCREEN:-}" != "1" ]; then
   echo "$NAME: skipped (takes over the screen; CRA_SCENARIO_SCREEN=1 runs it)"; exit 0
 fi
@@ -395,7 +433,7 @@ s.serve_forever()
 PYTHON
 SERVER=$!
 disown "$SERVER"  # killed at the end without a "Terminated" line
-for _ in $(seq 1 300); do PORT=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$OUT/server.log" | head -1); [ -n "$PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 1500); do PORT=$(sed -n 's/.*port \([0-9]*\).*/\1/p' "$OUT/server.log" | head -1); [ -n "$PORT" ] && break; sleep 0.02; done
 PAGE="http://127.0.0.1:${PORT:?http server did not start}/page.html"
 ORIGIN="http://127.0.0.1:$PORT"
 # The same server under another host, which the run lists as a DRM service (CRA_WEBKIT_HOSTS):
@@ -426,7 +464,7 @@ print(s.getsockname()[1], flush=True)
 time.sleep(86400)' >"$OUT/stall.log" 2>&1 &
 STALLER=$!
 disown "$STALLER"
-for _ in $(seq 1 50); do STALL_PORT=$(head -1 "$OUT/stall.log"); [ -n "$STALL_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do STALL_PORT=$(head -1 "$OUT/stall.log"); [ -n "$STALL_PORT" ] && break; sleep 0.02; done
 STALL="http://127.0.0.1:${STALL_PORT:?stalling port did not open}"
 python3 -I -u -c '
 import socket, threading, time
@@ -449,7 +487,7 @@ while True:
     threading.Thread(target=serve, args=(c,), daemon=True).start()' >"$OUT/trickle.log" 2>&1 &
 TRICKLER=$!
 disown "$TRICKLER"
-for _ in $(seq 1 50); do TRICKLE_PORT=$(head -1 "$OUT/trickle.log"); [ -n "$TRICKLE_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do TRICKLE_PORT=$(head -1 "$OUT/trickle.log"); [ -n "$TRICKLE_PORT" ] && break; sleep 0.02; done
 TRICKLE="http://127.0.0.1:${TRICKLE_PORT:?trickle port did not open}"
 # A WebSocket server that answers the handshake and holds the connection, logging opens and closes.
 python3 -I -u -c '
@@ -478,7 +516,7 @@ while True:
     threading.Thread(target=serve, args=(c,), daemon=True).start()' >"$OUT/ws.log" 2>&1 &
 WS_SERVER=$!
 disown "$WS_SERVER"
-for _ in $(seq 1 50); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.1; done
+for _ in $(seq 1 250); do WS_PORT=$(head -1 "$OUT/ws.log"); [ -n "$WS_PORT" ] && break; sleep 0.02; done
 WS="ws://127.0.0.1:${WS_PORT:?WebSocket server did not start}"
 expand() { local s="$1"; s="${s//\$\{FIXTURES\}/$FIXTURES}"; s="${s//\$\{ORIGIN\}/$ORIGIN}"; s="${s//\$\{PAGE\}/$PAGE}"; s="${s//\$\{WEBKIT\}/$WEBKIT}"; s="${s//\$\{MUSIC\}/$MUSIC}"; s="${s//\$\{WATCHED\}/$WATCHED}"; s="${s//\$\{LOCALNET\}/$LOCALNET}"; s="${s//\$\{IDN\}/$IDN}"; s="${s//\$\{IDN_UNICODE\}/$IDN_UNICODE}"; s="${s//\$\{STALL\}/$STALL}"; s="${s//\$\{TRICKLE\}/$TRICKLE}"; s="${s//\$\{WS\}/$WS}"; s="${s//\$\{COVER\}/${COVER:-}}"; s="${s//\$\{EXTENSION_ID\}/$EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_EXTENSION_ID\}/$SIDE_PANEL_EXTENSION_ID}"; s="${s//\$\{SIDE_PANEL_TABS_EXTENSION_ID\}/$SIDE_PANEL_TABS_EXTENSION_ID}"; s="${s//\$\{DOWNLOAD_EXTENSION_ID\}/$DOWNLOAD_EXTENSION_ID}"; s="${s//\$\{WEB_STORE_COPY_ID\}/$WEB_STORE_COPY_ID}"; s="${s//\$\{STORE_COPY_EXTENSION_ID\}/$STORE_COPY_EXTENSION_ID}"; s="${s//\$\{TABS_CREATE_EXTENSION_ID\}/$TABS_CREATE_EXTENSION_ID}"; s="${s//\$\{TABS_QUERY_EXTENSION_ID\}/$TABS_QUERY_EXTENSION_ID}"; s="${s//\$\{CAPTURE_EXTENSION_ID\}/$CAPTURE_EXTENSION_ID}"; s="${s//\$\{POPUP_CONTEXT_EXTENSION_ID\}/$POPUP_CONTEXT_EXTENSION_ID}"; s="${s//\$\{COMMANDS_EXTENSION_ID\}/$COMMANDS_EXTENSION_ID}"; s="${s//\$\{POPUP_ALERT_EXTENSION_ID\}/$POPUP_ALERT_EXTENSION_ID}"; s="${s//\$\{UNLOCK_POPUP_EXTENSION_ID\}/$UNLOCK_POPUP_EXTENSION_ID}"; printf '%s' "$s"; }
 # AppKit asks "reopen windows?" after a test copy was killed, and that modal blocks every command;
@@ -491,6 +529,18 @@ while read -r _ f; do mkdir -p "$DATA/home/Library/Logs/DiagnosticReports" && cp
 while read -r _ f to; do mkdir -p "$(dirname "$DATA/home/$to")" && cp -p "$(expand "$f")" "$DATA/home/$to"; done < <(grep '^home-file ' "$FILE")
 for i in "${!app_env[@]}"; do app_env[i]="$(expand "${app_env[i]}")"; done
 
+# web-features runs several scenarios at once, and a Cra starting beside too many others stalls its main thread past the
+# start-up budget (six at once on a release build: 1180 ms of 1000; three at once stay inside it). With
+# CRA_LAUNCH_DIR set, at most CRA_LAUNCH_SLOTS (default 3) start at a time: a slot is held from here until this one reads
+# commands and has settled. One held for over a minute (a killed run's) is waited for no longer.
+LAUNCH_SLOT=""
+if [ -n "${CRA_LAUNCH_DIR:-}" ]; then
+  for _ in $(seq 1 300); do
+    for i in $(seq 1 "${CRA_LAUNCH_SLOTS:-3}"); do mkdir "$CRA_LAUNCH_DIR/$i" 2>/dev/null && { LAUNCH_SLOT="$CRA_LAUNCH_DIR/$i"; break; }; done
+    [ -n "$LAUNCH_SLOT" ] && break
+    sleep 0.2
+  done
+fi
 # hold-fds: this shell holds 3 and 4 open while it starts Cra, so Cra inherits them (#752).
 grep -q '^hold-fds' "$FILE" && exec 3</dev/null 4</dev/null
 CRA_DATA_DIR="$APP_DATA" CRA_COMMAND_FILE="$CMD" CRA_HITCH_LOG="$HITCH" CRA_TEST_BACKGROUND=1 CRA_WEBKIT_HOSTS=localhost \
@@ -501,9 +551,11 @@ grep -q '^hold-fds' "$FILE" && exec 3<&- 4<&-
 PIDS+=("$PID")
 
 cleanup() {
+  [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null
   for p in "${PIDS[@]}"; do kill -KILL "$p" 2>/dev/null; done
-  [ -n "${COVER:-}" ] && kill "$COVER" 2>/dev/null
-  [ -n "${BYSTANDER:-}" ] && kill "$BYSTANDER" 2>/dev/null
+  # Waited for, so bash reaps them quietly: unwaited, its "Terminated: 15" line came after the scenario's result.
+  [ -n "${COVER:-}" ] && { kill "$COVER"; wait "$COVER"; } 2>/dev/null
+  [ -n "${BYSTANDER:-}" ] && { kill "$BYSTANDER"; wait "$BYSTANDER"; } 2>/dev/null
   kill "$SERVER" "$STALLER" "$TRICKLER" "$WS_SERVER" 2>/dev/null
   cp "$DATA"/cra*.log "$OUT/" 2>/dev/null
   [ -n "${CRA_SCENARIO_DATA:-}" ] || rm -rf "$DATA"
@@ -535,7 +587,7 @@ alive() { kill -0 "$PID" 2>/dev/null; }
 check_recorded_stalls() {
   local report="$1" hitch comparison seen mismatch
   send "cra://debug?perfReport=$report"
-  for _ in $(seq 1 25); do [ -s "$report" ] && break; sleep 0.2; done
+  for _ in $(seq 1 100); do [ -s "$report" ] && break; sleep 0.05; done
   if [ ! -s "$report" ]; then problem "no ${report##*/} from the performance recorder"; return 1; fi
   if ! hitch=$(awk '$2 == "stall" && $3 >= 250 { n++ } END { print n + 0 }' "$HITCH"); then
     problem "could not read the hitch log for pid $PID"; return 1
@@ -558,11 +610,12 @@ PY
 
 # Ready once Cra reads the command file (it empties the file when it starts reading).
 ready() {
-  for _ in $(seq 1 150); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.2; done
+  for _ in $(seq 1 600); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.05; done
   return 1
 }
 ready "$PID" || problem "Cra did not start reading commands in 30 s"
 sleep 2
+[ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null; LAUNCH_SLOT=""
 
 PACE=0.2
 RSS_BUDGET=1500 MAXSTALL=1500 STALLS50=10 STALLS16='' LAUNCHSTALL=1000 PERFCPU=0.1
@@ -715,10 +768,11 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
+        toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top) [ "${3:-}" = "move" ] && count=0 ;; esac
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
@@ -737,6 +791,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click $2: nowhere to click (${xy:-no answer})" ;;
       esac ;;
     drag)
+      if [ "${2:-}" = link ]; then
+        # drag link <fx,fy> <url>: a real drag of a link from another app onto the window (#1332).
+        [ -x "$OUT/link-drag" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/link-drag.m" -o "$OUT/link-drag" 2>"$OUT/link-drag-build.log"
+        [ -x "$OUT/link-drag" ] || { problem "the link-drag helper did not build (link-drag-build.log)"; continue; }
+        out=$("$OUT/link-drag" "$PID" "${3%%,*}" "${3##*,}" "${4:-}" ${5:+"$5"}) || problem "drag link: $out"
+        echo "  $out"
+        continue
+      fi
       case "${2:-}" in row|theme-pad|theme-slider|theme-dial) ;; *) problem "drag: unknown target ${2:-}"; continue ;; esac
       [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
@@ -828,7 +890,12 @@ if grep -q "unreadable, set aside as \.corrupt" "$DATA"/cra*.log "$OUT/stdout.lo
   problem "a data file didn't load: $(grep -ho '[A-Za-z.-]* unreadable, set aside' "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null | head -1)"
 fi
 if alive; then
-  send "cra://debug?checkStore=1"; sleep 1
+  # The sidebar's integrity (a fault line per problem), done when Cra logs "store checked"; an older Cra that
+  # doesn't say so gets 1.5 s. A second went to every scenario before (7 Dec 2026).
+  checked() { cat "$DATA"/cra*.log "$OUT/stdout.log" 2>/dev/null | grep -c "store checked"; }
+  before=$(checked)
+  send "cra://debug?checkStore=1"
+  for _ in $(seq 1 30); do sleep 0.05; [ "$(checked)" -gt "$before" ] && break; done
   rss=$(ps -o rss= -p "$PID" | tr -d ' ')
   total=$(( rss + $(ps -o rss= -p "$(pgrep -P "$PID" | paste -sd, -)" 2>/dev/null | awk '{s+=$1} END {print s+0}') ))
   echo "  memory: Cra $((rss / 1024)) MB, with helpers $((total / 1024)) MB (budget $RSS_BUDGET MB for Cra)"
@@ -881,7 +948,7 @@ fi
 # A clean quit, within the CefShutdown watchdog.
 if alive; then
   send "cra://debug?quit=1"
-  for _ in $(seq 1 100); do alive || break; sleep 0.2; done
+  for _ in $(seq 1 400); do alive || break; sleep 0.05; done
   alive && problem "Cra did not quit within 20 s"
 fi
 # How the Cra this script started ended: a crash on the way out (#227) shows here at once, while

@@ -10,7 +10,7 @@ source scripts/harness-cracore.sh
 SUPPORT=(Sources/Cra/Perf/Perf.swift Sources/Cra/Services/Persistence.swift Sources/Cra/Services/CraLog.swift
          Sources/Cra/Services/Scheduler.swift Sources/Cra/Services/PageWatchService.swift)
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
-  "${CRACORE[@]}" "${SUPPORT[@]}" Sources/Cra/Services/PageWatchNotifier.swift \
+  "${CRACORE[@]}" "${SUPPORT[@]}" Sources/Cra/Services/PageWatchNotifier.swift Sources/Cra/Services/SystemNotificationCenter.swift \
   Tests/Support/ManualScheduler.swift \
   Tests/PageWatchServiceTests.swift -o "$TEST_DIR/page-watch-tests"
 "$TEST_DIR/page-watch-tests"

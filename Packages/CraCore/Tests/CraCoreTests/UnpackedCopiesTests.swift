@@ -15,6 +15,22 @@ struct UnpackedCopiesTests {
                                        copyName: name, settings: settings) { manifests[$0] }
     }
 
+    /// StopTheMadness Pro ships its Chromium extension inside its app, with no manifest key: Chromium gives it the ID of
+    /// that folder's path, the only one the app's native messaging host allows. An import or Add Unpacked Extension…
+    /// copied it into Extensions/, where it got another ID and never reached the app, and stayed at the copied version
+    /// while the app updated the extension and its helper together. A folder inside an app's bundle is linked, not copied.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1328"))
+    func anExtensionAnAppShipsLinksInPlace() {
+        #expect(UnpackedCopies.linksInPlace(
+            path: "/Applications/StopTheMadness Pro.app/Contents/MacOS/StopTheMadness Chrome.app/Contents/Resources/chromium"))
+        #expect(UnpackedCopies.linksInPlace(path: "/Users/me/Applications/Some Tool.app/Contents/Resources/extension/"))
+        #expect(UnpackedCopies.linksInPlace(path: "/Applications/Tool.APP/Contents/Resources/ext"), "names are case-insensitive")
+        #expect(!UnpackedCopies.linksInPlace(path: "/Users/me/code/my-extension"), "a folder of one's own is copied, as before (#299)")
+        #expect(!UnpackedCopies.linksInPlace(path: "/Users/me/Downloads/my.app/extension"), "a folder named .app that is no bundle")
+        #expect(!UnpackedCopies.linksInPlace(path: "/Users/me/Library/Application Support/Arc/User Data/Default/Extensions/abc/1.0_0"))
+        #expect(!UnpackedCopies.linksInPlace(path: "relative/Tool.app/Contents/ext"), "only a full path")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/299"))
     func addUnpackedCopyOfAFolderLoadedInPlace() {
         let unpacked: [String: Any] = [originalID: ["location": 4, "path": "/Users/me/code/my-extension"]]

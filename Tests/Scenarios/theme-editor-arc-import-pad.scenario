@@ -1,0 +1,30 @@
+# promise: #1330
+# Edit Theme Color… on a space imported from Arc opens on Arc's own dots, from Arc's file: the yellow, green and salmon set on
+# its analogous wheel, not the two stops Cra draws the space with, which sat next to each other (Félix Legrelle, GitHub
+# #1330). A click on a small dot only takes it, as in Arc: the big one stays where it is. The space is seeded as Cra
+# imported it, without the editor's colours; CRA_ARC_DIR holds the Arc file it came from.
+requires screen
+env CRA_ARC_DIR=${FIXTURES}/ArcThemes
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+pace 0.5
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Sunny","emoji":"☀️","theme":{"colors":["#F1E58A","#FBC67D"],"intensity":0.25217215013901756,"noise":0.35,"appearance":"light","vibrant":true,"accent":"#F8D558"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+wait 2
+cra://debug?mainFrame=0,0,1100,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 1.5
+expect-log theme editor pad from Arc's file: wheel=analogous key=#F8D558,#A4F454,#FF7567$
+cra://debug?themeEditor=pad:opened
+wait 0.5
+expect-log theme editor pad opened: wheel=analogous key=#F8D558,#A4F454,#FF7567 knobs=54,59 4,80 81,11$
+# A real click on the green dot, 2 pt off its centre: it only takes the dot, every colour stays.
+drag theme-pad 6,79 6,79
+wait 0.5
+cra://debug?themeEditor=pad:clicked
+wait 0.5
+expect-log theme editor pad clicked: wheel=analogous key=#F8D558,#A4F454,#FF7567 knobs=54,59 4,80 81,11$
+cra://dismiss
+reject-log fault:

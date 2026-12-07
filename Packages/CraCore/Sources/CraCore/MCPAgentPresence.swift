@@ -285,6 +285,8 @@ public enum MCPAgentPresence {
             default: what = site.map { "is reloading \($0)" } ?? "is reloading the page"
             }
         case "tab_close": what = "is closing a tab"
+        case "page_viewport":
+            what = (arguments["reset"] as? Bool == true ? "is resetting the viewport" : "is adjusting the viewport") + on
         case "page_evaluate": what = site.map { "is running a script on \($0)" } ?? "is running a script"
         case "page_download": what = site.map { "is downloading from \($0)" } ?? "is downloading a file"
         case "download_cancel": what = "is cancelling a download"

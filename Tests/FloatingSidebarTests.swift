@@ -25,6 +25,7 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown && shell.sidebarDetached, "show attaches the sidebar to its panel")
         let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
         windowButtonGroup(panel: panel, window: window, sidebar: sidebar)
+        lightsFollowTheBrowserWindow(panel: panel, window: window)
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
 
@@ -330,7 +331,7 @@ enum FloatingSidebarTests {
         defer { ProcessInfo.processInfo.endActivity(activity) }
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "in front the timer looks at the pointer")
-        var late: [TimeInterval] = []
+        var late: [TimeInterval] = [], behind: [TimeInterval] = []
         for run in 0..<16 {
             sidebar.debugRestingPointer = onScreen(middle)
             sidebar.pointerSample(at: middle)
@@ -347,20 +348,33 @@ enum FloatingSidebarTests {
             expect(look.map { $0.tolerance == 0 && $0.fire >= startDate.addingTimeInterval(dwell - 0.002)
                               && $0.fire <= arrived.addingTimeInterval(dwell + 0.005) } == true,
                    "arriving at the edge schedules a look when the wait ends: \(String(describing: look)), arrived \(arrived)")
-            while !sidebar.isShown, ProcessInfo.processInfo.systemUptime - start < 0.5 {
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
+            // A timer of its own for the same moment, with no tolerance: what this run loop gives any timer due then. A
+            // stalled run loop holds both up alike; the timer's next look would come up to ~43 ms after it.
+            let reference = NSMutableArray()
+            let referenceTimer = Timer(fire: startDate.addingTimeInterval(dwell), interval: 0, repeats: false) { _ in
+                reference.add(ProcessInfo.processInfo.systemUptime)
             }
-            late.append(ProcessInfo.processInfo.systemUptime - start - FloatingSidebarGeometry.revealDwell)
+            referenceTimer.tolerance = 0
+            RunLoop.main.add(referenceTimer, forMode: .common)
+            var shown: TimeInterval?
+            while shown == nil || reference.count == 0, ProcessInfo.processInfo.systemUptime - start < 0.5 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.0005))
+                if shown == nil, sidebar.isShown { shown = ProcessInfo.processInfo.systemUptime }
+            }
+            referenceTimer.invalidate()
+            let shownAt = shown ?? ProcessInfo.processInfo.systemUptime
+            late.append(shownAt - start - dwell)
+            behind.append(shownAt - ((reference.firstObject as? TimeInterval) ?? shownAt))
             sidebar.hide(animated: false)
         }
-        if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late)") }
+        if ProcessInfo.processInfo.environment["CRA_SIDEBAR_TIMING"] != nil { print("reveal late by \(late), behind by \(behind)") }
         expect(late.allSatisfy { $0 >= 0 }, "the wait is never cut short: \(late)")
         // The timer's next look comes ~20 ms after the wait in the middle run (half its beat, plus its tolerance); the
-        // look at the wait's end a few ms, timers in this background harness included. The median of sixteen, not the mean
-        // of eight: a CI runner's VM that stalled two runs by 100 ms moved the mean past 15 ms, and eight runs at the
-        // timer's beat came out under it a quarter of the time without the look (6 Dec 2026).
-        let median = late.sorted()[late.count / 2]
-        expect(median < 0.015, "the sidebar comes out when the wait ends, not at the timer's next look: \(late)")
+        // look at the wait's end comes with the timer due then. Measured against that timer, not the clock: CI's coverage
+        // run held every timer ~50 ms (a median of 49 ms late, 6 Dec 2026), and a clock can't tell that from a late look.
+        // The median of sixteen: eight runs at the timer's beat came out early a quarter of the time without the look.
+        let median = behind.sorted()[behind.count / 2]
+        expect(median < 0.010, "the sidebar comes out when the wait ends, not at the timer's next look: \(behind) behind a timer due then, \(late) late")
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
@@ -725,6 +739,42 @@ enum FloatingSidebarTests {
         override func performClose(_ sender: Any?) { pressed = .closeButton }
         override func performMiniaturize(_ sender: Any?) { pressed = .miniaturizeButton }
         override func toggleFullScreen(_ sender: Any?) { pressed = .zoomButton }
+        /// Stands in for AppKit's answer: whether the browser window has its active look (key or main in the active app).
+        var activeLook = false
+        @objc(_hasActiveAppearanceIgnoringKeyFocus)
+        func hasActiveAppearanceIgnoringKeyFocus() -> Bool { activeLook }
+    }
+
+    /// What a window's traffic lights ask it before drawing in colour: macOS 26's glass buttons ask
+    /// _hasActiveAppearanceIgnoringKeyFocus and, on screen in a window that isn't key, hasKeyAppearance; macOS 14 and
+    /// 15's ask _hasActiveAppearanceForStandardWindowButton:.
+    @MainActor
+    private static func lightsInColour(_ window: NSWindow) -> Bool {
+        let glass = NSSelectorFromString("_hasActiveAppearanceIgnoringKeyFocus")
+        let key = NSSelectorFromString("hasKeyAppearance")
+        let perButton = NSSelectorFromString("_hasActiveAppearanceForStandardWindowButton:")
+        if #available(macOS 26, *), window.responds(to: glass) {
+            typealias Ask = @convention(c) (AnyObject, Selector) -> Bool
+            return unsafeBitCast(window.method(for: glass), to: Ask.self)(window, glass)
+                && unsafeBitCast(window.method(for: key), to: Ask.self)(window, key)
+        }
+        guard window.responds(to: perButton) else { return false }
+        typealias AskButton = @convention(c) (AnyObject, Selector, UInt) -> Bool
+        return unsafeBitCast(window.method(for: perButton), to: AskButton.self)(window, perButton, 0)
+    }
+
+    // promise: #1321
+    /// Apple's apps keep a window's traffic lights in colour while it is the window in use and grey while it isn't
+    /// (Victor, 7 Dec 2026: not Arc's grey-until-hover). The floating sidebar carries the browser window's lights, so
+    /// they follow the browser window, not whether the sidebar's panel has the keyboard: they stayed grey until an empty
+    /// click in the sidebar made the panel key and turned them red.
+    @MainActor
+    private static func lightsFollowTheBrowserWindow(panel: NSWindow, window: ButtonWindow) {
+        window.activeLook = true
+        expect(!panel.isKeyWindow && lightsInColour(panel),
+               "the floating sidebar's lights are in colour while the browser window is in use, whoever has the keyboard")
+        window.activeLook = false
+        expect(!lightsInColour(panel), "and grey while the browser window isn't")
     }
 
     /// The window buttons the floating sidebar carries can outlive the window they act on. Holding it unowned, a press
@@ -981,8 +1031,22 @@ enum FloatingSidebarTests {
         panel.contentView?.subviews.first
     }
 
+    /// Lets the slide and spring play out: 0.6 s, then on a loaded machine (CI's runner, where Core Animation ran late and a
+    /// check read the panel mid-slide, 7 Dec 2026) as long as any window's layers still animate, up to 5 s more, and a turn
+    /// of the run loop for the completion that follows.
     private static func drainAnimations() {
         RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+        func animating(_ layer: CALayer?) -> Bool {
+            guard let layer else { return false }
+            return !(layer.animationKeys() ?? []).isEmpty || (layer.sublayers ?? []).contains { animating($0) }
+        }
+        let deadline = Date(timeIntervalSinceNow: 5)
+        var waited = false
+        while NSApp.windows.contains(where: { animating($0.contentView?.superview?.layer ?? $0.contentView?.layer) }), Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            waited = true
+        }
+        if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

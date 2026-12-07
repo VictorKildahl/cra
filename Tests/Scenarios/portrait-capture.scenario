@@ -1,0 +1,33 @@
+# promise: #1295
+# Capture in Portrait Mode is Arc's (Arc 1.176.1): File ▸ Capture in Portrait Mode opens a popover over the page
+# as the window shows it, not a phone-width shot. It starts on the site's colour (the toolbar's, #1F6FEB here) with
+# the watermark on; the slider picks a colour, the switch drops the watermark, and its button copies Arc's
+# 5088 px wide framed image and closes it. The choices stay for the next time.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x800
+cra://open?url=${ORIGIN}/portrait-capture.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://action/capturePortrait
+wait 1.5
+cra://debug?portraitCapture=open
+expect-log portrait capture open: shown=1 background=website position=0\.50 watermark=1 site=31/111/235 wallpaper=[01] image=5088x[0-9]+
+cra://debug?portraitCapturePick=color:0.25
+cra://debug?portraitCapture=color
+expect-log portrait capture color: shown=1 background=color position=0\.25 watermark=1
+cra://debug?portraitCapturePick=watermark
+cra://debug?portraitCapture=nomark
+expect-log portrait capture nomark: shown=1 background=color position=0\.25 watermark=0
+cra://debug?portraitCapturePick=capture
+expect-log portrait capture copied 5088x[0-9]+
+wait 0.5
+cra://debug?portraitCapture=after
+expect-log portrait capture after: shown=0 background=color watermark=0
+# Opened again, it keeps them.
+cra://action/capturePortrait
+wait 1.5
+cra://debug?portraitCapture=again
+expect-log portrait capture again: shown=1 background=color position=0\.25 watermark=0
+cra://debug?portraitCapturePick=website
+cra://debug?portraitCapture=website
+expect-log portrait capture website: shown=1 background=website

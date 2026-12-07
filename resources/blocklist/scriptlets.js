@@ -601,6 +601,19 @@
     // before running it).
     const nodeTextEdits = [];
     let nodeWatch = null;
+    // A page that requires Trusted Types (YouTube does) refuses a script's text as a plain string, so a rewritten
+    // script goes in through a policy of Cra's own.
+    let scriptPolicy;
+    function scriptText(text) {
+        if (scriptPolicy === undefined) {
+            scriptPolicy = null;
+            try {
+                const tt = win.trustedTypes;
+                if (tt && tt.createPolicy) scriptPolicy = tt.createPolicy('cra-scriptlets', { createScript: s => s });
+            } catch (_) {}
+        }
+        return scriptPolicy ? scriptPolicy.createScript(text) : text;
+    }
     function watchNodes() {
         if (nodeWatch || !win.MutationObserver || !win.document) return;
         const handle = node => {
@@ -610,7 +623,8 @@
                 const text = node.textContent;
                 if (!e.condition.test(text)) continue;
                 const next = e.edit(text);
-                if (next != null && next !== text) node.textContent = next;
+                if (next == null || next === text) continue;
+                try { node.textContent = name === 'script' ? scriptText(next) : next; } catch (_) {}
             }
         };
         nodeWatch = new win.MutationObserver(records => {

@@ -44,4 +44,42 @@ struct CommandBarRowWindowTests {
         #expect(CommandBarRowWindow.first(selected: 0, count: 6, shown: 5, previous: 5) == 0)
         #expect(CommandBarRowWindow.first(selected: 5, count: 6, shown: 5, previous: 5) == 1)
     }
+
+    /// Scrolling over the list (#1333, Arc's list scrolls with the trackpad): whole rows, stopping at both ends,
+    /// and the selection stays in view, on the row under the pointer when there is one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func scrollingMovesTheListARowAtATime() {
+        #expect(CommandBarRowWindow.scrolled(first: 0, by: 3, count: 15, shown: 5) == 3)
+        #expect(CommandBarRowWindow.scrolled(first: 8, by: 4, count: 15, shown: 5) == 10, "stops with the last row at the bottom")
+        #expect(CommandBarRowWindow.scrolled(first: 2, by: -5, count: 15, shown: 5) == 0, "stops at the top, no wrap")
+        #expect(CommandBarRowWindow.scrolled(first: 0, by: 2, count: 5, shown: 5) == 0, "nothing beyond the rows in view")
+        // The selected row left above the view: the top row takes it; below it, the bottom one.
+        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 0, pointerRow: nil) == 3)
+        #expect(CommandBarRowWindow.selection(scrolledTo: 0, shown: 5, count: 15, selected: 9, pointerRow: nil) == 4)
+        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 5, pointerRow: nil) == 5)
+        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 5, pointerRow: 6) == 6)
+        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 0, pointerRow: 12) == 3,
+                "a pointer off the rows in view doesn't choose")
+        // Whatever the selection, the window rule keeps the list where the scroll left it.
+        let first = CommandBarRowWindow.scrolled(first: 0, by: 6, count: 15, shown: 5)
+        let selected = CommandBarRowWindow.selection(scrolledTo: first, shown: 5, count: 15, selected: 1, pointerRow: nil)
+        #expect(CommandBarRowWindow.first(selected: selected, count: 15, shown: 5, previous: first) == first)
+    }
+
+    /// A trackpad's points add up to whole rows of the pitch, both ways; a wheel's notch is a row.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func wheelTurnsDeltasIntoRows() {
+        var w = CommandBarRowWindow.Wheel()
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 1, "60 points down: one row, 10 kept")
+        #expect(w.rows(deltaY: -140, precise: true, pitch: 50) == 3)
+        #expect(w.rows(deltaY: 100, precise: true, pitch: 50) == -2, "content moving down brings the rows above")
+        #expect(w.rows(deltaY: 0, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -1, precise: false, pitch: 50) == 1)
+        #expect(w.rows(deltaY: 0.3, precise: false, pitch: 50) == -1, "a small notch still moves a row")
+        #expect(w.rows(deltaY: -3, precise: false, pitch: 50) == 3)
+        #expect(w.pending == 0)
+    }
 }
+

@@ -595,4 +595,70 @@ struct MCPNetworkTests {
         #expect(hxTriggerHeaders.headers["hx-trigger"]?.contains("hx-trig-secret") == false)
         #expect(hxTriggerHeaders.headers["hx-trigger"]?.contains("statusCode") == true)
     }
+
+    @Test func preNavigationCaptureStateConstantsAndHelpers() throws {
+        #expect(MCPNetworkLog.maxTotalBufferSize == 8_388_608)
+        #expect(MCPNetworkLog.maxResourceBufferSize == 1_048_576)
+        #expect(MCPNetworkLog.maxPostDataSize == 16_384)
+        #expect(MCPNetworkLog.captureEnableParams == [
+            "maxTotalBufferSize": 8_388_608,
+            "maxResourceBufferSize": 1_048_576,
+            "maxPostDataSize": 16_384,
+        ])
+        #expect(MCPNetworkLog.captureNotStartedMessage.contains("hasn't started"))
+        #expect(MCPNetworkLog.captureNotStartedMessage.contains("tab_open"))
+        #expect(MCPNetworkLog.captureNotStartedMessage.contains("page_navigate"))
+        #expect(MCPNetworkLog.webKitCaptureRefusal.contains("Safari's engine"))
+        #expect(MCPNetworkLog.listNote(startedOnThisCall: true) == MCPNetworkLog.captureStartedNote)
+        #expect(MCPNetworkLog.listNote(startedOnThisCall: false) == nil)
+        #expect(MCPNetworkLog.captureProblem(captureNetwork: false, usesWebKit: false) == nil)
+        #expect(MCPNetworkLog.captureProblem(captureNetwork: false, usesWebKit: true) == nil)
+        #expect(MCPNetworkLog.captureProblem(captureNetwork: true, usesWebKit: false) == nil)
+        #expect(MCPNetworkLog.captureProblem(captureNetwork: true, usesWebKit: true) == MCPNetworkLog.webKitCaptureRefusal)
+
+        #expect(!MCPNetworkLog.captureRequested([:]))
+        #expect(!MCPNetworkLog.captureRequested(["captureNetwork": false]))
+        #expect(!MCPNetworkLog.captureRequested(["captureNetwork": "true"]))
+        #expect(!MCPNetworkLog.captureRequested(["captureNetwork": 1]))
+        #expect(!MCPNetworkLog.captureRequested(["captureNetwork": NSNumber(value: 1)]))
+        #expect(MCPNetworkLog.captureRequested(["captureNetwork": true]))
+        #expect(MCPNetworkLog.captureRequested(["captureNetwork": NSNumber(value: true)]))
+
+        var log = MCPNetworkLog()
+        #expect(!log.isCapturing)
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(id: "w-1", method: "POST", hasPostData: true, postData: "k=v"))
+        let watchWrites = log.writes(after: 0)
+        #expect(watchWrites.count == 1 && watchWrites[0]["id"] == nil)
+        if case .found(let watchPlan) = log.detailPlan(id: 1) {
+            #expect(watchPlan.requestBodyPlan(allowsScripts: true) == .skip(
+                reason: "unavailable",
+                note: "Request body is no longer available in Chromium's buffer."
+            ))
+        } else { Issue.record("Expected watch entry 1") }
+
+        let firstBegin = log.beginCapture()
+        #expect(firstBegin && log.isCapturing)
+        let secondBegin = log.beginCapture()
+        #expect(!secondBegin)
+        log.cancelCapture()
+        #expect(!log.isCapturing)
+        let restartBegin = log.beginCapture()
+        #expect(restartBegin && log.isCapturing)
+
+        let beforeCapture = log.nextSequence
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(id: "c-1", method: "POST", hasPostData: true, postData: "name=ada"))
+        log.recordEvent(method: "Network.responseReceived", params: resp(id: "c-1", mimeType: "application/json"))
+        log.recordEvent(method: "Network.loadingFinished", params: ["requestId": "c-1"])
+        let captureWrites = log.writes(after: beforeCapture)
+        #expect(captureWrites.count == 1 && captureWrites[0]["id"] as? Int == 2)
+
+        log.stopCapture()
+        #expect(!log.isCapturing)
+        if case .found(let stoppedPlan) = log.detailPlan(id: 2) {
+            #expect(stoppedPlan.responseBodyPlan() == .skip(
+                reason: "unavailable",
+                note: "Page navigated since this request was recorded; response body is no longer available."
+            ))
+        } else { Issue.record("Expected captured entry 2") }
+    }
 }

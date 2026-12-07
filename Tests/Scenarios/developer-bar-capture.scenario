@@ -1,0 +1,32 @@
+# promise: #1295
+# Arc's developer bar (Arc 1.176.1) has Capture Window and Capture between Copy Link and the DevTools buttons. A real
+# click on Capture Window opens Capture in Portrait Mode's popover hung under that button, where File ▸ Capture in
+# Portrait Mode hangs it beside the page; a second click closes it.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10   # turning developer mode on stalls 130–650 ms (a reload)
+cra://open?url=${ORIGIN}/portrait-capture.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?mainFrame=100,100,1280,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?toolbarButton=capture
+expect-log toolbar button point: [0-9]+ [0-9]+
+cra://debug?portraitCapture=none
+expect-log portrait capture none: shown=0
+click toolbar-button captureWindow
+wait 1.5
+cra://debug?portraitCapture=bar
+expect-log portrait capture bar: shown=1 background=website .* edge=under
+click toolbar-button captureWindow
+wait 1
+cra://debug?portraitCapture=closed
+expect-log portrait capture closed: shown=0
+cra://action/capturePortrait
+wait 1.5
+cra://debug?portraitCapture=menu
+expect-log portrait capture menu: shown=1 .* edge=beside

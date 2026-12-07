@@ -1,0 +1,9 @@
+! Title: Standard's YouTube rules fixture
+! Stands in for uBlock filters on Standard (CRA_STANDARD_YOUTUBE_LISTS): its YouTube rules run, the rest doesn't.
+youtube-nocookie.com##+js(set, ytInitialPlayerResponse.adPlacements, undefined)
+youtube-nocookie.com##+js(json-prune, playerResponse.adPlacements playerResponse.playerAds adPlacements adSlots)
+youtube-nocookie.com,~music.youtube-nocookie.com##+js(json-prune-fetch-response, adPlacements adSlots, , propsToMatch, /player-response/)
+! Not YouTube's: left to Strict.
+video.example##+js(set, ytInitialPlayerResponse.adPlacements, undefined)
+##.ad-banner
+||ads.example^

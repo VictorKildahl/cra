@@ -959,6 +959,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         return true
     }
 
+    /// A page this window's page opened with window.open and holds on to stays a window of its own
+    /// (LittleWindowLinks, #1335). A Peek's goes as before: a tab (PeekTrigger.leavesPeek, #202).
+    func browser(_ browser: CraBrowser, keepsOpenedPageForURL url: String) -> Bool {
+        !isPeek && !LittleWindowLinks.loadsInWindow(url, shiftClick: false, newTab: true, keepsOpener: true)
+    }
+
     /// Links that want a new tab open another little window (Arc does the same); a Peek's open
     /// as tabs in its window's space.
     func browser(_ browser: CraBrowser, requestsNewTabWithURL url: String, inBackground background: Bool) {

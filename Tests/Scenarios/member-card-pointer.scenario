@@ -4,6 +4,7 @@
 # off it, the card grows and turns; in the band past the flat card's edge that only the grown card covers, it stays
 # up, turned as at that edge; past the band it goes flat. The pointer lands on whole screen points, so a turn of up
 # to 0.09° and a light up to 0.01 off the middle still count as the middle.
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout member card middle, 7 Dec 2026)
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=600 stalls50=10

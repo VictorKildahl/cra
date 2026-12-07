@@ -214,6 +214,14 @@ extension AppDelegate {
             CraLog.note("toolbar zoom \(label): zoomed=\(w.isZoomed ? 1 : 0) grew=\(w.frame.width > before.width + 1 || w.frame.height > before.height + 1 ? 1 : 0)")
             return true
         }
+        // toolbarButton=<key> (#1295): where the focused page's toolbar button for <key> (captureWindow, console, …) is,
+        // its centre in top-left screen points, for scenario.sh's `click toolbar-button <key>`: "toolbar button point: <x> <y>".
+        if let key = dict["toolbarButton"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            if let p = bar?.debugButtonPoint(key) { CraLog.note("toolbar button point: \(Int(p.x)) \(Int(p.y))") }
+            else { CraLog.note("toolbar button point: none") }
+            return true
+        }
         if let label = dict["toolbarDoubleClick"] {
             guard let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView, let w = main.window,
                   let frameView = w.contentView?.superview else {
@@ -532,11 +540,17 @@ extension AppDelegate {
                 CraLog.note("title row \(label): main\(i) glyphs=\(row.joined(separator: ","))")
             }
         }
+        // listHeight=<label>: the shown space's list in the main window, its document's height against the list's and
+        // whether its scroller shows (#1319: a short list kept a taller sidebar's height and showed a legacy knob).
+        if let label = dict["listHeight"] {
+            CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
+            return true
+        }
         // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before
         // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
         // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876). Then whether the buttons
         // draw in colour, as AppKit's glass buttons ask the window (#1107), and AppKit's own active look for the window,
-        // which the sidebar's material follows (#156).
+        // which the sidebar's material follows (#156). Then the floating sidebar's buttons (#1321).
         if let label = dict["windowButtons"] {
             let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
             for (i, m) in mainWindows.enumerated() {
@@ -545,8 +559,10 @@ extension AppDelegate {
                 let pitch = Double(mini.frame.minX - close.frame.minX)
                 let current = TrafficLightLayout.isCurrentLook(pitch: pitch, macOSMajor: major)
                 CraLog.note("window buttons \(label): main\(i) pitch=\(String(format: "%.1f", pitch)) macOS=\(major) current=\(current ? "yes" : "no")")
-                CraLog.note("window buttons \(label): main\(i) colour=\(CraWindow.buttonsDrawActive(w) ? "yes" : "no") "
+                CraLog.note("window buttons \(label): main\(i) colour=\(WindowLights.drawActive(w) ? "yes" : "no") "
                     + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
+                // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
+                CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'

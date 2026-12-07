@@ -64,7 +64,19 @@ profiles are checked, Cra pauses it as if **Allow local agents to control Cra** 
 connection it has ends too). Agents connected to Cra itself keep working, and **All profiles**
 brings Claude in Chrome back.
 
-Keep Cra running. After moving the app or changing profiles, the tiles say **Update**.
+Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge opens Cra
+in the background with its windows hidden and connects once Cra is ready (up to 45 seconds). That
+Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
+connected, so you have time to allow a new one), without asking, unless you have clicked or typed
+in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
+Coming to the front alone doesn't count, since macOS can hand the front to a hidden app when
+another one quits. A download or an open dialog holds the quit back. A Cra that is already running
+on that data folder isn't opened again: an agent that starts while another agent's Cra is still
+starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) doesn't count: the
+bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
+nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ Agents"
+(`MCPAgentLaunch`, `MCPAutoQuit`). After moving the app or changing profiles, the tiles
+say **Update**.
 CraDev has its own profile and socket.
 
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
@@ -143,10 +155,12 @@ or minimised windows and with Cra in the background:
   `splitWith` a tab ID from `tabs_list` to open the new page beside that tab, creating or extending
   its split. The new pane inherits the target's space; the response includes `splitId` and
   `paneTabIds`. For a target currently visible in a window, pass `select=true` or the request is
-  refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools.
+  refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools. Pass
+  `captureNetwork=true` to start `page_network` capture before the initial load (unavailable on
+  sites that open in Safari's engine).
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
-  When the last client disconnects (or MCP is turned off) those pages go back to normal.
+  When the last client disconnects and no `cra` session is kept (or MCP is turned off) those pages go back to normal.
 - A sleeping tab wakes in the background when a tool needs it, and a tab an agent works in
   counts as used, so tab sleeping and freezing wait as they would after you looked at it.
 - `tabs_list` lists your tabs in sidebar order with their space, section (favorites, pinned,
@@ -172,13 +186,14 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | --- | --- |
 | `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
-| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`) |
+| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`, `captureNetwork`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`), set its colour scheme (`colorScheme`) and open in an empty profile (`clean`) |
+| `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector` and `format` (`jpeg`/`png`), every image inline and at most 1280 px |
-| `page_navigate`, `page_history`, `page_wait` | Navigate, back/forward/reload, wait for a URL, text or element state |
+| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
 | `page_type` | Type text, into a target or wherever focus is (rich editors, iframes) |
@@ -192,7 +207,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
 | `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
-| `page_styles` | Computed styles and matched CSS cascade rules for an element (`ref` or `selector`) without running JavaScript in the page |
+| `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
@@ -301,11 +316,18 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 ### Batches, network, notes and history
 
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
-  alone; the first failure stops the rest, which are reported as not run.
-- `page_network` starts capturing on its first list call (Cra's own DevTools session; pages
-  can't see it) and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
+  alone; the first failure stops the rest, which are reported as not run. A step that names
+  another tab is refused, not run on the batch's tab.
+- `page_network` starts capturing on its first list call — or before navigation when you pass
+  `captureNetwork=true` to `tab_open` or `page_navigate` (Cra's own DevTools session; pages can't
+  see it) — and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
   URL, type, status or failure, and `hasMore` when details exist (headers and bodies stay off
-  the list). `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
+  the list). `tab_open` with `captureNetwork=true` arms capture before the initial request leaves
+  (unavailable on sites that open in Safari's engine; `captureNetwork=false`/omitted keeps zero
+  overhead). `page_navigate` with `captureNetwork=true` starts capture before navigating if it is
+  not already running, while omitting it or passing `false` preserves the current capture state.
+  When capture was already started via `tab_open` or `page_navigate`, the first `page_network`
+  list omits the "Capture started" note. `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
   narrow and reset it. Pass `id` alone for redacted headers (sensitive and non-allowlisted
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
@@ -337,6 +359,46 @@ native browser UI and no permission prompts: new media and permission requests, 
 links and popups are refused and file pickers cancelled (use `page_upload`). A JavaScript
 dialog waits for `page_dialog`, as in any tab (see **Dialogs** above). A refused permission request settles at once (the page reads `default`) and
 doesn't count against the site in your own tabs. `tab_show` refuses it.
+
+#### Sizes and colour scheme
+
+A windowless page can lay out at another size or colour scheme, as a responsive check in a test browser does:
+`tab_open` takes `width` and `height` (CSS pixels, 100–4096), `deviceScaleFactor` (1–4),
+`mobile=true` (the page's meta viewport counts and scrollbars overlay the page, as on a phone), and
+`colorScheme` (`"light"`, `"dark"`, or `"no-preference"` to follow the browser's appearance).
+`page_viewport` changes them later:
+
+- Omitted arguments keep their current values (`colorScheme`-only calls on an unsized page never
+  send device metrics or force 1280×800@1x, keeping the display's native device pixel ratio;
+  size-only calls keep the active `colorScheme`).
+- `colorScheme="no-preference"` clears `colorScheme` alone back to the browser's appearance while
+  keeping the active viewport size, `deviceScaleFactor` and `mobile` setting.
+- `reset=true` must be given alone (without `width`, `height`, `deviceScaleFactor`, `mobile` or
+  `colorScheme`) and resets both the viewport back to 1280×800 (and native pixel ratio) and
+  `colorScheme` back to the browser's appearance.
+
+Cra emulates them through DevTools (`Emulation.setDeviceMetricsOverride`, with the screen the same
+size, and `Emulation.setEmulatedMedia` with `prefers-color-scheme`), so they hold across
+navigations and the page's `innerWidth`, media queries and `screen.width` all agree. An emulated
+page starts blank and loads its address once emulation is applied, so a layout or theme a page
+picks at load sees the requested size and colour scheme. `page_viewport` answers with the viewport
+and layout viewport the page now has (`layoutWidth`, `layoutHeight`, `emulated`), plus
+`colorScheme` when `"light"` or `"dark"` is active, read through DevTools. Viewport screenshots
+are at the new size and colour scheme (scaled to at most 1280 px, the text part says how), and a
+full-page capture that fails puts the page back at its size, not 1280×800. Sidebar tabs keep their
+window's size and the browser's appearance: `tab_open` without `windowless=true` and
+`page_viewport` refuse them (`MCPViewport`).
+
+#### Empty profile
+
+`clean=true` (with `windowless=true`, and without `space`) opens the page in a Chromium profile
+made for the connection: none of your cookies, storage, history, saved passwords or extensions, as
+a site's first-time visitor sees it. The connection's clean pages share that profile, so a sign-in
+in one carries to the next, and no other connection or tab ever uses it. It counts as open to
+agents whichever profiles **Profiles agents can access** keeps, since it holds nothing of yours.
+Chromium keeps a loaded profile's files open until it quits, so the folders (`Agent Clean <id>`
+in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
+(`MCPCleanProfile`, `ProfileCleanup`).
 
 ### Files
 
@@ -401,9 +463,90 @@ omitted, `computed` returns key layout, box-model, typography, colour and stacki
 those declared in matched rules. Each rule includes its redacted stylesheet URL, 1-based line
 number, `@layer`/`@media`/`@supports`/`@container` context, `resolved` values for `var(...)`
 expressions, and `"overridden": true` on declarations beaten by higher-priority or `!important`
-rules. `includeInherited` and `includeUserAgent` default to `false`; `offset` and `limit` (default
-30, max 100) paginate matched rules. Both domains are disabled as soon as the call finishes, and
-responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untrusted"`.
+rules. `includeInherited`, `includeUserAgent` and `box` default to `false`; `offset` and `limit` (default
+30, max 100) paginate matched rules. With `box=true`, the reply also includes `"box"` with the
+element's viewport-relative border-box `x`, `y`, `width`, `height` and its `padding`, `border`,
+and `margin` edge widths (`top`, `right`, `bottom`, `left` in CSS pixels; `margin` is omitted with
+a `"note"` on collapsed or zero-size elements whose rotated, mirrored, or inverted quads cannot
+unambiguously establish margin directions), unaffected by `properties` filtering and computed with zero JavaScript execution;
+elements without a rendered
+box (such as `display: none` or `display: contents`) keep their styles and return
+`"boxUnavailable": true` with a `"note"` instead of `"box"`. Both domains are disabled as soon as
+the call finishes, and responses stay inline under the 200 KB UTF-8 limit with
+`contentTrust: "untrusted"`.
+
+## From a shell (`cra`)
+
+For an agent that runs commands but may not add MCP servers (some companies allow CLIs only), the same tools
+work from a shell. Each command is one MCP session on the same socket, so everything above applies: the
+**Allow local agents to control Cra** switch, the approval prompt, profiles, tools turned off in Settings.
+Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and it quits again when agents are done
+(a kept session counts as an agent until its 30 seconds are over).
+
+    cra tools                                  # every tool this Cra offers
+    cra help page_read                         # one tool's arguments
+    cra tab_open url=https://example.com       # prints {"tabId": …}
+    cra page_read tabId=<id>
+    cra tabs_search '{"query": "mail", "limit": 5}'
+    cra --json page_read tabId=<id>            # one JSON object
+    echo '{"tabId": "<id>", "text": "…"}' | cra page_fill -   # arguments as JSON on stdin
+    cra --timeout 30 page_wait tabId=<id> text=Done
+    cra skill                                  # how an agent uses cra, as a skill
+    cra --version
+
+**Installing it.** Settings ▸ Agents ▸ Command line ▸ Install (or `Cra --cli install`, `Cra` being
+`/Applications/Cra.app/Contents/MacOS/Cra`) writes `~/.local/bin/cra`, a two-line script that runs this Cra with
+`--cli`, and the skill (`cra skill`) into the skills folder of each agent on the Mac: `~/.claude/skills/cra`,
+`~/.cursor/skills/cra`, and `~/.agents/skills/cra` for Codex and other agents of the open skills format. An alias
+wouldn't do: agents' shells don't load aliases. Files that aren't Cra's (no marker line) are left alone, and a link is
+replaced, never written through. Installing turns Allow local agents to control Cra on, as an agent's tile does. The
+development build installs `cra-dev`. Ardia offers its `ardia` command and skill the same way.
+
+At launch Cra keeps what it installed current, adding nothing: when the Cra the script runs is gone (moved, renamed,
+deleted), the script is pointed at this one, and while the script runs this Cra, skills Cra wrote become this version's.
+A second copy (a worktree build, an older Cra) never takes a working `cra` over, and a test copy touches nothing unless
+`CRA_AGENT_CONFIG_HOME` gives it a home of its own (MCPCommandLineInstall.repoints, refreshesAtLaunch).
+
+**Arguments and answers.** Arguments are `name=value`, read by the tool's types (numbers, `true`/`false`, arrays as
+JSON or a comma-separated list), or one JSON object. A mistyped tool or argument names the closest one. The answer is
+printed on stdout. `page_screenshot` writes its image to a private file in the temporary folder and prints the path.
+`--json` prints one object instead, `{"ok": true, "result", "images"}` or `{"ok": false, "code", "error"}`. An
+argument given twice is a mistake, not the last one winning. `-` reads the arguments as one JSON object on stdin, for
+long text and JSON a shell would mangle; arguments over 1 MB are refused before anything is sent (Cra reads at most
+1 MB a message, and answers a longer one with why before it closes the connection).
+
+Page text reaches a terminal: titles, dialog messages and page text are printed with their control characters (C0
+except newline and tab, DEL, C1) as `\u00NN`, so a page can't move the cursor, clear the screen or retitle the window
+of the agent's terminal. `--json` escapes the same ones.
+
+**Waiting.** The first command of a new agent waits while Cra asks the user (up to 90 s, saying so on stderr once) and
+runs when they allow it; `--no-wait` exits 1 at once with Cra's words instead. A call waits up to `--timeout S`
+(default 630 s, more than page_batch's 600) for its answer; past that, or when Cra closes the connection after the call
+went out, the command exits 1 saying the tool may or may not have run.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | The tool failed or Cra refused the call, its reason on stderr (also while Cra waits for the user's Allow, and when Cra closed the connection after the call went out) |
+| 2 | A mistake in the command, found without reaching Cra |
+| 3 | Cra isn't reachable: Allow local agents to control Cra is off, or Cra couldn't be opened |
+
+**Sessions.** A connection's session owns its windowless pages and the split panes it opened, and while any session
+lasts, pages keep their console and network logs. `cra` names a session in its `initialize` (`_meta.craSession`), and
+Cra keeps a named session for 30 seconds after each command (MCPSessionKeeper), so the next command finds its
+windowless page, closes its pane and reads the logs. The session belongs to the program above the shell (its pid and
+start time, read from the socket, not from the client) plus the name: `--session NAME`, or `CRA_SESSION`, keeps
+independent work apart, and another program can't join an agent's session by naming it. The pill's Stop and Take
+Over end a kept session at once. Ardia's `ardia browse` keeps a daemon per session for the same reason.
+
+**Who runs it.** The prompt asks for **Cra CLI**, and the approval is for the program above the shell that ran the
+command (Claude Code, Codex…): the system's shells in between (`/bin`, `/usr/bin`) are skipped, for `Cra --mcp` too, so
+allowing one agent's commands doesn't allow every program that starts a shell. `/usr/bin/login` is skipped as well,
+so `cra` typed in Terminal (or iTerm, Ghostty) asks for that terminal app. Allowing it allows what runs in that
+terminal app's shells: a person typing and a script they start can't be told apart. The pill and toasts name the nearest
+known agent above the command (Claude Code, Codex, Cursor Agent, Gemini CLI and others, by program name, argv[0], or
+the script an interpreter runs), and say Cra CLI when there is none. That name is display only: any program can call
+itself claude, so approvals stay with the program's signature.
 
 ## Access and limits
 
@@ -434,7 +577,8 @@ software already running as you: a program like that can start an allowed agent 
 Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
-1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
+1 MiB (a longer one is answered with a -32600 error saying so, and the connection closes), string arguments 100 KB,
+text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
 non-default screenshots (full-page, element or PNG) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
@@ -453,6 +597,8 @@ python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, 
 python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
+python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
+python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

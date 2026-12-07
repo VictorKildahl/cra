@@ -2,8 +2,8 @@
 
 **Settings → Privacy** has one switch, **Block ads and trackers** (on by default), and one choice under it:
 
-- **Standard** uses Cra's built-in lists, AdAway and Anudeep's Blacklist. They work offline and rarely get in a page's way.
-- **Strict** adds EasyList and EasyPrivacy, which catch more ads and trackers, and the lists that take ads out of sites' own pages and data: uBlock filters – Ads, uBlock filters – Quick fixes and AdGuard – Ads. These handle YouTube's in-stream video ads and the promoted posts on X and Instagram. Now and then a page needs ad blocking turned off for it.
+- **Standard** uses Cra's built-in lists, AdAway and Anudeep's Blacklist, which work offline and rarely get in a page's way. It also takes YouTube's ads out, as Brave does by default: Cra downloads uBlock filters and uBlock filters – Quick fixes and runs only their rules for YouTube's own sites (youtube.com, youtube-nocookie.com, youtubekids.com). Until the first download arrives, YouTube shows its ads.
+- **Strict** adds EasyList and EasyPrivacy, which catch more ads and trackers, and the lists that take ads out of sites' own pages and data: uBlock filters – Ads, uBlock filters – Quick fixes and AdGuard – Ads. These run whole, so they also handle the promoted posts on X and Instagram. Now and then a page needs ad blocking turned off for it.
 
 Turning the switch off turns all of these off; turning it back on gives Standard. Settings shows Strict while EasyList and EasyPrivacy are both on, and Strict's other three lists show the same way under **Advanced…**, each with its own switch. Settings from before these three lists were added that were already on Strict get them once.
 
@@ -44,6 +44,8 @@ YouTube's in-stream ads arrive inside the page's own player data, and X and Inst
 - **Scriptlets**, such as `youtube.com##+js(json-prune, playerResponse.adPlacements)`, are small named functions. They run in every frame of the site before the page's own scripts and take the ads out of its data before the page reads it. Cra reads uBlock Origin's `##+js(…)`, AdGuard's `#%#//scriptlet(…)` and Adblock Plus's `#$#` forms. It runs its own implementation of each name (`Resources/blocklist/scriptlets.js`), including `set-constant`, `json-prune` and its fetch and XHR variants, `abort-on-property-read/write`, `abort-current-script`, the timer and event-listener defusers, `no-fetch-if`, `remove-attr`, `replace-node-text` and `edit-inbound-object`. A name it does not implement is counted among the rules Cra can't use. `trusted-` scriptlets, which can rewrite a page's data freely, run only from uBlock Origin's own lists and your own filters.
 - **Procedural hiding** rules, such as `x.com#?#div[data-testid="cellInnerDiv"]:has(span:has-text(/^Ad$/))`, find an element by its text (`:has-text`, `:contains`), its surroundings (`:has`, `:upward`, `:xpath`) or its computed style (`:matches-css`). They also cover site-specific selectors too complex for the stylesheet path. They run in Cra's own world on each page and again as the page changes (`Resources/blocklist/procedural.js`). `:style()` runs only from trusted lists, the same as `trusted-` scriptlets. A procedural rule for every site is left out.
 
+YouTube requires Trusted Types, so a page there refuses a script's text written as a plain string. Cra's scriptlets write a rewritten script's text through a Trusted Types policy of their own (`cra-scriptlets`), so uBlock Origin's rule that rewrites one of YouTube's inline scripts runs. That rule keeps every video after the first free of the ads YouTube stitches into it. Without it, those videos sit at 0:00.
+
 Lists' `!#if env_chromium` blocks are read; blocks for uBlock Origin itself, AdGuard or Safari are not. Pausing a site stops its scriptlets and procedural hiding as well, from the page's next load. Pages that are already open run new or changed rules from their next load.
 
 ## Pages in Safari's engine
@@ -56,7 +58,7 @@ Pages that open in WebKit (the protected-media services, and sites switched to S
 
 ## Downloads and privacy
 
-When enabled, a web subscription downloads directly from its provider or CDN on activation and refresh. The provider can see the connection's IP address, time and requested list. Downloads use a separate ephemeral session with cookie handling disabled. Browsing URLs and personal filter rules are not sent to list providers. File subscriptions read the selected local file. The list cache is local. If you enable Cra’s settings sync, the settings bundle can include subscription addresses and the text of personal rules. [Cra settings sync](../Packages/CraCore/Sources/CraCore/SettingsSync.swift)
+When enabled, a web subscription downloads directly from its provider or CDN on activation and refresh. Standard's two YouTube lists download the same way from uBlock Origin's site while ad blocking is on. The provider can see the connection's IP address, time and requested list. Downloads use a separate ephemeral session with cookie handling disabled. Browsing URLs and personal filter rules are not sent to list providers. File subscriptions read the selected local file. The list cache is local. If you enable Cra’s settings sync, the settings bundle can include subscription addresses and the text of personal rules. [Cra settings sync](../Packages/CraCore/Sources/CraCore/SettingsSync.swift)
 
 ## Sources and reuse
 

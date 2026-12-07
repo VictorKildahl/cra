@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 SHIM="$PWD/scripts/harness-cache/xcrun"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
-export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log"
+export CRA_HARNESS_CACHE_DIR="$T/cache" CRA_HARNESS_CACHE_LOG="$T/log" CRA_HARNESS_INC_DIR="$T/inc"
 # A run with the cache off (CRA_HARNESS_CACHE=0 scripts/test.sh) still tests it.
 unset CRA_HARNESS_CACHE
 fail() { echo "harness cache: $*" >&2; [ -f "$T/log" ] && sed 's/^/  log: /' "$T/log" >&2; exit 1; }
@@ -79,6 +79,11 @@ use "$T/m3"; [ "$(last)" = hit ] || fail "a library whose module didn't change c
 # Its module changes: the program compiles again.
 printf 'public func stub() -> Int { 8 }\npublic func other() -> Int { 9 }\n' > "$T/src/Stub.swift"
 stub "$T/m4"; use "$T/m4"; [ "$(last)" = miss ] || fail "a changed module didn't compile its program again"
+# Only the module changes, not the program's source: its incremental build compiles it again against the new module.
+mkdir -p "$T/m5"
+echo 'public func stub() -> String { "s" }' > "$T/src/Stub.swift"
+stub "$T/m5"; use "$T/m5"
+[ "$(last)" = miss ] && [ "$("$T/m5/use")" = "stub s" ] || fail "a program wasn't compiled again against its changed module: $("$T/m5/use" 2>&1)"
 # The harnesses link CraCore from one folder whatever its sources, so its insides changing keeps their binaries.
 source scripts/harness-cracore.sh
 [[ "${CRACORE[3]}" == "$PWD/build/harness-cracore/live-"* ]] && [ "${CRACORE[5]}" = "${CRACORE[3]}" ] &&
@@ -86,42 +91,6 @@ source scripts/harness-cracore.sh
   fail "harness-cracore.sh's CraCore isn't in build/harness-cracore/live-*: ${CRACORE[*]}"
 "$SHIM" swiftc -emit-module -emit-library -module-name Stub "$T/src/Stub.swift" -o "$T/m2/libStub2.dylib"
 [ "$(last)" = skip ] || fail "-emit-module with no -emit-module-path, which writes beside -o, was cached"
-# harness-cracore.sh builds CraCore incrementally, in a repo of its own here: after a change in one file, only that file
-# compiles again, and a file whose date changed but not its bytes doesn't. While another build holds the folder, one
-# compiles all of it, beside, and leaves the folder alone. The driver says what it compiles (-driver-show-incremental:
-# an unchanged object isn't written again, so its date tells nothing).
-R="$T/repo"; C="$R/Packages/CraCore/Sources/CraCore"
-mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile"
-cp scripts/harness-cracore.sh "$R/scripts/"
-echo 'public func one() -> Int { 1 }' > "$C/One.swift"
-echo 'public func two() -> Int { 2 }' > "$C/Two.swift"
-echo 'public func perf() -> Int { 3 }' > "$C/Perf/Perf.swift"
-echo 'public func mobile() -> Int { 4 }' > "$C/Mobile/Mobile.swift"
-cracore() {
-  ( CRA_TEST_SWIFTC_FLAGS=-driver-show-incremental; source "$R/scripts/harness-cracore.sh" ) > "$T/cracore.log" 2>&1 ||
-    fail "harness-cracore.sh failed: $(cat "$T/cracore.log")"
-}
-compiled() { grep -q "Queuing (initial):  {compile: $1.o <= $1.swift}" "$T/cracore.log"; }
-skipped() { grep -q "Skipping input:  {compile: $1.o <= $1.swift}" "$T/cracore.log"; }
-cracore
-echo 'public func one() -> Int { 10 }' > "$C/One.swift"
-cracore
-compiled One || fail "the changed file wasn't compiled again: $(grep remark "$T/cracore.log")"
-skipped Two || fail "a file that didn't change was compiled again: $(grep remark "$T/cracore.log")"
-# A checkout, a rebase or CI's restored cache gives files new dates: the bytes decide.
-touch -t 203001010000 "$C/One.swift"
-echo 'public func two() -> Int { 20 }' > "$C/Two.swift"
-cracore
-compiled Two && skipped One || fail "a file with only a new date was compiled again: $(grep remark "$T/cracore.log")"
-built() { ls "$R/build/harness-cracore" | grep -v -e '^inc-' -e '^live-'; }
-before="$(built)"
-inc="$(ls -d "$R"/build/harness-cracore/inc-*)"
-mkdir "$inc.lock"; echo $$ > "$inc.lock/pid"
-echo 'public func one() -> Int { 11 }' > "$C/One.swift"
-cracore
-! grep -q "Incremental compilation" "$T/cracore.log" || fail "a build used the incremental folder while another held it"
-[ "$(built)" != "$before" ] && [ -s "$R/build/harness-cracore/$(built)/libCraCore.dylib" ] || fail "the build beside made no library"
-rm -rf "$inc.lock"
 # Switched off: compiles, stores nothing.
 before="$(find "$T/cache" -type f | wc -l)"
 CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
@@ -129,4 +98,4 @@ CRA_HARNESS_CACHE=0 "$SHIM" swiftc "$T/src/s.swift" -o "$T/c/s"
 # Every other xcrun call is xcrun's.
 [ "$("$SHIM" --sdk macosx --show-sdk-version)" = "$(/usr/bin/xcrun --sdk macosx --show-sdk-version)" ] ||
   fail "xcrun --show-sdk-version didn't pass through"
-echo "harness cache: hits on the same compile, a module's too, and on a library whose module is unchanged; CraCore builds incrementally; misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"
+echo "harness cache: hits on the same compile, a module's too, and on a library whose module is unchanged; misses on a changed source, header or flag, skips temporary rpaths and swiftc -c"

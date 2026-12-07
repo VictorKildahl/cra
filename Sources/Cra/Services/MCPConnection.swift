@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Darwin
 
 /// Local-only transport. File permissions on the Unix socket restrict access to this user.
@@ -45,22 +45,28 @@ enum MCPConnection {
         }
     }
 
-    /// A bounded newline reader retains any following messages from the same read.
+    /// A bounded newline reader retains any following messages from the same read (MCPLines).
     final class Reader {
-        private var pending = Data()
-        func next(_ fd: Int32) -> Data? {
-            while true {
-                if let end = pending.firstIndex(of: 10) {
-                    let line = Data(pending[..<end])
-                    pending.removeSubrange(...end)
-                    return line.count <= limit ? line : nil
-                }
-                guard pending.count <= limit else { return nil }
+        private var lines = MCPLines()
+        private var ready: [MCPLines.Piece] = []
+
+        /// The next message, or a skipped one over the limit; nil at the end of the input.
+        func piece(_ fd: Int32) -> MCPLines.Piece? {
+            while ready.isEmpty {
                 var buffer = [UInt8](repeating: 0, count: 4096)
                 let n = Darwin.read(fd, &buffer, buffer.count)
                 if n < 0 && errno == EINTR { continue }
                 guard n > 0 else { return nil }
-                pending.append(contentsOf: buffer.prefix(n))
+                ready = lines.feed(Data(buffer.prefix(n)))
+            }
+            return ready.removeFirst()
+        }
+
+        /// The next message; nil at the end of the input or at a line over the limit.
+        func next(_ fd: Int32) -> Data? {
+            switch piece(fd) {
+            case .line(let line)?: return line
+            case .oversize?, nil: return nil
             }
         }
     }
@@ -81,31 +87,243 @@ enum MCPConnection {
         return false
     }
 
+    /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
+    /// failed. Runs before AppKit/CEF initialization, like the bridge.
+    static func command(_ words: [String], path: String) -> Never {
+        let environment = ProcessInfo.processInfo.environment
+        // --json from the options before the tool, also for a mistake in the command line itself.
+        var json = false
+        var index = 0
+        while index < words.count, words[index].hasPrefix("--") {
+            if words[index] == "--json" { json = true }
+            index += ["--session", "--timeout"].contains(words[index]) ? 2 : 1
+        }
+        func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit) -> Never {
+            let text: String
+            if json {
+                text = MCPCommandLine.json(printed: printed, exit: status)
+            } else {
+                // Page titles, text and dialog messages reach the terminal without their control characters.
+                text = MCPCommandLine.printable(printed.map { piece -> String in
+                    switch piece {
+                    case .text(let text): return text
+                    case .file(let file): return "Image saved to \(file)"
+                    }
+                }.joined(separator: "\n"))
+            }
+            _ = write(Data((text + "\n").utf8), to: status == .ok || json ? STDOUT_FILENO : STDERR_FILENO)
+            exit(status.rawValue)
+        }
+        let invocation: MCPCommandLine.Invocation
+        let stdin = { () -> String? in
+            let data = FileHandle.standardInput.readDataToEndOfFile()
+            return String(data: data, encoding: .utf8)
+        }
+        switch MCPCommandLine.invocation(words, environment: environment, stdin: stdin) {
+        case .failure(let failure): finish([.text(failure.message)], .usage)
+        case .success(let parsed): invocation = parsed
+        }
+        switch invocation.command {
+        case .help: finish([.text(MCPCommandLine.help)], .ok)
+        case .usage(let name): finish([.text(MCPCommandLine.usage(name))], .ok)
+        case .skill: finish([.text(MCPCommandLineSetup.skill)], .ok)
+        case .version:
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+            finish([.text("\(MCPCommandLineSetup.command) \(version)")], .ok)
+        case .install:
+            let report = MCPCommandLineSetup.install()
+            finish([.text(report.message)], report.ok ? .ok : .failed)
+        case .tools, .call: break
+        }
+        // While Cra asks the user to allow this agent, nothing ran: ask again until they answer (or the wait ends).
+        let waitUntil = Date().addingTimeInterval(min(MCPCommandLine.approvalWait, invocation.timeout))
+        var told = false
+        while true {
+            let answer = call(invocation, path: path, json: json)
+            guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else { finish(answer.printed, answer.status) }
+            if !told {
+                told = true
+                _ = write(Data("Waiting for the user to allow \(MCPCommandLine.clientName) in Cra…\n".utf8), to: STDERR_FILENO)
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+
+    /// One command's connection: initialize, the call, its answer (images saved to private files).
+    private static func call(_ invocation: MCPCommandLine.Invocation, path: String, json: Bool)
+        -> (printed: [MCPCommandLine.Printed], status: MCPCommandLine.Exit, asking: Bool) {
+        let command = invocation.command
+        var sent = false
+        do {
+            // As the bridge: a Cra that isn't running is opened hidden, and quits again once agents are done with it.
+            let fd = try connectOrOpenCra(path)
+            defer { close(fd) }
+            var uid: uid_t = 0
+            var gid: gid_t = 0
+            guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else { throw POSIXError(.EACCES) }
+            // A Cra that stops answering (hung, or a call longer than --timeout) doesn't hold the command forever.
+            var wait = timeval(tv_sec: Int(invocation.timeout), tv_usec: Int32((invocation.timeout.truncatingRemainder(dividingBy: 1)) * 1_000_000))
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+            for line in MCPCommandLine.requests(for: command, session: invocation.session) {
+                guard write(line + Data([10]), to: fd) else { throw POSIXError(.EPIPE) }
+            }
+            sent = true
+            let reader = Reader()
+            while let line = reader.next(fd) {
+                guard MCPCommandLine.isAnswer(line) else { continue }
+                let answer = MCPCommandLine.output(for: line, command: command, json: json)
+                var printed: [MCPCommandLine.Printed] = []
+                for output in answer.outputs {
+                    switch output {
+                    case .text(let text): printed.append(.text(text))
+                    case .image(let data, let fileExtension):
+                        // A private file of its own, never one that exists (O_EXCL), as page_pdf's exports.
+                        let file = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("cra-\(UUID().uuidString.prefix(8)).\(fileExtension)").path
+                        let out = open(file, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+                        guard out >= 0, write(data, to: out) else { if out >= 0 { close(out) }; printed.append(.text("The image couldn't be saved.")); continue }
+                        close(out)
+                        printed.append(.file(file))
+                    }
+                }
+                shutdown(fd, SHUT_RDWR)
+                return (printed, answer.failed ? .failed : .ok, answer.failed && MCPProtocol.isAsking(reply: line))
+            }
+            if errno == EAGAIN || errno == EWOULDBLOCK {
+                return ([.text("Cra didn't answer within \(Int(invocation.timeout)) s, so the tool may or may not have run.")], .failed, false)
+            }
+            throw POSIXError(.ECONNRESET)
+        } catch is AgentsOff {
+            return ([.text(MCPAgentLaunch.agentsOffMessage)], .unreachable, false)
+        } catch {
+            // Cra ended the connection after the call went out (it quit, or the user stopped the agent): the tool may
+            // have run, so this isn't "unreachable".
+            if sent { return ([.text("Cra closed the connection before answering, so the tool may or may not have run.")], .failed, false) }
+            return ([.text(MCPCommandLine.unreachable)], .unreachable, false)
+        }
+    }
+
+    /// A connected socket to the Cra listening at `path`. The error says why there is none (the connect's errno).
+    static func connectSocket(_ path: String) throws -> Int32 {
+        var addr = try address(path)
+        let fd = socket()
+        guard fd >= 0 else { throw POSIXError(.ENFILE) }
+        let connected = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        guard connected == 0 else {
+            let code = errno
+            close(fd)
+            throw POSIXError(POSIXErrorCode(rawValue: code) ?? .ECONNREFUSED)
+        }
+        return fd
+    }
+
+    /// Allow local agents to control Cra is off (MCPAgentLaunch.NoSocket.agentsOff).
+    struct AgentsOff: Error {}
+
+    /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden, or the one already
+    /// starting on that data folder is waited for (MCPAgentLaunch.afterConnectFailed), so an agent can use Cra without the
+    /// user opening it first. Not when this executable isn't in an app (a test build).
+    static func connectOrOpenCra(_ path: String) throws -> Int32 {
+        do {
+            return try connectSocket(path)
+        } catch let error as POSIXError {
+            let bundle = Bundle.main.bundleURL
+            guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { throw error }
+            // The data folder whose socket the agent gave (nil for the default one, as AppPaths.supportDir names it).
+            let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
+            let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder,
+                                                   environment: ProcessInfo.processInfo.environment)
+            // Each running copy's data folder, from its environment: a copy on another folder never answers this socket.
+            let me = getpid()
+            let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+                .filter { $0.processIdentifier != me && !$0.isTerminated }
+                .map { MCPAgentLaunch.runningDataFolder(environment: environment(of: $0.processIdentifier)) }
+            let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
+            // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
+            let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
+            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies,
+                                                     environment: ProcessInfo.processInfo.environment) {
+            case .fail: throw error
+            case .agentsOff: throw AgentsOff()
+            case .waitForCra: break
+            case .openCra(let newCopy):
+                guard openCraHidden(bundle: bundle, dataFolder: folder, newCopy: newCopy) else { throw error }
+            }
+            let deadline = Date().addingTimeInterval(MCPAgentLaunch.connectWait)
+            while Date() < deadline {
+                usleep(useconds_t(MCPAgentLaunch.retryInterval * 1_000_000))
+                if let fd = try? connectSocket(path) { return fd }
+            }
+            throw error
+        }
+    }
+
+    /// The environment of process `pid` (one of this user's), empty when it can't be read (MCPAgentLaunch.environment).
+    static func environment(of pid: pid_t) -> [String: String] {
+        var argmax: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        var argmaxName: [Int32] = [CTL_KERN, KERN_ARGMAX]
+        guard sysctl(&argmaxName, 2, &argmax, &size, nil, 0) == 0, argmax > 0 else { return [:] }
+        var buffer = [UInt8](repeating: 0, count: Int(argmax))
+        size = buffer.count
+        var name: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0 else { return [:] }
+        return MCPAgentLaunch.environment(procargs: Array(buffer.prefix(size)))
+    }
+
+    /// Opens the Cra this bridge belongs to (`bundle`, the app around this executable) in the background, its windows
+    /// hidden, on `dataFolder` (nil for its default one), with MCPAgentLaunch.environmentKey set so it quits again when
+    /// agents are done (MCPAutoQuit). `newCopy` beside copies on other data folders.
+    static func openCraHidden(bundle: URL, dataFolder: String?, newCopy: Bool) -> Bool {
+        var environment = [MCPAgentLaunch.environmentKey: "1"]
+        if let dataFolder { environment["CRA_DATA_DIR"] = dataFolder }
+        // Through /usr/bin/open rather than NSWorkspace: NSWorkspace makes this bridge an app of the same bundle in Launch
+        // Services, and when the bridge exits macOS brings the Cra it opened to the front, which then takes it for the
+        // user's (MCPAutoQuit) and never quits. -g keeps it in the background, -j hidden. -n with a copy on another data
+        // folder running: without it Launch Services hands the request to that copy, and nothing opens.
+        let open = Process()
+        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        var arguments = newCopy ? ["-n", "-g", "-j"] : ["-g", "-j"]
+        for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
+            arguments += ["--env", key + "=" + value]
+        }
+        arguments += ["-a", bundle.path]
+        open.arguments = arguments
+        open.standardOutput = FileHandle.nullDevice
+        open.standardError = FileHandle.nullDevice
+        let ended = ProcessExit(open)
+        do { try open.run() } catch { return false }
+        ended.wait()
+        return open.terminationStatus == 0
+    }
+
     /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server.
     static func bridge(path: String) -> Never {
         do {
-            var addr = try address(path)
-            let fd = socket()
-            guard fd >= 0 else { throw POSIXError(.ENFILE) }
-            let connected = withUnsafePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-                }
-            }
-            guard connected == 0 else { close(fd); throw POSIXError(.ECONNREFUSED) }
+            let fd = try connectOrOpenCra(path)
             var uid: uid_t = 0
             var gid: gid_t = 0
             guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {
                 close(fd)
                 throw POSIXError(.EACCES)
             }
+            // Both directions write to stdout: Cra's answers, and the bridge's own to a message too long to send.
+            let output = NSLock()
             DispatchQueue.global().async {
                 let reader = Reader()
                 var refusal: String?
                 var first = true
                 while let line = reader.next(fd) {
                     if first { refusal = MCPProtocol.fullMessage(in: line); first = false }
-                    guard write(line + Data([10]), to: STDOUT_FILENO) else { break }
+                    output.lock()
+                    let written = write(line + Data([10]), to: STDOUT_FILENO)
+                    output.unlock()
+                    guard written else { break }
                 }
                 // Turned away (Cra is full): the agent got the error, and its log gets the reason.
                 if let refusal {
@@ -115,12 +333,23 @@ enum MCPConnection {
                 exit(0)
             }
             let reader = Reader()
-            while let line = reader.next(STDIN_FILENO) {
-                guard write(line + Data([10]), to: fd) else { break }
+            reading: while let piece = reader.piece(STDIN_FILENO) {
+                switch piece {
+                case .line(let line):
+                    guard write(line + Data([10]), to: fd) else { break reading }
+                case .oversize(let head, let tail):
+                    // Answered here and not sent: the agent's other calls go on (MCPLines).
+                    output.lock()
+                    _ = write(MCPProtocol.oversizeReply(head: head, tail: tail) + Data([10]), to: STDOUT_FILENO)
+                    output.unlock()
+                }
             }
             shutdown(fd, SHUT_WR)
             // The receiving worker exits when the server has drained and closed.
             dispatchMain()
+        } catch is AgentsOff {
+            _ = write(Data((MCPAgentLaunch.agentsOffMessage + "\n").utf8), to: STDERR_FILENO)
+            exit(1)
         } catch {
             // Not FileHandle: its write raises when the agent gave the bridge no stderr, and that aborted the bridge.
             _ = write(Data("Cra MCP is unavailable. Enable it in the running browser's Advanced settings. \(error)\n".utf8),

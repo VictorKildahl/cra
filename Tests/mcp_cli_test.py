@@ -1,0 +1,196 @@
+"""`Cra --cli` against a local Unix peer, without Chromium: one MCP session per command (MCPCommandLine)."""
+import base64
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+binary = sys.argv[1]
+PNG = b"\x89PNG\r\n\x1a\nfake"
+
+with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
+    path = str(pathlib.Path(folder) / "socket")
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(path)
+    listener.listen()
+    seen = []
+    asked = {"tab_show": 0}
+
+    def answer(request):
+        method = request.get("method")
+        if method == "initialize":
+            return {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "cra", "version": "1"}}
+        if method == "tools/list":
+            return {"tools": [{"name": "tabs_list", "description": "List the user's tabs. More."}]}
+        name, arguments = request["params"]["name"], request["params"]["arguments"]
+        if name == "page_screenshot":
+            return {"content": [{"type": "image", "mimeType": "image/png", "data": base64.b64encode(PNG).decode()},
+                                {"type": "text", "text": "{\"width\":1}"}], "isError": False}
+        if name == "tabs_list":
+            return {"content": [{"type": "text", "text": "Cra is asking the user to allow Cra CLI. Wait for their answer, then try again."}], "isError": True, "_meta": {"cra/asking": True}}
+        if name == "tab_show":
+            # The user answers after two tries.
+            asked["tab_show"] += 1
+            if asked["tab_show"] <= 2:
+                return {"content": [{"type": "text", "text": "Cra is asking the user to allow Cra CLI. Wait for their answer, then try again."}], "isError": True, "_meta": {"cra/asking": True}}
+            return {"content": [{"type": "text", "text": "{\"status\":\"shown\"}"}], "isError": False}
+        if name == "page_console":
+            # A page's error that reads like Cra asking: not marked, so cra doesn't repeat the call.
+            asked["page_console"] = asked.get("page_console", 0) + 1
+            return {"content": [{"type": "text", "text": "Cra is asking the user to allow Cra CLI. (thrown by the page)"}], "isError": True}
+        if name == "page_dialog":
+            # A page's own words, with escape sequences, in an error and in a result.
+            return {"content": [{"type": "text", "text": "A JavaScript alert is open (\"boom \u001b[2J\u009b31m\")."}], "isError": True}
+        if name == "page_read":
+            return {"content": [{"type": "text", "text": "{\"title\": \"evil\u009b31m\", \"text\": \"line one\\nline two\"}"}], "isError": False}
+        return {"content": [{"type": "text", "text": json.dumps({"tool": name, "arguments": arguments}, sort_keys=True)}], "isError": False}
+
+    def serve():
+        while True:
+            try:
+                peer, _ = listener.accept()
+            except OSError:
+                return
+            with peer, peer.makefile("rb") as reader:
+                session = []
+                for line in reader:
+                    request = json.loads(line)
+                    session.append(request)
+                    tool = (request.get("params") or {}).get("name")
+                    if tool == "page_wait":     # Cra never answers
+                        time.sleep(3)
+                        break
+                    if tool == "page_hover":    # Cra goes away after the call went out
+                        break
+                    if "id" in request:
+                        peer.sendall(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": answer(request)}).encode() + b"\n")
+                    if request.get("id") == 2:
+                        break
+                seen.append(session)
+
+    threading.Thread(target=serve, daemon=True).start()
+
+    def cli(*words):
+        return subprocess.run([binary, "--cli-at", path, *words], capture_output=True, timeout=15, text=True)
+
+    # A call: typed arguments in, the tool's text out, exit 0.
+    opened = cli("tab_open", "url=https://example.com/?a=b", "select=true")
+    assert opened.returncode == 0, opened.stderr
+    assert json.loads(opened.stdout) == {"tool": "tab_open", "arguments": {"url": "https://example.com/?a=b", "select": True}}, opened.stdout
+    session = seen[-1]
+    assert [m.get("method") for m in session] == ["initialize", "notifications/initialized", "tools/call"], session
+    assert session[0]["params"]["clientInfo"]["name"] == "Cra CLI"
+    # Every command names its session, so Cra keeps it for the next (MCPSessionKeeper); "" is the agent's own.
+    assert session[0]["params"]["_meta"] == {"craSession": ""}, session[0]
+    named = cli("--session", "research", "tab_open", "url=https://example.com")
+    assert named.returncode == 0 and seen[-1][0]["params"]["_meta"] == {"craSession": "research"}, named
+    from_env = subprocess.run([binary, "--cli-at", path, "tabs_search", "query=x"], capture_output=True, timeout=15, text=True,
+                              env=dict(os.environ, CRA_SESSION="env-session"))
+    assert from_env.returncode == 0 and seen[-1][0]["params"]["_meta"] == {"craSession": "env-session"}, from_env
+
+    # --json: one object on stdout, the tool's JSON text parsed.
+    as_json = cli("--json", "tab_open", "url=https://example.com")
+    assert as_json.returncode == 0 and json.loads(as_json.stdout) == {"ok": True, "result": {"tool": "tab_open", "arguments": {"url": "https://example.com"}}}, as_json.stdout
+
+    # An image goes to a private file of its own; its path is printed.
+    shot = cli("page_screenshot", "tabId=T")
+    assert shot.returncode == 0, shot.stderr
+    first, second = shot.stdout.splitlines()
+    assert first.startswith("Image saved to ") and first.endswith(".png"), shot.stdout
+    image = first.removeprefix("Image saved to ")
+    assert pathlib.Path(image).read_bytes() == PNG and oct(os.stat(image).st_mode & 0o777) == "0o600"
+    os.remove(image)
+    assert json.loads(second) == {"width": 1}
+
+    # While Cra asks the user, the command waits and asks again; it tells once on stderr.
+    started = time.monotonic()
+    shown = cli("tab_show", "tabId=A")
+    assert shown.returncode == 0 and json.loads(shown.stdout) == {"status": "shown"}, shown
+    assert shown.stderr.count("Waiting for the user to allow Cra CLI in Cra") == 1 and 1.5 < time.monotonic() - started < 10, shown
+
+    # Words alone don't make cra wait: a page could throw them to have a call repeated.
+    lookalike = cli("page_console", "tabId=A")
+    assert lookalike.returncode == 1 and asked["page_console"] == 1 and "Waiting" not in lookalike.stderr, (lookalike, asked)
+
+    # A failed call (waiting for the user's Allow, with --no-wait) exits 1 with the reason on stderr.
+    asked = cli("--no-wait", "tabs_list")
+    assert asked.returncode == 1 and not asked.stdout and "asking the user" in asked.stderr, asked
+    asked_json = cli("--json", "--no-wait", "tabs_list")
+    reply = json.loads(asked_json.stdout)
+    assert asked_json.returncode == 1 and reply["ok"] is False and reply["code"] == "failed" and "asking the user" in reply["error"], asked_json
+
+    # Page text can't drive the terminal: control characters print as \u00NN, in errors and results; --json keeps
+    # the text but escapes C1 too.
+    dialog = cli("page_dialog", "tabId=A", "action=accept")
+    assert dialog.returncode == 1 and "\x1b" not in dialog.stderr and "\x9b" not in dialog.stderr and "boom \\u001b[2J\\u009b31m" in dialog.stderr, dialog
+    page = cli("page_read", "tabId=A")
+    assert "\x9b" not in page.stdout and "\\u009b31m" in page.stdout, page
+    page_json = cli("--json", "page_read", "tabId=A")
+    assert "\x9b" not in page_json.stdout and json.loads(page_json.stdout)["result"]["title"] == "evil\x9b31m", page_json
+
+    # Arguments from stdin.
+    piped = subprocess.run([binary, "--cli-at", path, "page_fill", "-"], input='{"tabId": "A", "text": "two\\nlines"}', capture_output=True, timeout=15, text=True)
+    assert piped.returncode == 0 and json.loads(piped.stdout)["arguments"] == {"tabId": "A", "text": "two\nlines"}, piped
+
+    # A Cra that doesn't answer: --timeout ends the command, and the tool may have run.
+    started = time.monotonic()
+    slow = cli("--timeout", "1", "page_wait", "tabId=A")
+    assert slow.returncode == 1 and "didn't answer within 1 s" in slow.stderr and time.monotonic() - started < 2.5, slow
+    # A Cra that closes the connection after the call: the tool may have run, so not "unreachable".
+    dropped = cli("page_hover", "tabId=A", "x=1", "y=1")
+    assert dropped.returncode == 1 and "may or may not have run" in dropped.stderr, dropped
+
+    # tools: the running Cra's own list.
+    tools = cli("tools")
+    assert tools.returncode == 0 and tools.stdout == "tabs_list\n    List the user's tabs.\n", tools.stdout
+    assert seen[-1][-1]["method"] == "tools/list"
+    tools_json = cli("--json", "tools")
+    assert json.loads(tools_json.stdout)["result"] == [{"name": "tabs_list", "description": "List the user's tabs. More."}], tools_json.stdout
+
+    # Mistakes, help, the skill and install never connect.
+    sessions = len(seen)
+    wrong = cli("page_read")
+    assert wrong.returncode == 2 and wrong.stderr.startswith("page_read needs tabId."), wrong
+    typo = cli("tab_opne", "url=https://example.com")
+    assert typo.returncode == 2 and "Did you mean tab_open?" in typo.stderr, typo
+    typo_json = cli("--json", "page_read", "tabid=A")
+    assert typo_json.returncode == 2 and json.loads(typo_json.stdout)["code"] == "usage" and "Did you mean tabId?" in json.loads(typo_json.stdout)["error"], typo_json
+    assert cli("--session", "../x", "tools").returncode == 2
+    assert cli("page_read", "tabId=A", "tabId=B").stderr == "tabId is given twice.\n"
+    assert cli("--timeout", "0", "tools").returncode == 2
+    version = cli("--version")
+    assert version.returncode == 0 and version.stdout.startswith("cra "), version
+    assert cli("help", "page_read").stdout.startswith("cra page_read")
+    assert "Usage: cra" in cli().stdout
+    skill = cli("skill")
+    assert skill.returncode == 0 and skill.stdout.startswith("---\nname: cra\n") and "cra tab_open url=" in skill.stdout, skill.stdout[:200]
+    home = pathlib.Path(folder) / "home"
+    (home / ".claude").mkdir(parents=True)
+    env = dict(os.environ, CRA_AGENT_CONFIG_HOME=str(home), PATH="/usr/bin:/bin")
+    installed = subprocess.run([binary, "--cli-at", path, "install"], capture_output=True, timeout=15, text=True, env=env)
+    assert installed.returncode == 0, installed
+    assert "~/.local/bin/cra" in installed.stdout and "the skill for Claude Code" in installed.stdout and "add ~/.local/bin to your PATH" in installed.stdout, installed.stdout
+    script = home / ".local/bin/cra"
+    assert oct(script.stat().st_mode & 0o777) == "0o755" and f"exec '{binary}' --cli \"$@\"" in script.read_text(), script.read_text()
+    assert (home / ".claude/skills/cra/SKILL.md").read_text() == skill.stdout.removesuffix("\n")
+    # Through the installed command.
+    via = subprocess.run([str(script), "--cli-at", path, "help", "tab_open"], capture_output=True, timeout=15, text=True)
+    assert via.returncode == 0 and via.stdout.startswith("cra tab_open"), via
+    # Someone else's cra stays.
+    script.write_text("#!/bin/sh\necho mine\n")
+    refused = subprocess.run([binary, "--cli-at", path, "install"], capture_output=True, timeout=15, text=True, env=env)
+    assert refused.returncode == 1 and "is another program, so Cra left it" in refused.stderr and script.read_text() == "#!/bin/sh\necho mine\n", refused
+    assert len(seen) == sessions
+    listener.close()
+
+    # No Cra: says how to turn it on, exit 3 (not 1: the tool didn't fail, nothing ran).
+    off = subprocess.run([binary, "--cli-at", path + "-missing", "tabs_list"], capture_output=True, timeout=5, text=True)
+    assert off.returncode == 3 and not off.stdout and "Allow local agents to control Cra" in off.stderr, off
+    off_json = subprocess.run([binary, "--cli-at", path + "-missing", "--json", "tabs_list"], capture_output=True, timeout=5, text=True)
+    assert off_json.returncode == 3 and json.loads(off_json.stdout)["code"] == "unreachable", off_json
+print("MCP CLI: approval wait, control characters, stdin, timeout, dropped call, typed call, sessions, --json, image to a private file, failure on stderr, tools, mistakes with suggestions, skill, install, Cra off")

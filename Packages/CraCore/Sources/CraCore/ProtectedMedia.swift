@@ -165,8 +165,15 @@ public struct ProtectedMediaSites: Equatable, Sendable {
                        signInPaths: ["/content/account"], cookieHosts: ["fandango.com"]),
     ]
 
-    /// Off: every page is Chromium's, as before.
+    /// Off: every page is Chromium's, as before (unless `defaultEngine` is WebKit).
     public var isEnabled: Bool
+    /// Settings ▸ General ▸ Web engine: the engine a web page gets when no rule here picks one.
+    /// Chromium (the default) leaves the listed services to WebKit; WebKit takes every http(s)
+    /// page there, apart from `chromiumHosts`. Only Chromium shows any other scheme.
+    public private(set) var defaultEngine: PageEngine
+    /// The sites the user took back to Chromium with the Safari's Engine switch
+    /// (`ProtectedMediaChoices.kept`): they stay Chromium's while `defaultEngine` is WebKit.
+    public private(set) var chromiumHosts: [String]
     /// Lower-cased hosts without a leading dot, some with a path ("amazon.com/gp/video").
     public private(set) var hosts: [String]
     /// The sites whose protected videos move one page at a time.
@@ -174,8 +181,12 @@ public struct ProtectedMediaSites: Equatable, Sendable {
 
     /// `extraHosts` add to the list (tests, a user's own entries); `removedHosts` take sites
     /// off it. `mixedHosts` add plain mixed sites (tests: the scenarios' 127.0.0.1).
-    public init(isEnabled: Bool = true, extraHosts: [String] = [], removedHosts: [String] = [], mixedHosts: [String] = []) {
+    /// `defaultEngine` and `chromiumHosts`: the Web engine setting and the sites kept out of it.
+    public init(isEnabled: Bool = true, extraHosts: [String] = [], removedHosts: [String] = [], mixedHosts: [String] = [],
+                defaultEngine: PageEngine = .chromium, chromiumHosts: [String] = []) {
         self.isEnabled = isEnabled
+        self.defaultEngine = defaultEngine
+        self.chromiumHosts = chromiumHosts.compactMap(Self.normalizedHost).map { Self.split($0).host }
         var mixed = Self.defaultMixedSites
         for host in mixedHosts.compactMap(Self.normalizedHost) where !mixed.contains(where: { $0.host == host }) {
             mixed.append(MixedMediaSite(host: host))
@@ -187,9 +198,24 @@ public struct ProtectedMediaSites: Equatable, Sendable {
             .filter { !removed.contains($0) && seen.insert($0).inserted }
     }
 
+    /// The rules with the user's own choices on them (protected-media.json): the sites they added and
+    /// took off, the ones they keep in Chromium, and the Web engine setting. `extraHosts` and
+    /// `mixedHosts` are a test's own sites.
+    public init(choices: ProtectedMediaChoices, isEnabled: Bool = true, extraHosts: [String] = [], mixedHosts: [String] = []) {
+        self.init(isEnabled: isEnabled, extraHosts: extraHosts + choices.added, removedHosts: choices.removed, mixedHosts: mixedHosts,
+                  defaultEngine: choices.defaultEngine, chromiumHosts: choices.kept)
+    }
+
     /// The engine a page Cra opens at `url` gets.
     public func engine(for url: String) -> PageEngine {
-        listedHost(for: url) == nil ? .chromium : .webKit
+        listedHost(for: url) != nil || opensInWebKitByDefault(url) ? .webKit : .chromium
+    }
+
+    /// Whether `url` is WebKit's by the Web engine setting alone: a web page, the setting WebKit, and
+    /// its site not one the user keeps in Chromium.
+    public func opensInWebKitByDefault(_ url: String) -> Bool {
+        guard defaultEngine == .webKit, let host = Self.webHost(of: url) else { return false }
+        return !chromiumHosts.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     /// The listed entry `url` falls under, or nil (also while off).
@@ -207,7 +233,7 @@ public struct ProtectedMediaSites: Equatable, Sendable {
     /// The mixed site a page at `url` is on: nil while off, on a left-out host, and for a site
     /// that plays in WebKit as a whole (listed, or added with the Safari's Engine switch).
     public func mixedSite(for url: String) -> MixedMediaSite? {
-        guard isEnabled, let host = Self.webHost(of: url), listedHost(for: url) == nil else { return nil }
+        guard isEnabled, let host = Self.webHost(of: url), listedHost(for: url) == nil, !opensInWebKitByDefault(url) else { return nil }
         return mixedSites.first { $0.covers(host) }
     }
 
@@ -281,7 +307,8 @@ public struct ProtectedMediaSites: Equatable, Sendable {
     /// the user took it back to Chromium (`ProtectedMediaChoices.kept`). An incognito page doesn't,
     /// so no site is written to disk from it: its Safari's Engine switch still shows.
     public func movesWhenWidevineFails(at url: String, choices: ProtectedMediaChoices, incognito: Bool) -> Bool {
-        guard isEnabled, !incognito, let host = Self.webHost(of: url), listedHost(for: url) == nil, mixedSite(for: url) == nil else { return false }
+        guard isEnabled, !incognito, let host = Self.webHost(of: url), listedHost(for: url) == nil, mixedSite(for: url) == nil,
+              !opensInWebKitByDefault(url) else { return false }
         return !choices.kept.compactMap(Self.normalizedHost).contains { host == Self.split($0).host || host.hasSuffix("." + Self.split($0).host) }
     }
 
@@ -338,16 +365,21 @@ public struct ProtectedMediaChoices: Codable, Equatable, Sendable {
     /// Sites the user took back to Chromium with the Safari's Engine switch: Widevine that fails
     /// there doesn't move them again (`ProtectedMediaSites.movesWhenWidevineFails`).
     public var kept: [String]
+    /// Settings ▸ General ▸ Web engine (`ProtectedMediaSites.defaultEngine`): Chromium unless the
+    /// user picked WebKit.
+    public var defaultEngine: PageEngine
 
-    public init(added: [String] = [], removed: [String] = [], told: [String] = [], protectedVideos: [String] = [], kept: [String] = []) {
+    public init(added: [String] = [], removed: [String] = [], told: [String] = [], protectedVideos: [String] = [], kept: [String] = [],
+                defaultEngine: PageEngine = .chromium) {
         self.added = added
         self.removed = removed
         self.told = told
         self.protectedVideos = protectedVideos
         self.kept = kept
+        self.defaultEngine = defaultEngine
     }
 
-    private enum CodingKeys: String, CodingKey { case added, removed, told, protectedVideos, kept }
+    private enum CodingKeys: String, CodingKey { case added, removed, told, protectedVideos, kept, defaultEngine }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -356,10 +388,12 @@ public struct ProtectedMediaChoices: Codable, Equatable, Sendable {
         told = try c.decodeIfPresent([String].self, forKey: .told) ?? []
         protectedVideos = try c.decodeIfPresent([String].self, forKey: .protectedVideos) ?? []
         kept = try c.decodeIfPresent([String].self, forKey: .kept) ?? []
+        // An engine this Cra doesn't know (a later one's) loads as Chromium, not as a lost file.
+        defaultEngine = (try? c.decodeIfPresent(PageEngine.self, forKey: .defaultEngine)) ?? .chromium
     }
 
-    /// `protectedVideos` and `kept` are written only once they have an entry, so a file without
-    /// them stays as it was.
+    /// `protectedVideos` and `kept` are written only once they have an entry, and `defaultEngine` only
+    /// when it is WebKit, so a file without them stays as it was.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(added, forKey: .added)
@@ -367,6 +401,7 @@ public struct ProtectedMediaChoices: Codable, Equatable, Sendable {
         try c.encode(told, forKey: .told)
         if !protectedVideos.isEmpty { try c.encode(protectedVideos, forKey: .protectedVideos) }
         if !kept.isEmpty { try c.encode(kept, forKey: .kept) }
+        if defaultEngine != .chromium { try c.encode(defaultEngine, forKey: .defaultEngine) }
     }
 
     /// After choosing `engine` for `url`'s site. Chromium keeps the site there (`kept`); WebKit
@@ -385,7 +420,8 @@ public struct ProtectedMediaChoices: Codable, Equatable, Sendable {
                 }
             }
         }
-        return ProtectedMediaChoices(added: r.added, removed: r.removed, told: told, protectedVideos: protectedVideos, kept: kept)
+        return ProtectedMediaChoices(added: r.added, removed: r.removed, told: told, protectedVideos: protectedVideos, kept: kept,
+                                     defaultEngine: defaultEngine)
     }
 
     /// After the user closed `service`'s toast.

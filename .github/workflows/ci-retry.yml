@@ -1,0 +1,44 @@
+name: Retry CI jobs no runner took
+
+# This repository's macOS runners are scarce: a job that waits too long is cancelled with "The job was not acquired by
+# Runner of type hosted even after multiple attempts" before any step runs, and its run goes red (7 Dec 2026: most red
+# runs on main). When a CI run on main ends with only such jobs missing, and its commit is still main's newest, this
+# runs them again, up to two more attempts. A job that failed, timed out or was cancelled while running is never
+# retried (scripts/ci-unstarted-jobs.py decides; Tests/test_ci_unstarted_jobs.py).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci-unstarted-jobs.py
+          sparse-checkout-cone-mode: false
+      - name: Retry the jobs no runner took
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$head" != "$SHA" ]; then
+            echo "not retried, main has moved on to $head (its own run covers it)"
+            exit 0
+          fi
+          gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" > jobs.json
+          if python3 -I scripts/ci-unstarted-jobs.py jobs.json; then
+            gh run rerun "$RUN" --failed
+          fi

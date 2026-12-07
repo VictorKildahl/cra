@@ -7,6 +7,11 @@ enum MCPTransportTests {
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
             MCPConnection.bridge(path: CommandLine.arguments[2])
         }
+        // `Cra --cli`, on a socket of the test's own (mcp_cli_test.py). The installed `cra` script puts --cli first.
+        let words = CommandLine.arguments.dropFirst().drop { $0 == "--cli" }
+        if words.count >= 2, words.first == "--cli-at" {
+            MCPConnection.command(Array(words.dropFirst(2)), path: words.dropFirst().first!)
+        }
         _ = try MCPConnection.address("/tmp/mcp-test.sock")
         do {
             _ = try MCPConnection.address(String(repeating: "x", count: 110))

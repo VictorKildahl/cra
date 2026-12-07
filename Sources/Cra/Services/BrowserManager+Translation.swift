@@ -37,7 +37,7 @@ extension BrowserManager {
             guard let self, let rt, self.runtimes[id] === rt else { return }
             let engine = OnDeviceTranslation.engine(macOS: ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
                                                     source: state.source, target: to, availability: availability,
-                                                    chromiumTranslated: state.translated)
+                                                    chromiumTranslated: state.translated, google: self.store.settings.translateWithGoogle)
             CraLog.note("page \(rt.browser.isIncognito ? "(incognito)" : CraLog.host(state.url)) translate: "
                         + "\(engine == .onDevice ? "on the Mac" : "by Chromium") \(state.source)→\(to)")
             if engine == .onDevice { return self.translateOnDevice(rt, from: state.source, to: to) }
@@ -96,9 +96,25 @@ extension BrowserManager {
             guard let self, let rt, current() else { return }
             let texts = json.flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
             guard !texts.isEmpty else { return self.finishOnDevice(rt, page, succeeded: false) }
-            OnDeviceTranslator.translate(texts, from: source, to: target, in: rt.browser.containerView.window?.contentView) { [weak self, weak rt] out in
+            // Each part is written as it comes, so the top of the page reads translated while the rest is still
+            // being translated (#1311); the end writes them all once more, in case a part's write was lost.
+            var parts = 0
+            OnDeviceTranslator.translate(texts, from: source, to: target, in: rt.browser.containerView.window?.contentView,
+                                         progress: { [weak self, weak rt] part in
                 guard let self, let rt, current() else { return }
-                guard let out, out.count == texts.count else { return self.finishOnDevice(rt, page, succeeded: false) }
+                parts += 1
+                if parts == 1 { CraLog.note("page \(rt.browser.isIncognito ? "(incognito)" : CraLog.host(page.url)) translate: first part \(part.count) of \(texts.count) on the Mac") }
+                self.evaluateForTranslation(rt, MobileTranslate.applyScript(updates: part)) { _ in }
+            }) { [weak self, weak rt] out in
+                guard let self, let rt, current() else { return }
+                guard let out, out.count == texts.count else {
+                    // Parts already written go back to the page's own words: a failed translation leaves no half page.
+                    guard parts > 0 else { return self.finishOnDevice(rt, page, succeeded: false) }
+                    return self.evaluateForTranslation(rt, MobileTranslate.restoreScript) { [weak self, weak rt] _ in
+                        guard let self, let rt, current() else { return }
+                        self.finishOnDevice(rt, page, succeeded: false)
+                    }
+                }
                 self.evaluateForTranslation(rt, MobileTranslate.applyScript(out)) { [weak self, weak rt] _ in
                     guard let self, let rt, current() else { return }
                     self.finishOnDevice(rt, page, succeeded: true)

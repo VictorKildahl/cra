@@ -2,6 +2,7 @@
 # after the tab and stays in the background, as Chrome's does, and the tab isn't reloaded. ⌘⇧-click brings the copy to
 # the front (CraCore ReloadClickTests: a test copy behind other apps doesn't get a second modified press reliably).
 # promise: #1149
+requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout reload, 7 Dec 2026)
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}

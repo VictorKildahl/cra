@@ -12,6 +12,8 @@ protocol PageCommandHost: AnyObject {
     var commandWindow: NSWindow? { get }
     /// Where the page sits on screen: Share's list hangs from its top centre.
     var commandPageScreenRect: NSRect? { get }
+    /// The page's colour as its toolbar takes it (a CSS hex), for Capture in Portrait Mode's Use Website Color.
+    var commandPageColor: String? { get }
     func showCommandToast(_ text: String, action: ShinyToast.Action?)
 }
 
@@ -93,24 +95,48 @@ enum PageCommands {
         }
     }
 
-    /// Arc's File ▸ Capture in Portrait Mode: the page laid out at a phone's width (390 × 844 pt,
-    /// the layout a site gives an iPhone 15) and captured at 3x, then put back as it was.
-    static func capturePortrait(_ host: PageCommandHost) {
-        guard let b = host.commandBrowser else { return }
-        host.showCommandToast("Capture in Progress", action: nil)
-        let metrics = #"{"width":390,"height":844,"deviceScaleFactor":3,"mobile":true}"#
-        b.sendDevToolsMethod("Emulation.setDeviceMetricsOverride", params: metrics) { [weak host] _, error in
+    /// Arc's Capture in Portrait Mode (GitHub #1295): the visible page, as laid out in the window, in Arc's popover
+    /// (PortraitCapturePopover), hung off the page's left edge as Arc 1.176.1 does from File ▸ Capture in Portrait
+    /// Mode, or under `anchor` (a button). Its button copies the framed image with the shutter sound and the toast.
+    /// Set by the developer bar's Capture Window button just before it asks for the capture, so the popover hangs
+    /// under that button as Arc's does; File ▸ Capture in Portrait Mode leaves it nil (the page's left edge).
+    static var nextPortraitAnchor: (view: NSView, rect: NSRect, edge: NSRectEdge)?
+
+    static func capturePortrait(_ host: PageCommandHost, anchor: (view: NSView, rect: NSRect, edge: NSRectEdge)? = nil) {
+        let anchor = anchor ?? nextPortraitAnchor
+        nextPortraitAnchor = nil
+        guard let b = host.commandBrowser, let window = host.commandWindow, let content = window.contentView else { return }
+        if PortraitCapturePopover.shared.isShown { PortraitCapturePopover.shared.close(); return }
+        let siteColor = PortraitCapture.parseColor(host.commandPageColor)
+        b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png"}"#) { [weak host, weak window] shot, error in
             MainActor.assumeIsolated {
-                guard error == nil else { host.map { finishCapture($0, nil, error: error) }; return }
-                // A layout pass and a paint at the new width before the shot.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png"}"#) { shot, error in
-                        b.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
-                        MainActor.assumeIsolated { host.map { finishCapture($0, shot, error: error) } }
-                    }
+                guard let host, let window, window.isVisible else { return }
+                guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
+                      let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), let page = NSImage(data: png),
+                      page.size.width > 0, page.size.height > 0 else {
+                    NSLog("Cra: portrait capture failed: %@", error ?? "no data")
+                    host.showCommandToast("Capture Failed", action: nil)
+                    return
+                }
+                let pageRect = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
+                let place = anchor.flatMap { $0.view.window === window ? $0 : nil } ?? (content, pageRect, .minX)
+                let source = PortraitCapturePopover.Source(page: page, siteColor: siteColor, wallpaper: desktopPicture(for: window))
+                PortraitCapturePopover.shared.show(relativeTo: place.rect, of: place.view, edge: place.edge, source: source) { [weak host] png, size in
+                    guard let host else { return }
+                    CraLog.note("portrait capture copied \(Int(size.width))x\(Int(size.height))")
+                    deliverCapture(host, png)
                 }
             }
         }
+    }
+
+    /// The window's screen's desktop picture, for Use Desktop Wallpaper; nil when macOS gives none it can draw.
+    private static func desktopPicture(for window: NSWindow) -> NSImage? {
+        guard let screen = window.screen ?? NSScreen.main, let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue,
+              let image = NSImage(contentsOf: url), image.size.width > 0 else { return nil }
+        return image
     }
 
     /// Arc's (and Chrome's) Edit ▸ Find ▸ Jump to Selection (⌘J): the page scrolls its selection into view.
@@ -128,6 +154,11 @@ enum PageCommands {
             host.showCommandToast("Capture Failed", action: nil)
             return
         }
+        deliverCapture(host, png)
+    }
+
+    /// The clipboard, the shutter and the toast with Save, for every page capture.
+    private static func deliverCapture(_ host: PageCommandHost, _ png: Data) {
         copyCapture(png)
         CaptureSound.play()
         host.showCommandToast("Screenshot Copied to Clipboard", action: ShinyToast.Action(title: "Save") { [weak host] in
@@ -223,6 +254,7 @@ extension MainWindowController: PageCommandHost {
     }
     var commandWindow: NSWindow? { window }
     var commandPageScreenRect: NSRect? { browsers.visibleRuntime.flatMap(pageScreenRect) }
+    var commandPageColor: String? { browsers.visibleRuntime?.themeColor }
     func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
 }
 
@@ -236,5 +268,6 @@ extension LittleWindowController: PageCommandHost {
         guard let view = browser?.containerView, let w = view.window, w === window, !view.isHiddenOrHasHiddenAncestor else { return nil }
         return w.convertToScreen(view.convert(view.bounds, to: nil))
     }
+    var commandPageColor: String? { state.themeColor }
     func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
 }
