@@ -212,8 +212,30 @@ jobs:
           path: build/app-icon-cache
           key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
 
+      # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
+      # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.
+      - name: Restore the last build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-arm64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+          restore-keys: app-build-arm64-${{ steps.xcode.outputs.hash }}-
+
       - name: Build (debug, ad-hoc signed)
         run: scripts/build.sh debug
+
+      - name: Keep the build
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-arm64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
 
       - name: Verify bundle
         run: |
@@ -281,8 +303,30 @@ jobs:
           path: build/app-icon-cache
           key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
 
+      # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
+      # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.
+      - name: Restore the last build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/swiftpm-engine-x86_64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-x86_64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+          restore-keys: app-build-x86_64-${{ steps.xcode.outputs.hash }}-
+
       - name: Build (debug, ad-hoc signed)
         run: CRA_ARCH=x86_64 scripts/build.sh debug
+
+      - name: Keep the build
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/swiftpm-engine-x86_64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-x86_64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
 
       - name: Verify bundle
         run: |

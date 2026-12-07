@@ -79,6 +79,10 @@ SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 [ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
 # Debug builds skip most of the Cra module nothing imports (scripts/slim-app-module.sh).
 if [ "$CONFIG" = debug ]; then source scripts/slim-app-module.sh; slim_app_module; fi
+# Debug builds decide what to compile again by each source's bytes, not its date: after a checkout, a branch switch or
+# CI restoring the last run's folder onto a fresh clone, only the files that really changed compile (every source
+# touched: 52 s -> 11 s here). Adding or removing it compiles everything once, as any change of flags does.
+[ "$CONFIG" = debug ] && SWIFT_ARGS+=(-Xswiftc -enable-incremental-file-hashing)
 
 swift build "${SWIFT_ARGS[@]}"
 # Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
