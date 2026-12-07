@@ -10,6 +10,9 @@ R="$T/repo"
 mkdir -p "$R/scripts" "$R/resources"
 cp scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh "$R/scripts/"
 cp -R resources/AppIcon.icon "$R/resources/"
+# The drawing program render-icon-as-macos.sh compiled before (kept by its source and compiler, so a stale one isn't
+# used): compiling it again took about 5 s of each run and isn't what this checks.
+[ -d build/icon-render ] && mkdir -p "$R/build" && cp -R build/icon-render "$R/build/"
 "$R/scripts/compile-app-icon.sh" "$T/a" > /dev/null 2>&1 || fail "the first compile failed"
 [ "$(ls "$R/build/app-icon-cache" | wc -l | tr -d ' ')" = 1 ] || fail "nothing kept in build/app-icon-cache"
 kept="$R/build/app-icon-cache/$(ls "$R/build/app-icon-cache")"

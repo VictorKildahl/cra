@@ -91,7 +91,7 @@ jobs:
 
       # Also when a test failed: the library was built either way.
       - name: Keep CraCore for the harnesses
-        if: always() && steps.cracore.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.cracore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -100,16 +100,18 @@ jobs:
             !build/harness-cracore/inc-*.lock
           key: ${{ steps.cracore.outputs.cache-primary-key }}
 
-      # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change.
+      # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change. None of the saves
+      # run in a cancelled job: one cut short used few entries, pruned the rest and saved 6 MB of 220, and the next run
+      # compiled every harness again.
       - name: Keep the harness binaries
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           [ -d build/harness-bin ] || exit 0
           find build/harness-bin -mindepth 2 -maxdepth 2 -type d -mmin +240 -exec rm -rf {} +
           du -sh build/harness-bin
 
       - name: Save the harness binaries
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -119,7 +121,7 @@ jobs:
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
 
       - name: Save CraCore's test build
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -228,7 +230,7 @@ jobs:
         run: scripts/build.sh debug
 
       - name: Keep the build
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -319,7 +321,7 @@ jobs:
         run: CRA_ARCH=x86_64 scripts/build.sh debug
 
       - name: Keep the build
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: |
