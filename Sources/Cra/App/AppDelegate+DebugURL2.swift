@@ -21,6 +21,14 @@ extension AppDelegate {
         }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
+        // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in
+        // Portrait Mode's popover and the image its button would copy (#1295).
+        if let label = dict["portraitCapture"] { CraLog.note(PortraitCapturePopover.shared.debugState(label)); return true }
+        // portraitCapturePick=website|wallpaper|watermark|color:<0…1>|capture: a click on that control of the popover.
+        if let what = dict["portraitCapturePick"] {
+            if !PortraitCapturePopover.shared.debugPick(what) { CraLog.note("portrait capture pick \(what): not done") }
+            return true
+        }
         // capturePick=x,y (deeper=1: ⌥ held): what Capture's click would take there (#451).
         if let g = dict["capturePick"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             main.debugCapturePick(at: NSPoint(x: g[0], y: g[1]), deeper: dict["deeper"] == "1"); return true

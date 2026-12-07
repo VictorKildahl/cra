@@ -2762,6 +2762,12 @@
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPlainTextSummaryIsReadBackIntoItsSections  2af4d702a361
 #1294  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyAShortPageIsCalledTooShort  2ca4206faa54
 #1294  iOS/CraUITests/BrowserTests.swift::testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo  43a8079a376e
+#1295  Packages/CraCore/Tests/CraCoreTests/PortraitCaptureTests.swift::choicesRoundTrip  d2958bb42c7e
+#1295  Packages/CraCore/Tests/CraCoreTests/PortraitCaptureTests.swift::imageIsArcsFramedPage  d8cf3c69a541
+#1295  Packages/CraCore/Tests/CraCoreTests/PortraitCaptureTests.swift::previewPage  3ca7ae9cb85c
+#1295  Packages/CraCore/Tests/CraCoreTests/PortraitCaptureTests.swift::sliderColours  524e10a73702
+#1295  Packages/CraCore/Tests/CraCoreTests/PortraitCaptureTests.swift::websiteGradient  d0d8ac748865
+#1295  Tests/Scenarios/portrait-capture.scenario  3a36e1fd0509
 #1296  Packages/CraCore/Tests/CraCoreTests/SplitDropProposalTests.swift::aLinkOnAWindowWithNoPageOpensANewTab  e56e2aac94d2
 #1296  Tests/Scenarios/empty-window-link-drop.scenario  0d226a2c905a
 #1297  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::theSavedTokenSurvivesAnotherKagiProvider  4834fbd62f4c
