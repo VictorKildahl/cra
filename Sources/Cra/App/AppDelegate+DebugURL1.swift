@@ -94,6 +94,12 @@ extension AppDelegate {
             return true
         }
         // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
+        if let toggle = dict["toolbarSidebarToggle"] {
+            if toggle == "settling" { main.debugSettleLibraryClosed() }
+            let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
+            CraLog.note("toolbar sidebar toggle: \(bar?.debugPressSidebarToggle() == true ? "pressed" : "missing")")
+            return true
+        }
         if let command = dict["toolbar"] { CraLog.note(main.shell.debugToolbar(command)); return true }
         // toolbarColor=<label>: the colour the first pane's bar is painted in (#629).
         if let label = dict["toolbarColor"] { CraLog.note(main.shell.toolbarColorReadout(label)); return true }

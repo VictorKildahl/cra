@@ -160,6 +160,15 @@ the same bytes in every file and search folder they name. Most of a harness's ti
 run. A compile that names a temporary folder its binary would keep is compiled every time, so a stand-in library
 (the harnesses' `CraCEF`) gets `-Xlinker -install_name -Xlinker @rpath/libCraCEF.dylib` and the binary
 `-Xlinker -rpath -Xlinker @executable_path`, not its `mktemp` folder. `CRA_HARNESS_CACHE=0` compiles everything.
+CraCore's library for the harnesses (`scripts/harness-cracore.sh`) builds incrementally, and the cache keys a Swift
+library beside its module by the module alone: CraCore's module stays byte for byte the same while only function
+bodies change, so after most CraCore changes the library takes about 5 s and no harness compiles again. A harness
+compile that misses builds incrementally too, in `build/harness-inc/<its arguments>`: what it takes from the
+harness's `mktemp` folder (a generated source, a stand-in's object, a search folder with its module) is copied in under
+a fixed name and the binary goes to a path of its own, so the driver sees the same arguments each run and compiles only
+what a change reaches (store-tests after a SidebarStore.swift edit: about 2 s where the whole compile took 20 to 30
+on one core). One compile holds a folder at a time; another beside it compiles whole. `CRA_HARNESS_INCREMENTAL=0`
+compiles misses whole.
 
 Debug builds (`scripts/build.sh debug`, `scripts/dev.sh`) write a Cra module without its internal declarations or
 function bodies (`scripts/slim-app-module.sh`). Its emit-module job type-checked every declaration in `Sources/Cra` on
@@ -170,8 +179,24 @@ change in a typical file builds in about half the time. A big file's own compile
 cra://debug's commands, 4,000 lines that once sat in `AppDelegate.handleInternalURL`, live in
 `App/AppDelegate+DebugURL1.swift` to `…6.swift`, which the case runs in order (lint's `debug-url-part-not-called` keeps
 each one called): an edit there compiles about a quarter of what it did, and one elsewhere in `AppDelegate.swift` less
-than half. A new command goes in any part; split one that grows past about 1,000 lines. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's
-`po` on Cra's own types. Release builds don't change.
+than half. A new command goes in any part; split one that grows past about 1,000 lines.
+`MainWindowController`'s sections are files of their own for the same reason (`UI/Windows/MainWindowController+PageWindows.swift`,
+`+Tabs`, `+Library`, `+Extensions`, `+CommandBar`, `+AgentPills`, `+Observation`, `+WindowDelegate`, and `CraWindow.swift`):
+an edit compiles about a third of what the 8,300-line file did. Stored properties stay in the class, in
+`MainWindowController.swift`; a section that grows past about 1,500 lines gets a file of its own. `LittleWindowController`
+is split the same way (`+Toolbar`, `+Peek`, `+Profile`, `+Delegates`, `+DevTools`, `+PageHealth`), its views in
+`LittleShellView.swift` and `LittleToolbarView.swift`. `CRA_FULL_MODULE=1` builds the whole module, for LLDB's `po` on
+Cra's own types. Release builds don't change.
+
+An `@Observable` class keeps only its stored properties and initializers in its body; its methods and computed
+properties live in an extension in the same file (lint's `observable-long-body`). The macro's expansion reads the
+whole body, and every compile job of a file that uses one of the class's members expands it again: with SidebarStore's
+4,000-line body, that was about 10 G instructions, a second, in most of the app's compile jobs.
+
+One expression can cost as much as a file: `AgentGlow.state` built an array of four `CGFloat` differences and tested
+it in one chain, which took the type checker over 4 s, nine tenths of its file's compile job. Typing the steps
+(`let gaps: [CGFloat] = …`) took that to nothing. To find such expressions, build with
+`-Xswiftc -Xfrontend -Xswiftc -warn-long-expression-type-checking=200`.
 
 A test waits for what it waits on, not for time: a save is flushed (`SidebarStore.flushSaves()`, `JSONStore.flush()`)
 rather than slept past, and a manual clock runs days in a second. Sync's look runs every 30 seconds of such a clock, so

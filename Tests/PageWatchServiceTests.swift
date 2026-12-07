@@ -82,6 +82,8 @@ enum PageWatchServiceTests {
             return pages[url]
         }
         func release() { waiting.forEach { $0.resume() }; waiting.removeAll() }
+        /// A call this test is keeping waiting (`hold`).
+        var isHolding: Bool { !waiting.isEmpty }
     }
 
     /// The model, scripted stage by stage: by default it reads "the price drops below $100" as a limit of 100 and
@@ -119,6 +121,8 @@ enum PageWatchServiceTests {
         }
 
         func release() { waiting.forEach { $0.resume() }; waiting.removeAll() }
+        /// A call this test is keeping waiting (`hold`).
+        var isHolding: Bool { !waiting.isEmpty }
     }
 
     /// Notification Center as macOS would hold it.
@@ -180,8 +184,17 @@ enum PageWatchServiceTests {
         func current(_ id: UUID) -> PageWatch? { service.watches.watch(id: id) }
 
         /// Lets the service's tasks run to where they wait. A baseline is a load and up to three model calls, each
-        /// several hops; fifty yields were sometimes one short of that.
-        func settle() async { for _ in 0..<200 { await Task.yield() } }
+        /// several hops; fifty yields were sometimes one short of that. The calls' closures aren't on the main actor, so
+        /// each goes through the shared threads and back: on a loaded machine (CI) that outlasts any count of yields, and
+        /// a stage was missing. So it also waits, up to 2 s, while a check is running and none of its calls is held here.
+        func settle() async {
+            for _ in 0..<200 { await Task.yield() }
+            let deadline = Date().addingTimeInterval(2)
+            while service.checkingID != nil, !site.isHolding, !model.isHolding, Date() < deadline {
+                try? await Task.sleep(nanoseconds: 1_000_000)
+                for _ in 0..<20 { await Task.yield() }
+            }
+        }
 
         func advance(_ seconds: TimeInterval) async {
             clock.advance(by: seconds)

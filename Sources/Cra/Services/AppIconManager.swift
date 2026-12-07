@@ -12,6 +12,35 @@ import UniformTypeIdentifiers
 @MainActor
 @Observable
 final class AppIconManager {
+    private(set) var selectedID: String
+
+    /// The user's own icon, kept even while a preset is selected.
+    private(set) var customImage: NSImage?
+
+    private init() {
+        let stored = UserDefaults.standard.string(forKey: Keys.selected) ?? Self.defaultID
+        let custom = NSImage(contentsOf: Self.customURL)
+        let known = Self.presets.contains { $0.id == stored } || (stored == Self.customID && custom != nil)
+        selectedID = known ? stored : Self.defaultID
+        customImage = custom
+    }
+
+    /// The picked icon as the Dock tile gets it, nil while the Dock draws the bundle's own (Segments, in the
+    /// system's icon style; AppIconBundle.dockImage). Chromium's download view draws it too (ChromiumDockTile).
+    @ObservationIgnored private(set) var dockImage: NSImage?
+
+    /// This launch found a Finder icon an earlier Cra put on Cra.app (#724), so the Dock's cache of the bundle's
+    /// icon may still be that pick: Segments is given to the Dock until Cra quits (AppIconBundle.dockImage).
+    @ObservationIgnored private var bundleIconStale = false
+
+    /// The app has given the Dock a picture (applicationIconImage) that it hasn't taken back.
+    @ObservationIgnored private var gaveDockImage = false
+
+    /// How often applicationIconImage was set this launch, for cra://debug?dockTile (sets=, #739).
+    @ObservationIgnored private var applicationIconSets = 0
+}
+
+extension AppIconManager {
     static let shared = AppIconManager()
 
     struct Option: Identifiable, Equatable {
@@ -20,7 +49,9 @@ final class AppIconManager {
     }
 
     static let defaultID = "segments"
+
     static let customID = "custom"
+
     /// Segments, then Arc's own icon set in Arc's order (its AppIcon cases: original, candy, hologram, neon,
     /// flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around Cra's C
     /// by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons), then Cra's earlier alternates.
@@ -46,35 +77,12 @@ final class AppIconManager {
         static let selected = "appIcon"
         static let customPath = "appIconCustomPath"
     }
+
     private static var changedNotification: Notification.Name {
         Notification.Name((Bundle.main.bundleIdentifier ?? "dk.kildahl.cra") + ".appIconChanged")
     }
 
-    private(set) var selectedID: String
-    /// The user's own icon, kept even while a preset is selected.
-    private(set) var customImage: NSImage?
-
     private static var customURL: URL { AppPaths.file("AppIcon.png") }
-
-    private init() {
-        let stored = UserDefaults.standard.string(forKey: Keys.selected) ?? Self.defaultID
-        let custom = NSImage(contentsOf: Self.customURL)
-        let known = Self.presets.contains { $0.id == stored } || (stored == Self.customID && custom != nil)
-        selectedID = known ? stored : Self.defaultID
-        customImage = custom
-    }
-
-    /// The picked icon as the Dock tile gets it, nil while the Dock draws the bundle's own (Segments, in the
-    /// system's icon style; AppIconBundle.dockImage). Chromium's download view draws it too (ChromiumDockTile).
-    @ObservationIgnored private(set) var dockImage: NSImage?
-
-    /// This launch found a Finder icon an earlier Cra put on Cra.app (#724), so the Dock's cache of the bundle's
-    /// icon may still be that pick: Segments is given to the Dock until Cra quits (AppIconBundle.dockImage).
-    @ObservationIgnored private var bundleIconStale = false
-    /// The app has given the Dock a picture (applicationIconImage) that it hasn't taken back.
-    @ObservationIgnored private var gaveDockImage = false
-    /// How often applicationIconImage was set this launch, for cra://debug?dockTile (sets=, #739).
-    @ObservationIgnored private var applicationIconSets = 0
 
     /// At start-up, before the Dock first draws the running app's tile. A Finder icon 0.1.54 or 0.1.55 put on
     /// Cra.app comes off (#724).

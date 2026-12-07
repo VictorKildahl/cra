@@ -10,6 +10,44 @@ import SwiftUI
 @MainActor
 @Observable
 final class TabSwitcher {
+    private(set) var items: [Item] = []
+
+    var selectedIndex = 0
+
+    private(set) var isOpen = false
+
+    /// The space's selection colour and appearance, set before opening.
+    var highlight: Color = .clear
+
+    var isDark = true
+
+    var palette: SpacePalette?
+
+    @ObservationIgnored var onShow: () -> Void = {}
+
+    @ObservationIgnored var onHide: () -> Void = {}
+
+    @ObservationIgnored var onCommit: (UUID) -> Void = { _ in }
+
+    /// The direction a key press cycles in when it is one of the switcher's own shortcuts.
+    @ObservationIgnored var direction: (NSEvent) -> Int? = { _ in nil }
+
+    @ObservationIgnored private var hold: NSEvent.ModifierFlags = []
+
+    @ObservationIgnored private var monitor: Any?
+
+    @ObservationIgnored private var showWork: DispatchWorkItem?
+
+    @ObservationIgnored private var pointerAtShow: NSPoint?
+
+    init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.cancel() }
+        }
+    }
+}
+
+extension TabSwitcher {
     struct Item: Identifiable {
         /// The tab picking the card goes to (a split's pane on screen or used last).
         let id: UUID
@@ -34,31 +72,6 @@ final class TabSwitcher {
     struct SpaceLabel {
         var title: String
         var icon: NSImage?
-    }
-
-    private(set) var items: [Item] = []
-    var selectedIndex = 0
-    private(set) var isOpen = false
-    /// The space's selection colour and appearance, set before opening.
-    var highlight: Color = .clear
-    var isDark = true
-    var palette: SpacePalette?
-
-    @ObservationIgnored var onShow: () -> Void = {}
-    @ObservationIgnored var onHide: () -> Void = {}
-    @ObservationIgnored var onCommit: (UUID) -> Void = { _ in }
-    /// The direction a key press cycles in when it is one of the switcher's own shortcuts.
-    @ObservationIgnored var direction: (NSEvent) -> Int? = { _ in nil }
-
-    @ObservationIgnored private var hold: NSEvent.ModifierFlags = []
-    @ObservationIgnored private var monitor: Any?
-    @ObservationIgnored private var showWork: DispatchWorkItem?
-    @ObservationIgnored private var pointerAtShow: NSPoint?
-
-    init() {
-        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.cancel() }
-        }
     }
 
     /// The switcher's shortcut (⌃Tab forward, ⌃⇧Tab back). The first press opens it on the

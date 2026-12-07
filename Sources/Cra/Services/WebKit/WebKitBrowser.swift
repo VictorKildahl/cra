@@ -961,7 +961,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             guard let web = webView else { return }
             let sel = NSSelectorFromString("_evaluateJavaScriptWithoutUserGesture:completionHandler:")
             guard web.responds(to: sel) else { return executeJavaScript(script) }
-            typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, @convention(block) (Any?, Error?) -> Void) -> Void
+            // @escaping: WebKit keeps the handler past the call, and a non-escaping block it kept is a crash ("closure
+            // argument passed as @noescape to Objective-C has escaped", the external-app-links scenario).
+            typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, @escaping @convention(block) (Any?, Error?) -> Void) -> Void
             unsafeBitCast(web.method(for: sel), to: Evaluate.self)(web, sel, script as NSString, { _, _ in })
         }
     }

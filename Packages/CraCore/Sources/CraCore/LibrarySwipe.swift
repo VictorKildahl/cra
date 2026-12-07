@@ -18,6 +18,24 @@ public enum LibrarySwipe {
     /// The spring's response (SwiftUI's, a CASpringAnimation's perceptual duration): the window tint settles on it
     /// too, with the strip (it stayed on Dia's 0.4 s and trailed the sidebar after #613's first fix).
     public static let response: TimeInterval = 0.205
+    /// Keep a partially closed Library's visible width when rebasing it onto the docked tab list.
+    public struct PinStart {
+        public let reveal: CGFloat
+        public let widthCorrection: CGFloat
+
+        public init(reveal: CGFloat, drawnWidth: CGFloat, base: CGFloat, library: CGFloat) {
+            self.reveal = reveal
+            widthCorrection = drawnWidth - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: library)
+        }
+
+        public func remaining(at current: CGFloat) -> CGFloat {
+            if current > reveal {
+                return max(0, (1 - current) / max(0.001, 1 - reveal))
+            }
+            return min(1, max(0, current / max(0.001, reveal)))
+        }
+    }
+
     /// A release faster than this (pages per second) goes its way whatever the position.
     public static let flickSpeed: CGFloat = 0.8
 
@@ -86,6 +104,24 @@ public enum LibrarySwipe {
     public static func contentPoint(_ p: CGPoint, reveal r: CGFloat, anchor: CGPoint) -> CGPoint {
         let s = contentScale(reveal: r)
         return CGPoint(x: anchor.x + (p.x - anchor.x) * s, y: anchor.y + (p.y - anchor.y) * s)
+    }
+
+    /// The docked sidebar's window controls recede with the outgoing Space. Then the
+    /// incoming row rides the Library in from the edge, with no second set over Search.
+    public static func dockedWindowControls(reveal r: CGFloat, base: CGFloat, library: CGFloat,
+                                            side: SidebarSide, windowWidth: CGFloat) -> (offset: CGFloat, opacity: CGFloat) {
+        let leading = CGFloat(TrafficLightLayout.leading)
+        let width = sidebarWidth(reveal: r, base: base, library: library)
+        let origin = side == .left ? 0 : windowWidth - width
+        if r < contentFade.upperBound {
+            let anchor = contentAnchor(library: library, height: 0)
+            let x = contentPoint(CGPoint(x: leading, y: 0), reveal: r, anchor: anchor).x
+            return (origin + x - leading, contentAlpha(reveal: r))
+        }
+        let x = libraryX(reveal: r, base: base, library: library)
+        // The window clips the incoming row on the left. On the right keep it from
+        // appearing over the web page before the row enters the sidebar column.
+        return (origin + x, side == .left ? 1 : min(1, max(0, 1 + x / leading)))
     }
 
     /// How far the Library's rail stretches back toward the column's leading edge at reveal `r`. Past the Library

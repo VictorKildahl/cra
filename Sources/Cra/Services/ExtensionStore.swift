@@ -9,6 +9,68 @@ import Observation
 @MainActor
 @Observable
 final class ExtensionStore {
+    /// Web Store copies whose store install was live this session ("<profile>/<id>"). The copy
+    /// keeps its folder until the next launch, when the store install is on disk.
+    @ObservationIgnored private var liveStoreInstalls: Set<String> = []
+
+    @ObservationIgnored private var copyRemovals = ExtensionCopyRemovals()
+
+    /// Set once a quit is confirmed: an install it cuts short says nothing about the store (#491).
+    @ObservationIgnored var isQuitting = false
+
+    /// Extension IDs asked of the store in a profile this session ("<profile>/<id>"), each once.
+    @ObservationIgnored private var webStoreAsked: Set<String> = []
+
+    /// The Web Store extensions shared with every profile (shared-extensions.json).
+    private(set) var shares = ExtensionStore.loadShared()
+
+    /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
+    @ObservationIgnored private var sharedAsked: Set<String> = []
+
+    private(set) var entries: [Entry] = []
+
+    /// Set once the folder changed in this session; a restart loads the change.
+    private(set) var needsRestart = false
+
+    init() {
+        reload()
+        // Keep what was taken over from another browser, so it is only read once.
+        if !FileManager.default.fileExists(atPath: Self.pinnedFile.path), !pinned.shared.isEmpty { savePinned() }
+    }
+
+    // MARK: Proxy (GitHub #107)
+
+    /// Per profile folder, the turned-on extensions that set the proxy, the one Chromium applies
+    /// first. Two of them collide quietly: the others get "controlled_by_other_extensions",
+    /// which only the extensions themselves show, so the log and diagnostics name them.
+    private(set) var proxyControllers: [String: [ExtensionProxyControl.Controller]] = [:]
+
+    /// Each profile's pins, like Arc's (GitHub #107).
+    private(set) var pinned = ExtensionStore.loadPinned()
+
+    private(set) var iconStyles: [String: IconStyle] = {
+        guard let data = try? Data(contentsOf: ExtensionStore.iconStylesFile) else { return [:] }
+        return (try? JSONDecoder().decode([String: IconStyle].self, from: data)) ?? [:]
+    }()
+
+    /// One image per extension, so the toolbar sees the same object until the style or the
+    /// image it was made from changes.
+    @ObservationIgnored private var toolbarIcons: [String: (base: NSImage?, image: NSImage?)] = [:]
+
+    // MARK: Live actions (GitHub #106: chrome.action.setIcon, setTitle)
+
+    /// What extensions set on their toolbar actions while running, from Chromium
+    /// (ExtensionActions forwards Extensions.actionUpdated).
+    private(set) var actions = ExtensionActionStates()
+
+    /// Decoded icons by their PNG bytes, so a redraw sees the same image until the icon changes.
+    @ObservationIgnored private var actionIcons: [Data: NSImage] = [:]
+
+    /// Recent badged icons, so a redraw sees the same image until icon, badge or ink change.
+    @ObservationIgnored private var badgedIcons: [(icon: NSImage, badge: ExtensionBadge, tint: NSColor, image: NSImage)] = []
+}
+
+extension ExtensionStore {
     struct Entry: Identifiable, Hashable {
         let id: String          // folder name
         let name: String
@@ -237,10 +299,6 @@ final class ExtensionStore {
         return true
     }
 
-    /// Web Store copies whose store install was live this session ("<profile>/<id>"). The copy
-    /// keeps its folder until the next launch, when the store install is on disk.
-    @ObservationIgnored private var liveStoreInstalls: Set<String> = []
-
     /// A store install seen this session that has left its profile's live settings was removed
     /// (chrome://extensions deletes an INTERNAL extension's entry), so its copy stops loading
     /// there, or the next launch would bring the extension back. The copy goes once no profile
@@ -277,8 +335,6 @@ final class ExtensionStore {
         }
     }
 
-    @ObservationIgnored private var copyRemovals = ExtensionCopyRemovals()
-
     /// A copy in Extensions/ removed in chrome://extensions stops loading in that profile, or the
     /// next launch would load it again (Chromium only deletes its record of a --load-extension
     /// install). The folder goes once no profile loads it.
@@ -312,12 +368,6 @@ final class ExtensionStore {
             catch { CraLog.note("extension removal: could not save profile scopes (\(error.localizedDescription))") }
         }
     }
-
-    /// Set once a quit is confirmed: an install it cuts short says nothing about the store (#491).
-    @ObservationIgnored var isQuitting = false
-
-    /// Extension IDs asked of the store in a profile this session ("<profile>/<id>"), each once.
-    @ObservationIgnored private var webStoreAsked: Set<String> = []
 
     /// A page in `profile` has loaded, so the profile's extensions are up: its Web Store copies
     /// are installed from the store there (Cra.installFromWebStore, the store's own install).
@@ -363,6 +413,7 @@ final class ExtensionStore {
     /// whose Chromium folder isn't made yet. AppDelegate points it at the sidebar's profiles; read live, so a profile
     /// made a moment ago counts.
     static var profileFoldersSource: @MainActor () -> [String] = { ["Default"] + chromiumProfiles().filter { $0 != "Default" } }
+
     static var profileFolders: [String] { profileFoldersSource() }
 
     /// Chromium's path for a profile folder (nil for Default), as CraCEFRuntime takes it.
@@ -373,12 +424,6 @@ final class ExtensionStore {
     /// Whether this engine can keep a shared extension installed (Chrome's management policy). CEF and engines from
     /// before discussion #595 can't: Settings offers no sharing there.
     static var canShare: Bool { CraCEFRuntime.responds(to: #selector(CraCEFRuntime.setManagedExtensionIDs(_:))) }
-
-    /// The Web Store extensions shared with every profile (shared-extensions.json).
-    private(set) var shares = ExtensionStore.loadShared()
-
-    /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
-    @ObservationIgnored private var sharedAsked: Set<String> = []
 
     nonisolated static func loadShared() -> SharedExtensions {
         guard let data = try? Data(contentsOf: sharedFile) else { return SharedExtensions() }
@@ -637,16 +682,6 @@ final class ExtensionStore {
         }
     }
 
-    private(set) var entries: [Entry] = []
-    /// Set once the folder changed in this session; a restart loads the change.
-    private(set) var needsRestart = false
-
-    init() {
-        reload()
-        // Keep what was taken over from another browser, so it is only read once.
-        if !FileManager.default.fileExists(atPath: Self.pinnedFile.path), !pinned.shared.isEmpty { savePinned() }
-    }
-
     func reload() {
         let fm = FileManager.default
         try? fm.createDirectory(at: ExtensionStore.directory, withIntermediateDirectories: true)
@@ -730,13 +765,6 @@ final class ExtensionStore {
         noteProxyControllers(settings: settings)
         settleShared(live: live)
     }
-
-    // MARK: Proxy (GitHub #107)
-
-    /// Per profile folder, the turned-on extensions that set the proxy, the one Chromium applies
-    /// first. Two of them collide quietly: the others get "controlled_by_other_extensions",
-    /// which only the extensions themselves show, so the log and diagnostics name them.
-    private(set) var proxyControllers: [String: [ExtensionProxyControl.Controller]] = [:]
 
     private func noteProxyControllers(settings: [String: [String: Any]]) {
         var next: [String: [ExtensionProxyControl.Controller]] = [:]
@@ -834,9 +862,6 @@ final class ExtensionStore {
 
     private static var pinnedFile: URL { AppPaths.file("pinned-extensions.json") }
 
-    /// Each profile's pins, like Arc's (GitHub #107).
-    private(set) var pinned = ExtensionStore.loadPinned()
-
     /// Before Cra has a list of its own, the browser it replaces supplies one: Arc keeps its
     /// pinned extensions in Chromium's `extensions.pinned_extensions` pref, as do Dia and Chrome.
     /// Only a browser the person imported from: Cra reads no other browser's folder unasked (#757).
@@ -906,15 +931,8 @@ final class ExtensionStore {
                               "doc.text", "paintbrush", "globe", "puzzlepiece.extension"]
 
     private static var iconStylesFile: URL { AppPaths.file("extension-icons.json") }
-    private static var customIconsDir: URL { AppPaths.supportDir.appendingPathComponent("Extension Icons", isDirectory: true) }
 
-    private(set) var iconStyles: [String: IconStyle] = {
-        guard let data = try? Data(contentsOf: ExtensionStore.iconStylesFile) else { return [:] }
-        return (try? JSONDecoder().decode([String: IconStyle].self, from: data)) ?? [:]
-    }()
-    /// One image per extension, so the toolbar sees the same object until the style or the
-    /// image it was made from changes.
-    @ObservationIgnored private var toolbarIcons: [String: (base: NSImage?, image: NSImage?)] = [:]
+    private static var customIconsDir: URL { AppPaths.supportDir.appendingPathComponent("Extension Icons", isDirectory: true) }
 
     func iconStyle(_ id: String) -> IconStyle { iconStyles[id] ?? IconStyle() }
 
@@ -977,14 +995,6 @@ final class ExtensionStore {
         return image
     }
 
-    // MARK: Live actions (GitHub #106: chrome.action.setIcon, setTitle)
-
-    /// What extensions set on their toolbar actions while running, from Chromium
-    /// (ExtensionActions forwards Extensions.actionUpdated).
-    private(set) var actions = ExtensionActionStates()
-    /// Decoded icons by their PNG bytes, so a redraw sees the same image until the icon changes.
-    @ObservationIgnored private var actionIcons: [Data: NSImage] = [:]
-
     func applyActionUpdate(_ update: ExtensionActionUpdate, tab: UUID?) {
         var next = actions
         next.apply(update, tab: tab)
@@ -1040,9 +1050,6 @@ final class ExtensionStore {
         ])
         return NSFont(descriptor: descriptor, size: size) ?? base
     }
-
-    /// Recent badged icons, so a redraw sees the same image until icon, badge or ink change.
-    @ObservationIgnored private var badgedIcons: [(icon: NSImage, badge: ExtensionBadge, tint: NSColor, image: NSImage)] = []
 
     /// `icon` with `badge` drawn into it the way Chromium does (IconWithBadgeImageSource): a ring
     /// cut out of the icon, then the badge. The buttons draw the result as is, so a template icon

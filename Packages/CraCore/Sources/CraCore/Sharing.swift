@@ -46,8 +46,9 @@ public struct SharingState: Codable, Equatable, Sendable {
 /// The daily check-in that counts Cra's users (Victor, 18 Nov 2026): every released Cra sends a
 /// random install id, made once and kept in sharing.json, with its version and chip, once per UTC
 /// day it runs. crabrowser.app counts each id once, so a day's check-ins are that day's users, and
-/// the same id across days gives weekly and monthly users. It is not a sharing setting and holds
-/// nothing about the Mac, its user or how Cra is used (docs/sharing.md, crabrowser.app/privacy).
+/// the same id across days gives weekly and monthly users. It holds nothing about the Mac, its
+/// user or how Cra is used (docs/sharing.md, crabrowser.app/privacy), and stops when the user
+/// turns "Send anonymous data to Cra" off (AppSettings.sendsCheckIn, Discussion #1282).
 public struct InstallCheckIn: Codable, Equatable, Sendable {
     public var id: String
     public var version: String
@@ -83,11 +84,23 @@ public enum CrashReportChoice: String, Codable, CaseIterable, Sendable {
 }
 
 public extension AppSettings {
+    /// The daily check-in goes unless the user turned "Send anonymous data to Cra" off.
+    var sendsCheckIn: Bool { sendAnonymousData }
+
+    /// Usage stats go only when they're on and sending is allowed.
+    var sendsUsageStats: Bool { sendAnonymousData && shareUsageStats }
+
+    /// What happens after a crash: the user's choice, or Never send while sending is off (no
+    /// dialog either). The choice itself is kept for when sending is turned back on.
+    var crashReportsInEffect: CrashReportChoice { sendAnonymousData ? crashReports : .never }
+
     /// Onboarding's one row, as Dia's: on shares usage stats and sends crash reports without
-    /// asking; off shares nothing and asks after a crash (Never stays Never).
-    var sharesToImproveCra: Bool { shareUsageStats && crashReports == .send }
+    /// asking (turning sending back on if it was off); off shares nothing and asks after a crash
+    /// (Never stays Never), and leaves the daily check-in to its own switch.
+    var sharesToImproveCra: Bool { sendAnonymousData && shareUsageStats && crashReports == .send }
 
     mutating func setSharesToImproveCra(_ on: Bool) {
+        if on { sendAnonymousData = true }
         shareUsageStats = on
         if on { crashReports = .send } else if crashReports == .send { crashReports = .ask }
     }
@@ -98,7 +111,7 @@ public extension AppSettings {
 /// answers. Only the released app asks, since only it reports (Sharing.mayReport).
 public enum SharingPrompt {
     public static func shows(_ settings: AppSettings, mayReport: Bool, onboarding: Bool) -> Bool {
-        mayReport && !onboarding && !settings.shareUsageStats && !settings.askedToShare
+        mayReport && !onboarding && settings.sendAnonymousData && !settings.shareUsageStats && !settings.askedToShare
     }
 }
 
@@ -190,7 +203,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
     public static let unreportedSettings: Set<String> = [
         "developerHosts", "disabledDefaultDeveloperHosts", "ignoreCacheHosts", "autoPictureInPictureSites", "keepActiveSites", "linkRoutes", "mediaFolders", "mediaHidden",
         "downloadLocations", "newDocumentApps", "profileAutoArchive", "hasSeenImportPrompt", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated",
-        "autoArchiveDays", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
+        "autoArchiveDays", "sendAnonymousData", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
         "recentGroupColors",
     ]
 

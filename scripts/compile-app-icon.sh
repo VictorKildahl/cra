@@ -17,12 +17,25 @@ OUT="${1:?usage: scripts/compile-app-icon.sh <out dir>}"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 ICON="$PWD/resources/AppIcon.icon"
+# The same inputs make the same files, so they are kept in build/app-icon-cache/<stamp>: the Xcode, the macOS that draws
+# the pictures, CRA_RELEASE, the icon's files and these two scripts (scripts/build.sh's stamp). The build and CraCore's
+# icon tests then compile it once a change, not each time.
+STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+  find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
+  cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
+CACHE="$PWD/build/app-icon-cache/$STAMP"
+FILES=(Assets.car partial.plist AppIcon.icns segments-glass.png)
+cached() { local f; for f in "${FILES[@]}"; do [ -s "$CACHE/$f" ] || return 1; done; }
+if cached; then
+  for f in "${FILES[@]}"; do cp "$CACHE/$f" "$OUT/$f"; done
+  exit 0
+fi
 ICTOOL="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool"
 [ -x "$ICTOOL" ] || { echo "compile-app-icon.sh: no ictool at $ICTOOL (Xcode's Icon Composer)" >&2; exit 1; }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/cra-app-icon.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-XCODE="$(xcodebuild -version 2>/dev/null | awk 'NR == 1 { print $2 }')"
+XCODE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$(xcode-select -p)/../version.plist" 2>/dev/null || true)"
 if [ "${XCODE%%.*}" -lt 27 ] 2>/dev/null; then
   if [ "${CRA_RELEASE:-}" = 1 ]; then
     echo "compile-app-icon.sh: a release needs Xcode 27 (this is Xcode $XCODE): it renders the icon's macOS 27 features" >&2
@@ -43,6 +56,10 @@ EOF
   ICON="$TMP/AppIcon.icon"
 fi
 
+# The macOS drawing of the icon (below) runs while actool compiles the catalog.
+scripts/render-icon-as-macos.sh "$ICON" "$TMP/grid.png" 1024 2> "$TMP/render.log" &
+RENDER=$!
+
 # Both tools resolve relative paths against their own server's folder, not this one, and report a file they can't
 # open on stdout with a zero exit: the outputs are checked instead.
 mkdir -p "$TMP/actool"
@@ -56,7 +73,7 @@ cp "$TMP/actool/Assets.car" "$OUT/Assets.car"
 # The pictures are the icon as macOS draws it in the Dock, glass shine included, already on Apple's grid (the tile 824
 # of 1024 px, centred; 412 of 512 for the picker's tiles). ictool draws it flatter; it's only the fallback for a Mac
 # that can't draw app icons here (no login session), with a warning.
-if ! scripts/render-icon-as-macos.sh "$ICON" "$TMP/grid.png" 1024 2> "$TMP/render.log"; then
+if ! wait "$RENDER"; then
   echo "compile-app-icon.sh: macOS couldn't draw the icon ($(tr '\n' ' ' < "$TMP/render.log")); its pictures come from ictool, flatter than the Dock" >&2
   "$ICTOOL" "$ICON" --export-image --output-file "$TMP/full.png" --platform macOS --rendition Default \
     --width 1024 --height 1024 --scale 1 > /dev/null
@@ -79,10 +96,10 @@ import struct, sys, zlib
 
 # pHYs too: it holds the DPI, which sets the size NSImage and Finder give the picture.
 KEEP = {b"IHDR", b"PLTE", b"tRNS", b"iCCP", b"sRGB", b"gAMA", b"cHRM", b"pHYs", b"IEND"}
-for path in sys.argv[1:]:
+def recompress(path):
     raw = open(path, "rb").read()
     if raw[:8] != b"\x89PNG\r\n\x1a\n":
-        continue
+        return
     pos, idat, chunks = 8, bytearray(), []
     while pos < len(raw):
         length, ctype = struct.unpack(">I4s", raw[pos:pos+8])
@@ -102,6 +119,18 @@ for path in sys.argv[1:]:
         out.extend(struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", zlib.crc32(ctype + data) & 0xffffffff))
     if len(out) < len(raw):
         open(path, "wb").write(out)
+
+# One file per thread: zlib lets go of the interpreter while it compresses.
+from concurrent.futures import ThreadPoolExecutor
+with ThreadPoolExecutor() as pool:
+    list(pool.map(recompress, sys.argv[1:]))
 EOF
 fi
 iconutil -c icns "$TMP/AppIcon.iconset" -o "$OUT/AppIcon.icns"
+
+# Kept for the next build or test with the same inputs; renamed into place whole, as another one may store it too.
+mkdir -p "$(dirname "$CACHE")"
+STORE="$(mktemp -d "$(dirname "$CACHE")/.store.XXXXXX")"
+for f in "${FILES[@]}"; do cp "$OUT/$f" "$STORE/$f"; done
+if [ -d "$CACHE" ]; then rm -rf "$STORE"; else mv "$STORE" "$CACHE" 2>/dev/null || rm -rf "$STORE"; fi
+for old in "$(dirname "$CACHE")"/*; do [ "$old" = "$CACHE" ] || rm -rf "$old"; done

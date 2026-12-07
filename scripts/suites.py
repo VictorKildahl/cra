@@ -10,7 +10,7 @@
   running at the end. A suite with no time yet goes before those with one, then coverage.py's FIRST (CI's longest).
 - With --library, CraCore's library for the harnesses (scripts/harness-cracore.sh) builds as a suite of its own, first,
   and only the harnesses that link it wait for it; everything else, CraCore's `swift test` included, runs meanwhile.
-- coverage.py's SERIAL (on screen, sheets) run alone afterwards, one at a time.
+- coverage.py's SERIAL (on screen, sheets) run one at a time, never two at once, beside the others.
 - Harnesses compile through scripts/harness-cache/xcrun, which gives back a binary compiled from the same inputs before.
 
 A suite's output is printed when it ends, and only if it failed. Exits 1 if any suite failed.
@@ -124,7 +124,7 @@ def run_streamed(name, cmd, jobs, failures, times, swiftc_jobs):
 
 
 def prune_harness_bin(days=14):
-    """Drops the compiles no run has used for `days` (scripts/harness-cache/xcrun touches an entry on each hit)."""
+    """Drops the compiles, and incremental builds, no run has used for `days` (scripts/harness-cache/xcrun touches each on use)."""
     root = os.path.join(ROOT, "build", "harness-bin")
     cutoff = time.time() - days * 86400
     for shard in (os.scandir(root) if os.path.isdir(root) else []):
@@ -134,6 +134,14 @@ def prune_harness_bin(days=14):
                     subprocess.run(["rm", "-rf", entry.path], check=False)
             except OSError:
                 pass
+    # And the incremental builds of the compiles that missed (build/harness-inc, touched on each use).
+    inc = os.path.join(ROOT, "build", "harness-inc")
+    for entry in (os.scandir(inc) if os.path.isdir(inc) else []):
+        try:
+            if not entry.name.endswith(".lock") and entry.stat().st_mtime < cutoff:
+                subprocess.run(["rm", "-rf", entry.path], check=False)
+        except OSError:
+            pass
 
 
 def order(tasks, times):
@@ -179,6 +187,13 @@ def run_parallel(tasks, jobs, failures, times):
         t.join()
 
 
+def run_serial(serial, jobs, failures, times):
+    """coverage.py's SERIAL, one after another, beside the rest: they waited for every other suite to end first, about
+    30 of a 100 s run, though the others already show windows of their own at the same time (7 Dec 2026)."""
+    for name, cmd in serial:
+        run_captured(name, cmd, jobs, failures, times)
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__.strip(), file=sys.stderr)
@@ -210,10 +225,13 @@ def main(argv):
     if jobs == 1:
         for name, cmd, _ in tasks:
             run_streamed(name, cmd, jobs, failures, times, 1)
+        for name, cmd in serial:
+            run_streamed(name, cmd, jobs, failures, times, jobs)
     else:
+        lane = threading.Thread(target=run_serial, args=(serial, jobs, failures, times), daemon=True)
+        lane.start()
         run_parallel(order(tasks, times), jobs, failures, times)
-    for name, cmd in serial:
-        run_streamed(name, cmd, jobs, failures, times, jobs)
+        lane.join()
     write_times(times)
     prune_harness_bin()
 

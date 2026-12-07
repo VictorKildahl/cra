@@ -1,0 +1,23 @@
+# promise: #1302
+# Tab into a site search bounces the ⌘T bar (Arc's arc_commandBarBounce): it dips to 95 % and back. The shadow round it
+# dips with it, Arc's shadow panel (its shadow and the cut-out under the bar) and the window's own shadow, or they keep
+# the bar's full outline round the smaller bar for the bounce, a second frame of it (GitHub #1302, beOne61).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=bounce
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://commandbar?query=youtube
+wait 1
+cra://debug?commandBarBounce=typed
+expect-log Cra command bar bounce typed: none$
+cra://debug?commandBarScope=enter
+wait 1
+cra://debug?commandBarBounce=scoped
+expect-log Cra command bar bounce scoped: bar,shadow,windowShadow$
+# Backspace out bounces it the same way.
+cra://debug?commandBarScope=leave
+wait 1
+cra://debug?commandBarBounce=left
+expect-log Cra command bar bounce left: bar,shadow,windowShadow$
+cra://dismiss

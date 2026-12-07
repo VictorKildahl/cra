@@ -79,6 +79,10 @@ SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 [ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
 # Debug builds skip most of the Cra module nothing imports (scripts/slim-app-module.sh).
 if [ "$CONFIG" = debug ]; then source scripts/slim-app-module.sh; slim_app_module; fi
+# Debug builds decide what to compile again by each source's bytes, not its date: after a checkout, a branch switch or
+# CI restoring the last run's folder onto a fresh clone, only the files that really changed compile (every source
+# touched: 52 s -> 11 s here). Adding or removing it compiles everything once, as any change of flags does.
+[ "$CONFIG" = debug ] && SWIFT_ARGS+=(-Xswiftc -enable-incremental-file-hashing)
 
 swift build "${SWIFT_ARGS[@]}"
 # Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
@@ -118,8 +122,9 @@ echo -n "APPL????" > "$APP/Contents/PkgInfo"
 # Cra's icon is Gilad's Icon Composer icon (resources/AppIcon.icon, PR #690). macOS 26 and later draw it in the Dark,
 # Clear and Tinted icon styles only from the bundle's catalog (Assets.car, named by CFBundleIconName, GitHub #739); the
 # .icns actool renders from it is the icon on macOS 14 and 15, the Alerts helper's and the DMG's.
+# The stamp reads Xcode's version.plist: `xcodebuild -version` took about 12 s on a fresh CI runner, then aborted.
 ICON_OUT="build/app-icon"
-ICON_STAMP="$({ xcodebuild -version 2>/dev/null | head -1; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+ICON_STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
   cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
 if [ "$(cat "$ICON_OUT/.stamp" 2>/dev/null)" != "$ICON_STAMP" ] || \
@@ -248,7 +253,13 @@ scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/Cr
 # A binary that already passed isn't launched again (about 2 s of a build with nothing changed); a release always launches it.
 MCP_STAMP=()
 [ "${CRA_RELEASE:-}" = 1 ] || MCP_STAMP=(--stamp "$ROOT/build/.mcp-bridge-launch-passed")
-scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+# A binary for the other CPU launches under Rosetta, which took 4-5 min on CI for this one launch. What it checks is how
+# Package.swift links (the same for both CPUs), so a debug build for the other CPU leaves it to the host's build.
+if [ "${CRA_RELEASE:-}" = 1 ] || [ "$ARCH" = "$(uname -m)" ]; then
+  scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+else
+  echo "check-mcp-bridge-launch: not launched for a $ARCH debug build on $(uname -m) (Rosetta); the $(uname -m) build checks it"
+fi
 CHECKS_FAILED=0
 for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || CHECKS_FAILED=1; done
 [ "$CHECKS_FAILED" = 0 ] || exit 1

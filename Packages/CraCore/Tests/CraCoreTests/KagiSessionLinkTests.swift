@@ -1,4 +1,5 @@
 @testable import CraCore
+import Foundation
 import Testing
 
 struct KagiSessionLinkTests {
@@ -47,5 +48,30 @@ struct KagiSessionLinkTests {
         #expect(!K.offers(ChromiumSearchEngine(name: "Kagi", keyword: "kagi", url: "https://evil.example/?q={searchTerms}")))
         // The row the card shows keeps the token's end only.
         #expect(K.masked("abcdefgh1234") == "••••1234")
+    }
+
+    /// The Kagi Search extension's own provider (keyword @kagi, no prepopulate id) as the profile's default carries no
+    /// token, and replacing or removing it took the link with it: the saved token goes on any Kagi engine that has
+    /// none, and only on Kagi's (GitHub #1297).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1297"))
+    func theSavedTokenSurvivesAnotherKagiProvider() throws {
+        let saved = try #require(K.saved(fromFile: Data("CraTest1297abc\n".utf8)))
+        #expect(saved == "CraTest1297abc")
+        var provider = ChromiumSearchEngine(.kagi)
+        provider.keyword = "@kagi"
+        let searched = K.searching(provider, saved: saved)
+        #expect(searched.searchURL("a b") == "https://kagi.com/search?token=CraTest1297abc&q=a%20b")
+        #expect(searched.keyword == "@kagi", "still the provider's own row")
+        // A token of the engine's own stays; nothing saved changes nothing; other engines never get it.
+        let own = K.engine(provider, token: "OwnToken1297")
+        #expect(K.searching(own, saved: saved).url == own.url)
+        #expect(K.searching(provider, saved: nil).url == provider.url)
+        let google = ChromiumSearchEngine(.google)
+        #expect(K.searching(google, saved: saved).url == google.url)
+        // What the file holds back: the token alone, else nothing.
+        #expect(K.fileContents("CraTest1297abc") == Data("CraTest1297abc".utf8))
+        #expect(K.saved(fromFile: nil) == nil)
+        #expect(K.saved(fromFile: Data("not a token!".utf8)) == nil)
+        #expect(K.saved(fromFile: Data()) == nil)
     }
 }

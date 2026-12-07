@@ -10,7 +10,12 @@ public enum ArcThemeImport {
         if let ab = bg["appearanceBased"] as? [String: Any] {
             let light = (ab["light"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "light", windowTheme: wt) }
             let dark = (ab["dark"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "dark", windowTheme: wt) }
-            if let light, let dark { return SpaceTheme(light: light, dark: dark) }
+            if let light, let dark {
+                var t = SpaceTheme(light: light, dark: dark)
+                // One texture for both halves, as Cra keeps it: the light half's, else the dark one's (#1293).
+                t.texture = light.texture != .grain ? light.texture : dark.texture
+                return t
+            }
             return dark ?? light
         }
         guard let single = (bg["single"] as? [String: Any])?["_0"] as? [String: Any],
@@ -36,8 +41,10 @@ public enum ArcThemeImport {
         // Cra can't read still carry Arc's derived palette, whose mid tone keeps the hue.
         if let s = (c0?["blendedSingleColor"] as? [String: Any])?["_0"] as? [String: Any], let c = s["color"] as? [String: Any] {
             let mods = s["modifiers"] as? [String: Any]
-            return solidTheme(hexOf(c), intensity: mods?["intensityFactor"] as? Double ?? 1,
-                              noise: mods?["noiseFactor"] as? Double ?? 0, appearance: appearance)
+            var t = solidTheme(hexOf(c), intensity: mods?["intensityFactor"] as? Double ?? 1,
+                               noise: mods?["noiseFactor"] as? Double ?? 0, appearance: appearance)
+            t.texture = overlay(mods)
+            return t
         }
         guard let bg2 = c0?["blendedGradient"] as? [String: Any], let g = bg2["_0"] as? [String: Any],
               let base = g["baseColors"] as? [[String: Any]], !base.isEmpty else {
@@ -95,8 +102,15 @@ public enum ArcThemeImport {
             }
             intensity = 1
         }
-        return SpaceTheme(colors: colors, intensity: intensity,
-                          noise: mods?["noiseFactor"] as? Double ?? 0.15, appearance: appearance, vibrant: vibrant, accent: accent)
+        var t = SpaceTheme(colors: colors, intensity: intensity,
+                           noise: mods?["noiseFactor"] as? Double ?? 0.15, appearance: appearance, vibrant: vibrant, accent: accent)
+        t.texture = overlay(mods)
+        return t
+    }
+
+    /// The modifiers' `overlay` (grain, sand, denim, tweed), grain when it is missing or one Cra doesn't know (#1293).
+    private static func overlay(_ mods: [String: Any]?) -> ThemeOverlay {
+        (mods?["overlay"] as? String).flatMap(ThemeOverlay.init(rawValue:)) ?? .grain
     }
 
     /// One flat colour (SpaceTheme.solid). Arc draws it the same whether or not it is

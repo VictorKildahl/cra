@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """scripts/lint.py's local-type-in-long-function: a type declared inside a long function body is found (the compiler
 then type-checks the whole body on every build), and string braces or short functions don't confuse it. And
-debug-url-part-not-called: every part of cra://debug's case is called, in order."""
+debug-url-part-not-called: every part of cra://debug's case is called, in order. And observable-long-body: an
+@Observable class keeps its body short."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -11,6 +12,17 @@ spec = importlib.util.spec_from_file_location("lint", ROOT / "scripts/lint.py")
 lint = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lint)
 
+
+
+_findings = None
+
+
+def findings():
+    """scripts/lint.py's findings on the whole tree, run once for the tests that read them (each run reads every file)."""
+    global _findings
+    if _findings is None:
+        _findings = lint.findings()
+    return _findings
 
 def function(body_lines, local=None, name="handle"):
     lines = [f"    func {name}(_ u: URL) {{"]
@@ -44,7 +56,7 @@ class LocalTypeTests(unittest.TestCase):
         self.assertEqual([start for start, _ in lint.long_functions_with_local_types(lines)], [1])
 
     def test_the_app_has_none(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "local-type-in-long-function"}
         self.assertEqual(hits, {}, "a long function declares a type inside it (scripts/lint.py local-type-in-long-function)")
 
@@ -67,10 +79,60 @@ class DebugURLPartTests(unittest.TestCase):
         self.assertEqual(lint.debug_url_parts_not_called({f"p{n}": part(n) for n in (1, 2)}, app), ["debugURL1", "debugURL2"])
 
     def test_the_app_calls_every_part(self):
-        found, where = lint.findings()
+        found, where = findings()
         hits = {k: where[k] for k in found if k[0] == "debug-url-part-not-called"}
         self.assertEqual(hits, {}, "a cra://debug part isn't called (scripts/lint.py debug-url-part-not-called)")
 
+
+
+
+def observable(body_lines, attribute="@Observable"):
+    return [attribute, "final class Store {"] + [f"    var x{i} = 0" for i in range(body_lines)] + ["}"]
+
+
+class ObservableBodyTests(unittest.TestCase):
+    def test_a_long_observable_body_is_found(self):
+        self.assertEqual([start for start, _ in lint.observable_long_bodies(observable(400))], [2])
+        self.assertTrue(lint.observable_long_bodies(observable(400, "@MainActor @Observable")))
+        self.assertTrue(lint.observable_long_bodies(["@MainActor", "@Observable"] + observable(400)[1:]))
+
+    def test_a_short_body_or_a_plain_class_is_fine(self):
+        self.assertEqual(lint.observable_long_bodies(observable(100)), [])
+        self.assertEqual(lint.observable_long_bodies(observable(400, "@MainActor")), [])
+
+    def test_the_body_ends_at_its_brace_and_extensions_dont_count(self):
+        lines = observable(50) + ["", "extension Store {"] + [f"    func f{i}() {{}}" for i in range(500)] + ["}"]
+        self.assertEqual(lint.observable_long_bodies(lines), [])
+
+    def test_the_app_has_none(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "observable-long-body"}
+        self.assertEqual(hits, {}, "an @Observable class has a long body (scripts/lint.py observable-long-body)")
+
+class WaitUntilExitTests(unittest.TestCase):
+    def test_the_app_and_cracore_have_none(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "wait-until-exit"}
+        self.assertEqual(hits, {}, "Process.waitUntilExit() returns 70 ms late: use CraCore's ProcessExit")
+
+    def test_a_call_is_found_and_a_comment_is_not(self):
+        self.assertTrue(lint.waits_until_exit("        process.waitUntilExit()\n"))
+        self.assertTrue(lint.waits_until_exit("        try p.run(); p.waitUntilExit()\n"))
+        self.assertFalse(lint.waits_until_exit("        exit.wait()  // not process.waitUntilExit(), 70 ms late\n"))
+
+class NoescapeBlockInCTypeTests(unittest.TestCase):
+    def test_the_app_has_none(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "noescape-block-in-c-type"}
+        self.assertEqual(hits, {}, "a @convention(c) type takes a block that isn't @escaping (noescape-block-in-c-type)")
+
+    def test_a_block_without_escaping_is_found(self):
+        self.assertTrue(lint.noescape_block_in_c_type(
+            "typealias E = @convention(c) (AnyObject, Selector, NSString, @convention(block) (Any?, Error?) -> Void) -> Void\n"))
+        self.assertFalse(lint.noescape_block_in_c_type(
+            "typealias E = @convention(c) (AnyObject, Selector, NSString, @escaping @convention(block) (Any?, Error?) -> Void) -> Void\n"))
+        self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
+        self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
 
 if __name__ == "__main__":
     unittest.main()

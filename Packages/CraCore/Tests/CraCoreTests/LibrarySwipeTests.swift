@@ -5,6 +5,36 @@ import Testing
 
 /// The swipe into the Library moves like a space swipe: the Library is the page before the first space.
 struct LibrarySwipeTests {
+
+    @Test(arguments: [
+        [0.5, 1.0, 208.5], [0.25, 0.5, 268.25], [0.0, 0.0, 328.0],
+        [0.75, 0.5, 312.75], [1.0, 0.0, 417.0], [1.1, 0.0, 425.9],
+    ])
+    func pinKeepsWidthAndLetsReleaseSettleOrReverse(_ test: [Double]) {
+        let start = LibrarySwipe.PinStart(reveal: 0.5, drawnWidth: 208.5, base: 328, library: 417)
+        let remaining = start.remaining(at: test[0])
+        let width = LibrarySwipe.sidebarWidth(reveal: test[0], base: 328, library: 417) + start.widthCorrection * remaining
+        #expect(abs(remaining - test[1]) < 0.001)
+        #expect(abs(width - test[2]) < 0.001)
+    }
+    @Test func dockedWindowControlsFollowTheVisibleRow() {
+        func lights(_ reveal: CGFloat, _ side: SidebarSide = .left) -> (offset: CGFloat, opacity: CGFloat) {
+            LibrarySwipe.dockedWindowControls(reveal: reveal, base: 328, library: 417, side: side, windowWidth: 1280)
+        }
+        #expect(lights(0).offset == 0)
+        #expect(lights(0).opacity == 1)
+        #expect(lights(0.35).offset > 0)
+        #expect(lights(0.35).opacity == LibrarySwipe.contentAlpha(reveal: 0.35))
+        #expect(lights(0.65).offset < -100)
+        #expect(lights(0.9).offset < 0)
+        #expect(lights(1).offset == 0)
+        #expect(lights(1).opacity == 1)
+        #expect(lights(0, .right).offset == 952)
+        #expect(lights(0.65, .right).opacity == 0)
+        #expect(lights(1, .right).offset == 863)
+        #expect(lights(1, .right).opacity == 1)
+    }
+
     /// The Library's right edge moves with the fingers, point for point.
     @Test func followsTheFingersOneToOne() {
         #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)

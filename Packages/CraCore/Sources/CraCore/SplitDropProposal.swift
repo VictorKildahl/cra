@@ -46,6 +46,13 @@ public enum SplitDropProposal {
     /// page's text field, and a pane is never replaced by one.
     public static let linkEdgeBand: CGFloat = 60
 
+    /// A link let go on a window that shows no page (Arc's empty card) opens in a new tab in that window, as in Arc
+    /// (GitHub #1296). With no pane there is nothing to split, so `propose` offers nothing; a tab dragged from the sidebar
+    /// is already a tab and isn't taken.
+    public static func opensLinkInNewTab(at point: CGPoint, ids: [UUID], area: CGRect, link: Bool) -> Bool {
+        link && ids.isEmpty && area.contains(point)
+    }
+
     /// What a drag at `point` proposes, in the panes' coordinates (AppKit's, y up), or nil when it
     /// proposes nothing there and the page keeps the drag.
     /// - `ids`, `frames`: the panes in order and where they are without the drop region.

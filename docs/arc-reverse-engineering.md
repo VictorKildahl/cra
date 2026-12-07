@@ -3548,6 +3548,12 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
 - [O, #942, the reporter's second recording] Past the Library (rubber band) the rail flexes: 48 pt of overscroll
   moved the Media label, the grid and the rail panel's right edge 48 pt, and its left edge none (the panel's
   gradient stretches). Cra: `LibrarySwipe.railStretch`, the rail's wash reaching back to the column's edge.
+- [O, #1254 follow-up] In the [docked-sidebar comparison](https://github.com/user-attachments/assets/b4c0a097-d02c-4646-b9a7-6c714631fd6d)
+  (Arc is the right column; times are clip timestamps, not settle measurements), the Space's window controls are clear at
+  1.33 s, faint under the incoming Filter at 1.58 s, and gone at 2.08 s. The Library's controls come in on its own row
+  at 2.17 s. In the Cra 0.1.65 reference (left column) the controls stay bright in a fixed position above Search and Filter.
+  Cra uses the existing Space row fade for the outgoing controls, and the Library row's offset for the incoming ones;
+  this does not change the swipe travel, settle or the hidden-sidebar transition.
 - [O, #942] An incognito window swipes into its Library too, and that Library has Media, Downloads and Easels only
   (the reporter). Cra: `LibrarySwipe.pages(incognito:blank:)`, `LibraryPage.offered(incognito:)`.
 - [O] Commit, slow release (no velocity): p > 0.5. 412 px (p 0.494) snaps back, 424 px (0.508) opens; the same 0.5

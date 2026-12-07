@@ -34,7 +34,8 @@ jobs:
 
       # CraCore as the harnesses link it (scripts/harness-cracore.sh), kept between runs: a change that
       # leaves CraCore alone links the last one instead of building it. The script checks the sources,
-      # flags and compiler itself, so a copy that doesn't match is rebuilt, never used.
+      # flags and compiler itself, so a copy that doesn't match is rebuilt, never used. After a change to
+      # CraCore, the last run's copy comes back too: its objects (inc-*) make the build incremental.
       - name: Compiler version
         id: swift
         run: echo "hash=$(xcrun swiftc --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
@@ -46,18 +47,53 @@ jobs:
           path: |
             build/harness-cracore
             !build/harness-cracore/.building.*
+            !build/harness-cracore/inc-*.lock
           key: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('Packages/CraCore/Sources/CraCore/*.swift', 'Packages/CraCore/Sources/CraCore/Perf/*.swift', 'Packages/CraCore/Sources/CraCore/Mobile/*.swift', 'scripts/harness-cracore.sh') }}
+          restore-keys: harness-cracore-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
 
       # The harnesses' binaries from the last run (scripts/harness-cache/xcrun keys each on its compiler, arguments and
-      # every input's bytes, so one whose inputs changed is compiled again), and each suite's time, for the order.
+      # every input's bytes, so one whose inputs changed is compiled again), each suite's time, for the order, and
+      # scripts/test-cracore-ios.sh's pass (keyed on CraCore's sources and compiler, so it skips an unchanged CraCore).
       - name: Restore the harness binaries
         uses: actions/cache/restore@v6
         with:
           path: |
             build/harness-bin
             build/test-times.tsv
+            build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
           restore-keys: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
+
+      # CraCore's `swift test` build from the last run (coverage.py builds it with file hashing, so on this fresh
+      # checkout only the files whose bytes changed compile again: the step took 465-529 s, nearly all of it
+      # this build from nothing). Coverage profiles stay out: each run writes its own.
+      - name: Restore CraCore's test build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            Packages/CraCore/.build
+            !Packages/CraCore/.build/out/Products/Debug/codecov
+          key: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+          restore-keys: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-
+
+      # The SwiftPM folders of the SDK-version and weak-imports probes (scripts/test-sdk-version.sh, test-weak-imports.sh):
+      # most of a cold build is the SDK's precompiled modules, which depend only on the compiler (61 s cold on CI, 3 s warm
+      # here). 57 MB, saved once per compiler.
+      # scripts/test-update-channels.sh runs the pinned Sparkle, which scripts/fetch-sparkle.sh downloads otherwise.
+      - name: Cache Sparkle
+        uses: actions/cache@v6
+        with:
+          path: vendor/sparkle
+          key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
+
+      - name: Restore the probes' builds
+        id: probes
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/probe-sdk-version
+            build/probe-weak-imports
+          key: probes-${{ runner.arch }}-${{ steps.swift.outputs.hash }}
 
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
@@ -74,30 +110,52 @@ jobs:
 
       # Also when a test failed: the library was built either way.
       - name: Keep CraCore for the harnesses
-        if: always() && steps.cracore.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.cracore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: |
             build/harness-cracore
             !build/harness-cracore/.building.*
+            !build/harness-cracore/inc-*.lock
           key: ${{ steps.cracore.outputs.cache-primary-key }}
 
-      # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change.
+      # Only what this run used (a hit touches its entry), so the cache doesn't grow with every change. None of the saves
+      # run in a cancelled job: one cut short used few entries, pruned the rest and saved 6 MB of 220, and the next run
+      # compiled every harness again.
       - name: Keep the harness binaries
-        if: always()
+        if: ${{ !cancelled() }}
         run: |
           [ -d build/harness-bin ] || exit 0
           find build/harness-bin -mindepth 2 -maxdepth 2 -type d -mmin +240 -exec rm -rf {} +
           du -sh build/harness-bin
 
       - name: Save the harness binaries
-        if: always()
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: |
             build/harness-bin
             build/test-times.tsv
+            build/cracore-ios-ok
           key: harness-bin-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
+
+      - name: Keep the probes' builds
+        if: ${{ !cancelled() && steps.probes.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/probe-sdk-version
+            build/probe-weak-imports
+          key: ${{ steps.probes.outputs.cache-primary-key }}
+
+      - name: Save CraCore's test build
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            Packages/CraCore/.build
+            !Packages/CraCore/.build/out/Products/Debug/codecov
+          key: cracore-test-${{ runner.arch }}-${{ steps.swift.outputs.hash }}-${{ github.run_id }}
 
       # Fork pull requests get a read-only token: the job summary has the same table.
       - name: Coverage comment
@@ -119,7 +177,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The app builds from iOS/, Packages/CraCore and resources/blocklist (iOS/Cra.xcodeproj). A run that passed on exactly
+      # these files, the two checks' scripts and this Xcode leaves a marker, and a run that finds it skips the builds: about
+      # half the pushes touch none of them, and the job took 7-8 min. Keyed on the files' bytes, not on a diff, so a
+      # change whose run was cancelled by the next push, or a force push, still builds.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Built and checked before?
+        id: built
+        uses: actions/cache/restore@v6
+        with:
+          path: build/iphone-ok
+          key: iphone-ok-${{ steps.xcode.outputs.hash }}-${{ hashFiles('iOS/**', 'Packages/CraCore/**', 'resources/blocklist/**', 'scripts/ios-weak-imports.sh', 'scripts/check-weak-imports.sh', '.github/workflows/ci.yml') }}
+          lookup-only: true
+
       - name: Build for the iOS simulator and device (weak-imports check)
+        if: steps.built.outputs.cache-hit != 'true'
         # Simulator Debug checks the app icon catalog (GitHub #952); Device Release checks for Xcode 27.2's
         # back-deployed Date <= / >= weak imports (crash-date-compare-27-2-beta), which only appear on device builds.
         # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
@@ -142,6 +217,7 @@ jobs:
           [ "$sim_rc" = 0 ] && [ "$dev_rc" = 0 ]
 
       - name: The app icon follows the Home Screen's Light, Dark and Tinted styles
+        if: steps.built.outputs.cache-hit != 'true'
         # From iOS/Cra/Resources/AppIcon.icon (GitHub #952): actool compiles one icon stack per style.
         run: |
           info="$(xcrun assetutil --info build/ios/Build/Products/Debug-iphonesimulator/Cra.app/Assets.car)"
@@ -151,7 +227,19 @@ jobs:
           done
 
       - name: No call to a Date operator an iOS 27.2 beta lacks (crash-date-compare-27-2-beta)
+        if: steps.built.outputs.cache-hit != 'true'
         run: scripts/ios-weak-imports.sh build/ios-device/Build/Products/Release-iphoneos/Cra.app
+
+      - name: Remember that these files passed
+        if: steps.built.outputs.cache-hit != 'true'
+        run: mkdir -p build/iphone-ok && git rev-parse HEAD > build/iphone-ok/commit
+
+      - name: Keep the marker
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/iphone-ok
+          key: ${{ steps.built.outputs.cache-primary-key }}
 
   build:
     name: Build Cra.app
@@ -172,8 +260,42 @@ jobs:
           path: vendor/sparkle
           key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
 
+      # The compiled icon (scripts/compile-app-icon.sh keeps it in build/app-icon-cache under the same inputs: Xcode,
+      # macOS, the icon's files and the two scripts), so a run compiles it only when one of them changed.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app icon
+        uses: actions/cache@v6
+        with:
+          path: build/app-icon-cache
+          key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
+
+      # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
+      # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.
+      - name: Restore the last build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-arm64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+          restore-keys: app-build-arm64-${{ steps.xcode.outputs.hash }}-
+
       - name: Build (debug, ad-hoc signed)
         run: scripts/build.sh debug
+
+      - name: Keep the build
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/swiftpm-engine-arm64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-arm64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
 
       - name: Verify bundle
         run: |
@@ -229,8 +351,42 @@ jobs:
           path: vendor/sparkle
           key: sparkle-${{ hashFiles('scripts/fetch-sparkle.sh') }}
 
+      # The compiled icon (scripts/compile-app-icon.sh keeps it in build/app-icon-cache under the same inputs: Xcode,
+      # macOS, the icon's files and the two scripts), so a run compiles it only when one of them changed.
+      - name: Xcode and macOS
+        id: xcode
+        run: echo "hash=$({ cat "$(xcode-select -p)/../version.plist"; sw_vers -productVersion; } | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the app icon
+        uses: actions/cache@v6
+        with:
+          path: build/app-icon-cache
+          key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
+
+      # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
+      # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.
+      - name: Restore the last build
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/swiftpm-engine-x86_64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-x86_64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
+          restore-keys: app-build-x86_64-${{ steps.xcode.outputs.hash }}-
+
       - name: Build (debug, ad-hoc signed)
         run: CRA_ARCH=x86_64 scripts/build.sh debug
+
+      - name: Keep the build
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/swiftpm-engine-x86_64
+            build/slim-module.xctoolchain
+            build/swift-bin-paths
+          key: app-build-x86_64-${{ steps.xcode.outputs.hash }}-${{ github.run_id }}
 
       - name: Verify bundle
         run: |

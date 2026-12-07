@@ -370,6 +370,14 @@ extension AppDelegate {
             }
             return true
         }
+        // kagiProvider=1: the Kagi Search extension's own provider (keyword @kagi, no token) takes Default's place as
+        // the profile's engine, as installing or updating the extension does (#1297).
+        if dict["kagiProvider"] != nil {
+            var provider = ChromiumSearchEngine(.kagi)
+            provider.keyword = "@kagi"
+            CraLog.note("search engine: Kagi's extension provider \(SearchEngines.shared.setDefault(provider, profilePath: nil) ? "set" : "refused")")
+            return true
+        }
         // The focused space's own engine by keyword, as its Search Engine menu sets it (#306); empty is Default.
         if let keyword = dict["spaceSearchEngine"] {
             store.setSearchEngine(keyword, forSpace: store.focusedSpaceID)

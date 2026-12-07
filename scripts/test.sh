@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 JOBS="${CRA_TEST_JOBS:-$(sysctl -n hw.ncpu)}"
 [ "$JOBS" -gt 8 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=8
 # Each `suite` line only lists the suite; scripts/suites.py runs them, JOBS at a time, longest first, and the
-# on-screen ones (scripts/coverage.py's SERIAL) alone at the end.
+# on-screen ones (scripts/coverage.py's SERIAL) one at a time beside them.
 LIST="$WORK/suites"
 : > "$LIST"
 suite() {
@@ -57,6 +57,7 @@ if [ "${1:-}" != core ]; then
   suite "Ask on Page lifecycle" scripts/test-ask-on-page-lifecycle.sh
   suite "iOS popup ownership" scripts/test-mobile-popup.sh
   suite "iPhone SDK check" scripts/test-ios-sdk-check.sh
+  suite "CraCore for iPhone" scripts/test-cracore-ios.sh
   suite "TestFlight upload" scripts/test-ios-testflight.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
@@ -120,6 +121,8 @@ if [ "${1:-}" != core ]; then
   suite "CEF update check" python3 Tests/test_cef_update_check.py
   suite "Sponsors" python3 Tests/test_sponsors.py
   suite "Harness compile cache" scripts/test-harness-cache.sh
+  suite "Harness incremental builds" scripts/test-harness-incremental.sh
+  suite "App icon cache" scripts/test-app-icon-cache.sh
   suite "Slim app module (debug builds)" scripts/test-slim-app-module.sh
   suite "Lint rules" python3 Tests/test_lint.py
   suite "Lint" scripts/lint.py

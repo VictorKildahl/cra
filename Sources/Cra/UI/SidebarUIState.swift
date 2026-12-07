@@ -9,97 +9,140 @@ import UniformTypeIdentifiers
 final class SidebarUIState {
     /// The browser window this sidebar belongs to (its space and open tab, see WindowSession).
     @ObservationIgnored var windowID = UUID()
+
     /// The tab whose tooltip carries "Double-click to rename" in this window (Arc's renameHintItemID, #944).
     @ObservationIgnored var renameHintItemID: UUID?
+
     /// The window is incognito: its downloads tray and Library list only its own downloads (#899).
     @ObservationIgnored var isIncognito = false
+
     /// The tab whose last click in the sidebar went back to its pinned page from its favicon: the
     /// second press of that double-click does nothing (#345). Kept per window: held on the row
     /// view, it was gone by the second press of a real double-click.
     @ObservationIgnored var iconWentBack: UUID?
+
     var renamingID: UUID?
+
     /// The ⌘T bar is open for a new tab: the focused space's New Tab row is the active row,
     /// filled like the selected tab, which loses its fill (Arc: isCommandBarNewTabPlaceholderActive).
     var newTabPlaceholderActive = false
+
     var draggingID: UUID?
+
     /// The tab that was open before the press that switched to the row being dragged: Arc shows it
     /// again while the drag over the page offers a split, and splits the dragged tab with it.
     var tabBeforePress: UUID?
+
     /// Loading progress per tab (0...1), fed by the browser manager.
     var progress: [UUID: Double] = [:]
+
     var loadedTabIDs: Set<UUID> = []
+
     /// Tabs with a live page in some window: loaded and not discarded by tab sleeping ("Fade pinned tabs that aren’t
     /// loaded", UnloadedTabFade).
     var awakeTabIDs: Set<UUID> = []
+
     /// Tabs using the camera or microphone (Arc's recording indicator).
     var capturingTabIDs: Set<UUID> = []
+
     /// The tabs calls share (Arc's yellow ring, TabSharing), and the ones a call can switch to instead.
     var sharedTabIDs: Set<UUID> = []
+
     var shareInsteadTabIDs: Set<UUID> = []
+
     /// Tabs an MCP agent works in (MCPServer, MCPServer.linger after its last call): a face on the row.
     var agentTabIDs: Set<UUID> = []
+
     /// The agent tabs' cards (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
     /// worked-in tab's agent by name (for the space's face tooltip). Fed by MCPServer.
     var agentCards: [MCPAgentPresence.AgentCard] = []
+
     var agentNames: [UUID: String] = [:]
+
     /// Recently audible tabs, held for 2 s after sound stops so the speaker stays steady.
     var audibleTabIDs: Set<UUID> = []
+
     /// Immediate sound state for favorite music notes.
     var soundPlayingTabIDs: Set<UUID> = []
+
     /// The window's sidebar player (NowPlayingTrayView), fed by its BrowserManager.
     @ObservationIgnored let nowPlaying = NowPlaying()
+
     var canGoBack = false
+
     var canGoForward = false
+
     var isLoading = false
+
     /// The Peek on screen over this window, if any: with the address in the sidebar the field and its
     /// ← → ↻ stand for it (PeekAddress, GitHub #648).
     var peekPage: PeekAddress.Page?
+
     var isCompact = false
+
     /// The window is in macOS fullscreen (no traffic lights), not a page's element fullscreen.
     var windowFullscreen = false
+
     /// Cra is the frontmost app (Arc darkens the sidebar header's glyphs then).
     var appActive = true
+
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
+
     /// The latest download, drawn over the Library button the way Arc does (its
     /// DownloadToLibrary "bin": the file's thumbnail that the download glyph flies into).
     var recentDownload: RecentDownload?
+
     /// The Library button's view, where download flights land.
     @ObservationIgnored weak var libraryAnchor: NSView?
+
     /// The downloads list over the bottom of the tab list, for `cra://debug?downloadsTray` (#575).
     @ObservationIgnored weak var downloadsTray: NSView?
+
     /// Arc's downloads list over the bottom of the sidebar, open while the Library
     /// button (or the list) is hovered.
     var downloadsListOpen = false
+
     @ObservationIgnored var libraryHovered = false
+
     @ObservationIgnored var downloadsListHovered = false
+
     /// The pointer is over this window's sidebar, Library pages included (SidebarView's tracking area): the line above
     /// Today shows ↓ Clear then, as in Arc (TodayClear.buttonShown). Not observed, so the lists don't rebuild on every
     /// pass of the pointer; SpaceListView.sidebarHoverChanged tells their lines.
     @ObservationIgnored var pointerInSidebar = false
+
     @ObservationIgnored var downloadsListWork: DispatchWorkItem?
+
     /// The Library page this window's sidebar shows, nil while it shows the tabs (Arc keeps the
     /// Library per window and reopens it on the page last shown).
     var libraryPage: LibraryPage?
+
+    /// A Library opened from a hidden sidebar keeps the toolbar’s option to dock the tab list.
+    var libraryOpenedFromHidden = false
+
     @ObservationIgnored var lastLibraryPage: LibraryPage = .downloads
+
     /// A two-finger swipe pulling the Library in from the left of the first space, or back out
     /// (Arc 1.171): how much of it shows, 0 the space, 1 the Library, past 1 while it
     /// rubber-bands. nil when no such swipe is tracking or settling.
     @ObservationIgnored var libraryReveal: CGFloat? { didSet { for f in libraryRevealObservers { f() } } }
+
     /// The page the swipe brings in, the Library's width on it and the sidebar's own width.
     @ObservationIgnored var libraryRevealPage: LibraryPage = .downloads
+
     @ObservationIgnored var libraryRevealWidth: CGFloat = 0
+
     @ObservationIgnored var libraryRevealBase: CGFloat = 0
+
     @ObservationIgnored private var libraryRevealObservers: [() -> Void] = []
-    func observeLibraryReveal(_ f: @escaping () -> Void) { libraryRevealObservers.append(f) }
+
     /// Tab chosen from the keyboard in another space (the tab switcher); Arc draws its
     /// yellow/black dashed ring around it until the mouse picks another tab.
     var keyboardFocusID: UUID?
-    /// The pointer is over a draggable sidebar row or tile. The window is
-    /// movable by its background; the window controller turns that off while
-    /// this is true so a press starts SwiftUI's `.draggable`, not a window drag.
-    var pointerOverDraggable: Bool { draggableUnderPointer != nil }
+
     @ObservationIgnored var onPointerOverDraggableChange: (Bool) -> Void = { _ in }
+
     /// Moving between rows, the next row's hover can arrive before the last
     /// one's exit; a shared flag then ended up false over a row and the press
     /// dragged the window instead of the tab. Each row clears only itself.
@@ -107,34 +150,70 @@ final class SidebarUIState {
         didSet { if (oldValue != nil) != (draggableUnderPointer != nil) { onPointerOverDraggableChange(pointerOverDraggable) } }
     }
 
-    func hoverDraggable(_ id: UUID, _ inside: Bool) {
-        if inside { draggableUnderPointer = id } else if draggableUnderPointer == id { draggableUnderPointer = nil }
-    }
     /// Per-tab navigation state for split panes (each pane has its own toolbar).
     var navStates: [UUID: TabNavState] = [:]
+
     /// Panes currently shown in the window (empty when a single page shows).
     var splitPaneIDs: [UUID] = []
+
     /// A sidebar tab is being dragged over the content area; which pane edge it would land on.
     var splitDropTarget: SplitDropTarget?
+
     /// Live space swipe, in pages away from the focused space (+ toward the next one);
     /// 0 at rest. The sidebar pages and the window tint follow it (Dia: PageSwipeController).
+    @ObservationIgnored var spaceSwipeTracking = false
     var spaceSwipe: CGFloat = 0 { didSet { for f in spaceSwipeObservers { f() } } }
+
     /// The space pager and the window tint follow the swipe directly in AppKit, not through SwiftUI.
     @ObservationIgnored private var spaceSwipeObservers: [() -> Void] = []
-    func observeSpaceSwipe(_ f: @escaping () -> Void) { spaceSwipeObservers.append(f) }
+
     /// The space being made in Arc's Create a Space page, while that page is up (SpaceCreationDraft).
     var spaceCreation: SpaceCreationDraft?
+
     /// How far the tab list is overscrolled past the last space, in points; 0 when it isn't.
     /// Arc's "+" comes in with it (NewSpaceSwipe).
     var newSpacePull: CGFloat = 0 { didSet { if newSpacePull != oldValue { for f in newSpacePullObservers { f() } } } }
+
     @ObservationIgnored private var newSpacePullObservers: [() -> Void] = []
-    func observeNewSpacePull(_ f: @escaping () -> Void) { newSpacePullObservers.append(f) }
+
     /// Release velocity for the settle spring, relative to the distance left to travel.
     var spaceSettleVelocity: Double = 0
+
     /// The strip is springing onto its page (after a swipe or a space change); it takes no
     /// clicks or hovers until then.
     var spaceSettling = false
+
     @ObservationIgnored private var settleGeneration = 0
+
+    /// Tabs picked with ⌘/⇧-click; closing acts on all of them.
+    var multiSelection: Set<UUID> = []
+
+    /// The tabs with a Peek, open or waiting on them (#242), and the peeked page's favicon, which
+    /// their rows show.
+    var peekBadges: [UUID: PeekBadge] = [:]
+
+    /// Where the next ⇧-click range starts.
+    var selectionAnchor: UUID?
+
+    /// A sidebar drag over the space's list and what releasing it would do.
+    var listDrop: SidebarListDrop?
+}
+
+extension SidebarUIState {
+    func observeLibraryReveal(_ f: @escaping () -> Void) { libraryRevealObservers.append(f) }
+
+    /// The pointer is over a draggable sidebar row or tile. The window is
+    /// movable by its background; the window controller turns that off while
+    /// this is true so a press starts SwiftUI's `.draggable`, not a window drag.
+    var pointerOverDraggable: Bool { draggableUnderPointer != nil }
+
+    func hoverDraggable(_ id: UUID, _ inside: Bool) {
+        if inside { draggableUnderPointer = id } else if draggableUnderPointer == id { draggableUnderPointer = nil }
+    }
+
+    func observeSpaceSwipe(_ f: @escaping () -> Void) { spaceSwipeObservers.append(f) }
+
+    func observeNewSpacePull(_ f: @escaping () -> Void) { newSpacePullObservers.append(f) }
 
     /// Returns the settle's number for `endSpaceSettle`.
     func beginSpaceSettle() -> Int {
@@ -152,22 +231,16 @@ final class SidebarUIState {
         spaceSettling = false
         HitchMonitor.mark("swipe-settled")
     }
+
     /// Dia settles pages with a zero-bounce spring that picks up the release speed.
     var spaceSettleAnimation: Animation {
         .interpolatingSpring(duration: 0.4, bounce: 0, initialVelocity: spaceSettleVelocity)
     }
-    /// Tabs picked with ⌘/⇧-click; closing acts on all of them.
-    var multiSelection: Set<UUID> = []
-    /// The tabs with a Peek, open or waiting on them (#242), and the peeked page's favicon, which
-    /// their rows show.
-    var peekBadges: [UUID: PeekBadge] = [:]
+
     struct PeekBadge: Equatable {
         let iconKey: String?
     }
-    /// Where the next ⇧-click range starts.
-    var selectionAnchor: UUID?
-    /// A sidebar drag over the space's list and what releasing it would do.
-    var listDrop: SidebarListDrop?
+
     func navState(for id: UUID) -> TabNavState { navStates[id] ?? TabNavState() }
 
     /// ⌘-click toggles a tab, ⇧-click adds the run of rows from the anchor.

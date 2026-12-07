@@ -676,6 +676,17 @@ extension AppDelegate {
             }
             return true
         }
+        // themeTexture=<label>: "Cra theme texture <label>: space=… saved=<the theme's texture> drawn=<what the window's
+        // backdrop draws>", for each browser window (#1293).
+        if let label = dict["themeTexture"] {
+            func noise(in v: NSView) -> [ThemeNoiseView] { (v as? ThemeNoiseView).map { [$0] } ?? v.subviews.flatMap(noise(in:)) }
+            for m in mainWindows {
+                let space = m.focusedSpace
+                let drawn = m.window?.contentView.map { Set(noise(in: $0).filter { $0.alphaValue > 0 }.map(\.debugTexture.rawValue)).sorted() } ?? []
+                CraLog.note("Cra theme texture \(label): space=\(space.title) saved=\(space.theme.texture.rawValue) drawn=\(drawn.joined(separator: ","))")
+            }
+            return true
+        }
         // themeShown=<label>: which half each window draws now (the space's theme, the window content
         // and the sidebar), without redrawing first, so a missed macOS switch shows (#155).
         if let label = dict["themeShown"] {

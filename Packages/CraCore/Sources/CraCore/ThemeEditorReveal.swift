@@ -45,6 +45,24 @@ public enum ThemeEditorReveal {
     }
 }
 
+/// Where Arc's theme editor (Edit Theme Color…) stands in its window: at the height of the click that opened it (#1196).
+///
+/// The reporter's three screenshots of Arc on #1196 (6 Dec 2026, a 1205 pt tall window, the sidebar's menu opened
+/// near its top, halfway down and near its bottom): the card stood at the window's top, with its middle 8 pt from
+/// the window's (602 pt down, card 350 to 853), and at the window's bottom. So its middle follows the click, and it
+/// stays inside the window. Cra always put it at the top. The reporter's recording on #942 agrees: the card grew
+/// from the clicked row's height. Opened from a key or a command, there is no click, so it stays at the top.
+public enum ThemeEditorPlacement {
+    /// The card's top in points below the window's top: its middle at `click` (points below the window's top),
+    /// kept `margin` inside the window's top and bottom; without a click, or in a window too short for the card,
+    /// `margin` below the top.
+    public static func cardTop(click: CGFloat?, cardHeight: CGFloat, windowHeight: CGFloat, margin: CGFloat) -> CGFloat {
+        let lowest = max(margin, windowHeight - margin - cardHeight)
+        guard let click else { return margin }
+        return min(lowest, max(margin, click - cardHeight / 2))
+    }
+}
+
 /// The theme editor's card over the window: blurred, the page behind it showing through, as Arc's (#942).
 ///
 /// Arc's card on the reporter's screenshot and recording (#942) shows the page behind it blurred: averaged over

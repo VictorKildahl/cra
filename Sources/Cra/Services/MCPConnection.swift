@@ -155,8 +155,9 @@ enum MCPConnection {
         open.arguments = arguments
         open.standardOutput = FileHandle.nullDevice
         open.standardError = FileHandle.nullDevice
+        let ended = ProcessExit(open)
         do { try open.run() } catch { return false }
-        open.waitUntilExit()
+        ended.wait()
         return open.terminationStatus == 0
     }
 

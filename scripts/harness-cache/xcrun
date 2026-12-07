@@ -3,7 +3,8 @@
 ... -o <file>` gives back the file an identical compile made before, from build/harness-bin, instead of compiling again.
 Most of a harness's time was compiling the same sources as last run.
 
-Identical means the same compiler and arguments, and the same bytes in every file and search folder they name. A compile
+Identical means the same compiler and arguments, and the same bytes in every file and search folder they name (a Swift
+library beside its module counts by its module: the program loads it when it runs). A compile
 it can't key that way runs as before: one that writes more than its -o file (and its -emit-module-path module, with the
 files swiftc writes beside it), or that names a temporary folder anywhere the binary could keep it (an rpath, a library
 to load). Every other xcrun call goes straight to /usr/bin/xcrun.
@@ -11,8 +12,10 @@ to load). Every other xcrun call goes straight to /usr/bin/xcrun.
   CRA_HARNESS_CACHE=0       compile everything (and store nothing)
   CRA_HARNESS_CACHE_DIR=d   keep the files in d, not build/harness-bin
   CRA_HARNESS_CACHE_LOG=f   append "hit|miss|skip <reason> <output>" to f
+  CRA_HARNESS_INCREMENTAL=0 compile a miss whole, not incrementally in build/harness-inc
 """
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -60,12 +63,27 @@ def file_digest(path, h):
             h.update(block)
 
 
+def loaded_at_run_time(name, names):
+    """A Swift library beside its module (lib<X>.dylib next to X.swiftmodule), or the module's source locations: what a
+    program compiled against that module is depends on the module alone, and the program loads the library when it runs,
+    whichever is there then. So the harnesses' CraCore is keyed by its interface, and a change inside its functions
+    compiles no harness again (scripts/harness-cracore.sh)."""
+    if name.startswith("lib") and name.endswith(".dylib"):
+        return name[3:-len(".dylib")] + ".swiftmodule" in names
+    if name.endswith(".swiftsourceinfo"):
+        return name[:-len(".swiftsourceinfo")] + ".swiftmodule" in names
+    return False
+
+
 def folder_digest(path, h):
     """Every file under a search folder, by name and bytes. False when it's too big to be worth it."""
     total = 0
     for dirpath, dirnames, filenames in os.walk(path):
         dirnames.sort()
+        names = set(filenames)
         for name in sorted(filenames):
+            if loaded_at_run_time(name, names):
+                continue
             full = os.path.join(dirpath, name)
             try:
                 total += os.path.getsize(full)
@@ -179,6 +197,128 @@ def clone(source, target):
         shutil.copy2(source, target)
 
 
+INC = os.environ.get("CRA_HARNESS_INC_DIR") or os.path.join(ROOT, "build", "harness-inc")
+# Flags that make a compile one the driver can't take incrementally, or that already say how to.
+NOT_INCREMENTAL = {"-incremental", "-output-file-map", "-wmo", "-whole-module-optimization", "-emit-module",
+                   "-emit-library", "-c", "-index-file"}
+
+
+def alive(pid_file):
+    try:
+        with open(pid_file) as f:
+            os.kill(int(f.read().strip()), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def put(source, target):
+    """Copies a file in only when its bytes differ, so the driver sees an unchanged input as unchanged."""
+    with open(source, "rb") as f:
+        new = f.read()
+    try:
+        with open(target, "rb") as f:
+            if f.read() == new:
+                return
+    except OSError:
+        pass
+    with open(target, "wb") as f:
+        f.write(new)
+
+
+def mirror(source, target):
+    """A search folder's files (not its subfolders), as put() copies them; files gone from it go here too."""
+    os.makedirs(target, exist_ok=True)
+    names = {n for n in os.listdir(source) if os.path.isfile(os.path.join(source, n))}
+    for name in names:
+        put(os.path.join(source, name), os.path.join(target, name))
+    for name in os.listdir(target):
+        if name not in names:
+            shutil.rmtree(os.path.join(target, name), ignore_errors=True) if os.path.isdir(os.path.join(target, name)) \
+                else os.remove(os.path.join(target, name))
+
+
+def incremental(args, out):
+    """A miss compiled incrementally: in build/harness-inc/<its arguments>, which keeps each source's object and what it
+    depends on, so after a change only what it reaches compiles again (a change to SidebarStore.swift missed seven
+    harnesses, each compiling every file again on one core). The driver compiles everything when the arguments differ
+    from the last build's, so what the harness's temporary folder holds (a generated source, a stand-in's object, a
+    search folder with its module) is copied in under a fixed name, and the binary is written to a path of its own, then
+    copied to -o. None when it can't be: another compile holds the folder, or the arguments aren't one swiftc program."""
+    if os.environ.get("CRA_HARNESS_INCREMENTAL") == "0" or any(a in NOT_INCREMENTAL for a in args):
+        return None
+    files, folders, rewritten = {}, [], []  # temporary input -> its name in in/; temporary search folders, by number
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "-o":
+            rewritten += ["-o", "\0OUT\0" + os.path.basename(out)]
+            i += 2
+            continue
+        if arg in SEARCH and i + 1 < len(args) and os.path.isdir(args[i + 1]) and is_temp(args[i + 1]):
+            folders.append(args[i + 1])
+            rewritten += [arg, "\0DIR\0%d" % (len(folders) - 1)]
+            i += 2
+            continue
+        if os.path.isfile(arg) and is_temp(arg):
+            files[arg] = os.path.basename(arg)
+            rewritten.append("\0IN\0" + files[arg])
+        else:
+            rewritten.append(arg)
+        i += 1
+    if len(set(files.values())) != len(files):
+        return None
+    # Any other temporary path (an rpath, -I glued to its folder) would make each run's arguments new.
+    # (A path into this repo isn't one, even when the checkout itself is under /tmp.)
+    if any(is_temp(a[a.index("/"):]) for a in rewritten if not a.startswith("\0") and "/" in a):
+        return None
+    h = hashlib.sha256(subprocess.run([XCRUN, "swiftc", "--version"], capture_output=True).stdout)
+    h.update("\0".join([ROOT, os.environ.get("SDKROOT", "")] + rewritten).encode())
+    folder = os.path.join(INC, h.hexdigest()[:20])
+    lock = folder + ".lock"
+    try:
+        os.makedirs(lock)
+    except FileExistsError:
+        if alive(os.path.join(lock, "pid")):
+            return None
+    except OSError:
+        return None
+    try:
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write(str(os.getpid()))
+        for sub in ("in", "obj", "out"):
+            os.makedirs(os.path.join(folder, sub), exist_ok=True)
+        for source, name in files.items():
+            put(source, os.path.join(folder, "in", name))
+        for n, source in enumerate(folders):
+            mirror(source, os.path.join(folder, "dir%d" % n))
+        final = []
+        outputs = {"": {"swift-dependencies": os.path.join(folder, "obj", "master.swiftdeps")}}
+        for arg in rewritten:
+            if arg.startswith("\0IN\0"):
+                arg = os.path.join(folder, "in", arg[len("\0IN\0"):])
+            elif arg.startswith("\0DIR\0"):
+                arg = os.path.join(folder, "dir" + arg[len("\0DIR\0"):])
+            elif arg.startswith("\0OUT\0"):
+                arg = os.path.join(folder, "out", arg[len("\0OUT\0"):])
+            if arg.endswith(".swift") and os.path.isfile(arg) and arg not in outputs:
+                stem = hashlib.sha256(arg.encode()).hexdigest()[:12] + "-" + os.path.basename(arg)[:-len(".swift")]
+                outputs[arg] = {"object": os.path.join(folder, "obj", stem + ".o"),
+                                "swift-dependencies": os.path.join(folder, "obj", stem + ".swiftdeps")}
+            final.append(arg)
+        with open(os.path.join(folder, "map.json"), "w") as f:
+            json.dump(outputs, f, indent=1)
+        built = os.path.join(folder, "out", os.path.basename(out))
+        code = subprocess.run([XCRUN, "swiftc"] + final + ["-incremental", "-enable-incremental-file-hashing",
+                                                             "-output-file-map", os.path.join(folder, "map.json")]).returncode
+        if code == 0:
+            clone(built, out)
+        os.utime(folder)  # scripts/suites.py drops a folder no run has used for 14 days
+        return code
+    finally:
+        shutil.rmtree(lock, ignore_errors=True)
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0] not in TOOLS or os.environ.get("CRA_HARNESS_CACHE") == "0":
@@ -201,7 +341,9 @@ def main():
         log(f"hit {out}")
         return 0
     started = time.time() - 1
-    code = subprocess.run([XCRUN] + args).returncode
+    code = incremental(rest, out) if tool == "swiftc" and module is None else None
+    if code is None:
+        code = subprocess.run([XCRUN] + args).returncode
     if code == 0 and os.path.isfile(out) and (module is None or os.path.isfile(module)):
         os.makedirs(os.path.dirname(entry), exist_ok=True)
         tmp = tempfile.mkdtemp(dir=os.path.dirname(entry), prefix=".store.")

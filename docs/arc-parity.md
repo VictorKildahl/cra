@@ -883,6 +883,11 @@ sidebar"; the app's `MainWindowController`, `FloatingSidebarController.retreat`)
   sidebar on the right, and a mouse's back button over the floating sidebar (Cra takes it the same
   way in).
 
+Toggle Sidebar from that Library (Arc 1.176.1, recorded by golfettina on PR #1254, 6 Dec 2026): ⌘S closes the Library
+and leaves the tab sidebar docked; ⌘S again hides it. The toolbar's Sidebar button, shown beside the navigation
+controls in that state, does the same. Cra follows (`SidebarToggle` sees the sidebar as hidden while
+`libraryOpenedFromHidden`, and `toggleSidebar` docks the tab list in place).
+
 ## Little Arc from a link in another app, measured (Arc 1.173.1, Victor's Arc, 20 Nov 2026)
 
 Measured with a probe app that clicks a link the way Slack does (LaunchServices, `NSWorkspace.open` with Arc's

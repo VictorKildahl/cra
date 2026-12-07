@@ -102,9 +102,10 @@ enum Diagnostics {
         let ditto = Process()
         ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         ditto.arguments = ["-c", "-k", "--keepParent", folder.path, destination.path]
+        let ended = ProcessExit(ditto)
         do {
             try ditto.run()
-            ditto.waitUntilExit()
+            ended.wait()
         } catch {
             CraLog.note("diagnostics export failed: \(error.localizedDescription)")
         }

@@ -35,6 +35,7 @@ public enum LiveFolderPluginProcess {
         }
         let inputObject = try JSONSerialization.jsonObject(with: input, options: [.fragmentsAllowed])
         let invocation = try JSONSerialization.data(withJSONObject: ["script": script, "method": method, "input": inputObject])
+        let ended = ProcessExit(process)
         try process.run()
         let watchdog = DispatchWorkItem {
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
@@ -43,7 +44,7 @@ public enum LiveFolderPluginProcess {
         defer {
             watchdog.cancel()
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            process.waitUntilExit()
+            ended.wait()
             try? incoming.fileHandleForWriting.close()
             try? outgoing.fileHandleForReading.close()
         }

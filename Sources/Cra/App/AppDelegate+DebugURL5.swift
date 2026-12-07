@@ -157,7 +157,7 @@ extension AppDelegate {
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
         // in a test copy): stats sends the usage report, checkin the daily install check-in,
         // crash looks for new crash reports, on and off tick and untick onboarding's
-        // "Help improve Cra" row.
+        // "Help improve Cra" row, send-on and send-off flip "Send anonymous data to Cra".
         if let v = dict["sharing"] {
             if v == "stats" { SharingService.shared.sendStatsIfDue(force: true) }
             if v == "checkin" { SharingService.shared.sendCheckInIfDue(force: true) }
@@ -166,6 +166,8 @@ extension AppDelegate {
             if v == "card-share" { SharingCard.answer(share: true) }
             if v == "card-close" { SharingCard.answer(share: false) }
             if v == "off" { store.settings.setSharesToImproveCra(false) }
+            if v == "send-on" { store.settings.sendAnonymousData = true }
+            if v == "send-off" { store.settings.sendAnonymousData = false }
             return true
         }
         // Settings ▸ Privacy ▸ Fingerprinting protection on or off, as its switch sets it.
@@ -333,6 +335,11 @@ extension AppDelegate {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["controls": parts[1]])
                 return true
             }
+            // themeEditor=texture:next: a click on the dial's centre, the next texture (#1293).
+            if parts.count == 2, parts[0] == "texture" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["texture": parts[1]])
+                return true
+            }
             // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
             if parts.count == 2, parts[0] == "appearance" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
@@ -494,6 +501,13 @@ extension AppDelegate {
         if let r = dict["rowShadow"] {
             let shadow = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadow($0, ui: main.sidebarUI) }
             CraLog.note("row shadow \(dict["label"] ?? r): \(shadow ?? "absent")")
+            return true
+        }
+        // rowShadowFalls=<id>&label=<label> (#831): "row shadow falls <label>: inside=<yes|no> below=<yes|no>", whether
+        // that item's row shadow can fall on the middle of its fill and just below it; "none", or "absent" without a row.
+        if let r = dict["rowShadowFalls"] {
+            let falls = UUID(uuidString: r).flatMap { SpaceListView.debugRowShadowFalls($0, ui: main.sidebarUI) }
+            CraLog.note("row shadow falls \(dict["label"] ?? r): \(falls ?? "absent")")
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
