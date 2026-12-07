@@ -45,6 +45,11 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF. The core is models and
       decisions that build and test without a window or Chromium (#51); what needs one stays in
       the app, with the pure part in CraCore (Shortcut over KeyChord, FaviconCache over FaviconKey).
+  user-notifications-in-app
+      UserNotifications (UNUserNotificationCenter) anywhere in Sources/Cra. Chromium posts every page banner from Cra's
+      own process through NSUserNotificationCenter, and macOS serves an app one kind of client: once Notify Me had used
+      UNUserNotificationCenter (0.1.65), macOS dropped every page notification ("You can't mix modern clients with
+      legacy clients", GitHub #1310). Cra's own notices go through SystemPageWatchNotificationCenter, on that center.
   perf-no-network
       Networking (URLSession, CFNetwork, Network.framework, sockets) under either Perf folder: the
       performance recorder never sends anything anywhere (#91); the export is the user's to share.
@@ -103,6 +108,7 @@ PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", *(f"App/AppDelegate+D
                 "Services/HitchMonitor.swift", "Services/Diagnostics.swift", "Services/ExtensionActions.swift",
                 "UI/Settings/SettingsWindowController.swift"}
 PERF_NAME = re.compile(r"\b(?:Perf(?:[A-Z]\w*)?|PerformancePane)\b")
+USER_NOTIFICATIONS = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:\w+\s+)?UserNotifications\b|\bUN\w*Notification\w*\b")
 NETWORK = re.compile(r"\bURLSession\b|\bCFNetwork\b|\bNWConnection\b|\bNWPathMonitor\b|^\s*import\s+Network\b|\bCFSocket\w*|\bCFStream\w*|\bsocket\(")
 CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift", "Services/LiveFolderManager.swift",
                "Services/SidebarIntegrity.swift", "App/AppComposition.swift"}
@@ -261,6 +267,8 @@ def findings():
                 hit("wait-until-exit", rel, i)
             if noescape_block_in_c_type(raw):
                 hit("noescape-block-in-c-type", rel, i)
+            if USER_NOTIFICATIONS.search(line):
+                hit("user-notifications-in-app", rel, i)
             if rel.startswith(PERF_DIRS):
                 if NETWORK.search(line):
                     hit("perf-no-network", rel, i)

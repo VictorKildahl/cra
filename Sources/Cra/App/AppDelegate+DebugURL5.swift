@@ -638,6 +638,12 @@ extension AppDelegate {
         if let step = dict["translate"] { main.debugTranslate(step); return true }
         // Notify Me's popover, checks and what they found (Tests/Scenarios/page-watch.scenario; NotifyMeDebug.swift).
         if let step = dict["pageWatch"] { main.debugPageWatch(step, label: dict["label"] ?? "now"); return true }
+        // notifications=<label>: Cra's notification center, which Notify Me and Chromium's page banners share, and the
+        // relay that keeps both on it (GitHub #1310; Tests/Scenarios/page-notification-center.scenario).
+        if let label = dict["notifications"] {
+            CraLog.note("notifications \(label): \(PageWatchNotifier.debugSystemCenter)")
+            return true
+        }
         // The n-th space icon's tip, without a pointer.
         if let n = dict["spaceTip"].flatMap({ Int($0) }), let content = main.window?.contentView {
             ArcTooltipController.shared.debugShowSpaceTip(n, in: content)

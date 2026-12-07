@@ -134,5 +134,20 @@ class NoescapeBlockInCTypeTests(unittest.TestCase):
         self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
         self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
 
+class UserNotificationsInAppTests(unittest.TestCase):
+    def test_the_app_has_none(self):
+        found, where = findings()
+        hits = {k: where[k] for k in found if k[0] == "user-notifications-in-app"}
+        self.assertEqual(hits, {}, "UserNotifications in Cra's process makes macOS drop every page notification (#1310)")
+
+    def test_the_import_and_the_types_are_found_and_comments_are_not(self):
+        found = lambda line: bool(lint.USER_NOTIFICATIONS.search(lint.code(line)))
+        self.assertTrue(found("import UserNotifications\n"))
+        self.assertTrue(found("@preconcurrency import UserNotifications\n"))
+        self.assertTrue(found("    let center = UNUserNotificationCenter.current()\n"))
+        self.assertTrue(found("    let content = UNMutableNotificationContent()\n"))
+        self.assertFalse(found("    let note = NSUserNotification()  // not UNUserNotificationCenter (#1310)\n"))
+        self.assertFalse(found("    NSUserNotificationCenter.default.deliver(note)\n"))
+
 if __name__ == "__main__":
     unittest.main()

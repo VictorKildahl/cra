@@ -2782,6 +2782,8 @@
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
 #1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
 #1310  Packages/CraCore/Tests/CraCoreTests/TabSleepPolicyTests.swift::notificationPermissionKeepsAPageAwake  f17c57556c17
+#1310  Tests/PageWatchServiceTests.swift::notifyMeAndPageBannersShareOneCenter  2dcc80306cb9
+#1310  Tests/Scenarios/page-notification-center.scenario  81f266edb472
 #1310  Tests/Scenarios/tab-sleep-notifications.scenario  b2a2da9efa25
 #1311  Packages/CraCore/Tests/CraCoreTests/OnDeviceTranslationTests.swift::translateWithGoogleSendsEveryPageToChromium  4f3ce66d178d
 #1311  Packages/CraCore/Tests/CraCoreTests/TranslationFlushTests.swift::theFirstTranslationIsWrittenAtOnce  3b7fd96e5cb2
