@@ -6951,6 +6951,9 @@ enum StoreTests {
         expect(syncC.pendingChoice?.device == "Studio", "once it is current the question comes")
         syncC.disable()
 
+        // The three share one data folder: the first Mac's save still waiting out its delay (0.4 s, real time) would land
+        // after the second's Stop Syncing and bring its location back (once on a loaded CI runner).
+        syncA.flushSaves()
         syncB.disable()
         let fresh = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
         expect(fresh.location == nil, "Stop Syncing is remembered across a relaunch")
