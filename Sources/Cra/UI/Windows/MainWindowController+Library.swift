@@ -452,7 +452,13 @@ extension MainWindowController {
         guard listKnob.hidden else { return }
         swipeKnobReveal?.cancel()
         swipeKnobReveal = nil
-        SidebarScroller.hiddenForSwipe = true
+        showKnobsAsTheGateSays()
+    }
+
+    /// Each knob as ListKnobGate says: the overlay one hidden from a touch, the legacy one for a swipe (#1319).
+    private func showKnobsAsTheGateSays() {
+        SidebarScroller.hiddenForSwipe = !listKnob.shows(legacy: false)
+        SidebarScroller.legacyHiddenForSwipe = !listKnob.shows(legacy: true)
     }
 
     /// A list scrolled, under the fingers, by its momentum or by a wheel: its knob shows.
@@ -460,7 +466,7 @@ extension MainWindowController {
         swipeKnobReveal?.cancel()
         swipeKnobReveal = nil
         listKnob.listScrolled(at: event.timestamp)
-        SidebarScroller.hiddenForSwipe = false
+        showKnobsAsTheGateSays()
     }
 
     /// After `delay` seconds: by then the knob AppKit flashed at the touch has faded out.
@@ -468,13 +474,17 @@ extension MainWindowController {
         swipeKnobReveal?.cancel()
         let work = DispatchWorkItem { [weak self] in
             self?.listKnob.reveal()
-            SidebarScroller.hiddenForSwipe = false
+            self?.showKnobsAsTheGateSays()
         }
         swipeKnobReveal = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func beginSpaceSwipe() {
+        swipeKnobReveal?.cancel()
+        swipeKnobReveal = nil
+        listKnob.beganSpaceSwipe()
+        showKnobsAsTheGateSays()
         swipeTracking = true
         swipeTravel = 0
         swipeSamples = []
@@ -1269,6 +1279,8 @@ extension MainWindowController {
         liftNewSpacePull()
         HitchMonitor.mark("swipe-lift")
         swipeTracking = false
+        // The legacy knob the swipe hid comes back once the pages settle, whoever ended the swipe (#1319).
+        showListKnobs(after: ListKnobGate.shownAfterScroll)
         if let r = liveLibraryReveal, librarySwipeFrom != nil { return endLibrarySwipe(r) }
         if swipeSpent {
             swipeSpent = false

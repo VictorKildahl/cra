@@ -42,4 +42,27 @@ struct ListKnobGateTests {
         gate.listScrolled(at: 100.1)
         #expect(!gate.hidden)
     }
+
+    /// GitHub #1319: with "Show scroll bars: Always" (a legacy scroller) the knob always shows, and it slid along with
+    /// the lists during a swipe between spaces. Arc hides it for the swipe (beOne61's recording, Arc on macOS 27) and
+    /// shows it again once the swipe is over. A touch alone doesn't hide it: a legacy knob AppKit never flashes.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1319"))
+    func aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds() {
+        var gate = ListKnobGate()
+        gate.touched(at: 100)
+        #expect(gate.shows(legacy: true) && !gate.shows(legacy: false))
+        gate.beganSpaceSwipe()
+        #expect(!gate.shows(legacy: true) && !gate.shows(legacy: false))
+        gate.reveal()
+        #expect(gate.shows(legacy: true) && gate.shows(legacy: false))
+    }
+
+    /// A gesture that turns out to scroll the list shows both knobs.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1319"))
+    func aScrollAfterASwipeShowsTheLegacyKnob() {
+        var gate = ListKnobGate()
+        gate.beganSpaceSwipe()
+        gate.listScrolled(at: 101)
+        #expect(gate.shows(legacy: true) && gate.shows(legacy: false))
+    }
 }

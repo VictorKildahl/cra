@@ -2775,6 +2775,12 @@
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::aVideoFromTheOtherEngineTakesTheWindow  e5bab3cfc6c0
 #1309  Packages/CraCore/Tests/CraCoreTests/PictureInPictureOneAtATimeTests.swift::webKitKeepsOneAndChromiumReplacesItsOwn  470058a6ac0f
 #1309  Tests/Scenarios/pip-one-across-engines.scenario  fc0e2ba2bebb
+#1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aScrollAfterASwipeShowsTheLegacyKnob  1ef865a7dda4
+#1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds  aaa5c10acbf8
+#1319  Packages/CraCore/Tests/CraCoreTests/SidebarListHeightTests.swift::aLongListKeepsArcsSpaceAfterItsLastRow  738bf0469b8d
+#1319  Packages/CraCore/Tests/CraCoreTests/SidebarListHeightTests.swift::aShortListFitsWhateverHeightTheSidebarHad  96ba9a2b2f41
+#1319  Tests/Scenarios/sidebar-list-fits-after-resize.scenario  ddcaf5cdebf3
+#1319  Tests/Scenarios/sidebar-scroller-short-list.scenario  3174e91c599f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

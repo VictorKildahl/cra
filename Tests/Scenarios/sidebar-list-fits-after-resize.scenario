@@ -1,0 +1,15 @@
+# promise: #1319
+# A short list still fits its sidebar after the window got shorter. The list kept the height it was laid out at, so a
+# list of one tab overflowed by the difference: it scrolled, and its scroller showed.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1280x900
+cra://open?url=${PAGE}?n=short
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?listHeight=tall
+expect-log list height tall: doc=\d+ visible=\d+ scrolls=no scroller=hidden
+cra://debug?windowSize=1280x620
+wait 1
+cra://debug?listHeight=short
+expect-log list height short: doc=\d+ visible=\d+ scrolls=no scroller=hidden

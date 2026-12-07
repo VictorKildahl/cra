@@ -532,6 +532,12 @@ extension AppDelegate {
                 CraLog.note("title row \(label): main\(i) glyphs=\(row.joined(separator: ","))")
             }
         }
+        // listHeight=<label>: the shown space's list in the main window, its document's height against the list's and
+        // whether its scroller shows (#1319: a short list kept a taller sidebar's height and showed a legacy knob).
+        if let label = dict["listHeight"] {
+            CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
+            return true
+        }
         // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before
         // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
         // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876). Then whether the buttons
