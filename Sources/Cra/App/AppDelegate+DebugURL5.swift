@@ -161,6 +161,13 @@ extension AppDelegate {
             }
             return true
         }
+        // staleFilePromise=1: a file promise on the drag pasteboard whose delegate is gone, as a drag that wrote one
+        // (NSFilePromiseProvider) leaves it after the drop; quitting must not crash on it (crash-quit-file-promise).
+        if dict["staleFilePromise"] != nil {
+            let gone = DragPasteboardPromises.leaveStalePromise()
+            CraLog.note("stale file promise: on the drag pasteboard, delegate \(gone ? "gone" : "still there")")
+            return true
+        }
         // Settings ▸ Privacy sharing now, not in 30 s or tomorrow (only with CRA_SHARING_ENDPOINT
         // in a test copy): stats sends the usage report, checkin the daily install check-in,
         // crash looks for new crash reports, on and off tick and untick onboarding's

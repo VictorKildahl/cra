@@ -809,6 +809,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .asking: return .terminateCancel
         case .quitting:
             CraLog.note("quit: already quitting, not asked again")
+            DragPasteboardPromises.dropBeforeQuit()
             return .terminateNow
         }
         if MenuBarMode.outcome(enabled: store.settings.keepInMenuBar, source: quitSource()) == .stayInMenuBar {
@@ -826,6 +827,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         quitRequests.answered(quit: quits)
         guard quits else { return .terminateCancel }
+        // Before Chromium's NSApplicationWillTerminateNotification, whose AppKit observer would ask a finished drag's
+        // file promise for a file name it no longer has (crash-quit-file-promise).
+        DragPasteboardPromises.dropBeforeQuit()
         // A Web Store install the quit cuts short isn't the store's answer (#491).
         ExtensionStore.shared.isQuitting = true
         // Little Windows are not in the sidebar; keep their pages in the Library.
