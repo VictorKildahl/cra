@@ -1061,6 +1061,16 @@ final class FloatingSidebarController {
         return "none"
     }
 
+    /// cra://debug?floatingSidebar=retitle (#1306): AppKit lays the panel's title bar out again while the sidebar is out,
+    /// as it does when a screen recording starts, taking the buttons back into it. Its full-screen role, there and back.
+    func debugRetitle() {
+        guard let p = panel else { return }
+        let was = p.collectionBehavior
+        let other: TrafficLightLayout.PanelFullScreenRole = TrafficLightLayout.floatingPanelRole(windowFullScreen: windowFullScreen()) == .primary ? .auxiliary : .primary
+        p.collectionBehavior = Self.collection(was, role: other)
+        p.collectionBehavior = was
+    }
+
     /// The panel's own buttons while the sidebar is out (#1205): each "hidden" or its alpha, "+" while it is still in
     /// the sidebar's row and "!" once AppKit took it back into the panel's title bar; then the close button's centre
     /// from the sidebar's top left, in points. "none" while the sidebar isn't out.
@@ -1182,6 +1192,27 @@ final class FloatingTrafficLights: NSView {
             button.action = action
         }
     }
+
+    /// AppKit lays the panel's title bar out again whenever something asks it to, not only when the sidebar comes out:
+    /// a screen recording starting does (CleanShot X, macOS's screencapture -v), and the buttons then showed at the title
+    /// bar's place, up and left of this row, until the sidebar came out again (GitHub #1306). A button leaving this row
+    /// comes back once AppKit is done, on the next turn. Not while this row goes itself: NSView takes its buttons out as
+    /// it is freed, and a weak reference to it then stops Cra.
+    override func willRemoveSubview(_ subview: NSView) {
+        super.willRemoveSubview(subview)
+        guard !freeing, !adoptQueued, window != nil, places.contains(where: { $0.button === subview }) else { return }
+        adoptQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.adoptQueued = false
+            self.adopt()
+        }
+    }
+
+    private var adoptQueued = false
+    private var freeing = false
+
+    deinit { freeing = true }
 
     required init?(coder: NSCoder) { fatalError() }
 
