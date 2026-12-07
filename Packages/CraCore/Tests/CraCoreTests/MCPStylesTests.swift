@@ -847,19 +847,66 @@ struct MCPStylesTests {
         #expect(negMargin.margin == MCPStyles.BoxEdges(top: -10, right: -80, bottom: -60, left: -70))
         #expect(negMargin.padding == .zero && negMargin.border == .zero)
 
-        // 7. 0x0 and 1D collapsed boxes (must never read margin quad for orientation).
-        let zeroByZero = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+        // 7. 0x0 and 1D collapsed boxes: zero/unrotated non-negative 0x0 margins succeed, while
+        // rotated or inverted 0x0 margin quads omit margin rather than guessing wrong directions.
+        let zeroWithZeroMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
             content: rectQuad(x: 50, y: 80, w: 0, h: 0),
             padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
             border: rectQuad(x: 50, y: 80, w: 0, h: 0),
-            // margin: -20 on all sides -> inverted quad around (50, 80)
-            margin: [70, 100, 30, 100, 30, 60, 70, 60]
+            margin: rectQuad(x: 50, y: 80, w: 0, h: 0)
         )))
-        #expect(zeroByZero == MCPStyles.BoxModel(
+        #expect(zeroWithZeroMargin == MCPStyles.BoxModel(
+            x: 50, y: 80, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: .zero
+        ))
+
+        let zeroWithPositiveMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            margin: rectQuad(x: 10, y: 70, w: 60, h: 40) // top:10, right:20, bottom:30, left:40
+        )))
+        #expect(zeroWithPositiveMargin == MCPStyles.BoxModel(
             x: 50, y: 80, width: 0, height: 0,
             padding: .zero, border: .zero,
-            margin: MCPStyles.BoxEdges(top: -20, right: -20, bottom: -20, left: -20)
+            margin: MCPStyles.BoxEdges(top: 10, right: 20, bottom: 30, left: 40)
         ))
+
+        let zeroRotated90 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            padding: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            border: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            margin: transformQuad(rectQuad(x: -20, y: -20, w: 40, h: 40), tx: 20, ty: 0, sx: 1, sy: 1, angleDeg: 90)
+        )))
+        #expect(zeroRotated90 == MCPStyles.BoxModel(
+            x: 20, y: 0, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: nil
+        ))
+
+        let zeroRotated45 = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            padding: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            border: rectQuad(x: 20, y: 0, w: 0, h: 0),
+            margin: transformQuad(rectQuad(x: -20, y: -20, w: 40, h: 40), tx: 20, ty: 0, sx: 1, sy: 1, angleDeg: 45)
+        )))
+        #expect(zeroRotated45.margin == nil)
+
+        let zeroInvertedMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            // Indistinguishable from rotate(180deg) + positive margin: 20px on 0x0 quads.
+            margin: [70, 100, 30, 100, 30, 60, 70, 60]
+        )))
+        #expect(zeroInvertedMargin.margin == nil)
+
+        let zeroShiftedMargin = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
+            content: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            padding: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            border: rectQuad(x: 50, y: 80, w: 0, h: 0),
+            margin: rectQuad(x: 60, y: 80, w: 20, h: 10)
+        )))
+        #expect(zeroShiftedMargin.margin == nil)
 
         // 1D rotated horizontal collapsed box (width 80, height 0, rotated 45deg)
         let oneDHoriz = try #require(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(
@@ -893,6 +940,7 @@ struct MCPStylesTests {
         #expect(MCPStyles.BoxModel.parse(getBoxModel: boxResponse(content: validQuad, padding: validQuad, border: [-1e308, 0, 1e308, 0, 1e308, 10, -1e308, 10], margin: validQuad)) == nil)
         #expect(MCPStyles.BoxEdges(top: .nan, right: 0, bottom: 0, left: 0).rendered() == nil)
         #expect(MCPStyles.BoxModel(x: 0, y: 0, width: -1, height: 10, padding: .zero, border: .zero, margin: .zero).rendered() == nil)
+        #expect(MCPStyles.BoxModel(x: 0, y: 0, width: 0, height: 0, padding: .zero, border: .zero, margin: MCPStyles.BoxEdges(top: .nan, right: 0, bottom: 0, left: 0)).rendered() == nil)
     }
 
     @Test func formatBoxInclusionFilteringUnavailableAndBudgetSurvival() throws {
@@ -984,6 +1032,23 @@ struct MCPStylesTests {
         #expect(limitPaginatedUnavailable["nextOffset"] as? Int == 1)
         #expect(limitPaginatedUnavailable["boxUnavailable"] as? Bool == true)
         #expect(limitPaginatedUnavailable["note"] as? String == MCPStyles.unavailableBoxNote)
+
+        let zeroRotatedBox = MCPStyles.BoxModel(
+            x: 20, y: 0, width: 0, height: 0,
+            padding: .zero, border: .zero, margin: nil
+        )
+        let omittedMarginResult = MCPStyles.format(
+            computed: computed,
+            matched: [:],
+            styleSheets: [:],
+            options: MCPStyles.Options(target: .selector("#z90"), box: true),
+            box: zeroRotatedBox
+        )
+        let renderedOmitted = try #require(omittedMarginResult["box"] as? [String: Any])
+        #expect(renderedOmitted["width"] as? Double == 0 && renderedOmitted["height"] as? Double == 0)
+        #expect(renderedOmitted["margin"] == nil)
+        #expect(omittedMarginResult["boxUnavailable"] == nil)
+        #expect(omittedMarginResult["note"] as? String == MCPStyles.ambiguousMarginNote)
 
         let budgetUnavailable = MCPStyles.format(
             computed: computed,
