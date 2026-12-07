@@ -152,12 +152,35 @@ if [ "${1:-}" = "all" ]; then
   shard="${CRA_SCENARIO_SHARD:-1/1}"
   k="${shard%/*}"; n="${shard#*/}"
   [[ "$k" =~ ^[0-9]+$ && "$n" =~ ^[0-9]+$ && "$k" -ge 1 && "$k" -le "$n" ]] || { echo "CRA_SCENARIO_SHARD is k/n, 1 <= k <= n: $shard" >&2; exit 2; }
-  failed=()
+  # CRA_LANES=<n> runs those that need no screen, fixed port or snapshot n at a time, at most three of them starting at
+  # once (as web-features does: most of a scenario is waiting), each one's output printed as it ends; the others run one
+  # by one after them. Nightly's shards ran out of their 75 minutes about halfway down their lists, one at a time.
+  failed=() quiet=() alone=()
   i=0
   for f in Tests/Scenarios/*.scenario; do
     i=$((i + 1))
     [ $(((i - 1) % n)) -eq $((k - 1)) ] || continue
     name="$(basename "$f" .scenario)"
+    if [ "${CRA_LANES:-1}" -gt 1 ] && ! grep -qE '^(requires screen|port |snapshot)' "$f"; then quiet+=("$name"); else alone+=("$name"); fi
+  done
+  if [ ${#quiet[@]} -gt 0 ]; then
+    mkdir -p build/scenarios
+    RESULTS="$(mktemp /tmp/cra-scenarios.XXXXXX)"
+    CRA_LAUNCH_DIR="$(mktemp -d /tmp/cra-launch-slots.XXXXXX)"
+    export CRA_LAUNCH_DIR
+    lane_one() {
+      "$1" "$2" > "build/scenarios/$2.out" 2>&1; local code=$?
+      until mkdir "$CRA_LAUNCH_DIR/print" 2>/dev/null; do sleep 0.05; done
+      cat "build/scenarios/$2.out"; echo "$2 $code" >> "$3"
+      rmdir "$CRA_LAUNCH_DIR/print"
+    }
+    export -f lane_one
+    printf '%s\n' "${quiet[@]}" | xargs -P "$CRA_LANES" -I{} bash -c 'lane_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
+    while read -r name code; do [ "$code" = 0 ] || failed+=("$name"); done < "$RESULTS"
+    rm -rf "$RESULTS" "$CRA_LAUNCH_DIR"
+    unset CRA_LAUNCH_DIR
+  fi
+  for name in ${alone[@]+"${alone[@]}"}; do
     "$0" "$name" || failed+=("$name")
   done
   [ ${#failed[@]} -eq 0 ] && { echo "All scenarios passed"; exit 0; }

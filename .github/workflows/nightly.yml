@@ -19,8 +19,40 @@ permissions:
   contents: read
 
 jobs:
+  # One release build for all eight scenario jobs: each built its own (14 min of its 75) and
+  # ran out of time halfway through its list (6 Dec).
+  build:
+    name: Build (release, ad-hoc signed)
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Cache the engine
+        uses: actions/cache@v6
+        with:
+          path: vendor/engine
+          key: engine-${{ runner.arch }}-${{ hashFiles('scripts/fetch-engine.sh') }}
+
+      # Release, as users run it: the scenario budgets (the recorder's 0.1 % of a core above all)
+      # are a release build's. A debug build's recorder alone costs 0.16–0.22 %.
+      - name: Build
+        run: scripts/build.sh
+
+      # A tar keeps the bundle's symlinks and modes, which an artifact's zip drops.
+      - name: Pack
+        run: tar -cf build/Cra.tar -C build Cra.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cra-release
+          path: build/Cra.tar
+          retention-days: 1
+          compression-level: 1
+
   scenarios:
     name: Scenarios (backdrop=${{ matrix.backdrop }}, ${{ matrix.shard }}/4)
+    needs: build
     runs-on: xcode-27
     timeout-minutes: 75
     strategy:
@@ -33,16 +65,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Cache the engine
-        uses: actions/cache@v6
+      - uses: actions/download-artifact@v8
         with:
-          path: vendor/engine
-          key: engine-${{ runner.arch }}-${{ hashFiles('scripts/fetch-engine.sh') }}
+          name: cra-release
+          path: build
 
-      # Release, as users run it: the scenario budgets (the recorder's 0.1 % of a core above all)
-      # are a release build's. A debug build's recorder alone costs 0.16–0.22 %.
-      - name: Build (release, ad-hoc signed)
-        run: scripts/build.sh
+      - name: Unpack the build
+        run: tar -xf build/Cra.tar -C build && rm build/Cra.tar
 
       # GitHub's macOS runners have one small 1x screen, where a scenario's 1200x800 window doesn't fit; the
       # scenarios run on a virtual 1728x1117 Retina display instead (scripts/virtual-display.sh).
@@ -59,6 +88,9 @@ jobs:
           # what the app does fails the job (scripts/scenario.sh).
           CRA_BUDGETS: report
           CRA_SCENARIO_SHARD: ${{ matrix.shard }}/4
+          # The scenarios that don't take the screen run three at a time (scripts/scenario.sh all);
+          # one at a time, a job got through 108 of its ~228 in the hour.
+          CRA_LANES: "3"
         run: |
           {
             echo "## Scenarios, backdrop=${{ matrix.backdrop }}, shard ${{ matrix.shard }}/4"
