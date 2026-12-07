@@ -46,6 +46,12 @@ public extension LoadingIndicator {
 
     /// Whether the bar takes white ink. `themeDark`: the window's theme (the margin's colour);
     /// `canvasDark`: the appearance pages get, for a page that has reported no colour yet.
+    /// The page under the bar with the toolbar off: its colour, or while it has none yet (it is loading, and the last
+    /// page stays on screen) the tab's bar colour: the finished page's (#629), or for a page never shown Arc's white or,
+    /// under dark websites, the canvas (#1024). It took the Mac's appearance instead: dark ink on a dark page loading
+    /// again on a light Mac (7 Dec 2026).
+    static func pageGround(page: String?, tab: String?) -> Ground { .page(page ?? tab) }
+
     static func lightInk(on ground: Ground, themeDark: Bool, canvasDark: Bool) -> Bool {
         switch ground {
         case .margin: return themeDark

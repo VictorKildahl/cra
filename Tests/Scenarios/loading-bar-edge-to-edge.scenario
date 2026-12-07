@@ -6,6 +6,9 @@
 # Readout: the bar's centre less the card's, its top below the window's, its size, ink, shown, phase.
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "edgeToEdgeContent": true, "showToolbar": false}
+# Light websites, whatever the Mac's appearance: under dark ones a page never shown gets a black bar while it loads
+# (#1024), and the light page's bar below would be light ink on it (failed on a dark Mac from 0.1.61).
+cra://action/appearanceLight
 cra://open?url=${STALL}
 wait 3
 cra://debug?windowState=edge-waiting
@@ -34,3 +37,4 @@ cra://open?url=${ORIGIN}/loading-light.html
 wait 4
 cra://debug?windowState=edge-toolbar-light
 expect-log window state edge-toolbar-light: main0 .* fills=1 .* loading=0,0,132x10 ink=dark shown=1 phase=loading
+cra://action/appearanceAutomatic
