@@ -310,6 +310,9 @@ extension MainWindowController {
         offScreenTimer = nil
     }
 
+    /// Whether `cra://debug?missionControl=open` opened Mission Control, for `close` (WindowCoverage.missionControlClose).
+    private static var missionControlOpenedHere = false
+
     /// `cra://debug?missionControl=open|close|state`: opens or closes Mission Control (Mission Control.app
     /// toggles it), and says once the Dock's windows show it or are gone, for the #698 scenario.
     func debugMissionControl(_ mode: String) {
@@ -321,11 +324,26 @@ extension MainWindowController {
             CraLog.note("mission control: \(Self.missionControlShowing() ? "showing" : "not showing")")
             return
         }
-        if Self.missionControlShowing() != want {
-            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
-                                               configuration: NSWorkspace.OpenConfiguration())
+        let showing = Self.missionControlShowing()
+        if want, !showing {
+            Self.toggleMissionControl()
+            Self.missionControlOpenedHere = true
+        } else if !want {
+            switch WindowCoverage.missionControlClose(showing: showing, openedHere: Self.missionControlOpenedHere) {
+            case .toggle: Self.toggleMissionControl()
+            case .escape:
+                let source = CGEventSource(stateID: .hidSystemState)
+                for down in [true, false] { CGEvent(keyboardEventSource: source, virtualKey: 0x35, keyDown: down)?.post(tap: .cghidEventTap) }
+            case .nothing: break
+            }
+            Self.missionControlOpenedHere = false
         }
         Self.sayMissionControl(when: want, after: mode, triesLeft: 50)
+    }
+
+    private static func toggleMissionControl() {
+        NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"),
+                                           configuration: NSWorkspace.OpenConfiguration())
     }
 
     private static func sayMissionControl(when want: Bool, after mode: String, triesLeft: Int) {
@@ -334,7 +352,8 @@ extension MainWindowController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { sayMissionControl(when: want, after: mode, triesLeft: triesLeft - 1) }
             return
         }
-        CraLog.note("mission control: \(showing ? "showing" : "not showing") after \(mode)")
+        let windowManager = WindowCoverage.windows(of: "WindowManager", CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? [])
+        CraLog.note("mission control: \(showing ? "showing" : "not showing") after \(mode) (WindowManager: \(windowManager))")
     }
 
     /// What the window server has in front of `window`, its own parts (its child windows, Chrome's page
