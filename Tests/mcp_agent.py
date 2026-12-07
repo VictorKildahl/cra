@@ -636,6 +636,14 @@ try:
     check("page_batch runs steps in order and stops at a failure", batch["result"]["isError"] and texts[0].startswith("1. page_fill: ")
           and texts[1].startswith("2. page_click failed") and texts[2] == "3. page_read: not run" and js(tab, "document.getElementById('kb').value") == "batched", texts)
 
+    # A step naming another tab is refused, not run on this one (it would type into the wrong page).
+    elsewhere = client.tool("page_batch", tabId=tab, steps=[
+        {"tool": "page_read", "arguments": {"tabId": tab}},
+        {"tool": "page_fill", "arguments": {"tabId": "00000000-0000-0000-0000-000000000000", "selector": "#kb", "text": "wrong page"}}])
+    texts = [c["text"] for c in elsewhere["result"]["content"] if c["type"] == "text"]
+    check("page_batch refuses a step that names another tab", elsewhere["result"]["isError"] and texts[0].startswith("1. page_read: ")
+          and texts[1].startswith("2. page_fill failed: This step names another tab") and js(tab, "document.getElementById('kb').value") == "batched", texts)
+
     # The network log: writes only, token hidden, monotonic id, detail headers/redirects/timing/bodies, and redaction.
     started = value(client.tool("page_network", tabId=tab))
     value(client.tool("page_click", tabId=tab, selector="#post", changes=False))

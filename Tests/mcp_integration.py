@@ -541,13 +541,17 @@ try:
     raw = socket.socket(socket.AF_UNIX)
     raw.settimeout(5)
     raw.connect(str(socket_path))
-    raw.sendall(b"x" * (1_048_576 + 1))
-    try:
-        closed = raw.recv(1) == b""
-    except ConnectionResetError:
-        closed = True
+    # A message over 1 MB is answered with why (its id when it shows) and skipped; the connection goes on, so one
+    # oversized call doesn't take Cra's tools away from the agent (MCPLines).
+    raw.sendall(b'{"jsonrpc":"2.0","id":"big","method":"tools/call","params":{"name":"page_read","arguments":{"tabId":"'
+                + b"x" * (1_048_576 + 1) + b'"}}}\n')
+    replies = raw.makefile("rb")
+    said = json.loads(replies.readline())
+    check("oversized frame is answered with why and its id", said.get("id") == "big" and said["error"]["code"] == -32600 and "over 1 MB" in said["error"]["message"], said)
+    raw.sendall(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "oversize", "version": "1"}}}).encode() + b"\n")
+    check("the connection goes on after an oversized frame", json.loads(replies.readline()).get("id") == 1)
+    replies.close()  # the file holds the socket open too
     raw.close()
-    check("oversized frame disconnects", closed)
     other = Client()
     check("concurrent client works", other.call("ping")["result"] == {})
     other.close()

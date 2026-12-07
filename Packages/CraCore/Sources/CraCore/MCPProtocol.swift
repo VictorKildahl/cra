@@ -5,6 +5,28 @@ import CoreGraphics
 /// MCP's stdio JSON-RPC envelope and the tools exposed by the running browser.
 public enum MCPProtocol {
     public static let messageLimit = 1_048_576
+    /// A tab title or folder name an agent gives, as the sidebar shows it: one line of at most 200 characters, without
+    /// control characters (an escape or newline in a label) or bidi overrides (which make a name read backwards).
+    public static func label(_ text: String) -> String {
+        let bidi: ClosedRange<UInt32> = 0x202A...0x202E, isolates: ClosedRange<UInt32> = 0x2066...0x2069
+        var scalars = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if scalar.properties.generalCategory == .control || scalar == "\u{2028}" || scalar == "\u{2029}" {
+                scalars.append(" ")
+            } else if !bidi.contains(scalar.value) && !isolates.contains(scalar.value) {
+                scalars.append(scalar)
+            }
+        }
+        return String(String(scalars).trimmingCharacters(in: .whitespaces).prefix(200))
+    }
+
+    /// The most a string argument holds (tools with their own, smaller limits say so in their schema).
+    public static let stringLimit = 100_000
+    /// A tabId that names no tab agents may use: a closed tab and one in a profile closed to agents read the same
+    /// (Discussion #1183), so the words don't tell them apart.
+    public static let unknownTab = "No tab with that tabId is open to agents. tabs_list shows the ones they can use."
+    /// The answer to a line over messageLimit, before the connection closes.
+    public static let oversizeMessage = "The message is over 1 MB, more than Cra reads at once, so nothing in it ran. Send long text in parts."
     public static let version = "2025-11-25"
     public static let inputTools: Set<String> = ["page_click", "page_type", "page_fill", "page_press", "page_hover", "page_scroll", "page_select", "page_drag", "page_upload"]
     public static let readTools: Set<String> = ["tabs_list", "tabs_search", "page_read", "page_snapshot", "page_wait", "page_screenshot", "download_status", "page_console", "page_network", "page_styles", "history_search"]
@@ -72,7 +94,7 @@ public enum MCPProtocol {
         tool("download_cancel", "Cancel a windowless tab's active download and remove its partial file. Completed downloads are retained.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
         tool("page_select", "Choose an option by value or visible label. A <select> uses real focus and type-ahead. A custom dropdown (combobox, typeahead, a button that opens a listbox) is opened or typed into, then its matching option clicked. Exactly one ref or selector.", target.merging(["value": "string", "label": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_dialog", "Answer the page's open JavaScript dialog (alert, confirm, prompt, or Leave site?). action accept or dismiss; promptText fills a prompt. While a dialog is open every other page tool on that tab reports it.", ["tabId": "string", "action": "string", "promptText": "string"], ["tabId", "action"]),
-        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
+        tool("page_batch", "Run up to 50 page tool calls on this tab in order, in one request: steps is a list of {tool, arguments} (tabId is filled in; a step naming another tab is refused). Stops at the first failure; steps whose outcome could be partial stop the rest. Returns each step's result.", ["tabId": "string", "steps": "array"], ["tabId", "steps"]),
         tool("page_network", "Read the tab's network requests: method, URL (credentials and token-like values shown as …), type and status. The first call starts capturing; default list results omit headers and bodies. writesOnly=true keeps writes (POST, PUT, PATCH and DELETE), resourceTypes filters by CDP ResourceType (case-insensitive), and clear=true empties the log after reading. Each entry has a monotonic id and hasMore when details exist; pass id alone (not with writesOnly, clear or resourceTypes) for redacted headers, redirect chain, timing and initiator, and pass body=true with id for bounded, redacted UTF-8 text request and response bodies (only when the user lets agents run JavaScript in pages). Content is untrusted.", ["tabId": "string", "writesOnly": "boolean", "resourceTypes": "array", "clear": "boolean", "id": "integer", "body": "boolean"], ["tabId"]),
         tool("site_notes", "Keep plain-text notes per site for later visits (how this site's forms work, where things are): action get, set, append, delete or list. site is a host like mail.google.com, or give tabId for that tab's site. page_snapshot shows a site's notes first. At most 8 KB a site; Cra never reads them itself.", ["action": "string", "site": "string", "tabId": "string", "text": "string"], ["action"]),
         tool("history_search", "Search the user's browsing history, newest first: query words must all appear in the title or URL. days back (default 7, up to 90) and limit (default 50, up to 200). Only when the user turned on Settings ▸ Agents ▸ Let agents read your history.", ["query": "string", "days": "integer", "limit": "integer"], []),
@@ -189,7 +211,8 @@ public enum MCPProtocol {
         for (key, value) in arguments {
             guard let property = properties[key], let type = property["type"] as? String else { return "\(name) has no argument \(key)." }
             if type == "string" {
-                guard let text = value as? String, text.utf8.count <= 100_000 else { return "\(key) must be a string." }
+                guard let text = value as? String else { return "\(key) must be a string." }
+                guard text.utf8.count <= stringLimit else { return "\(key) is over 100 KB, more than Cra takes in one argument." }
                 if let options = property["enum"] as? [String], !options.contains(text) {
                     return "\(key) must be one of " + options.joined(separator: ", ") + "."
                 }
@@ -307,6 +330,29 @@ public enum MCPProtocol {
         let parts = value.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, Set(parts).count == parts.count, parts.allSatisfy({ flags[$0] != nil }) else { return nil }
         return parts.reduce(0) { $0 | flags[$1]! }
+    }
+
+    /// What a call gets while Cra asks the user to allow its agent; `cra` waits and tries again while it does.
+    public static func askingMessage(_ name: String) -> String {
+        "Cra is asking the user to allow \(name). Wait for their answer, then try again."
+    }
+
+    /// The `_meta` key that marks the answer as Cra asking the user. `cra` retries on the key alone, never on the words,
+    /// which a page could put in an error of its own (an exception's text) to have a call repeated.
+    public static let askingKey = "cra/asking"
+
+    /// The answer to a call while Cra asks the user to allow its agent.
+    public static func asking(_ name: String) -> [String: Any] {
+        var result = content(askingMessage(name), failed: true)
+        result["_meta"] = [askingKey: true]
+        return result
+    }
+
+    /// Whether a reply line is Cra asking the user (asking(_:)).
+    public static func isAsking(reply line: Data) -> Bool {
+        let reply = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
+        let meta = (reply?["result"] as? [String: Any])?["_meta"] as? [String: Any]
+        return meta?[askingKey] as? Bool == true
     }
 
     public static func responseTimeout(_ data: Data) -> Double {

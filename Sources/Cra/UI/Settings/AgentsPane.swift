@@ -22,6 +22,8 @@ struct AgentsPane: View {
                     profilesNote
                     SettingsHeader("Connect an agent").padding(.top, 20)
                     SettingsCard { MCPAgentTiles() }
+                    SettingsHeader("Command line").padding(.top, 20)
+                    SettingsCard { CommandLineRow(server: server) }
                     SettingsHeader("What agents may do").padding(.top, 20)
                     access
                     answered
@@ -194,4 +196,3 @@ struct AgentsPane: View {
     /// The tools agents get and what each may reach (docs/mcp.md).
     static let guide = "https://github.com/VictorKildahl/cra/blob/main/docs/mcp.md"
 }
-

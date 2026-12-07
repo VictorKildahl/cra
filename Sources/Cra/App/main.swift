@@ -13,6 +13,10 @@ if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { ex
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
     MCPConnection.bridge(path: CommandLine.arguments[2])
 }
+// The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
+    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)), path: AppPaths.file("mcp.sock").path)
+}
 
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.

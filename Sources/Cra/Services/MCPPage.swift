@@ -101,7 +101,7 @@ final class MCPCDP {
         return value
     }
     static func content(_ value: Any) throws -> [String: Any] {
-        MCPProtocol.content(String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self))
+        MCPProtocol.content(String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes]), as: UTF8.self))
     }
     @MainActor
     private final class Reply {
@@ -848,7 +848,7 @@ final class MCPPage {
                     if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
                     let info = MCPScreenshot.inlineInfo(plan: plan, options: options)
                     return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
-                                        ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self)]],
+                                        ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)]],
                             "isError": false]
                 }
             )

@@ -158,7 +158,7 @@ or minimised windows and with Cra in the background:
   refused. `select=true` focuses the new pane. Use the pane `tabId` with page tools.
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
-  When the last client disconnects (or MCP is turned off) those pages go back to normal.
+  When the last client disconnects and no `cra` session is kept (or MCP is turned off) those pages go back to normal.
 - A sleeping tab wakes in the background when a tool needs it, and a tab an agent works in
   counts as used, so tab sleeping and freezing wait as they would after you looked at it.
 - `tabs_list` lists your tabs in sidebar order with their space, section (favorites, pinned,
@@ -314,7 +314,8 @@ lists its controls, and the site's notes when it's another site. `changes=false`
 ### Batches, network, notes and history
 
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
-  alone; the first failure stops the rest, which are reported as not run.
+  alone; the first failure stops the rest, which are reported as not run. A step that names
+  another tab is refused, not run on the batch's tab.
 - `page_network` starts capturing on its first list call (Cra's own DevTools session; pages
   can't see it) and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
   URL, type, status or failure, and `hasMore` when details exist (headers and bodies stay off
@@ -444,6 +445,77 @@ rules. `includeInherited` and `includeUserAgent` default to `false`; `offset` an
 30, max 100) paginate matched rules. Both domains are disabled as soon as the call finishes, and
 responses stay inline under the 200 KB UTF-8 limit with `contentTrust: "untrusted"`.
 
+## From a shell (`cra`)
+
+For an agent that runs commands but may not add MCP servers (some companies allow CLIs only), the same tools
+work from a shell. Each command is one MCP session on the same socket, so everything above applies: the
+**Allow local agents to control Cra** switch, the approval prompt, profiles, tools turned off in Settings.
+
+    cra tools                                  # every tool this Cra offers
+    cra help page_read                         # one tool's arguments
+    cra tab_open url=https://example.com       # prints {"tabId": …}
+    cra page_read tabId=<id>
+    cra tabs_search '{"query": "mail", "limit": 5}'
+    cra --json page_read tabId=<id>            # one JSON object
+    echo '{"tabId": "<id>", "text": "…"}' | cra page_fill -   # arguments as JSON on stdin
+    cra --timeout 30 page_wait tabId=<id> text=Done
+    cra skill                                  # how an agent uses cra, as a skill
+    cra --version
+
+**Installing it.** Settings ▸ Agents ▸ Command line ▸ Install (or `Cra --cli install`, `Cra` being
+`/Applications/Cra.app/Contents/MacOS/Cra`) writes `~/.local/bin/cra`, a two-line script that runs this Cra with
+`--cli`, and the skill (`cra skill`) into the skills folder of each agent on the Mac: `~/.claude/skills/cra`,
+`~/.cursor/skills/cra`, and `~/.agents/skills/cra` for Codex and other agents of the open skills format. An alias
+wouldn't do: agents' shells don't load aliases. Files that aren't Cra's (no marker line) are left alone, and a link is
+replaced, never written through. Installing turns Allow local agents to control Cra on, as an agent's tile does. The
+development build installs `cra-dev`. Ardia offers its `ardia` command and skill the same way.
+
+At launch Cra keeps what it installed current, adding nothing: when the Cra the script runs is gone (moved, renamed,
+deleted), the script is pointed at this one, and while the script runs this Cra, skills Cra wrote become this version's.
+A second copy (a worktree build, an older Cra) never takes a working `cra` over, and a test copy touches nothing unless
+`CRA_AGENT_CONFIG_HOME` gives it a home of its own (MCPCommandLineInstall.repoints, refreshesAtLaunch).
+
+**Arguments and answers.** Arguments are `name=value`, read by the tool's types (numbers, `true`/`false`, arrays as
+JSON or a comma-separated list), or one JSON object. A mistyped tool or argument names the closest one. The answer is
+printed on stdout. `page_screenshot` writes its image to a private file in the temporary folder and prints the path.
+`--json` prints one object instead, `{"ok": true, "result", "images"}` or `{"ok": false, "code", "error"}`. An
+argument given twice is a mistake, not the last one winning. `-` reads the arguments as one JSON object on stdin, for
+long text and JSON a shell would mangle; arguments over 1 MB are refused before anything is sent (Cra reads at most
+1 MB a message, and answers a longer one with why before it closes the connection).
+
+Page text reaches a terminal: titles, dialog messages and page text are printed with their control characters (C0
+except newline and tab, DEL, C1) as `\u00NN`, so a page can't move the cursor, clear the screen or retitle the window
+of the agent's terminal. `--json` escapes the same ones.
+
+**Waiting.** The first command of a new agent waits while Cra asks the user (up to 90 s, saying so on stderr once) and
+runs when they allow it; `--no-wait` exits 1 at once with Cra's words instead. A call waits up to `--timeout S`
+(default 630 s, more than page_batch's 600) for its answer; past that, or when Cra closes the connection after the call
+went out, the command exits 1 saying the tool may or may not have run.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | The tool failed or Cra refused the call, its reason on stderr (also while Cra waits for the user's Allow, and when Cra closed the connection after the call went out) |
+| 2 | A mistake in the command, found without reaching Cra |
+| 3 | Cra isn't reachable: not running, or Allow local agents to control Cra is off |
+
+**Sessions.** A connection's session owns its windowless pages and the split panes it opened, and while any session
+lasts, pages keep their console and network logs. `cra` names a session in its `initialize` (`_meta.craSession`), and
+Cra keeps a named session for 30 seconds after each command (MCPSessionKeeper), so the next command finds its
+windowless page, closes its pane and reads the logs. The session belongs to the program above the shell (its pid and
+start time, read from the socket, not from the client) plus the name: `--session NAME`, or `CRA_SESSION`, keeps
+independent work apart, and another program can't join an agent's session by naming it. The pill's Stop and Take
+Over end a kept session at once. Ardia's `ardia browse` keeps a daemon per session for the same reason.
+
+**Who runs it.** The prompt asks for **Cra CLI**, and the approval is for the program above the shell that ran the
+command (Claude Code, Codex…): the system's shells in between (`/bin`, `/usr/bin`) are skipped, for `Cra --mcp` too, so
+allowing one agent's commands doesn't allow every program that starts a shell. `/usr/bin/login` is skipped as well,
+so `cra` typed in Terminal (or iTerm, Ghostty) asks for that terminal app. Allowing it allows what runs in that
+terminal app's shells: a person typing and a script they start can't be told apart. The pill and toasts name the nearest
+known agent above the command (Claude Code, Codex, Cursor Agent, Gemini CLI and others, by program name, argv[0], or
+the script an interpreter runs), and say Cra CLI when there is none. That name is display only: any program can call
+itself claude, so approvals stay with the program's signature.
+
 ## Access and limits
 
 The bridge (`Cra --mcp <socket>`) talks to the running app over a Unix socket in the profile
@@ -473,7 +545,8 @@ software already running as you: a program like that can start an allowed agent 
 Cra's files and preferences.
 
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
-1 MiB, text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
+1 MiB (a longer one is answered with a -32600 error saying so, and the connection closes), string arguments 100 KB,
+text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
 non-default screenshots (full-page, element or PNG) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
@@ -492,6 +565,7 @@ python3 Tests/mcp_integration.py --app build/Cra.app   # protocol, input, refs, 
 python3 Tests/mcp_extended.py --app build/Cra.app      # windowless pages, uploads, field read-back, downloads, permissions
 python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, frames, dialogs, changes, notes, sidebar, a probe that pages can't detect agents
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
+python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
 python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes (page_viewport), clean profiles, a Cra the bridge opens and that quits
 ```
 
