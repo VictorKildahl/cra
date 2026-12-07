@@ -18,6 +18,7 @@ enum TidyGroupNamesServiceTests {
         await aNameMaxGaveStays()
         await noUsableAnswerWaitsForNewTabs()
         await aGroupIsNamedAfterItsSiteWithoutMax()
+        await aSplitsPanesCountForTheName()
         print("Tidy group names: \(checks) checks passed")
     }
 
@@ -94,6 +95,28 @@ enum TidyGroupNamesServiceTests {
         expect(group?.isLinkGroup == true, "and still a link group")
         let more = f.click(from: page.id, "https://www.breville.com/kettle", title: "Breville kettle")
         expect(more.flatMap { f.group(of: $0.id)?.id } == group?.id, "a further ⌘-click still joins it")
+    }
+
+    // promise: #1339
+    /// A ⌘-click in a split's pane groups the whole split with the link (#1339): the split is one row of the group, and
+    /// its panes are tabs the name reads, as the group shows them. Read only as direct rows, the group held one titled
+    /// tab and was never asked about (Greptile on #1352).
+    @MainActor
+    private static func aSplitsPanesCountForTheName() async {
+        let f = Fixture()
+        let a = f.store.createTab(url: "https://www.nytimes.com/wirecutter/toasters", select: false)
+        f.store.updateTab(a.id, title: "Best toasters of 2026 | Wirecutter")
+        let b = f.store.createTab(url: "https://www.seriouseats.com/toaster-review", select: false)
+        f.store.updateTab(b.id, title: "The best toasters, tested")
+        guard f.store.createSplit(with: [a.id, b.id]) != nil else { return expect(false, "set up: a split") }
+        guard let link = f.click(from: a.id, "https://www.breville.com/toaster", title: "Breville Die-Cast 4-Slice Toaster"),
+              let group = f.group(of: link.id) else {
+            return expect(false, "the ⌘-click in a pane makes a group")
+        }
+        expect(f.store.children(of: group.id).contains { $0.isSplit }, "the split is in the group, whole")
+        await f.settle()
+        expect(f.model.asked.count == 1 && f.model.asked.first?.count == 3, "asked once, with both panes and the link")
+        expect(f.store.item(group.id)?.title == "Toaster Shopping", "named by the model")
     }
 
     @MainActor

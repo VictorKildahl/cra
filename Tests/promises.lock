@@ -2839,6 +2839,7 @@
 #1338  Tests/Scenarios/tab-group-new-group-split.scenario  9688db88b7a5
 #1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aSplitsPaneGroupsTheWholeSplit  83f1dfdef7af
 #1339  Tests/Scenarios/link-group-split-command-click.scenario  5484dad19e6c
+#1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

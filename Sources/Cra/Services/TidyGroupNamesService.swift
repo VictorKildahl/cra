@@ -54,7 +54,8 @@ final class TidyGroupNamesService {
     }
 
     private func tabs(of id: UUID, store: SidebarStore) -> (ids: [UUID], tabs: [LinkGroupNames.Tab]) {
-        let items = store.children(of: id).filter(\.isTab)
+        // A split in the group is one row of it (#1339), and its panes are tabs the group shows.
+        let items = store.children(of: id).flatMap { $0.isSplit ? store.children(of: $0.id).filter(\.isTab) : $0.isTab ? [$0] : [] }
         return (items.map(\.id), items.map { LinkGroupNames.Tab(title: $0.tab?.savedTitle ?? "", url: $0.tab?.url ?? "") })
     }
 
