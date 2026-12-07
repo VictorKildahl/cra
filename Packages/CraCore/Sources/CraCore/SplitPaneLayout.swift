@@ -26,11 +26,13 @@ public struct SplitPaneLayout {
     }
 
     /// A divider between two panes: `axis` is the way the panes it divides sit (`.horizontal`, side by
-    /// side, is dragged left and right), `index` the divider's place among that axis's dividers.
+    /// side, is dragged left and right), `index` the divider's place among that axis's dividers. In a
+    /// stacked split (`SplitStackLayout`) `line` names the line whose panes it divides; nil between lines.
     public struct Divider: Equatable, Sendable {
         public var axis: SplitOrientation
         public var index: Int
-        public init(axis: SplitOrientation, index: Int) { self.axis = axis; self.index = index }
+        public var line: Int?
+        public init(axis: SplitOrientation, index: Int, line: Int? = nil) { self.axis = axis; self.index = index; self.line = line }
     }
 
     public enum Constants {

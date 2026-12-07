@@ -88,6 +88,8 @@ final class ShellView: NSView {
     var onPaneResizeEnded: (([UUID: CGFloat]) -> Void)?
     /// The same for a grid split: its new column and row sizes, nil for equal ones (Discussion #1050).
     var onGridResizeEnded: ((SplitGridFactors?) -> Void)?
+    /// The same for a stacked split: its stacks with their new sizes.
+    var onStacksResizeEnded: ((SplitStacks) -> Void)?
     var onPaneResizeBegan: (() -> Void)?
     /// Builds a pane's toolbar (the window controller owns the environment).
     var makeToolbar: ((UUID?) -> NSView)?
@@ -116,11 +118,18 @@ final class ShellView: NSView {
     var splitGrid = false { didSet { if splitGrid != oldValue { needsLayout = true } } }
     private(set) var gridFactors = SplitGridFactors()
     /// Whether the panes on screen are in a grid.
-    var showsGrid: Bool { SplitGridLayout.applies(panes: paneCards.count, enabled: splitGrid) }
+    var showsGrid: Bool { !showsStacks && SplitGridLayout.applies(panes: paneCards.count, enabled: splitGrid) }
+    /// Links ▸ "Stack panes in a split" (not in Arc): the split's stacks while the setting is on, nil otherwise.
+    private(set) var splitStacks: SplitStacks?
+    /// Whether the panes on screen sit in stacks (`SplitStackLayout`); they take the grid's place.
+    var showsStacks: Bool { SplitStacks.applies(splitStacks, ids: paneCards.map(\.tabID), enabled: true) }
+    /// The stacks as they show, their panes in their lines, for a drop's proposal; nil for a row or column.
+    var shownStackLines: [[UUID]]? { showsStacks ? splitStacks?.pruned(to: paneCards.map(\.tabID)).lines : nil }
     private(set) var focusedPaneID: UUID?
     /// A tab or link dragged over the panes (PageSplitDrop): Arc opens an empty pane where it
     /// would land, and the others make room for it, until the drag leaves or ends.
-    private(set) var dropPreview: SplitDropProposal.Insert?
+    /// It is an `.insert`, or a `.stack` (Links ▸ "Stack panes in a split"), never a `.replace`.
+    private(set) var dropPreview: SplitDropProposal.Target?
     static let dropRegionID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     let dropRegion = SplitDropRegionView()
     /// The pane a drop would replace: Arc rings it as it rings the focused pane.
@@ -680,10 +689,11 @@ final class ShellView: NSView {
     /// Show these panes (tab ids in pane order). Empty = the no-tab state.
     /// Adding or removing panes animates like Arc (collapsed ↔ expanded).
     func setPanes(_ ids: [UUID], factors: [UUID: CGFloat], orientation: SplitOrientation, grid: SplitGridFactors? = nil,
-                  focused: UUID?, empty: Set<UUID>, animated: Bool) {
+                  stacks: SplitStacks? = nil, focused: UUID?, empty: Set<UUID>, animated: Bool) {
         let shownIDs = ids.isEmpty ? [ShellView.noTabID] : ids
         let previous = paneCards.map(\.tabID)
         let structural = previous != shownIDs || orientation != splitOrientation
+        if stacks != splitStacks { splitStacks = stacks; needsLayout = true }
         paneIDs = ids
         paneFactors = factors
         gridFactors = grid ?? SplitGridFactors()
@@ -832,7 +842,8 @@ final class ShellView: NSView {
     /// What the panes need beside the side panel: each split pane keeps its minimum.
     var sidePanelPageMinimum: Double {
         // A grid needs room for its columns side by side.
-        let grid = showsGrid ? SplitGridLayout.size(panes: paneCards.count, orientation: splitOrientation).columns : nil
+        let grid = showsGrid ? SplitGridLayout.size(panes: paneCards.count, orientation: splitOrientation).columns
+            : shownStackLines.map { lines in splitOrientation == .horizontal ? lines.count : lines.map(\.count).max() ?? 1 }
         return ExtensionSidePanelWidth.pageMinimum(panes: grid ?? paneCards.count, paneMinimum: Double(SplitPaneLayout.Constants.minimumPaneLength),
                                                    gap: Double(SplitPaneLayout.Constants.gap), sideBySide: grid != nil || splitOrientation == .horizontal)
     }
@@ -848,15 +859,31 @@ final class ShellView: NSView {
         paneLayout(in: bounds, preview: dropPreview)
     }
 
-    private func paneLayout(in bounds: NSRect, preview: SplitDropProposal.Insert?) -> SplitPaneLayout.Result {
+    private func paneLayout(in bounds: NSRect, preview: SplitDropProposal.Target?) -> SplitPaneLayout.Result {
         let ids = paneCards.map(\.tabID)
         var panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: paneFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
         var orientation = splitOrientation
-        if let preview {
+        let size = paneArea(in: bounds).size
+        // Stacks, or a drop that stacks a page with a pane: lines of stacked panes.
+        var stacks = showsStacks ? splitStacks?.pruned(to: ids) : nil
+        switch preview {
+        case .stack(let s)? where ids.indices.contains(s.index):
+            let base = stacks ?? SplitStacks.lines(of: ids, widthFactors: paneFactors.mapValues(Double.init))
+            stacks = base.stacking(Self.dropRegionID, with: ids[s.index], after: s.after)
+        case .insert(let i)? where stacks != nil:
+            stacks = stacks?.insertingLine(Self.dropRegionID, at: stacks?.line(startingAt: i.index) ?? 0)
+        default: break
+        }
+        if let stacks, stacks.isStacked {
+            var layout = SplitStackLayout(ids: stacks.order, stacks: stacks, orientation: orientation, containerSize: size)
+            layout.backingScaleFactor = window?.backingScaleFactor ?? 2
+            layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
+            return layout.compute()
+        }
+        if let preview = preview?.insert {
             panes = SplitDropProposal.panes(panes, inserting: Self.dropRegionID, at: preview)
             orientation = preview.orientation
         }
-        let size = paneArea(in: bounds).size
         if SplitGridLayout.applies(panes: panes.count, enabled: splitGrid) {
             return gridLayout(panes.map(\.id), orientation: orientation, size: size, factors: gridFactors).compute()
         }
@@ -893,7 +920,8 @@ final class ShellView: NSView {
 
     /// Shows the empty pane a dropped tab or link would become (nil takes it away), with the
     /// others making room as in Arc: the same move a pane being added makes.
-    func setDropPreview(_ preview: SplitDropProposal.Insert?, animated: Bool = true) {
+    func setDropPreview(_ preview: SplitDropProposal.Target?, animated: Bool = true) {
+        let preview = preview?.opensRegion == true ? preview : nil
         guard preview != dropPreview else { return }
         let opening = dropPreview == nil
         dropPreview = preview
@@ -903,8 +931,9 @@ final class ShellView: NSView {
         }
         let target = paneLayout(in: contentContainer.bounds)
         if let f = target.frames[Self.dropRegionID], opening {
-            // It grows from a sliver at its slot, as a new pane does.
-            let horizontal = preview?.orientation != .vertical
+            // It grows from a sliver at its slot, as a new pane does; a stacked one across the split.
+            let along = preview?.insert?.orientation ?? (splitOrientation == .horizontal ? .vertical : .horizontal)
+            let horizontal = along != .vertical
             dropRegion.frame = horizontal ? NSRect(x: f.midX, y: f.minY, width: 0, height: f.height)
                                           : NSRect(x: f.minX, y: f.midY, width: f.width, height: 0)
             dropRegion.alphaValue = 0
@@ -952,7 +981,7 @@ final class ShellView: NSView {
     /// PageSplitDrop: the pane ids in order, without the region.
     var dropLayout: (ids: [UUID], frames: [UUID: CGRect], orientation: SplitOrientation, area: CGRect) {
         (paneCards.map(\.tabID).filter { $0 != ShellView.noTabID }, paneLayout(in: contentContainer.bounds).frames,
-         dropPreview?.orientation ?? splitOrientation, paneArea(in: contentContainer.bounds))
+         dropPreview?.insert?.orientation ?? splitOrientation, paneArea(in: contentContainer.bounds))
     }
 
     /// The panes as they are without the drop region (where a drop is decided from).
@@ -979,16 +1008,26 @@ final class ShellView: NSView {
 
     private var dragStartFactors: [UUID: CGFloat] = [:]
     private var dragStartGrid = SplitGridFactors()
+    private var dragStartStacks: SplitStacks?
 
     private func beginPaneDrag(_ index: Int) {
         dragStartFactors = paneFactors
         dragStartGrid = gridFactors
+        dragStartStacks = showsStacks ? splitStacks : nil
         for c in paneCards { c.frozenWebBounds = nil }
         onPaneResizeBegan?()
     }
 
     private func dragPane(_ index: Int, delta: CGFloat) {
         let ids = paneCards.map(\.tabID)
+        if let start = dragStartStacks {
+            let layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+            let dividers = layout.compute().dividers
+            guard dividers.indices.contains(index) else { return }
+            splitStacks = layout.dragging(dividers[index], by: delta)
+            layoutContentChildren()
+            return
+        }
         if showsGrid {
             let area = paneArea(in: contentContainer.bounds).size
             let start = gridLayout(ids, orientation: splitOrientation, size: area, factors: dragStartGrid)
@@ -1005,20 +1044,22 @@ final class ShellView: NSView {
     }
 
     private func endPaneDrag() {
+        if dragStartStacks != nil, let stacks = splitStacks { dragStartStacks = nil; onStacksResizeEnded?(stacks); return }
         if showsGrid { onGridResizeEnded?(gridFactors) } else { onPaneResizeEnded?(paneFactors) }
     }
 
     private func resetPaneWidths() {
         let n = CGFloat(max(1, paneCards.count))
-        let grid = showsGrid
-        if grid { gridFactors = SplitGridFactors() } else { for c in paneCards { paneFactors[c.tabID] = 1 / n } }
+        let grid = showsGrid, stacked = showsStacks
+        if stacked, let s = splitStacks { splitStacks = SplitStackLayout.evened(s) }
+        else if grid { gridFactors = SplitGridFactors() } else { for c in paneCards { paneFactors[c.tabID] = 1 / n } }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
             ctx.allowsImplicitAnimation = true
             layoutContentChildren(animated: true)
         }
-        if grid { onGridResizeEnded?(nil) } else { onPaneResizeEnded?(paneFactors) }
+        if stacked, let s = splitStacks { onStacksResizeEnded?(s) } else if grid { onGridResizeEnded?(nil) } else { onPaneResizeEnded?(paneFactors) }
     }
 
     // MARK: Tracking

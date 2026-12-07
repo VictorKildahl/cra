@@ -143,6 +143,9 @@ public struct SplitData: Codable, Equatable {
     /// A grid split's column and row sizes (Links ▸ "Show four panes as a grid", Discussion #1050; not
     /// in Arc). Nil until a grid divider is dragged: equal shares. Older Cra skips the key.
     public var grid: SplitGridFactors?
+    /// A split whose panes sit in stacks (Links ▸ "Stack panes in a split", not in Arc): its lines and
+    /// their panes, with their sizes (`SplitStacks`). Nil for Arc's one row or column. Older Cra skips the key.
+    public var stacks: SplitStacks?
 
     /// The icon as the picker gives it; `.none` clears it. A picture isn't offered for a split.
     public var icon: SpaceIcon {
@@ -163,6 +166,7 @@ public struct SplitData: Codable, Equatable {
         emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
         symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
         grid = try? c.decodeIfPresent(SplitGridFactors.self, forKey: .grid)
+        stacks = try? c.decodeIfPresent(SplitStacks.self, forKey: .stacks)
     }
 }
 
@@ -719,6 +723,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (Discussion #1050), off by default: a split of four or more panes shows
     /// them in a grid, two by two for four, instead of one row or column (`SplitGridLayout`).
     public var splitGrid: Bool = false
+    /// Cra's own, not in Arc (after a split Joyce sent on X, 7 Dec 2026), off by default: a tab dropped on a
+    /// split pane's top or bottom edge (its sides when the split is flipped) is stacked with that pane
+    /// instead of taking its place (`SplitStacks`, `SplitDropProposal`).
+    public var splitStacks: Bool = false
     /// Cra's own, not in Arc (GitHub #498), off by default: a link middle-clicked in a split's pane opens
     /// as a new pane beside it instead of a tab behind the page (`LinkSplitClick.middleClickAddsPane`).
     public var splitMiddleClickAddsPane: Bool = false
@@ -1361,6 +1369,7 @@ extension AppSettings {
         openLinksInForeground = try c.decodeIfPresent(Bool.self, forKey: .openLinksInForeground) ?? false
         splitMorePanes = try c.decodeIfPresent(Bool.self, forKey: .splitMorePanes) ?? false
         splitGrid = try c.decodeIfPresent(Bool.self, forKey: .splitGrid) ?? false
+        splitStacks = try c.decodeIfPresent(Bool.self, forKey: .splitStacks) ?? false
         splitMiddleClickAddsPane = try c.decodeIfPresent(Bool.self, forKey: .splitMiddleClickAddsPane) ?? false
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false

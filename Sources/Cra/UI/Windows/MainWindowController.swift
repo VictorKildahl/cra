@@ -280,6 +280,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 self.store.setSplitWidthFactors(split.id, factors.mapValues { Double($0) })
             }
         }
+        shell.onStacksResizeEnded = { [weak self] stacks in
+            guard let self else { return }
+            self.pageWindowsFollowLive = false
+            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+                self.store.setSplitStacks(split.id, stacks)
+            }
+        }
         shell.onGridResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false

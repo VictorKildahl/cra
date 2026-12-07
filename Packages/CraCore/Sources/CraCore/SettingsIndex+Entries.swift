@@ -143,6 +143,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .links, section: "Split View", title: "Middle-click a link in a split to add a pane", detail: "In a split view, a link you click with the middle mouse button opens as a new pane beside the page. Outside a split it still opens a tab behind the page.", marked: true),
         SettingsEntry(tab: .links, section: "Split View", title: "More than four panes in a split", detail: "A split view holds up to … panes instead of Arc’s four.", marked: true),
         SettingsEntry(tab: .links, section: "Split View", title: "Show four panes as a grid", detail: "A split of four panes shows them two by two instead of in one row. With more panes, they fill rows of three. Flip Split View Orientation fills columns instead.", marked: true),
+        SettingsEntry(tab: .links, section: "Split View", title: "Stack panes in a split", detail: "A tab dropped on the top or bottom edge of a pane in a split goes above or below that pane, in the same column, instead of taking its place. Flip Split View Orientation stacks them side by side in rows instead.", marked: true),
         SettingsEntry(tab: .links, section: "", title: "Match", detail: "", marked: false),
         SettingsEntry(tab: .links, section: "", title: "Open in", detail: "", marked: false),
         SettingsEntry(tab: .links, section: "", title: "Little Window space", detail: "", marked: false),

@@ -601,6 +601,8 @@ extension AppDelegate {
         }
         // splitGrid=on|off: Links ▸ "Show four panes as a grid" switched (Discussion #1050).
         if let v = dict["splitGrid"] { store.settings.splitGrid = v == "on"; return true }
+        // splitStacks=on|off: Links ▸ "Stack panes in a split" switched.
+        if let v = dict["splitStacks"] { store.settings.splitStacks = v == "on"; return true }
         // paneFrames=<label>: each pane card in pane order as x,y,wxh from the panes' top left, whether
         // they show as a grid, and the split's stored grid sizes: "pane frames <label>: grid 0,0,595x369 |
         // 605,0,595x369 | … columns=0.50,0.50 rows=-" (Discussion #1050).
@@ -612,7 +614,7 @@ extension AppDelegate {
             }
             let grid = main.selectedTab.flatMap { store.splitContaining($0.id) }?.split?.grid
             func list(_ v: [Double]?) -> String { v.map { $0.isEmpty ? "-" : $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-" }
-            CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
+            CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
             return true
         }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:

@@ -1293,6 +1293,10 @@ extension SidebarStore {
         s.symbol = data.symbol
         s.widthFactors = Dictionary(uniqueKeysWithValues: data.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
         s.grid = data.grid
+        s.stacks = data.stacks.map { st in
+            SplitStacks(lines: st.lines.map { $0.compactMap { copies[$0] } }.filter { !$0.isEmpty }, lineFactors: st.lineFactors,
+                        paneFactors: Dictionary(uniqueKeysWithValues: st.paneFactors.compactMap { k, v in copies[k].map { ($0, v) } }))
+        }
         s.focusTabID = data.focusTabID.flatMap { copies[$0] } ?? split.children.first
         split.data = .split(s)
         items[split.id] = split
@@ -1938,6 +1942,17 @@ extension SidebarStore {
     func setSplitGridFactors(_ splitID: UUID, _ factors: SplitGridFactors?) {
         guard var split = items[splitID], var s = split.split else { return }
         s.grid = factors
+        split.data = .split(s)
+        items[splitID] = split
+        touch()
+    }
+
+    /// A stacked split's lines and sizes (Links ▸ "Stack panes in a split"); nil goes back to Arc's row or column.
+    func setSplitStacks(_ splitID: UUID, _ stacks: SplitStacks?) {
+        guard var split = items[splitID], var s = split.split else { return }
+        s.stacks = stacks.map { $0.pruned(to: split.children) }
+        // The panes in reading order, down each stack, so the sidebar's row and pane order match what shows.
+        if let order = s.stacks?.order, order.count == split.children.count { split.children = order }
         split.data = .split(s)
         items[splitID] = split
         touch()

@@ -319,6 +319,25 @@ extension SettingsArt {
         }
     }
 
+    /// Two panes stacked on the left, one at full height beside them.
+    static var splitStacks: some View {
+        let t = ArtTint.lemon
+        func pane() -> some View {
+            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(ArtTint.faint)
+                .overlay(alignment: .topLeading) { ArtLines(count: 2, width: 12, height: 1.2, spacing: 1.5).padding(1.5) }
+        }
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                HStack(spacing: 1.5) {
+                    VStack(spacing: 1.5) { pane(); pane() }
+                    pane()
+                }
+                .padding(1.5)
+            }
+            .at(9, 5)
+        }
+    }
+
     /// Four panes two by two.
     static var splitGrid: some View {
         let t = ArtTint.lemon
