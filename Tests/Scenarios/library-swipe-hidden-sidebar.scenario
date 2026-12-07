@@ -20,6 +20,17 @@ wait 2
 expect-log library swipe from the hidden sidebar: back to the space
 cra://debug?windowState=back
 expect-log window state back: main0 .* lightsHidden=1 .* card=10,10,10,10 .* edge=floating
+# The Library has its window buttons before the handoff from the floating sidebar.
+cra://debug?hiddenLibraryReveal=0.96
+cra://debug?windowState=arriving-rail
+expect-log window state arriving-rail: main0 .* lightsHidden=1 lights=1\.0,1\.0,1\.0 .* lightsIn=-[1-9],
+cra://debug?hiddenLibraryReveal=lift
+wait 1
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+cra://debug?swipe=-30,25
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
 # The swipe's own events, all the way: docked, the window's buttons back, the page beside it.
 cra://debug?swipe=30,25
 wait 2
@@ -69,3 +80,11 @@ cra://debug?clickAt=120,400&button=back&target=floating
 wait 2
 cra://debug?themeShown=mouse
 expect-log Cra theme shown mouse: space=Home .* library=[a-z]+
+# With no selected tab, leaving the Library brings the held-open sidebar back on its slide.
+cra://action/closeTab
+wait 1
+cra://debug?swipe=-30,25
+expect-log floating sidebar out: returning from the Library to an empty space
+wait 1
+cra://debug?windowState=empty-space
+expect-log window state empty-space: main0 .* lightsHidden=1 .* edge=floating

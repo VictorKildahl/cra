@@ -249,8 +249,8 @@ final class CraWindow: NSWindow {
         didSet {
             guard dockedLibraryControls != oldValue else { return }
             positionTrafficLights()
-            guard !appliedTrafficLightsHidden, !styleMask.contains(.fullScreen) else { return }
-            let opacity = dockedLibraryControls?.opacity ?? 1
+            guard !styleMask.contains(.fullScreen), !leavingFullScreen else { return }
+            let opacity = dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
             for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 guard let button = standardWindowButton(type) else { continue }
                 // At zero, use AppKit's hidden state, not alpha zero: ⌘M still
@@ -351,7 +351,9 @@ final class CraWindow: NSWindow {
         // and full screen's come back to the system's left-hand spot.
         // The docked Library fade can hide buttons while their row is still inside the
         // window. Park those buttons as well so AppKit cannot intercept a click (#449).
-        let parked = trafficLightsParked || (!fullScreen && dockedLibraryControls?.opacity == 0)
+        let parked = fullScreen || leavingFullScreen
+            ? trafficLightsParked
+            : dockedLibraryControls.map { $0.opacity == 0 } ?? trafficLightsParked
         let offset = parked || fullScreen ? 0
             : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
