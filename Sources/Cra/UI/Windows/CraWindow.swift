@@ -349,13 +349,16 @@ final class CraWindow: NSWindow {
         // In the sidebar's top row, wherever the sidebar docks (#464). Parked lights wait left of the
         // window whatever the side (#449: 1000 pt left of a right-hand sidebar's would still be inside),
         // and full screen's come back to the system's left-hand spot.
-        let offset = trafficLightsParked || fullScreen ? 0
+        // The docked Library fade can hide buttons while their row is still inside the
+        // window. Park those buttons as well so AppKit cannot intercept a click (#449).
+        let parked = trafficLightsParked || (!fullScreen && dockedLibraryControls?.opacity == 0)
+        let offset = parked || fullScreen ? 0
             : Double(dockedLibraryControls?.offset ?? (contentView as? ShellView)?.trafficLightsOffset ?? 0)
         let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }
-            let x = CGFloat(x) - (trafficLightsParked ? Self.parkedShift : 0)
+            let x = CGFloat(x) - (parked ? Self.parkedShift : 0)
             let y = sv.bounds.height - CraMetrics.titleRowCenter - b.frame.height / 2
             let target = NSPoint(x: x, y: y)
             if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 {
