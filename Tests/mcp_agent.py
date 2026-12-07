@@ -547,8 +547,10 @@ try:
     styles = eventually(lambda: (lambda r: r if any("styles.css" in (rule.get("source") or "") for rule in r.get("rules", [])) else None)(
         value(client.tool("page_styles", tabId=tab, selector="#style-box", includeInherited=True))
     ))
-    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"]))
-    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"]))
+    styles_box = value(client.tool("page_styles", tabId=tab, selector="#style-box", properties=["padding-left"], box=True))
+    shadow_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Shadow button"), properties=["letter-spacing"], box=True))
+    frame_styles = value(client.tool("page_styles", tabId=tab, ref=ref("Frame button"), properties=["border-top-left-radius"], box=True))
+    hidden_styles = value(client.tool("page_styles", tabId=tab, selector="#panel", box=True))
     invalid_sel = failure(client.tool("page_styles", tabId=tab, selector="[="))
     command("cra://debug?mcpScripts=on")
     eventually(lambda: any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
@@ -559,6 +561,7 @@ try:
     inline_decls = {d["name"]: d for d in styles.get("inline", [])}
     check("page_styles reads cross-origin cascade with page_evaluate off, redacted source, lines, at-rules, var() and overridden flags",
           styles.get("contentTrust") == "untrusted"
+          and "box" not in styles and "boxUnavailable" not in styles and "note" not in styles
           and styles.get("element", {}).get("id") == "style-box"
           and styles.get("computed", {}).get("background-color") == "rgb(16, 128, 64)"
           and "styles.css?token=…" in (theme_rule.get("source") or "")
@@ -574,12 +577,42 @@ try:
           and base_decls.get("background-color", {}).get("overridden") is True
           and bool(styles.get("inherited")),
           {"theme": theme_rule, "base": base_rule, "inline": styles.get("inline")})
-    check("page_styles reaches open shadow root and same-site iframe by ref",
+    style_box_geo = styles_box.get("box", {})
+    dom_boxes = js(tab, """(() => {
+      const b = document.getElementById('style-box').getBoundingClientRect();
+      const f = document.getElementById('same');
+      const fr = f.getBoundingClientRect();
+      const fc = getComputedStyle(f);
+      const fb = f.contentDocument.getElementById('fb').getBoundingClientRect();
+      const ox = fr.left + f.clientLeft + parseFloat(fc.paddingLeft);
+      const oy = fr.top + f.clientTop + parseFloat(fc.paddingTop);
+      return {
+        styleBox: {x: b.left, y: b.top, width: b.width, height: b.height},
+        frameBtn: {x: ox + fb.left, y: oy + fb.top, width: fb.width, height: fb.height}
+      };
+    })()""")
+    check("page_styles with box=true returns viewport box model without JS and matches getBoundingClientRect()",
+          styles_box.get("computed") == {"padding-left": "20px"}
+          and style_box_geo.get("width", 0) > 0 and style_box_geo.get("height", 0) > 0
+          and style_box_geo.get("padding") == {"top": 4, "right": 8, "bottom": 4, "left": 20}
+          and all(k in style_box_geo.get("border", {}) and isinstance(style_box_geo["border"][k], (int, float)) and not isinstance(style_box_geo["border"][k], bool) and style_box_geo["border"][k] >= 0 for k in ("top", "right", "bottom", "left"))
+          and all(k in style_box_geo.get("margin", {}) and isinstance(style_box_geo["margin"][k], (int, float)) and not isinstance(style_box_geo["margin"][k], bool) for k in ("top", "right", "bottom", "left"))
+          and all(abs(style_box_geo[k] - dom_boxes["styleBox"][k]) <= 1.0 for k in ("x", "y", "width", "height")),
+          {"box": style_box_geo, "dom": dom_boxes["styleBox"]})
+    check("page_styles reaches open shadow root and same-site iframe by ref (including box=true)",
           shadow_styles.get("computed", {}).get("letter-spacing") == "2px"
           and any(r["selector"] == "#sb" for r in shadow_styles.get("rules", []))
+          and shadow_styles.get("box", {}).get("width", 0) > 0 and shadow_styles.get("box", {}).get("height", 0) > 0
           and frame_styles.get("computed", {}).get("border-top-left-radius") == "6px"
-          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", [])),
-          {"shadow": shadow_styles, "frame": frame_styles})
+          and any(r["selector"] == "#fb" for r in frame_styles.get("rules", []))
+          and all(abs(frame_styles.get("box", {}).get(k, -99999) - dom_boxes["frameBtn"][k]) <= 1.0 for k in ("x", "y", "width", "height")),
+          {"shadow": shadow_styles, "frame": frame_styles, "domFrame": dom_boxes["frameBtn"]})
+    check("page_styles with box=true on display:none returns styles with boxUnavailable and note",
+          hidden_styles.get("computed", {}).get("display") == "none"
+          and "box" not in hidden_styles
+          and hidden_styles.get("boxUnavailable") is True
+          and bool(hidden_styles.get("note")),
+          hidden_styles)
     check("page_styles reports invalid CSS selector cleanly", "Invalid CSS selector" in invalid_sel, invalid_sel)
 
     # Instant input by default; paced like a person only when asked.
@@ -809,7 +842,7 @@ try:
     value(client.tool("page_click", tabId=probe, selector="#button"))
     value(client.tool("page_fill", tabId=probe, selector="#field", text="hello"))
     value(client.tool("page_read", tabId=probe))
-    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"]))
+    value(client.tool("page_styles", tabId=probe, selector="#button", properties=["display"], box=True))
     assert not client.tool("page_screenshot", tabId=probe)["result"]["isError"]
     before_capture_1 = failure(client.tool("page_console", tabId=probe, id=1))
     before_capture_2 = failure(client.tool("page_console", tabId=probe, id=1))

@@ -15,6 +15,8 @@ public enum MCPStyles {
     public static let maxVarDepth = 6
     public static let maxPayloadBytes = 195_000
     public static let propertiesError = "properties must be 1–\(maxProperties) valid CSS property names."
+    public static let unavailableBoxNote = "Element has no rendered box (e.g., display: none, display: contents, or non-rendered element)."
+    public static let ambiguousMarginNote = "Margin edge widths were omitted because this collapsed element's quads cannot unambiguously establish rotated, mirrored, or inverted margin directions."
 
     public enum Target: Equatable, Sendable {
         case ref(String)
@@ -28,6 +30,7 @@ public enum MCPStyles {
         public let includeUserAgent: Bool
         public let offset: Int
         public let limit: Int
+        public let box: Bool
 
         public init(
             target: Target,
@@ -35,7 +38,8 @@ public enum MCPStyles {
             includeInherited: Bool = false,
             includeUserAgent: Bool = false,
             offset: Int = 0,
-            limit: Int = defaultRuleLimit
+            limit: Int = defaultRuleLimit,
+            box: Bool = false
         ) {
             self.target = target
             self.properties = properties
@@ -43,6 +47,7 @@ public enum MCPStyles {
             self.includeUserAgent = includeUserAgent
             self.offset = offset
             self.limit = limit
+            self.box = box
         }
     }
 
@@ -109,6 +114,124 @@ public enum MCPStyles {
         }
     }
 
+    public struct BoxEdges: Equatable, Sendable {
+        public let top: Double
+        public let right: Double
+        public let bottom: Double
+        public let left: Double
+
+        public static let zero = BoxEdges(top: 0, right: 0, bottom: 0, left: 0)
+
+        public init(top: Double, right: Double, bottom: Double, left: Double) {
+            self.top = top
+            self.right = right
+            self.bottom = bottom
+            self.left = left
+        }
+
+        public func rendered() -> [String: Any]? {
+            guard top.isFinite, right.isFinite, bottom.isFinite, left.isFinite else { return nil }
+            return [
+                "top": MCPStyles.cleanZero(top),
+                "right": MCPStyles.cleanZero(right),
+                "bottom": MCPStyles.cleanZero(bottom),
+                "left": MCPStyles.cleanZero(left),
+            ]
+        }
+    }
+
+    public struct BoxModel: Equatable, Sendable {
+        public let x: Double
+        public let y: Double
+        public let width: Double
+        public let height: Double
+        public let padding: BoxEdges
+        public let border: BoxEdges
+        public let margin: BoxEdges?
+
+        public init(
+            x: Double,
+            y: Double,
+            width: Double,
+            height: Double,
+            padding: BoxEdges,
+            border: BoxEdges,
+            margin: BoxEdges?
+        ) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+            self.padding = padding
+            self.border = border
+            self.margin = margin
+        }
+
+        /// Parses a CDP `DOM.getBoxModel` response into viewport-relative border-box bounds and
+        /// CSS padding/border/margin edge widths, preserving accuracy under transforms and negative margins.
+        public static func parse(getBoxModel response: [String: Any]) -> BoxModel? {
+            guard let model = response["model"] as? [String: Any],
+                  let contentQuad = MCPStyles.Quad.parse(model["content"]),
+                  let paddingQuad = MCPStyles.Quad.parse(model["padding"]),
+                  let borderQuad = MCPStyles.Quad.parse(model["border"]),
+                  let marginQuad = MCPStyles.Quad.parse(model["margin"]) else {
+                return nil
+            }
+            let xs = [borderQuad.p0.x, borderQuad.p1.x, borderQuad.p2.x, borderQuad.p3.x]
+            let ys = [borderQuad.p0.y, borderQuad.p1.y, borderQuad.p2.y, borderQuad.p3.y]
+            guard let minX = xs.min(), let maxX = xs.max(),
+                  let minY = ys.min(), let maxY = ys.max() else {
+                return nil
+            }
+            let rawWidth = maxX - minX
+            let rawHeight = maxY - minY
+            guard rawWidth.isFinite, rawHeight.isFinite, rawWidth >= 0, rawHeight >= 0 else {
+                return nil
+            }
+            let axes = MCPStyles.canonicalAxes(from: [borderQuad, paddingQuad, contentQuad])
+            let (dx, dy) = axes.vectors
+            let nTop = MCPStyles.unitPerp(to: dx, alignedWith: dy)
+            let nLeft = MCPStyles.unitPerp(to: dy, alignedWith: dx)
+            guard let padding = MCPStyles.measureEdges(outer: paddingQuad, inner: contentQuad, nTop: nTop, nLeft: nLeft, clampNonNegative: true),
+                  let border = MCPStyles.measureEdges(outer: borderQuad, inner: paddingQuad, nTop: nTop, nLeft: nLeft, clampNonNegative: true) else {
+                return nil
+            }
+            guard let margin = MCPStyles.resolveMargin(outer: marginQuad, inner: borderQuad, axes: axes, nTop: nTop, nLeft: nLeft) else {
+                return nil
+            }
+            return BoxModel(
+                x: MCPStyles.roundCSS(minX),
+                y: MCPStyles.roundCSS(minY),
+                width: MCPStyles.roundCSS(rawWidth),
+                height: MCPStyles.roundCSS(rawHeight),
+                padding: padding,
+                border: border,
+                margin: margin
+            )
+        }
+
+        public func rendered() -> [String: Any]? {
+            guard x.isFinite, y.isFinite, width.isFinite, height.isFinite, width >= 0, height >= 0,
+                  let paddingRendered = padding.rendered(),
+                  let borderRendered = border.rendered() else {
+                return nil
+            }
+            var out: [String: Any] = [
+                "x": MCPStyles.cleanZero(x),
+                "y": MCPStyles.cleanZero(y),
+                "width": MCPStyles.cleanZero(width),
+                "height": MCPStyles.cleanZero(height),
+                "padding": paddingRendered,
+                "border": borderRendered,
+            ]
+            if let margin {
+                guard let marginRendered = margin.rendered() else { return nil }
+                out["margin"] = marginRendered
+            }
+            return out
+        }
+    }
+
     /// High-signal layout, box-model, typography, colour, visibility and stacking properties kept
     /// by default when `properties` is omitted, avoiding Chromium's 350+ default computed entries.
     public static let defaultComputedProperties: Set<String> = [
@@ -149,6 +272,9 @@ public enum MCPStyles {
         }
         if let value = arguments["properties"], !validProperties(value) {
             return propertiesError
+        }
+        if let value = arguments["box"], boolFlag(value) == nil {
+            return "box must be true or false."
         }
         if let value = arguments["includeInherited"], boolFlag(value) == nil {
             return "includeInherited must be true or false."
@@ -193,7 +319,8 @@ public enum MCPStyles {
             includeInherited: boolFlag(arguments["includeInherited"]) == true,
             includeUserAgent: boolFlag(arguments["includeUserAgent"]) == true,
             offset: intValue(arguments["offset"]) ?? 0,
-            limit: intValue(arguments["limit"]) ?? defaultRuleLimit
+            limit: intValue(arguments["limit"]) ?? defaultRuleLimit,
+            box: boolFlag(arguments["box"]) == true
         )
     }
 
@@ -217,6 +344,7 @@ public enum MCPStyles {
         styleSheets: [String: StyleSheetMeta],
         options: Options,
         element: ElementSummary? = nil,
+        box: BoxModel? = nil,
         redactURL: (String) -> String = { $0 }
     ) -> [String: Any] {
         let filterSet = options.properties.map(Set.init)
@@ -346,6 +474,7 @@ public enum MCPStyles {
         var inheritedRendered = filteredInherited.map { renderInherited($0) }
         var paginatedTruncated = endIndex < totalRules
         var budgetTruncated = false
+        let boxRendered = options.box ? box?.rendered() : nil
 
         func buildPayload() -> [String: Any] {
             var out: [String: Any] = [
@@ -360,17 +489,35 @@ public enum MCPStyles {
                 if !element.classes.isEmpty { el["classes"] = element.classes }
                 out["element"] = el
             }
+            if options.box {
+                if let boxRendered {
+                    out["box"] = boxRendered
+                } else {
+                    out["boxUnavailable"] = true
+                }
+            }
             if !inlineRendered.isEmpty { out["inline"] = inlineRendered }
             if !attrRendered.isEmpty { out["attributes"] = attrRendered }
             if !inheritedRendered.isEmpty { out["inherited"] = inheritedRendered }
+            var notes: [String] = []
+            if options.box {
+                if boxRendered == nil {
+                    notes.append(unavailableBoxNote)
+                } else if box?.margin == nil {
+                    notes.append(ambiguousMarginNote)
+                }
+            }
             let truncated = paginatedTruncated || budgetTruncated
             if truncated {
                 out["truncated"] = true
                 let returnedEnd = startIndex + pageRules.count
                 if returnedEnd < totalRules { out["nextOffset"] = returnedEnd }
                 if budgetTruncated {
-                    out["note"] = "Output was trimmed to stay under Cra's 200 KB limit. Pass properties or a smaller limit."
+                    notes.append("Output was trimmed to stay under Cra's 200 KB limit. Pass properties or a smaller limit.")
                 }
+            }
+            if !notes.isEmpty {
+                out["note"] = notes.joined(separator: " ")
             }
             return out
         }
@@ -985,5 +1132,220 @@ public enum MCPStyles {
 
     private static func jsonBytes(_ object: Any) -> Int {
         (try? JSONSerialization.data(withJSONObject: object).count) ?? Int.max
+    }
+
+    // MARK: - Box model geometry
+
+    private struct QuadPoint {
+        let x: Double
+        let y: Double
+
+        static func - (lhs: QuadPoint, rhs: QuadPoint) -> QuadPoint {
+            QuadPoint(x: lhs.x - rhs.x, y: lhs.y - rhs.y)
+        }
+
+        static func + (lhs: QuadPoint, rhs: QuadPoint) -> QuadPoint {
+            QuadPoint(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
+        }
+
+        static func * (scalar: Double, rhs: QuadPoint) -> QuadPoint {
+            QuadPoint(x: scalar * rhs.x, y: scalar * rhs.y)
+        }
+
+        var length: Double { hypot(x, y) }
+
+        func dot(_ other: QuadPoint) -> Double {
+            x * other.x + y * other.y
+        }
+    }
+
+    private struct Quad {
+        let p0: QuadPoint
+        let p1: QuadPoint
+        let p2: QuadPoint
+        let p3: QuadPoint
+
+        static func parse(_ raw: Any?) -> Quad? {
+            guard let list = raw as? [Any], list.count == 8 else { return nil }
+            var values: [Double] = []
+            values.reserveCapacity(8)
+            for item in list {
+                guard let number = item as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+                let value = number.doubleValue
+                guard value.isFinite else { return nil }
+                values.append(value)
+            }
+            return Quad(
+                p0: QuadPoint(x: values[0], y: values[1]),
+                p1: QuadPoint(x: values[2], y: values[3]),
+                p2: QuadPoint(x: values[4], y: values[5]),
+                p3: QuadPoint(x: values[6], y: values[7])
+            )
+        }
+
+        var dx: QuadPoint { 0.5 * (p1 - p0) + 0.5 * (p2 - p3) }
+        var dy: QuadPoint { 0.5 * (p3 - p0) + 0.5 * (p2 - p1) }
+    }
+
+    private enum QuadAxes {
+        case twoDimensional(dx: QuadPoint, dy: QuadPoint)
+        case oneDimensionalX(dx: QuadPoint)
+        case oneDimensionalY(dy: QuadPoint)
+        case collapsed
+
+        var vectors: (dx: QuadPoint, dy: QuadPoint) {
+            switch self {
+            case .twoDimensional(let dx, let dy): return (dx, dy)
+            case .oneDimensionalX(let dx): return (dx, QuadPoint(x: -dx.y, y: dx.x))
+            case .oneDimensionalY(let dy): return (QuadPoint(x: dy.y, y: -dy.x), dy)
+            case .collapsed: return (QuadPoint(x: 1, y: 0), QuadPoint(x: 0, y: 1))
+            }
+        }
+    }
+
+    private static func canonicalAxes(from quads: [Quad]) -> QuadAxes {
+        for quad in quads {
+            let dx = quad.dx
+            let dy = quad.dy
+            let lenX = dx.length
+            let lenY = dy.length
+            guard lenX.isFinite, lenY.isFinite, lenX > 1e-6, lenY > 1e-6 else { continue }
+            let ux = QuadPoint(x: dx.x / lenX, y: dx.y / lenX)
+            let uy = QuadPoint(x: dy.x / lenY, y: dy.y / lenY)
+            if abs(ux.x * uy.y - ux.y * uy.x) > 1e-6 {
+                return .twoDimensional(dx: dx, dy: dy)
+            }
+        }
+        for quad in quads {
+            let dx = quad.dx
+            let dy = quad.dy
+            if dx.length.isFinite, dx.length > 1e-6 {
+                return .oneDimensionalX(dx: dx)
+            }
+            if dy.length.isFinite, dy.length > 1e-6 {
+                return .oneDimensionalY(dy: dy)
+            }
+        }
+        return .collapsed
+    }
+
+    /// Resolves `margin` across 2D, 1D, and 0x0 inner quads. Returns `.some(nil)` when collapsed
+    /// quads cannot unambiguously establish missing-axis signs (for instance `scaleX(-1)` or rotation
+    /// on a `1D` or `0x0` element), and `nil` on arithmetic overflow.
+    private static func resolveMargin(
+        outer: Quad,
+        inner: Quad,
+        axes: QuadAxes,
+        nTop: QuadPoint,
+        nLeft: QuadPoint
+    ) -> BoxEdges?? {
+        guard let raw = rawEdges(outer: outer, inner: inner, nTop: nTop, nLeft: nLeft) else { return nil }
+        let eps = 1e-6
+        let outerCorners = [outer.p0, outer.p1, outer.p2, outer.p3]
+        let eTop = outer.p1 - outer.p0
+        let eBot = outer.p2 - outer.p3
+        let eLeft = outer.p3 - outer.p0
+        let eRight = outer.p2 - outer.p1
+        let finiteEdges = [eTop, eBot, eLeft, eRight].allSatisfy { $0.x.isFinite && $0.y.isFinite }
+        guard finiteEdges else { return nil }
+
+        switch axes {
+        case .twoDimensional:
+            return .some(BoxEdges(top: roundCSS(raw.top), right: roundCSS(raw.right), bottom: roundCSS(raw.bottom), left: roundCSS(raw.left)))
+        case .collapsed:
+            if outerCorners.allSatisfy({ abs($0.x - inner.p0.x) <= eps && abs($0.y - inner.p0.y) <= eps }) {
+                return .some(.zero)
+            }
+            let axisAlignedPositive =
+                abs(eTop.y) <= eps && eTop.x >= -eps && abs(eBot.y) <= eps && eBot.x >= -eps &&
+                abs(eLeft.x) <= eps && eLeft.y >= -eps && abs(eRight.x) <= eps && eRight.y >= -eps &&
+                raw.top >= -eps && raw.right >= -eps && raw.bottom >= -eps && raw.left >= -eps
+            guard axisAlignedPositive else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(max(0, raw.top)),
+                right: roundCSS(max(0, raw.right)),
+                bottom: roundCSS(max(0, raw.bottom)),
+                left: roundCSS(max(0, raw.left))
+            ))
+        case .oneDimensionalX(let dx):
+            if outerCorners.allSatisfy({ abs(($0 - inner.p0).dot(nTop)) <= eps }) {
+                return .some(BoxEdges(top: 0, right: roundCSS(raw.right), bottom: 0, left: roundCSS(raw.left)))
+            }
+            let axisAlignedPositiveX =
+                dx.x > eps && abs(dx.y) <= eps &&
+                abs(eTop.y) <= eps && abs(eBot.y) <= eps &&
+                abs(eLeft.x) <= eps && eLeft.y >= -eps && abs(eRight.x) <= eps && eRight.y >= -eps &&
+                raw.top >= -eps && raw.bottom >= -eps
+            guard axisAlignedPositiveX else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(max(0, raw.top)),
+                right: roundCSS(raw.right),
+                bottom: roundCSS(max(0, raw.bottom)),
+                left: roundCSS(raw.left)
+            ))
+        case .oneDimensionalY(let dy):
+            if outerCorners.allSatisfy({ abs(($0 - inner.p0).dot(nLeft)) <= eps }) {
+                return .some(BoxEdges(top: roundCSS(raw.top), right: 0, bottom: roundCSS(raw.bottom), left: 0))
+            }
+            let axisAlignedPositiveY =
+                dy.y > eps && abs(dy.x) <= eps &&
+                abs(eLeft.x) <= eps && abs(eRight.x) <= eps &&
+                abs(eTop.y) <= eps && eTop.x >= -eps && abs(eBot.y) <= eps && eBot.x >= -eps &&
+                raw.left >= -eps && raw.right >= -eps
+            guard axisAlignedPositiveY else { return .some(nil) }
+            return .some(BoxEdges(
+                top: roundCSS(raw.top),
+                right: roundCSS(max(0, raw.right)),
+                bottom: roundCSS(raw.bottom),
+                left: roundCSS(max(0, raw.left))
+            ))
+        }
+    }
+
+    private static func rawEdges(
+        outer: Quad,
+        inner: Quad,
+        nTop: QuadPoint,
+        nLeft: QuadPoint
+    ) -> (top: Double, right: Double, bottom: Double, left: Double)? {
+        let rawTop = 0.5 * (inner.p0 - outer.p0).dot(nTop) + 0.5 * (inner.p1 - outer.p1).dot(nTop)
+        let rawRight = 0.5 * (outer.p1 - inner.p1).dot(nLeft) + 0.5 * (outer.p2 - inner.p2).dot(nLeft)
+        let rawBottom = 0.5 * (outer.p3 - inner.p3).dot(nTop) + 0.5 * (outer.p2 - inner.p2).dot(nTop)
+        let rawLeft = 0.5 * (inner.p0 - outer.p0).dot(nLeft) + 0.5 * (inner.p3 - outer.p3).dot(nLeft)
+        guard rawTop.isFinite, rawRight.isFinite, rawBottom.isFinite, rawLeft.isFinite else { return nil }
+        return (rawTop, rawRight, rawBottom, rawLeft)
+    }
+
+    private static func unitPerp(to axis: QuadPoint, alignedWith reference: QuadPoint) -> QuadPoint {
+        let len = axis.length
+        guard len.isFinite, len > 0 else { return QuadPoint(x: 0, y: 1) }
+        let perp = QuadPoint(x: -axis.y / len, y: axis.x / len)
+        return perp.dot(reference) >= 0 ? perp : QuadPoint(x: -perp.x, y: -perp.y)
+    }
+
+    private static func measureEdges(
+        outer: Quad,
+        inner: Quad,
+        nTop: QuadPoint,
+        nLeft: QuadPoint,
+        clampNonNegative: Bool
+    ) -> BoxEdges? {
+        guard let raw = rawEdges(outer: outer, inner: inner, nTop: nTop, nLeft: nLeft) else { return nil }
+        return BoxEdges(
+            top: roundCSS(clampNonNegative ? max(0, raw.top) : raw.top),
+            right: roundCSS(clampNonNegative ? max(0, raw.right) : raw.right),
+            bottom: roundCSS(clampNonNegative ? max(0, raw.bottom) : raw.bottom),
+            left: roundCSS(clampNonNegative ? max(0, raw.left) : raw.left)
+        )
+    }
+
+    private static func roundCSS(_ value: Double) -> Double {
+        guard value.isFinite else { return value }
+        let rounded = abs(value) < 1e15 ? (value * 100).rounded() / 100 : value.rounded()
+        return cleanZero(rounded)
+    }
+
+    private static func cleanZero(_ value: Double) -> Double {
+        value == 0 ? 0 : value
     }
 }

@@ -698,6 +698,31 @@ final class MCPPage {
             }
             let matched = try await cdp.call("CSS.getMatchedStylesForNode", ["nodeId": nodeID], timeout: 5)
 
+            var boxModel: MCPStyles.BoxModel?
+            if options.box {
+                do {
+                    let rawBox = try await cdp.call("DOM.getBoxModel", ["nodeId": nodeID], timeout: 5)
+                    boxModel = MCPStyles.BoxModel.parse(getBoxModel: rawBox)
+                } catch let failure as MCPCDP.Failure {
+                    if failure.dialog != nil { throw failure }
+                    try cdp.check()
+                    if failure.message.contains("No node") || failure.message.contains("Could not find node") {
+                        let current = try await cdp.frame()
+                        if current["loaderId"] as? String != document {
+                            throw MCPCDP.Failure(message: "Document changed while inspecting styles. Try again.")
+                        }
+                        if case .ref = options.target {
+                            throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                        }
+                        throw MCPCDP.Failure(message: "Target element is no longer in the document. Try again.")
+                    } else if failure.message.contains("Could not compute box model") {
+                        boxModel = nil
+                    } else {
+                        throw failure
+                    }
+                }
+            }
+
             let after = try await cdp.frame()
             guard after["loaderId"] as? String == document else {
                 throw MCPCDP.Failure(message: "Document changed while inspecting styles. Try again.")
@@ -711,6 +736,7 @@ final class MCPPage {
                 styleSheets: sheets,
                 options: options,
                 element: element,
+                box: boxModel,
                 redactURL: MCPRedaction.url
             )
             return try MCPCDP.content(payload)
