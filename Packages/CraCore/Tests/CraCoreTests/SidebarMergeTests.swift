@@ -68,6 +68,86 @@ struct SidebarMergeTests {
         return d
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func aProfileMadeHereStaysWhenTheOtherMacMadeOne() {
+        var base = Fixture().doc
+        base.profiles = []
+        let work = BrowserProfile(id: UUID(), name: "Work")
+        let home = BrowserProfile(id: UUID(), name: "Home")
+        var local = base, remote = base
+        local.profiles = [work]
+        local.spaces[0].profileID = work.id
+        remote.profiles = [home]
+        let merged = SidebarMerge.merge(base: base, local: local, remote: remote)
+        #expect(merged.profiles?.map(\.name) == ["Home", "Work"])
+        #expect(merged.spaces[0].profileID == work.id)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func aLinkGroupRenamedHereStaysAPlainFolder() {
+        let f = Fixture()
+        var base = f.doc
+        base.items = base.items.map { it in
+            var it = it
+            if it.id == f.folder.id {
+                it.title = nil
+                it.linkGroup = true
+                it.linkGroupSource = UUID()
+            }
+            return it
+        }
+        var local = base
+        local.items = local.items.map { it in
+            var it = it
+            if it.id == f.folder.id {
+                it.title = "My videos"
+                it.linkGroup = nil
+                it.linkGroupSource = nil
+            }
+            return it
+        }
+        let tab = SidebarItem.tab("https://example.com/new", title: "New", parent: f.folder.id)
+        let remote = added(tab, under: f.folder.id, base)
+        let merged = SidebarMerge.merge(base: base, local: local, remote: remote)
+        let folder = item(f.folder.id, in: merged)
+        #expect(folder?.title == "My videos")
+        #expect(folder?.linkGroup == nil)
+        #expect(folder?.linkGroupSource == nil)
+        #expect(folder?.isLinkGroup == false)
+        #expect(folder?.children.contains(tab.id) == true)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func theDefaultProfileRenamedHereKeepsItsName() {
+        let f = Fixture()
+        var local = f.doc
+        local.defaultProfileName = "Work"
+        let today = f.doc.spaces[0].todayContainerID
+        let tab = SidebarItem.tab("https://example.com/new", title: "New", parent: today)
+        let remote = added(tab, under: today, f.doc)
+        #expect(SidebarMerge.merge(base: f.doc, local: local, remote: remote).defaultProfileName == "Work")
+    }
+
+    @Test func profileMergeKeepsRemoteConflictsAndDeletions() {
+        let f = Fixture()
+        var local = f.doc, remote = f.doc
+        local.defaultProfileName = "Mine"
+        remote.defaultProfileName = "Theirs"
+        #expect(SidebarMerge.merge(base: f.doc, local: local, remote: remote).defaultProfileName == "Theirs")
+
+        var base = f.doc
+        let work = BrowserProfile(id: UUID(), name: "Work")
+        base.profiles = [work]
+        local = base
+        remote = retitled(f.today.id, "Renamed", base)
+        remote.profiles = []
+        #expect(SidebarMerge.merge(base: base, local: local, remote: remote).profiles == [])
+
+        local.defaultProfileName = "Mine"
+        remote.defaultProfileName = nil
+        #expect(SidebarMerge.mergeWithoutBase(local: local, remote: remote).defaultProfileName == nil)
+    }
+
     /// The bug: a tab closed here, and the other Mac wrote from the bundle before the close.
     @Test func aTabClosedHereStaysClosed() {
         let f = Fixture()

@@ -2865,6 +2865,9 @@
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::anAddressFillingTheRoomTakesAllOfIt  fc7016c738b4
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::theAddressIsCentredOnTheBarNotBetweenTheButtons  f40a67857c29
 #1357  Tests/Scenarios/toolbar-address-centre.scenario  cfee345bb259
+#1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aLinkGroupRenamedHereStaysAPlainFolder  4b4e1db7e8f5
+#1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::aProfileMadeHereStaysWhenTheOtherMacMadeOne  c4bf4b9dc961
+#1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::theDefaultProfileRenamedHereKeepsItsName  69a6d1f709a8
 #1362  Packages/CraCore/Tests/CraCoreTests/MCPProfileAccessTests.swift::aCleanTabHasNoSiteNotes  d1bf19c9edb9
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
