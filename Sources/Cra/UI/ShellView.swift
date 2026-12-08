@@ -623,8 +623,13 @@ final class ShellView: NSView {
         // window-server aware in AppKit's capture group (NSVisualEffectView's own settings);
         // without them the blur showed only while the window was redrawing (GitHub #37).
         if let b = ShellView.makeBehindWindowCapture() {
-            backdropHost.layer?.addSublayer(b)
-            backdropLayer = b
+            // The captures sit in a container, which comes and goes as the capture did: one capture over the whole
+            // window, or one per strip the page cards leave uncovered (#1402).
+            let host = CALayer()
+            host.addSublayer(b)
+            captures = [b]
+            backdropHost.layer?.addSublayer(host)
+            backdropLayer = host
             // AppKit's tint carries the material's colour filters, not the blur (hudWindow). Bare,
             // it skipped the SDR normalize and the saturate: the fullscreen sidebar came out greyer
             // than Arc's, and dark on the display in GitHub #132.
@@ -756,6 +761,7 @@ final class ShellView: NSView {
                 card.reader = readers[id]
                 card.showToolbar = barsShown(panes: shownIDs.count, fullscreen: contentFullscreen)
                 card.onToolbarHeightChange = { [weak self] in self?.needsLayout = true }
+                card.onBackdropCoverChange = { [weak self] in self?.refreshBackdropCutout() }
                 contentContainer.addSubview(card, positioned: .below, relativeTo: sidePanel)
                 cards.append(card)
             }
@@ -1439,9 +1445,73 @@ final class ShellView: NSView {
         CATransaction.commit()
         vibrancyLift.frame = bounds
         backgroundHost.frame = bounds
-        if animatingFrames { layoutContentChildren(); return }
+        if animatingFrames { layoutContentChildren(); refreshBackdropCutout(); return }
         let f = frames(sidebarVisible: sidebarVisible, floating: floatingSidebar, fullscreen: contentFullscreen, width: sidebarWidth)
         apply(f)
+        refreshBackdropCutout()
+    }
+
+    /// How the window's blur leaves out the page cards (#1402): not at all, through a mask, or as strips around them.
+    /// cra://debug?backdropCutoutMode= switches it, to compare what each costs the window server.
+    enum CutoutMode: String { case off, mask, strips }
+    var cutoutMode = CutoutMode.strips { didSet { refreshBackdropCutout() } }
+    /// The behind-window captures in `backdropLayer`: the first is made with the window, the rest as strips need them.
+    private var captures: [CALayer] = []
+    private(set) var backdropHoles: [CGRect] = []
+
+    /// While a card moves its hole would trail it, so the blur covers the window again until the next layout.
+    private var cardsMoving: Bool {
+        animatingFrames || contentContainer.layer?.animationKeys()?.isEmpty == false
+            || paneCards.contains { $0.layer?.animationKeys()?.isEmpty == false }
+    }
+
+    /// Lays the captures out around the opaque page fills, so a page that redraws every frame (a video) no longer
+    /// makes the window server rebuild the blur under it (#1402).
+    func refreshBackdropCutout() {
+        guard let host = backdropLayer, let first = captures.first else { return }
+        let bounds = backdropHost.bounds
+        let shown = !contentContainer.isHidden && contentContainer.alphaValue == 1
+        let fills: [BackdropCutout.Fill] = cutoutMode == .off || !shown ? [] : paneCards.compactMap { card in
+            guard card.superview === contentContainer, !card.isHidden else { return nil }
+            var fill = card.backdropCover
+            fill.frame = backdropHost.convert(fill.frame, from: card)
+            return fill
+        }
+        let holes = BackdropCutout.holes(fills: fills, bounds: bounds, moving: cardsMoving)
+        backdropHoles = holes
+        let rects = cutoutMode == .strips ? BackdropCutout.strips(bounds: bounds, holes: holes) : [bounds]
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // A capture inserted fresh draws its substitute colour until the window server has resolved it (GitHub #156),
+        // so the ones a split needed stay, hidden, for the next.
+        while captures.count < rects.count, let c = Self.makeBehindWindowCapture() {
+            host.insertSublayer(c, above: captures.last ?? first)
+            captures.append(c)
+        }
+        for (i, c) in captures.enumerated() {
+            c.isHidden = i >= rects.count
+            if i < rects.count, c.frame != rects[i] { c.frame = rects[i] }
+        }
+        if cutoutMode == .mask, !holes.isEmpty {
+            let mask = (host.mask as? CAShapeLayer) ?? CAShapeLayer()
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            for h in holes { path.addRect(h) }
+            mask.fillRule = .evenOdd
+            mask.frame = bounds
+            mask.path = path
+            host.mask = mask
+        } else if host.mask != nil {
+            host.mask = nil
+        }
+        CATransaction.commit()
+    }
+
+    var backdropCutoutReadout: String {
+        func r(_ rect: CGRect) -> String { String(format: "%.0f,%.0f,%.0fx%.0f", rect.minX, rect.minY, rect.width, rect.height) }
+        let live = captures.filter { !$0.isHidden }
+        return "mode=\(cutoutMode.rawValue) window=\(r(backdropHost.bounds)) holes=\(backdropHoles.count)[\(backdropHoles.map(r).joined(separator: ";"))]"
+            + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
     }
 
     func apply(_ f: Frames) {

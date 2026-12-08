@@ -3006,6 +3006,13 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  3eab2f1a2ece
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aPageCardsFillIsCutOutInsideItsRoundedCorners  911a34fff16a
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aSplitKeepsTheBlurInTheGapBetweenItsCards  326553dd74f4
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::movingCardsKeepTheWholeBlur  586af011b3f6
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::theStripsCoverEverythingButTheHoles  f64678ec054f
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::whatLetsTheBackdropThroughKeepsTheBlur  1c0053613618
+#1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::withoutAHoleTheBlurCoversTheWindow  a63cb93fc057
+#1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  e5bf440d44b7
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
 #1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc

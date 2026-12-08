@@ -470,6 +470,16 @@ extension AppDelegate {
             CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
             return true
         }
+        // backdropCutout=<label>: "backdrop cutout <label>: …" with the holes left out of the window's blur under the page
+        // cards and the capture layers' frames (#1402); backdropCutoutMode=off|mask|strips picks how, to compare the cost.
+        if let mode = dict["backdropCutoutMode"].flatMap(ShellView.CutoutMode.init(rawValue:)) {
+            main.shell.cutoutMode = mode
+            return true
+        }
+        if let label = dict["backdropCutout"] {
+            CraLog.note("backdrop cutout \(label): " + main.shell.backdropCutoutReadout)
+            return true
+        }
         // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
         if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return true }
         // powerSavingChoice=off|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the plug.
