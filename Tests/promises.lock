@@ -2903,6 +2903,7 @@ crash-1086-external-schemes iOS/CraUITests/ExternalLinkTests.swift::testATappedM
 crash-alert-tab-closed Tests/Scenarios/page-alert-tab-closed.scenario  d997ac9d59e2
 crash-alerts-helper-bare-launch Tests/Scenarios/alerts-helper-launched-bare.scenario  1d21ddcbfb65
 crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario  b527ac5fd685
+crash-capture-queue-reused-page Tests/BrowserManagerLifecycleTests.swift::captureAfterAGonePageCase  801d6ae03102
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
 crash-closing-host-gets-page Tests/Scenarios/engine-host-closes-page-added.scenario  1d800cd68ef5
 crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.scenario  71b6712408c5

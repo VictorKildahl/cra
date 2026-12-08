@@ -319,6 +319,7 @@ enum BrowserManagerLifecycleTests {
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
+        captureAfterAGonePageCase()
         pageColoursCase()
         await toolbarSampleCase()
         syncedDocumentKeepsLivePagesCase()
@@ -3750,6 +3751,29 @@ enum BrowserManagerLifecycleTests {
         rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
         expect(rt.toolbarReadLoad != rt.browser.navigationStarts, "the last page's colour isn't the new page's")
         manager.closeAll()
+    }
+
+    // promise: crash-capture-queue-reused-page
+    /// A page's captures wait for its last one (PageCaptures, #1180), up to a minute when Chromium never answers. A page
+    /// closed with one unanswered left its place in the queue to the next page made where it lay in memory, which then
+    /// captured nothing for that minute: no thumbnail, no toolbar colour.
+    @MainActor
+    private static func captureAfterAGonePageCase() {
+        func page() -> CraBrowser {
+            CraBrowser(frame: .zero, url: nil, delegate: nil, incognito: false, profilePath: nil)
+        }
+        var stuck = 0
+        for _ in 0..<50 {
+            do {
+                let gone = page()
+                gone.captureScreenshot(params: "{}") { _, _ in }
+                gone.close()
+            }
+            let next = page()
+            next.captureScreenshot(params: "{}") { _, _ in }
+            if next.replies.filter({ $0.method == "Page.captureScreenshot" }).count != 1 { stuck += 1 }
+        }
+        expect(stuck == 0, "a new page captures at once, whatever page was closed before it (\(stuck) of 50 waited)")
     }
 
     /// Page.captureScreenshot's answer: a 2x viewport 400×200 points, a 64-point header over the page.
