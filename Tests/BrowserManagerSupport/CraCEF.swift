@@ -180,7 +180,16 @@ open class CraBrowser {
         guard let index = replies.firstIndex(where: { $0.method == method }) else { fatalError("No pending \(method)") }
         replies.remove(at: index).completion(nil, error)
     }
+    /// Main-frame navigations started: each setLoading(true) is one; a frame's load (setFrameLoading) isn't.
+    public var navigationStarts = 0
     public func setLoading(_ loading: Bool) {
+        if loading { navigationStarts += 1 }
+        isLoading = loading
+        delegate?.browser(self, didChangeLoading: loading, canGoBack: false, canGoForward: false)
+    }
+    /// A frame of the page loading (an ad, a widget): WebContents::IsLoading() turns with it, but no main-frame
+    /// navigation starts.
+    public func setFrameLoading(_ loading: Bool) {
         isLoading = loading
         delegate?.browser(self, didChangeLoading: loading, canGoBack: false, canGoForward: false)
     }
