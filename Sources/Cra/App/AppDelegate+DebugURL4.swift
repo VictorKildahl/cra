@@ -613,6 +613,8 @@ extension AppDelegate {
             CraLog.note("split menu: \(section.presets.map(\.rawValue).joined(separator: " ")) current=\(section.current?.rawValue ?? "-")")
             let rows = section.items.map { ($0.isSectionHeader ? "[\($0.title)]" : $0.title) + ($0.state == .on ? " ✓" : "") }
             CraLog.note("split menu rows: \(rows.joined(separator: " | "))")
+            let layoutRows = section.items.filter { !$0.isSectionHeader }
+            CraLog.note("split menu pictures: \(layoutRows.filter(SplitLayoutMenu.showsPicture).count) of \(layoutRows.count) rows")
             // A click on the row: its own action, as the menu sends it.
             if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
                 let item = section.items[i + 1]
