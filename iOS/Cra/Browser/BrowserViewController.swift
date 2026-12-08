@@ -2568,6 +2568,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             menuHost?.dismiss()
             guard appleIntelligenceIsReady() else { return }
             summarize()
+        case .readerMode:
+            // In Summarize's place on a phone without Apple Intelligence, as in Arc Search (#1353).
+            guard shownPage != nil else { return }
+            menuHost?.dismiss()
+            toggleReader()
         }
     }
 
