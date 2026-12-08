@@ -48,7 +48,7 @@ final class MCPCDP {
             }
             let browser = browser
             // One capture at a time on a page: the tab's thumbnail inside a full-page one left the page small (#1180).
-            let send: (String, @escaping (String?, String?) -> Void) -> Void = method == "Page.captureScreenshot"
+            let send: (String, @escaping @Sendable (String?, String?) -> Void) -> Void = method == "Page.captureScreenshot"
                 ? { browser.captureScreenshot(params: $0, completion: $1) }
                 : { browser.sendDevToolsMethod(method, params: $0, completion: $1) }
             send(String(decoding: data, as: UTF8.self)) { value, error in
@@ -247,6 +247,10 @@ final class MCPPage {
         }
     }
 
+    private static func clearViewportOverride(in browser: CraBrowser) {
+        browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+    }
+
     func detach() {
         guard attached else { return }
         attached = false
@@ -258,7 +262,7 @@ final class MCPPage {
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
         if viewport != nil {
-            browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+            Self.clearViewportOverride(in: browser)
         }
         if colorScheme != nil {
             browser.sendDevToolsMethod("Emulation.setEmulatedMedia", params: #"{"features":[]}"#) { _, _ in }
@@ -897,7 +901,7 @@ final class MCPPage {
         let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak self, weak browser] in
             guard let browser, !browser.isClosed else { return }
             if let self, self.viewport != nil { try? await self.applyViewport(); return }
-            browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+            Self.clearViewportOverride(in: browser)
         }
         do {
             return try await MCPScreenshot.captureGuarded(

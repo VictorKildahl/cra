@@ -272,6 +272,7 @@ enum BrowserManagerLifecycleTests {
         sleptPagesBudgetCase()
         timerAsksSixteenCase()
         freezingVoteCase()
+        await freezingErrorCase()
         await keepActiveSitesCase()
         await sleepClockCase()
         await pressureSweepCase()
@@ -1727,6 +1728,41 @@ enum BrowserManagerLifecycleTests {
         let probed = runtimes.map { $0.browser.replies.contains { $0.method == isolatedProbe } }
         expect(probed == [true, true, true] + Array(repeating: false, count: 10),
                "the visible tab and the 9 hidden most recently stay awake; only older pages are asked")
+        manager.closeAll()
+    }
+
+    // promise: #136
+    @MainActor
+    private static func freezingErrorCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.protectedRecentTabs = 0
+        let pages = (0..<2).map { index in
+            manager.ensureRuntime(for: store.createTab(url: "https://freeze.test/\(index)").id)!
+        }
+        for page in pages { page.hiddenAt = .distantPast }
+        manager.freezeIdleTabs(hiddenLongerThan: 60)
+        let replies = pages.compactMap { page in
+            page.browser.replies.first { $0.method == "Cra.setFreezingVote" }?.completion
+        }
+        expect(replies.count == 2, "both hidden pages got a freezing vote")
+
+        CraLog.flush()
+        CraLog.startSession(owner: false)
+        // Hold the main queue until both bridge replies finish; the flag and the log belong to the main actor.
+        let delivered = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            for (index, reply) in replies.enumerated() { reply(nil, "unsupported vote \(index)") }
+            delivered.signal()
+        }
+        expect(delivered.wait(timeout: .now() + 5) == .success, "both freezing failures returned from the bridge")
+        expect(!BrowserManager.loggedFreezingError, "the bridge replies leave the shared freezing warning to the main actor")
+        await drainMainQueue()
+        CraLog.flush()
+        let log = (try? String(contentsOf: CraLog.file, encoding: .utf8)) ?? ""
+        let warnings = log.split(separator: "\n").filter { $0.contains("tab freezing unavailable:") }
+        expect(BrowserManager.loggedFreezingError && warnings.count == 1 && warnings[0].hasSuffix("unsupported vote 0"),
+               "the main actor logs only the first freezing failure")
         manager.closeAll()
     }
 

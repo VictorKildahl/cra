@@ -265,7 +265,7 @@ extension MCPServer {
         UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[key] != nil && UserDefaults.standard.bool(forKey: key)
     }
 
-    private static var settingsFile: URL { AppPaths.file("mcp.json") }
+    private nonisolated static var settingsFile: URL { AppPaths.file("mcp.json") }
 
     private static func loadSettings() -> MCPSettings {
         var loaded = MCPSettings.decode(try? Data(contentsOf: settingsFile))
@@ -274,7 +274,7 @@ extension MCPServer {
         return loaded
     }
 
-    private static let settingsWriter = MCPSettingsWriter(fileURL: settingsFile)
+    private nonisolated static let settingsWriter = MCPSettingsWriter(fileURL: settingsFile)
 
     private static func save(_ settings: MCPSettings) { settingsWriter.enqueue(settings) }
 
@@ -1505,8 +1505,10 @@ extension MCPServer {
         guard store.splitContaining(id) == nil else { completion(MCPProtocol.content("This tab is in a split; move the split in Cra.", failed: true)); return }
         var sid = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: nil)
         // A tab of a profile closed to agents is no place to move beside, and nothing moves first (Discussion #1183).
-        if let text = arguments["after"] as? String, !(UUID(uuidString: text).map { allows(tab: $0, store: store) } ?? false) {
-            completion(MCPProtocol.content("after must be another tab from tabs_list.", failed: true)); return
+        if let text = arguments["after"] as? String {
+            guard let after = UUID(uuidString: text), allows(tab: after, store: store) else {
+                completion(MCPProtocol.content("after must be another tab from tabs_list.", failed: true)); return
+            }
         }
         if let name = arguments["space"] as? String {
             let found = space(named: name, window: nil)
