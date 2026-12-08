@@ -8,6 +8,9 @@ import Foundation
 @MainActor
 enum ProfileEmulationSettings {
     private static var appliedBrowsers: Set<ObjectIdentifier> = []
+    private static var generations: [ObjectIdentifier: Int] = [:]
+    private static var activeRuns: [ObjectIdentifier: Int] = [:]
+    private static var activeCompletions: [ObjectIdentifier: @MainActor (Bool) -> Void] = [:]
 
     static func applyInitial(to browser: CraBrowser, emulation: ProfileEmulationConfiguration) {
         apply(emulation, to: browser) { _ in
@@ -34,38 +37,70 @@ enum ProfileEmulationSettings {
     }
 
     static func forget(_ browser: CraBrowser) {
-        appliedBrowsers.remove(ObjectIdentifier(browser))
+        let id = ObjectIdentifier(browser)
+        appliedBrowsers.remove(id)
+        generations.removeValue(forKey: id)
+        activeRuns.removeValue(forKey: id)
+        activeCompletions.removeValue(forKey: id)
     }
 
+    /// Only the latest mutation of a browser's emulation continues. DevTools commands execute in
+    /// send order, so a cancelled first command cannot overwrite the newer sequence behind it;
+    /// stopping it after that response avoids interleaving reset and override commands.
     private static func run(_ commands: [DevToolsCommand], in browser: CraBrowser, markApplied: Bool, completion: (@MainActor (Bool) -> Void)?) {
         let id = ObjectIdentifier(browser)
-        func step(_ index: Int, _ succeeded: Bool) {
+        let generation = (generations[id] ?? 0) + 1
+        generations[id] = generation
+        if let superseded = activeCompletions.removeValue(forKey: id) {
+            superseded(false)
+        }
+        activeRuns[id] = generation
+        if let completion { activeCompletions[id] = completion }
+
+        func finish(_ succeeded: Bool) {
+            guard activeRuns[id] == generation else { return }
+            activeRuns.removeValue(forKey: id)
+            let completion = activeCompletions.removeValue(forKey: id)
+            completion?(succeeded)
+        }
+
+        func step(_ index: Int) {
+            guard activeRuns[id] == generation else { return }
             guard index < commands.count else {
                 if markApplied {
                     appliedBrowsers.insert(id)
                 } else {
                     appliedBrowsers.remove(id)
                 }
-                completion?(succeeded)
+                finish(true)
                 return
             }
             guard !browser.isClosed else {
                 appliedBrowsers.remove(id)
-                completion?(false)
+                finish(false)
                 return
             }
             let command = commands[index]
             browser.sendDevToolsMethod(command.method, params: command.paramsJSON) { _, error in
                 MainActor.assumeIsolated {
+                    guard activeRuns[id] == generation else { return }
                     if let error {
                         CraLog.note("profile emulation: \(command.method) failed: \(error)")
-                        step(commands.count, false)
+                        finish(false)
                     } else {
-                        step(index + 1, succeeded)
+                        step(index + 1)
                     }
                 }
             }
         }
-        step(0, true)
+        step(0)
+
+        // A crashed or wedged renderer must not hold the page's first load forever.
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            guard activeRuns[id] == generation else { return }
+            CraLog.note("profile emulation: timed out")
+            finish(false)
+        }
     }
 }
