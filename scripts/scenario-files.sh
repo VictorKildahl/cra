@@ -47,3 +47,10 @@ real_mac_reason() {
   [ "${CRA_SCENARIO_VM:-}" = "1" ] || return 1
   sed -n 's/^requires real-mac  *//p' "$1" | head -1 | grep .
 }
+
+# "requires layer-backdrop <why>": what it reads exists only on the CABackdropLayer path, so a run with
+# CRA_FLAGS=backdrop=material (the Nightly's other half) skips it and prints the reason; any other run takes it.
+layer_backdrop_reason() {
+  [[ "&${CRA_FLAGS:-}&" == *"&backdrop=material&"* ]] || return 1
+  sed -n 's/^requires layer-backdrop  *//p' "$1" | head -1 | grep .
+}

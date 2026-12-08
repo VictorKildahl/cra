@@ -3,11 +3,14 @@
 # auto-hiding one that slides out over the page. That panel draws the HUD material over the page, not the docked
 # sidebar's capture dimmed and lifted, so in it the card stands on the same material with the panel's own layers
 # over it (NowPlayingTint.glassOverlay's floatingLift); docked again, it is back on its capture.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout of the docked player card, 7 Dec 2026)
+requires layer-backdrop its readouts are of the glass the CABackdropLayer path draws; the material path has none (8 Dec 2026)
 budget rss=800 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
 pace 0.5
 
+# Reduce Transparency off, as a Mac comes: with it on (GitHub's virtual Mac) these surfaces are flat, not glass, and every
+# readout below fails, so the run says which it is rather than reading the machine's setting (8 Dec 2026).
+cra://debug?reduceTransparency=off
 cra://open?url=${ORIGIN}/now-playing.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
@@ -32,7 +35,7 @@ cra://debug?reduceTransparency=on
 wait 1
 cra://debug?nowPlaying=state&label=floating-reduced
 expect-log Cra nowPlaying\[floating-reduced\] card island h=30 open=0 .* glass/floating-material times=
-cra://debug?reduceTransparency=system
+cra://debug?reduceTransparency=off
 
 cra://debug?floatingSidebar=0
 wait 1
