@@ -834,6 +834,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.toggleReader = { [weak self] id in self?.toggleReader(id) }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
+        sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -1179,6 +1180,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard store.splitContaining(id) != nil else { return }
         store.separateFromSplit(id)
         store.selectTab(id, window: windowID)
+    }
+
+    /// A layout from a pane's split menu (Links ▸ "Stack panes in a split", not in Arc): the split turns to the layout's
+    /// orientation, its panes go in its lines with `main` the big one, and every line and pane starts with an equal share.
+    func applySplitLayout(_ preset: SplitLayoutPreset, main: UUID) {
+        guard let split = store.splitContaining(main) else { return }
+        if split.split?.orientation != preset.orientation { store.flipSplitOrientation(split.id) }
+        store.setSplitWidthFactors(split.id, [:])
+        store.setSplitGridFactors(split.id, nil)
+        store.setSplitStacks(split.id, preset.stacks(split.children, main: main))
+        CraLog.note("splitLayout: \(preset.rawValue)")
     }
 
     /// Arc's View ▸ Expand Current Split: the pane takes the window and the other panes keep the

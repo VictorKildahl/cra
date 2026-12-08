@@ -827,6 +827,11 @@ final class PaneToolbarView: NSView {
         // A hovered pane's options act on that pane: Copy Link and Flip read the focused one.
         actions.focusPane(id)
         let menu = NSMenu()
+        // Links ▸ "Stack panes in a split" (not in Arc): the layouts first, this pane the big one in a main layout.
+        if let item = SplitLayoutPickerView.menuItem(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
         let items: [(String, String, () -> Void)?] = [
             ("Separate Tab from Split", "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }),
             ("Flip Split View Orientation", "flipSplitOrientation", { [weak self] in self?.actions.performAction("flipSplitOrientation") }),

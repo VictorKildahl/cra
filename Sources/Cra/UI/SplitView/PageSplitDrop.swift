@@ -214,6 +214,7 @@ final class PageSplitDrop: PageDropTarget {
     private func show(_ target: SplitDropProposal.Target) {
         guard target != current, let shell = owner?.shell else { return }
         current = target
+        shell.dropRegion.label = Self.label(target, store: owner?.store, shell: shell)
         shell.setDropPreview(target)
         if case .replace(let index) = target {
             let ids = shell.dropLayout.ids
@@ -221,6 +222,12 @@ final class PageSplitDrop: PageDropTarget {
         } else {
             shell.dropReplaceID = nil
         }
+    }
+
+    /// What the region says: where the page goes, with Links ▸ "Stack panes in a split" on; nothing, as in Arc, off.
+    static func label(_ target: SplitDropProposal.Target, store: SidebarStore?, shell: ShellView) -> String? {
+        guard store?.settings.splitStacks == true else { return nil }
+        return SplitDropProposal.label(for: target, panes: shell.dropLayout.ids.count, orientation: shell.splitOrientation)
     }
 
     static func describe(_ t: SplitDropProposal.Target) -> String {
@@ -275,6 +282,7 @@ final class PageSplitDrop: PageDropTarget {
                                                                     paneLimit: store.splitPaneLimit, stacking: Self.stacking(store: store, shell: shell),
                                                                     lines: shell.shownStackLines)
         guard let proposal else { CraLog.note("dropSplit: none"); return }
+        if let label = Self.label(proposal, store: store, shell: shell) { CraLog.note("dropSplit: label \(label)") }
         switch proposal {
         case .insert(let insert):
             shell.setDropPreview(proposal, animated: false)

@@ -162,6 +162,21 @@ public enum SplitDropProposal {
         hypot(max(r.minX - p.x, 0, p.x - r.maxX), max(r.minY - p.y, 0, p.y - r.maxY))
     }
 
+    /// What the drop region says with Links ▸ "Stack panes in a split" on (Arc's region says nothing), so the
+    /// new places are easy to find: where the page goes among `panes` panes laid out `orientation`, or
+    /// "Replace Tab" on a pane it takes the place of.
+    public static func label(for target: Target, panes: Int, orientation: SplitOrientation) -> String {
+        switch target {
+        case .replace: return "Replace Tab"
+        case .stack(let s):
+            return orientation == .horizontal ? (s.after ? "Add Bottom Split" : "Add Top Split") : (s.after ? "Add Right Split" : "Add Left Split")
+        case .insert(let i):
+            let first = i.index <= 0, last = i.index >= panes
+            if i.orientation == .horizontal { return first ? "Add Left Split" : last ? "Add Right Split" : "Add Split Here" }
+            return first ? "Add Top Split" : last ? "Add Bottom Split" : "Add Split Here"
+        }
+    }
+
     /// The panes with the drop region among them: it takes an even share, 1/(n+1), and the
     /// others keep their proportions in what is left.
     public static func panes(_ panes: [SplitPaneLayout.Pane], inserting id: UUID, at insert: Insert) -> [SplitPaneLayout.Pane] {

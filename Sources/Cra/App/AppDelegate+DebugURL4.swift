@@ -603,6 +603,17 @@ extension AppDelegate {
         if let v = dict["splitGrid"] { store.settings.splitGrid = v == "on"; return true }
         // splitStacks=on|off: Links ▸ "Stack panes in a split" switched.
         if let v = dict["splitStacks"] { store.settings.splitStacks = v == "on"; return true }
+        // splitLayout=<preset>&pane=<text>: the split menu of the pane whose address holds `text` (the selected one without
+        // it), its layout pictures and the one marked, then a click on <preset>'s: "split menu: columns mainLeft … current=columns".
+        if let name = dict["splitLayout"] {
+            let panes = main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []
+            let pane = dict["pane"].flatMap { t in panes.first { store.item($0)?.tab?.url.contains(t) == true } } ?? main.selectedTab?.id
+            guard let pane, let item = SplitLayoutPickerView.menuItem(store: store, pane: pane, choose: { [weak main] in main?.applySplitLayout($0, main: pane) }),
+                  let picker = item.view as? SplitLayoutPickerView else { CraLog.note("split menu: no layouts"); return true }
+            CraLog.note("split menu: \(picker.presets.map(\.rawValue).joined(separator: " ")) current=\(picker.current?.rawValue ?? "-")")
+            if let preset = SplitLayoutPreset(rawValue: name) { picker.pick(preset) }
+            return true
+        }
         // paneFrames=<label>: each pane card in pane order as x,y,wxh from the panes' top left, whether
         // they show as a grid, and the split's stored grid sizes: "pane frames <label>: grid 0,0,595x369 |
         // 605,0,595x369 | … columns=0.50,0.50 rows=-" (Discussion #1050).
