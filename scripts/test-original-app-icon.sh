@@ -3,7 +3,8 @@
 # style. This compiles the real icon (one actool run, a few seconds; CraCore's tests don't run actool) and checks what
 # the app relies on: the bundle holds a catalog with a light, dark and tinted look that its Info.plist names, macOS
 # returns an icon for it that isn't the generic one it gives a bundle it can't read, the same inputs are given back from
-# build/original-app-icon-cache without running actool, and two builds at once both get a whole bundle.
+# build/original-app-icon-cache without running actool, two builds at once both get a whole bundle, and a build leaves
+# alone the cache folder another build (debug beside release) may be copying from.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 T="$(mktemp -d)"
@@ -15,11 +16,21 @@ mkdir -p "$R/scripts" "$R/resources"
 cp scripts/compile-original-app-icon.sh "$R/scripts/"
 cp -R resources/AppIcon-Original.icon "$R/resources/"
 
+# Another stamp's folder, as a release build keeps beside a debug build's: one just used, and one last used in 2020.
+for other in in-use long-unused; do
+  mkdir -p "$R/build/original-app-icon-cache/$other/original.prefPane/Contents/Resources"
+  echo car > "$R/build/original-app-icon-cache/$other/original.prefPane/Contents/Resources/Assets.car"
+done
+touch -t 202001010000 "$R/build/original-app-icon-cache/long-unused"
+
 # Two builds at once, as scripts/dev.sh and scripts/build.sh can be.
 "$R/scripts/compile-original-app-icon.sh" "$T/a" > "$T/a.log" 2>&1 & first=$!
 "$R/scripts/compile-original-app-icon.sh" "$T/b" > "$T/b.log" 2>&1 & second=$!
 wait "$first" || fail "the first compile failed: $(cat "$T/a.log")"
 wait "$second" || fail "the second compile failed: $(cat "$T/b.log")"
+[ -s "$R/build/original-app-icon-cache/in-use/original.prefPane/Contents/Resources/Assets.car" ] ||
+  fail "a build removed the cache folder another build was using"
+[ ! -e "$R/build/original-app-icon-cache/long-unused" ] || fail "a cache folder unused since 2020 was kept"
 for out in a b; do
   bundle="$T/$out/original.prefPane"
   [ -s "$bundle/Contents/Resources/Assets.car" ] || fail "$out: no catalog in the bundle"
@@ -57,7 +68,11 @@ let layered = pixels(CommandLine.arguments[1]), generic = pixels(CommandLine.arg
 let opaque = stride(from: 3, to: layered.count, by: 4).filter { layered[$0] > 0 }.count
 print(layered != generic && opaque > 200 ? "drawn" : "not drawn (\(opaque) opaque pixels, same as generic: \(layered == generic))")
 SWIFT
-drawn="$(swiftc -o "$T/icon" "$T/icon.swift" 2>&1 && "$T/icon" "$T/a/original.prefPane" "$T/generic.bundle")" || fail "icon check: $drawn"
+extra_flags=${CRA_TEST_SWIFTC_FLAGS:-}
+read -r -a swift_flags <<< "-swift-version 5 ${extra_flags//$'\n'/ }"
+drawn="$(xcrun swiftc "${swift_flags[@]}" -o "$T/original-app-icon-tests" "$T/icon.swift" 2>&1 &&
+  "$T/original-app-icon-tests" "$T/a/original.prefPane" "$T/generic.bundle")" || fail "icon check: $drawn"
+[ -z "${CRA_TEST_KEEP:-}" ] || cp "$T/original-app-icon-tests" "$CRA_TEST_KEEP/"
 [ "$drawn" = drawn ] || fail "macOS gave no icon of its own for the bundle: $drawn"
 
 # The same inputs give back the kept bundle and run no tool; a changed icon compiles again.

@@ -80,6 +80,13 @@ public enum AppIconBundle {
         macOSMajor >= 26 && layeredIDs.contains(picked)
     }
 
+    /// Whether the pick on the Dock is the one in Cra's defaults. A launch given -appIcon shows a pick that isn't, until
+    /// Settings ▸ Icon picks one; and cra://debug?appIcon= shows one that isn't after a launch that had the saved pick.
+    /// So the last pick decides, and the launch only until there is one.
+    public static func pickIsRemembered(launchedWithArgument: Bool, lastPickRemembered: Bool?) -> Bool {
+        lastPickRemembered ?? !launchedWithArgument
+    }
+
     public enum KeptDrawingRecord: Equatable, Sendable {
         /// Name the drawing and its file in Cra's defaults, for the plug-in.
         case write
