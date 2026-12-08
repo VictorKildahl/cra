@@ -35,6 +35,13 @@ struct ProfileEmulationConfigurationTests {
         ])
     }
 
+    @Test func applicationCommandsClearRemovedGroupsBeforeApplyingCurrentOverrides() throws {
+        let configuration = try ProfileEmulationConfiguration(timezoneID: "Europe/Paris")
+        let methods = configuration.applicationCommands.map(\.method)
+
+        #expect(methods == ProfileEmulationConfiguration.resetCommands.map(\.method) + ["Emulation.setTimezoneOverride"])
+    }
+
     @Test func emitsDeterministicProtocolJSON() throws {
         let emulation = try ProfileEmulationConfiguration(
             userAgent: "ExampleAgent/1.0",

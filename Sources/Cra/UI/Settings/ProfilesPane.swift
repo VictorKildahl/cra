@@ -157,6 +157,7 @@ struct ProfilesPane: View {
             SettingsHeader("Network").padding(.top, 14)
             SettingsCard { ProfileNetworkEditor(profileID: profileID, store: store) }
             SettingsCard { ProfileEmulationEditor(profileID: profileID) }
+                .padding(.top, 9)
 
             SettingsHeader("Your Data and Settings").padding(.top, 14)
             SettingsCard {

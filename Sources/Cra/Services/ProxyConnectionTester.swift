@@ -51,7 +51,7 @@ enum ProxyConnectionTester {
     }
 
     private static func testProfile(profileKey: String) -> URL {
-        AppPaths.supportDir.appendingPathComponent(".proxy-connection-test-\(profileKey)", isDirectory: true)
+        AppPaths.chromiumCache.appendingPathComponent(".proxy-connection-test-\(profileKey)", isDirectory: true)
     }
 
     private static func prepare(_ configuration: ProfileNetworkConfiguration, profileKey: String) throws -> String {

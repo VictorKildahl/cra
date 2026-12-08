@@ -31,7 +31,7 @@ final class ProfileNetworkStore {
     }
 
     func managesProxy(for profileID: UUID?) -> Bool {
-        records[Self.key(for: profileID)] != nil
+        records[Self.key(for: profileID)]?.proxyManaged == true
     }
 
     func proxyStatus(for profileID: UUID?) -> ProfileProxyStatus {
@@ -85,6 +85,7 @@ final class ProfileNetworkStore {
         }
 
         var settings = records[profileKey] ?? ProfileNetworkSettings()
+        settings.proxyManaged = true
         settings.proxy = configuration
         records[profileKey] = settings
         file.saveNow(records)
@@ -93,10 +94,12 @@ final class ProfileNetworkStore {
     func clearProxy(profileID: UUID?) throws {
         let profileKey = Self.key(for: profileID)
         try KeychainProxyCredentials.deleteAll(profileKey: profileKey)
-        guard var settings = records[profileKey] else { return }
+        var settings = records[profileKey] ?? ProfileNetworkSettings()
+        settings.proxyManaged = true
         settings.proxy = nil
-        // An empty record still means Cra manages this profile's proxy state: saving and then clearing
-        // must reset Chromium's pref, while a profile with no record at all keeps pre-existing behavior.
+        // A nil proxy under proxyManaged still means Cra manages this profile's proxy state: saving
+        // and then clearing must reset Chromium's pref, while a profile with no record at all keeps
+        // pre-existing behavior. Emulation alone does not set proxyManaged.
         records[profileKey] = settings
         file.saveNow(records)
     }

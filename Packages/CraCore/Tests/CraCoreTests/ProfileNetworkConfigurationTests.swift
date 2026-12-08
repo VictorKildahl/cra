@@ -49,6 +49,9 @@ struct ProfileNetworkConfigurationTests {
         #expect(throws: ProxyValidationError.invalidBypassEntry) {
             try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, bypassList: ["bad entry"])
         }
+        #expect(throws: ProxyValidationError.invalidBypassEntry) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, bypassList: ["bad\u{0}entry"])
+        }
     }
 
     @Test func logSummaryNeverContainsCredentials() throws {

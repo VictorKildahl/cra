@@ -44,6 +44,10 @@ enum ProfileNetworkStoreTests {
         expect(store.managesProxy(for: nil) && store.managesProxy(for: first) && store.managesProxy(for: second),
                "all three profiles are independently managed")
 
+        let emulationOnly = UUID()
+        store.saveEmulation(profileID: emulationOnly, configuration: emulation)
+        expect(!store.managesProxy(for: emulationOnly), "saving emulation alone does not take over a profile's proxy")
+
         let reloaded = ProfileNetworkStore(file: JSONStore(name))
         expect(reloaded.proxy(for: nil) == direct && reloaded.proxy(for: first) == http && reloaded.proxy(for: second) == socks,
                "a relaunch reads each profile's own proxy back")

@@ -132,6 +132,12 @@ public struct ProfileEmulationConfiguration: Codable, Equatable, Sendable {
         userAgent != nil || acceptLanguage != nil || viewportWidth != nil || timezoneID != nil || latitude != nil || touchEnabled != nil
     }
 
+    /// A complete page update. Groups absent from the current configuration are cleared before the
+    /// present overrides are set, so editing an existing page cannot leave a removed override behind.
+    public var applicationCommands: [DevToolsCommand] {
+        Self.resetCommands + overrideCommands
+    }
+
     public var overrideCommands: [DevToolsCommand] {
         var commands: [DevToolsCommand] = []
         if let userAgent {

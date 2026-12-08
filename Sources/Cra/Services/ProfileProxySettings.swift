@@ -61,7 +61,13 @@ enum ProfileProxySettings {
             if !resetDone.contains(resetKey) {
                 resetDone.insert(resetKey)
                 resetRefused = !CraCEFRuntime.resetPreference(pref, forProfile: path)
-                if !resetRefused { CraLog.note("profile proxy in \(directoryName): browser default") }
+                if resetRefused {
+                    // An extension or policy can make the first reset impossible and later yield; do not
+                    // remember that failed attempt as if the browser-default state had been restored.
+                    resetDone.remove(resetKey)
+                } else {
+                    CraLog.note("profile proxy in \(directoryName): browser default")
+                }
             }
             if let controller = controllers.first {
                 networks.noteProxyStatus(.controlledByExtension(controller.extensionID), profileKey: profileKey)

@@ -100,7 +100,9 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
     }
 
     private static func isValidBypassEntry(_ entry: String) -> Bool {
-        !entry.isEmpty && !entry.contains(where: { $0.isWhitespace || $0.isNewline || $0 == "," || $0 == ";" })
+        !entry.isEmpty && !entry.contains(where: {
+            $0.isWhitespace || $0.isNewline || $0 == "," || $0 == ";" || $0.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
+        })
     }
 
     static func canonicalHost(_ host: String) -> String? {

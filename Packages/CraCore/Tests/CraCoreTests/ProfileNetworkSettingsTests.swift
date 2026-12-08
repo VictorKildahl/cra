@@ -8,6 +8,7 @@ struct ProfileNetworkSettingsTests {
 
         #expect(settings.proxy == nil)
         #expect(settings.emulation == nil)
+        #expect(!settings.proxyManaged)
         #expect(settings.version == 1)
     }
 
@@ -19,6 +20,20 @@ struct ProfileNetworkSettingsTests {
 
         #expect(!String(data: data, encoding: .utf8)!.contains("password"))
         #expect(try JSONDecoder().decode(ProfileNetworkSettings.self, from: data) == settings)
+    }
+
+    @Test func decodingDefaultsProxyManagementOff() throws {
+        let json = #"{"version":1,"emulation":{"timezoneID":"UTC"}}"#
+        let settings = try JSONDecoder().decode(ProfileNetworkSettings.self, from: Data(json.utf8))
+
+        #expect(!settings.proxyManaged)
+    }
+
+    @Test func persistedProxyManagementRoundTrips() throws {
+        let settings = ProfileNetworkSettings(proxyManaged: true)
+        let data = try JSONEncoder().encode(settings)
+
+        #expect(try JSONDecoder().decode(ProfileNetworkSettings.self, from: data).proxyManaged)
     }
 
     @Test func decodingRejectsInvalidPersistedEmulation() {

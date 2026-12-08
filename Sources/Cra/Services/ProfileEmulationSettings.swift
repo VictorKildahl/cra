@@ -19,7 +19,7 @@ enum ProfileEmulationSettings {
     }
 
     static func apply(_ emulation: ProfileEmulationConfiguration, to browser: CraBrowser, completion: (@MainActor (Bool) -> Void)? = nil) {
-        run(emulation.overrideCommands, in: browser, markApplied: true, completion: completion)
+        run(emulation.applicationCommands, in: browser, markApplied: true, completion: completion)
     }
 
     static func reset(browser: CraBrowser) {
