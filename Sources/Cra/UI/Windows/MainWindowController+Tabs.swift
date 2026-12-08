@@ -219,8 +219,8 @@ extension MainWindowController {
         guard let item = store.item(id), item.isTab else { return }
         if asking {
             let audible = isAudible(id)
-            if askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { [weak self] in
-                self?.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW, audibleWhenAsked: audible)
+            if askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { window in
+                window.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW, audibleWhenAsked: audible)
             }) { return }
         }
         if store.isPinned(id) {
@@ -285,14 +285,14 @@ extension MainWindowController {
     /// and its tabs go (SidebarStore.deleteFolder). Cancel on one keeps the group and all its tabs.
     func closeGroupAsking(_ id: UUID, closing: Bool) {
         let pages = store.tabs(under: id).map(\.id).filter { app.runtime(for: $0) != nil }
-        if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.deleteFolder(id, closing: closing) }) { return }
+        if askPagesBeforeClosing(pages, then: { $0.store.deleteFolder(id, closing: closing) }) { return }
         store.deleteFolder(id, closing: closing)
     }
 
     /// The row's ✕ on a tab it archives (#944): its page is asked first, as for ⌘W.
     func archiveTabAsking(_ id: UUID) {
         let pages = app.runtime(for: id) == nil ? [] : [id]
-        if askPagesBeforeClosing(pages, then: { [weak self] in self?.store.archiveTab(id, reason: .manual) }) { return }
+        if askPagesBeforeClosing(pages, then: { $0.store.archiveTab(id, reason: .manual) }) { return }
         store.archiveTab(id, reason: .manual)
     }
 
@@ -301,21 +301,28 @@ extension MainWindowController {
     /// page to ask: the caller closes at once. True also when the first page is already being asked (a second ⌘W
     /// before "Leave site?" is up): the first question's answer closes it.
     @discardableResult
-    private func askPagesBeforeClosing(_ pages: [UUID], then close: @escaping () -> Void) -> Bool {
+    private func askPagesBeforeClosing(_ pages: [UUID], then close: @escaping (MainWindowController) -> Void) -> Bool {
         guard let page = pages.first else { return false }
         let rest = Array(pages.dropFirst())
         guard let manager = app.mainWindows.first(where: { $0.browsers.runtime(for: page) != nil })?.browsers else {
             return askPagesBeforeClosing(rest, then: close)
         }
-        let start = manager.askBeforeClosing(page) { [weak self] outcome in
-            guard let self else { return }
+        let browser = manager.runtime(for: page)?.browser
+        let start = manager.askBeforeClosing(page) { [weak self, weak app, weak manager, weak browser] outcome in
+            // The requesting window can close or hand the page to another window while the sheet is up.
+            var target = self
+            if let owner = app?.mainWindows.first(where: { $0.browsers === browser?.delegate }),
+               owner.browsers !== manager || target?.isTornDown != false {
+                target = owner
+            }
+            guard let target, !target.isTornDown else { return }
             switch outcome {
             case .stayed:
                 CraLog.note("close tab: the page asked, Cancel keeps the tab")
-                self.store.closeCanceled(page)
-                if self.store.item(page) != nil { self.store.selectTab(page, window: self.windowID) }
+                target.store.closeCanceled(page)
+                if target.store.item(page) != nil { target.store.selectTab(page, window: target.windowID) }
             case .closed, .forced:
-                if !self.askPagesBeforeClosing(rest, then: close) { close() }
+                if !target.askPagesBeforeClosing(rest, then: close) { close(target) }
             }
         }
         switch start {
