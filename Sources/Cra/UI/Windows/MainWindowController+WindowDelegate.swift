@@ -83,7 +83,7 @@ extension MainWindowController {
 
     /// A page handed over by a window that is closing.
     func takePage(_ rt: TabRuntime) {
-        browsers.adopt(rt.browser, for: rt.tabID, from: "another window's")
+        browsers.adopt(rt)
         refresh()
     }
 

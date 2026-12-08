@@ -29,6 +29,7 @@ extension CraBrowser {
 final class TabRuntime {
     let tabID: UUID
     let browser: CraBrowser
+    var closeQuestion: PageCloseAsk?
     var hasElementHidingStyle = false
     var recoveryOptions = 0
     /// The site (host) the committed page was styled for (list filters, boost), nil until it commits.
@@ -379,26 +380,23 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func runtime(for tabID: UUID) -> TabRuntime? { runtimes[tabID] }
 
-    /// Pages asked whether their tab may close ("Leave site?", #944), by tab.
-    private var closeQuestions: [UUID: PageCloseAsk] = [:]
-
     enum CloseQuestionStart { case asking, alreadyAsking, noPage }
 
     /// Tab `id`'s page is still being asked whether it may close (for test hooks that read the tab after a close).
-    func isAskingBeforeClosing(_ id: UUID) -> Bool { closeQuestions[id] != nil }
+    func isAskingBeforeClosing(_ id: UUID) -> Bool { runtimes[id]?.closeQuestion != nil }
 
     /// The user closes tab `id`: its page's beforeunload runs first, as Chrome's and Arc's ⌘W (PageCloseAsk). `done`
     /// says how it went; on `.closed` the page is already gone (Leave, or nothing to ask), on `.forced` it still has
     /// to be released. A tab without a page here, or one already being asked, isn't asked again.
     func askBeforeClosing(_ id: UUID, done: @escaping (PageCloseAsk.Outcome) -> Void) -> CloseQuestionStart {
-        guard closeQuestions[id] == nil else { return .alreadyAsking }
         guard let rt = runtimes[id] else { return .noPage }
-        let ask = PageCloseAsk(browser: rt.browser) { [weak self] outcome in
-            self?.closeQuestions[id] = nil
+        guard rt.closeQuestion == nil else { return .alreadyAsking }
+        let ask = PageCloseAsk(browser: rt.browser) { [weak self, weak rt] outcome in
+            rt?.closeQuestion = nil
             self?.log(id, "close asked: \(outcome.rawValue)")
             done(outcome)
         }
-        closeQuestions[id] = ask
+        rt.closeQuestion = ask
         ask.start()
         return .asking
     }
@@ -423,11 +421,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         assert(loadInitialURL || PageEngines.engine(for: tab.url, tab: tabID) != .webKit, "Deferred initial load requires Chromium")
         // The page moves between windows with its history and state, never loads twice.
         if let rt = takeRuntimeFromOtherWindow?(tabID) {
-            transferDownloadSource(rt.browser, tab: tabID)
-            rt.browser.delegate = self
-            add(rt)
+            receive(rt)
             if inRightProfile(rt) { log(tabID, "moves its page in from another window"); return rt }
-            release(tabID)?.browser.close()
+            unload(tabID)
         }
         log(tabID, "opens a page for \(site(tab.url, tabID))")
         if sleptTabs.remove(tabID) != nil { Perf.begin(.tabWake, tabID.uuidString) }
@@ -453,6 +449,20 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         if !incognito { SparePages.shared.refill(profilePath: profilePath, frame: container.bounds, clock: clock) }
         return register(browser: browser, tabID: tabID)
+    }
+
+    /// Moving a tab between main windows keeps its pending close with the same live page.
+    private func receive(_ rt: TabRuntime) {
+        transferDownloadSource(rt.browser, tab: rt.tabID)
+        rt.browser.delegate = self
+        add(rt)
+    }
+
+    /// An explicit handoff also updates the tab from the page the source window was showing.
+    func adopt(_ rt: TabRuntime) {
+        receive(rt)
+        log(rt.tabID, "takes over another window's page")
+        store.updateTab(rt.tabID, url: rt.browser.currentURL, title: rt.browser.currentTitle)
     }
 
     /// Take over a live browser from elsewhere (a Little Window being promoted
@@ -615,7 +625,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 delegate?.browserManager(fullscreen: false, tabID: previous)
             }
             if let copy = tabIDs.first(where: { !visibleTabIDs.contains($0) && isSplitCopy($0, of: previous) }) {
-                if !handOver(previous, to: copy) { hibernate(previous) }
+                // A split copy gets its own page until the original finishes answering the close.
+                if runtimes[previous]?.closeQuestion == nil, !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
                 leaving.append(previous)
@@ -889,6 +900,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         pageClosed(tabID)
         rt.browser.containerView.isHidden = true
         closingBrowsers[ObjectIdentifier(rt.browser)] = rt.browser
+        rt.closeQuestion?.cancel()
+        rt.closeQuestion = nil
         rt.browser.close()
         delegate?.browserManagerDidUpdate(tabID)
         delegate?.browserManagerPageWindowsChanged(focus: false)
@@ -1243,7 +1256,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             redirectStates[id] = nil
         }
         for (id, rt) in runtimes where store.item(id)?.isTab == true && !inRightProfile(rt) {
-            release(id)?.browser.close()
+            unload(id)
         }
     }
 
@@ -3424,12 +3437,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
         guard let id = tabID(of: browser) else { return }
+        let ask = runtimes[id]?.closeQuestion
         let released = release(id) != nil
         delegate?.browserManagerDidUpdate(id)
         delegate?.browserManagerPageWindowsChanged(focus: false)
         // Its tab was being closed and the page let it (#944): whoever asked closes the tab. The page went here, not in
         // `unload` (which finds nothing left to release), so its line is said here: rename-waking-tab (#424) waits for it.
-        if let ask = closeQuestions.removeValue(forKey: id) {
+        if let ask {
             if released { log(id, "closes its page") }
             ask.pageClosed()
             return
