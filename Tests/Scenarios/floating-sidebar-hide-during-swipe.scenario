@@ -1,3 +1,4 @@
+# promise: #1420
 # Hiding a floating panel mid-swipe must not leave the previous Space ground in its reused panel.
 requires layer-backdrop this scenario checks the calibrated ground
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

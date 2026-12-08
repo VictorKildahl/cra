@@ -1,3 +1,4 @@
+# promise: #1420
 # The floating panel blends the material underneath the colour during a Space swipe.
 requires layer-backdrop this scenario checks the calibrated ground
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

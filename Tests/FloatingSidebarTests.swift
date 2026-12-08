@@ -1154,6 +1154,7 @@ extension FloatingSidebarTests {
         func finishMaterialHandoff(to spaceID: UUID) { handedOff = spaceID }
     }
 
+    // promise: #1420
     @MainActor
     private static func sharedGroundFollowsAndSettles() {
         let f = SwipeFixture()
@@ -1179,6 +1180,7 @@ extension FloatingSidebarTests {
                "pulling the gesture back to zero drops its shade immediately")
     }
 
+    // promise: #1420
     @MainActor
     private static func mixedGroundFinishesAndCancels() {
         let f = SwipeFixture()
@@ -1217,6 +1219,7 @@ extension FloatingSidebarTests {
                "cancelling an already calibrated blend does not start a pointless fade")
     }
 
+    // promise: #1420
     @MainActor
     private static func hiddenSidebarForgetsTheSwipe() {
         let f = SwipeFixture()
@@ -1239,6 +1242,7 @@ extension FloatingSidebarTests {
         }
     }
 
+    // promise: #1420
     @MainActor
     private static func tintHandoffAndColourProbe() {
         let f = SwipeFixture()
