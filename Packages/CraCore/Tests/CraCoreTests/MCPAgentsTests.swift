@@ -3,6 +3,34 @@ import Foundation
 import Testing
 
 struct MCPAgentsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDamagedAgentKeepsTheOtherAnswers() {
+        let json = #"{"allowsHistory":true,"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"},{"id":"b|team:Y","name":"B","via":"","allowed":false}]}"#
+        let settings = MCPSettings.decode(Data(json.utf8))
+        #expect(settings.agents.map(\.id) == ["a|team:X"])
+        #expect(settings.allowsHistory)
+        #expect(MCPAgents.decision(for: "a|team:X", in: settings.agents) == true)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDroppedRefusalIsAskedAgain() {
+        let good = #"{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"}"#
+        let bad = #"{"id":"b|team:Y","name":"B","via":"","allowed":false}"#
+        let settings = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good),\(bad)]}".utf8))
+        #expect(settings.agents.map(\.id) == ["a|team:X"])
+        #expect(!settings.approvesAgents)
+        #expect(MCPAgents.access(for: "b|team:Y", in: settings.agents, approvesAgents: settings.approvesAgents) == .ask)
+        let control = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good)]}".utf8))
+        #expect(control.approvesAgents)
+        for value in ["{}", "null", "1", #""wrong""#] {
+            let damaged = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":\(value)}".utf8))
+            #expect(!damaged.approvesAgents && damaged.agents.isEmpty)
+        }
+        let wrongType = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good),1,\(good)]}".utf8))
+        #expect(wrongType.agents.map(\.id) == ["a|team:X", "a|team:X"])
+        #expect(!wrongType.approvesAgents)
+    }
+
     @Test func oneIdentityPerClientAndLauncher() {
         let team = MCPAgents.identity(clientName: "Claude-Code", signer: "team:Q6L2SF6YDW")
         #expect(team == MCPAgents.identity(clientName: "claude-code", signer: "team:Q6L2SF6YDW"))
