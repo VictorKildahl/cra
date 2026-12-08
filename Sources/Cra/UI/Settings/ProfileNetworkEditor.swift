@@ -110,6 +110,9 @@ struct ProfileNetworkEditor: View {
             Text("While a proxy is active, Cra stops WebRTC from using a non-proxied UDP path that would expose this Mac’s direct public address. Some calling services may need their own TURN server.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Text("Chromium pages use this configuration. WebKit-backed protected-media pages cannot use Chromium’s profile proxy and keep WebKit networking.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let errorText {
                 Text(errorText).font(.system(size: 11)).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)

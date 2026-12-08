@@ -120,7 +120,7 @@ struct ProfileEmulationEditor: View {
             group("Touch", enabled: $touchEnabled) {
                 field("Maximum touch points", $maxTouchPoints)
             }
-            Text("Overrides apply to Chromium pages in this profile only and never change macOS, other apps or other profiles. They do not weaken Cra’s fingerprinting protection.")
+            Text("Overrides apply to normal Chromium pages in this profile only. Private and WebKit-backed protected-media pages keep browser defaults; macOS, other apps and other profiles never change. They do not weaken Cra’s fingerprinting protection.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let errorText {
