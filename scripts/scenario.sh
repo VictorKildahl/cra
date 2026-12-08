@@ -65,6 +65,8 @@
 #                               (scripts/cover-window/cover.m); ${COVER} is its pid, for cra://debug?yieldTo=${COVER}
 #   cover at <x,y,w,h>          the same app, its window at that frame (as cra://debug?littleFrame=) instead, clear of
 #                               the browser window: Slack beside it, the app the user was in over it (bystander) (#659)
+#   cover front                 the same app, its window over the browser window and right above the front one of Cra's
+#                               windows, so every one of them is behind it (Settings too, #1411)
 #   cover link                  that app, once in front, brings Cra forward, as for a link clicked in it (#607)
 #   bystander                   a second app's window over the browser window, as `cover`, that nothing brings forward:
 #                               the app in use on the browser window's display while a link comes from Slack (#659)
@@ -83,6 +85,7 @@
 #   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
+#   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
 #   click row <id> [move]       a real click the same way on the middle of the sidebar row (or favorite) for that item; with `move`
 #                               the pointer only moves there, as a hand rests it on the row (#743)
 #   click member-card <x>,<y> [move]  the same at that point of Settings' member card (its flat 240 × 360 points, from
@@ -736,6 +739,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"
       else
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
+        elif [ "${2:-}" = "front" ]; then "$OUT/cover" "$PID" front >"$OUT/cover.log" 2>&1 & COVER=$!
         else "$OUT/cover" "$PID" >"$OUT/cover.log" 2>&1 & COVER=$!; fi
         for _ in $(seq 1 50); do grep -q '^covering' "$OUT/cover.log" && break; sleep 0.2; done
         if grep -q '^covering' "$OUT/cover.log"; then
@@ -772,6 +776,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
+        pip) ask="pipPoint=1"; mark="pip point:" ;;
         member-card) ask="memberCardPoint=${3:-}"; mark="member card point:" ;;
         bar-delete) ask="commandBarDelete=${3:-}"; mark="command bar delete point:" ;;
         toolbar-button) ask="toolbarButton=${3:-}"; mark="toolbar button point:" ;;

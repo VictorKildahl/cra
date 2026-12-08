@@ -1144,6 +1144,30 @@ final class FloatingSidebarController {
     }
 
     /// Window moved or resized while floating.
+    /// The window went into full screen or came out with the sidebar staged or out. Staging set the panel's buttons,
+    /// its full-screen role and its place for the window as it was then. A new window from one in full screen opens
+    /// empty with its sidebar held out (#483) and, since 0.1.68, goes into full screen a moment later (#1289), so its
+    /// buttons showed on the toggle in full screen, and on macOS 27 the sidebar stayed where the window had been, in the
+    /// middle of the screen (GitHub #1318).
+    func windowFullScreenChanged() {
+        guard let p = panel, p.parent === window else { return }
+        let full = windowFullScreen()
+        let role = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: full))
+        if p.collectionBehavior != role { p.collectionBehavior = role }
+        if let lights = trafficLights, lights.isHidden != full {
+            lights.isHidden = full
+            CraLog.note("floating sidebar: buttons \(full ? "hidden for full screen" : "back for the window")")
+        }
+        p.setFrame(panelFrame, display: true)
+        shadowPanel?.setFrame(shadowPanelFrame, display: true)
+        clipToWindow()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        slider.frame = slideFrame(shown: isShown)
+        CATransaction.commit()
+        placeShadow()
+    }
+
     func reposition() {
         guard isShown, let p = panel else { return }
         p.setFrame(panelFrame, display: true)

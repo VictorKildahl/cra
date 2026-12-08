@@ -463,7 +463,8 @@ extension AppDelegate {
         // pipAx=<label>: what accessibility answers for the Picture in Picture windows and the main window.
         if let label = dict["pipAx"] { CraLog.note(PictureInPictureAccessibility.readout(label, main: main.window)); return true }
         if let edge = dict["docPipDrop"] { DocumentPictureInPictureSpring.shared.debugDrop(edge); return true }
-        if let count = dict["pipClick"].flatMap(Int.init) { PictureInPictureChrome.shared.debugClick(count); return true }
+        if let count = dict["pipClick"].flatMap(Int.init) { PictureInPictureChrome.shared.debugClick(count, behind: dict["behind"] == "1"); return true }
+        if dict["pipPoint"] != nil { CraLog.note("pip point: \(PictureInPictureChrome.shared.debugPoint())"); return true }
         if let at = dict["pipSeek"].flatMap(Double.init) { PictureInPictureChrome.shared.debugSeek(at); return true }
         if let name = dict["pipButton"] { PictureInPictureChrome.shared.debugPress(name); return true }
         // pipForget=1: Cra forgets the open Picture in Picture videos as if it never heard them open (#1061).
@@ -497,6 +498,7 @@ extension AppDelegate {
         // peekClose=<label>[&attempt=closeButton|closeShortcut|escape|background]: the front window's
         // Peek after that close attempt: whether it is still open, whether its page uses the camera or
         // microphone, and its Close button, round or Arc's red Confirm pill (#425).
+        if let v = dict["peekWait"] { PeekSource.forcedWait = v == "off" ? nil : Double(v); return true }
         if let label = dict["peekClose"] {
             guard let peek = littleWindows.first(where: { $0.isPeek && !$0.isParked && $0.peekParent === main }) else {
                 CraLog.note("peek close \(label): no Peek"); return true
@@ -613,6 +615,8 @@ extension AppDelegate {
             CraLog.note("split menu: \(section.presets.map(\.rawValue).joined(separator: " ")) current=\(section.current?.rawValue ?? "-")")
             let rows = section.items.map { ($0.isSectionHeader ? "[\($0.title)]" : $0.title) + ($0.state == .on ? " ✓" : "") }
             CraLog.note("split menu rows: \(rows.joined(separator: " | "))")
+            let layoutRows = section.items.filter { !$0.isSectionHeader }
+            CraLog.note("split menu pictures: \(layoutRows.filter(SplitLayoutMenu.showsPicture).count) of \(layoutRows.count) rows")
             // A click on the row: its own action, as the menu sends it.
             if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
                 let item = section.items[i + 1]

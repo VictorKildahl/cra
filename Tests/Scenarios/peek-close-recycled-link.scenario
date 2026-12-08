@@ -3,9 +3,10 @@
 # while a Peek is open and swaps the link's element for a new one in the same place; the close asked for the old
 # element, got null and grew out to the whole area instead, blank and fading. A link to the same address where the
 # Peek grew from stands in for it now. Only a link that is really gone sends the close out to the area.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout peek, 7 Dec 2026)
 budget rss=900 stalls50=40
 
+# GitHub's virtual Mac answers the Peek's link question later than its 90 ms; this checks which link, not how fast.
+cra://debug?peekWait=1
 cra://open?url=${ORIGIN}/peek-origin.html
 wait 2
 cra://action/pinTab

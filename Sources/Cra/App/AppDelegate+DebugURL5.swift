@@ -122,6 +122,16 @@ extension AppDelegate {
             return true
         }
         if let label = dict["downloadState"] {
+            // until=progress: once a download has bytes in (10 s at most), as GitHub's virtual Mac took the readout
+            // before the first 64 KB had come.
+            if dict["until"] == "progress", (DownloadHistory.shared.progress() ?? 0) == 0, (Int(dict["tries"] ?? "50") ?? 0) > 0 {
+                var next = dict
+                next["tries"] = String((Int(dict["tries"] ?? "50") ?? 0) - 1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    MainActor.assumeIsolated { _ = self.debugURL5(u, next) }
+                }
+                return true
+            }
             let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date()) }
             let progress = DownloadHistory.shared.progress().map { String(format: "%.3f", $0) } ?? "none"
             // finished: downloads reported finished in this launch, across windows (an old one from the
@@ -387,6 +397,16 @@ extension AppDelegate {
             // themeEditor=appearance:light|dark|auto: the sun, the moon or Auto pressed (#1144).
             if parts.count == 2, parts[0] == "appearance" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
+                return true
+            }
+            // themeEditor=glyphs: which of Auto, the sun and the moon moves on its own, and how (#1220).
+            if parts == ["glyphs"] {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["glyphs": true])
+                return true
+            }
+            // themeEditor=look: what the slider and the dial draw, lit or Arc's empty no-colour look (#1214).
+            if parts == ["look"] {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["look": true])
                 return true
             }
             // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
@@ -676,7 +696,7 @@ extension AppDelegate {
         // notifications=<label>: Cra's notification center, which Notify Me and Chromium's page banners share, and the
         // relay that keeps both on it (GitHub #1310; Tests/Scenarios/page-notification-center.scenario).
         if let label = dict["notifications"] {
-            CraLog.note("notifications \(label): \(PageWatchNotifier.debugSystemCenter)")
+            Task { @MainActor in CraLog.note("notifications \(label): \(await PageWatchNotifier.debugSystemCenter())") }
             return true
         }
         // The n-th space icon's tip, without a pointer.

@@ -21,6 +21,16 @@ import Testing
         #expect(ChromiumStartFeatures.all(macOSMajor: 14).isEmpty)
     }
 
+    /// Page banners go through UNUserNotificationCenter on every Mac, beside Notify Me's: macOS refused Chromium's
+    /// NSUserNotificationCenter banners for good on any Mac where 0.1.65–0.1.67 had used the newer center.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1310"))
+    func pageBannersUseTheModernNotificationCenterOnEveryMac() {
+        for major in [14, 15, 26, 27] {
+            #expect(ChromiumStartFeatures.atStart(macOSMajor: major)
+                == ChromiumStartFeatures.all(macOSMajor: major) + ["CraModernNotifications"])
+        }
+    }
+
     @Test func aScenarioCanSayWhichMacOSItIs() {
         #expect(ChromiumStartFeatures.macOSMajor(environment: ["CRA_MACOS_MAJOR": "27"], actual: 26) == 27)
         #expect(ChromiumStartFeatures.macOSMajor(environment: [:], actual: 26) == 26)

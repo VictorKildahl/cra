@@ -134,20 +134,19 @@ class NoescapeBlockInCTypeTests(unittest.TestCase):
         self.assertFalse(lint.noescape_block_in_c_type("let b: @convention(block) () -> Void = {}\n"))
         self.assertFalse(lint.noescape_block_in_c_type("// @convention(c) (@convention(block) () -> Void) -> Void\n"))
 
-class UserNotificationsInAppTests(unittest.TestCase):
+class LegacyNotificationsInAppTests(unittest.TestCase):
     def test_the_app_has_none(self):
         found, where = findings()
-        hits = {k: where[k] for k in found if k[0] == "user-notifications-in-app"}
-        self.assertEqual(hits, {}, "UserNotifications in Cra's process makes macOS drop every page notification (#1310)")
+        hits = {k: where[k] for k in found if k[0] == "legacy-notifications-in-app"}
+        self.assertEqual(hits, {}, "NSUserNotificationCenter in Cra's process: macOS refuses it once Cra is a modern client (#1310)")
 
-    def test_the_import_and_the_types_are_found_and_comments_are_not(self):
-        found = lambda line: bool(lint.USER_NOTIFICATIONS.search(lint.code(line)))
-        self.assertTrue(found("import UserNotifications\n"))
-        self.assertTrue(found("@preconcurrency import UserNotifications\n"))
-        self.assertTrue(found("    let center = UNUserNotificationCenter.current()\n"))
-        self.assertTrue(found("    let content = UNMutableNotificationContent()\n"))
-        self.assertFalse(found("    let note = NSUserNotification()  // not UNUserNotificationCenter (#1310)\n"))
-        self.assertFalse(found("    NSUserNotificationCenter.default.deliver(note)\n"))
+    def test_the_types_are_found_and_comments_are_not(self):
+        found = lambda line: bool(lint.LEGACY_NOTIFICATIONS.search(lint.code(line)))
+        self.assertTrue(found("    let note = NSUserNotification()\n"))
+        self.assertTrue(found("    NSUserNotificationCenter.default.deliver(note)\n"))
+        self.assertTrue(found("final class R: NSObject, NSUserNotificationCenterDelegate {\n"))
+        self.assertFalse(found("    let center = UNUserNotificationCenter.current()  // not NSUserNotificationCenter (#1310)\n"))
+        self.assertFalse(found("@preconcurrency import UserNotifications\n"))
 
 if __name__ == "__main__":
     unittest.main()

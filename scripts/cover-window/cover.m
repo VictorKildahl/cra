@@ -2,6 +2,8 @@
 //   cover <pid>     waits for that process's largest normal window, puts one of its own over it (same frame) and
 //                   right above it in the window order, so it stays behind every window that was over Cra's;
 //                   prints "covering <window number>", then waits until killed
+//   cover <pid> front
+//                   right above the front one of its normal windows instead, so every one of them is behind it (#1411)
 //   cover <pid> <x,y,w,h>
 //                   its window at that frame instead (points from the top left of the visible frame of that
 //                   window's display, as cra://debug?littleFrame=), clear of Cra's window: Slack beside it (#659)
@@ -9,6 +11,15 @@
 // hands the front back to Cra, as LaunchServices brings Cra forward for a link clicked in Slack, before the link
 // arrives. macOS lets only the app in front do that. Built by scripts/scenario.sh's `cover` lines.
 #import <AppKit/AppKit.h>
+
+// The first normal window in the window server's list (front to back).
+static NSDictionary* FrontWindow(pid_t pid) {
+  NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
+  for (NSDictionary* w in list) {
+    if ([w[(id)kCGWindowOwnerPID] intValue] == pid && [w[(id)kCGWindowLayer] intValue] == 0) return w;
+  }
+  return nil;
+}
 
 static NSDictionary* LargestWindow(pid_t pid) {
   NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
@@ -25,7 +36,7 @@ static NSDictionary* LargestWindow(pid_t pid) {
 
 int main(int argc, const char* argv[]) {
   @autoreleasepool {
-    if (argc < 2) { fprintf(stderr, "usage: cover <pid> [x,y,w,h]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: cover <pid> [front | x,y,w,h]\n"); return 2; }
     pid_t pid = atoi(argv[1]);
     NSApplication* app = [NSApplication sharedApplication];
     [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
@@ -38,7 +49,8 @@ int main(int argc, const char* argv[]) {
     CGFloat mainHeight = NSScreen.screens.firstObject.frame.size.height;
     NSRect frame = NSMakeRect(r.origin.x, mainHeight - r.origin.y - r.size.height, r.size.width, r.size.height);
     BOOL placed = NO;
-    if (argc > 2) {
+    BOOL overAll = argc > 2 && strcmp(argv[2], "front") == 0;
+    if (argc > 2 && !overAll) {
       NSArray<NSString*>* n = [@(argv[2]) componentsSeparatedByString:@","];
       if (n.count != 4) { fprintf(stderr, "cover: frame is x,y,w,h\n"); return 2; }
       NSScreen* screen = NSScreen.screens.firstObject;
@@ -54,7 +66,7 @@ int main(int argc, const char* argv[]) {
     w.releasedWhenClosed = NO;
     w.backgroundColor = NSColor.windowBackgroundColor;
     [w setFrame:frame display:YES];
-    NSInteger number = [target[(id)kCGWindowNumber] integerValue];
+    NSInteger number = [(overAll ? FrontWindow(pid) : target)[(id)kCGWindowNumber] integerValue];
     if (placed) [w orderFront:nil];
     else [w orderWindow:NSWindowAbove relativeTo:number];
     signal(SIGUSR1, SIG_IGN);

@@ -374,8 +374,18 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
   cp "$ROOT/resources/Cra.entitlements" "$APP_ENTITLEMENTS"
   $PB -c "Add :com.apple.application-identifier string $APP_ID" \
       -c "Add :com.apple.developer.team-identifier string ${APP_ID%%.*}" "$APP_ENTITLEMENTS"
+  # The keychain groups Chrome's own signature claims, under Cra's app id (the engine's branding names Cra's team
+  # and bundle id): Touch ID passkeys (.webauthn, webauthn-keychain-access-group.patch), Google Password Manager
+  # passkeys' device keys (.webauthn-uvk, EnclaveManager), device-bound sign-in keys (.unexportable-keys) and
+  # Secure Payment Confirmation (.secure-payment-confirmation). Without them those parts of Chromium fail on the
+  # keychain. Ardia claims the same; the profile grants "<team>.*".
   if $PB -c "Print :Entitlements:keychain-access-groups" "$PROFILE" >/dev/null 2>&1; then
-    $PB -c "Add :keychain-access-groups array" -c "Add :keychain-access-groups:0 string $APP_ID.webauthn" "$APP_ENTITLEMENTS"
+    $PB -c "Add :keychain-access-groups array" "$APP_ENTITLEMENTS"
+    i=0
+    for group in webauthn webauthn-uvk unexportable-keys secure-payment-confirmation; do
+      $PB -c "Add :keychain-access-groups:$i string $APP_ID.$group" "$APP_ENTITLEMENTS"
+      i=$((i + 1))
+    done
   fi
   if [ "$($PB -c "Print :Entitlements:com.apple.developer.web-browser.public-key-credential" "$PROFILE" 2>/dev/null)" = true ]; then
     $PB -c "Add :com.apple.developer.web-browser.public-key-credential bool true" "$APP_ENTITLEMENTS"

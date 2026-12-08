@@ -1,0 +1,35 @@
+# promise: crash-dialog-closed-frame-gone
+# An iframe from another site shows an alert(), and its page removes the iframe while the alert is still up. When
+# the user then pressed OK, Chrome told the page's DevTools sessions the dialog had closed by reading the frame that
+# asked, which was gone: SIGSEGV in WebContentsImpl::OnDialogClosed (0.1.67 crash report). Cra enables DevTools' Page
+# domain on its own for document-start scripts (Boosts, dark websites), so this needs no DevTools window. Cra must
+# keep running, the sheet must go, and the page must go on answering.
+budget rss=900 stalls50=30
+pace 0.5
+arg --host-resolver-rules=MAP nts.live 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/frame-alert.html?child=${MUSIC}/frame-alert.html%3Frole%3Dchild
+expect-log GET /frame-alert.html\?child=
+expect-log GET /frame-alert.html\?role=child
+wait 2
+cra://debug?cdp=Page.enable
+expect-log Cra cdp Page.enable → \{\}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"said.join(',')"}
+expect-log "value":"loaded"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"alertThenRemove(1500)"}
+expect-log "value":"alert asked"
+wait 1
+cra://debug?pageDialogs=frame
+expect-log page dialog frame: alert [0-9]+x[0-9]+ at=page front=1 text=.*Alert from the frame.* buttons=OK
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'said '+said.join(',')"}
+expect-log "value":"said loaded,removed"
+cra://debug?pageDialogs=frame-answered&press=OK
+expect-log page dialogs frame-answered: pressed OK
+wait 2
+cra://debug?pageDialogs=after
+expect-log page dialogs after: n=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'still '+document.title"}
+expect-log "value":"still Frame alert fixture"
+reject-log fault:

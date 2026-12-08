@@ -253,11 +253,27 @@ struct BrowserWindowsBehind {
         }
     }
 
+    /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window, Settings and
+    /// Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind).
+    init(forPictureInPicture windows: [NSWindow], stack: [StackedWindow]) {
+        let facts = windows.map {
+            PictureInPictureFront.OwnWindow(number: $0.windowNumber, shown: $0.isVisible && $0.alphaValue > 0,
+                                            attached: $0.parent != nil || $0.sheetParent != nil,
+                                            takesKeys: $0.canBecomeKey || $0.canBecomeMain)
+        }
+        pairs = PictureInPictureFront.putBehind(facts, stack: stack, pid: getpid()).compactMap { behind in
+            windows.first { $0.windowNumber == behind.window }.map { ($0, behind.anchor) }
+        }
+    }
+
     /// Out of sight while Cra comes forward for Picture in Picture's window (#741): AppKit raised a browser window then,
-    /// over the app the user was in, for a moment. Each is behind another window, so nothing shows going.
+    /// over the app the user was in, for a moment. Each is behind another app's window, or goes with one that is.
     func takeOut() {
         for (w, _) in pairs where w.isVisible { w.orderOut(nil) }
     }
+
+    /// Their classes, back to front, for cra.log.
+    var names: String { pairs.map { String(describing: type(of: $0.window)) }.joined(separator: ",") }
 
     /// Back where `takeOut` found each: just behind the window that was in front of it.
     func bringBackIn() {
@@ -286,10 +302,10 @@ final class LittleWindow: NSPanel {
     /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
     /// waits on its tab out of sight (#242).
     var isParked = false
-    override var canBecomeKey: Bool { !isParked }
+    override var canBecomeKey: Bool { !isParked && !CraWindow.stayBehindWhileComingForward }
     /// A panel never becomes main; a titled window did, and the browser window's active look
     /// and the page's hover state follow the main window.
-    override var canBecomeMain: Bool { styleMask.contains(.titled) }
+    override var canBecomeMain: Bool { styleMask.contains(.titled) && !CraWindow.stayBehindWhileComingForward }
     /// AppKit tells accessibility a non-activating panel is a system dialog, and window managers
     /// (Raycast, Rectangle, Magnet) leave those alone: their shortcuts did nothing to a Little
     /// Window (X, 17 Nov 2026). It is a window a person works in, so it answers as a standard one.

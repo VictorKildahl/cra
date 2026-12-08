@@ -1,0 +1,135 @@
+Cra (#1310): page banners from the browser's own process go through
+UNUserNotificationCenter. macOS keeps an app on one kind of notification client:
+once Cra 0.1.65-0.1.67 had used UNUserNotificationCenter in its process,
+usernoted recorded dk.kildahl.cra as a modern client for good (it survives a
+usernoted restart) and refused every NSUserNotificationCenter banner ("Legacy
+client dk.kildahl.cra connecting to modern client"), so no page could notify.
+The in-process provider (default constructor) now makes MacNotificationServiceUN,
+which asks macOS for permission the first time a page shows a notification and
+shows it once allowed, behind the CraModernNotifications feature (off unless
+Cra enables it). The Alerts helper keeps its NS service. Tested by
+Tests/Scenarios/page-notification-center.scenario.
+
+--- a/chrome/services/mac_notifications/mac_notification_provider_impl.h
++++ b/chrome/services/mac_notifications/mac_notification_provider_impl.h
+@@ -38,6 +38,9 @@
+  private:
+   mojo::Receiver<mojom::MacNotificationProvider> binding_{this};
+   std::unique_ptr<mojom::MacNotificationService> service_;
++  // Cra: the provider in the browser's own process (banners), made with the
++  // default constructor. Its service posts through UNUserNotificationCenter.
++  const bool in_process_ = false;
+ };
+ 
+ }  // namespace mac_notifications
+--- a/chrome/services/mac_notifications/mac_notification_provider_impl.mm
++++ b/chrome/services/mac_notifications/mac_notification_provider_impl.mm
+@@ -18,8 +18,13 @@
+ 
+ namespace mac_notifications {
+ 
+-MacNotificationProviderImpl::MacNotificationProviderImpl() = default;
++// Cra: in-process banners through UNUserNotificationCenter (GitHub #1310). Off
++// unless Cra enables it (CraEngine setEnabledFeatures:), because Cra's own
++// notices must move to the same center in the same release.
++BASE_FEATURE(kCraModernNotifications, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
++MacNotificationProviderImpl::MacNotificationProviderImpl() : in_process_(true) {}
++
+ MacNotificationProviderImpl::MacNotificationProviderImpl(
+     mojo::PendingReceiver<mojom::MacNotificationProvider> binding)
+     : binding_(this, std::move(binding)) {}
+@@ -30,6 +35,24 @@
+     mojo::PendingReceiver<mojom::MacNotificationService> service,
+     mojo::PendingRemote<mojom::MacNotificationActionHandler> handler) {
+   DCHECK(!service_);
++
++  // Cra: banners from the browser's own process go through
++  // UNUserNotificationCenter. macOS keeps an app on one kind of client: once
++  // Cra 0.1.65-0.1.67 had used UNUserNotificationCenter in this process,
++  // usernoted recorded dk.kildahl.cra as a modern client for good and refused
++  // every NSUserNotificationCenter banner ("You can't mix modern clients with
++  // legacy clients"), so no page could notify (GitHub #1310). A modern client
++  // is taken on a Mac that only knew the legacy one, so this works on both. The
++  // service asks macOS for permission the first time a page shows one.
++  if (in_process_ && base::FeatureList::IsEnabled(kCraModernNotifications)) {
++    auto service_un = std::make_unique<MacNotificationServiceUN>(
++        std::move(handler), base::DoNothing(),
++        [UNUserNotificationCenter currentNotificationCenter]);
++    service_un->set_request_permission_on_display(true);
++    service_un->Bind(std::move(service));
++    service_ = std::move(service_un);
++    return;
++  }
+ 
+ // MacNotificationServiceNS implements the Chromium interface to the
+ // NSUserNotificationCenter deprecated API. It is in the process of being
+--- a/chrome/services/mac_notifications/mac_notification_service_un.h
++++ b/chrome/services/mac_notifications/mac_notification_service_un.h
+@@ -57,6 +57,14 @@
+       base::OnceCallback<void(mojom::RequestPermissionResult)>;
+   void RequestPermission(RequestPermissionCallback callback);
+ 
++  // Cra: when macOS hasn't been asked yet, DisplayNotification() asks it
++  // (RequestPermission()) and shows the notification once it's allowed,
++  // instead of failing with kPermissionNotDetermined. For the browser's own
++  // process, which has no app shim to ask on its behalf (GitHub #1310).
++  void set_request_permission_on_display(bool value) {
++    request_permission_on_display_ = value;
++  }
++
+   // Overrides the default behavior of opening macOS System Settings during
+   // `RequestPermission()` in tests.
+   static void SetOpenSystemSettingsCallbackForTesting(
+@@ -239,6 +247,9 @@
+   // `DoRequestPermission()`.
+   bool is_permission_prompt_pending_ GUARDED_BY_CONTEXT(sequence_checker_) =
+       false;
++
++  // Cra: see `set_request_permission_on_display()`.
++  bool request_permission_on_display_ = false;
+ 
+   // Callback to be called any time the system level permission status changes.
+   base::RepeatingCallback<void(mojom::PermissionStatus)>
+--- a/chrome/services/mac_notifications/mac_notification_service_un.mm
++++ b/chrome/services/mac_notifications/mac_notification_service_un.mm
+@@ -241,6 +241,39 @@
+   // `last_permission_status_ == kDenied`, we still attempt delivery in case the
+   // user re-enabled notifications in System Settings while the app was in the
+   // background.)
++  //
++  // Cra: ask macOS first, then show it once allowed (GitHub #1310). The retry
++  // is posted so it runs after ReportRequestPermissionResult() has recorded the
++  // new status; a denied request fails it as kPermissionDenied.
++  if (request_permission_on_display_ &&
++      (is_permission_prompt_pending_ ||
++       last_permission_status_ == mojom::PermissionStatus::kNotDetermined ||
++       last_permission_status_ == mojom::PermissionStatus::kPromptPending)) {
++    RequestPermission(base::BindOnce(
++        [](base::WeakPtr<MacNotificationServiceUN> service,
++           mojom::NotificationPtr notification,
++           DisplayNotificationCallback callback,
++           mojom::RequestPermissionResult result) {
++          if (!service) {
++            return;
++          }
++          if (result != mojom::RequestPermissionResult::kPermissionGranted &&
++              result !=
++                  mojom::RequestPermissionResult::kPermissionPreviouslyGranted) {
++            std::move(callback).Run(
++                mojom::DisplayNotificationResult::kPermissionDenied);
++            return;
++          }
++          base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++              FROM_HERE,
++              base::BindOnce(&MacNotificationServiceUN::DisplayNotification,
++                             service, std::move(notification),
++                             std::move(callback)));
++        },
++        weak_factory_.GetWeakPtr(), std::move(notification),
++        std::move(callback)));
++    return;
++  }
+   if (MaybeFailDisplayForUndecidedPermission(notification_id, callback)) {
+     return;
+   }

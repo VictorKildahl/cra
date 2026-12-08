@@ -1,0 +1,32 @@
+# promise: #1411
+# Settings open, another app in front over Cra's windows, a video in Picture in Picture. A click on that window brings
+# Cra forward (#741) with its windows left behind that app: only the browser windows were, and Settings came up over
+# the app. Every window of Cra's that app covers goes out of sight while Cra comes forward and back where it was. A test
+# copy stays behind the user's apps, so the activation is left out: what goes behind is read in the log, and the order
+# the windows come back in from the window server. pip-press-settings-real.scenario clicks for real.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cover front
+wait 1
+cra://debug?windowState=covered
+expect-log window order covered: settingsOver=[1-9][0-9]* mainOver=[1-9][0-9]* settingsAboveMain=1
+
+cra://debug?pipClick=1&behind=1
+expect-log pip: behind while Cra comes forward: CraWindow,SettingsWindow
+expect-log pip: a press on the window brings Cra forward \(#741\)
+wait 1
+# Back where they were: still behind the other app, Settings still over the browser window.
+cra://debug?windowState=pressed
+expect-log window order pressed: settingsOver=[1-9][0-9]* mainOver=[1-9][0-9]* settingsAboveMain=1
+cra://debug?windowState=still
+expect-log window state still: settings visible=1
