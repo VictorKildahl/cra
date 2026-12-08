@@ -4018,6 +4018,7 @@ extension SidebarStore {
         profileFavorites.removeAll { $0.profileID == id }
         settings.downloadLocations[DownloadLocation.key(profileID: id)] = nil
         settings.setNewDocumentApp(nil, profileID: id)
+        ProfileNetworkStore.shared.removeProfile(id)
         ProfileCleanup.schedule(p.directoryName)
         touch()
     }

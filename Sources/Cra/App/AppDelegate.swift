@@ -559,6 +559,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromiumProfileNames.apply(store: store)
         // …and Dark websites (Discussion #751).
         DarkWebsitesSetting.apply(store: store)
+        // …and managed per-profile proxy settings.
+        ProfileProxySettings.apply(store: store)
         // …and no "Sync history" card on chrome://history (#1344).
         ChromeSyncPromoSetting.apply(store: store)
         for w in mainWindows {
@@ -597,6 +599,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Chromium calls each profile what Cra does, after a rename too (#666).
         store.onProfileNamesChanged = { [store] in ChromiumProfileNames.apply(store: store) }
         ChromiumProfileNames.apply(store: store)
+        observeChanges(of: { ExtensionStore.shared.proxyControllers }) { [store] _ in
+            ProfileProxySettings.apply(store: store)
+        }
+        ProfileProxySettings.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.profiles.map(\.directoryName) ?? []) }
         observeChanges(of: { [store] in store.profiles.map(\.directoryName) }) { _ in ExtensionStore.shared.pushManagedExtensions() }
