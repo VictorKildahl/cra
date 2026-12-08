@@ -2852,6 +2852,8 @@
 #1334  Tests/Scenarios/updated-card-link-routes.scenario  c9e9e0392b95
 #1335  Packages/CraCore/Tests/CraCoreTests/LittleWindowLinksTests.swift::pageItsOpenerKeepsStaysAWindow  e226a9780597
 #1335  Tests/Scenarios/little-window-opener-kept.scenario  5ea2da76a6c8
+#1336  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::developerModeAddsForceReloadAndClearCookiesToMore  e5b683f09dbb
+#1336  Tests/Scenarios/sidebar-more-developer-rows.scenario  6497eb3921f7
 #1338  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aPaneOfASplitGetsAGroupInTheSplitsPlace  a40b03b90254
 #1338  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::commandZTakesBackANewGroupWithTheWholeSplit  45648d85bc9b
 #1338  Tests/Scenarios/tab-group-new-group-split.scenario  9688db88b7a5

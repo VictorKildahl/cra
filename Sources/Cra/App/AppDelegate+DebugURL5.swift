@@ -691,6 +691,14 @@ extension AppDelegate {
             CraLog.note("sidebar menus \(label): bar=\(menus?.bar.joined(separator: ";") ?? "-") field=\(menus?.field.joined(separator: ";") ?? "-")")
             return true
         }
+        // sidebarMore=<label>[&open=1]: the rows of the narrow sidebar header's ••• for the selected tab, and with open=1
+        // the ••• opened as a click opens it, for a snapshot (Discussion #1336).
+        if let label = dict["sidebarMore"] {
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            let opened = dict["open"] != nil ? " opened=\(sidebar?.debugOpenMore() == true ? 1 : 0)" : ""
+            CraLog.note("sidebar more \(label): \(sidebar?.debugMoreRows.joined(separator: ";") ?? "-")\(opened)")
+            return true
+        }
         // devRefresh=<label>[&pick=reload|hardReload]: a row picked in Developer Mode's ⌄ menu as a click picks it (it
         // sticks to the site), then the menu's checked row and the sidebar's ↻ (#942).
         if let label = dict["devRefresh"] {

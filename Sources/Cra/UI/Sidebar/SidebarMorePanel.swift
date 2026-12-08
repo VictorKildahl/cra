@@ -1,6 +1,6 @@
 import AppKit
 
-/// The popover under the narrow sidebar header's ••• (Arc 1.17x, issue #287): a dark panel in
+/// The popover under the narrow sidebar header's ••• (Arc 1.17x, issue #287; Developer Mode's rows, Discussion #1336): a dark panel in
 /// the space's tones with an arrow up to the button, one 40 pt row per command (icon, title,
 /// shortcut), the hovered row filled. Geometry and tones are in CraCore's `SidebarMoreMenu`.
 /// It opens with the first enabled row highlighted; the highlight then follows the pointer over
@@ -136,6 +136,19 @@ private final class SidebarMoreMenuView: NSView {
         onPick?(items[i])
     }
 
+    /// A row's glyph in `ink`: an SF Symbol in its palette colour, or Cra's own (Force Reload's double-headed ↻) tinted.
+    private static func glyph(_ name: String, ink: NSColor) -> NSImage? {
+        if let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .medium).applying(.init(paletteColors: [ink]))) { return img }
+        guard let img = SidebarSymbols.image(name, size: 15, weight: .medium) else { return nil }
+        return NSImage(size: img.size, flipped: false) { r in
+            img.draw(in: r)
+            ink.set()
+            r.fill(using: .sourceAtop)
+            return true
+        }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         let m = SidebarMoreMenu.self
         let w = bounds.width, mid = w / 2
@@ -157,8 +170,7 @@ private final class SidebarMoreMenuView: NSView {
                 NSBezierPath(roundedRect: r, xRadius: m.highlightRadius, yRadius: m.highlightRadius).fill()
             }
             let ink = item.enabled ? colors.ink : colors.disabled
-            if let img = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 15, weight: .medium).applying(.init(paletteColors: [ink]))) {
+            if let img = Self.glyph(item.symbol, ink: ink) {
                 let s = img.size
                 img.draw(in: NSRect(x: (m.iconCentre - s.width / 2).rounded(), y: (r.midY - s.height / 2).rounded(),
                                     width: s.width, height: s.height))

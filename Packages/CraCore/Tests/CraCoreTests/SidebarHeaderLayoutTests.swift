@@ -80,4 +80,17 @@ struct SidebarHeaderLayoutTests {
         let narrow = SidebarHeaderLayout.navButtons(width: 186)
         #expect(narrow.map(\.size) == [28, 28, 28] && narrow.last.map { $0.x + $0.size } == 180, "← → ••• end 6 pt from the edge")
     }
+
+    /// Discussion #1336: on a Developer Mode page Arc's narrow ••• lists Reload ⌘R, Force Reload ⇧⌘R, Clear Cookies and
+    /// Toggle Sidebar ⌘S (the reporter's Arc screenshot, 7 Dec 2026); elsewhere only Reload and Toggle Sidebar (Arc 1.17x,
+    /// 9 Nov 2026). Rows are key-action ids with Arc's titles, so the shortcuts are the registry's. (The issues URL opens the discussion.)
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1336"))
+    func developerModeAddsForceReloadAndClearCookiesToMore() {
+        #expect(SidebarMoreMenu.rows(developerMode: false).map(\.action) == ["reload", "toggleSidebar"])
+        let dev = SidebarMoreMenu.rows(developerMode: true)
+        #expect(dev.map(\.action) == ["reload", "hardReload", "clearCookies", "toggleSidebar"])
+        #expect(dev.map(\.title) == ["Reload", "Force Reload", "Clear Cookies", "Toggle Sidebar"])
+        #expect(dev.map(\.needsTab) == [true, true, true, false], "the page rows dim with no tab, as Reload does")
+        #expect(SidebarMoreMenu.height(rows: dev.count) == 176)
+    }
 }
