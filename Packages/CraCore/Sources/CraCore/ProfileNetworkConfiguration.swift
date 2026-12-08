@@ -95,6 +95,13 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         return json
     }
 
+    /// Chromium's most private WebRTC routing policy. A fixed HTTP or SOCKS proxy does not by itself
+    /// stop WebRTC from offering a non-proxied UDP candidate, which can expose the machine's direct
+    /// public address while every page request uses the profile's proxy.
+    public var webRTCIPHandlingPolicy: String {
+        "disable_non_proxied_udp"
+    }
+
     public var logSummary: String {
         "\(scheme.rawValue) \(host):\(port)"
     }

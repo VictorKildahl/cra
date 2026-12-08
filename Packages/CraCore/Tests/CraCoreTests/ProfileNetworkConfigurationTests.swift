@@ -54,6 +54,12 @@ struct ProfileNetworkConfigurationTests {
         }
     }
 
+    @Test func proxiedProfilesDisableNonProxiedWebRTCUDP() throws {
+        let config = try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080)
+
+        #expect(config.webRTCIPHandlingPolicy == "disable_non_proxied_udp")
+    }
+
     @Test func logSummaryNeverContainsCredentials() throws {
         let config = try ProfileNetworkConfiguration(scheme: .https, host: "proxy.example.com", port: 8443, username: "secret-user")
 

@@ -8,8 +8,10 @@ import Foundation
 @MainActor
 enum ProfileProxySettings {
     private static let pref = "proxy"
+    private static let webRTCPref = "webrtc.ip_handling_policy"
     private static var listening = false
     private static var resetDone: Set<String> = []
+    private static var webRTCResetDone: Set<String> = []
 
     static func apply(store: SidebarStore, networks: ProfileNetworkStore = .shared) {
         if !listening {
@@ -53,6 +55,12 @@ enum ProfileProxySettings {
             } else if writeRefused || !same(effective, desired) {
                 networks.noteProxyStatus(.controlledExternally, profileKey: profileKey)
             } else {
+                let policyJSON = "\"" + proxy.webRTCIPHandlingPolicy + "\""
+                if !same(CraCEFRuntime.preference(webRTCPref, forProfile: path), policyJSON) {
+                    let policySet = CraCEFRuntime.setPreference(webRTCPref, json: policyJSON, forProfile: path)
+                    CraLog.note("profile WebRTC IP handling in \(directoryName): \(policySet ? "non-proxied UDP disabled" : "refused")")
+                }
+                webRTCResetDone.remove(path ?? "Default")
                 networks.noteProxyStatus(.active(proxy.logSummary), profileKey: profileKey)
             }
         } else {
@@ -67,6 +75,14 @@ enum ProfileProxySettings {
                     resetDone.remove(resetKey)
                 } else {
                     CraLog.note("profile proxy in \(directoryName): browser default")
+                }
+            }
+            if !webRTCResetDone.contains(resetKey) {
+                webRTCResetDone.insert(resetKey)
+                if CraCEFRuntime.resetPreference(webRTCPref, forProfile: path) {
+                    CraLog.note("profile WebRTC IP handling in \(directoryName): browser default")
+                } else {
+                    webRTCResetDone.remove(resetKey)
                 }
             }
             if let controller = controllers.first {
