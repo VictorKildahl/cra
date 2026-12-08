@@ -62,6 +62,7 @@ struct ExtensionsPane: View {
             SettingsFootnote(store.settings.chromeEngine
                              ? (extensions.needsRestart ? "Restart Cra to apply the change." : "Extensions load when Cra starts.")
                              : "Extensions need the Chrome engine (Advanced tab).")
+            popups
             sidePanels
             // Live Folder plugins have no Arc tab either: they sit under the extensions.
             PluginsPane().settingsNested().padding(.top, 20)
@@ -132,6 +133,19 @@ struct ExtensionsPane: View {
             case .craCopies:
                 Button("Remove") { extensions.remove(e) }
             }
+        }
+    }
+
+    /// Not in Arc, whose popups are a detached titled window (#1379, Victor's yes): off by default. After `extensionRow`
+    /// for scripts/settings-index.py, as `sidePanels` below.
+    @ViewBuilder
+    private var popups: some View {
+        @Bindable var store = store
+        SettingsHeader("Popups").padding(.top, 20)
+        SettingsFeatureCard {
+            SettingsSwitchRow("Attach popups to their icon",
+                              detail: "An extension’s popup opens as a popover with an arrow pointing at its button, as in Safari and Chrome, instead of Arc’s window with a title bar that you can drag away.",
+                              isOn: $store.settings.extensionPopupsAttachedToIcon) { SettingsArt.extensionPopupsAttachedToIcon }
         }
     }
 

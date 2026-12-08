@@ -557,4 +557,45 @@ extension SettingsArt {
             .at(9, 5)
         }
     }
+
+    /// Settings ▸ Extensions ▸ Popups (#1379): an extension's popup hanging from its toolbar button by an arrow.
+    static var extensionPopupsAttachedToIcon: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3, toolbar: true) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 26).padding(.leading, 4).padding(.top, 5)
+                    // The extension's button at the toolbar's right end.
+                    RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(t.ink)
+                        .frame(width: 3.6, height: 3.6)
+                        .at(41, -4.8)
+                    ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6)
+                        .fill(Color.white)
+                        .overlay(ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6).stroke(t.ink.opacity(0.35), lineWidth: 0.5))
+                        .frame(width: 24, height: 26)
+                        .artLift(2)
+                        .at(24, 0.6)
+                    ArtLines(count: 4, width: 16, height: 1.6, spacing: 2.4, color: t.theme.opacity(0.7))
+                        .at(28, 7)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+}
+
+/// A popover: a rounded body with an arrow on its top edge at `arrowX` (#1379's picture).
+struct ArtPopoverShape: Shape {
+    var arrowX: CGFloat
+    var arrowHeight: CGFloat
+    func path(in rect: CGRect) -> Path {
+        let top = rect.minY + arrowHeight, half = arrowHeight * 1.1
+        var p = Path(roundedRect: CGRect(x: rect.minX, y: top, width: rect.width, height: rect.height - arrowHeight),
+                     cornerRadius: 2.5, style: .continuous)
+        p.move(to: CGPoint(x: rect.minX + arrowX - half, y: top + 0.5))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX + half, y: top + 0.5))
+        p.closeSubpath()
+        return p
+    }
 }

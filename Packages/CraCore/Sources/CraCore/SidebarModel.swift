@@ -674,6 +674,10 @@ public struct AppSettings: Codable, Equatable {
     /// side panel), off by default: the panel's header sits on the window's colour above a card that holds only the
     /// page (`ExtensionSidePanelLook.headerAbove`). Off, the header is inside the card, as Chrome's is.
     public var sidePanelHeaderAbove: Bool = false
+    /// Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" (#1379; not Arc, which shows a popup in a detached
+    /// titled window), off by default: an extension's popup shows as a popover with an arrow pointing at its button
+    /// (`ExtensionPopupStyle.popover`). Off, it is Arc's window.
+    public var extensionPopupsAttachedToIcon: Bool = false
     /// Air Traffic Control's "Default": where links from other apps open when no route
     /// matches. Arc's "Links from other apps open in Little Arc" switch is this set to
     /// Little Arc (on) or the most recent space (off).
@@ -1318,6 +1322,7 @@ extension AppSettings {
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []
         chromeEngine = try c.decodeIfPresent(Bool.self, forKey: .chromeEngine) ?? true
         sidePanelHeaderAbove = try c.decodeIfPresent(Bool.self, forKey: .sidePanelHeaderAbove) ?? false
+        extensionPopupsAttachedToIcon = try c.decodeIfPresent(Bool.self, forKey: .extensionPopupsAttachedToIcon) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]

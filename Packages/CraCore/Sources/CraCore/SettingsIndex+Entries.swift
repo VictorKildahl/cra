@@ -232,6 +232,8 @@ extension SettingsIndex {
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Install from .crx File…", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Open Chrome’s Extension Manager", detail: "", marked: false),
         SettingsEntry(tab: .extensions, section: "Installed extensions", title: "Turn … on or off in every profile it is shared with", detail: "", marked: false),
+        SettingsEntry(tab: .extensions, section: "", title: "Popups", detail: "", marked: true),
+        SettingsEntry(tab: .extensions, section: "Popups", title: "Attach popups to their icon", detail: "An extension’s popup opens as a popover with an arrow pointing at its button, as in Safari and Chrome, instead of Arc’s window with a title bar that you can drag away.", marked: true),
         SettingsEntry(tab: .extensions, section: "", title: "Side panels", detail: "", marked: true),
         SettingsEntry(tab: .extensions, section: "Side panels", title: "Show the side panel’s name above its page", detail: "An extension’s icon, name and close button sit on the window’s color, as in Dia, and its page fills a rounded card under them, beside your page.", marked: true),
         SettingsEntry(tab: .extensions, section: "", title: "Live folder plugins", detail: "", marked: true),

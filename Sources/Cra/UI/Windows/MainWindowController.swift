@@ -883,6 +883,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Popups from an extension's shortcut or chrome.action.openPopup() hang where the
         // menu bar's do: under the extension's toolbar button, else at the card's right end.
         // Arc puts every popup in one place, whatever opened it.
+        // Arc's titled window, or a popover on the button (Settings ▸ Extensions ▸ Popups, #1379), read as each opens.
+        ExtensionPopupWindow.style = { [weak app] in
+            ExtensionPopupStyle(attachedToIcon: app?.store.settings.extensionPopupsAttachedToIcon == true)
+        }
         ExtensionActions.shared.watchPopups { [weak app] id in
             // The window in use is Cra's main window or one of its children at any depth: a popup Chrome opens
             // (chrome.action.openPopup()) is key itself, a child of the page's host strip, a child of the window.
