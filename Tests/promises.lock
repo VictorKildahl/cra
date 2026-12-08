@@ -2675,6 +2675,7 @@
 #1217  Packages/CraCore/Tests/CraCoreTests/PasteAndGoTests.swift::aPagesTextFieldGetsTheKeyFirst  85a7a11deb32
 #1217  Tests/Scenarios/paste-and-go.scenario  1f692254aca3
 #1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFastFlickCarriesSeveralCards  8d9c6b870345
+#1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aFlickThrowsTheCardAwayBeforeItHasMoved  56a0b666eb0e
 #1218  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aThrownCardLeavesAtTheSwipesSpeed  a8a1da4864f4
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtTheSwipesSpeed  002e8b8f1997
 #1218  iOS/CraUITests/TabSwitcherIconTests.swift::testAFastFlickCarriesSeveralCards  ba12dc0bd775

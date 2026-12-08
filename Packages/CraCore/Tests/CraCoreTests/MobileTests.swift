@@ -1292,6 +1292,17 @@ struct MobileTabCarouselTests {
         #expect(!MobileTabCarousel.closes(translation: 200, velocity: 900))
     }
 
+    /// A flick fast enough throws the card away even when it ends before the drag has moved it: UIKit can recognise a
+    /// quick pan and end it in one batch of touches, with no distance yet (8 Dec 2026, XCUITest's 4,000 pt/s swipe up kept
+    /// the card three runs in eight). Slow, or down, it still stays.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    func aFlickThrowsTheCardAwayBeforeItHasMoved() {
+        #expect(MobileTabCarousel.closes(translation: 0, velocity: -4000))
+        #expect(MobileTabCarousel.closes(translation: -5, velocity: -2500))
+        #expect(!MobileTabCarousel.closes(translation: 0, velocity: -1500))
+        #expect(!MobileTabCarousel.closes(translation: 0, velocity: 4000))
+    }
+
     /// A card thrown up leaves at the swipe's own speed and doesn't fade, as Arc Search's: Cra flew every card off in
     /// 0.28 s from a standstill, easing in and fading, so a fast swipe looked slow (#1218). A slow let-go past the
     /// distance still leaves briskly.
