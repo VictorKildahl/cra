@@ -55,6 +55,12 @@ for ARCH in $ARCHS; do
     SUFFIX="$(scripts/asset-suffix.sh "$APP")"
   else
     CRA_ARCH="$ARCH" scripts/build.sh release
+    # A signed release claims Touch ID and iCloud Keychain passkeys and iCloud sync, as its profile grants, before
+    # Apple sees it. CRA_SKIP_ENTITLEMENTS="<why>" releases without them; say why in the notes.
+    if [ "$IDENTITY" != "-" ] && [ -z "${CRA_SKIP_ENTITLEMENTS:-}" ]; then
+      scripts/check-entitlements.sh "$APP" ||
+        { echo "Release stopped (CRA_SKIP_ENTITLEMENTS=\"<why>\" to release anyway)" >&2; exit 1; }
+    fi
     SUFFIX="$(scripts/asset-suffix.sh "$APP")"
     rm -f "build/dist/Cra$SUFFIX.dmg.submission"
     # The DMG holds the app as signed; its notarization covers both, and notarize-dist.sh packs it again stapled.
