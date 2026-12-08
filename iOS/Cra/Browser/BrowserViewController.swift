@@ -225,10 +225,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func layoutPageView(_ page: WebPage) {
         if ridesInSwipeCard(page) { return }
         // On iOS 26 the frame holds still as the bar moves; setting it again anyway makes
-        // WebKit work out what it shows again, on every frame of the bar's travel.
+        // WebKit work out what it shows again, on every frame of the bar's travel. One that differs
+        // only in its last bits is the same frame too (`MobilePageFrame`).
         let frame = pageViewFrame(top: webViewTop(), barProgress: barCollapse.progress, underBar: runsUnderBar(page),
                                   incognito: page.isIncognito)
-        if page.webView.frame != frame { page.webView.frame = frame }
+        if MobilePageFrame.moves(from: page.webView.frame, to: frame) { page.webView.frame = frame }
         updatePageInsets(page)
     }
 
