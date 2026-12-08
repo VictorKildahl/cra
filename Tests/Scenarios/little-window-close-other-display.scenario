@@ -6,12 +6,14 @@
 # while the first Little Window is open, with the browser window made key as Cra comes forward for it.
 # The Little Window opens on the main display and the browser window on the test display (CRA_TEST_SCREEN; the
 # nightly's virtual one).
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout little focus clicked, 7 Dec 2026)
 budget rss=700 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
 env CRA_TEST_LITTLE_SCREEN=main
 pace 0.5
 
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=main
 wait 2
 cra://debug?activate=1
