@@ -102,14 +102,14 @@ struct ChangeProfileDialog: View {
     var defaultName = ProfileNames.defaultName
     let others: [Space]
     let onChange: (UUID?) -> Void
-    let onCreate: (String, Set<UUID>) -> Void
+    let onCreate: (String, Set<UUID>, Bool) -> Void
     let onCancel: () -> Void
     @State private var choice: SpaceProfileChoice
     @State private var creating = false
     @State private var pill = CGRect.zero
 
     init(space: Space, profiles: [BrowserProfile], defaultName: String = ProfileNames.defaultName, spaces: [Space], onChange: @escaping (UUID?) -> Void,
-         onCreate: @escaping (String, Set<UUID>) -> Void, onCancel: @escaping () -> Void) {
+         onCreate: @escaping (String, Set<UUID>, Bool) -> Void, onCancel: @escaping () -> Void) {
         self.space = space
         self.profiles = profiles
         self.defaultName = defaultName
@@ -122,7 +122,7 @@ struct ChangeProfileDialog: View {
 
     var body: some View {
         if creating {
-            NewProfileDialog(spaces: others, ticked: [space.id], onCreate: { name, ids, _ in onCreate(name, ids) }, onCancel: onCancel)
+            NewProfileDialog(spaces: others, ticked: [space.id], onCreate: onCreate, onCancel: onCancel)
         } else {
             picker
         }

@@ -172,9 +172,10 @@ extension MainWindowController {
             ChangeProfileDialog(space: space, profiles: store.profiles, defaultName: store.profileName(nil), spaces: profileSpaces, onChange: { p in
                 store.setProfile(p, forSpace: id)
                 close()
-            }, onCreate: { [weak self] name, ids in
-                _ = self?.createProfile(name: name, forSpaces: ids)
+            }, onCreate: { [weak self] name, ids, configureNetwork in
+                guard let profile = self?.createProfile(name: name, forSpaces: ids) else { return }
                 close()
+                if configureNetwork { self?.app.showProfileSettings(profileID: profile.id) }
             }, onCancel: close)
         }
     }
