@@ -1,0 +1,43 @@
+# promise: #1044
+# The call only opens its window when its page is hidden. No agent is connected.
+profile ${FIXTURES}/TwoProfiles
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoPictureInPictureOnSpaceSwitch":true}
+arg --use-fake-device-for-media-stream
+pace 0.5
+
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://open?url=file://${FIXTURES}/MCP/auto-pip-call.html
+expect-log permission card: .* wants to use your microphone
+cra://debug?permissionCard=Allow
+expect-log tab \S+ uses the camera or microphone
+
+cra://action/previousTab
+wait 2
+cra://debug?docPip=same-space
+expect-log Cra docPip same-space: windows=1 .*onScreen=1
+cra://action/nextTab
+wait 1
+cra://debug?docPip=back-from-tab
+expect-log Cra docPip back-from-tab: windows=0
+
+# Work starts empty. Give it the same destination page for the next switch.
+cra://debug?swipe=-30,6
+wait 2
+cra://debug?docPip=empty-space
+expect-log Cra docPip empty-space: windows=1 .*onScreen=1
+cra://open?url=${PAGE}?n=work
+expect-log GET /page\.html\?n=work
+cra://debug?swipe=30,6
+wait 1
+cra://debug?docPip=back-from-empty
+expect-log Cra docPip back-from-empty: windows=0
+
+cra://debug?swipe=-30,6
+wait 2
+cra://debug?docPip=other-profile
+expect-log Cra docPip other-profile: windows=1 .*onScreen=1
+cra://debug?swipe=30,6
+wait 1
+cra://debug?docPip=back-from-profile
+expect-log Cra docPip back-from-profile: windows=0

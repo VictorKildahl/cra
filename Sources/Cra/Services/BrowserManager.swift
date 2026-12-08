@@ -68,6 +68,7 @@ final class TabRuntime {
     /// Cra popped this tab's video out because the user left the tab (Arc's
     /// auto Picture in Picture); coming back brings the video home.
     var autoPictureInPicture = false
+    var isChromiumCall: Bool { browser.isCapturingMedia && !(browser is WebKitBrowser) }
     var pendingAutoPictureInPicture = false
     /// Cra asked the page for its video in Picture in Picture when the tab was left. Coming back
     /// takes the video out of Picture in Picture even if Cra never heard the window open (#1061).
@@ -595,6 +596,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let newSet = Set(tabIDs)
         // A video coming home from Picture in Picture still has the window: a call left now waits for it (#1044).
         let videoComesHome = tabIDs.contains { !visibleTabIDs.contains($0) && runtimes[$0]?.browser.isInPictureInPicture == true }
+        var departingCalls: [UUID] = []
         for previous in visibleTabIDs where !newSet.contains(previous) {
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
@@ -612,10 +614,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
-                if let rt = runtimes[previous],
-                   AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
-                                                                 videoComesHome: videoComesHome) {
+                let isCall = runtimes[previous]?.isChromiumCall == true
+                if AutoPictureInPictureMoment.callWaitsForWindow(isCall: isCall, videoComesHome: videoComesHome) {
                     waitForPictureInPictureWindow(previous)
+                } else if isCall {
+                    departingCalls.append(previous)
                 } else {
                     leaveTab(previous)
                 }
@@ -697,6 +700,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         syncDevToolsVisibility()
         delegate?.browserManagerPageWindowsChanged(focus: focus)
+        // A call can ignore the PiP action while its document is still visible. Hide its page and host window first (#1044).
+        for id in departingCalls where !visibleTabIDs.contains(id) { leaveTab(id) }
         if wasVisible != Set(shown) { Perf.time(.tabSwitch, ms: Perf.ms(since: started) - creating) }
         stepAsideIfHidden()
         askNextPermission()
@@ -1357,7 +1362,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let rt = runtimes[tabID], store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
               !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
-        guard rt.browser.isCapturingMedia, !(rt.browser is WebKitBrowser) else {
+        guard rt.isChromiumCall else {
             if video { requestPictureInPicture(tabID, automatic: true) }
             return
         }
