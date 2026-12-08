@@ -12,6 +12,7 @@ enum ProfileProxySettingsTests {
     static func main() throws {
         try clearingAfterACustomProxyResetsChromiumCase()
         unmanagedExtensionControlIsVisibleCase()
+        try externallyManagedWebRTCProtectionIsVisibleCase()
         print("Profile proxy settings: \(checks) checks passed")
     }
 
@@ -60,6 +61,28 @@ enum ProfileProxySettingsTests {
         expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .controlledByExtension("proxy-extension"),
                "extension control is visible even when Cra has no user-entered proxy")
         ExtensionStore.shared.proxyControllers.removeAll()
+    }
+
+
+    /// A proxy can be active while policy blocks Cra's WebRTC direct-IP protection. Settings must
+    /// expose that combination instead of silently implying the leak prevention is in effect.
+    @MainActor
+    private static func externallyManagedWebRTCProtectionIsVisibleCase() throws {
+        let profileID = UUID()
+        let directory = BrowserProfile(id: profileID, name: "WebRTC").directoryName
+        let path = AppPaths.chromiumCache.appendingPathComponent(directory, isDirectory: true).path
+        CraCEFRuntime.profileLoadStates[path] = 2
+        let proxy = try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080)
+        try ProfileNetworkStore.shared.saveProxy(profileID: profileID, configuration: proxy, password: nil)
+        CraCEFRuntime.refusedPreferences.insert("webrtc.ip_handling_policy")
+        let sidebar = SidebarStore()
+        sidebar.profiles = [BrowserProfile(id: profileID, name: "WebRTC")]
+
+        ProfileProxySettings.apply(store: sidebar)
+
+        expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .activeWithWebRTCRisk(proxy.logSummary),
+               "externally blocked WebRTC protection is visible beside the active proxy")
+        CraCEFRuntime.refusedPreferences.removeAll()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -67,7 +67,9 @@ A fixed HTTP or SOCKS proxy does not by itself stop WebRTC from offering a non-p
 candidate. Without a further policy, a page could see the machine's direct public IP address even
 while its ordinary requests use the profile proxy. When Cra's fixed proxy is active it therefore
 sets the same profile's `webrtc.ip_handling_policy` to `disable_non_proxied_udp`; choosing **Use
-Browser Default** resets that preference too.
+Browser Default** resets that preference too. If Chromium policy or another controller prevents
+that WebRTC write while the proxy itself is active, Settings says so rather than implying the
+leak protection is in effect.
 
 This is a deliberate privacy/connectivity tradeoff. The direct public IP is not exposed through
 non-proxied UDP, but some WebRTC calling services need a working proxied or TURN path, and a site

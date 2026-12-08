@@ -33,8 +33,10 @@ public enum CraCEFRuntime {
     public static var profileLoadStates: [String: Int] = [:]
     public static func loadState(ofProfile path: String?) -> Int { profileLoadStates[profileKey(path)] ?? 0 }
     public static var preferences: [String: [String: String]] = [:]
+    public static var refusedPreferences: Set<String> = []
     public static func preference(_ name: String, forProfile path: String?) -> String? { preferences[profileKey(path)]?[name] }
     public static func setPreference(_ name: String, json: String, forProfile path: String?) -> Bool {
+        guard !refusedPreferences.contains(name) else { return false }
         preferences[profileKey(path), default: [:]][name] = json
         return true
     }

@@ -80,12 +80,14 @@ enum ProfileProxySettings {
                 networks.noteProxyStatus(.controlledExternally, profileKey: profileKey)
             } else {
                 let policyJSON = "\"" + proxy.webRTCIPHandlingPolicy + "\""
-                if !same(CraCEFRuntime.preference(webRTCPref, forProfile: path), policyJSON) {
+                var webRTCProtected = same(CraCEFRuntime.preference(webRTCPref, forProfile: path), policyJSON)
+                if !webRTCProtected {
                     let policySet = CraCEFRuntime.setPreference(webRTCPref, json: policyJSON, forProfile: path)
+                    webRTCProtected = policySet && same(CraCEFRuntime.preference(webRTCPref, forProfile: path), policyJSON)
                     CraLog.note("profile WebRTC IP handling in \(directoryName): \(policySet ? "non-proxied UDP disabled" : "refused")")
                 }
                 webRTCResetDone.remove(path ?? "Default")
-                networks.noteProxyStatus(.active(proxy.logSummary), profileKey: profileKey)
+                networks.noteProxyStatus(webRTCProtected ? .active(proxy.logSummary) : .activeWithWebRTCRisk(proxy.logSummary), profileKey: profileKey)
             }
         } else {
             var resetRefused = false
