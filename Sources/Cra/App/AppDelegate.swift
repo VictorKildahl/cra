@@ -504,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func noteAutoArchived(_ count: Int) {
         guard count > 0 else { return }
-        autoArchiveNotice.archived(count)
+        autoArchiveNotice.archived(count, toastOn: store.settings.autoArchiveToast)
         CraLog.note("auto archive: \(count) tabs, \(autoArchiveNotice.pending) waiting for the toast")
         showAutoArchiveNotice(becameActive: false)
     }
@@ -513,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard autoArchiveNotice.pending > 0, !isOnboarding, !mainWindows.isEmpty else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let present = becameActive || AutoArchiveNotice.userPresent(appActive: NSApp.isActive, idleSeconds: idle)
-        guard let text = autoArchiveNotice.take(userPresent: present) else {
+        guard let text = autoArchiveNotice.take(userPresent: present, toastOn: store.settings.autoArchiveToast) else {
             watchForReturnToAutoArchiveNotice()
             return
         }

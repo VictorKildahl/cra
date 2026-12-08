@@ -94,13 +94,16 @@ public struct AutoArchiveNotice: Equatable, Sendable {
         count == 1 ? "Auto archived 1 tab" : "Auto archived \(count) tabs"
     }
 
-    public mutating func archived(_ count: Int) {
+    /// A pass archived `count` tabs. With the toast switched off (`AppSettings.autoArchiveToast`, #1422) nothing is counted.
+    public mutating func archived(_ count: Int, toastOn: Bool = true) {
+        guard toastOn else { return }
         pending += max(0, count)
     }
 
     /// The toast's words when someone is there and tabs wait, which clears the count; otherwise nil and
-    /// the count keeps waiting.
-    public mutating func take(userPresent: Bool) -> String? {
+    /// the count keeps waiting. With the toast switched off a count that waited is dropped, never said later.
+    public mutating func take(userPresent: Bool, toastOn: Bool = true) -> String? {
+        guard toastOn else { pending = 0; return nil }
         guard userPresent, pending > 0 else { return nil }
         defer { pending = 0 }
         return Self.text(count: pending)

@@ -1,0 +1,16 @@
+# promise: #1422
+# Settings ▸ Tabs ▸ "Show a toast when tabs are archived" off (#1422, not in Arc): the launch's pass still archives the
+# Today tabs last seen weeks ago, but nothing waits for the toast and Cra coming forward says nothing.
+# auto-archive-toast is the same pass with the switch on, as in Arc.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchive": "twelveHours", "autoArchiveEnabled": true, "autoArchiveToast": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-01T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/codepen","savedTitle":"Codepen","timeLastActiveAt":"2026-11-01T08:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-01T08:00:00Z","data":{"tab":{"_0":{"url":"https://example.invalid/admin","savedTitle":"Admin","timeLastActiveAt":"2026-11-01T08:00:00Z"}}}}]}
+wait 2
+expect-log auto archive: 2 tabs, 0 waiting for the toast$
+cra://debug?appActivated=1
+wait 1
+cra://debug?toastShown=off
+expect-log toast shown off: no$
+reject-log auto archive toast:
+cra://debug?checkStore=1
+reject-log fault:

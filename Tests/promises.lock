@@ -3023,6 +3023,9 @@
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460
 #1420  Tests/Scenarios/space-swipe-hold-at-end.scenario  d658bb025f45
+#1422  Packages/CraCore/Tests/CraCoreTests/AutoArchiveNoticeTests.swift::offArchivesSilently  c3577670c742
+#1422  Packages/CraCore/Tests/CraCoreTests/AutoArchiveNoticeTests.swift::onByDefaultAndSaved  5caebc9411bc
+#1422  Tests/Scenarios/auto-archive-toast-off.scenario  75e3be7cca88
 #1423  Tests/BrowserManagerLifecycleTests.swift::moveWhileAskingCase  f57d85593473
 #1423  Tests/BrowserManagerLifecycleTests.swift::splitCopyWhileAskingCase  f7d70ad69ef6
 #1423  Tests/BrowserManagerLifecycleTests.swift::unloadWhileAskingCase  b6588286c3ae
