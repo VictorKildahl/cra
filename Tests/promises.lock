@@ -2857,6 +2857,8 @@
 #1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
 #1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
 #1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
+#1344  Packages/CraCore/Tests/CraCoreTests/ChromeSyncPromosTests.swift::theHistorySyncCardIsCountedAsShownEnough  6e39c7ddb18b
+#1344  Tests/Scenarios/history-sync-promo-hidden.scenario  a7e7aea5c575
 #1346  Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theOverlayIsBuiltWithoutHTMLStrings  64c44efff87b
 #1346  Tests/Scenarios/zap-trusted-types.scenario  403f6ee77ad4
 #1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::readerModeTakesSummarizesSlotWithoutTheModel  b7ba242c6a0b

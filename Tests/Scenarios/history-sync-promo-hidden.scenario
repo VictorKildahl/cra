@@ -1,0 +1,10 @@
+# promise: #1344
+# chrome://history has no "Sync history" card. Chrome's card ("See your history on other devices") opens
+# Google's Chrome-only sync sign-in, which answers Cra with a 404 page: Google's sync serves Chrome alone, and
+# Cra's Chromium carries no Google keys (GitHub #1344). Chrome stops showing the card once its count of times
+# shown reaches 5, so Cra sets that count in every profile. The history list itself still loads.
+budget rss=700 stalls50=10
+cra://open?url=chrome://history
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>setTimeout(()=>{const q=(x,s)=>{if(x.matches?x.matches(s):false)return x;for(const c of[...(x.shadowRoot?x.shadowRoot.children:[]),...x.children]){const f=q(c,s);if(f)return f}return null};const p=q(document.documentElement,'history-sync-promo');const l=q(document.documentElement,'history-list');r('history:'+location.host+'|'+(p?'promo':'nopromo')+'|'+(l?'list':'nolist'))},2000))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"history:history\|nopromo\|list"

@@ -559,6 +559,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromiumProfileNames.apply(store: store)
         // …and Dark websites (Discussion #751).
         DarkWebsitesSetting.apply(store: store)
+        // …and no "Sync history" card on chrome://history (#1344).
+        ChromeSyncPromoSetting.apply(store: store)
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
             w.releaseHiddenFrames(now: composition.clock.now)
@@ -608,6 +610,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         CraCEFRuntime.setSecureDNSChangeHandler { [store] in
             // Called first once Chromium is ready: Default has loaded, so it takes its name now (#666).
             ChromiumProfileNames.apply(store: store)
+            // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
+            ChromeSyncPromoSetting.apply(store: store)
             let setting = SecureDNSSetting.shared
             setting.refresh()
             guard let line = setting.inEffect?.line else { return }
