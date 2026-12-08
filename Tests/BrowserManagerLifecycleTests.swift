@@ -1928,6 +1928,11 @@ enum BrowserManagerLifecycleTests {
         expect(ProfileProxySettings.initialLoadApplications.last?.path == nil,
                "the application used the page's own profile path")
 
+        let incognito = CraBrowser(frame: .zero, url: "https://example.test/incognito-network", delegate: manager, incognito: true, profilePath: nil)
+        expect(manager.browserShouldDelayInitialLoad(incognito), "a private page inherits its original profile's network preferences before its first load")
+        await drainMainQueue()
+        expect(incognito.initialLoadResumes == 1, "synchronous network preferences release a private page's hold immediately")
+
         let emulation = try! ProfileEmulationConfiguration(timezoneID: "UTC")
         ProfileNetworkStore.shared.emulations["default"] = emulation
         let emulated = CraBrowser(frame: .zero, url: "https://example.test/emulated", delegate: manager, incognito: false, profilePath: nil)
@@ -1939,6 +1944,10 @@ enum BrowserManagerLifecycleTests {
         expect(ProfileEmulationSettings.forgotten.contains(ObjectIdentifier(emulated)),
                "closing the page forgets its emulation generation")
         ProfileNetworkStore.shared.managedProxyProfiles.remove("default")
+        let incognitoEmulated = CraBrowser(frame: .zero, url: "https://example.test/incognito-emulated", delegate: manager, incognito: true, profilePath: nil)
+        expect(!manager.browserShouldDelayInitialLoad(incognitoEmulated), "persistent emulation stays out of private pages")
+        expect(!ProfileEmulationSettings.initialApplications.contains(ObjectIdentifier(incognitoEmulated)),
+               "a private page is not handed to the emulation applier")
         ProfileNetworkStore.shared.emulations.removeValue(forKey: "default")
         manager.closeAll()
     }

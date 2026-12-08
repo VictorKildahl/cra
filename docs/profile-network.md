@@ -225,11 +225,14 @@ the new first-load emulation hold, proxy-auth hook or general fetch cancellation
 therefore accurate about Chromium-only emulation, and secondary-engine behavior requires a separate
 upstream enhancement before it can be claimed.
 
-Incognito pages are deliberately excluded from persistent emulation. Proxy preferences belong to the
-underlying regular Chromium profile; off-the-record profile lookup maps back to that profile for
-credential matching, but no additional incognito-only configuration is created. Popups and other
-already-created contents receive emulation when Cra adopts them; their first network request is not
-guaranteed to see the override.
+Incognito pages are deliberately excluded from persistent emulation. They do not have a separate
+network configuration either. Chromium's off-the-record profile shares the original profile's
+relevant preferences, so a private page in a managed profile uses that profile's proxy policy; Cra
+also applies the preference before an incognito page's first navigation just as it does for a
+normal page. The credential hook maps an off-the-record challenge back to its original profile.
+Persistent developer emulation remains normal-page-only. Popups and other already-created contents
+receive emulation when Cra adopts them; their first network request is not guaranteed to see the
+override.
 
 ## Troubleshooting
 
@@ -282,7 +285,8 @@ Automated coverage includes:
 - real Keychain save/read/clear/delete cleanup in a throwaway test configuration;
 - `Tests/profile_network_integration.py`, which launches the real app against controlled loopback
   fixtures and verifies three simultaneous profiles: direct/Default, an HTTP proxied profile and a
-  SOCKS5 proxied profile, with no cross-profile proxy traffic;
+  SOCKS5 proxied profile, with no cross-profile proxy traffic. It also verifies that HTTPS
+  destinations choose the correct profile's HTTP CONNECT or SOCKS tunnel;
 - the WebRTC `disable_non_proxied_udp` decision for proxied profiles;
 - compile-time app verification and the existing CraCore regression suite.
 

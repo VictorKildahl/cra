@@ -878,9 +878,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// before the page's first history restoration or URL load. WebKit pages are never asked and
     /// do not support these overrides.
     func browserShouldDelayInitialLoad(_ browser: CraBrowser) -> Bool {
-        guard !browser.isIncognito, !browser.isAgent else { return false }
+        guard !browser.isAgent else { return false }
         let profileID = store.profileID(path: browser.profilePath)
         let networkHeld = ProfileProxySettings.applyBeforeInitialLoad(profileID: profileID, path: browser.profilePath)
+        if browser.isIncognito {
+            guard networkHeld else { return false }
+            Task { @MainActor [weak browser] in browser?.resumeInitialLoad() }
+            return true
+        }
         if let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides {
             ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
             return true

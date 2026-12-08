@@ -209,9 +209,14 @@ extension LittleWindowController {
     /// Chromium holds a Little Window's first load for the same profile network preferences and
     /// persistent emulation as a tab's.
     func browserShouldDelayInitialLoad(_ browser: CraBrowser) -> Bool {
-        guard !browser.isIncognito, !browser.isAgent else { return false }
+        guard !browser.isAgent else { return false }
         let profileID = state.profileID ?? store.profileID(path: browser.profilePath)
         let networkHeld = ProfileProxySettings.applyBeforeInitialLoad(profileID: profileID, path: browser.profilePath)
+        if browser.isIncognito {
+            guard networkHeld else { return false }
+            Task { @MainActor [weak browser] in browser?.resumeInitialLoad() }
+            return true
+        }
         if let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides {
             ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
             return true
