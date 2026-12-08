@@ -18,8 +18,11 @@ enum ProxyConnectionTester {
     static func test(_ configuration: ProfileNetworkConfiguration, profileKey: String, password: String?, completion: @escaping @MainActor (ProxyConnectionResult) -> Void) throws {
         guard active == nil else { throw ProxyConnectionTestError.alreadyRunning }
         let path = try prepare(configuration, profileKey: profileKey)
+        // An app build can temporarily meet an engine predating this bridge while a contributor
+        // builds one side before the other; without the method the test still runs, but answers 407.
         if let password, !password.isEmpty,
-           let account = ProxyCredentialKey.account(profileKey: profileKey, configuration: configuration) {
+           let account = ProxyCredentialKey.account(profileKey: profileKey, configuration: configuration),
+           CraCEFRuntime.responds(to: #selector(CraCEFRuntime.setTemporaryProxyCredential(_:password:))) {
             CraCEFRuntime.setTemporaryProxyCredential(account, password: password)
             temporaryAccount = account
         }

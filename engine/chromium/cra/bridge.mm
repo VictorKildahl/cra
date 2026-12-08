@@ -2741,6 +2741,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 - (void)adoptContents:(content::WebContents*)contents {
   _waitingForPopup = NO;
   [self contentsCreated:contents];
+  if ([self.delegate respondsToSelector:@selector(browserDidAdoptContents:)]) {
+    [self.delegate browserDidAdoptContents:self];
+  }
   [self pageLoadingChanged];
   [self pageTitleChanged];
 }

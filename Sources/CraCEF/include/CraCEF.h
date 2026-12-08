@@ -154,6 +154,10 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// -resumeInitialLoad exactly once. WebKit pages are never asked.
 - (BOOL)browserShouldDelayInitialLoad:(CraBrowser *)browser;
 
+/// Chromium only: a popup or extension-created page's already-created contents were adopted into this
+/// browser. Unlike -browserShouldDelayInitialLoad:, the first navigation may already have started.
+- (void)browserDidAdoptContents:(CraBrowser *)browser;
+
 /// Chrome's notice for this page's full screen or locks, or None when it ends; `force`: show it again even when
 /// it hasn't changed (the page asked again). Cra shows it as Arc's toast.
 - (void)browser:(CraBrowser *)browser exclusiveAccessNotice:(CraExclusiveAccessNotice)notice force:(BOOL)force;

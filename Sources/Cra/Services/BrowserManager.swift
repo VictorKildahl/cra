@@ -887,6 +887,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return true
     }
 
+
+    /// A popup's contents can start before Cra adopts them; put the profile's emulation on that target
+    /// as soon as adoption makes a DevTools session possible.
+    func browserDidAdoptContents(_ browser: CraBrowser) {
+        guard !browser.isIncognito, !browser.isAgent, let tabID = tabID(of: browser) else { return }
+        ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: store.profileID(item: tabID)), to: browser)
+    }
+
     /// Reapplies persistent emulation in every open page after Settings changes it. New pages get it
     /// before their first load through browserShouldDelayInitialLoad.
     func applyProfileEmulation() {
