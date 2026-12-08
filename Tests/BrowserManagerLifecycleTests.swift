@@ -335,6 +335,7 @@ enum BrowserManagerLifecycleTests {
         await pageProbeCase()
         await pageEngineCase()
         await protectedVideoCase()
+        closedVideoStateCase()
         await widevineFailureCase()
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
@@ -1391,6 +1392,25 @@ enum BrowserManagerLifecycleTests {
                "a page taken back isn't asked about again")
         expect(PageEngines.choices.protectedVideos.isEmpty, "nothing is left of the choice")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func closedVideoStateCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let film = "https://www.youtube.com/watch?v=film"
+        let archived = store.createTab(url: film).id
+        let kept = store.createTab(url: film).id
+        for id in [archived, kept] {
+            manager.show(id, focus: false)
+            _ = PageEngines.videoPages.switching(tab: id, url: film, how: .once, sites: PageEngines.sites)
+            manager.unload(id)
+        }
+        store.items[archived] = nil
+        manager.pruneMissingTabs()
+        expect(PageEngines.videoPages.switched[archived] == nil && PageEngines.videoPages.switched[kept] != nil,
+               "archiving after unload forgets the video's engine choice while a surviving tab keeps its choice")
+        PageEngines.videoPages.forget(tab: kept)
     }
 
     // promise: #2 #4

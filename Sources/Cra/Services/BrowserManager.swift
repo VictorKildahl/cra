@@ -1236,8 +1236,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func pruneMissingTabs() {
         for id in runtimes.keys where store.item(id)?.isTab != true {
             unload(id)
-            PageEngines.videoPages.forget(tab: id)
         }
+        PageEngines.videoPages.forgetMissingTabs { store.item($0)?.isTab == true }
         sleptTabs = sleptTabs.filter { store.item($0)?.isTab == true }
         for id in Array(redirectStates.keys) where store.item(id)?.isTab != true {
             redirectStates[id] = nil
