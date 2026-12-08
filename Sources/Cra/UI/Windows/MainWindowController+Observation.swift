@@ -79,13 +79,7 @@ extension MainWindowController {
             // The command bar follows macOS (#187); only its selected row and info badge take the
             // space's palette, also when the space changes under an open bar.
             commandBar.theme = space.theme.shown
-            // Vibrant themes see through to the desktop like Arc; others are opaque.
-            shell.vibrancy.isHidden = !palette.vibrant
-            shell.vibrancyLift.isHidden = !palette.vibrant
-            shell.setTheme(vibrantDark: palette.vibrant && palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
-                           lightMaterial: palette.lightMaterial, darkGradient: palette.darkGradient, glass: palette.glass,
-                           oneColour: palette.oneColour, macOSDark: palette.macOSDark)
-            shell.setSpaceWindowBackground(palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray))
+            shell.setSpaceTheme(palette)
         }
 
         // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
@@ -158,6 +152,7 @@ extension MainWindowController {
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         shell.layoutContentChildren()
+        floatingSidebar?.finishMaterialHandoff(to: space.id)
         // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.
         followAgentPills()
         // The glow on the page an agent controls: only while a tab an agent works in is in front, in or out at once.

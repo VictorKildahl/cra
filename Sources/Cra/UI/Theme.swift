@@ -313,6 +313,38 @@ struct SpaceBackground: View {
         }
     }
 
+    static func transmission(_ palette: SpacePalette) -> Double {
+        let stops = stops(palette)
+        guard let first = stops.first, let last = stops.last else { return 1 }
+        return 1 - (first.color.alphaComponent + last.color.alphaComponent) / 2
+    }
+
+    /// Approximate the material over a neutral dark surface when previewing a
+    /// Space without letting the outgoing page tint the floating sidebar.
+    static func opaquePreview(_ palette: SpacePalette) -> [NSColor] {
+        let ground: Double
+        if palette.glass {
+            ground = SidebarGlass.ground(dark: !palette.lightMaterial)
+        } else if palette.lightMaterial || !palette.isDark {
+            ground = 0.75
+        } else if palette.solid {
+            let shade = palette.darkGradient ? SidebarBackdrop.solidActiveDarkGradient
+                : palette.macOSDark && palette.oneColour ? .solidActiveDarkOneColour : .solidActive
+            let neutral = 0.18
+            ground = shade.liftTop + (1 - shade.liftTop) * (1 - shade.dim) * neutral
+        } else {
+            // The dark floating material's measured black offset plus its
+            // remaining live contribution over the same neutral reference.
+            ground = 0.287 + (1 - 0.287) * (1 - 0.804) * 0.18
+        }
+        return samples(palette).map { tint in
+            let a = tint.alphaComponent
+            func composite(_ component: Double) -> Double { a * component + (1 - a) * ground }
+            return NSColor(srgbRed: composite(tint.redComponent), green: composite(tint.greenComponent),
+                           blue: composite(tint.blueComponent), alpha: 1)
+        }
+    }
+
     /// A gradient layer's start and end for a frame of `size` (unit points, y up as Core Animation has them).
     static func layerAxis(_ size: CGSize) -> (start: CGPoint, end: CGPoint) {
         guard size.width > 0, size.height > 0 else { return (CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0)) }
@@ -335,44 +367,33 @@ struct SpaceBackground: View {
     }
 }
 
-/// The window and floating sidebar backgrounds in AppKit: the paged space gradient (Core Animation) under the
-/// theme's noise. It follows the window's focused space itself; a space switch used to rebuild a
-/// SwiftUI background whenever the theme changed.
+/// The same paged backdrop fills the window and the floating sidebar.
 @MainActor
-final class SpaceBackgroundView: NSView {
-    private let store: SidebarStore
-    private let ui: SidebarUIState
+final class SpaceBackgroundView: NSView, FloatingSidebarTint {
     private let gradient: PagedGradientView
-    private let noise = ThemeNoiseView()
 
-    init(store: SidebarStore, ui: SidebarUIState) {
-        self.store = store
-        self.ui = ui
-        gradient = PagedGradientView(store: store, ui: ui)
+    init(store: SidebarStore, ui: SidebarUIState, floating: Bool = false) {
+        gradient = PagedGradientView(store: store, ui: ui, premultiplied: floating)
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(gradient)
-        addSubview(noise)
-        observe()
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    private func observe() {
-        let palette = withObservationTracking { store.focusedSpace(window: ui.windowID).theme.palette } onChange: { [weak self] in
-            Task { @MainActor in self?.observe() }
-        }
-        noise.apply(palette)
+    func finishMaterialHandoff(to spaceID: UUID) { gradient.finishMaterialHandoff(to: spaceID) }
+
+    var tintCoverage: String {
+        guard let colours = gradient.layerColorsOnScreen, let first = colours.first else { return "none" }
+        return String(format: "%.3f", first.alpha)
     }
 
     override func layout() {
         super.layout()
         gradient.frame = bounds
-        noise.frame = bounds
     }
-
 }
 
 extension ThemeNoiseView {
@@ -429,15 +450,34 @@ final class PaletteBackgroundView: NSView {
 final class PagedGradientView: NSView {
     private let store: SidebarStore
     private let ui: SidebarUIState
+    private let premultiplied: Bool
     private let gradient = CAGradientLayer()
+    private struct Grain: Hashable {
+        let texture: ThemeOverlay
+        let isDark: Bool
+
+        init(_ palette: SpacePalette) {
+            texture = palette.texture
+            isDark = palette.isDark
+        }
+    }
+    private var grainViews: [Grain: ThemeNoiseView] = [:]
     private var placed: (index: Int, ids: [UUID], swipe: CGFloat)?
     private var pendingVelocity = 0.0
+    private var materialHandoff: (spaceID: UUID, colors: [CGColor])?
+    private var materialCover: (layer: CAGradientLayer, spaceID: UUID)?
+    private var retireMaterialCover: DispatchWorkItem?
+    private var materialCoverLink: CADisplayLink?
+    private var materialCoverStart: CFTimeInterval?
+    private static let materialClearance: Double = 0.07
+    private static let materialFadeDuration: Double = 0.22
     private static let samples = SpaceBackground.sampleCount
     private static let settleKey = "settle"
 
-    init(store: SidebarStore, ui: SidebarUIState) {
+    init(store: SidebarStore, ui: SidebarUIState, premultiplied: Bool = false) {
         self.store = store
         self.ui = ui
+        self.premultiplied = premultiplied
         super.init(frame: .zero)
         wantsLayer = true
         gradient.locations = (0..<Self.samples).map { NSNumber(value: Double($0) / Double(Self.samples - 1)) }
@@ -483,10 +523,13 @@ final class PagedGradientView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.frame = bounds
+        for view in grainViews.values { view.frame = bounds }
         // Arc's axis across the whole window (#669).
         let axis = SpaceBackground.layerAxis(bounds.size)
         gradient.startPoint = axis.start
         gradient.endPoint = axis.end
+        materialCover?.layer.startPoint = axis.start
+        materialCover?.layer.endPoint = axis.end
         CATransaction.commit()
         update()
     }
@@ -498,28 +541,190 @@ final class PagedGradientView: NSView {
         let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
         let palettes = spaces.map(\.theme.palette)
         let swipe = ui.spaceSwipe
-        let target = Self.colors(palettes, at: Double(index) + Double(swipe))
+        let position = Double(index) + Double(swipe)
+        // The pager can rebase to the winning Space before its next write of
+        // zero. The backdrop must settle from the last frame the fingers drew,
+        // not redraw that frame with the winning Space's opacity rules.
+        if premultiplied, swipe != 0, !ui.spaceSwipeTracking, placed?.swipe != 0 { return }
+        var target = Self.colors(palettes, at: position, premultiplied: premultiplied)
+        if premultiplied, ui.spaceSwipeTracking, swipe != 0 {
+            let neighbor = min(palettes.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
+            if !palettes[index].vibrant, palettes[neighbor].vibrant,
+               (hasLivePage(in: ids[index]) || hasLivePage(in: ids[neighbor])) {
+                // A bright outgoing web page must not become the backdrop of
+                // the next Space before that Space is selected. Move the hue
+                // with the fingers, then let its material in after commitment.
+                // Composite against a neutral approximation of the material,
+                // rather than displaying the raw, fully saturated tint.
+                let origin = SpaceBackground.samples(palettes[index])
+                let destination = SpaceBackground.opaquePreview(palettes[neighbor])
+                let progress = min(1, abs(Double(swipe)))
+                target = zip(origin, destination).map { Self.mix($0, $1, progress).cgColor }
+            }
+        }
         let releasedSwipe = placed.map { $0.swipe != 0 } ?? false
         let moved = placed.map { $0.index != index || $0.swipe != 0 } ?? false
         let sameSpaces = placed?.ids == ids
         placed = (index, ids, swipe)
-        // A gesture writes its latest colours straight to the model. The presentation
-        // layer may still show an older frame when the same event releases the gesture.
-        let from = releasedSwipe ? gradient.colors : gradient.presentation()?.colors ?? gradient.colors
-        if swipe == 0, !ui.spaceSwipeTracking, moved, sameSpaces, let from {
-            // The strip's spring, Arc's (LibrarySwipe.response, #613): on Dia's 0.4 s the tint trailed the sidebar.
-            let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
-            spring.keyPath = "colors"
-            spring.fromValue = from
-            spring.toValue = target
-            spring.initialVelocity = pendingVelocity
-            spring.duration = spring.settlingDuration
+        let dragging = swipe != 0 || ui.spaceSwipeTracking
+        // Both the tint and texture must use the model value in the last drag
+        // frame. The render server may not have displayed that frame yet.
+        let interruptingCover = materialCover.map { dragging || $0.spaceID != ids[index] } ?? false
+        let from = interruptingCover ? layerColorsOnScreen
+            : releasedSwipe ? gradient.colors : gradient.presentation()?.colors ?? gradient.colors
+        if interruptingCover { removeMaterialCover() }
+        let releasesOpaqueTint = premultiplied && releasedSwipe && !dragging && sameSpaces
+            && (from as? [CGColor])?.first?.alpha == 1 && (target.first?.alpha ?? 1) < 1
+        if dragging || materialHandoff?.spaceID != ids[index] { materialHandoff = nil }
+        if releasesOpaqueTint {
+            // The profile is selected, but the outgoing page can still be in
+            // the window server. Keep the opaque preview until the controller
+            // has actually swapped the content underneath the floating panel.
+            materialHandoff = (ids[index], target)
+        }
+
+        let spring: CASpringAnimation?
+        if !dragging, moved, sameSpaces {
+            let settle = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+            settle.initialVelocity = pendingVelocity
+            settle.duration = settle.settlingDuration
             pendingVelocity = 0
-            setColors(target)
-            gradient.add(spring, forKey: Self.settleKey)
+            spring = settle
         } else {
-            if swipe != 0 || ui.spaceSwipeTracking { gradient.removeAnimation(forKey: Self.settleKey) }
-            setColors(target)
+            spring = nil
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if materialHandoff == nil { setColors(target) }
+        if let spring {
+            gradient.removeAnimation(forKey: Self.settleKey)
+            if materialHandoff == nil, let from, (from as? [CGColor]) != target {
+                addSettle(spring, to: gradient, keyPath: "colors", from: from, toValue: target)
+            }
+        } else if dragging {
+            gradient.removeAnimation(forKey: Self.settleKey)
+        }
+        updateGrain(palettes, at: position, dragging: dragging, releasedSwipe: releasedSwipe, spring: spring)
+        CATransaction.commit()
+    }
+
+    private func hasLivePage(in spaceID: UUID) -> Bool {
+        store.visiblePaneTabIDs(in: spaceID, window: ui.windowID)
+            .contains { store.item($0)?.isEmptyTab == false }
+    }
+
+    func finishMaterialHandoff(to spaceID: UUID) {
+        guard let handoff = materialHandoff, handoff.spaceID == spaceID else { return }
+        materialHandoff = nil
+        let from = gradient.colors ?? handoff.colors
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        removeMaterialCover()
+
+        // Keep the new tint fully composed with its material below the
+        // outgoing preview. Fading the opaque preview is a blend of the two
+        // visible colours. Animating RGBA stops directly briefly mixed a
+        // brighter raw tint with high opacity, above both visible endpoints.
+        let cover = CAGradientLayer()
+        cover.frame = gradient.frame
+        cover.startPoint = gradient.startPoint
+        cover.endPoint = gradient.endPoint
+        cover.locations = gradient.locations
+        cover.colors = from
+        layer?.insertSublayer(cover, above: gradient)
+        materialCover = (cover, spaceID)
+        setColors(handoff.colors)
+
+        CATransaction.commit()
+
+        materialCoverStart = nil
+        let link = displayLink(target: self, selector: #selector(stepMaterialCover))
+        materialCoverLink = link
+        link.add(to: .main, forMode: .common)
+        // If the display sleeps or the panel goes away, there is no frame on
+        // which to finish. Retire a cover that never received a display tick.
+        let retire = DispatchWorkItem { [weak self, weak cover] in
+            guard let self, let cover, self.materialCover?.layer === cover else { return }
+            self.removeMaterialCover()
+        }
+        retireMaterialCover = retire
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: retire)
+    }
+
+    @objc private func stepMaterialCover(_ link: CADisplayLink) {
+        guard let cover = materialCover?.layer else { removeMaterialCover(); return }
+        let start = materialCoverStart ?? link.targetTimestamp
+        materialCoverStart = start
+        let elapsed = link.targetTimestamp - start - Self.materialClearance
+        guard elapsed > 0 else { return }
+        let t = min(1, elapsed / Self.materialFadeDuration)
+        if t >= 1 { removeMaterialCover(); return }
+        // One scalar write to the live layer per frame. The old Chromium
+        // surface has had time to clear, and no interpolated raw tint is used.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cover.opacity = Float(1 - t * t * (3 - 2 * t))
+        CATransaction.commit()
+    }
+
+    private func removeMaterialCover() {
+        retireMaterialCover?.cancel()
+        retireMaterialCover = nil
+        materialCoverLink?.invalidate()
+        materialCoverLink = nil
+        materialCoverStart = nil
+        materialCover?.layer.removeFromSuperlayer()
+        materialCover = nil
+    }
+
+    private func addSettle(_ spring: CASpringAnimation, to layer: CALayer,
+                           keyPath: String, from: Any, toValue: Any) {
+        guard let animation = spring.copy() as? CASpringAnimation else { return }
+        animation.keyPath = keyPath
+        animation.fromValue = from
+        animation.toValue = toValue
+        layer.add(animation, forKey: Self.settleKey)
+    }
+
+    private func updateGrain(_ palettes: [SpacePalette], at position: Double, dragging: Bool,
+                             releasedSwipe: Bool, spring: CASpringAnimation?) {
+        let (lo, hi, f) = Self.neighbors(palettes, at: position)
+        var amounts: [Grain: Double] = [:]
+        for (palette, weight) in [(palettes[lo], 1 - f), (palettes[hi], f)] where weight > 0 && palette.noise > 0 {
+            amounts[Grain(palette), default: 0] += weight * palette.noise
+        }
+        for key in amounts.keys where grainViews[key] == nil {
+            let view = ThemeNoiseView(frame: bounds)
+            view.apply(noise: 0, isDark: key.isDark, texture: key.texture)
+            grainViews[key] = view
+            addSubview(view)
+        }
+        for (key, view) in grainViews {
+            guard let layer = view.layer else { continue }
+            let target = (amounts[key] ?? 0) * NoiseTexture.strength(key.texture, isDark: key.isDark)
+            let from = releasedSwipe ? layer.opacity : layer.presentation()?.opacity ?? layer.opacity
+            if view.alphaValue != target { view.alphaValue = target }
+            if let spring {
+                layer.removeAnimation(forKey: Self.settleKey)
+                if from != Float(target) {
+                    addSettle(spring, to: layer, keyPath: "opacity", from: from, toValue: Float(target))
+                }
+            } else if dragging {
+                layer.removeAnimation(forKey: Self.settleKey)
+            }
+        }
+    }
+
+    var layerColorsOnScreen: [CGColor]? {
+        guard let bottom = (gradient.presentation()?.colors ?? gradient.colors) as? [CGColor] else { return nil }
+        guard let cover = materialCover?.layer, let top = cover.colors as? [CGColor] else { return bottom }
+        let opacity = Double(cover.presentation()?.opacity ?? cover.opacity)
+        return zip(bottom, top).map { lower, upper in
+            guard let lower = NSColor(cgColor: lower), let upper = NSColor(cgColor: upper) else { return lower }
+            let top = opacity * upper.alphaComponent
+            let progress = top / max(0.0001, upper.alphaComponent + (1 - upper.alphaComponent) * top)
+            return Self.mixVisible(lower, upper, progress).cgColor
         }
     }
 
@@ -547,13 +752,32 @@ final class PagedGradientView: NSView {
         CATransaction.commit()
     }
 
-    static func colors(_ palettes: [SpacePalette], at position: Double) -> [CGColor] {
+    private static func neighbors(_ palettes: [SpacePalette], at position: Double) -> (Int, Int, Double) {
         let last = max(0, palettes.count - 1)
         let p = min(max(position, 0), Double(last))
         let lo = Int(p.rounded(.down)), hi = min(last, lo + 1)
-        let f = p - Double(lo)
+        return (lo, hi, p - Double(lo))
+    }
+
+    static func colors(_ palettes: [SpacePalette], at position: Double, premultiplied: Bool = false) -> [CGColor] {
+        let (lo, hi, f) = neighbors(palettes, at: position)
         let a = SpaceBackground.samples(palettes[lo]), b = SpaceBackground.samples(palettes[hi])
-        return zip(a, b).map { mix($0, $1, f).cgColor }
+        return zip(a, b).map { x, y in
+            guard premultiplied, f > 0, f < 1, x.alphaComponent != y.alphaComponent else { return mix(x, y, f).cgColor }
+            return mixVisible(x, y, f).cgColor
+        }
+    }
+
+    // Weight the visible contribution, not the colours of clear pixels.
+    private static func mixVisible(_ x: NSColor, _ y: NSColor, _ f: Double) -> NSColor {
+        let x = x.usingColorSpace(.sRGB) ?? x, y = y.usingColorSpace(.sRGB) ?? y
+        let wa = (1 - f) * x.alphaComponent, wb = f * y.alphaComponent
+        let alpha = wa + wb
+        guard alpha > 0 else { return .clear }
+        func blend(_ x: Double, _ y: Double) -> Double { (wa * x + wb * y) / alpha }
+        return NSColor(srgbRed: blend(x.redComponent, y.redComponent),
+                       green: blend(x.greenComponent, y.greenComponent),
+                       blue: blend(x.blueComponent, y.blueComponent), alpha: alpha)
     }
 
     private static func mix(_ x: NSColor, _ y: NSColor, _ f: Double) -> NSColor {
