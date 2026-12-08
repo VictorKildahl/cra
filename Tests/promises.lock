@@ -2871,6 +2871,9 @@
 #1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::profilesChangedOnBothMacsKeepBoth  2fa6e7519b06
 #1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::theDefaultProfileRenamedHereKeepsItsName  69a6d1f709a8
 #1359  Packages/CraCore/Tests/CraCoreTests/SidebarMergeTests.swift::theDefaultProfilesNameRenamedHereIsKept  16c55d8281d7
+#1360  Packages/CraCore/Tests/CraCoreTests/DeleteShortcutTests.swift::modifiedDeleteKeysCanBeShortcuts  6090b4c854a1
+#1360  Tests/KeyBindingsTests.swift::recordedDeleteShortcuts  00c89a7308de
+#1360  Tests/Scenarios/forward-delete-shortcut.scenario  00cec48463e3
 #1361  Packages/CraCore/Tests/CraCoreTests/MCPAgentsTests.swift::aDamagedAgentIsAskedAgain  08f60124e7cf
 #1361  Packages/CraCore/Tests/CraCoreTests/MCPAgentsTests.swift::aDamagedAgentKeepsTheOtherAnswers  2f84d667bd2f
 #1361  Packages/CraCore/Tests/CraCoreTests/MCPAgentsTests.swift::aDroppedRefusalIsAskedAgain  2cca370be5c8

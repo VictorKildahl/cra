@@ -1,0 +1,14 @@
+# promise: #1360
+# Settings ▸ Shortcuts can record ⌫ and ⌦ with ⌘, ⌃ or ⌥ (CraCore KeyChord.recordingStep, deleteWithAModifierIsRecorded):
+# before, any ⌫ or ⌦ removed the shortcut. A ⌘⌦ recorded for Open Task Manager (keybindings.json, as the recorder
+# saves it: NSDeleteFunctionKey U+F728 with ⌘) opens it from a page that has the keyboard.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed keybindings.json {"taskManager":[{"key":"","modifiers":1048576}]}
+pace 0.5
+
+cra://open?url=${PAGE}?n=front
+expect-log GET /page\.html\?n=front
+wait 2
+cra://debug?key=%EF%9C%A8,117,1048576&page=1
+expect-log task manager: opened from the page in front
