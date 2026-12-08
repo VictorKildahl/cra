@@ -39,7 +39,7 @@ public enum MobilePressHaptics {
     /// The page menu's controls that tick only as the finger comes down: its tiles that act at
     /// once, its rows, the zoom stepper and the footer.
     public static let pressButtons: Set<String> = [
-        "menu-tile-findOnPage", "menu-tile-share",
+        "menu-tile-findOnPage", "menu-tile-readerMode", "menu-tile-share",
         "menu-row-displayOptions", "menu-row-translate", "menu-row-readerMode",
         "menu-row-requestDesktopSite", "menu-row-siteSettings",
         "menu-zoom-in", "menu-zoom-out", "menu-zoom-value",

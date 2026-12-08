@@ -25,7 +25,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Save Page As | File ▸ Save Page As ⇧⌘S | done | |
 | File menu: Share…, New Profile, Arc's sections | File ▸ Share…, File ▸ New Profile | done | GitHub #279: the File menu has Arc 1.172.1's five sections and rows (FileMenu); Share… opens the system share list under the toolbar, New Profile the New Profile dialog; Close Tab shows only with a tab selected; New Space… moved to Spaces, New Folder… to Tabs. |
 | Tabs menu: Arc's rows and groups, extras kept as shortcuts | Tabs | done | GitHub #622: the visible menu has Arc 1.173.1's three groups. Cra's additional actions stay available through hidden shortcut rows, Settings ▸ Shortcuts, the command bar and tab menus. Rows are dimmed when choosing them would do nothing; unlike Arc, Next and Previous are dimmed in a fully empty space or with one tab (a deviation Victor approved, 20 Nov 2026). |
-| Capture Full Page / Portrait Mode | File, URL-bar menu | done | Portrait: 390 × 844 pt at 3x. |
+| Capture Full Page / Portrait Mode | File, URL-bar menu | done | Capture in Portrait Mode is Arc 1.176.1's (GitHub #1295): a popover off the page's left edge with a preview, a watermark switch, Use Website Color, a colour slider and Use Desktop Wallpaper (remembered); its button copies the visible page framed in glass on that background, 5088 px wide, "Captured with Cra" under it (`PortraitCapture`, `PortraitCapturePopover`, scenario portrait-capture). It was a 390 × 844 pt phone-width shot before. |
 | Capture | File ▸ Capture… ⇧⌘2, Site Control Center camera | done | Arc's mode: grey page, lens, click or drag, Copy / Save… / Send via iMessage… / Retake / New Easel (CaptureOverlay). A click takes Arc's choice (its score, from the binary). Cra's own, not in Arc: holding ⌥ takes the element right under the pointer instead, a title line, a button, inside open shadow roots too (GitHub #451, Victor 16 Nov 2026, `ContentCapture.choose`). |
 | Copy URL without trackers | Copy URL ⇧⌘C ("Copy the current tab's URL without trackers") | done | utm_* and click ids dropped (CleanURL). |
 | Menu on several picked tabs | ⌘/⇧-click tabs, right-click one | done | Arc 1.17x's rows, read over AX (PickedTabsMenu, #356): Copy Links, Share N Items… \| Change Icon… (dimmed), Mute \| Open in Split View (dimmed past four), Duplicate, Move to ▸ (spaces, New Space…), New Folder with N Items \| Archive Tabs (pinned picks too), Archive Tabs Below (dimmed, Today rows only); with an Easel among the picks the short menu ending in Archive Items. Share asks first with Arc's "Send this Folder to anyone, on any browser." sheet (AppDialog.shareLink), as Share Folder… now does. |
@@ -53,13 +53,14 @@ or Arc-only service), per CONTRIBUTING.md.
 | Page zoom | View ▸ Zoom In / Zoom Out / Zoom to Actual Size (⌘+ ⌘− ⌘0): Chrome's steps (100 → 110 → 125 %), each one shown as a toast at the page's top right ("125%", "100%"), gone after about 4.9 s or a click | done | Measured in Arc 1.174.3 (26 Nov 2026): the same ShinyToast as every other toast; no lasting badge in the address bar or sidebar field. `PageZoomSteps` (CraCore), `page-zoom-toast` scenario (#856). |
 | Help menu | Getting Started, Release Notes, Contact the Team, Visit Help Center, Restore Data | done | Cra Help (Arc's Help Center and Getting Started guide), Release Notes, Report an Issue… (Contact the Team), Essential Keyboard Shortcuts, Troubleshooting ▸ Task Manager / Reveal Data / Copy Info. *skip*: Restore Data and Export Arc Notes (Arc's account and Notes), Record Trace (chrome://tracing is a developer tool). |
 | Ad blocker upsell card, Account, Sign Out, Send to Dia, Share Space | | *skip* | Account/cloud. |
-| Membership card, Gift Arc to a Friend | Settings ▸ Account | done (Cra's own) | Settings' first tab, named after the user like Arc's (GitHub #372): a member card made on the Mac (macOS name, a nickname, EARLY '26, a months stamp in the first year, then anniversaries, the day Cra first ran), which turns toward the pointer as Arc's does (measured on a recording of Arc, 4 Dec 2026: it grows 5 %, the corner under the pointer comes forward, up to 2° at an edge, and a soft light washes its art, most on the pointer's side; off it, it eases back flat in about 0.3 s and the light fades in 0.8 s; with Reduce Motion it stays flat and the light shows still in its middle; Cra keeps the card up while the pointer is on the grown, turned card, where Arc drops it near the edge because it reads the pointer only on the flat card; `MemberCardTilt`, scenario member-card-tilt), its share, save and copy buttons, whose picture stays flat, the default-browser banner, and "Share Cra with a Friend", whose sheet copies or shares crabrowser.app tagged `utm_campaign=share`. The Library's gift button, right of its back arrow as in Arc, opens the same sheet on the browser window (scenario library-gift). No account, server or gift unlocks. |
+| Membership card, Gift Arc to a Friend | Settings ▸ Account | done (Cra's own) | Settings' first tab, named after the user like Arc's (GitHub #372): a member card made on the Mac (macOS name, a nickname, EARLY '26, a months stamp in the first year, then anniversaries, the day Cra first ran), which turns toward the pointer as Arc's does (measured on a recording of Arc, 4 Dec 2026: it grows 5 %, the corner under the pointer comes forward, up to 2° at an edge, and a soft light washes its art, most on the pointer's side; off it, it eases back flat in about 0.3 s and the light fades in 0.8 s; with Reduce Motion it stays flat and the light shows still in its middle; Cra keeps the card up while the pointer is on the grown, turned card, where Arc drops it near the edge because it reads the pointer only on the flat card; `MemberCardTilt`, scenario member-card-tilt), its share, save and copy buttons, whose picture stays flat, the default-browser banner, and "Share Cra with a Friend", whose sheet copies or shares crabrowser.app/move-from-arc tagged `utm_campaign=share`. The Library's gift button, right of its back arrow as in Arc, opens the same sheet on the browser window (scenario library-gift), and so does Cra ▸ Share Cra, under Settings… where Arc's app menu has Share Arc, which the command bar finds too (`AppMenu`, scenario share-cra-menu). No account, server or gift unlocks. |
 | Space icon: Emoji and Icon tabs | Space header icon, Change Space Icon… | done, plus an Image tab and a search on the Icon tab (Cra's own) | Arc's picker has Emoji and Icon. Cra adds Image (GitHub PR #395, Victor agreed 12 Nov 2026): a PNG, SVG or other picture, chosen or dropped, stored as a 96 px PNG in `Space.iconImage`. The dock fades it like an emoji while its space is closed. An older Cra shows the space with no icon (a dot) and drops the picture when it saves. The Icon tab shows Arc's 56 glyphs, then 64 more (PR #638). Its search field is Cra's own, Arc's Icon tab has none: it finds any SF Symbol the Mac can draw by name or by the SF Symbols app's keywords, Return picks the first match, and the menu next to it browses by category (`SFSymbolCatalog`, scenario space-symbol-search). The field costs one of Arc's seven rows, so the tab scrolls from the start. Esc closes the picker, as in Arc, and with text in the search field the first Esc clears it first, as in Arc; a split's, a tab's and a folder's picker too (IconPickerEscape). |
-| Folder icon: Change Icon… | Folder row menu, Change Icon… | done, plus a search (Cra's own) | Arc's folder picker: an "Icon" title, Remove while the folder has one, and its 24 glyphs eight to a row (`FolderSymbol`, Ionicons). Cra adds the space Icon tab's search (asked for on PR #1185, Victor agreed 4 Dec 2026): the grid opens on Arc's 24, then the space picker's symbols less the three a space draws as Arc's artwork, so a folder can wear its space's icon; typing searches every SF Symbol the Mac can draw, Return picks the first match, and the menu beside the field browses by category. The popover is 272 × 272 pt, as the space picker, instead of Arc's 272 × 144. An SF Symbol is saved under `SidebarItem.folderSystemSymbol`, beside `folderSymbol`: a Cra from before it shows that folder with no icon and drops it when it saves. Scenario folder-symbol-search. |
+| Folder icon: Change Icon… | Folder row menu, Change Icon… | done, plus a search and More folder icons (Cra's own) | Arc's folder picker: an "Icon" title, Remove while the folder has one, and its 24 glyphs eight to a row (`FolderSymbol`, Ionicons). Cra adds the space Icon tab's search (asked for on PR #1185, Victor agreed 4 Dec 2026): the grid opens on Arc's 24, then the space picker's symbols less the three a space draws as Arc's artwork, so a folder can wear its space's icon; typing searches every SF Symbol the Mac can draw, Return picks the first match, and the menu beside the field browses by category. The popover is 272 × 272 pt, as the space picker, instead of Arc's 272 × 144. An SF Symbol is saved under `SidebarItem.folderSystemSymbol`, beside `folderSymbol`: a Cra from before it shows that folder with no icon and drops it when it saves. Scenario folder-symbol-search. Settings ▸ Tabs ▸ "More folder icons" (Cra's own, Discussion #915, off by default) goes past Arc: Change Icon… opens a tab's Emoji \| Icon picker, as a group's on Open folders on cards does, its Icon tab the folder grid above; Inside Folder \| Replace Folder under it puts the icon on the folder's front, as Arc does, or alone in the glyph's place, as Dia draws a group's icon; and with Apple Intelligence on, a row of up to 5 symbols titled Apple Intelligence, not Suggested as the category menu's default is, sits over the Icon tab's grid, also in a group's picker on cards. The Mac's model turns the folder's name and tab titles into keywords, the SF Symbol search turns those into at most 12 candidates, and the model picks only among them, so it never names a symbol the Mac can't draw; nothing leaves the Mac (`FolderIconSuggestion`, `FolderIconSuggestionService`). The emoji is saved as `folderEmoji` and the place as `folderIconReplaces`, each only when set. Off, a folder looks as in Arc: an emoji isn't drawn and an icon sits inside the folder, both kept for when it is on (`FolderIconLook`, scenario more-folder-icons). |
 | Max: 5-Second Previews | Settings ▸ Max | done | Arc's hover cards on the Mac's Apple Intelligence: Arc's links on Google, X and Hacker News, or Shift on any link (the small card within the site); Arc's prompt, card, timing and share menu (arc-reverse-engineering.md). |
 | Max: Ask on Page | ⌘F, Settings ▸ Max | done | Arc's find-or-ask card on the Mac's Apple Intelligence (#393): typing finds, Ask asks about the page with Arc's prompt, quotes with Find on Page, "This page was long, so I read the first N%." (arc-reverse-engineering.md). |
 | Max: Instant Links | ⌘T, Settings ▸ Max | done | Shift-Return on a search in ⌘T, on the Mac's Apple Intelligence (#407): the "Searching the web for you…" row with Arc's spinning flower, then the top Google results as tabs, a split or a folder, placed as Arc places them. Only the queries leave the Mac, to the search engine. Differences: counts the phrase states are honoured (Arc ignores them), only the top result opens otherwise (Arc often opens every result on the page), a split holds at most 4 panes, a model that fails falls back to searching the phrase as typed, and there is no Brave fallback: when Google's page can't be read Cra opens Google's results page for that search (one tab, whatever the count), and an incognito space or another engine opens that engine's results page, one per search (arc-reverse-engineering.md). |
 | Max: ChatGPT in the Command Bar, New ChatGPT Message ⌥⌘G | ⌘T, ⌥⌘G, Settings ▸ Max | done | Victor asked for it as in Arc (#828, 27 Nov 2026). Off by default; "chatg" + Tab scopes ⌘T to ChatGPT ("Ask ChatGPT  Tab", pill in Arc's #75A99C, "Send a Message…"), a question gets the "Ask ChatGPT" row third, ⌥⌘G opens the bar scoped (the plain bar when off). The message opens chatgpt.com/?q= as a new tab, as a site search does; Cra itself sends nothing to OpenAI. Measured live on Arc 1.174 (arc-reverse-engineering.md). Arc 1.174's own Return in that scope opened nothing in two tries (presumably a remote gate), so where it opens follows Arc's other site searches. |
+| Focus on a space from the command bar | ⌘T, typing a space's name | done, plus word starts (Cra's own) | Arc lists "Focus on <space>" when the typed text starts the space's whole name. Seen in Arc on 5 Dec 2026: "RT" lists the web search first and Focus on RT second, and "RT " (a space after the name) lists Focus on RT first; with spaces RNDM and RNDM EU, "RNDM" lists both after the search, and "RNDM " lists the exact name first. Cra lists the row first and selects it once two letters name a space, with or without the space after it (#911), also before a tab whose address the text completes; before a command the text names ("library", Open Library…) only with a space after whole words of the name ("library ", but not "print " for Printing). Cra goes past Arc: each typed word starts a word of the name, in order, from its first word, so "lo s" and "lo spac ne" find LONG SPACE NEME. A word from inside the name ("space") never puts that space first, so a search that shares a word with a space keeps Return. With several matches the exact name wins, then the shortest (`CommandBarRanking.leadingSpace` and `firstRow`, scenario command-bar-space-first). |
 
 ## 2. Menu bar and shortcuts
 
@@ -129,8 +130,11 @@ picked result opens its tab scrolled to the row, lit for a moment. The index is 
 Cra's own, not in Arc (GitHub #999, after Dia 1.58.1's "⌘-clicking links creates tab groups", Victor 30 Nov 2026):
 Settings ▸ Links ▸ "Group links you ⌘-click", off by default. A link ⌘-clicked (or middle-clicked) in a loose Today tab
 makes an open folder "Group N" in that tab's place with the tab and then the link's in it; further links from a tab in
-it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
-folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, or given a folder inside it
+by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. Unlike other folders it lives in Today, as Dia's do
+(`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+From a pane of a split in Today the whole split takes the tab's place, as one row, and the link's tab goes below it in
+the group (#1339, `LinkGroupFolder.row(of:)`, scenario link-group-split-command-click).
 Links ⌘-clicked in a pinned tab or a favorite (brady-sewall on #999, Dia 1.58.2 measured 30 Nov 2026, the same for both):
 the pinned tab or favorite stays where it is. Its first link opens loose where new tabs go; the second makes "Group N" in
 that tab's place with both; later ones go to the group's end. The group goes at one tab like the others, and the tab
@@ -141,6 +145,27 @@ from its tabs by the Mac's Apple Intelligence model once two of them have titles
 name is Cra's, so the folder stays a link group (it still gathers links and goes at one tab); a group someone renamed is a
 plain folder and never asked about (`LinkGroupNames`, `TidyGroupNamesService`, scripts/test-tidy-group-names.sh,
 scenario tidy-group-names).
+Max ▸ Add emoji to new tab groups (Cra's own, after Dia, whose cloud AI picks a group's emoji), off by default, beside
+Tidy Group Names and dimmed while Apple Intelligence can't run: on Open folders on cards a group in Today that first
+holds tabs from two or more sites gets one emoji, once, that the Mac's Apple Intelligence model picks from its tab
+titles, two seconds after, so the pages have their titles. The model gets the titles and nothing else, and nothing
+leaves the Mac. Tabs that join or leave later do not change it, an icon the person picks in Change Icon… replaces it,
+and a group that held two sites when Cra started, or when the switch came on, is not new. A ⌘-click group, a Tidy Tabs
+group and a live folder get none: they show the tab clicked from or keep their glyph. A folder in Pinned gets none
+there, where it shows its first tab's logo; let go in Today it is a new group there, and so is a ⌘-click group that
+becomes the person's, by a name typed or a group put inside it. Without Apple Intelligence a group shows its first
+tab's logo (`GroupEmoji`, `GroupEmojiService`, scenarios tab-group-emoji and tab-group-emoji-off).
+Max ▸ Add color to new tab groups (Cra's own, after Dia's colors), off by default: on Open folders on cards, a group at
+the top of its list (a person's, a ⌘-click group, a Tidy Tabs group) that first holds tabs from two or more sites gets one
+of Dia's colors once. Each tab's toolbar color, once a reading of the page the tab shows has stored it (not the last
+site's, which a tab keeps while its next page loads, until a page that loaded behind is on screen, and until the reading
+comes back, which can fail), or else its icon's main color, maps to the nearest of Dia's 7 in OKLCH's hue and chroma;
+greys, near-whites and near-blacks give none. With one candidate that is the color; with more, the Mac's Apple
+Intelligence model picks one from the tab titles, and an answer outside them, a failure or a timeout gives the one most
+tabs gave. It writes only over no color, and tabs that join later change nothing; a group inside a group inherits
+(`GroupAutoColor`, `GroupAutoColorService`, scenario tab-group-auto-color).
+Here Cra differs from Arc, whose folders have no color and whose Max has no such row, and follows Dia: the colors are
+Dia's, and a pick from the group's menu replaces the color given, as it replaces any group color.
 A ⌘-click group's header offers Tidy's ✕ under the pointer, on cards and off, as Dia's group header does (Discussion
 #1104): it archives the group's tabs and the group goes with them, while a pinned tab or favorite its links came from
 stays (scenario link-group-close). One ⇧⌘T or ⌘Z right after it builds the group again as it was, in its place, with its
@@ -261,6 +286,62 @@ on into another Space's list at the sidebar's edge or into another window's side
 sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
 A link dragged in from a page keeps Arc's line.
 
+On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
+group there, also one let go on a group in Today, where Arc unpacks it (`TabGroupEdits.unpacksIntoToday`). A group's
+menu has Dia's New Group after New Tab in Group, in place of New Folder Inside: an empty group named Group N, the lowest N
+the space has free,
+at the group's top, open, its name ready to type, with each closed group around it opened, at any depth
+(`GroupNesting`, scenario tab-group-nesting). A Tidy Tabs group holds only tabs and splits and goes into no group, so a
+drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
+then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today or in Pinned shows a
+site's logo, not a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
+folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too, and for a ⌘-click group the
+tab clicked from, the pinned tab or favorite whose links it holds; a group with nothing in it shows a dashed square
+(`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same icon. The icon picked is
+saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
+goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
+when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
+it, with no logo and no emoji. On cards a folder's Share Folder… is Share Group…, and its question and its toast say
+Group (`TabGroupEdits.shareRow`), and the Create Folder button on a Tidy Tabs header says Create Group
+(`TabGroupEdits.createFolderHelp`). A group with no name is Group, the command bar says Group under a group's row
+(`containerName`), and one made with no name given is New Group (`TabGroupEdits.newName`). The badge of a drag over a
+group still says Move to Folder. Off, every folder is Arc's again, and the icon picked stays for when cards are back.
+
+Cra's own, not in Arc (after Dia 1.58): on Open folders on cards a person makes groups as in Dia. A tab's menu has New
+Group with Tab after Duplicate, which puts a group named Group N, the lowest N the space has free, in the tab's place,
+open and holding the tab, its name ready to type; it has no key, as Dia's ⌃⌘N is Blank Window in Cra, and Settings ▸
+Shortcuts can give it one. On a pane of a split, from the command bar or a key, the group takes the split's place and holds
+the whole split, as one row, and ⌘Z puts the split back whole (#1338, scenario tab-group-new-group-split). Move to
+Group ▸ follows, in place of Move to Folder ▸: the space's groups, Pinned's then
+Today's, a nested one after its parent, and the tab goes to the end of the one picked (`TabGroupEdits.newGroup(with:)`,
+`TabGroupEdits.moveTargets`, scenario tab-group-new-group). A group a person makes is a plain folder, so it stays with
+one tab and in Today; a ⌘-click group still goes at one tab unless it was renamed, and a name from Tidy Group Names is
+no rename. A group below the line shows ✕ under the pointer and its menu ends in Close; a pinned one shows none and its
+menu ends in Delete; each archives every tab of the group and removes it. The ✕ and Close first ask each page that wants
+to keep the user, as ⌘W does (#944), and the group goes once every page lets go. When Today's archive, the automatic one,
+Clear, or Archive Tabs Below, Above or Others, takes every tab of a group, the group goes too, so a tab brought back
+comes back loose at the top of Today (`TabGroupEdits.goneWithArchive`). ⌘W on a group's last tab in Today takes the
+group too, and each group around it left with nothing, as in Dia; Archive Tab in a tab's menu, which shows ⌘W's key,
+and Archive Tabs in the menu of picked tabs do the same, and a tab's ✕ leaves its group (`TabGroupEdits.goneWithCommandW`,
+scenario tab-group-command-w). After a group's ✕, Close or ⌘W on its last tab, one ⇧⌘T or ⌘Z brings the whole group back
+in its place with its tabs and the groups inside it, as after a ⌘-click group's ✕; after Delete on a pinned group, ⇧⌘T
+brings back the folder first and then one tab per press, as after Delete Folder (`TabGroupEdits.closesWhole`, StoreTests
+`closeAndCommandWOnCardsReopenTheGroupWhole`, scenarios tab-group-new-group and tab-group-command-w). Tabs picked with
+⌘/⇧-click get New Group with N Tabs in place of Arc's New Folder with N Items: a group in the first pick's place in
+Today, or in Pinned when every pick is pinned (`TabGroupEdits.newGroup(with:)`, scenario tab-group-picked-group). New
+Folder in the + menu, the Tabs menu, a space's menu and the command bar reads New Group and makes an empty group at the
+top of Today (scenario tab-group-new-group-empty). ⌘Z right after New Group with Tab or New Group with N Tabs removes
+the group and puts each tab back where it was, also from the group's name field until a name is typed
+(`TabGroupEdits.unmade`, scenario tab-group-undo-new-group). A group's menu, a ⌘-click group's too, is Dia's, in Dia's
+order (`TabGroupEdits.menu`, scenario tab-group-menu): the swatches, Rename… and Change Icon…; Pin; New Tab in Group and
+New Group; Separate Tabs and Duplicate; Copy All Links, Share Group… and Move to ▸; Close, and Unpin and Delete on a
+pinned group. A Tidy Tabs group's has no Rename…, Change Icon…, New Group or Move to ▸, as it has no name field or icon
+of its own, holds no group and moves to no other Space; its Pin makes a plain group of it at the top of Pinned, as the
+Create Group button on its header does. Dia's Chat With is cloud AI, and its Move to Window ▸, Move to Profile ▸
+and Move to Bookmark Bar have nothing to go to in Cra, so they stay out. New Tab in Group has Dia's ⌥⌘T, which opens
+⌘T's bar for the open tab's group (`TabGroupEdits.group`); with cards off ⌥⌘T goes to the page, as before. Off, every
+row is Arc's.
+
 Cra's own, not in Arc (Discussion #1031): Settings ▸ General ▸ "Show loaded tabs in closed folders", off by default. Arc
 and Dia keep only the open tab of a closed folder in sight. With it on, a closed folder or Tidy Tabs group keeps every tab
 inside it whose page is loaded in sight as well, one level in and in sidebar order; a tab that never loaded, or was put
@@ -281,6 +362,25 @@ leaves its card for the window's colour: 40 pt tall from the top of the pages, t
 name 16 pt after it in 13 pt regular, a 15 pt ✕ centred 19 pt from the edge at 55 % of the ink; the card under it holds
 only the page, with a page card's round, shadow and 10 pt gap (`ExtensionSidePanelLook`, scenario
 extension-side-panel-look). Off, the header stays inside the card as in Chrome.
+
+*Deviation, opt-in, Victor's yes (8 Dec 2026, GitHub #1379):* Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their
+icon", off by default. Arc shows an extension's popup in a detached titled window that can be dragged away; with the
+switch on it is a popover as in Safari and Chrome: the system's popover material, 12 pt corners, a 20 × 10 pt arrow whose
+tip is under the middle of the extension's button, the body centred under it and kept 4 pt inside the screen, no title
+bar, and it stays where it opened. It covers Chrome's popups and the window a popup's page opens in on a WebKit page or
+with no page (`ExtensionPopover`, scenario extension-popup-popover). Off, popups are Arc's window.
+
+Cra's own, not in Arc (after Dia, from Toni's screenshot of 30 Nov 2026): Settings ▸ Tabs ▸ "Tab card on hover"
+(`tabHoverCard`), off by default. A pointer resting on a tab row, the open one too, opens a card right of the sidebar,
+centred on the row, with the tab's full name over Dia's four buttons in Cra's words: Pin Tab (Unpin Tab on a pinned
+tab, which moves it to Today as ⌘D does), Add to Favorites for Dia's bookmark, Open in Split View (Add Split View on
+the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. Under the
+name the card shows the page's host in the glyphs' grey, as Dia 1.60 does (a 2x capture of 5 Dec 2026:
+"en.wikipedia.org" under "Arc (web browser)"), under a name of two lines too, and a page with no host gets no line.
+The card is 198 × 91 pt, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
+lines; it comes 0.25 s after the pointer rests and goes 0.15 s after it leaves the row and the card, the timing of
+Arc's Previews card, since Dia's isn't measured. A pinned tab with a Previews card keeps that card, and the row keeps
+Arc's close button and shows no name tip while the card is up (`TabHoverCard`, scenario tab-hover-card).
 
 ## 5. Animations and styling
 
@@ -794,6 +894,11 @@ sidebar"; the app's `MainWindowController`, `FloatingSidebarController.retreat`)
   as taken here, or the sidebar's own width and margin, which is 256 against 270 pt here), a
   sidebar on the right, and a mouse's back button over the floating sidebar (Cra takes it the same
   way in).
+
+Toggle Sidebar from that Library (Arc 1.176.1, recorded by golfettina on PR #1254, 6 Dec 2026): ⌘S closes the Library
+and leaves the tab sidebar docked; ⌘S again hides it. The toolbar's Sidebar button, shown beside the navigation
+controls in that state, does the same. Cra follows (`SidebarToggle` sees the sidebar as hidden while
+`libraryOpenedFromHidden`, and `toggleSidebar` docks the tab list in place).
 
 ## Little Arc from a link in another app, measured (Arc 1.173.1, Victor's Arc, 20 Nov 2026)
 

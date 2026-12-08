@@ -13,21 +13,22 @@ enum ToolbarSampler {
         NSScroller.preferredScrollerStyle == .legacy ? Double(NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)) : 0
     }
 
-    /// `completion` gets "#RRGGBB", on the main thread; it isn't called when nothing could be read
-    /// (no page, an Easel, a failed capture). `background` is the page's own background as the engine reported it
-    /// ("" or nil before it has one). A reading of only the canvas a page shows before its first frame is taken
-    /// again a few times (ToolbarSample.readsOnlyTheCanvas): a white page under dark websites read black.
+    /// `completion` gets "#RRGGBB" on the main thread, or nil when nothing could be read (no page, an Easel, a failed
+    /// capture, a page that went on loading), so its caller can read again. `background` is the page's own background
+    /// as the engine reported it ("" or nil before it has one). A reading of only the canvas a page shows before its
+    /// first frame is taken again a few times (ToolbarSample.readsOnlyTheCanvas): a white page under dark websites
+    /// read black.
     static func sample(_ browser: CraBrowser, background: @escaping @MainActor () -> String? = { nil }, attempt: Int = 0,
-                       completion: @escaping @MainActor (String) -> Void) {
+                       completion: @escaping @MainActor (String?) -> Void) {
         let scale = Double(browser.containerView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
         let scrollbar = scrollbarWidth
-        browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak browser] shot, _ in
-            guard let shot else { return }
+        browser.captureScreenshot(params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak browser] shot, _ in
+            guard let shot else { MainActor.assumeIsolated { completion(nil) }; return }
             DispatchQueue.global(qos: .utility).async {
                 let hex = (try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any])
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }
                     .flatMap { corner(of: $0, scale: scale, scrollbarWidth: scrollbar) }
-                guard let hex else { return }
+                guard let hex else { DispatchQueue.main.async { MainActor.assumeIsolated { completion(nil) } }; return }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard attempt < ToolbarSample.canvasRetries,
@@ -37,8 +38,8 @@ enum ToolbarSampler {
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + ToolbarSample.canvasRetryDelay) {
                             MainActor.assumeIsolated {
-                                // A page that has gone on to load something else is sampled at that load's end.
-                                guard let browser, !browser.isLoading else { return }
+                                // A page that has gone on to load something else is read again by the caller.
+                                guard let browser, !browser.isLoading else { completion(nil); return }
                                 sample(browser, background: background, attempt: attempt + 1, completion: completion)
                             }
                         }

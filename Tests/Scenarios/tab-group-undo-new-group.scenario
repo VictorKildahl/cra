@@ -1,0 +1,88 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): ⌘Z right after New
+# Group with N Tabs or New Group with Tab removes the group and puts each tab back where it was. Docs and
+# Mail, pinned, and Alpha become Group 1 in Alpha's place, its name in the field; ⌘Z there, before a name is typed, takes
+# it back: Docs and Mail in Pinned, Alpha between Trip and Beta. The same after Escape closed the field, and after New
+# Group with Tab on Alpha. With a letter typed in the field, ⌘Z is the field's and the group stays; Escape, then ⌘Z,
+# takes it back. With cards off ⌘Z after New Folder with 2 Items takes nothing back, as before. The decision is
+# CraCore's (TabGroupEditsTests.commandZTakesBackANewGroupItsTabsBackInTheirPlaces, commandZTakesBackANewGroupWithTab,
+# commandZTakesBackNoNewGroupOnceItsListsChanged, commandZInTheNameFieldTakesBackTheGroupUntilANameIsTyped), the
+# store's half StoreTests.commandZTakesBackANewGroup.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
+seed windows.json {"expandedFolders":[]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=mail","savedTitle":"Mail"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=hotel","savedTitle":"Hotel"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?selectTab=n=gamma
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?todayOrder=before-pinned&section=pinned
+expect-log today order before-pinned: http://127\.0\.0\.1:9/\?n=docs \| http://127\.0\.0\.1:9/\?n=mail$
+
+# Docs, Mail and Alpha picked: Group 1 in Alpha's place, its name in the field. ⌘Z in the field takes it back.
+cra://debug?pickedMenu=3&label=made&run=New Group with 3 Tabs
+expect-log picked menu made ran New Group with 3 Tabs:
+wait 1
+cra://debug?todayOrder=made
+expect-log today order made: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| Group 1\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=mail , http://127\.0\.0\.1:9/\?n=alpha\} \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone
+expect-log today order undone: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?todayOrder=undone-pinned&section=pinned
+expect-log today order undone-pinned: http://127\.0\.0\.1:9/\?n=docs \| http://127\.0\.0\.1:9/\?n=mail$
+
+# Again, Escape closes the field first: ⌘Z takes the group back all the same.
+cra://debug?pickedMenu=3&label=again&run=New Group with 3 Tabs
+expect-log picked menu again ran New Group with 3 Tabs:
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=undone-again
+expect-log today order undone-again: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?todayOrder=undone-again-pinned&section=pinned
+expect-log today order undone-again-pinned: http://127\.0\.0\.1:9/\?n=docs \| http://127\.0\.0\.1:9/\?n=mail$
+
+# New Group with Tab on Alpha, the third listed tab: Group 1 in its place. ⌘Z in the field takes it back.
+cra://debug?tabMenu=3&label=with-tab&run=New Group with Tab
+expect-log tab menu with-tab renaming: Group 1$
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=with-tab-undone
+expect-log today order with-tab-undone: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+
+# A letter typed in the field: ⌘Z is the field's, and the group stays. Escape, then ⌘Z: the group goes.
+cra://debug?tabMenu=3&label=typed&run=New Group with Tab
+expect-log tab menu typed renaming: Group 1$
+wait 1
+cra://debug?key=x,7,0
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=typed
+expect-log today order typed: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| Group 1\{http://127\.0\.0\.1:9/\?n=alpha\} \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=typed-undone
+expect-log today order typed-undone: Trip\{http://127\.0\.0\.1:9/\?n=hotel\} \| http://127\.0\.0\.1:9/\?n=alpha \| http://127\.0\.0\.1:9/\?n=beta \| http://127\.0\.0\.1:9/\?n=gamma$
+
+# Cards off: New Folder with 2 Items puts Docs and Mail in New Folder at the top of Pinned, and ⌘Z leaves it.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?pickedMenu=2&label=off-run&run=New Folder with 2 Items
+expect-log picked menu off-run ran New Folder with 2 Items:
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?key=z,6,1048576
+wait 1
+cra://debug?todayOrder=off&section=pinned
+expect-log today order off: New Folder\{http://127\.0\.0\.1:9/\?n=docs , http://127\.0\.0\.1:9/\?n=mail\}$
+reject-log fault:
+cra://debug?checkStore=1

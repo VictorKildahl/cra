@@ -1,0 +1,46 @@
+# promise: #1309
+# A video in a protected-media tab (WebKit, Hotstar in the report) and one in a Chromium tab (YouTube) each opened their
+# own Picture in Picture window, two at once. Chromium's replaces its own; across engines the newer one now replaces the
+# older too, both ways (CraCore PictureInPictureOneAtATime). ${WEBKIT} is the fixture server as localhost, which this run
+# lists as a DRM service, so its page plays in WebKit; the Chromium video goes in as its tab is left, as in the report.
+budget rss=1000 stalls50=40
+pace 0.5
+cra://open?url=${WEBKIT}/media.html
+expect-log loaded localhost \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('video').play().then(()=>'playing:'+('userAgentData' in navigator))","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing:false"
+cra://action/pictureInPicture
+expect-log WebKit Picture in Picture: (toggle|page)
+wait 3
+cra://debug?nowPlaying=state&label=webkitOut
+expect-log Cra nowPlaying\[webkitOut\] localhost .*pip=1
+
+# The Chromium video goes into Chromium's window as its tab is left; the WebKit one comes back into its page.
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+cra://open?url=${PAGE}?n=away
+wait 3
+cra://debug?pip=chromiumOut
+expect-log Cra pip chromiumOut: windows=1
+cra://debug?nowPlaying=state&label=chromiumOut
+expect-log Cra nowPlaying\[chromiumOut\] localhost .*pip=0
+
+# And back: the WebKit video goes out again, and Chromium's window closes.
+cra://debug?selectTab=media.html
+wait 1
+cra://action/pictureInPicture
+wait 3
+cra://debug?nowPlaying=state&label=webkitAgain
+expect-log Cra nowPlaying\[webkitAgain\] localhost .*pip=1
+cra://debug?pip=webkitAgain
+expect-log Cra pip webkitAgain: windows=0
+cra://action/pictureInPicture
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.pause(),'paused'))(document.querySelector('video'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"paused"

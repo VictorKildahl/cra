@@ -27,6 +27,7 @@ enum PageDropRouter {
 
     static func install(on page: NSView) {
         patch(type(of: page))
+        PageDropActivation.install(on: page)
         let types = page.registeredDraggedTypes
         if !types.contains(.craSidebarItem) { page.registerForDraggedTypes(types + [.craSidebarItem]) }
     }

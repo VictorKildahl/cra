@@ -127,8 +127,10 @@ build() {
     scripts/fetch-sparkle.sh >/dev/null || return 1
     # Linked like build.sh, so CraDev records this Mac's SDK and gets its windows (#876).
     source scripts/swift-sdk-args.sh
+    source scripts/slim-app-module.sh; slim_app_module
     swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" || return 1
-    bin="$(swift build -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}" --show-bin-path)" || return 1
+    source scripts/swift-bin-path.sh
+    bin="$(swift_bin_path -c debug --disable-index-store --scratch-path "$SCRATCH" "${SWIFT_SDK_ARGS[@]}")" || return 1
   fi
   stop
   for _ in $(seq 20); do dev_app_running || break; sleep 0.1; done

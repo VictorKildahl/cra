@@ -58,6 +58,15 @@ enum ThemeNoiseTests {
         check(image.size == NSSize(width: 96, height: 96), "96 pt texture")
         let widest = image.representations.map(\.pixelsWide).max() ?? 0
         check(widest == 192, "2x pixels whatever screen is main (main screen at \(NSScreen.main?.backingScaleFactor ?? 0)x, texture \(widest) px)")
+
+        // Arc's other textures (#1293) tile the same way: 96 pt at 2x, each its own picture.
+        for texture in ThemeOverlay.allCases {
+            let t = NoiseTexture.image(texture)
+            check(t.size == NSSize(width: 96, height: 96) && (t.representations.map(\.pixelsWide).max() ?? 0) == 192,
+                  "\(texture) is a 96 pt texture at 2x")
+        }
+        check(Set(ThemeOverlay.allCases.map { ObjectIdentifier(NoiseTexture.image($0)) }).count == ThemeOverlay.allCases.count,
+              "each texture its own picture")
     }
 
     /// The layer shows the grain the view drew: the texture tiled from the view's corner, 96 pt a tile, at 1x and 2x.

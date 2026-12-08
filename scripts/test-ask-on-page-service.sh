@@ -10,15 +10,15 @@ C=Packages/CraCore/Sources/CraCore
 python3 - "$TEST_DIR/SelectionWindow+Production.swift" <<'PYCODE'
 from pathlib import Path
 import sys
-source = Path("Sources/Cra/UI/Windows/MainWindowController.swift").read_text()
+source = "".join(Path(f"Sources/Cra/UI/Windows/MainWindowController{part}.swift").read_text() for part in ("", "+PageWindows"))
 def between(start, end):
     begin = source.index(start)
     return source[begin:source.index(end, begin)]
 callback = between("        overlay.onFindQueryChange = { [weak self] query in", "        browsers.windowID = session.id")
 methods = [between("    func useSelectionForFind() {", "    /// Arc's (and Chrome's) Edit ▸ Find ▸ Jump to Selection"),
            between("    func showFindBar(focus: Bool = true) {", "    func hideFindBar() {"),
-           between("    private func find(_ q: String, forward: Bool) {", "    /// Ask on Page or the plain find bar"),
-           between("    private func findPanelFrame(page: NSRect) -> NSRect {", "    /// Attaches the visible tabs").replace("private func findPanelFrame", "func measuredFindPanelFrame")]
+           between("    func find(_ q: String, forward: Bool) {", "    /// Ask on Page or the plain find bar"),
+           between("    func findPanelFrame(page: NSRect) -> NSRect {", "    /// Attaches the visible tabs").replace("func findPanelFrame", "func measuredFindPanelFrame")]
 Path(sys.argv[1]).write_text("import AppKit\n\n@MainActor extension SelectionWindow {\n"
     + "    func wireProductionQueryCallback() {\n" + callback + "    }\n" + "\n".join(methods) + "}\n")
 PYCODE

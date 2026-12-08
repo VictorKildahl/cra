@@ -1,6 +1,9 @@
+# promise: #1298
 # Settings ▸ Advanced "When opening Cra, start on a new tab" (X DM 7 Nov 2026, not in Arc): after a
 # relaunch the window keeps its tabs but selects none, loads no page, and has the command bar open
 # for a new tab, as ⌘T. Off (Arc's way, LaunchStartTests) it opens on the tab in use last.
+# Still so 12 s on (#1298: a reporter's last tab came back a few seconds after such a start), and the first tab a window
+# shows in the minute after says in the log what showed it, here the link opened at the end.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "startOnNewTab": true}
 cra://open?url=${PAGE}?n=last
@@ -12,3 +15,9 @@ wait 4
 cra://debug?browserWindows=after
 # cra.log, which the relaunched Cra writes to (its NSLog lines aren't kept).
 expect-log browser windows after: kind=normal listed=1 tabs=1 open=0 commandBar=1 pages=0
+wait 8
+cra://debug?browserWindows=later
+expect-log browser windows later: kind=normal listed=1 tabs=1 open=0 commandBar=1 pages=0
+# The first launch started on a new tab as well and logged its page a few seconds in; this link comes 12 s or more in.
+cra://open?url=${PAGE}?n=link
+expect-log launch: a window shows tab [0-9A-F]{8} (1[2-9]|[2-5][0-9])\.[0-9] s after starting on a new tab, from .*handleInternalURL

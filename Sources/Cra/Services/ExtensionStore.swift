@@ -9,6 +9,68 @@ import Observation
 @MainActor
 @Observable
 final class ExtensionStore {
+    /// Web Store copies whose store install was live this session ("<profile>/<id>"). The copy
+    /// keeps its folder until the next launch, when the store install is on disk.
+    @ObservationIgnored private var liveStoreInstalls: Set<String> = []
+
+    @ObservationIgnored private var copyRemovals = ExtensionCopyRemovals()
+
+    /// Set once a quit is confirmed: an install it cuts short says nothing about the store (#491).
+    @ObservationIgnored var isQuitting = false
+
+    /// Extension IDs asked of the store in a profile this session ("<profile>/<id>"), each once.
+    @ObservationIgnored private var webStoreAsked: Set<String> = []
+
+    /// The Web Store extensions shared with every profile (shared-extensions.json).
+    private(set) var shares = ExtensionStore.loadShared()
+
+    /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
+    @ObservationIgnored private var sharedAsked: Set<String> = []
+
+    private(set) var entries: [Entry] = []
+
+    /// Set once the folder changed in this session; a restart loads the change.
+    private(set) var needsRestart = false
+
+    init() {
+        reload()
+        // Keep what was taken over from another browser, so it is only read once.
+        if !FileManager.default.fileExists(atPath: Self.pinnedFile.path), !pinned.shared.isEmpty { savePinned() }
+    }
+
+    // MARK: Proxy (GitHub #107)
+
+    /// Per profile folder, the turned-on extensions that set the proxy, the one Chromium applies
+    /// first. Two of them collide quietly: the others get "controlled_by_other_extensions",
+    /// which only the extensions themselves show, so the log and diagnostics name them.
+    private(set) var proxyControllers: [String: [ExtensionProxyControl.Controller]] = [:]
+
+    /// Each profile's pins, like Arc's (GitHub #107).
+    private(set) var pinned = ExtensionStore.loadPinned()
+
+    private(set) var iconStyles: [String: IconStyle] = {
+        guard let data = try? Data(contentsOf: ExtensionStore.iconStylesFile) else { return [:] }
+        return (try? JSONDecoder().decode([String: IconStyle].self, from: data)) ?? [:]
+    }()
+
+    /// One image per extension, so the toolbar sees the same object until the style or the
+    /// image it was made from changes.
+    @ObservationIgnored private var toolbarIcons: [String: (base: NSImage?, image: NSImage?)] = [:]
+
+    // MARK: Live actions (GitHub #106: chrome.action.setIcon, setTitle)
+
+    /// What extensions set on their toolbar actions while running, from Chromium
+    /// (ExtensionActions forwards Extensions.actionUpdated).
+    private(set) var actions = ExtensionActionStates()
+
+    /// Decoded icons by their PNG bytes, so a redraw sees the same image until the icon changes.
+    @ObservationIgnored private var actionIcons: [Data: NSImage] = [:]
+
+    /// Recent badged icons, so a redraw sees the same image until icon, badge or ink change.
+    @ObservationIgnored private var badgedIcons: [(icon: NSImage, badge: ExtensionBadge, tint: NSColor, image: NSImage)] = []
+}
+
+extension ExtensionStore {
     struct Entry: Identifiable, Hashable {
         let id: String          // folder name
         let name: String
@@ -79,7 +141,26 @@ final class ExtensionStore {
         }
         let names = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
             .filter { fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
-        return (names.map { directory.appendingPathComponent($0, isDirectory: true).path }, loadProfiles().commandLineValue(forFolders: names))
+        return (names.map { loadFolder(directory.appendingPathComponent($0, isDirectory: true)).path },
+                loadProfiles().commandLineValue(forFolders: names))
+    }
+
+    /// The folder Chromium loads for Extensions/<name>: an extension an app ships is a link to its folder in the app
+    /// (UnpackedCopies.linksInPlace, #1328), and loads from there, so it keeps the ID that folder's path gives it.
+    nonisolated static func loadFolder(_ folder: URL) -> URL {
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: folder.path)) != nil else { return folder }
+        return folder.resolvingSymlinksInPath()
+    }
+
+    /// Puts the unpacked extension at `source` in as `dest`: a link to an extension an app ships, a copy of any other.
+    nonisolated private static func place(_ source: URL, at dest: URL) throws {
+        let fm = FileManager.default
+        if UnpackedCopies.linksInPlace(path: source.path) {
+            try? fm.removeItem(at: dest)
+            try fm.createSymbolicLink(at: dest, withDestinationURL: source)
+        } else {
+            try fm.copyItem(at: source, to: dest)
+        }
     }
 
     nonisolated static func isInstalled(id: String) -> Bool {
@@ -113,6 +194,7 @@ final class ExtensionStore {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         let dest = directory.appendingPathComponent(ext.id, isDirectory: true)
+        if UnpackedCopies.linksInPlace(path: ext.folder.path) { return try place(ext.folder, at: dest) }
         let staging = directory.appendingPathComponent(".\(ext.id).importing", isDirectory: true)
         try? fm.removeItem(at: staging)
         try fm.copyItem(at: ext.folder, to: staging)
@@ -237,10 +319,6 @@ final class ExtensionStore {
         return true
     }
 
-    /// Web Store copies whose store install was live this session ("<profile>/<id>"). The copy
-    /// keeps its folder until the next launch, when the store install is on disk.
-    @ObservationIgnored private var liveStoreInstalls: Set<String> = []
-
     /// A store install seen this session that has left its profile's live settings was removed
     /// (chrome://extensions deletes an INTERNAL extension's entry), so its copy stops loading
     /// there, or the next launch would bring the extension back. The copy goes once no profile
@@ -277,8 +355,6 @@ final class ExtensionStore {
         }
     }
 
-    @ObservationIgnored private var copyRemovals = ExtensionCopyRemovals()
-
     /// A copy in Extensions/ removed in chrome://extensions stops loading in that profile, or the
     /// next launch would load it again (Chromium only deletes its record of a --load-extension
     /// install). The folder goes once no profile loads it.
@@ -312,12 +388,6 @@ final class ExtensionStore {
             catch { CraLog.note("extension removal: could not save profile scopes (\(error.localizedDescription))") }
         }
     }
-
-    /// Set once a quit is confirmed: an install it cuts short says nothing about the store (#491).
-    @ObservationIgnored var isQuitting = false
-
-    /// Extension IDs asked of the store in a profile this session ("<profile>/<id>"), each once.
-    @ObservationIgnored private var webStoreAsked: Set<String> = []
 
     /// A page in `profile` has loaded, so the profile's extensions are up: its Web Store copies
     /// are installed from the store there (Cra.installFromWebStore, the store's own install).
@@ -363,6 +433,7 @@ final class ExtensionStore {
     /// whose Chromium folder isn't made yet. AppDelegate points it at the sidebar's profiles; read live, so a profile
     /// made a moment ago counts.
     static var profileFoldersSource: @MainActor () -> [String] = { ["Default"] + chromiumProfiles().filter { $0 != "Default" } }
+
     static var profileFolders: [String] { profileFoldersSource() }
 
     /// Chromium's path for a profile folder (nil for Default), as CraCEFRuntime takes it.
@@ -373,12 +444,6 @@ final class ExtensionStore {
     /// Whether this engine can keep a shared extension installed (Chrome's management policy). CEF and engines from
     /// before discussion #595 can't: Settings offers no sharing there.
     static var canShare: Bool { CraCEFRuntime.responds(to: #selector(CraCEFRuntime.setManagedExtensionIDs(_:))) }
-
-    /// The Web Store extensions shared with every profile (shared-extensions.json).
-    private(set) var shares = ExtensionStore.loadShared()
-
-    /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
-    @ObservationIgnored private var sharedAsked: Set<String> = []
 
     nonisolated static func loadShared() -> SharedExtensions {
         guard let data = try? Data(contentsOf: sharedFile) else { return SharedExtensions() }
@@ -637,16 +702,6 @@ final class ExtensionStore {
         }
     }
 
-    private(set) var entries: [Entry] = []
-    /// Set once the folder changed in this session; a restart loads the change.
-    private(set) var needsRestart = false
-
-    init() {
-        reload()
-        // Keep what was taken over from another browser, so it is only read once.
-        if !FileManager.default.fileExists(atPath: Self.pinnedFile.path), !pinned.shared.isEmpty { savePinned() }
-    }
-
     func reload() {
         let fm = FileManager.default
         try? fm.createDirectory(at: ExtensionStore.directory, withIntermediateDirectories: true)
@@ -730,13 +785,6 @@ final class ExtensionStore {
         noteProxyControllers(settings: settings)
         settleShared(live: live)
     }
-
-    // MARK: Proxy (GitHub #107)
-
-    /// Per profile folder, the turned-on extensions that set the proxy, the one Chromium applies
-    /// first. Two of them collide quietly: the others get "controlled_by_other_extensions",
-    /// which only the extensions themselves show, so the log and diagnostics name them.
-    private(set) var proxyControllers: [String: [ExtensionProxyControl.Controller]] = [:]
 
     private func noteProxyControllers(settings: [String: [String: Any]]) {
         var next: [String: [ExtensionProxyControl.Controller]] = [:]
@@ -822,9 +870,9 @@ final class ExtensionStore {
     }
 
     /// Chromium's ID: the first 128 bits of SHA-256 over the manifest key (or the
-    /// unpacked folder's path), each hex digit mapped 0-f → a-p.
+    /// unpacked folder's path), each hex digit mapped 0-f → a-p. A link in Extensions/ is the folder it loads (#1328).
     nonisolated static func chromiumID(key: String?, folder: URL) -> String {
-        let input = key.flatMap { Data(base64Encoded: $0) } ?? Data(folder.path.utf8)
+        let input = key.flatMap { Data(base64Encoded: $0) } ?? Data(loadFolder(folder).path.utf8)
         let digest = SHA256.hash(data: input).prefix(16)
         let a = UInt8(ascii: "a")
         return String(decoding: digest.flatMap { [a + ($0 >> 4), a + ($0 & 0xF)] }, as: UTF8.self)
@@ -833,9 +881,6 @@ final class ExtensionStore {
     // MARK: Pinned extensions (Dia's Extensions ▸ Pin Extensions…; toolbar buttons)
 
     private static var pinnedFile: URL { AppPaths.file("pinned-extensions.json") }
-
-    /// Each profile's pins, like Arc's (GitHub #107).
-    private(set) var pinned = ExtensionStore.loadPinned()
 
     /// Before Cra has a list of its own, the browser it replaces supplies one: Arc keeps its
     /// pinned extensions in Chromium's `extensions.pinned_extensions` pref, as do Dia and Chrome.
@@ -906,15 +951,8 @@ final class ExtensionStore {
                               "doc.text", "paintbrush", "globe", "puzzlepiece.extension"]
 
     private static var iconStylesFile: URL { AppPaths.file("extension-icons.json") }
-    private static var customIconsDir: URL { AppPaths.supportDir.appendingPathComponent("Extension Icons", isDirectory: true) }
 
-    private(set) var iconStyles: [String: IconStyle] = {
-        guard let data = try? Data(contentsOf: ExtensionStore.iconStylesFile) else { return [:] }
-        return (try? JSONDecoder().decode([String: IconStyle].self, from: data)) ?? [:]
-    }()
-    /// One image per extension, so the toolbar sees the same object until the style or the
-    /// image it was made from changes.
-    @ObservationIgnored private var toolbarIcons: [String: (base: NSImage?, image: NSImage?)] = [:]
+    private static var customIconsDir: URL { AppPaths.supportDir.appendingPathComponent("Extension Icons", isDirectory: true) }
 
     func iconStyle(_ id: String) -> IconStyle { iconStyles[id] ?? IconStyle() }
 
@@ -977,14 +1015,6 @@ final class ExtensionStore {
         return image
     }
 
-    // MARK: Live actions (GitHub #106: chrome.action.setIcon, setTitle)
-
-    /// What extensions set on their toolbar actions while running, from Chromium
-    /// (ExtensionActions forwards Extensions.actionUpdated).
-    private(set) var actions = ExtensionActionStates()
-    /// Decoded icons by their PNG bytes, so a redraw sees the same image until the icon changes.
-    @ObservationIgnored private var actionIcons: [Data: NSImage] = [:]
-
     func applyActionUpdate(_ update: ExtensionActionUpdate, tab: UUID?) {
         var next = actions
         next.apply(update, tab: tab)
@@ -1040,9 +1070,6 @@ final class ExtensionStore {
         ])
         return NSFont(descriptor: descriptor, size: size) ?? base
     }
-
-    /// Recent badged icons, so a redraw sees the same image until icon, badge or ink change.
-    @ObservationIgnored private var badgedIcons: [(icon: NSImage, badge: ExtensionBadge, tint: NSColor, image: NSImage)] = []
 
     /// `icon` with `badge` drawn into it the way Chromium does (IconWithBadgeImageSource): a ring
     /// cut out of the icon, then the badge. The buttons draw the result as is, so a template icon
@@ -1139,11 +1166,20 @@ final class ExtensionStore {
         return image
     }
 
-    /// Copies an unpacked extension folder (one that holds manifest.json) in.
+    /// Copies an unpacked extension folder (one that holds manifest.json) in; one an app ships is linked, as
+    /// Extensions/<its ID> (UnpackedCopies.linksInPlace, #1328).
     func add(folder: URL) throws {
         let fm = FileManager.default
         guard fm.fileExists(atPath: folder.appendingPathComponent("manifest.json").path) else {
             throw NSError(domain: "Cra", code: 1, userInfo: [NSLocalizedDescriptionKey: "That folder has no manifest.json."])
+        }
+        if UnpackedCopies.linksInPlace(path: folder.path) {
+            try fm.createDirectory(at: ExtensionStore.directory, withIntermediateDirectories: true)
+            let key = Self.manifest(in: folder)?["key"] as? String
+            try Self.place(folder, at: ExtensionStore.directory.appendingPathComponent(Self.chromiumID(key: key, folder: folder), isDirectory: true))
+            needsRestart = true
+            reload()
+            return
         }
         var dest = ExtensionStore.directory.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
         var n = 2

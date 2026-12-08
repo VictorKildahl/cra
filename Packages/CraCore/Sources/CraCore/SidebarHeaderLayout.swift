@@ -68,6 +68,24 @@ public enum SidebarMoreMenu {
 
     public static func height(rows: Int) -> Double { 2 * inset + Double(rows) * rowHeight }
 
+    /// One row: the key action it runs (its shortcut is the registry's), Arc's title for it, and whether it needs a page
+    /// (dimmed with no tab, as Arc's Reload is).
+    public struct Row: Equatable, Sendable {
+        public let action: String
+        public let title: String
+        public let needsTab: Bool
+    }
+
+    /// The rows, top to bottom. Reload and Toggle Sidebar (Arc 1.17x, 9 Nov 2026); on a Developer Mode page Force Reload
+    /// ⇧⌘R and Clear Cookies between them (the reporter's Arc screenshot, Discussion #1336).
+    public static func rows(developerMode: Bool) -> [Row] {
+        let reload = Row(action: "reload", title: "Reload", needsTab: true)
+        let toggle = Row(action: "toggleSidebar", title: "Toggle Sidebar", needsTab: false)
+        guard developerMode else { return [reload, toggle] }
+        return [reload, Row(action: "hardReload", title: "Force Reload", needsTab: true),
+                Row(action: "clearCookies", title: "Clear Cookies", needsTab: true), toggle]
+    }
+
     /// The panel's fill: black with 15 % of the theme's shadedDark, half the tooltip's 30 %
     /// (Arc's yellow "Lab" theme: shadedDark (111, 86, −20) → (17, 13, 0) measured).
     public static func fill(shadedDark ink: RGB) -> RGB {

@@ -1,0 +1,37 @@
+# promise: #1280
+# A video playing, another app in front: the video goes into Picture in Picture. ⌘⇥ back to Cra brings the browser
+# window over that app's window, as in Arc, and the video comes home. AppKit gave the keyboard to Chromium's Picture in
+# Picture window as Cra came forward, and Cra handed it to its browser window without raising it: Cra was the app in
+# front with its window still behind the other app's (mainOver counts the other apps' windows over it: 1 or more before).
+# A real ⌘⇥ through the window server, so it needs the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1000x700
+cra://open?url=${ORIGIN}/sound-video.html
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+wait 1
+
+# Another app's window over the browser window, and Finder in front (an app in ⌘⇥'s list, so ⌘⇥ goes back to Cra):
+# the video goes into Picture in Picture.
+cover
+cra://debug?yieldTo=com.apple.finder
+wait 3
+expect-log enters Picture in Picture
+cra://debug?littleFocus=away
+expect-log little focus away: active=0 .* mainOver=[1-9]
+
+# ⌘⇥ back: the browser window in front, with the keyboard, the video home.
+app previous
+wait 2
+cra://debug?littleFocus=back
+expect-log little focus back: active=1 key=main .* mainOver=0
+cra://debug?pip=back
+expect-log Cra pip back: windows=0

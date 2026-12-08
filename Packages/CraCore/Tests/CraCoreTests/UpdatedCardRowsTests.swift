@@ -40,4 +40,22 @@ struct UpdatedCardRowsTests {
         #expect(AppSettings().applyingSynced(s).askedToStar)
         #expect(UsageStats.unreportedSettings.contains("askedToStar"))
     }
+
+    /// Air Traffic Control on the card's links (#1334): a route that matches a row's own address sends its page to
+    /// the route's space, as a URL typed in ⌘T; Sponsor Cra and Star go by the site's redirect, so a route on
+    /// GitHub's address moves the new tab once it gets there. With no route, the space in use.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1334"))
+    func cardLinksFollowAirTrafficControl() {
+        let home = UUID(), work = UUID()
+        var s = AppSettings()
+        #expect(UpdatedCardRow.allCases.allSatisfy { $0.routedSpace(s) == nil })
+        s.linkRoutes = [LinkRoute(text: "crabrowser.app/release-notes", destination: .space(work)),
+                        LinkRoute(text: "github.com/sponsors", destination: .space(work))]
+        #expect(UpdatedCardRow.whatsNew.routedSpace(s) == work)
+        #expect(UpdatedCardRow.sponsor.routedSpace(s) == nil, "its address is the site's redirect, not GitHub's")
+        #expect(LinkRedirectRouting.targetSpace(for: "https://github.com/sponsors/VictorKildahl", currentSpaceID: home,
+                                                isStandalone: false, routes: s.linkRoutes, spaceAvailable: { _ in true }) == work)
+        s.linkRoutes = [LinkRoute(text: "crabrowser.app", destination: .littleWindow(space: nil))]
+        #expect(UpdatedCardRow.whatsNew.routedSpace(s) == nil, "a Little Window route keeps it in a tab in the space in use")
+    }
 }

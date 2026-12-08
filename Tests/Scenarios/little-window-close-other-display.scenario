@@ -11,6 +11,9 @@ seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true,
 env CRA_TEST_LITTLE_SCREEN=main
 pace 0.5
 
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=main
 wait 2
 cra://debug?activate=1

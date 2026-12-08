@@ -633,18 +633,63 @@ private final class SiteActionButton: SiteHoverView {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Arc's action buttons grow a little under the pointer (#1215, measured from a 60 fps recording of Arc by its
+    /// reporter: the outline moves out about 0.9 px on a 97 px button, most of it in the first frame and settled in about
+    /// 80 ms, and back the same way): 2 % about the button's middle over 0.1 s, ease-out.
+    static let hoverScale: CGFloat = 1.02
+    static let hoverDuration: CFTimeInterval = 0.1
+    /// The scale the button is at or going to (cra://debug's site controls read).
+    private(set) var scale: CGFloat = 1
+
     override func refresh() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fill.colors = colors.actionFill(hovered: hovered).map(\.cgColor)
         CATransaction.commit()
+        let target = hovered ? Self.hoverScale : 1
+        guard target != scale else { return }
+        scale = target
+        applyScale(animated: window != nil && !ReduceMotion.isOn)
     }
+
+    /// The fill, outline and glyph scaled about the button's middle (its layer's sublayers, from the layer's anchor at its corner).
+    private func scaleTransform(_ s: CGFloat) -> CATransform3D {
+        let mid = CGPoint(x: bounds.midX, y: bounds.midY)
+        return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(mid.x, mid.y, 0), s, s, 1), -mid.x, -mid.y, 0)
+    }
+
+    private func applyScale(animated: Bool) {
+        guard let layer else { return }
+        let to = scaleTransform(scale)
+        if animated {
+            let grow = CABasicAnimation(keyPath: "sublayerTransform")
+            grow.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? layer.sublayerTransform)
+            grow.toValue = NSValue(caTransform3D: to)
+            grow.duration = Self.hoverDuration
+            grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(grow, forKey: "hoverScale")
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = to
+        CATransaction.commit()
+    }
+
+    /// cra://debug: the scale and where the fill lands in the button's own frame after it ("1.02 -0.6,-0.6 61.2x33.7").
+    var debugScale: String {
+        let r = fill.convert(fill.bounds, to: layer)
+        return String(format: "%.2f %.1f,%.1f %.1fx%.1f", scale, r.minX, r.minY, r.width, r.height)
+    }
+
+    /// cra://debug: the pointer over the button, or off it, as its tracking area reports it.
+    func debugHover(_ on: Bool) { hovered = on }
 
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fill.frame = bounds
+        layer?.sublayerTransform = scaleTransform(scale)
         // Flipped: the fill and highlight run from the top (y 0) down.
         fill.startPoint = CGPoint(x: 0.5, y: 0)
         fill.endPoint = CGPoint(x: 0.5, y: 1)
@@ -1111,6 +1156,14 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         }
         walk(root)
         CraLog.note("site controls: actions=\(actions.joined(separator: "|")) boosts=\(rows.joined(separator: "|"))")
+        // Each action button's scale and its fill after it (#1215: Arc's grow a little under the pointer).
+        var scales: [String] = []
+        func scalesOf(_ v: NSView) {
+            if let b = v as? SiteActionButton { scales.append("\(b.accessibilityLabel() ?? "?")=\(b.debugScale)") }
+            v.subviews.forEach(scalesOf)
+        }
+        scalesOf(root)
+        CraLog.note("site controls scale \(label): \(scales.joined(separator: " | "))")
         // The colours a light popover takes from the space (#1215).
         if let colours = (root as? SiteControlCenterView)?.debugColours { CraLog.note("site controls colours \(label): \(colours)") }
         // The extension ⌘E's picker rings (#709), under the read's label.
@@ -1158,16 +1211,24 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     /// accessibility label (a row's chevron with `accessory`) pressed as a click would.
     func debugPress(_ label: String, accessory: Bool) {
         guard let root = popover?.contentViewController?.view else { return CraLog.note("site controls press: closed") }
-        func find(_ v: NSView) -> NSView? {
+        func find(_ v: NSView, _ name: String? = nil) -> NSView? {
             // An extension's tile by its name too (#531).
-            if (v is SiteActionButton || v is SiteSettingRow || v is SiteExtensionTile), v.accessibilityLabel() == label { return v }
-            for s in v.subviews { if let f = find(s) { return f } }
+            if (v is SiteActionButton || v is SiteSettingRow || v is SiteExtensionTile), v.accessibilityLabel() == (name ?? label) { return v }
+            for s in v.subviews { if let f = find(s, name) { return f } }
             return nil
         }
         // "More:<row>" (or "More:" to list them): a row of the "…" menu, which a scenario can't pop up (#853).
         if label.hasPrefix("More:") {
             func more(_ v: NSView) -> SiteMoreButton? { (v as? SiteMoreButton) ?? v.subviews.lazy.compactMap(more).first }
             return CraLog.note("site controls \(more(root)?.debugPick(String(label.dropFirst(5))) ?? "more menu: no button")")
+        }
+        // "Hover:<button>" / "Unhover:<button>": the pointer onto an action button or off it (#1215).
+        for (prefix, on) in [("Hover:", true), ("Unhover:", false)] where label.hasPrefix(prefix) {
+            guard let b = find(root, String(label.dropFirst(prefix.count))) as? SiteActionButton else {
+                return CraLog.note("site controls press: no \(label)")
+            }
+            b.debugHover(on)
+            return CraLog.note("site controls pressed \(label)")
         }
         guard let v = find(root) else { return CraLog.note("site controls press: no \(label)") }
         if accessory, let row = v as? SiteSettingRow { row.pressAccessory() } else { _ = v.accessibilityPerformPress() }

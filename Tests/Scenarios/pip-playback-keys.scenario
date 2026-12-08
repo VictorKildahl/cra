@@ -3,6 +3,9 @@
 # current key window, including after the user clicks back into the page.
 requires screen
 env CRA_TEST_BACKGROUND=0
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://open?url=${ORIGIN}/film.html
 expect-log loaded 127\.0\.0\.1
 cra://debug?activate=1

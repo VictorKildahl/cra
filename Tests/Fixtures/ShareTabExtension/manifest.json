@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Share Tab Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: on a page opened with ?n=share it does what Muse from Meta does when you let it control a tab (GitHub #1182): reads chrome.debugger.getTargets, attaches the debugger, turns on focus emulation, reads the page, puts the tab in a tab group in its window and names the group. It reports by asking the fixture server for page.html?n=share-<answers>.",
+  "permissions": ["tabs", "tabGroups", "debugger"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"] }]
+}

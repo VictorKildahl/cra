@@ -157,12 +157,19 @@ public struct MobileSettings: Codable, Equatable {
     /// App Settings ▸ Apple Intelligence (#792, not in Arc Search): off hides Browse for Me and Summarize
     /// (`MobileAIState.shown(userWantsThem:)`).
     public var appleIntelligence = true
+    /// App Settings ▸ Dark Websites (Discussion #751, not in Arc Search): while the iPhone is dark, pages with only a
+    /// light look are drawn dark (`MobileDarkWebsites`). Off until switched on.
+    public var darkWebsites = false
+    /// App Settings ▸ Kagi Session Link (GitHub #1284, not in Arc Search): the token from Kagi's private session link.
+    /// Never in settings.json (it isn't among the coding keys): the app keeps it in a file of its own
+    /// (`KagiSessionLink.fileName`), as the Mac keeps it in the profile's folder.
+    public var kagiToken: String?
 
     public init() {}
 
     /// Where searches go now.
     public var search: MobileSearch {
-        MobileSearch(searchEngine, customTemplate: searchesWithCustom ? customSearchURL : nil)
+        MobileSearch(searchEngine, customTemplate: searchesWithCustom ? customSearchURL : nil, kagiToken: kagiToken)
     }
 
     /// The Search Engine row's value.
@@ -178,7 +185,7 @@ public struct MobileSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case searchEngine, archiveAfter, opensKeyboardOnLaunch, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence
+        case searchEngine, archiveAfter, opensKeyboardOnLaunch, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence, darkWebsites
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +206,7 @@ public struct MobileSettings: Codable, Equatable {
         hasSeenSharePrompt = (try? c.decodeIfPresent(Bool.self, forKey: .hasSeenSharePrompt)) ?? false
         customBlocklists = (try? c.decodeIfPresent([String].self, forKey: .customBlocklists)) ?? []
         appleIntelligence = (try? c.decodeIfPresent(Bool.self, forKey: .appleIntelligence)) ?? true
+        darkWebsites = (try? c.decodeIfPresent(Bool.self, forKey: .darkWebsites)) ?? false
         answerLanguage = (try? c.decodeIfPresent(String.self, forKey: .answerLanguage)).flatMap { MobileLanguages.codes.contains($0) ? $0 : nil }
     }
 

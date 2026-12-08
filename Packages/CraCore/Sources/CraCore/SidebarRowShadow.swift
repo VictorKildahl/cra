@@ -24,6 +24,13 @@ public enum SidebarRowShadow {
         contentsFlipped ? layerDrop : -layerDrop
     }
 
+    /// How far outside the row the shadow still shows, in points: the drop and four σ, where it darkens by less than
+    /// half a level of 255. The layer that casts it is masked to everything outside the row out to here, so none of it
+    /// falls inside the row, under its translucent white fill. Unmasked, Core Animation cast it from the row's whole shape
+    /// and it showed through the fill: the open row came out a flat grey, 236 on a 245 sidebar instead of about 252
+    /// (joodaloop on #831, 6 Dec 2026).
+    public static let reach = drop + 4 * sigma
+
     public enum Edge: Sendable { case above, beside, below }
 
     /// How much the shadow darkens what lies `d` points outside a straight edge of the row, far from its corners.

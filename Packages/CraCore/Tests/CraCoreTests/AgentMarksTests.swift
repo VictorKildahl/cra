@@ -94,14 +94,44 @@ struct AgentMarksTests {
     }
 
     /// The marks: the face alone unless chosen; a saved value that isn't one is the face alone; with Reduce Motion the
-    /// ring's light and the row's shimmer stay still.
+    /// glow's pulse and the row's shimmer stay still.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1123"))
     func theSidebarMarkIsTheFaceAloneUnlessChosen() {
         #expect(MCPAgentPresence.SidebarMark(saved: nil) == .none)
-        #expect(MCPAgentPresence.SidebarMark(saved: "glow") == .none)
-        #expect(MCPAgentPresence.SidebarMark(saved: "ring") == .ring)
-        #expect(MCPAgentPresence.SidebarMark.allCases.map(\.title) == ["Face only", "Ring around the icon", "Tinted row", "Face on the space"])
+        #expect(MCPAgentPresence.SidebarMark(saved: "halo") == .none)
+        #expect(MCPAgentPresence.SidebarMark(saved: "glow") == .glow)
+        #expect(MCPAgentPresence.SidebarMark.allCases.map(\.title) == ["Face only", "Glow around the row", "Tinted row", "Face on the space"])
         #expect(MCPAgentPresence.SidebarMark.moves(reduceMotion: false))
         #expect(!MCPAgentPresence.SidebarMark.moves(reduceMotion: true))
+    }
+
+    /// Glow around the row replaced Ring around the icon (Discussion #1227, Victor's pick of Toni's E): a saved ring is the
+    /// glow, so whoever picked a mark on the tab keeps one, and it saves as the glow from then on.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1227"))
+    func aSavedRingIsTheGlowNow() {
+        let mark = MCPAgentPresence.SidebarMark(saved: "ring")
+        #expect(mark == .glow)
+        #expect(mark.rawValue == "glow")
+        #expect(!MCPAgentPresence.SidebarMark.allCases.map(\.rawValue).contains("ring"))
+    }
+
+    /// The glow, from Toni's mockup: a 1 pt edge, a halo from 3 to 6 pt of blur, brighter at its height, 2.4 s each way,
+    /// on a layer 12 pt past the row; with Reduce Motion it stays between rest and height.
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1227"))
+    func theGlowReachesPastTheRowAndPulses() {
+        typealias G = MCPAgentPresence.RowGlow
+        let row = CGRect(x: 8, y: 40, width: 220, height: 36)
+        #expect(G.frame(around: row) == CGRect(x: -4, y: 28, width: 244, height: 60))
+        #expect(G.frame(around: row).contains(row))
+        #expect(G.restRadius < G.peakRadius && G.restOpacity < G.peakOpacity)
+        #expect(G.peakRadius * 2 <= G.outset)
+        #expect(G.halfPeriod == 2.4)
+        #expect(G.stillRadius() == 4.5)
+        // Blue at the left to orange at the right, no white or cream.
+        #expect(G.colours.count == 4)
+        #expect(G.colours.first! == (0x41 / 255.0, 0x60 / 255.0, 1))
+        #expect(G.colours.last! == (0xF0 / 255.0, 0xA7 / 255.0, 0x75 / 255.0))
+        #expect(!G.colours.contains { $0 == (1, 1, 1) })
+        #expect(G.haloSource > G.edgeWidth)
     }
 }

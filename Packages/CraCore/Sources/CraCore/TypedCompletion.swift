@@ -33,7 +33,7 @@ public enum TypedCompletion {
         let q = query.lowercased()
         let www = q.hasPrefix("www.")
         let name = www ? String(q.dropFirst(4)) : q
-        guard name.count >= 2, !name.contains(" "), !name.contains("/") else { return nil }
+        guard !name.isEmpty, !name.contains(" "), !name.contains("/") else { return nil }
         var typed: [String: Int] = [:]
         for p in pages where p.typedCount > 0 && p.site.hasPrefix(name) { typed[p.site, default: 0] += p.typedCount }
         guard let site = typed.max(by: { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key })?.key else { return nil }

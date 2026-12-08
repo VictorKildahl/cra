@@ -36,6 +36,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Show suggestions under the toolbar’s address",
                                   detail: "With the toolbar on, clicking its address or pressing \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") edits the address right where it is, with suggestions dropping down under it. Off, as in Arc, the command bar opens in the middle of the window.",
                                   isOn: $store.settings.suggestionsUnderToolbarAddress)
+                SettingsCardDivider()
+                // Not in Arc, which has no Reader on the Mac (#1253): the button is off until asked for.
+                SettingsToggleRow("Show the Reader button",
+                                  detail: "On a page with an article, a Reader button sits in the toolbar after the Extensions button, and in the sidebar’s address field. \(KeyBindingRegistry.shared.action("readerMode")?.primary?.display ?? "⌥⌘R") and View ▸ Show Reader open Reader either way.",
+                                  isOn: $store.settings.showReaderButton)
             }
             .padding(.top, 12)
 
@@ -63,6 +68,16 @@ struct TabsPane: View {
                                    trailing: { SettingsPointsSlider("Text size", value: $store.settings.tabTextSize,
                                                                     range: TabSize.textRange, clamp: TabSize.clampedText) })
                 SettingsCardDivider()
+                // Discord #help (Abid, 8 Dec 2026), not in Arc, which stops at four (FavoritesLayout, TabSize.favoritesPerRow).
+                SettingsFeatureRow("Favorites per row",
+                                   detail: "How many favorites can sit side by side at the top of the sidebar, from 4 to 8. Arc’s is 4. Past 4 they turn into small squares, and only as many fit as the sidebar is wide enough for, so widen it to fit more.",
+                                   picture: { SettingsArt.favoritesPerRow(store.settings.favoritesPerRow) },
+                                   trailing: { SettingsPointsSlider("Favorites per row",
+                                                                    value: Binding(get: { Double(store.settings.favoritesPerRow) },
+                                                                                   set: { store.settings.favoritesPerRow = FavoritesLayout.clampedPerRow(Int($0.rounded())) }),
+                                                                    range: Double(FavoritesLayout.perRowRange.lowerBound)...Double(FavoritesLayout.perRowRange.upperBound),
+                                                                    clamp: { Double(FavoritesLayout.clampedPerRow(Int($0.rounded()))) }, unit: "") })
+                SettingsCardDivider()
                 // Discussions #988 (tronic1983), not in Arc: denser favorites, pinned extensions and space dock (TabSize.narrow).
                 SettingsSwitchRow("Fit more in a narrow sidebar",
                                   detail: "Favorites stay four to a row as small squares, pinned extensions sit closer together, and the spaces at the bottom of the sidebar show their icons, smaller, instead of turning into dots. Made for a sidebar under 200 pt wide.",
@@ -77,6 +92,16 @@ struct TabsPane: View {
                 SettingsSwitchRow("Show loaded tabs in closed folders",
                                   detail: "A closed folder or Tidy Tabs group keeps every tab whose page is loaded in sight under it, not only the tab you’re on. A tab put to sleep to free memory goes back inside. Off, as in Arc, a closed folder shows only the tab you’re on.",
                                   isOn: $store.settings.showLoadedTabsInClosedFolders) { SettingsArt.loadedTabsInClosedFolders }
+                SettingsCardDivider()
+                // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).
+                SettingsSwitchRow("Tab card on hover",
+                                  detail: "Rest the pointer on a tab, and a card beside the sidebar shows its full name with buttons to pin it, add it to Favorites and open it in Split View, as in Dia. With Ask on Page on, a fourth asks about the page.",
+                                  isOn: $store.settings.tabHoverCard) { SettingsArt.tabHoverCard }
+                // Discussion #915, not in Arc: emoji, Replace Folder and Apple Intelligence's suggestions in a folder's
+                // Change Icon… (FolderIconLook, FolderIconSuggestion).
+                SettingsSwitchRow("More folder icons",
+                                  detail: "A folder’s Change Icon… offers emoji too, and its icon can take the folder’s place instead of sitting inside it. With Apple Intelligence on, it suggests symbols that fit the folder’s name and tabs.",
+                                  isOn: $store.settings.moreFolderIcons) { SettingsArt.moreFolderIcons }
                 SettingsCardDivider()
                 SettingsSwitchRow("Colorful favorite outline",
                                   detail: "The open favorite’s rim follows every color in its logo, around the tile, instead of its main color.",
@@ -93,6 +118,11 @@ struct TabsPane: View {
                                   detail: "Show the space’s name at the top and its icon at the bottom of the sidebar, even while you have only one space.",
                                   isOn: $store.settings.showSpaceHeaderOnSingleSpace) { SettingsArt.spaceHeader }
                 SettingsCardDivider()
+                // GitHub #1229, not in Arc (Zen's): Arc's hidden sidebar waits 0.1 s at the edge (FloatingSidebarGeometry.revealWait).
+                SettingsToggleRow("Show the hidden sidebar without waiting",
+                                  detail: "With the sidebar hidden, it slides out as soon as the pointer reaches the window’s edge. Off, as in Arc, it waits a tenth of a second there, so brushing past the edge doesn’t bring it out.",
+                                  isOn: $store.settings.revealHiddenSidebarAtOnce)
+                SettingsCardDivider()
                 // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
                 SettingsSwitchRow("Sidebar on the right",
                                   detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window. Hidden, it slides in from the right edge.",
@@ -103,6 +133,16 @@ struct TabsPane: View {
                 SettingsSwitchRow("Translucent sidebar",
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
+                SettingsCardDivider()
+                // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
+                SettingsSwitchRow("Floating sidebar outline",
+                                  detail: "Draw a thin white line just inside the floating sidebar’s rounded edge in dark mode, as in Arc. Off, the dark panel has no line around it.",
+                                  isOn: $store.settings.floatingSidebarOutline) { SettingsArt.floatingSidebarOutline }
+                SettingsCardDivider()
+                // GitHub #1317, not in Arc: the now-playing player turned off (SidebarPlayerCards).
+                SettingsSwitchRow("Sidebar player",
+                                  detail: "Show the now-playing player at the bottom of the sidebar for tabs playing sound or video that you aren’t looking at. Off, it never shows, and sound, video and Picture in Picture play on as before.",
+                                  isOn: $store.settings.sidebarPlayer) { SettingsArt.sidebarPlayer }
                 SettingsCardDivider()
                 // Ideas #366, not in Arc: the now-playing cards in the sidebar's colour (NowPlayingTint).
                 SettingsSwitchRow("Player in the space’s colour",
@@ -146,6 +186,11 @@ struct TabsPane: View {
                                   detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.",
                                   isOn: $store.settings.autoHideToolbar,
                                   enabled: store.settings.addressBarPlacement == .toolbar) { SettingsArt.autoHideToolbar }
+                SettingsCardDivider()
+                // Discussion #751, not in Arc: Chromium darkens pages with no dark look of their own (DarkWebsites).
+                SettingsSwitchRow("Dark websites",
+                                  detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.",
+                                  isOn: $store.settings.darkenWebsites) { SettingsArt.darkWebsites }
             }
 
             SettingsHeader("Tabs and Favorites").padding(.top, 20)
@@ -184,6 +229,11 @@ struct TabsPane: View {
                 SettingsToggleRow("Reset pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
                                   isOn: $store.settings.resetPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (asked by a Zen user, GitHub #1283): Arc loads a pinned tab when it's first opened (PinnedLaunchLoad).
+                SettingsToggleRow("Load pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
+                                  isOn: $store.settings.loadPinnedTabsOnLaunch)
             }
 
             SettingsHeader("Memory").padding(.top, 20)

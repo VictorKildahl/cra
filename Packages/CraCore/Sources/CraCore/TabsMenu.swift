@@ -84,10 +84,12 @@ extension TabsMenu {
         /// The Create a Space page covers the space it was opened from: nothing acts on that space
         /// behind it (Next Tab would change its selection unseen).
         public var makingSpace: Bool
+        /// Settings ▸ Tabs ▸ "Open folders on cards" is on: New Folder… is New Group… (`TabGroupEdits`).
+        public var cards: Bool
 
         public init(selection: Selection = .none, tabs: Int = 0, clearableToday: Bool = false,
                     resettablePinned: Bool = false, window: Window = .normal, littleWindowInFront: Bool = false,
-                    makingSpace: Bool = false) {
+                    makingSpace: Bool = false, cards: Bool = false) {
             self.selection = selection
             self.tabs = tabs
             self.clearableToday = clearableToday
@@ -95,6 +97,7 @@ extension TabsMenu {
             self.window = window
             self.littleWindowInFront = littleWindowInFront
             self.makingSpace = makingSpace
+            self.cards = cards
         }
     }
 
@@ -123,7 +126,10 @@ extension TabsMenu {
             return RowState(enabled: tabWindow && f.selection != .none && f.window != .blank,
                             title: unpins ? "Unpin Tab" : "Pin Tab")
         case "newFolder":
-            return RowState(enabled: f.window != .blank && !f.makingSpace)
+            // On cards New Group…, an empty group at the top of Today, which an incognito window has none of, as it gets no
+            // New Group with Tab (TabGroupEdits.newGroup(inToday:)).
+            let title = TabGroupEdits.commandName(id, name: "New Folder", cards: f.cards) + "…"
+            return RowState(enabled: f.window != .blank && !f.makingSpace && !(f.cards && f.window == .incognito), title: title)
         case "nextTab", "previousTab":
             // Somewhere to go: any tab with none selected, another tab with one selected.
             let elsewhere = f.selection == .none ? f.tabs > 0 : f.tabs > 1

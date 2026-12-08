@@ -105,7 +105,7 @@ final class AgentGlow {
     /// Where it is on screen while it is in the window.
     var frame: NSRect? { panel.parent != nil ? panel.frame : nil }
 
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduceMotion: Bool { ReduceMotion.isOn }
 
     /// Over `spot()` (on screen, with its corners' radius) in `window`. `step`: the agent just acted there, so a glow
     /// already up brightens a little and settles back (not with Reduce Motion on).
@@ -256,10 +256,13 @@ final class AgentGlow {
     var state: String {
         guard panel.parent != nil else { return "none" }
         guard glow.opacity > 0 else { return "fading" }
-        let fits = spot().map(\.frame).map { page in
-            [page.minX - panel.frame.minX, page.minY - panel.frame.minY, page.width - panel.frame.width, page.height - panel.frame.height]
-                .allSatisfy { abs($0) <= 0.5 }
-        } ?? false
+        // Typed step by step: as one expression this took the compiler over 4 s to type-check (docs/development.md).
+        var fits = false
+        if let page: NSRect = spot()?.frame {
+            let mine: NSRect = panel.frame
+            let gaps: [CGFloat] = [page.minX - mine.minX, page.minY - mine.minY, page.width - mine.width, page.height - mine.height]
+            fits = gaps.allSatisfy { (gap: CGFloat) -> Bool in abs(gap) <= 0.5 }
+        }
         return "shown fits=\(fits ? 1 : 0)"
     }
 }

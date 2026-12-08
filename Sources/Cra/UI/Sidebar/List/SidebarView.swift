@@ -39,6 +39,9 @@ final class SidebarView: NSView {
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
+    var debugMoreRows: [String] { topBar.debugMoreRows }
+    /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
+    func debugOpenMore() -> Bool { topBar.debugOpenMore() }
 
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
@@ -55,13 +58,33 @@ final class SidebarView: NSView {
     }
     /// The line above Today shows ↓ Clear on the same hover, in every list of this window but a Spaces card's (Arc).
     private func setPointerInSidebar(_ on: Bool) {
-        topBar.sidebarHovered = on
-        ui.pointerInSidebar = on
+        pointerOver = on
+        refreshHoverControls()
+    }
+    private var pointerOver = false
+    /// The hover-only controls follow SidebarHover: the pointer over a docked sidebar, the whole time a floating one is
+    /// out, which the pointer brought out from the window's edge (#1331).
+    private func refreshHoverControls() {
+        let shown = SidebarHover.controlsShown(pointerInSidebar: pointerOver, floating: window is FloatingSidebarPanel)
+        topBar.sidebarHovered = shown
+        ui.pointerInSidebar = shown
         SpaceListView.sidebarHoverChanged(for: ui)
     }
-    /// For scenarios: the pointer over the sidebar, away from the URL field (#942); what the field shows then.
-    func debugSidebarHover(_ on: Bool) -> [ToolbarComposition.Item]? {
-        setPointerInSidebar(on)
+    // Into the floating panel or back into the window (⌘S, or the panel going in): no exit comes for the window the
+    // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (#1331).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let w = window {
+            pointerOver = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+        } else {
+            pointerOver = false
+        }
+        refreshHoverControls()
+    }
+    /// For scenarios: the pointer over the sidebar, away from the URL field (#942), or off it; nil leaves the pointer
+    /// where it is (#1331). What the field shows then.
+    func debugSidebarHover(_ on: Bool?) -> [ToolbarComposition.Item]? {
+        if let on { setPointerInSidebar(on) }
         layoutSubtreeIfNeeded()
         return topBar.debugShownItems
     }
@@ -874,7 +897,7 @@ final class SidebarTopBarView: NSView {
             pill.show(text: text, url: url, hasTab: tab != nil, colors: colors, active: active,
                       pinned: pinned, protectedMedia: tab.flatMap { ui.navState(for: $0.id).protectedMedia },
                       translate: line,
-                      reader: tab.map { ui.navState(for: $0.id).reader } ?? .none,
+                      reader: (tab.map { ui.navState(for: $0.id).reader } ?? .none).shown(store.settings.showReaderButton),
                       tabID: tab?.id,
                       // An empty split pane has no address: the bar's "Search or Enter URL…" fills it.
                       editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true)
@@ -947,17 +970,45 @@ final class SidebarTopBarView: NSView {
         return SidebarCreationMenuColors(SidebarMoreMenu.tones(theme: dark ? theme : theme.shown, dark: dark))
     }
 
-    /// The narrow header's ••• (Arc 1.17x, #287): Reload and Toggle Sidebar with their shortcuts,
-    /// in a popover under the button, which shows ✕ while it's open.
+    /// The narrow header's ••• rows (CraCore's SidebarMoreMenu.rows): Reload and Toggle Sidebar with their shortcuts, and on
+    /// a Developer Mode page Force Reload and Clear Cookies between them, as Arc's (#287, Discussion #1336).
+    private func moreItems() -> [SidebarMorePanel.Item] {
+        let keys = { (id: String) in KeyBindingRegistry.shared.action(id)?.primary?.caps ?? [] }
+        let tab = store.selectedTab(window: ui.windowID)?.tab
+        let developer = tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false
+        return SidebarMoreMenu.rows(developerMode: developer).map { row in
+            let symbol = switch row.action {
+            case "hardReload": SidebarSymbols.ignoreCacheReload
+            case "clearCookies": "arrow.triangle.2.circlepath"
+            case "toggleSidebar": store.settings.sidebarSide.toggleSymbol
+            default: "arrow.clockwise"
+            }
+            return .init(symbol: symbol, title: row.title, keys: keys(row.action), enabled: !row.needsTab || tab != nil) { [weak self] in
+                switch row.action {
+                case "reload": self?.actions.reload()
+                case "toggleSidebar": self?.actions.toggleSidebar()
+                default: self?.actions.performAction(row.action)
+                }
+            }
+        }
+    }
+
+    /// What the narrow header's ••• lists, "Title keys" per row, for scenarios (Discussion #1336).
+    var debugMoreRows: [String] {
+        moreItems().map { ([$0.title] + $0.keys).joined(separator: " ") + ($0.enabled ? "" : " (dimmed)") }
+    }
+
+    func debugOpenMore() -> Bool {
+        guard buttons["more"] != nil else { return false }
+        if morePanel == nil { toggleMorePanel() }
+        return morePanel != nil
+    }
+
+    /// The narrow header's ••• (Arc 1.17x, #287): its rows in a popover under the button, which shows ✕ while it's open.
     private func toggleMorePanel() {
         if let p = morePanel { p.dismiss(); return }
         guard let window, let b = buttons["more"] else { return }
-        let keys = { (id: String) in KeyBindingRegistry.shared.action(id)?.primary?.caps ?? [] }
-        let hasTab = store.selectedTab(window: ui.windowID) != nil
-        let panel = SidebarMorePanel(items: [
-            .init(symbol: "arrow.clockwise", title: "Reload", keys: keys("reload"), enabled: hasTab) { [weak self] in self?.actions.reload() },
-            .init(symbol: store.settings.sidebarSide.toggleSymbol, title: "Toggle Sidebar", keys: keys("toggleSidebar"), enabled: true) { [weak self] in self?.actions.toggleSidebar() },
-        ], colors: moreMenuColors())
+        let panel = SidebarMorePanel(items: moreItems(), colors: moreMenuColors())
         panel.onClose = { [weak self] in
             self?.morePanel = nil
             self?.apply()
@@ -1525,6 +1576,7 @@ final class SpaceDockView: NSView {
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
         addSubview(plus)
+        ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
         sync()
     }
 
@@ -1560,9 +1612,11 @@ final class SpaceDockView: NSView {
         let url = selected.flatMap { store.item($0)?.tab?.url }.flatMap(URL.init(string:))
         let canBoost = ["http", "https"].contains(url?.scheme?.lowercased() ?? "") && url?.host != nil
         let canSplit = selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false
+        // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
+        let cards = store.settings.folderCards
         let entries: [(String, String, String, Bool)] = [
             ("newSpace", "New Space", "plus.rectangle.on.rectangle", true),
-            ("newFolder", "New Folder", "folder", true),
+            ("newFolder", TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards ? "rectangle.stack" : "folder", true),
             ("newEasel", "New Easel", "scribble", true),
             ("newBoost", "New Boost", "paintbrush.pointed", canBoost),
             ("addSplitView", "New Split", "rectangle.split.2x1", canSplit),
@@ -1703,6 +1757,39 @@ final class SpaceDockView: NSView {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
                        wide: id == wide, squeezed: squeezed, colors: colors, animated: animated)
         }
+        updateSwipeInk()
+    }
+
+    private func spaceSwipeChanged() {
+        // endSpaceSwipe commits the new Space before sending the final offset and flushing the
+        // page's settle to Core Animation. The dock's store observation is queued: light the
+        // committed Space now, rather than letting the old one reappear for that frame.
+        if !ui.spaceSwipeTracking, !creating, ui.libraryPage == nil {
+            let committed = store.focusedSpace(window: ui.windowID)
+            if committed.id != focused, order.contains(committed.id) {
+                focused = committed.id
+                colors = SidebarColors(committed.theme.palette)
+                refreshCells()
+                needsLayout = true
+                return
+            }
+        }
+        updateSwipeInk()
+    }
+
+    /// Only the two participating glyphs change ink; their marks, widths and hit targets stay put.
+    private func updateSwipeInk() {
+        let index = focused.flatMap { order.firstIndex(of: $0) }
+        let swipe = !creating && reorder == nil && ui.spaceSwipeTracking && ui.libraryPage == nil
+            ? index.flatMap { SpaceDock.swipeInk(from: $0, count: order.count, offset: ui.spaceSwipe) } : nil
+        for (i, id) in order.enumerated() {
+            let ink = swipe.flatMap { swipe -> CGFloat? in
+                if i == index { return 1 - swipe.progress }
+                if i == swipe.neighbor { return swipe.progress }
+                return nil
+            }
+            cells[id]?.setSwipeInk(ink)
+        }
     }
 
     /// The room between the Library and + buttons: 217 pt in a 300 pt sidebar.
@@ -1719,6 +1806,12 @@ final class SpaceDockView: NSView {
     /// Scenarios (cra://debug?spaceDock=<label>): what each cell of the window's dock draws, at what width.
     static func debugLine(ui: SidebarUIState) -> String? {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
+    }
+
+    /// The rendered icon opacity (or dot opacity), in dock order, for a held-swipe scenario.
+    static func debugInk(ui: SidebarUIState) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
+        return dock.order.compactMap { dock.cells[$0]?.debugInk }.joined(separator: " ")
     }
 
     /// SpaceDock's widths, Arc's: 34 pt each until the share drops under 22, then the open space
@@ -1933,6 +2026,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private var state: (Bool, Bool, Bool)?
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
+    private var swipeInk: CGFloat?
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
         self.spaceID = spaceID
@@ -2003,13 +2097,46 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         }
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
-        dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
-            .withAlphaComponent(SpaceDock.dotAlpha(dark: colors.isDark, lit: lit)).cgColor
-        emojiHolder.alphaValue = lit ? 1 : 0.45
         symbol.contentTintColor = colors.textPrimary
-        emojiHolder.layer?.filters = lit ? nil : [CIFilter(name: "CIColorControls", parameters: ["inputSaturation": 0.2])!]
+        refreshInk()
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
         refreshFill(pressed || (hovered && !squeezed))
+    }
+
+    func setSwipeInk(_ ink: CGFloat?) {
+        guard swipeInk != ink else { return }
+        swipeInk = ink
+        refreshInk(immediate: true)
+    }
+
+    private func refreshInk(immediate: Bool = false) {
+        let ink = swipeInk ?? (lit ? 1 : 0)
+        if emojiHolder.isHidden {
+            let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
+            let full = SpaceDock.dotAlpha(dark: colors.isDark, lit: true)
+            dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
+                .withAlphaComponent(dim + (full - dim) * ink).cgColor
+        } else {
+            // The samples already describe the animation. Do not have Core Animation lag behind the fingers.
+            if immediate {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+            }
+            emojiHolder.alphaValue = 0.45 + 0.55 * ink
+            emojiHolder.layer?.filters = ink == 1 ? nil : [
+                CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])!
+            ]
+            if immediate { CATransaction.commit() }
+        }
+    }
+
+    var debugInk: String {
+        if emojiHolder.isHidden {
+            return String(format: "dot=%.3f", dot.backgroundColor?.alpha ?? 0)
+        }
+        let saturation = emojiHolder.layer?.filters?.first
+            .flatMap { ($0 as? CIFilter)?.value(forKey: kCIInputSaturationKey) as? NSNumber }?.doubleValue ?? 1
+        return String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
     }
 
     private func showSymbol(_ name: String?) {
@@ -2242,7 +2369,7 @@ final class LibraryButtonView: NSView {
         let opacity: Float = on ? 1 : 0
         guard binImage.opacity != opacity else { return }
         CATransaction.begin()
-        CATransaction.setAnimationDuration(on && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.2 : 0)
+        CATransaction.setAnimationDuration(on && !ReduceMotion.isOn ? 0.2 : 0)
         CATransaction.setDisableActions(!on)
         binImage.opacity = opacity
         CATransaction.commit()

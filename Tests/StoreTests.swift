@@ -25,172 +25,228 @@ enum StoreTests {
         setenv("CRA_PHI_DIR", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Phi").path, 1)
         setenv("CRA_CREST_DIR", URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Crest").path, 1)
 
-        try arcImport()
-        try arcKeepsAnyAddress()
-        try importedTabsKeepTheirOwnIcons()
-        try arcIconsBeyondTheSidebarCache()
-        try diaImport()
-        try diaIconsFromItsDatabase()
-        try importBringsTypedAddresses()
-        try ardiaImport()
-        try phiImport()
-        try crestImport()
-        try arcImportReport()
-        try arcSpacesOnOneProfileCountTheirFavoritesOnce()
-        try arcArchiveBeyondItsLimitIsListed()
-        try arcTabThatIsNoLiveItemIsListed()
-        try diaImportReport()
-        try ardiaImportReport()
-        try yabImportReport()
-        try yabFavoritesCountAsYabHoldsThem()
-        try arcCraAddressesAreListed()
-        diaSidebarCraAddressesAreListed()
-        try diaLegacyLeftOutAreListed()
-        chromiumImportReport()
-        firefoxImportReport()
-        zenImportReport()
-        try safariImportReport()
-        try yabImport()
-        try yabOwnIcons()
-        pinPickerReadsTheImportsIconStores()
-        iconFilesAreDecodedSmall()
-        faviconDatabaseLookup()
-        try chromiumAndFirefoxPlansBringIcons()
-        plansReadOffTheMainThread()
-        planLoaderReadsOffMainAndKeepsTheLastPick()
-        try yabKeepsAnyAddress()
-        chromiumProfile()
-        try firefoxImport()
-        try zenImport()
-        try safariImport()
-        try bookmarksFileImport()
-        bookmarksFileIsAlwaysOfferedAndTakesAFile()
-        deletedBrowserStillImports()
-        protectedBrowserAsksForFullDiskAccess()
-        importListReadsNothingInsideABrowsersFolder()
-        signedInChromeProfileImports()
-        chromiumManifestV2Import()
-        zenFaviconSize()
-        autoArchive()
-        restoredWithoutSelectingOutlivesTheNextArchivePass()
-        autoArchiveCounts()
-        longAutoArchive()
-        profileAutoArchive()
-        tabSleepCadence()
-        tabRestTimes()
-        integrity()
-        liveFolderExpiry()
-        pluginFolderResults()
-        liveRepositoryFiltering()
-        liveRepositoryMenus()
-        liveFolderExpiryKeepsNavigatedPages()
-        mergedPullRequestsLeaveAnUpdatedFolder()
-        closedPullRequestsLeaveFromTheirOwnPages()
-        closedPullRequestsStayOutAcrossRefreshes()
-        gitLabHiddenItems()
-        gitLabFolderExpiryAndDeletion()
-        gitLabMultipleServers()
-        liveFoldersRejectStandaloneSpaces()
-        gitLabProfileChangeClearsResults()
-        gitLabFolderMovesRejectDuplicateServers()
-        gitLabProfileChangeKeepsNavigatedPages()
-        stampsUseTheClock()
-        visitsRememberTheirProfile()
-        littleWindowArchiveKeepsItsProfile()
-        aLateTitleRetitlesTheVisit()
-        historyFromBeforeProfilesTakesThemFromChromium()
-        persistenceFaults()
-        incognitoStaysOffDisk()
-        chromePagesLeaveIncognito()
-        incognitoKeepsItsSpacesProfile()
-        blankWindowKeepsItsSpacesProfile()
-        mcpExcludesPrivateTabs()
-        pinnedURL()
-        tabFavicons()
-        folderSymbols()
-        folderSystemSymbols()
-        moveTabToSpace()
-        moveTabToFolder()
-        moveFolderToSpace()
-        folderPeek()
-        folderPeekAfterClosing()
-        collapsedPinnedPeek()
-        closeSuccessor()
-        closedFolderLoadedTabsOnClose()
-        favoritesEmptyState()
-        sharedFavorites()
-        selectSharedFavoriteInSpace()
-        removedFavoriteComesBackOnUndo()
-        profileTabsSpaceBySpace()
-        newDocumentApps()
-        themePreview()
-        try arcSpacesWithoutAThemeShareOneDefault()
-        try arcItemListedTwice()
-        try arcLiveFolderImportsLive()
-        linkGroupsFormAndGo()
-        pinnedLinkGroupsGather()
-        try arcSplitViewsImportAsSplits()
-        try arcSpaceWithoutAnIconImportsAsADot()
-        try arcSpaceIconTabGlyphImports()
-        try arcStubContainerBeforeTheSpaces()
-        littleWindowProfile()
-        tidyTabs()
-        tidyExistingGroupIdentity()
-        tidyConsideredSnapshots()
-        tidySingletonGroups()
-        tidyTabsGroupOpensAndClosesOnCards()
-        tidyTabsIntoAClosedGroupKeepsTheOpenTabInSight()
-        aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack()
-        aGroupKeepsTheColorPicked()
-        aCustomGroupColorIsKeptAndJoinsTheRecentColors()
-        pinHook()
-        dropOnPinnedTabSplits()
-        reopenClosedTabs()
-        reopenClosedPinnedTabs()
-        reopenClosedTabInThisSpaceOnly()
-        reopenClosedTabKeepingTheSelection()
-        reopenedUnselectedTabOutlastsTheNextArchivePass()
-        reopenClosedTabWhereItWas()
-        reopenClosedTabAfterTheListChanged()
-        reopenAndUndoBringBackAClosedGroup()
-        reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab()
-        duplicateFavoritesAndSplits()
-        optionDragCopiesTab()
-        windowsShareTheSidebar()
-        clearTodayArchivesInOnePass()
-        settingsSync()
-        twoUsersOfOneMacSync()
-        syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: true)
-        syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: false)
-        syncKeepsASplitMadeWhileTheOtherMacLooked()
-        thinSplitsGoOnLoad()
-        syncLeavesBlankWindowsOnTheirMac()
-        blankWindows()
-        blankWindowWithoutItsWindow()
-        tornOffTabMovesToABlankWindow()
-        tornOffTabKeepsItsProfile()
-        archiveTabsBelow()
-        archiveTabsAboveAndOthers()
-        splitIconAndReset()
-        numberedSidebarItems()
-        collapsedShortcutTabs()
-        clearTodayKeepsSelectedAndPlaying()
-        tabsMenuCountsStopEarly()
-        allFoldersExpanded()
-        dropIntoFolderGoesOnTop()
-        dropOnCollapsedSpaceNamePins()
-        revealInSidebar()
-        oneWindowAtLaunch()
-        openLinkInSplit()
-        openLinkInSplitAddsAtTheEnd()
-        fullSplitTakesNoMorePanes()
-        backToReferrer()
-        recentTabsTakeBackgroundTabs()
-        recentTabsInAllSpacesGoBack()
-        recentCardsKeepSplitsWhole()
-        incognitoSpaceKeepsItsContext()
-        newWindowsTakeTheLastSidebarChoice()
-        rerouteTabKeepsOriginSelection()
+        // scripts/test-store.sh runs the tests in `apart` in processes of their own, beside the rest.
+        let arguments = CommandLine.arguments
+        if arguments.contains("--parts") { return print(apart.map(\.name).joined(separator: "\n")) }
+        if let i = arguments.firstIndex(of: "--part") {
+            guard i + 1 < arguments.count, let part = apart.first(where: { $0.name == arguments[i + 1] }) else {
+                FileHandle.standardError.write(Data("FAIL: --part names none of \(apart.map(\.name))\n".utf8))
+                exit(2)
+            }
+            part.run()
+            return print("Store, \(part.name): \(checks) checks passed")
+        }
+
+        // Every n-th test from the k-th with --rest k/n: scripts/test-store.sh runs the rest as n processes at once,
+        // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
+        let rest: [@MainActor () throws -> Void] = [
+            { try arcImport() },
+            { try arcKeepsAnyAddress() },
+            { try importedTabsKeepTheirOwnIcons() },
+            { try arcIconsBeyondTheSidebarCache() },
+            { try diaImport() },
+            { try diaIconsFromItsDatabase() },
+            { try importBringsTypedAddresses() },
+            { try zenAndFirefoxBringTypedAddresses() },
+            { try ardiaImport() },
+            { try phiImport() },
+            { try crestImport() },
+            { try arcImportReport() },
+            { try arcSpacesOnOneProfileCountTheirFavoritesOnce() },
+            { try arcArchiveBeyondItsLimitIsListed() },
+            { try arcTabThatIsNoLiveItemIsListed() },
+            { try diaImportReport() },
+            { try ardiaImportReport() },
+            { try yabImportReport() },
+            { try yabFavoritesCountAsYabHoldsThem() },
+            { try arcCraAddressesAreListed() },
+            { diaSidebarCraAddressesAreListed() },
+            { try diaLegacyLeftOutAreListed() },
+            { chromiumImportReport() },
+            { firefoxImportReport() },
+            { zenImportReport() },
+            { try safariImportReport() },
+            { try yabImport() },
+            { try yabOwnIcons() },
+            { pinPickerReadsTheImportsIconStores() },
+            { iconFilesAreDecodedSmall() },
+            { faviconDatabaseLookup() },
+            { try chromiumAndFirefoxPlansBringIcons() },
+            { plansReadOffTheMainThread() },
+            { planLoaderReadsOffMainAndKeepsTheLastPick() },
+            { try yabKeepsAnyAddress() },
+            { chromiumProfile() },
+            { try firefoxImport() },
+            { try zenImport() },
+            { try safariImport() },
+            { try bookmarksFileImport() },
+            { bookmarksFileIsAlwaysOfferedAndTakesAFile() },
+            { deletedBrowserStillImports() },
+            { protectedBrowserAsksForFullDiskAccess() },
+            { importListReadsNothingInsideABrowsersFolder() },
+            { signedInChromeProfileImports() },
+            { chromiumManifestV2Import() },
+            { zenFaviconSize() },
+            { autoArchive() },
+            { restoredWithoutSelectingOutlivesTheNextArchivePass() },
+            { autoArchiveCounts() },
+            { longAutoArchive() },
+            { profileAutoArchive() },
+            { tabSleepCadence() },
+            { tabRestTimes() },
+            { integrity() },
+            { liveFolderExpiry() },
+            { pluginFolderResults() },
+            { liveRepositoryFiltering() },
+            { liveRepositoryMenus() },
+            { liveFolderExpiryKeepsNavigatedPages() },
+            { mergedPullRequestsLeaveAnUpdatedFolder() },
+            { closedPullRequestsLeaveFromTheirOwnPages() },
+            { closedPullRequestsStayOutAcrossRefreshes() },
+            { gitLabHiddenItems() },
+            { gitLabFolderExpiryAndDeletion() },
+            { gitLabMultipleServers() },
+            { liveFoldersRejectStandaloneSpaces() },
+            { gitLabProfileChangeClearsResults() },
+            { gitLabFolderMovesRejectDuplicateServers() },
+            { gitLabProfileChangeKeepsNavigatedPages() },
+            { stampsUseTheClock() },
+            { visitsRememberTheirProfile() },
+            { littleWindowArchiveKeepsItsProfile() },
+            { aLateTitleRetitlesTheVisit() },
+            { historyFromBeforeProfilesTakesThemFromChromium() },
+            { persistenceFaults() },
+            { incognitoStaysOffDisk() },
+            { incognitoReopensItsClosedTabs() },
+            { chromePagesLeaveIncognito() },
+            { incognitoKeepsItsSpacesProfile() },
+            { blankWindowKeepsItsSpacesProfile() },
+            { mcpExcludesPrivateTabs() },
+            { pinnedURL() },
+            { tabFavicons() },
+            { folderSymbols() },
+            { folderSystemSymbols() },
+            { moveTabToSpace() },
+            { moveTabToFolder() },
+            { moveFolderToSpace() },
+            { folderPeek() },
+            { folderPeekAfterClosing() },
+            { collapsedPinnedPeek() },
+            { closeSuccessor() },
+            { closedFolderLoadedTabsOnClose() },
+            { favoritesEmptyState() },
+            { sharedFavorites() },
+            { selectSharedFavoriteInSpace() },
+            { removedFavoriteComesBackOnUndo() },
+            { profileTabsSpaceBySpace() },
+            { newDocumentApps() },
+            { themePreview() },
+            { try arcSpacesWithoutAThemeShareOneDefault() },
+            { try arcItemListedTwice() },
+            { try arcLiveFolderImportsLive() },
+            { linkGroupsFormAndGo() },
+            { pinnedLinkGroupsGather() },
+            { aCommandClickGroupThatGetsAFolderStays() },
+            { try arcSplitViewsImportAsSplits() },
+            { try arcSpaceWithoutAnIconImportsAsADot() },
+            { try arcSpaceIconTabGlyphImports() },
+            { try arcStubContainerBeforeTheSpaces() },
+            { littleWindowProfile() },
+            { tidyTabs() },
+            { tidyExistingGroupIdentity() },
+            { tidyConsideredSnapshots() },
+            { tidySingletonGroups() },
+            { tidyTabsGroupOpensAndClosesOnCards() },
+            { tidyTabsIntoAClosedGroupKeepsTheOpenTabInSight() },
+            { aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack() },
+            { aGroupKeepsTheColorPicked() },
+            { aCustomGroupColorIsKeptAndJoinsTheRecentColors() },
+            { groupsStayInTodayOnCards() },
+            { aGroupSitsInsideAGroupInToday() },
+            { aCommandClickGroupThatGetsAGroupStays() },
+            { aGroupKeepsTheIconPicked() },
+            { newGroupWithTabStaysWithOneTab() },
+            { moveToGroupGoesToTheEnd() },
+            { closeAndDeleteArchiveAGroupsTabs() },
+            { todaysArchiveTakesTheGroupsItEmpties() },
+            { clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() },
+            { commandWOnAGroupsLastTabTakesTheGroup() },
+            { closeAndCommandWOnCardsReopenTheGroupWhole() },
+            { aNameFromTidyGroupNamesIsNoRename() },
+            { pickedTabsBecomeAGroupOnCards() },
+            { newFolderMakesAnEmptyGroupInTodayOnCards() },
+            { pinAndUnpinMoveAGroupAcrossTheLine() },
+            { duplicateCopiesAGroupBelowIt() },
+            { separateTabsLeaveTheTabsInTheGroupsPlace() },
+            { commandZTakesBackANewGroup() },
+            { pinHook() },
+            { dropOnPinnedTabSplits() },
+            { reopenClosedTabs() },
+            { reopenClosedPinnedTabs() },
+            { reopenClosedTabInThisSpaceOnly() },
+            { reopenClosedTabKeepingTheSelection() },
+            { reopenedUnselectedTabOutlastsTheNextArchivePass() },
+            { reopenClosedTabWhereItWas() },
+            { reopenClosedTabAfterTheListChanged() },
+            { reopenAndUndoBringBackAClosedGroup() },
+            { reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() },
+            { duplicateFavoritesAndSplits() },
+            { optionDragCopiesTab() },
+            { windowsShareTheSidebar() },
+            { clearTodayArchivesInOnePass() },
+            { settingsSync() },
+            { twoUsersOfOneMacSync() },
+            { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: true) },
+            { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: false) },
+            { syncKeepsASplitMadeWhileTheOtherMacLooked() },
+            { thinSplitsGoOnLoad() },
+            { syncLeavesBlankWindowsOnTheirMac() },
+            { blankWindows() },
+            { blankWindowWithoutItsWindow() },
+            { tornOffTabMovesToABlankWindow() },
+            { tornOffTabKeepsItsProfile() },
+            { archiveTabsBelow() },
+            { archiveTabsAboveAndOthers() },
+            { splitIconAndReset() },
+            { numberedSidebarItems() },
+            { collapsedShortcutTabs() },
+            { clearTodayKeepsSelectedAndPlaying() },
+            { tabsMenuCountsStopEarly() },
+            { allFoldersExpanded() },
+            { dropIntoFolderGoesOnTop() },
+            { dropOnCollapsedSpaceNamePins() },
+            { revealInSidebar() },
+            { oneWindowAtLaunch() },
+            { openLinkInSplit() },
+            { openLinkInSplitAddsAtTheEnd() },
+            { fullSplitTakesNoMorePanes() },
+            { backToReferrer() },
+            { recentTabsTakeBackgroundTabs() },
+            { recentTabsInAllSpacesGoBack() },
+            { recentCardsKeepSplitsWhole() },
+            { incognitoSpaceKeepsItsContext() },
+            { newWindowsTakeTheLastSidebarChoice() },
+            { rerouteTabKeepsOriginSelection() },
+        ]
+        var k = 1, n = 1
+        if let i = arguments.firstIndex(of: "--rest") {
+            let kn = i + 1 < arguments.count ? arguments[i + 1].split(separator: "/").compactMap { Int($0) } : []
+            guard kn.count == 2, kn[1] >= 1, (1...kn[1]).contains(kn[0]) else {
+                FileHandle.standardError.write(Data("FAIL: --rest takes k/n\n".utf8)); exit(2)
+            }
+            k = kn[0]; n = kn[1]
+        }
+        for (j, test) in rest.enumerated() where j % n == k - 1 {
+            try test()
+            // Each test starts from an empty data folder. A store's save lands 0.4 s after its change if the store is
+            // still alive then, so on a slow runner a test that took longer left archive.json behind for the next one in
+            // this process (littleWindowArchiveKeepsItsProfile then saw Arc's archived example.com/old/1, CI 7 Dec 2026).
+            waitForPersistenceWrites()
+            let files = (try? FileManager.default.contentsOfDirectory(at: AppPaths.supportDir, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+            for file in files where (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
         print("Store: \(checks) checks passed")
     }
 
@@ -546,6 +602,56 @@ enum StoreTests {
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
     }
 
+    // promise: #1341
+    /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
+    /// before, Zen's history stayed behind and ⌘T completed nothing it knew there.
+    @MainActor
+    private static func zenAndFirefoxBringTypedAddresses() throws {
+        let root = try firefoxRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // 1 November 2026 in Firefox's microseconds since 1970.
+        let visited: Int64 = 1_793_491_200 * 1_000_000
+        var db: OpaquePointer?
+        sqlite3_open(root.appendingPathComponent("abc.default-release/places.sqlite").path, &db)
+        sqlite3_exec(db, """
+            ALTER TABLE moz_places ADD COLUMN visit_count INTEGER DEFAULT 0;
+            ALTER TABLE moz_places ADD COLUMN hidden INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN typed INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN last_visit_date INTEGER;
+            CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, from_visit INTEGER, place_id INTEGER, visit_date INTEGER, visit_type INTEGER);
+            INSERT INTO moz_places(id, url, title, visit_count, typed, last_visit_date) VALUES (20, 'https://www.youtube.com/', 'YouTube', 40, 1, \(visited));
+            UPDATE moz_places SET visit_count = 3, last_visit_date = \(visited) WHERE id = 1;
+            INSERT INTO moz_historyvisits(place_id, visit_date, visit_type) VALUES (20, \(visited), 2), (20, \(visited), 2), (20, \(visited), 1),
+              (1, \(visited), 1);
+            """, nil, nil, nil)
+        sqlite3_close(db)
+        for kind in [ImportSource.Kind.zen, .firefox] {
+            JSONStore<[HistoryEntry]>("history.json").saveNow([])
+            expect(kind.keepsTypedHistory, "\(kind) brings typed addresses")
+            let plan = kind == .zen ? try ZenImporter.plan(root: root) : try FirefoxImporter.plan(browser: "Firefox", root: root)
+            let store = AppComposition(clock: ManualScheduler()).store
+            let result = store.apply(plan, includeArchive: false, includeSettings: false)
+            func importTyped() -> Int {
+                var changed: Int?
+                store.importTypedHistory(userData: root, sources: result.historySources, kind: kind) { changed = $0 }
+                let deadline = Date().addingTimeInterval(10)
+                while changed == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                expect(changed != nil, "\(kind): the typed addresses are read")
+                return changed ?? -1
+            }
+            expect(importTyped() == 1, "\(kind): the homepage typed twice comes over")
+            let home = store.history["https://www.youtube.com/"]
+            expect(home?.typedCount == 2 && home?.visitCount == 40 && home?.title == "YouTube"
+                   && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "\(kind): with its typed visits, visits, title and last visit")
+            expect(store.history["https://example.com/news"] == nil, "\(kind): a page only clicked to stays behind")
+            let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
+            expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "\(kind): ⌘T completes the site's name")
+            expect(importTyped() == 0, "\(kind): importing the same browser again changes nothing")
+        }
+        // The tests after this one share history.json.
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
     /// Dia's plan brings each tab's icon from its profiles' Favicons databases, here a copy of the
     /// fixture's sidebar beside a Favicons made for the test.
     @MainActor
@@ -606,10 +712,14 @@ enum StoreTests {
         let composition = AppComposition(clock: clock)
         let result = composition.store.apply(plan, includeArchive: false, includeSettings: false)
         expect(result.spaces == 2 && result.folders == 3, "applying adds both spaces and their folders")
-        let homeSpace = composition.store.orderedSpaces.first { $0.title == "Home" }
+        // The space this import made, not the first one called Home: CI once found a space by that name it didn't expect.
+        let homeSpace = result.spaceIDs.first.flatMap(composition.store.space)
         let open = homeSpace.map { composition.store.tabs(under: $0.todayContainerID) } ?? []
-        expect(open.count == 6 && open.allSatisfy { $0.tab?.timeLastActiveAt == clock.now },
-               "open tabs count as active at the import, so auto-archive doesn't take weeks-old Dia tabs at once")
+        let active = open.filter { $0.tab?.timeLastActiveAt == clock.now }.count
+        expect(open.count == 6 && active == 6,
+               "open tabs count as active at the import, so auto-archive doesn't take weeks-old Dia tabs at once "
+                   + "(\(open.count) open in \(homeSpace?.title ?? "no space"), \(active) active at the import; spaces: "
+                   + "\(composition.store.orderedSpaces.map { $0.title ?? "" }))")
         expect(composition.store.integrityProblems().isEmpty, "the imported sidebar is sound")
     }
 
@@ -1357,9 +1467,12 @@ enum StoreTests {
     /// Icon files come from other browsers' stores and, for unit 2, from sites: a bitmap is shrunk
     /// without being decoded at the size it claims, so a 20000 px PNG of a few KB costs nothing.
     private static func iconFilesAreDecodedSmall() {
-        let start = Date()
-        let bomb = FaviconCache.png(hugePNG(side: 20000))
-        expect(Date().timeIntervalSince(start) < 1, "a PNG claiming 20000 px is handled at once, not decoded at that size")
+        // Measured by memory, not time: decoded at its size it takes 1.6 GB, which no load on the Mac can hide, and the
+        // PNG is made before (deflating its 50 MB of zero rows took over a second of a busy CI runner's time).
+        let huge = hugePNG(side: 20000)
+        let peakBefore = peakFootprint()
+        let bomb = FaviconCache.png(huge)
+        expect(peakFootprint() - peakBefore < 200 << 20, "a PNG claiming 20000 px is handled at once, not decoded at that size")
         expect(bomb.flatMap(NSBitmapImageRep.init(data:)).map { $0.pixelsWide <= 64 } ?? true, "and gives at most a 64 px icon")
 
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 128, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -1369,6 +1482,16 @@ enum StoreTests {
         let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000"><rect width="3000" height="2000" fill="orange"/></svg>"#
         let drawn = FaviconCache.png(Data(svg.utf8)).flatMap(NSBitmapImageRep.init(data:))
         expect(drawn != nil && (drawn?.pixelsWide ?? .max) <= 64, "an SVG, which ImageIO can't read, is drawn at 64 px")
+    }
+
+    /// The most memory this process has held at once, in bytes.
+    private static func peakFootprint() -> Int64 {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? info.ledger_phys_footprint_peak : 0
     }
 
     /// A black 1-bit PNG `side` px square, a few KB of zlib: a decoder that trusts its size allocates GBs.
@@ -2785,8 +2908,8 @@ enum StoreTests {
         expect(store.item(secret.id)?.tab?.themeColor == nil, "an incognito tab keeps no toolbar colour")
         store.setThemeColor(normal.id, "#203040")
         store.updateTab(normal.id, title: "Normal")
-        // Both save on a 2 s debounce on the persistence queue, not on the clock.
-        Thread.sleep(forTimeInterval: 2.5)
+        // Both save on a 2 s debounce on the persistence queue, not on the clock: written now, as then.
+        store.flushSaves()
         // JSONEncoder writes "/" as "\/".
         let saved = ((try? String(contentsOf: AppPaths.file("sidebar.json"), encoding: .utf8)) ?? "").replacingOccurrences(of: "\\/", with: "/")
         expect(saved.contains("https://example.com/normal") && saved.contains("#203040"), "a normal tab and its toolbar colour are saved")
@@ -2805,6 +2928,42 @@ enum StoreTests {
         expect(!store.allTabs().contains { $0.tab?.url == "https://example.com/left-behind" }, "rather than landing in a space")
         expect(store.item(secret.id) != nil, "an open incognito window keeps its tabs")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1369
+    /// ⇧⌘T in an Incognito window brings back the tab closed there last, at its place and selected, as Arc and Chrome do.
+    /// Nothing of it reaches the Archive or the disk, another window's ⇧⌘T doesn't see it, and closing the window forgets it.
+    @MainActor
+    private static func incognitoReopensItsClosedTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let normal = store.createTab(url: "https://example.com/normal-1369")
+        let mainWindow = store.activeWindowID
+        let window = store.addIncognitoWindow(frame: nil)
+        guard let sid = window.focusedSpaceID, let today = store.space(sid)?.todayContainerID else {
+            return expect(false, "set up: an incognito window with its Today")
+        }
+        func tab(_ name: String) -> UUID { store.createTab(url: "https://example.com/\(name)-1369", in: sid, select: false).id }
+        let c = tab("c"), b = tab("b"), a = tab("a")
+        store.selectTab(a, window: window.id)
+        let rows = store.children(of: today).map(\.id)
+        store.archiveTabClosedWithCommandW(b)
+        store.archiveTabClosedWithCommandW(c)
+        expect(!store.archive.contains { [b, c].contains($0.id) }, "an incognito tab closed with ⌘W stays out of the Archive")
+        expect(store.reopenLastClosed(in: mainWindow) == nil || store.item(c) == nil, "a normal window's ⇧⌘T doesn't bring it back")
+        expect(store.reopenLastClosed(in: window.id) == .archived(c) && store.item(c) != nil
+               && store.selectedTabID(window: window.id) == c, "⇧⌘T brings back the tab closed last, selected")
+        store.reopenLastClosed(in: window.id)
+        expect(store.children(of: today).map(\.id) == rows, "and the one before it, each at its place: \(store.children(of: today).map(\.id)) \(rows)")
+        expect(store.spaceID(ofItem: b) == sid && store.isIncognito(item: b), "back in the incognito window")
+        store.flushSaves()
+        let saved = (((try? String(contentsOf: AppPaths.file("sidebar.json"), encoding: .utf8)) ?? "")
+            + ((try? String(contentsOf: AppPaths.file("archive.json"), encoding: .utf8)) ?? "")).replacingOccurrences(of: "\\/", with: "/")
+        expect(saved.contains("normal-1369") && !["a-1369", "b-1369", "c-1369"].contains(where: saved.contains),
+               "the normal tab is saved, nothing of the incognito tabs is")
+        store.archiveTabClosedWithCommandW(b)
+        store.removeWindow(window.id)
+        expect(store.closedIncognitoTabs == 0, "closing the window forgets what was closed in it")
+        expect(store.item(normal.id) != nil && store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     /// An Arc sidebar that lists an item's id twice imports as if it were listed once, the later
@@ -3014,6 +3173,50 @@ enum StoreTests {
         expect(store.item(v4.id)?.parentID == store.item(v5.id)?.parentID && store.item(v5.id)?.parentID.flatMap(store.item)?.title == "Group 1",
                "and the one after gathers it into a new Group 1")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    /// Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group that gets a folder inside it, by New Folder Inside or
+    /// by a drag, is the person's from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go,
+    /// holding the folder, where a ⌘-click group would go at one row and leave the folder in its place.
+    @MainActor
+    private static func aCommandClickGroupThatGetsAFolderStays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let grouping = store.settings.groupCommandClickedLinks
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.groupCommandClickedLinks = grouping }
+        let sid = store.createSpace(title: "Links with a folder", emoji: "🔗", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links with a folder") }
+        func click(from source: UUID, _ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source).id)
+        }
+
+        // New Folder Inside, as the folder menu does it.
+        let first = store.createTab(url: "https://first.example/links-folder", in: sid, select: false)
+        guard let made = click(from: first.id, "https://one.example/links-folder") else { return expect(false, "set up: a ⌘-click group of two tabs") }
+        let inner = store.createFolder(named: "New Folder", in: made.group, index: 0).id
+        expect(store.item(made.group)?.isLinkGroup == false && store.item(made.group)?.linkGroupSource == nil,
+               "New Folder Inside makes a ⌘-click group the person's folder")
+        store.archiveTab(made.tab, reason: .manual)
+        store.moveItem(first.id, to: today, index: 0)
+        expect(store.item(made.group)?.children == [inner] && store.item(inner)?.parentID == made.group,
+               "it stays when its tabs go, holding the folder made inside it")
+
+        // A drag: a ⌘-click group let go on another's row goes in, as a plain folder unpacks there.
+        let second = store.createTab(url: "https://second.example/links-folder", in: sid, select: false)
+        let third = store.createTab(url: "https://third.example/links-folder", in: sid, select: false)
+        guard let target = click(from: second.id, "https://two.example/links-folder"),
+              let dragged = click(from: third.id, "https://three.example/links-folder") else {
+            return expect(false, "set up: two more ⌘-click groups")
+        }
+        store.dropIntoFolder([dragged.group], folder: target.group)
+        expect(store.item(dragged.group)?.parentID == target.group && store.item(target.group)?.isLinkGroup == false,
+               "a ⌘-click group let go on another makes that one the person's folder too")
+        store.archiveTab(target.tab, reason: .manual)
+        store.moveItem(second.id, to: today, index: 0)
+        expect(store.item(target.group)?.children == [dragged.group] && store.item(dragged.group)?.children == [third.id, dragged.tab],
+               "and it stays when its tabs go, holding the group let go on it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     // promise: #215
@@ -3247,7 +3450,7 @@ enum StoreTests {
         let red = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "light")
         func savedTheme() -> SpaceTheme? {
             store.save()
-            Thread.sleep(forTimeInterval: 2.5)
+            store.flushSaves()
             let d = JSONDecoder()
             d.dateDecodingStrategy = .iso8601
             let doc = try? d.decode(SidebarDocument.self, from: Data(contentsOf: AppPaths.file("sidebar.json")))
@@ -4622,6 +4825,929 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    /// Arc unpacks a folder dropped into Today: its tabs take its place. On Open folders on cards a group stays a group
+    /// there, as Dia's groups live in Today, also one dropped into a group in Today; with cards off again, Arc's rule holds
+    /// in such a group too.
+    @MainActor
+    private static func groupsStayInTodayOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = false
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Groups in Today", emoji: "📥").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Groups in Today") }
+        let today = space.todayContainerID
+        let loose = store.createTab(url: "https://loose.example/today", in: sid, select: false)
+        func folder(_ name: String) -> (id: UUID, tabs: [UUID]) {
+            let f = store.createFolder(named: name, in: space.pinnedContainerID)
+            let tabs = (0..<2).map { (i: Int) -> UUID in
+                store.createTab(url: "https://\(name.lowercased()).example/\(i)", in: sid, select: false, parent: f.id, index: i).id
+            }
+            return (f.id, tabs)
+        }
+
+        let arc = folder("Arc")
+        store.moveItem(arc.id, to: today, index: 0)
+        expect(store.item(arc.id) == nil, "with cards off a folder dropped into Today unpacks")
+        expect(Array(store.children(of: today).map(\.id).prefix(3)) == arc.tabs + [loose.id], "and its tabs take its place")
+
+        store.settings.folderCards = true
+        let dia = folder("Dia")
+        store.moveItem(dia.id, to: today, index: 0)
+        expect(store.item(dia.id)?.parentID == today && store.item(dia.id)?.children == dia.tabs,
+               "on cards a group dropped into Today stays a group, with its tabs")
+        let inner = folder("Inner")
+        store.moveItem(inner.id, to: dia.id, index: nil)
+        expect(store.item(inner.id)?.parentID == dia.id && store.item(inner.id)?.children == inner.tabs,
+               "and a group dropped into a group in Today stays a group inside it")
+
+        store.settings.folderCards = false
+        let off = folder("Off")
+        store.moveItem(off.id, to: dia.id, index: nil)
+        expect(store.item(off.id) == nil && Array(store.item(dia.id)?.children.prefix(2) ?? []) == off.tabs,
+               "with cards off again a folder dropped into a group in Today unpacks there")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a group sits inside a group, a box in a box, in Today as in Pinned. New Group in a group's
+    /// menu puts an empty group named Group N at its top, open, the closed group around it opened so the name can be
+    /// typed, and inside that one too, with no depth limit of its own; it draws its outermost group's color. A group let
+    /// go on a group in Today goes in at its top, a group still, and so does a pinned folder. A Tidy Tabs group holds no
+    /// group, gets no New Group and goes into no group. With cards off New Group makes nothing.
+    @MainActor
+    private static func aGroupSitsInsideAGroupInToday() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Box in a box", emoji: "🗃️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Box in a box") }
+        let today = space.todayContainerID
+        let trip = store.createFolder(named: "Trip", in: today, index: 0).id
+        let a = store.createTab(url: "https://a.example/box", in: sid, select: false, parent: trip, index: 0)
+        let b = store.createTab(url: "https://b.example/box", in: sid, select: false)
+
+        store.settings.folderCards = false
+        expect(store.newGroupPlace(inside: trip) == nil && store.newGroup(inside: trip) == nil, "with cards off New Group makes nothing")
+        expect(store.item(trip)?.children == [a.id], "and the group is as it was")
+
+        store.settings.folderCards = true
+        store.setExpanded(trip, false)
+        guard let inner = store.newGroup(inside: trip), let made = store.item(inner) else {
+            return expect(false, "on cards New Group makes a group inside a group in Today")
+        }
+        expect(store.item(trip)?.children == [inner, a.id] && store.item(trip)?.parentID == today,
+               "at the top of the group, which stays in Today")
+        expect(made.title == "Group 1" && made.children.isEmpty && !made.isLinkGroup && !made.isTabGroup, "named Group 1, empty, a plain group")
+        expect(store.isExpanded(inner) && store.isExpanded(trip), "open, and the closed group around it opens, so the name can be typed")
+        guard let deeper = store.newGroup(inside: inner) else { return expect(false, "a group inside a group takes one too") }
+        expect(store.item(inner)?.children == [deeper] && store.item(deeper)?.title == "Group 2", "a third level, named Group 2")
+        var levels = 0, around = deeper
+        while levels < 10, let next = store.newGroup(inside: around) { around = next; levels += 1 }
+        expect(levels == 10, "and ten more inside that: nesting sets no depth limit of its own")
+        store.setGroupColor(.blue, for: trip)
+        expect(GroupColor.drawn(around, cards: true, item: { store.item($0) }) == .blue, "the deepest draws its outermost group's color")
+
+        let work = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let w = store.createTab(url: "https://w.example/box", in: sid, select: false, parent: work.id, index: 0)
+        guard let pinnedInner = store.newGroup(inside: work.id) else { return expect(false, "a pinned group takes a group too") }
+        expect(store.item(work.id)?.children == [pinnedInner, w.id] && store.isPinned(pinnedInner), "above the line too")
+
+        let other = store.createFolder(named: "Other", in: today, index: 0).id
+        store.moveItem(b.id, to: other, index: nil)
+        store.dropIntoFolder([other], folder: trip)
+        expect(store.item(trip)?.children.first == other && store.item(other)?.children == [b.id],
+               "a group let go on a group in Today goes in at its top, a group still, with its tab")
+        store.dropIntoFolder([work.id], folder: trip)
+        expect(store.item(trip)?.children.first == work.id && store.item(work.id)?.children == [pinnedInner, w.id],
+               "and a pinned folder let go there stays a folder, with what it holds")
+
+        if let tidy = tidyGroup(in: store, space: "Box in a box, Tidy") {
+            let tidyToday = store.space(tidy.sid)?.todayContainerID ?? UUID()
+            let loose = store.createFolder(named: "Loose", in: tidyToday, index: nil).id
+            store.moveItem(tidy.loose, to: loose, index: nil)
+            store.dropIntoFolder([loose], folder: tidy.group)
+            expect(store.item(loose)?.parentID == tidyToday && store.item(tidy.group)?.children == tidy.inside,
+                   "a Tidy Tabs group holds no group: one let go on it stays where it was")
+            expect(store.newGroupPlace(inside: tidy.group) == nil && store.newGroup(inside: tidy.group) == nil, "and it gets no New Group")
+            store.dropIntoFolder([tidy.group], folder: loose)
+            expect(store.item(tidy.group)?.parentID == tidyToday && store.item(loose)?.children == [tidy.loose],
+                   "nor does it go into a group: it stays at the top of Today")
+        } else { expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a ⌘-click group that gets a group inside it, by New Group or by a drag, is the person's
+    /// from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go, holding the group inside
+    /// it, where a ⌘-click group would go at one row and leave that group in its place. With cards off New Folder Inside
+    /// does the same (aCommandClickGroupThatGetsAFolderStays).
+    @MainActor
+    private static func aCommandClickGroupThatGetsAGroupStays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "Links with a group", emoji: "🔗").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links with a group") }
+        func click(from source: UUID, _ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source).id)
+        }
+
+        let first = store.createTab(url: "https://first.example/links-group", in: sid, select: false)
+        guard let made = click(from: first.id, "https://one.example/links-group") else { return expect(false, "set up: a ⌘-click group of two tabs") }
+        guard let inner = store.newGroup(inside: made.group) else { return expect(false, "New Group makes a group inside a ⌘-click group") }
+        expect(store.item(made.group)?.isLinkGroup == false && store.item(made.group)?.linkGroupSource == nil,
+               "which is then the person's group")
+        store.archiveTab(made.tab, reason: .manual)
+        store.moveItem(first.id, to: today, index: 0)
+        expect(store.item(made.group)?.children == [inner] && store.item(inner)?.parentID == made.group,
+               "it stays when its tabs go, holding the group made inside it")
+
+        let second = store.createTab(url: "https://second.example/links-group", in: sid, select: false)
+        let loose = store.createTab(url: "https://loose.example/links-group", in: sid, select: false)
+        guard let dragged = click(from: second.id, "https://two.example/links-group") else {
+            return expect(false, "set up: a second ⌘-click group")
+        }
+        let other = store.createFolder(named: "Other", in: today, index: 0).id
+        store.moveItem(loose.id, to: other, index: nil)
+        store.dropIntoFolder([other], folder: dragged.group)
+        expect(store.item(dragged.group)?.isLinkGroup == false, "a group let go on a ⌘-click group makes it the person's too")
+        store.archiveTab(dragged.tab, reason: .manual)
+        store.archiveTab(second.id, reason: .manual)
+        expect(store.item(dragged.group)?.children == [other] && store.item(other)?.children == [loose.id],
+               "and it stays when its tabs go, holding the group let go on it")
+
+        store.settings.folderCards = false
+        let third = store.createTab(url: "https://third.example/links-group", in: sid, select: false)
+        guard let off = click(from: third.id, "https://three.example/links-group") else {
+            return expect(false, "set up: a ⌘-click group with cards off")
+        }
+        _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
+        expect(store.item(off.group)?.isLinkGroup == false,
+               "with cards off New Folder Inside makes it the person's too")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: the icon picked in the Change Icon… of a group in Today is saved on the group and reads back
+    /// after a relaunch, and the group shows it in place of its first tab's logo; none picked again shows that logo. A
+    /// tab, a Tidy Tabs group and a live folder take none. Moved to Pinned the group keeps the icon saved and shows it
+    /// there too, as a group in Today does, and back in Today as well; with cards off a folder's glyph, the icon kept.
+    @MainActor
+    private static func aGroupKeepsTheIconPicked() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        guard let made = tidyGroup(in: store, space: "Group icons") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Group icons") }
+        let group = store.createFolder(named: "Trip", in: space.todayContainerID, index: nil).id
+        store.moveItem(loose, to: group, index: nil)
+        func shown(_ id: UUID) -> GroupIcon? {
+            store.item(id).map { GroupIcon.shown($0, item: { store.item($0) }, cards: store.settings.folderCards) }
+        }
+        let logo = GroupIcon.tab(loose, key: store.item(loose)?.tab?.iconKey)
+        expect(shown(group) == logo, "a group in Today shows its first tab's logo")
+
+        store.setGroupIcon("custom-emoji-trip", for: group)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip", "the icon picked is saved on the group")
+        expect(shown(group) == .picked("custom-emoji-trip"), "and shown in place of the logo")
+        store.setGroupIcon("custom-emoji-tab", for: inside[0])
+        expect(store.item(inside[0]).map { $0.groupIconKey == nil } == true, "a tab takes none")
+        store.setGroupIcon("custom-emoji-tidy", for: tidy)
+        expect(store.item(tidy).map { $0.groupIconKey == nil } == true && shown(tidy) == .folder,
+               "a Tidy Tabs group takes none and keeps its glyph")
+        if let live = store.createLiveFolder(.github, inSpace: sid) {
+            store.setGroupIcon("custom-emoji-live", for: live.id)
+            expect(store.item(live.id).map { $0.groupIconKey == nil } == true && shown(live.id) == .folder,
+                   "a live folder takes none and keeps its glyph")
+        } else {
+            expect(false, "set up: a live folder")
+        }
+        store.saveAll()
+        expect(AppComposition(clock: ManualScheduler()).store.item(group)?.groupIconKey == "custom-emoji-trip", "and reads back after a relaunch")
+
+        store.moveItem(group, to: space.pinnedContainerID, index: 0)
+        expect(store.item(group)?.groupIconKey == "custom-emoji-trip" && shown(group) == .picked("custom-emoji-trip"),
+               "moved to Pinned it keeps the icon saved and shows it there too")
+        store.moveItem(group, to: space.todayContainerID, index: 0)
+        expect(store.item(group)?.parentID == space.todayContainerID && shown(group) == .picked("custom-emoji-trip"),
+               "and back in Today, the icon")
+        store.settings.folderCards = false
+        expect(shown(group) == .folder && store.item(group)?.groupIconKey == "custom-emoji-trip", "with cards off a folder's glyph, the icon kept")
+        store.settings.folderCards = true
+        store.setGroupIcon(nil, for: group)
+        expect(store.item(group).map { $0.groupIconKey == nil } == true && shown(group) == logo, "none picked shows the logo again")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Group with Tab puts a group named Group N in the tab's place, open, holding the tab, a
+    /// plain group that stays with one tab through changes that take a ⌘-click group away. A pinned tab gets a pinned group,
+    /// and a tab in a closed folder a group inside it, the folder opened so the name can be typed. With cards off, and on a
+    /// favorite or a tab in a Tidy Tabs group, nothing is made. A ⌘-click group still goes at one tab on cards, unless it
+    /// was renamed.
+    @MainActor
+    private static func newGroupWithTabStaysWithOneTab() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = false
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        let sid = store.createSpace(title: "New groups", emoji: "🗂️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space New groups") }
+        let a = store.createTab(url: "https://a.example/new-group", in: sid, select: false)
+        let b = store.createTab(url: "https://b.example/new-group", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/new-group", in: sid, select: true)
+        let before = store.children(of: space.todayContainerID).map(\.id)
+        expect(store.newGroupPlace(with: b.id) == nil && store.newGroup(with: b.id) == nil, "with cards off New Group with Tab makes nothing")
+        expect(store.children(of: space.todayContainerID).map(\.id) == before, "and Today is as it was")
+
+        store.settings.folderCards = true
+        guard let at = before.firstIndex(of: b.id), let group = store.newGroup(with: b.id), let made = store.item(group) else {
+            return expect(false, "on cards New Group with Tab makes a group")
+        }
+        expect(store.children(of: space.todayContainerID).map(\.id)[at] == group, "the group is in the tab's place in Today")
+        expect(made.title == "Group 1" && made.children == [b.id] && !made.isLinkGroup && !made.isTabGroup,
+               "named Group 1, holding the tab, a plain group")
+        expect(store.isExpanded(group), "and open")
+        store.archiveTab(a.id, reason: .manual)
+        store.moveItem(c.id, to: space.todayContainerID, index: 0)
+        expect(store.item(group)?.children == [b.id], "it stays with one tab through later changes")
+        expect(store.newGroup(with: c.id).flatMap { store.item($0)?.title } == "Group 2", "the next group is Group 2")
+
+        let pinnedTab = store.createTab(url: "https://p.example/new-group", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab.id) else { return expect(false, "a pinned tab gets a group") }
+        expect(store.item(pinnedGroup)?.parentID == space.pinnedContainerID && store.item(pinnedTab.id)?.parentID == pinnedGroup,
+               "a pinned tab's group is a pinned group, holding it")
+
+        let folder = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let inFolder = store.createTab(url: "https://w.example/new-group", in: sid, select: false, parent: folder.id, index: 0)
+        store.setExpanded(folder.id, false)
+        guard let nested = store.newGroup(with: inFolder.id) else { return expect(false, "a tab in a folder gets a group") }
+        expect(store.item(folder.id)?.children == [nested] && store.item(nested)?.children == [inFolder.id],
+               "inside the folder, in the tab's place")
+        expect(store.isExpanded(folder.id) && store.isExpanded(nested), "the closed folder opens, so the new group's name can be typed")
+
+        let favorite = store.createTab(url: "https://f.example/new-group", in: sid, select: false)
+        store.addToFavorites(favorite.id)
+        expect(store.isFavorite(favorite.id) && store.newGroupPlace(with: favorite.id) == nil, "a favorite gets no group")
+        if let tidy = tidyGroup(in: store, space: "New groups, Tidy") {
+            expect(store.newGroupPlace(with: tidy.inside[0]) == nil, "nor does a tab in a Tidy Tabs group, which holds only tabs")
+        } else { expect(false, "set up: Tidy makes the group Reading of two tabs") }
+
+        // A ⌘-click group goes at one tab on cards, as with cards off, unless it was renamed.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/new-group", in: sid, select: false)
+        func click(_ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source.id) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source.id).id)
+        }
+        guard let first = click("https://one.example/new-group") else { return expect(false, "a ⌘-click group forms on cards") }
+        store.archiveTab(first.tab, reason: .manual)
+        expect(store.item(first.group) == nil, "a ⌘-click group goes at one tab on cards")
+        guard let second = click("https://two.example/new-group") else { return expect(false, "a second ⌘-click group forms") }
+        store.rename(second.group, to: "Research")
+        store.archiveTab(second.tab, reason: .manual)
+        expect(store.item(second.group)?.children == [source.id], "renamed, it stays with one tab")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Move to Group ▸ lists the space's groups, Pinned's then Today's, and moves the tab to the end
+    /// of the group picked. A closed group keeps the open tab it took in sight.
+    @MainActor
+    private static func moveToGroupGoesToTheEnd() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Move to group", emoji: "📦").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Move to group") }
+        let work = store.createFolder(named: "Work", in: space.pinnedContainerID)
+        let w = store.createTab(url: "https://w.example/move", in: sid, select: false, parent: work.id, index: 0)
+        let a = store.createTab(url: "https://a.example/move", in: sid, select: false)
+        let b = store.createTab(url: "https://b.example/move", in: sid, select: false)
+        guard let group = store.newGroup(with: a.id) else { return expect(false, "set up: a group in Today") }
+        expect(store.groupsToMoveTo(b.id) == [work.id, group], "Move to Group lists Pinned's groups, then Today's")
+        store.moveTabToGroup(b.id, group: group)
+        expect(store.item(group)?.children == [a.id, b.id], "the tab goes to the group's end")
+        store.moveTabToGroup(b.id, group: work.id)
+        expect(store.item(work.id)?.children == [w.id, b.id] && store.item(group)?.children == [a.id], "also into a pinned group")
+
+        let open = store.createTab(url: "https://open.example/move", in: sid, select: true)
+        store.setExpanded(group, false)
+        store.moveTabToGroup(open.id, group: group)
+        expect(store.item(group)?.children == [a.id, open.id] && !store.isExpanded(group), "into a closed group, which stays closed")
+        expect(store.peekedTabs(in: group).map(\.id) == [open.id], "and keeps the open tab it took in sight")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Close on a group below the line, as its ✕, and Delete on a pinned group archive every tab of
+    /// the group and remove it (deleteFolder), a group inside it too.
+    @MainActor
+    private static func closeAndDeleteArchiveAGroupsTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Close groups", emoji: "🧹").id
+        func archived(_ ids: [UUID]) -> Bool { ids.allSatisfy { id in store.item(id) == nil && store.archive.contains { $0.id == id } } }
+        let loose = store.createTab(url: "https://loose.example/close", in: sid, select: false)
+        let extra = store.createTab(url: "https://extra.example/close", in: sid, select: false)
+        guard let group = store.newGroup(with: loose.id), let innerGroup = store.newGroup(with: extra.id) else {
+            return expect(false, "set up: two groups below the line")
+        }
+        store.moveItem(innerGroup, to: group, index: nil)
+        expect(store.item(innerGroup)?.parentID == group, "set up: a group inside the group below the line")
+        store.deleteFolder(group)
+        expect(store.item(group) == nil && store.item(innerGroup) == nil, "Close removes the group and the group inside it")
+        expect(archived([loose.id, extra.id]), "and archives every tab in them")
+
+        let pinnedTab = store.createTab(url: "https://pinned.example/close", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab.id) else { return expect(false, "set up: a pinned group") }
+        store.deleteFolder(pinnedGroup)
+        expect(store.item(pinnedGroup) == nil && archived([pinnedTab.id]), "Delete on a pinned group archives its tab and removes it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: when Today's automatic archive takes every tab of a group, the group goes
+    /// too, and a tab brought back from the Archive, from the Library or with ⇧⌘T, comes back at the top of Today in no
+    /// group. A group that keeps a tab stays, and its archived tab goes back into it. With cards off the pass leaves the
+    /// emptied group, as Cra does today.
+    @MainActor
+    private static func todaysArchiveTakesTheGroupsItEmpties() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        let (enabled, threshold) = (store.settings.autoArchiveEnabled, store.settings.autoArchive)
+        store.settings.autoArchiveEnabled = true
+        store.settings.autoArchive = .twelveHours
+        store.settings.folderCards = true
+        defer {
+            store.settings.autoArchiveEnabled = enabled
+            store.settings.autoArchive = threshold
+            store.settings.folderCards = false
+        }
+        let sid = store.createSpace(title: "Archive groups", emoji: "🗄️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Archive groups") }
+        let today = space.todayContainerID
+        let shown = store.createTab(url: "https://shown.example/archive", in: sid, select: true)
+        let tabs = ["d0", "d1", "k0", "k1"].map { store.createTab(url: "https://\($0).example/archive", in: sid, select: false).id }
+        let (d0, d1, k0, k1) = (tabs[0], tabs[1], tabs[2], tabs[3])
+        guard let done = store.newGroup(with: d0), let kept = store.newGroup(with: k0) else { return expect(false, "set up: two groups in Today") }
+        store.moveTabToGroup(d1, group: done)
+        store.moveTabToGroup(k1, group: kept)
+
+        clock.advance(by: 13 * 3600)
+        store.selectTab(k1)
+        store.selectTab(shown.id)
+        store.runAutoArchive()
+        expect(store.item(d0) == nil && store.item(d1) == nil && store.item(k0) == nil, "the pass archives the idle tabs")
+        expect(store.item(done) == nil, "it takes every tab of Done, and Done goes too")
+        expect(store.item(kept)?.children == [k1], "Kept, with a tab looked at since, stays with that tab")
+
+        store.restoreArchived(d0, select: false)
+        expect(store.item(d0)?.parentID == today && store.children(of: today).first?.id == d0,
+               "a tab of Done brought back from the Library comes back at the top of Today, in no group")
+        store.restoreArchived(d1, select: false, inPlace: true)
+        expect(store.item(d1)?.parentID == today && store.children(of: today).first?.id == d1, "and one brought back with ⇧⌘T too")
+        store.restoreArchived(k0, select: false)
+        expect(store.item(kept)?.children == [k0, k1], "a tab of Kept goes back into Kept, in its place")
+
+        let e0 = store.createTab(url: "https://e0.example/archive", in: sid, select: false)
+        guard let left = store.newGroup(with: e0.id) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        clock.advance(by: 13 * 3600)
+        store.selectTab(shown.id)
+        store.runAutoArchive()
+        expect(store.item(e0.id) == nil && store.item(left)?.children == [], "with cards off the pass leaves the emptied group, as Cra does today")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+
+    /// Open folders on cards: Clear, Archive Tabs Below and Archive Tabs Above take a group whose every tab they
+    /// archive, as the automatic archive does, since they too are there to clear Today. A tab brought back comes back
+    /// at the top of Today in no group, and a group that keeps a tab stays whole. With cards off Clear leaves the
+    /// emptied group.
+    @MainActor
+    private static func clearAndArchiveTabsBelowOrAboveTakeTheGroupsTheyEmpty() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Clear groups", emoji: "🧺").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Clear groups") }
+        // A group at `index` in Today holding a tab per name, made as a person makes one.
+        func group(_ names: [String], at index: Int) -> (id: UUID, tabs: [UUID])? {
+            let tabs = names.enumerated().map { i, name in
+                store.createTab(url: "https://\(name).example/clear", in: sid, select: false, parent: today, index: index + i).id
+            }
+            guard let g = store.newGroup(with: tabs[0]) else { return nil }
+            for t in tabs.dropFirst() { store.moveTabToGroup(t, group: g) }
+            return (g, tabs)
+        }
+        let shown = store.createTab(url: "https://shown.example/clear", in: sid, parent: today, index: 0)
+        guard let done = group(["d0", "d1"], at: 1), let kept = group(["k0", "k1"], at: 2) else {
+            return expect(false, "set up: two groups in Today")
+        }
+        expect(store.children(of: today).map(\.id) == [shown.id, done.id, kept.id] && store.selectedTabID == shown.id,
+               "set up: the tab on screen, then Done and Kept")
+
+        let before = store.revision
+        store.clearToday(sid, playing: [kept.tabs[1]])
+        expect(store.item(done.id) == nil && done.tabs.allSatisfy { store.item($0) == nil }, "Clear archives every tab of Done, and Done goes too")
+        expect(store.revision == before + 1, "and the tabs and Done go in one change to the sidebar (#614), was \(store.revision - before)")
+        expect(store.item(kept.id)?.children == kept.tabs, "Kept, with a tab playing, stays whole")
+        store.restoreArchived(done.tabs[0], select: false)
+        expect(store.item(done.tabs[0])?.parentID == today && store.children(of: today).first?.id == done.tabs[0],
+               "a tab of Done brought back from the Library comes back at the top of Today, in no group")
+
+        store.archiveTabsBelow(shown.id)
+        expect(store.item(kept.id) == nil && kept.tabs.allSatisfy { store.item($0) == nil },
+               "Archive Tabs Below archives every tab of Kept, and Kept goes too")
+        expect(store.children(of: today).map(\.id) == [done.tabs[0], shown.id], "and the rows above it stay")
+
+        guard let above = group(["a0"], at: 0) else { return expect(false, "set up: a group at the top of Today") }
+        store.archiveTabsAbove(done.tabs[0])
+        expect(store.item(above.id) == nil && store.children(of: today).map(\.id) == [done.tabs[0], shown.id],
+               "Archive Tabs Above archives the group over the tab, and the group goes too")
+
+        guard let left = group(["e0"], at: 0) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        store.clearToday(sid, playing: [])
+        expect(store.item(left.tabs[0]) == nil && store.item(left.id)?.children == [],
+               "with cards off Clear leaves the emptied group, as Cra does today")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+
+    /// Open folders on cards: ⌘W on the last tab of a group in Today takes the group too, and the group around it that then
+    /// holds nothing, as in Dia. A group with another tab stays, a tab closed by its ✕ leaves its group, a pinned group
+    /// goes only by Delete, and with cards off ⌘W leaves the emptied group, as Cra does today.
+    @MainActor
+    private static func commandWOnAGroupsLastTabTakesTheGroup() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Command W groups", emoji: "⌘").id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Command W groups") }
+        let t0 = store.createTab(url: "https://t0.example/cmdw", in: sid, select: false)
+        let t1 = store.createTab(url: "https://t1.example/cmdw", in: sid, select: false)
+        guard let inner = store.newGroup(with: t0.id), let outer = store.newGroup(with: t1.id) else {
+            return expect(false, "set up: two groups in Today")
+        }
+        store.moveItem(inner, to: outer, index: 0)
+        expect(store.item(outer)?.children == [inner, t1.id], "set up: Inner inside Outer, beside a tab")
+        store.archiveTabClosedWithCommandW(t1.id)
+        expect(store.item(outer)?.children == [inner], "⌘W on a tab beside a group leaves the group around it")
+        store.archiveTabClosedWithCommandW(t0.id)
+        expect(store.item(inner) == nil && store.item(outer) == nil, "⌘W on the last tab takes its group and the one around it")
+        expect(store.archive.contains { $0.id == t0.id }, "and archives the tab")
+
+        let x0 = store.createTab(url: "https://x0.example/cmdw", in: sid, select: false)
+        guard let byX = store.newGroup(with: x0.id) else { return expect(false, "set up: a group for the ✕") }
+        store.archiveTab(x0.id, reason: .manual)
+        expect(store.item(byX)?.children == [], "a tab closed by its ✕ leaves its group")
+
+        let p0 = store.createTab(url: "https://p0.example/cmdw", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: p0.id) else { return expect(false, "set up: a pinned group") }
+        store.archiveTabClosedWithCommandW(p0.id)
+        expect(store.item(pinnedGroup)?.children == [], "a pinned group goes only by Delete")
+
+        let o0 = store.createTab(url: "https://o0.example/cmdw", in: sid, select: false)
+        guard let off = store.newGroup(with: o0.id) else { return expect(false, "set up: a group made on cards") }
+        store.settings.folderCards = false
+        store.archiveTabClosedWithCommandW(o0.id)
+        expect(store.item(off)?.parentID == today && store.item(off)?.children == [], "with cards off ⌘W leaves the emptied group")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Close on a group below the line, as its ✕, and ⌘W on a group's last tab write a header ✕'s
+    /// record (#1207), so one ⇧⌘T brings back the whole group in its place with its tabs and the group inside it, as in
+    /// Dia, and not the folder first and then one tab per press. Delete on a pinned group keeps Delete Folder's record, as
+    /// Arc 1.176.1 does: the first ⇧⌘T brings back the folder alone (TabGroupEdits.closesWhole).
+    @MainActor
+    private static func closeAndCommandWOnCardsReopenTheGroupWhole() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.clearArchive()
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Reopen whole groups", emoji: "🧳", focus: true).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Reopen whole groups") }
+        func list(_ container: UUID) -> [UUID] { store.children(of: container).map(\.id) }
+        func tab(_ name: String, pinned: Bool = false) -> UUID {
+            store.createTab(url: "https://\(name).example/whole", in: sid, pinned: pinned, select: false).id
+        }
+        store.selectTab(tab("shown"))
+
+        let hotel = tab("hotel"), museum = tab("museum")
+        guard let trip = store.newGroup(with: hotel), let museums = store.newGroup(with: museum) else {
+            return expect(false, "set up: Trip and Museums below the line")
+        }
+        store.moveItem(museums, to: trip, index: nil)
+        let rows = list(today)
+        guard store.item(trip)?.children == [hotel, museums] else { return expect(false, "set up: Trip holds hotel and Museums") }
+        store.deleteFolder(trip, closing: TabGroupEdits.closesWhole(belowLine: true, cards: true))
+        expect(store.item(trip) == nil && store.item(museums) == nil, "set up: Close removes Trip and Museums")
+        store.reopenLastClosed()
+        expect(store.item(trip)?.children == [hotel, museums] && store.item(museums)?.children == [museum] && list(today) == rows,
+               "one ⇧⌘T after Close brings back Trip in its place, with hotel and Museums with museum")
+        expect(!store.archive.contains { [hotel, museum].contains($0.id) }, "and takes both tabs out of the Archive")
+
+        let other = tab("other"), solo = tab("solo")
+        guard let wrap = store.newGroup(with: other), let alone = store.newGroup(with: solo) else {
+            return expect(false, "set up: Wrap and Alone below the line")
+        }
+        store.moveItem(alone, to: wrap, index: nil)
+        store.archiveTabClosedWithCommandW(other)
+        let rows2 = list(today)
+        guard store.item(wrap)?.children == [alone] else { return expect(false, "set up: Wrap holds only Alone with solo") }
+        store.archiveTabClosedWithCommandW(solo)
+        expect(store.item(wrap) == nil && store.item(alone) == nil, "set up: ⌘W on solo takes Alone and Wrap")
+        store.reopenLastClosed()
+        expect(store.item(wrap)?.children == [alone] && store.item(alone)?.children == [solo] && list(today) == rows2,
+               "one ⇧⌘T after ⌘W brings back Wrap in its place, with Alone and solo")
+
+        let pinnedTab = tab("pinned", pinned: true)
+        guard let pinnedGroup = store.newGroup(with: pinnedTab) else { return expect(false, "set up: a pinned group") }
+        store.deleteFolder(pinnedGroup, closing: TabGroupEdits.closesWhole(belowLine: false, cards: true))
+        store.reopenLastClosed()
+        expect(store.item(pinnedGroup)?.children == [] && store.archive.contains { $0.id == pinnedTab },
+               "after Delete on a pinned group the first ⇧⌘T brings back the folder alone, as after Delete Folder")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: a name from Max ▸ Tidy Group Names is not a rename. The ⌘-click group it names stays a
+    /// ⌘-click group, so ⌘W on its second tab takes it away and leaves the first in its place, as for Group N; a name the
+    /// person types makes it theirs, and it stays with one tab (SidebarStore.nameLinkGroup, rename,
+    /// LinkGroupFolder.dissolves).
+    @MainActor
+    private static func aNameFromTidyGroupNamesIsNoRename() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let links = store.settings.groupCommandClickedLinks
+        store.settings.groupCommandClickedLinks = true
+        store.settings.folderCards = true
+        defer { store.settings.groupCommandClickedLinks = links; store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Tidy group names", emoji: "🏷️", focus: true).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Tidy group names") }
+        func tab(_ name: String) -> UUID {
+            store.createTab(url: "https://\(name).example/tidy-name", in: sid, select: false, parent: today, index: 0).id
+        }
+        func click(from tab: UUID, _ name: String) -> UUID? {
+            guard let slot = store.linkGroupSlot(for: tab) else { return nil }
+            return store.createTab(url: "https://\(name).example/tidy-name", in: sid, select: false, parent: slot.parent,
+                                   index: slot.index, referrer: tab).id
+        }
+
+        let source = tab("source")
+        guard let link = click(from: source, "link"), let group = store.item(source)?.parentID,
+              store.item(group)?.isLinkGroup == true else { return expect(false, "set up: a ⌘-click group of source and link") }
+        store.nameLinkGroup(group, to: "Lisbon Trip")
+        expect(store.item(group)?.title == "Lisbon Trip" && store.item(group)?.isLinkGroup == true,
+               "Tidy Group Names names the group, and it stays a ⌘-click group")
+        store.archiveTabClosedWithCommandW(link)
+        expect(store.item(group) == nil && store.item(source)?.parentID == today,
+               "at one tab it goes, as Group N does, and source takes its place")
+
+        let other = tab("other")
+        guard let second = click(from: other, "second"), let kept = store.item(other)?.parentID,
+              store.item(kept)?.isLinkGroup == true else { return expect(false, "set up: a ⌘-click group of other and second") }
+        store.rename(kept, to: "Reading")
+        store.archiveTabClosedWithCommandW(second)
+        expect(store.item(kept)?.children == [other], "a name the person types makes it theirs, and it stays with one tab")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Group with N Tabs on tabs picked with ⌘/⇧-click puts a group named Group N in the place of
+    /// the first pick in Today, open, holding the picks in sidebar order, a pinned pick too; with every pick pinned the
+    /// group stands in Pinned, in the first pick's place. With cards off it makes nothing, and the row is Arc's New
+    /// Folder, which puts a folder at the top of Pinned, as on main.
+    @MainActor
+    private static func pickedTabsBecomeAGroupOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Picked groups", emoji: "🧺").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Picked groups") }
+        let pinned = space.pinnedContainerID, today = space.todayContainerID
+        for n in 0..<2 { store.createTab(url: "https://p\(n).example/picked", in: sid, pinned: true, select: false) }
+        for n in 0..<4 { store.createTab(url: "https://t\(n).example/picked", in: sid, select: false) }
+        let p = store.children(of: pinned).map(\.id), t = store.children(of: today).map(\.id)
+        guard p.count == 2, t.count == 4 else { return expect(false, "set up: two pinned tabs and four Today tabs") }
+
+        guard let first = store.newGroup(with: [t[1], t[2]]), let made = store.item(first) else {
+            return expect(false, "on cards New Group with N Tabs makes a group")
+        }
+        expect(store.children(of: today).map(\.id) == [t[0], first, t[3]], "the group stands in Today in the first pick's place")
+        expect(made.title == "Group 1" && made.children == [t[1], t[2]] && !made.isLinkGroup && !made.isTabGroup,
+               "named Group 1, holding the picks in their order, a plain group")
+        expect(store.isExpanded(first), "and open")
+
+        guard let mixed = store.newGroup(with: [p[1], t[0]]) else { return expect(false, "a pinned pick and a Today pick make a group") }
+        expect(store.children(of: today).first?.id == mixed && store.item(mixed)?.children == [p[1], t[0]],
+               "with a Today pick among the picks the group stands in Today, in that pick's place, the pinned pick in it")
+        expect(store.children(of: pinned).map(\.id) == [p[0]] && store.item(mixed)?.title == "Group 2", "Pinned keeps the rest; Group 2")
+
+        store.createTab(url: "https://p2.example/picked", in: sid, pinned: true, select: false)
+        let pinnedPicks = store.children(of: pinned).map(\.id)
+        guard pinnedPicks.count == 2, let inPinned = store.newGroup(with: pinnedPicks) else {
+            return expect(false, "every pick pinned makes a group")
+        }
+        expect(store.children(of: pinned).map(\.id) == [inPinned] && store.item(inPinned)?.children == pinnedPicks,
+               "with every pick pinned the group stands in Pinned, in the first pick's place, holding the picks")
+
+        store.settings.folderCards = false
+        let x = store.createTab(url: "https://x.example/picked", in: sid, select: false).id
+        let y = store.createTab(url: "https://y.example/picked", in: sid, select: false).id
+        expect(store.newGroupPlace(with: [x, y]) == nil && store.newGroup(with: [x, y]) == nil, "with cards off it makes nothing")
+        let folder = store.createFolder(with: [x, y])
+        expect(store.children(of: pinned).first?.id == folder.id && store.item(folder.id)?.title == "New Folder"
+               && store.item(folder.id)?.children == [x, y], "and Arc's New Folder puts a folder at the top of Pinned, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: New Folder in the + menu, the Tabs menu, a space's menu and the command bar is New Group, an empty
+    /// group named Group N at the top of Today, open; none in an incognito space. With cards off it makes nothing, and
+    /// New Folder puts a folder at the top of Pinned, as on main.
+    @MainActor
+    private static func newFolderMakesAnEmptyGroupInTodayOnCards() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "New groups", emoji: "🆕").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space New groups") }
+        let today = space.todayContainerID
+        let a = store.createTab(url: "https://a.example/new-group", in: sid, select: false).id
+        guard let first = store.newGroup(inSpace: sid), let made = store.item(first) else {
+            return expect(false, "on cards New Group makes a group")
+        }
+        expect(store.children(of: today).map(\.id) == [first, a], "at the top of Today")
+        expect(made.title == "Group 1" && made.children.isEmpty && !made.isLinkGroup && !made.isTabGroup && store.isExpanded(first),
+               "named Group 1, empty, a plain group, open")
+        expect(store.newGroup(inSpace: sid).flatMap { store.item($0)?.title } == "Group 2", "the next one is Group 2, above it")
+        expect(store.children(of: space.pinnedContainerID).isEmpty, "Pinned gets nothing")
+
+        if let isid = store.addIncognitoWindow(frame: nil).focusedSpaceID {
+            expect(store.newGroupPlace(inSpace: isid) == nil && store.newGroup(inSpace: isid) == nil, "none in an incognito space")
+        } else {
+            expect(false, "set up: an incognito window")
+        }
+
+        store.settings.folderCards = false
+        expect(store.newGroupPlace(inSpace: sid) == nil && store.newGroup(inSpace: sid) == nil, "with cards off it makes nothing")
+        let folder = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0)
+        expect(store.children(of: space.pinnedContainerID).first?.id == folder.id, "and New Folder puts a folder at the top of Pinned, as on main")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: ⌘Z right after New Group with N Tabs or New Group with Tab removes the group and puts each tab
+    /// back in its place and its list, a pinned tab in Pinned with the page it is pinned to, a split's pane back in its
+    /// split, and a closed group around the new one closed again; a collapsed Pinned that the group opened collapses again.
+    /// Not once Today got a tab since, nor after a tab closed since; a Peek closed since comes back first, and the group
+    /// after it. With cards off nothing is taken back, as before.
+    @MainActor
+    private static func commandZTakesBackANewGroup() {
+        let clock = ManualScheduler()
+        let store = AppComposition(clock: clock).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        let sid = store.createSpace(title: "Undo new groups", emoji: "↩️").id
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Undo new groups") }
+        let pinned = space.pinnedContainerID, today = space.todayContainerID
+        // Each list of the space with what it holds, nested, and what each tab is pinned to: what ⌘Z puts back.
+        func shape(_ id: UUID) -> String {
+            guard let it = store.item(id) else { return "?" }
+            if let t = it.tab { return t.savedURL }
+            return (it.isSplit ? "split" : it.title ?? "-") + "{" + it.children.map(shape).joined(separator: ",") + "}"
+        }
+        func sidebar() -> String { shape(pinned) + " " + shape(today) }
+        for n in 0..<2 { store.createTab(url: "https://p\(n).example/undo-group", in: sid, pinned: true, select: false) }
+        for n in 0..<4 { store.createTab(url: "https://t\(n).example/undo-group", in: sid, select: false) }
+        let p = store.children(of: pinned).map(\.id), t = store.children(of: today).map(\.id)
+        guard p.count == 2, t.count == 4 else { return expect(false, "set up: two pinned tabs and four Today tabs") }
+        let trip = store.createFolder(named: "Trip", in: today, index: 4).id
+        let hotel = store.createTab(url: "https://hotel.example/undo-group", in: sid, select: false, parent: trip, index: 0).id
+        store.setExpanded(trip, false)
+        let was = sidebar()
+
+        guard let group = store.newGroup(with: [p[1], t[1], t[3]]) else { return expect(false, "set up: New Group with 3 Tabs") }
+        store.rename(group, to: "Reading")
+        store.updateTab(p[1], url: "https://p1.example/next")
+        expect(store.groupToUndo == group && store.undoNewGroup(), "⌘Z right after New Group with N Tabs takes the group back")
+        expect(store.item(group) == nil && sidebar() == was, "every tab back in its place and list, p1 pinned to its page: \(sidebar())")
+        expect(store.item(p[1])?.tab?.url == "https://p1.example/next", "p1 stays on the page it went on to")
+        expect(!store.undoNewGroup(), "a second ⌘Z takes nothing more back")
+
+        guard let inTrip = store.newGroup(with: hotel) else { return expect(false, "set up: New Group with Tab in the closed Trip") }
+        expect(store.isExpanded(trip) && store.item(trip)?.children == [inTrip], "set up: Trip opens around the new group")
+        expect(store.undoNewGroup() && sidebar() == was && !store.isExpanded(trip), "⌘Z after New Group with Tab: hotel back in Trip, closed again")
+
+        guard let split = store.createSplit(with: [t[0], t[2]]) else { return expect(false, "set up: a split of t0 and t2") }
+        let withSplit = sidebar()
+        guard store.newGroup(with: [t[0], t[1]]) != nil else { return expect(false, "set up: New Group on a split's pane and t1") }
+        expect(store.item(split.id) == nil, "set up: the split goes with its pane")
+        expect(store.undoNewGroup() && sidebar() == withSplit && store.item(split.id)?.children.count == 2, "⌘Z: the split back with both panes")
+
+        store.togglePinnedCollapsed(sid)
+        guard store.newGroup(with: p) != nil else { return expect(false, "set up: every pick pinned") }
+        expect(!store.isPinnedCollapsed(sid), "set up: Pinned opens for the group's name")
+        expect(store.undoNewGroup() && sidebar() == withSplit && store.isPinnedCollapsed(sid), "⌘Z: the pinned tabs back, Pinned collapsed again")
+        store.togglePinnedCollapsed(sid)
+
+        guard let stays = store.newGroup(with: [t[1]]) else { return expect(false, "set up: New Group with Tab on t1") }
+        store.createTab(url: "https://new.example/undo-group", in: sid, select: false)
+        expect(!store.undoNewGroup() && store.item(stays)?.children == [t[1]], "a tab opened in Today since: the group stays")
+
+        guard let closedSince = store.newGroup(with: [t[3]]) else { return expect(false, "set up: New Group with Tab on t3") }
+        store.archiveTab(hotel, reason: .manual)
+        expect(!store.undoNewGroup() && store.item(closedSince) != nil, "a tab closed since: ⌘Z brings that tab back first, and the group stays")
+
+        guard let peeked = store.newGroup(with: [t[0]]) else { return expect(false, "set up: New Group with Tab on t0") }
+        clock.advance(by: 1)
+        let peek = ReopenClosedTab.ClosedPeek(url: "https://peek.example", tabID: nil, closedAt: clock.now)
+        expect(!store.undoNewGroup(peek: peek) && store.item(peeked) != nil, "a Peek closed since comes back first")
+        expect(store.undoNewGroup() && store.item(peeked) == nil, "and the group goes on the next ⌘Z")
+
+        guard let cardsOff = store.newGroup(with: [t[0]]) else { return expect(false, "set up: New Group with Tab on t0 again") }
+        store.settings.folderCards = false
+        expect(!store.undoNewGroup() && store.item(cardsOff) != nil, "with cards off ⌘Z takes no group back")
+        expect(store.newGroup(with: [t[2]]) == nil, "and no group is made, as before")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Separate Tabs in a group's menu leaves what the group holds loose in the group's place, in
+    /// its order, a group inside it too, and removes the group with its open or closed state and the tab it kept in sight
+    /// closed. Below the line, above it, and on a Tidy Tabs group, as Remove header does.
+    @MainActor
+    private static func separateTabsLeaveTheTabsInTheGroupsPlace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false }
+        guard let made = tidyGroup(in: store, space: "Separate groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Separate groups") }
+        let today = space.todayContainerID
+        let b = store.createTab(url: "https://b.example/separate", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/separate", in: sid, select: false)
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        store.moveTabToGroup(c.id, group: group)
+        guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
+        expect(store.item(group)?.children == [loose, b.id, inner], "set up: the group holds two tabs and a group")
+        store.selectTab(loose)
+        store.setExpanded(group, false)
+        expect(store.peekedTabs(in: group).map(\.id) == [loose], "set up: closed around the open tab, it keeps it in sight")
+
+        var expected = store.children(of: today).map(\.id)
+        guard let at = expected.firstIndex(of: group) else { return expect(false, "set up: the group is in Today") }
+        expected.replaceSubrange(at...at, with: [loose, b.id, inner])
+        store.separateTabs(group)
+        expect(store.item(group) == nil, "Separate Tabs removes the group")
+        expect(store.children(of: today).map(\.id) == expected, "and leaves what it held loose in its place, in its order")
+        expect([loose, b.id, inner].allSatisfy { store.item($0)?.parentID == today }, "each in Today now")
+        expect(store.item(inner)?.children == [c.id] && store.item(inner)?.isFolder == true, "the group inside it stays a group")
+        expect(!store.prefs.expandedFolders.contains(group) && store.prefs.peekedFolders[group] == nil,
+               "the group's open or closed state and its peek go with it")
+        expect(store.shownTabs(under: today).contains(loose), "the open tab it kept in sight is listed loose")
+
+        let p0 = store.createTab(url: "https://p0.example/separate", in: sid, pinned: true, select: false)
+        let p1 = store.createTab(url: "https://p1.example/separate", in: sid, pinned: true, select: false)
+        guard let pinnedGroup = store.newGroup(with: p0.id) else { return expect(false, "set up: a pinned group") }
+        store.moveTabToGroup(p1.id, group: pinnedGroup)
+        var pinnedRows = store.children(of: space.pinnedContainerID).map(\.id)
+        guard let pinnedAt = pinnedRows.firstIndex(of: pinnedGroup) else { return expect(false, "set up: the group is pinned") }
+        pinnedRows.replaceSubrange(pinnedAt...pinnedAt, with: [p0.id, p1.id])
+        store.separateTabs(pinnedGroup)
+        expect(store.item(pinnedGroup) == nil && store.children(of: space.pinnedContainerID).map(\.id) == pinnedRows,
+               "a pinned group's tabs stay pinned, loose in its place")
+
+        var tidyRows = store.children(of: today).map(\.id)
+        guard let tidyAt = tidyRows.firstIndex(of: tidy) else { return expect(false, "set up: the Tidy Tabs group is in Today") }
+        tidyRows.replaceSubrange(tidyAt...tidyAt, with: inside)
+        store.separateTabs(tidy)
+        expect(store.item(tidy) == nil && store.children(of: today).map(\.id) == tidyRows,
+               "a Tidy Tabs group's tabs stay loose in its place, as Remove header leaves them")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    /// Open folders on cards: Pin moves a group to the top of Pinned with its tabs, each tab's page its pinned page, a
+    /// ⌘-click group a plain group that stays at one tab, and a Tidy Tabs group a pinned folder; Unpin moves a pinned group
+    /// to the top of Today, a group still. With cards off neither does anything.
+    @MainActor
+    private static func pinAndUnpinMoveAGroupAcrossTheLine() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        guard let made = tidyGroup(in: store, space: "Pin groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Pin groups") }
+        let (today, pinned) = (space.todayContainerID, space.pinnedContainerID)
+        store.createTab(url: "https://first.example/pin", in: sid, pinned: true, select: false)
+        let b = store.createTab(url: "https://b.example/pin", in: sid, select: false)
+        store.updateTab(b.id, title: "Bee")
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        expect(store.item(b.id)?.tab?.homeTitle == nil, "set up: a Today tab has no pinned page's title")
+
+        store.settings.folderCards = false
+        expect(store.pinGroup(group) == nil && store.item(group)?.parentID == today, "with cards off Pin does nothing")
+        store.settings.folderCards = true
+        expect(store.pinGroup(group) == group, "Pin pins the group")
+        expect(store.children(of: pinned).first?.id == group && store.item(group)?.children == [loose, b.id],
+               "at the top of Pinned, with its tabs")
+        expect(store.isPinned(loose) && store.isPinned(b.id), "its tabs are pinned")
+        expect(store.item(b.id)?.tab.map { $0.savedURL == $0.url && $0.homeTitle == "Bee" } == true,
+               "each tab's page is its pinned page, as when a tab is pinned on its own")
+        expect(store.pinGroup(group) == nil, "Pin on a pinned group does nothing")
+
+        store.settings.folderCards = false
+        store.unpinGroup(group)
+        expect(store.item(group)?.parentID == pinned, "with cards off Unpin does nothing, which would unpack the group")
+        store.settings.folderCards = true
+        store.unpinGroup(group)
+        expect(store.children(of: today).first?.id == group && store.item(group)?.children == [loose, b.id],
+               "Unpin moves the group to the top of Today, a group with its tabs")
+        expect(!store.isPinned(loose) && !store.isPinned(b.id), "its tabs are Today's")
+
+        // A ⌘-click group goes at one tab; pinned, it is the person's and stays.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/pin", in: sid, select: false)
+        guard let slot = store.linkGroupSlot(for: source.id) else { return expect(false, "set up: a ⌘-click group forms") }
+        let link = store.createTab(url: "https://link.example/pin", in: sid, select: false, parent: slot.parent, index: slot.index,
+                                   referrer: source.id)
+        expect(store.item(slot.parent)?.isLinkGroup == true, "set up: a ⌘-click group of two tabs")
+        store.pinGroup(slot.parent)
+        expect(store.children(of: pinned).first?.id == slot.parent && store.item(slot.parent)?.isLinkGroup == false,
+               "a pinned ⌘-click group is a plain group at the top of Pinned")
+        store.archiveTab(link.id, reason: .manual)
+        expect(store.item(slot.parent)?.children == [source.id], "and stays with one tab")
+
+        // Arc's Create Folder: a pinned folder named as the Tidy Tabs group, holding its tabs, and the group goes.
+        guard let folder = store.pinGroup(tidy) else { return expect(false, "Pin on a Tidy Tabs group makes a folder") }
+        expect(store.item(tidy) == nil, "the Tidy Tabs group goes")
+        expect(store.children(of: pinned).first?.id == folder && store.item(folder)?.title == "Reading" && store.item(folder)?.isTabGroup == false,
+               "a pinned folder of its name leads Pinned")
+        expect(store.item(folder)?.children == inside && inside.allSatisfy { store.isPinned($0) }, "holding its tabs, pinned")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1288
+    /// Open folders on cards: Duplicate in a group's menu puts a copy of the group right below it, holding a copy of each
+    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. The icon
+    /// picked for the group goes with the copy as a picture of its own. A ⌘-click group's copy stays with one tab, and a
+    /// Tidy Tabs group's copy is a plain group.
+    @MainActor
+    private static func duplicateCopiesAGroupBelowIt() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings.folderCards = true
+        defer { store.settings.folderCards = false; store.settings.groupCommandClickedLinks = false }
+        guard let made = tidyGroup(in: store, space: "Duplicate groups") else { return expect(false, "set up: Tidy makes the group Reading of two tabs") }
+        let (sid, tidy, inside, loose) = made
+        guard let space = store.space(sid) else { return expect(false, "set up: the space Duplicate groups") }
+        let today = space.todayContainerID
+        let b = store.createTab(url: "https://b.example/duplicate", in: sid, select: false)
+        let c = store.createTab(url: "https://c.example/duplicate", in: sid, select: false)
+        guard let group = store.newGroup(with: loose) else { return expect(false, "set up: a group below the line") }
+        store.moveTabToGroup(b.id, group: group)
+        store.moveTabToGroup(c.id, group: group)
+        guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
+        store.rename(b.id, to: "Bee")
+        store.setExpanded(inner, false)
+        store.setGroupIcon("custom-emoji-trip", for: group)
+        let original = store.item(group)?.children
+
+        var pictures: [String: String] = [:]
+        guard let copy = store.duplicateGroup(group, copyIcon: { pictures[$1] = $0 }), let copied = store.item(copy)?.children else {
+            return expect(false, "Duplicate makes a copy of the group")
+        }
+        expect(store.item(copy)?.groupIconKey.map { $0 != "custom-emoji-trip" && pictures == [$0: "custom-emoji-trip"] } == true,
+               "the copy's picked icon is a picture of its own, copied from the group's, so a later pick on one keeps the other's")
+        let rows = store.children(of: today).map(\.id)
+        expect(rows.firstIndex(of: copy).map { $0 > 0 && rows[$0 - 1] == group } == true, "right below the group")
+        expect(store.item(copy)?.title == store.item(group)?.title && store.item(group)?.children == original,
+               "named as the group, which stays as it was")
+        expect(copied.count == 3 && Set(copied).isDisjoint(with: [loose, b.id, inner]), "holding three new rows")
+        let url = { (id: UUID) in store.item(id)?.tab?.url }
+        expect(url(copied[0]) == url(loose) && url(copied[1]) == url(b.id) && store.item(copied[1])?.title == "Bee",
+               "a copy of each tab, in order, with its name")
+        let innerCopy = store.item(copied[2])
+        expect(innerCopy?.isFolder == true && innerCopy?.children.count == 1 && innerCopy?.children.first.flatMap(url) == url(c.id),
+               "and a copy of the group inside, with a copy of its tab")
+        expect(store.isExpanded(copy) && !store.isExpanded(copied[2]), "each group open or closed as its original")
+        expect(store.item(copied[0])?.isUnread == false && store.item(copied[0])?.tab?.timeLastActiveAt == nil,
+               "the copies are read and never visited, as Duplicate leaves a tab")
+
+        // A ⌘-click group's copy is the person's group: it stays with one tab.
+        store.settings.groupCommandClickedLinks = true
+        let source = store.createTab(url: "https://source.example/duplicate", in: sid, select: false)
+        guard let slot = store.linkGroupSlot(for: source.id) else { return expect(false, "set up: a ⌘-click group forms") }
+        store.createTab(url: "https://link.example/duplicate", in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source.id)
+        guard let linkCopy = store.duplicateGroup(slot.parent), let linkTabs = store.item(linkCopy)?.children, linkTabs.count == 2 else {
+            return expect(false, "Duplicate copies a ⌘-click group of two tabs")
+        }
+        expect(store.item(linkCopy)?.isLinkGroup == false, "the copy is no ⌘-click group")
+        store.archiveTab(linkTabs[1], reason: .manual)
+        expect(store.item(linkCopy)?.children == [linkTabs[0]], "and stays with one tab")
+
+        guard let tidyCopy = store.duplicateGroup(tidy) else { return expect(false, "Duplicate copies a Tidy Tabs group") }
+        let tidyRows = store.children(of: today).map(\.id)
+        expect(tidyRows.firstIndex(of: tidyCopy).map { $0 > 0 && tidyRows[$0 - 1] == tidy } == true, "right below the Tidy Tabs group")
+        expect(store.item(tidyCopy)?.isTabGroup == false && store.item(tidyCopy)?.title == "Reading"
+               && store.item(tidyCopy)?.children.count == inside.count, "a plain group of its name, with a copy of each tab")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
     /// Tidy Tab Titles hears of a tab pinned from elsewhere, once, and only while it has no name.
     @MainActor
     private static func pinHook() {
@@ -5582,6 +6708,10 @@ enum StoreTests {
         expect(FileManager.default.fileExists(atPath: bundle.appendingPathComponent(SettingsSync.manifestName).path),
                "a Cra folder deleted from the provider is written again on the next look")
 
+        // The second Mac starts with no sidebar of its own. Both stores share this process's data folder, and the first
+        // one's save lands 0.4 s after its change: on a slow CI runner that was before this store read the folder.
+        a.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
         let b = SidebarStore(clock: clockB)
         b.settings.setDownloadLocation(DownloadLocation(askWhereToSave: true), profileID: nil)
         let syncB = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
@@ -5664,16 +6794,24 @@ enum StoreTests {
         syncWritesSoonAfterAChange()
         syncWaitsForTheFolderOffTheMainThread()
         syncLooksWithoutEncodingWhatDidNotChange()
+        syncLooksUnderOneClaim()
         syncPutsAMixedBundleRight()
         syncPutsAFileThatNeverArrivesRight()
         syncLeavesAMixToItsWriterOnANewMac()
         syncKeepsAClosedTabClosed()
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
-        syncKeepsATabSeenOnTheOtherMac()
-        syncKeepsATabSeenHereThatTheOtherMacArchivedFirst()
-        syncEasels()
         syncCarriesOutPinsFromThePhone()
+    }
+
+    /// Tests that run in processes of their own, at the same time as the rest (scripts/test-store.sh): each takes
+    /// seconds of sync looks on a manual clock that runs for hours, and one after another they were most of this suite.
+    /// Each makes its own stores and folder.
+    @MainActor
+    private static var apart: [(name: String, run: @MainActor () -> Void)] {
+        [("syncKeepsATabSeenOnTheOtherMac", syncKeepsATabSeenOnTheOtherMac),
+         ("syncKeepsATabSeenHereThatTheOtherMacArchivedFirst", syncKeepsATabSeenHereThatTheOtherMacArchivedFirst),
+         ("syncEasels", syncEasels)]
     }
 
     /// A tab closed on one Mac came back (reported by a user, 13 Nov 2026). The other Mac still
@@ -5975,6 +7113,9 @@ enum StoreTests {
         expect(syncC.pendingChoice?.device == "Studio", "once it is current the question comes")
         syncC.disable()
 
+        // The three share one data folder: the first Mac's save still waiting out its delay (0.4 s, real time) would land
+        // after the second's Stop Syncing and bring its location back (once on a loaded CI runner).
+        syncA.flushSaves()
         syncB.disable()
         let fresh = SettingsSyncService(store: b, clock: clockB, device: "MacBook", deviceID: "macbook")
         expect(fresh.location == nil, "Stop Syncing is remembered across a relaunch")
@@ -6053,6 +7194,29 @@ enum StoreTests {
         expect(soon != written, "the bundle is written 3 s after the last change (#598)")
         let sidebar = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
         expect(String(decoding: sidebar, as: UTF8.self).contains("Renamed here, twice"), "with the change in it")
+        sync.disable()
+    }
+
+    /// A look claims the bundle's four files from the file coordinator in one call: each call is a round trip to
+    /// filecoordinationd, about a millisecond, a look runs every 30 seconds on each Mac, and the tests' clocks run days of them.
+    @MainActor
+    private static func syncLooksUnderOneClaim() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-claim-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        _ = a.createTab(url: "https://example.com/claimed")
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let reads = sync.coordinatedReads
+        sync.poll()
+        expect(sync.coordinatedReads == reads + 1, "a look claims the bundle's files in one call, not one a file (\(sync.coordinatedReads - reads))")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        try? FileManager.default.removeItem(at: bundle.appendingPathComponent(SettingsSync.keybindingsName))
+        sync.poll()
+        expect(sync.readout().hasPrefix("folder=arriving "),
+               "a file missing from the claim reads as on its way, not as the bundle gone (\(sync.readout()))")
         sync.disable()
     }
 

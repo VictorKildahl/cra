@@ -1,0 +1,35 @@
+# promise: #1304
+# The floating sidebar lays a one-colour space on macOS Dark on the docked sidebar's ground, as Arc's floating sidebar
+# does, so it reads the docked sidebar's colour, active or not. Cra's panel drew it over its own material, kept active,
+# under 15 % white: #1A1A1A at full intensity read 38 with the window behind another app where Arc's reads 28
+# (ikoshura on macOS 27.2.1 with Arc 1.176.1 beside it, #1304), and 343434 here, in front or not. Both readouts take
+# the window's own pixels: the docked sidebar at its middle, the floating one a quarter of the way up.
+requires layer-backdrop its readouts are of the glass the CABackdropLayer path draws; the material path has none (8 Dec 2026)
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Grey","emoji":"🌙","theme":{"colors":["#1A1A1A","#1A1A1A"],"intensity":1,"noise":0,"appearance":"dark","accent":"#1A1A1A","solid":true,"key":["#1A1A1A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Dusk","emoji":"🌙","theme":{"colors":["#666789","#7F6589"],"intensity":0.8,"noise":0,"appearance":"dark","accent":"#666789","vibrant":true,"key":["#666789","#7F6589"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+# Reduce Transparency off, as a Mac comes: with it on (GitHub's virtual Mac) these surfaces are flat, not glass, and every
+# readout below fails, so the run says which it is rather than reading the machine's setting (8 Dec 2026).
+cra://debug?reduceTransparency=off
+cra://debug?systemAppearance=dark
+cra://open?url=${PAGE}?n=floating-ground
+expect-log GET \S*\?n=floating-ground
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColour=front
+expect-log floating sidebar colour front: [0-9A-F]{6} ground=blur 35 active=1$
+cra://debug?deactivate=ground
+expect-log deactivated ground: active=0
+wait 1
+cra://debug?floatingSidebarColour=behind
+expect-log floating sidebar colour behind: (22|23|24)(22|23|24)(22|23|24) ground=flat 2[56] active=0$
+cra://debug?floatingSidebar=0
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?sidebarColour=docked
+expect-log sidebar colour docked: (22|23|24)(22|23|24)(22|23|24)$
+cra://debug?systemAppearance=system

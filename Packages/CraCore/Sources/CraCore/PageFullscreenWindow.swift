@@ -36,3 +36,13 @@ public struct PageFullscreenWindow: Equatable, Sendable {
         return enteredForPage
     }
 }
+
+extension ExclusiveAccessNotice {
+    /// The toast for a page's own full screen in a browser window, from what that does to the window: Arc says
+    /// "To exit full screen, press ⎋." only when the page takes the window full screen with it. In a window the user
+    /// had already made full screen it says nothing, every time (#1373, the reporter's Arc against Cra). Cra showed it
+    /// on each video's F there.
+    public static func pageFullscreenToast(_ step: PageFullscreenWindow.Step) -> Toast? {
+        step == .enter ? fullscreen.toast(inLittleWindow: false) : nil
+    }
+}

@@ -409,6 +409,15 @@ struct MobileNewTabDrawerTests {
 }
 
 struct MobileSuggestionsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortIsAnotherSuggestion() {
+        let apps = [MobileSuggestions.Site(title: "App A", url: "http://localhost:3000/"),
+                    MobileSuggestions.Site(title: "App B", url: "http://localhost:5173/")]
+        #expect(MobileSuggestions.siteMatches(typed: "localhost", in: apps).byHost.map(\.title) == ["App A", "App B"])
+        let spellings = [MobileSuggestions.Site(title: "X", url: "https://example.com/"),
+                         MobileSuggestions.Site(title: "Y", url: "https://www.example.com:443")]
+        #expect(MobileSuggestions.siteMatches(typed: "example", in: spellings).byHost.map(\.title) == ["X"])
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/650")) func syncedSpaceSitesKeepTheirPlaceAndPhoneWins() {
         var a = SidebarDocument.fresh()
         var b = SidebarDocument.fresh()
@@ -558,6 +567,22 @@ struct MobileSuggestionsTests {
 }
 
 struct MobileTabsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortDoesNotSwitchToThePinnedSite() {
+        var document = MobileTabsDocument()
+        let dev = MobileTab(url: "http://localhost:3000/", title: "Dev", lastActive: Self.start)
+        document.open(dev)
+        document.open(Self.tab("other", hoursAgo: 1))
+        #expect(document.tabToSwitchTo(forPinned: "http://localhost:5173/", incognito: false) == nil)
+        #expect(document.tabToSwitchTo(forPinned: "http://LOCALHOST:3000", incognito: false)?.id == dev.id)
+
+        var second = MobileTabsDocument()
+        let ex = MobileTab(url: "https://www.example.com:443/", title: "Example", lastActive: Self.start)
+        second.open(ex)
+        second.open(Self.tab("other", hoursAgo: 1))
+        #expect(second.tabToSwitchTo(forPinned: "https://example.com:8443/", incognito: false) == nil)
+        #expect(second.tabToSwitchTo(forPinned: "http://example.com", incognito: false)?.id == ex.id)
+    }
+
     static let start = Date(timeIntervalSince1970: 1_800_000_000)
 
     static func tab(_ name: String, hoursAgo: Double, incognito: Bool = false) -> MobileTab {
@@ -1267,6 +1292,17 @@ struct MobileTabCarouselTests {
         #expect(!MobileTabCarousel.closes(translation: 200, velocity: 900))
     }
 
+    /// A flick fast enough throws the card away even when it ends before the drag has moved it: UIKit can recognise a
+    /// quick pan and end it in one batch of touches, with no distance yet (8 Dec 2026, XCUITest's 4,000 pt/s swipe up kept
+    /// the card three runs in eight). Slow, or down, it still stays.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
+    func aFlickThrowsTheCardAwayBeforeItHasMoved() {
+        #expect(MobileTabCarousel.closes(translation: 0, velocity: -4000))
+        #expect(MobileTabCarousel.closes(translation: -5, velocity: -2500))
+        #expect(!MobileTabCarousel.closes(translation: 0, velocity: -1500))
+        #expect(!MobileTabCarousel.closes(translation: 0, velocity: 4000))
+    }
+
     /// A card thrown up leaves at the swipe's own speed and doesn't fade, as Arc Search's: Cra flew every card off in
     /// 0.28 s from a standstill, easing in and fading, so a fast swipe looked slow (#1218). A slow let-go past the
     /// distance still leaves briskly.
@@ -1392,6 +1428,14 @@ struct MobileTabRowTests {
 }
 
 struct MobilePageMenuTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1324"))
+    func theBarPlusStaysHiddenWhileSearchOrTheMenuIsUp() {
+        #expect(MobilePageMenu.barPlusShows(searching: false, menuUp: false))
+        #expect(!MobilePageMenu.barPlusShows(searching: false, menuUp: true))
+        #expect(!MobilePageMenu.barPlusShows(searching: true, menuUp: false))
+        #expect(!MobilePageMenu.barPlusShows(searching: true, menuUp: true))
+    }
+
     /// The capsule grows out of the plus and folds back into it, measured from the menu's top: wholly the plus at 0,
     /// wholly itself at 1, the plus's glyph and the capsule's controls never in together (asked for on 30 Nov 2026).
     @Test func theAddressCapsuleFoldsIntoThePlus() {
@@ -1428,8 +1472,26 @@ struct MobilePageMenuTests {
         #expect(wide.allSatisfy { $0.width == $0.height }, "every sheet width keeps the buttons square")
         let three = MobilePageMenu.tileFrames(count: 3, width: 440)
         #expect(abs(three[1].midX - 220) < 0.01)
-        #expect(MobilePageMenu.tiles(canSummarize: false) == [.findOnPage, .pin, .share])
+        #expect(MobilePageMenu.tiles(canSummarize: true) == [.findOnPage, .summarize, .pin, .share])
         #expect(MobilePageMenu.displayOptions.map(\.label) == ["Translate", "Reader Mode", "Page Zoom", "Request Desktop Site"])
+    }
+
+    /// Without Apple Intelligence the top row kept an empty slot where Summarize goes; Arc Search
+    /// puts Reader Mode there (#1353), and it closes Reader again as "Exit Reader Mode".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    func readerModeTakesSummarizesSlotWithoutTheModel() {
+        #expect(MobilePageMenu.tiles(canSummarize: false) == [.findOnPage, .readerMode, .pin, .share])
+        #expect(MobilePageMenu.tiles(canSummarize: false).map(\.label) == ["Find on Page", "Reader Mode", "Pin", "Share"])
+        #expect(MobilePageMenu.readerLabel(isReader: false) == "Reader Mode")
+        #expect(MobilePageMenu.readerLabel(isReader: true) == "Exit Reader Mode")
+        #expect(MobilePageMenu.displayOptions.contains(.readerMode))
+    }
+
+    /// The Reader Mode tile closes the menu at once, so it ticks as the finger comes down only (#1353).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    func theReaderModeTileTicksOnPressOnly() {
+        #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .down) == .press)
+        #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .up) == nil)
     }
 
     @Test func zoomStepsByTenthsWithinLimits() {
@@ -1766,6 +1828,49 @@ struct MobileSummaryTests {
         #expect(answer.cleaned == MobileSummary.Answer(overview: "About pizza.", sections: [.init(title: "Dough", body: "Flour and water.")]))
         #expect(MobileSummary.Answer(overview: " ", sections: []).cleaned == nil)
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
+    }
+
+    /// The model refused a CNN Lite politics story ("May contain sensitive content"); asked again for plain
+    /// text under Apple's permissive guardrails it wrote one. Its overview and sections are read back from it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func aPlainTextSummaryIsReadBackIntoItsSections() {
+        #expect(MobileSummary.plainInstructions.contains("## "))
+        let plain = """
+        Schumer will retire in 2028.
+        He spoke in New York.
+
+        ## The Decision
+        He chose his own time.
+
+        **Who Comes Next**
+        Schatz is seen as his successor.
+        More may run.
+
+        ### Empty
+
+        """
+        #expect(MobileSummary.answer(fromPlainText: plain) == MobileSummary.Answer(overview: "Schumer will retire in 2028. He spoke in New York.", sections: [
+            .init(title: "The Decision", body: "He chose his own time."),
+            .init(title: "Who Comes Next", body: "Schatz is seen as his successor. More may run."),
+        ]))
+        // No titles at all (measured: the permissive model wrote three paragraphs): the text is the overview.
+        #expect(MobileSummary.answer(fromPlainText: "First part.\n\nSecond part.") == MobileSummary.Answer(overview: "First part.\n\nSecond part.", sections: []))
+        #expect(MobileSummary.answer(fromPlainText: " \n ") == nil)
+        // A title over the opening paragraph too (measured on the CNN story): that paragraph is the overview.
+        #expect(MobileSummary.answer(fromPlainText: "## Schumer to retire\n\nHe retires in 2028.\n\n## Legacy\nMany laws.")
+            == MobileSummary.Answer(overview: "He retires in 2028.", sections: [.init(title: "Legacy", body: "Many laws.")]))
+        // The fake model's plain answer reads back as its typed one, for the UI test.
+        let page = "About Pizza. Dough rests. Ovens are hot. Naples has rules."
+        #expect(MobileSummary.answer(fromPlainText: MobileSummary.fakePlainText(title: "About Pizza", text: page))
+            == MobileSummary.fakeAnswer(title: "About Pizza", text: page).cleaned)
+    }
+
+    /// "Too little text" only when the page has too little text: a refusal said it on a 6,762-character article.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func onlyAShortPageIsCalledTooShort() {
+        let article = String(repeating: "Words about a thing. ", count: 20)
+        #expect(MobileSummary.Failure(text: "Sign in") == .tooLittleText)
+        #expect(MobileSummary.Failure(text: article) == .notWritten)
+        #expect(MobileSummary.Failure.tooLittleText.message == "This page has too little text to summarize.")
+        #expect(MobileSummary.Failure.notWritten.message == "Apple Intelligence couldn't summarize this page.")
     }
 }
 
@@ -2574,6 +2679,28 @@ struct MobilePageBehindSearchTests {
         #expect(abs(open.scale - card.scale) < 1e-9 && abs(open.shiftDown - card.shiftDown) < 1e-9)
         #expect(MobilePageBehindSearch.transform(in: size, safeTop: 59, progress: 2).scale == card.scale)
     }
+
+    /// As the card goes back, the page's top stays on the status bar's edge on screen and never above it, not even by a
+    /// rounding error: UIKit took a scroll view at 61.999 999 999 999 986 under a status bar ending at 62 as under it,
+    /// put in its scroll edge effect, and took it out mid-fade once the card reached 62, which left XCTest waiting
+    /// 60 s for the app's animations to end in about every other run of the iPhone UI tests (8 Dec 2026).
+    @Test func thePagesTopNeverRisesUnderTheStatusBar() {
+        for (size, safeTop) in [(CGSize(width: 402, height: 874), CGFloat(62)), (CGSize(width: 393, height: 852), 59),
+                                (CGSize(width: 440, height: 956), 62), (CGSize(width: 375, height: 667), 20)] {
+            var lowest = CGFloat.infinity
+            for step in 0...4000 {
+                let progress = CGFloat(step) / 4000
+                let card = MobilePageBehindSearch.transform(in: size, safeTop: safeTop, progress: progress)
+                let top = MobilePageBehindSearch.pageTop(band: safeTop, in: size, safeTop: safeTop, progress: progress)
+                // As UIKit places it: the page's view in a full-screen container scaled about its middle and moved down.
+                let moved = CGAffineTransform(translationX: 0, y: card.shiftDown).scaledBy(x: card.scale, y: card.scale)
+                let onScreen = CGPoint(x: 0, y: top - size.height / 2).applying(moved).y + size.height / 2
+                #expect(onScreen >= safeTop, "\(size) at \(progress): \(onScreen)")
+                lowest = min(lowest, onScreen)
+            }
+            #expect(lowest - safeTop < 0.01, "and on the edge, not below it: \(lowest)")
+        }
+    }
 }
 
 /// What the screen does once something is chosen in the search sheet.
@@ -3100,6 +3227,18 @@ struct MobileAITests {
 /// Under Arc Search's empty search field (#591): the Mac's pinned tabs, then the phone's recently closed ones,
 /// never its open tabs (jefvel's look at Arc Search, PR #910).
 struct MobileRecentTabsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1325")) func anotherPortIsAnotherPage() {
+        #expect(MobileRecentTabs.rows(open: [Self.tab("http://localhost:3000/", "A", 9)],
+                                      archived: [Self.tab("http://localhost:5173/", "B", 5)], mac: nil, limit: 10).map(\.title) == ["B"])
+        #expect(MobileRecentTabs.rows(open: [Self.tab("https://example.com/", "A", 9)],
+                                      archived: [Self.tab("https://example.com:8443/", "B", 5)], mac: nil, limit: 10).map(\.title) == ["B"])
+        #expect(MobileRecentTabs.rows(open: [], archived: [Self.tab("http://localhost:3000/", "A", 9),
+                                                         Self.tab("http://localhost:5173/", "B", 5)], mac: nil, limit: 10).map(\.title) == ["A", "B"])
+        #expect(MobileRecentTabs.rows(open: [Self.tab("https://www.EXAMPLE.com:443/", "A", 9)],
+                                      archived: [Self.tab("http://example.com:80", "B", 5),
+                                                 Self.tab("https://example.com/#x", "C", 4)], mac: nil, limit: 10).isEmpty)
+    }
+
     static func mac(_ url: String, _ title: String, _ date: Double?) -> SidebarItem {
         var item = SidebarItem.tab(url, title: title, parent: nil)
         if case .tab(var tab) = item.data {

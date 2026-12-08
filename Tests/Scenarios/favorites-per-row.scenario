@@ -1,0 +1,29 @@
+# Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc, Arc's 4 by default), in a 300 pt
+# sidebar with seven favorites. At 4 it is Arc's: four 47 pt tall tiles in the first row (4 + 3). At 6, at once and with
+# no relaunch: six square tiles in the first row. At 8, as many as the width fits: seven. Still seven after a relaunch;
+# back at 4, Arc's grid again. (The rule at every width is CraCore's FavoritesPerRowTests.)
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed windows.json {"sidebarWidth": 300}
+seed sidebar.json {"version":1,"spaceOrder":["F0F0F000-0000-0000-0001-000000000001"],"spaces":[{"id":"F0F0F000-0000-0000-0001-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"F0F0F000-0000-0000-0011-000000000001","pinnedContainerID":"F0F0F000-0000-0000-0012-000000000001","todayContainerID":"F0F0F000-0000-0000-0013-000000000001","createdAt":"2026-12-08T08:00:00Z"}],"items":[{"id":"F0F0F000-0000-0000-0011-000000000001","children":["F0F0F000-0000-0000-0099-000000000001","F0F0F000-0000-0000-0099-000000000002","F0F0F000-0000-0000-0099-000000000003","F0F0F000-0000-0000-0099-000000000004","F0F0F000-0000-0000-0099-000000000005","F0F0F000-0000-0000-0099-000000000006","F0F0F000-0000-0000-0099-000000000007"],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0012-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0013-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0099-000000000001","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav1","savedTitle":"Fav 1"}}}},{"id":"F0F0F000-0000-0000-0099-000000000002","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav2","savedTitle":"Fav 2"}}}},{"id":"F0F0F000-0000-0000-0099-000000000003","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav3","savedTitle":"Fav 3"}}}},{"id":"F0F0F000-0000-0000-0099-000000000004","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav4","savedTitle":"Fav 4"}}}},{"id":"F0F0F000-0000-0000-0099-000000000005","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav5","savedTitle":"Fav 5"}}}},{"id":"F0F0F000-0000-0000-0099-000000000006","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav6","savedTitle":"Fav 6"}}}},{"id":"F0F0F000-0000-0000-0099-000000000007","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav7","savedTitle":"Fav 7"}}}}]}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?favoritesGrid=arc
+expect-log favorites grid arc: tiles=7 perRow=4 tile=[0-9]+x47$
+cra://debug?favoritesPerRow=6
+wait 1
+cra://debug?favoritesGrid=six
+expect-log favorites grid six: tiles=7 perRow=6 tile=(4[0-4])x\1$
+cra://debug?favoritesPerRow=8
+wait 1
+cra://debug?favoritesGrid=eight
+expect-log favorites grid eight: tiles=7 perRow=7 tile=(3[2-9])x\1$
+relaunch
+wait 3
+cra://debug?favoritesGrid=relaunched
+expect-log favorites grid relaunched: tiles=7 perRow=7 tile=(3[2-9])x\1$
+cra://debug?favoritesPerRow=4
+wait 1
+cra://debug?favoritesGrid=back
+expect-log favorites grid back: tiles=7 perRow=4 tile=[0-9]+x47$
+reject-log fault:

@@ -20,8 +20,20 @@ final class SearchEngines {
     private var migrated: Set<String> = []
 
     /// The engine typed searches go to. `legacy` is Cra's own setting: Chromium gets it once while
-    /// it has no default of its own, and it stands in until the profile has loaded.
+    /// it has no default of its own, and it stands in until the profile has loaded. A Kagi engine searches with the
+    /// profile's saved session link though its row has none (#1297).
     func defaultEngine(profilePath: String?, legacy: SearchEngine) -> ChromiumSearchEngine {
+        withKagiSession(profileDefault(profilePath: profilePath, legacy: legacy), profilePath: profilePath)
+    }
+
+    /// `engine` as the profile searches with it: a Kagi engine without a token takes the profile's saved one, so the
+    /// Kagi Search extension's own provider, or one rebuilt without it, still searches signed in (#1297).
+    func withKagiSession(_ engine: ChromiumSearchEngine, profilePath: String?) -> ChromiumSearchEngine {
+        guard KagiSessionLink.offers(engine) else { return engine }
+        return KagiSessionLink.searching(engine, saved: savedKagiToken(profilePath: profilePath))
+    }
+
+    private func profileDefault(profilePath: String?, legacy: SearchEngine) -> ChromiumSearchEngine {
         // A pick on the profile's card that waits for the profile to load (#1057).
         if let waiting = pending[profilePath ?? ""] { return waiting }
         if let chosen = engine(pref: Self.chosenPref, profilePath: profilePath) { return chosen }
@@ -53,6 +65,47 @@ final class SearchEngines {
            let legacy = SearchEngine.allCases.first(where: { ChromiumSearchEngine($0).keyword == engine.keyword }) {
             store.settings.searchEngine = legacy
         }
+    }
+
+    /// Kagi's private session link on the profile's Kagi engine, or off it when `token` is nil (#1284). Chromium takes
+    /// the engine's own row back with the new address (same GUID), so the token stays with Kagi when another engine is
+    /// picked for a while, and lives only in the profile's Chromium files. False when the profile doesn't search Kagi.
+    @discardableResult
+    func setKagiToken(_ token: String?, profileID: UUID?, store: SidebarStore) -> Bool {
+        let path = store.profilePath(profile: profileID)
+        let current = defaultEngine(profilePath: path, legacy: store.settings.searchEngine)
+        guard KagiSessionLink.offers(current) else { return false }
+        saveKagiToken(token, profilePath: path)
+        setProfileDefault(KagiSessionLink.engine(current, token: token), profilePath: path)
+        CraLog.note("search engine: Kagi session link \(token == nil ? "cleared" : "set")")
+        return true
+    }
+
+    /// Saved session links by profile folder ("" is Default), read from their files once (#1297).
+    private var kagiTokens: [String: String?] = [:]
+
+    private func savedKagiToken(profilePath: String?) -> String? {
+        let key = profilePath ?? ""
+        if let known = kagiTokens[key] { return known }
+        let token = KagiSessionLink.saved(fromFile: try? Data(contentsOf: kagiTokenFile(profilePath: profilePath)))
+        kagiTokens[key] = token
+        return token
+    }
+
+    /// The token in a file of its own in the profile's folder, readable by this user only, or no file when it is nil.
+    private func saveKagiToken(_ token: String?, profilePath: String?) {
+        let file = kagiTokenFile(profilePath: profilePath)
+        kagiTokens[profilePath ?? ""] = token
+        guard let token else { try? FileManager.default.removeItem(at: file); return }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard FileManager.default.createFile(atPath: file.path, contents: KagiSessionLink.fileContents(token), attributes: [.posixPermissions: 0o600]) else {
+            return CraLog.note("search engine: the Kagi session link couldn't be saved")
+        }
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+
+    private func kagiTokenFile(profilePath: String?) -> URL {
+        profileFolder(profilePath).appendingPathComponent(KagiSessionLink.fileName)
     }
 
     /// Picks on profiles' cards waiting for the profile to load, by profile folder ("" is Default).
@@ -168,8 +221,11 @@ final class SearchEngines {
     }
 
     private func keywordsFile(profilePath: String?) -> URL {
-        let dir = profilePath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
-        return dir.appendingPathComponent("Web Data")
+        profileFolder(profilePath).appendingPathComponent("Web Data")
+    }
+
+    private func profileFolder(_ profilePath: String?) -> URL {
+        profilePath.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? AppPaths.chromiumCache.appendingPathComponent("Default", isDirectory: true)
     }
 
     private nonisolated static func modificationDate(_ file: URL) -> Date? {

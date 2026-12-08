@@ -116,7 +116,7 @@ final class BoostEditorController {
     /// its right edge. The window's shadow can't scale, so the content carries one meanwhile.
     private func growIn(_ panel: NSPanel, _ view: NSView) {
         view.wantsLayer = true
-        guard let layer = view.layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard let layer = view.layer, !ReduceMotion.isOn else { return }
         let b = view.bounds
         let s = BoostEditorMotion.openScale
         // The layer scales about its anchor point; move the pivot to the right edge's middle.
@@ -229,7 +229,7 @@ final class BoostEditorController {
         f.origin.x = f.maxX - width
         f.size.width = width
         // Arc: Code widens the panel in 0.35 s, Back narrows it in 0.13 s, both easing out.
-        guard duration > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { panel.setFrame(f, display: true); return }
+        guard duration > 0, !ReduceMotion.isOn else { panel.setFrame(f, display: true); return }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = duration
             ctx.timingFunction = Self.easeOut

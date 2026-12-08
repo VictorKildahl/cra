@@ -1,3 +1,4 @@
+import Foundation
 import CraCore
 import Testing
 
@@ -25,6 +26,20 @@ struct OnDeviceTranslationTests {
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "cy", target: "en", availability: .unsupported) == .chromium)
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "und", target: "en", availability: nil) == .chromium)
         #expect(OnDeviceTranslation.engine(macOS: 26, source: "en", target: "en", availability: .installed) == .chromium)
+    }
+
+    /// Settings ▸ Privacy ▸ "Translate with Google" (#1311): on, Google translates even what Apple has installed; off by
+    /// default, so page text stays on the Mac.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1311"))
+    func translateWithGoogleSendsEveryPageToChromium() throws {
+        #expect(OnDeviceTranslation.engine(macOS: 26, source: "ru", target: "en", availability: .installed, google: true) == .chromium)
+        #expect(OnDeviceTranslation.engine(macOS: 26, source: "ru", target: "en", availability: .installed, google: false) == .onDevice)
+        #expect(!AppSettings().translateWithGoogle)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!old.translateWithGoogle)
+        var s = AppSettings()
+        s.translateWithGoogle = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s)).translateWithGoogle)
     }
 
     /// A page Chromium translated goes on with Chromium (its Show Original, its next language).

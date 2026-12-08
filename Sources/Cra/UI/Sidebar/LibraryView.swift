@@ -355,7 +355,7 @@ private final class LibraryRailButton: NSView {
         CATransaction.setDisableActions(true)
         wash.frame = to
         CATransaction.commit()
-        guard animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, from != to else {
+        guard animated, window != nil, !ReduceMotion.isOn, from != to else {
             wash.removeAnimation(forKey: "press")
             return
         }

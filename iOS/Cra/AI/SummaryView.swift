@@ -5,7 +5,7 @@ final class SummaryModel: ObservableObject {
     enum State: Equatable {
         case working
         case done(MobileSummary.Answer)
-        case failed
+        case failed(MobileSummary.Failure)
     }
 
     @Published var state: State = .working
@@ -92,8 +92,8 @@ struct SummaryView: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("summary-working")
-        case .failed:
-            Text("This page has too little text to summarize.")
+        case .failed(let failure):
+            Text(failure.message)
                 .font(.system(size: 15))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)

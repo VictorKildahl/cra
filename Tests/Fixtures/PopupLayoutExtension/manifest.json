@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Popup Layout Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: its toolbar popup lays itself out as Bitwarden's does, 320 px wide only when chrome.tabs.getCurrent() finds no tab (a popup) and full width in a tab, and loads a fixture page naming which it found.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAmkdFl9cy7k0JbMLbSkGVyZonqB0HK8UdqVad9rnFnR1q/z5lpFF8RvYVexgyPg6/VAxIG1pHh1QEEC0dJJvP20Cp9bA45N3+B3wZbAbkPsQXk16OomNzq76eHALdbDLP1k8t3gZHedFrhbdHfGlBoVS59JBk6sBlifBEW8QAUjdzg6RKhYAQdgtJUkU7dyJh+ufBOWx9qtfxWmvZ7d1ecy6wg8c70Dj6EG3ZsmWtLfgvZYrAF8R4ROoSgj1f1+hSlsaLo2HJtZV/Hml0MOTEhIMexc1yysGmYr66XVySSKgGrAXqlhuy4MzrYnjijC9qPv1KazTX1pXqKJsqPV0bDwIDAQAB",
+  "permissions": ["storage"],
+  "content_scripts": [{
+    "matches": ["http://127.0.0.1/*"],
+    "js": ["origin.js"]
+  }],
+  "action": { "default_popup": "popup.html", "default_title": "Cra Popup Layout Fixture" }
+}

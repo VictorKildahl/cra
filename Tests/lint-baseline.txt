@@ -16,6 +16,8 @@ raw-observation-tracking	UI/SiteControlCenter.swift	1
 raw-observation-tracking	UI/TabSwitcher/TabSwitcherView.swift	1
 raw-observation-tracking	UI/Theme.swift	2
 raw-observation-tracking	UI/Updates/UpdateBanner.swift	1
-raw-observation-tracking	UI/Windows/LittleWindowController.swift	2
-raw-observation-tracking	UI/Windows/MainWindowController.swift	2
+raw-observation-tracking	UI/Windows/LittleToolbarView.swift	1
+raw-observation-tracking	UI/Windows/LittleWindowController+Toolbar.swift	1
+raw-observation-tracking	UI/Windows/MainWindowController+CommandBar.swift	1
+raw-observation-tracking	UI/Windows/MainWindowController+Observation.swift	1
 sidebar-responsive-scrolling	UI/Sidebar/FolderPreview.swift	1

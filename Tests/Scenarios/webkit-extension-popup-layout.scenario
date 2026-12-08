@@ -1,0 +1,37 @@
+# promise: #1378
+# On a WebKit page (a DRM service, docs/protected-media.md) an extension's popup opens in a window of its own. Its page
+# is no tab to the extension, as Chrome's popup isn't: Bitwarden takes its own width only outside a tab and filled
+# the tab's width otherwise, so the window, sized to the page's natural width, came out a sliver (reported by email,
+# Bitwarden on Disney+). The fixture popup lays itself out the same way: 320 px wide when chrome.tabs.getCurrent()
+# finds no tab.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoPictureInPictureSites": {"localhost": false}}
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+cra://debug?windowSize=1200x800
+# A Chromium page first: the fixture's content script tells the popup where the fixture server is.
+cra://open?url=${PAGE}?n=chromium
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?pinExtension=${POPUP_LAYOUT_EXTENSION_ID}
+wait 2
+cra://open?url=${WEBKIT}/page.html?n=webkit
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension popup page in its own window
+# No tab: the popup takes its own width, and the window its size.
+expect-log "GET /page\.html\?n=popup-layout-notab
+reject-log "GET /page\.html\?n=popup-layout-tab
+expect-log extension page window: 320x
+cra://dismiss
+wait 1
+# The page closes its own window with window.close(), as Bitwarden's does once it has filled a login: a page that is
+# no tab still may.
+cra://open?url=${PAGE}?n=chromium-closeself
+expect-log "GET /page\.html\?n=chromium-closeself
+wait 1
+cra://open?url=${WEBKIT}/page.html?n=webkit-again
+wait 3
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension page window: its page closed it
+reject-log fault:

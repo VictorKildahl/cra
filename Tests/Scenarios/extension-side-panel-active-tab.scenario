@@ -1,0 +1,23 @@
+# promise: #1182
+# A click in an extension's side panel leaves the page beside it the active tab, as in Chrome, where the side panel is
+# no tab. Cra hosts the panel's page in Chrome's hidden window and made Chrome's active tab follow every page it
+# focused, the panel's too: after a click in Muse from Meta's panel, the window's active tab was Muse's panel.html, so
+# "Let Muse control this tab" shared nothing and Muse said it had no tab (takboo, 0.1.67).
+budget rss=700 stalls50=5
+cra://debug?installExtension=${FIXTURES}/SidePanelExtension
+relaunch
+cra://open?url=${PAGE}?n=panel
+wait 3
+cra://debug?extensionAction=${SIDE_PANEL_EXTENSION_ID}
+expect-log side panel shows ${SIDE_PANEL_EXTENSION_ID} in Default
+wait 2
+cra://debug?sidePanel=focus
+expect-log side panel focus: focused
+wait 1
+cra://debug?sidePanelJS=checkActive()
+wait 1
+cra://debug?sidePanelJS=active
+expect-log side panel evaluates active to page$
+cra://debug?removeExtension=${SIDE_PANEL_EXTENSION_ID}
+wait 1
+reject-log fault:

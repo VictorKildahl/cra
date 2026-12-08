@@ -159,6 +159,12 @@ struct LinksPane: View {
                         SettingsSwitchRow("Show four panes as a grid",
                                           detail: "A split of four panes shows them two by two instead of in one row. With more panes, they fill rows of three. Flip Split View Orientation fills columns instead.",
                                           isOn: $store.settings.splitGrid) { SettingsArt.splitGrid }
+                        SettingsCardDivider()
+                        // Not in Arc (after a split Joyce sent on X), off by default: Arc's splits are one row or one column,
+                        // and a drop on a pane's top or bottom replaces it.
+                        SettingsSwitchRow("Stack panes in a split",
+                                          detail: "A tab dropped on the top or bottom edge of a pane in a split goes above or below that pane, in the same column, instead of taking its place. Flip Split View Orientation stacks them side by side in rows instead.",
+                                          isOn: $store.settings.splitStacks) { SettingsArt.splitStacks }
                     }
                 }
                 .padding(.horizontal, SettingsMetrics.paneInset)

@@ -2,19 +2,18 @@ import AppKit
 import QuartzCore
 
 /// Discussion #1123's marks in the sidebar (Toni Biočić), each behind its setting in Settings ▸ Agents, off by default:
-/// the agent's card in the player's stack (AgentCardView), a ring in Dia's gradient round a tab's icon
-/// (AgentRingLayer) and a tint of it over the row (AgentTintLayer). The colours are the page glow's
+/// the agent's card in the player's stack (AgentCardView, its spinner an AgentRingLayer), a glow in Dia's gradient
+/// round the row (AgentRowGlowLayer, Discussion #1227) and a tint of it over the row (AgentTintLayer). The colours are the page glow's
 /// (MCPAgentPresence.PageGlow.colours); with Reduce Motion nothing in them moves (SidebarMark.moves).
 @MainActor
 enum AgentMarkColors {
     static var dia: [CGColor] {
         MCPAgentPresence.PageGlow.colours.map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1).cgColor }
     }
-    static var moves: Bool { MCPAgentPresence.SidebarMark.moves(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+    static var moves: Bool { MCPAgentPresence.SidebarMark.moves(reduceMotion: ReduceMotion.isOn) }
 }
 
-/// A thin ring in Dia's gradient round a site icon, a light running round it while the agent works (Mark in the sidebar ▸
-/// Ring around the icon). The gradient turns inside the ring's mask; with Reduce Motion it stays still.
+/// A thin ring in Dia's gradient, a light running round it: the agent card's spinner. With Reduce Motion it stays still.
 @MainActor
 final class AgentRingLayer: CALayer {
     private let gradient = CAGradientLayer()
@@ -66,6 +65,87 @@ final class AgentRingLayer: CALayer {
         turn.duration = 2.4
         turn.repeatCount = .infinity
         gradient.add(turn, forKey: "turn")
+    }
+}
+
+/// A soft glow in Dia's gradient round a row or a favorite's tile, slowly pulsing while the agent works (Mark in the
+/// sidebar ▸ Glow around the row, Toni's E in Discussion #1227). The gradient runs blue to orange across, in the page
+/// glow's colours (MCPAgentPresence.RowGlow.colours); it shows through a mask that is a 1 pt edge on the row's outline and that edge's blurred shadow, so it lies
+/// round the row and fades out past it. The pulse grows the blur and brightens it (MCPAgentPresence.RowGlow); with
+/// Reduce Motion it stays still between the two.
+@MainActor
+final class AgentRowGlowLayer: CALayer {
+    private let gradient = CAGradientLayer()
+    private let edge = CAShapeLayer()
+    typealias G = MCPAgentPresence.RowGlow
+
+    override init() {
+        super.init()
+        gradient.colors = G.colours.map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1).cgColor }
+        gradient.startPoint = CGPoint(x: 0, y: 0.5)
+        gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        addSublayer(gradient)
+        edge.fillColor = nil
+        edge.strokeColor = NSColor.black.cgColor
+        edge.lineWidth = G.edgeWidth
+        edge.shadowColor = NSColor.black.cgColor
+        edge.shadowOffset = .zero
+        edge.shadowOpacity = 1
+        edge.shadowRadius = G.restRadius
+        mask = edge
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Round `rect` (in the superlayer's coordinates: a row's fill, a favorite's tile), `radius` its corners.
+    func place(around rect: CGRect, radius: CGFloat) {
+        let outer = G.frame(around: rect)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        frame = outer
+        gradient.frame = bounds
+        edge.frame = bounds
+        let inner = CGRect(x: G.outset, y: G.outset, width: rect.width, height: rect.height).insetBy(dx: G.edgeWidth / 2, dy: G.edgeWidth / 2)
+        let path = CGPath(roundedRect: inner, cornerWidth: radius, cornerHeight: radius, transform: nil)
+        edge.path = path
+        edge.shadowPath = path.copy(strokingWithWidth: G.haloSource, lineCap: .butt, lineJoin: .round, miterLimit: 10)
+        CATransaction.commit()
+        run()
+    }
+
+    /// The halo's blur now and how bright it is, for scenarios: "glow r=<blur> o=<opacity> pulse=<0|1>".
+    var readout: String {
+        let p = presentation() ?? self
+        let r = (edge.presentation() ?? edge).shadowRadius
+        return String(format: "glow r=%.1f o=%.2f pulse=%d", r, p.opacity, edge.animation(forKey: "pulse") == nil ? 0 : 1)
+    }
+
+    /// The pulse, or the still glow with Reduce Motion.
+    func run() {
+        guard AgentMarkColors.moves else {
+            edge.removeAnimation(forKey: "pulse")
+            removeAnimation(forKey: "pulse")
+            edge.shadowRadius = G.stillRadius()
+            opacity = (G.restOpacity + G.peakOpacity) / 2
+            return
+        }
+        guard edge.animation(forKey: "pulse") == nil else { return }
+        edge.shadowRadius = G.restRadius
+        opacity = G.restOpacity
+        let grow = CABasicAnimation(keyPath: "shadowRadius")
+        grow.fromValue = G.restRadius
+        grow.toValue = G.peakRadius
+        let brighten = CABasicAnimation(keyPath: "opacity")
+        brighten.fromValue = G.restOpacity
+        brighten.toValue = G.peakOpacity
+        for (layer, a) in [(edge as CALayer, grow), (self as CALayer, brighten)] {
+            a.duration = G.halfPeriod
+            a.autoreverses = true
+            a.repeatCount = .infinity
+            a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(a, forKey: "pulse")
+        }
     }
 }
 

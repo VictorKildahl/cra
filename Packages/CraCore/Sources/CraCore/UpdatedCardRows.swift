@@ -1,3 +1,5 @@
+import Foundation
+
 /// The rows of the sidebar's "Cra updated!" card (Arc's SidebarBanner `updateSummary`). Arc's had
 /// its release notes, a referral row and a video row; Cra's has What's new, Sponsor Cra (Arc's Gift
 /// Arc), and last a Star on GitHub row in the referral's place (an open-source app's word of mouth).
@@ -42,6 +44,13 @@ public enum UpdatedCardRow: String, CaseIterable, Sendable {
         case .star: "star"
         case .sponsor: "gift"
         }
+    }
+
+    /// The space the row's page opens in (#1334): Air Traffic Control as for a URL typed in ⌘T (#421), so a route
+    /// to a space that matches the row's address takes it there. Nil opens it in the space in use, where a
+    /// redirect to a routed address (crabrowser.app/go/star to GitHub) still moves it, as a link from another app.
+    public func routedSpace(_ settings: AppSettings) -> UUID? {
+        settings.space(forTypedURL: url)
     }
 
     /// The card's height for its rows: the title band, then 31.7 pt a row (Arc's 102 pt card

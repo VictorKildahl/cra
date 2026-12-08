@@ -20,7 +20,7 @@ every suite has run. Lint is separate (scripts/lint.py).
 Suites run CRA_TEST_JOBS at a time (default: one per core), CraCore's `swift test` among them;
 most of a harness's time is waiting, not computing. The longest start first (FIRST), the harnesses
 that link CraCore once its library is built (scripts/harness-cracore.sh), and the ones in SERIAL
-(on screen, sheets, git) run alone afterwards.
+(on screen, sheets, git) one at a time, never two at once, beside the others.
 
 The summary goes to stdout and, in CI, to the job summary (GITHUB_STEP_SUMMARY). Progress and
 test failures go to stderr.
@@ -40,8 +40,8 @@ CHANGED_MIN = 70.0
 CORE_MIN = 85.0
 NOT_HARNESSES = {"scripts/test-update.sh", "scripts/test.sh"}
 JOBS = max(1, int(os.environ.get("CRA_TEST_JOBS") or os.cpu_count() or 1))
-# Run alone, after the others: windows ordered on screen or sheets that need the key window,
-# and the two that failed while another run of every suite shared the Mac.
+# One at a time, never two at once, beside the other suites: windows ordered on screen or sheets that need the
+# key window, and the two that failed while another run of every suite shared the Mac.
 SERIAL = ["scripts/test-dialogs.sh", "scripts/test-pager-mask.sh",
           "scripts/test-pip-overlay.sh", "scripts/test-chromium-window-corners.sh", "scripts/test-feed-counts.sh"]
 # Started first, so none of them is what is left running at the end: the longest on CI (28 Nov 2026).
@@ -55,6 +55,10 @@ def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, check=True, text=True, capture_output=True, **kw).stdout
 
 
+TIMES = os.environ.get("CRA_TEST_TIMES") or os.path.join(ROOT, "build", "test-times.tsv")
+SECONDS = {}  # each harness's time this run, by script, for the next run's order (scripts/suites.py keeps the same file)
+
+
 def suite(name, cmd, failures, **kw):
     """Runs one test suite; a failure is kept with its output and the next suite still runs.
     Safe from several threads: a suite's lines print together, when it ends."""
@@ -65,6 +69,35 @@ def suite(name, cmd, failures, **kw):
         if r.returncode != 0:
             failures.append(name)
             print(f"{r.stdout}{r.stderr}\n{name} failed", file=sys.stderr, flush=True)
+        else:
+            SECONDS[name] = time.monotonic() - start
+
+
+def read_times():
+    times = {}
+    try:
+        with open(TIMES) as f:
+            for line in f:
+                name, _, seconds = line.rstrip("\n").rpartition("\t")
+                try:
+                    times[name] = float(seconds)
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return times
+
+
+def write_times():
+    """Merges this run's times into the file scripts/suites.py reads too."""
+    times = read_times()
+    times.update(SECONDS)
+    os.makedirs(os.path.dirname(TIMES), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(TIMES), prefix=".test-times.")
+    with os.fdopen(fd, "w") as f:
+        for name in sorted(times):
+            f.write(f"{name}\t{times[name]:.1f}\n")
+    os.replace(tmp, TIMES)
 
 
 def run_all(tasks, jobs):
@@ -116,9 +149,10 @@ def all_coverage(work, failures):
     # Parallel harnesses each get CRA_SWIFTC_JOBS=1 so N worker threads don't spawn N*N swift-frontend processes
     # (which caused severe CPU/RAM thrashing on CI runners). LIBRARY builds CraCore once with capped parallelism.
     build_jobs = str(max(1, min(4, JOBS)))
+    # Harnesses compile through scripts/harness-cache/xcrun: the same inputs as a compile before give back its binary.
     env = dict(os.environ, CRA_TEST_SWIFTC_FLAGS="-profile-generate -profile-coverage-mapping",
                CRA_TEST_KEEP=keep, LLVM_PROFILE_FILE=os.path.join(work, "%p-%m.profraw"),
-               CRA_SWIFTC_JOBS="1")
+               CRA_SWIFTC_JOBS="1", PATH=os.path.join(ROOT, "scripts", "harness-cache") + os.pathsep + os.environ.get("PATH", ""))
     lib_env = dict(env, CRA_CRACORE_BUILD_JOBS=build_jobs)
     scripts = sorted(glob.glob(os.path.join(ROOT, "scripts/test-*.sh")) + glob.glob(os.path.join(ROOT, "Tests/test-*.sh")))
     harnesses = [os.path.relpath(s, ROOT) for s in scripts]
@@ -128,12 +162,19 @@ def all_coverage(work, failures):
              (LIBRARY, lambda: suite(LIBRARY, ["bash", "-c", "source scripts/harness-cracore.sh"], failures, env=lib_env), None)]
     tasks += [(h, lambda h=h: suite(h, ["bash", h], failures, env=env), LIBRARY if links_cracore(h) else None)
               for h in harnesses if h not in SERIAL]
-    tasks.sort(key=lambda t: FIRST.index(t[0]) if t[0] in FIRST else len(FIRST))  # stable: the rest stay in order
-    core = run_all(tasks, JOBS)["CraCore"]
-    serial_env = dict(env, CRA_SWIFTC_JOBS=build_jobs)
-    for h in harnesses:
-        if h in SERIAL:
-            suite(h, ["bash", h], failures, env=serial_env)
+    # FIRST, then the longest by the last run's times (build/test-times.tsv), then those with none, in order.
+    times = read_times()
+    tasks.sort(key=lambda t: (FIRST.index(t[0]), 0) if t[0] in FIRST else (len(FIRST), -times.get(t[0], 0.0)))
+    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026), those that link CraCore's
+    # library last: the lane starts beside LIBRARY's build, which they wait for (scripts/harness-cracore.sh).
+    serial = sorted((h for h in harnesses if h in SERIAL), key=links_cracore)
+    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in serial], daemon=True)
+    lane.start()
+    try:
+        core = run_all(tasks, JOBS)["CraCore"]
+    finally:
+        lane.join()
+        write_times()
     raws = glob.glob(os.path.join(work, "*.profraw"))
     binaries = sorted(glob.glob(os.path.join(keep, "*")))
     if not raws or not binaries:
@@ -144,12 +185,27 @@ def all_coverage(work, failures):
     return lcov_lines(run(["xcrun", "llvm-cov", "export", "-format=lcov", "-instr-profile", merged] + objects)), core
 
 
+def slim_swift_exec():
+    """build/slim-module.xctoolchain's swiftc (scripts/slim-app-module.sh), made if needed, for CraCore's `swift test`:
+    its frontend writes CraCoreTests' module without bodies, which nothing imports. That job was 24 of the 35 s the
+    tests took to build on a fresh clone with the last run's .build (CI, 8 Dec 2026). None with CRA_FULL_MODULE=1."""
+    script = 'ROOT="$1"; source "$1/scripts/slim-app-module.sh"; unset SWIFT_EXEC; slim_app_module; printf %s "${SWIFT_EXEC:-}"'
+    out = subprocess.run(["bash", "-c", script, "bash", ROOT], capture_output=True, text=True).stdout.strip()
+    return out or None
+
+
 def core_coverage(failures, build_jobs="4"):
     pkg = os.path.join(ROOT, "Packages/CraCore")
     if not os.path.isdir(pkg):
         return {}
+    # File hashing: CI restores the last run's .build onto a fresh checkout, where every source is newer than its
+    # object; with hashes only the files whose bytes changed compile again (all touched: 86 s -> 37 s here). Only
+    # here, not in test.sh: a plain `swift test` with other flags would build everything again after this one.
+    slim = slim_swift_exec()
     suite("CraCore", ["swift", "test", "-j", build_jobs, "--disable-index-store",
-                      "--package-path", pkg, "--enable-code-coverage"], failures)
+                      "--package-path", pkg, "--enable-code-coverage",
+                      "-Xswiftc", "-enable-incremental-file-hashing"], failures,
+          env=dict(os.environ, SWIFT_EXEC=slim) if slim else None)
     if "CraCore" in failures:
         return {}
     # Per line, as the harnesses are: the JSON's segments only mark where regions start, so the
@@ -212,7 +268,8 @@ def main():
 
     table = ["| File | Lines | Covered |", "|---|---:|---:|"]
     for f in sorted(cov):
-        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f:
+        # build/harness-inc/: generated sources the harness compile cache copies there (scripts/harness-cache/xcrun).
+        if not f.startswith(ROOT) or "/Tests/" in f or "/.build/" in f or f.startswith(os.path.join(ROOT, "build") + "/"):
             continue
         lines = cov[f]
         hit = sum(1 for c in lines.values() if c > 0)

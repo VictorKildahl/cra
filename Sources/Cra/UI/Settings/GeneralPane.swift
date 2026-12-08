@@ -3,11 +3,12 @@ import SwiftUI
 /// Arc's General tab, then what Cra adds. Arc's has four rows in two cards (Arc 1.172.2): "Automatically update my
 /// Arc", "Warn before quitting", "Previews" with Previews Settings…, and a line sending the search engine, Auto-Archive
 /// and downloads to Profile Settings…. After them come System integration (Dia asks for these in onboarding: default
-/// browser, Dock, login) and the Tabs cards, which Arc has no tab for. Sync is the first tab and App Icon the Icon tab.
+/// browser, Dock, login), the Web engine (Chromium or WebKit, not in Arc) and the Tabs cards, which Arc has no tab for. Sync is the first tab and App Icon the Icon tab.
 struct GeneralPane: View {
     let nav: SettingsNavigation
     @Environment(SidebarStore.self) private var store
     @State private var showsPreviews = false
+    @State private var webEngine = PageEngines.defaultEngine
     private let system = SystemIntegration.shared
 
     var body: some View {
@@ -80,6 +81,17 @@ struct GeneralPane: View {
                                   isOn: Binding(get: { system.launchesAtLogin }, set: { error = system.setLaunchAtLogin($0) }))
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
+
+            SettingsHeader("Web engine").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsPlainRow("Engine", detail: webEngine == .chromium
+                                     ? "Pages open in Chromium. Streaming sites like Netflix and Spotify open in WebKit to play protected video."
+                                     : "Pages open in WebKit, Safari’s engine. Extensions don’t run there.",
+                                 trailing: {
+                    WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
+                        .fixedSize()
+                })
+            }
             TabsPane().settingsNested().padding(.top, 20)
         }
         .onAppear { system.refresh() }

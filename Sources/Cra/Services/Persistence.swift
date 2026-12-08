@@ -12,6 +12,18 @@ enum ProfileCleanup {
     /// Told each folder name removed (WebKit's data for that profile goes too).
     nonisolated(unsafe) static var removed: ((String) -> Void)?
 
+    /// The Chromium folder's contents, for a caller that picks folders to remove().
+    static var chromiumFolders: [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: AppPaths.chromiumCache.path)) ?? []
+    }
+
+    /// Removes these folders of the Chromium folder now. Call before Chromium initializes.
+    static func remove(_ names: [String]) {
+        for name in names {
+            try? FileManager.default.removeItem(at: AppPaths.chromiumCache.appendingPathComponent(name, isDirectory: true))
+        }
+    }
+
     /// Call before Chromium initializes.
     static func run() {
         let names = file.load(or: { [] })
@@ -52,6 +64,10 @@ enum AppPaths {
 /// main thread, which is also Chromium's UI thread: encoding a 2000-entry archive.json
 /// took ~30 ms there, two to four dropped frames after every tab switch.
 private let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.persistence", qos: .utility)
+
+/// Returns once every write already running or queued to run now has finished (a save still waiting out its delay is
+/// not one). StoreTests calls it before it empties the data folder between tests.
+func waitForPersistenceWrites() { persistenceQueue.sync {} }
 
 /// One JSON file, loaded once, saved with a short debounce. Writes are atomic
 /// and the previous version is kept as `<name>.bak`, which is what Arc does

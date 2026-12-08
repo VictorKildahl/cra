@@ -87,6 +87,51 @@ struct KnownNativeHostsTests {
         #expect(KnownNativeHosts.manifests(linked: ["com.adguard.browser_extension_host.nm.json"], exists: { $0 == Self.adGuardHelper }).isEmpty)
     }
 
+    static let protonPassHelper = "/Applications/Proton Pass.app/Contents/Helpers/proton_pass_nm_host.app/Contents/MacOS/proton_pass_nm_host"
+
+    /// Proton Pass for Mac writes its host's manifest only into the browsers on its own list, so with nothing imported
+    /// the extension's connectNative failed, it said the desktop app wasn't installed, and "Unlock with biometrics" never
+    /// appeared. Cra writes the manifest Proton Pass writes for Chrome (nm_install.rs, 6 Dec 2026).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1285"))
+    func protonPassInstalledGetsItsManifestWithoutAnImport() throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == Self.protonPassHelper })
+        #expect(written.map(\.file) == ["me.proton.pass.nm.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "me.proton.pass.nm")
+        #expect(manifest["description"] as? String == "Proton Pass host for native messaging with the desktop app")
+        #expect(manifest["path"] as? String == Self.protonPassHelper)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == [
+            "chrome-extension://ghmbeldphafepmbegfdlkpapadhbakde/", "chrome-extension://hlaiofkbmjenhgeinjlmkafaipackfjh/",
+            "chrome-extension://gcllgfdnfnllodcaambdaknbipemelie/",
+        ])
+        #expect(KnownNativeHosts.manifests(linked: ["me.proton.pass.nm.json"], exists: { $0 == Self.protonPassHelper }).isEmpty,
+                "one linked from Chrome, or the person's own, stays")
+    }
+
+    static let stopTheMadnessHelper = "/Applications/StopTheMadness Pro.app/Contents/MacOS/StopTheMadness Chrome.app/Contents/MacOS/StopTheMadness Chrome"
+
+    /// StopTheMadness Pro saves its host's manifest where its save dialog opens, Chrome's folder, so after an import from
+    /// Arc or Dia, or none, its extension logged "Specified native messaging host not found" and fell back to blocking
+    /// the scripts that open new tabs (links in ChatGPT's answers did nothing). Cra writes the manifest the app saves for
+    /// Chrome: its helper and the ID Chromium gives the extension folder in the app (UnpackedCopies.linksInPlace).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1328"))
+    func stopTheMadnessProInstalledGetsItsManifestWithoutAnImport() throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == Self.stopTheMadnessHelper })
+        #expect(written.map(\.file) == ["com.underpassapp.stopthemadnesspro.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "com.underpassapp.stopthemadnesspro")
+        #expect(manifest["description"] as? String == "StopTheMadness Pro")
+        #expect(manifest["path"] as? String == Self.stopTheMadnessHelper)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == ["chrome-extension://paflpghjhdjaeapkeiophohkhagfcjih/"])
+        #expect(KnownNativeHosts.manifests(linked: ["com.underpassapp.stopthemadnesspro.json"],
+                                           exists: { $0 == Self.stopTheMadnessHelper }).isEmpty,
+                "one linked from Chrome, or the one the person saved into Cra's folder, stays")
+    }
+
     static let home = "/Users/someone"
     static let claudeHost = "/Users/someone/.claude/chrome/chrome-native-host"
 

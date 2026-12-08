@@ -7,66 +7,19 @@
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-failed=()
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/cra-test-sh.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+# Most suites wait (on launches, the file coordinator, a clock) more than they compute: 8 at once ran the whole list in
+# 67 s on the M2 Max where 4 took 94 s, and 12 no faster than 8 (6 Dec 2026).
 JOBS="${CRA_TEST_JOBS:-$(sysctl -n hw.ncpu)}"
-[ "$JOBS" -gt 4 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=4
-RUNNING_PIDS=()
-RUNNING_META=()
-SERIAL_CMDS=()
-SUITE_IDX=0
-
-# Pre-build CraCore once for the harnesses when running the full suite so parallel harnesses reuse it immediately.
-if [ "${1:-}" != core ]; then
-  echo "==> CraCore library for the harnesses"
-  CRA_CRACORE_BUILD_JOBS="$JOBS" bash -c "source scripts/harness-cracore.sh" || failed+=("CraCore library for the harnesses")
-fi
-
-# The on-screen suites that run alone, after the rest: coverage.py's SERIAL, so there is one list.
-SERIAL_LIST="$(python3 -I -c 'import importlib.util as u, sys
-s = u.spec_from_file_location("coverage", sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m)
-print("\n".join(m.SERIAL))' scripts/coverage.py)" || { echo "Couldn't read SERIAL from scripts/coverage.py" >&2; exit 1; }
-is_serial() { grep -qxF -- "${1:-}" <<<"$SERIAL_LIST"; }
-
-reap_one() {
-  local pid="${RUNNING_PIDS[0]}" meta="${RUNNING_META[0]}"
-  RUNNING_PIDS=("${RUNNING_PIDS[@]:1}")
-  RUNNING_META=("${RUNNING_META[@]:1}")
-  local log="${meta%%|*}" name="${meta#*|}"
-  if wait "$pid"; then
-    echo "==> $name"
-  else
-    echo "==> $name"
-    cat "$log"
-    failed+=("$name")
-  fi
-}
-
+[ "$JOBS" -gt 8 ] && [ -z "${CRA_TEST_JOBS:-}" ] && JOBS=8
+# Each `suite` line only lists the suite; scripts/suites.py runs them, JOBS at a time, longest first, and the
+# on-screen ones (scripts/coverage.py's SERIAL) one at a time beside them.
+LIST="$WORK/suites"
+: > "$LIST"
 suite() {
   local name="$1"; shift
-  if [ "$JOBS" -le 1 ] || [ "${1:-}" = swift ]; then
-    echo "==> $name"
-    if [ "${1:-}" = swift ] && [ "${2:-}" = test ]; then
-      local rest=("${@:3}")
-      if ! swift test -j "$JOBS" --disable-index-store "${rest[@]}"; then failed+=("$name"); fi
-    elif ! "$@"; then
-      failed+=("$name")
-    fi
-    return
-  fi
-  if is_serial "$1"; then
-    local q=""
-    for arg in "$name" "$@"; do q+="$(printf '%q ' "$arg")"; done
-    SERIAL_CMDS+=("$q")
-    return
-  fi
-  while [ "${#RUNNING_PIDS[@]}" -ge "$JOBS" ]; do reap_one; done
-  SUITE_IDX=$((SUITE_IDX + 1))
-  local log="$WORK/$SUITE_IDX.log"
-  CRA_SWIFTC_JOBS=1 "$@" >"$log" 2>&1 &
-  RUNNING_PIDS+=($!)
-  RUNNING_META+=("$log|$name")
+  { printf '%s' "$name"; printf '\x1f%s' "$@"; printf '\n'; } >> "$LIST"
 }
 
 suite "CraCore" swift test --package-path Packages/CraCore
@@ -81,6 +34,8 @@ suite "Web features map" python3 -I scripts/web-features.py
 suite "Settings search index (#1089)" python3 -I scripts/settings-index.py --check
 suite "Web features check" python3 Tests/test_web_features.py
 suite "Harness list" python3 Tests/test_harnesses.py
+suite "CI workflow" python3 Tests/test_ci_workflow.py
+suite "Test runner (scripts/suites.py)" python3 Tests/test_suites.py
 suite "Discord release post" python3 Tests/test_discord_release.py
 suite "Discord iPhone release post" python3 Tests/test_discord_release_ios.py
 suite "Notarize dist (#720)" scripts/test-notarize-dist.sh
@@ -88,9 +43,11 @@ suite "Load paths (#720)" scripts/test-load-paths.sh
 suite "Mach-O files (one file call)" scripts/test-macho-files.sh
 suite "Install app (CRA_INSTALL_DIR)" scripts/test-install-app.sh
 suite "Linked SDK (#876)" scripts/test-sdk-version.sh
+suite "SwiftPM bin folder, asked once" scripts/test-swift-bin-path.sh
 suite "Dev app (dev.sh on the engine)" scripts/test-dev-app.sh
 suite "Back-deployed Date operators (crash-date-compare-27-2-beta)" scripts/test-weak-imports.sh
 suite "Scenario files" scripts/test-scenario-files.sh
+suite "Scenario helpers, built once" scripts/test-scenario-helper.sh
 suite "Scenario lines" scripts/test-scenario-line.sh
 suite "Scenario stalls" scripts/test-scenario-stalls.sh
 if [ "${1:-}" != core ]; then
@@ -102,6 +59,8 @@ if [ "${1:-}" != core ]; then
   suite "Ask on Page lifecycle" scripts/test-ask-on-page-lifecycle.sh
   suite "iOS popup ownership" scripts/test-mobile-popup.sh
   suite "iPhone SDK check" scripts/test-ios-sdk-check.sh
+  suite "CraCore for iPhone" scripts/test-cracore-ios.sh
+  suite "CraCore for iPhone check" scripts/test-cracore-ios-check.sh
   suite "TestFlight upload" scripts/test-ios-testflight.sh
   suite "Floating sidebar" scripts/test-floating-sidebar.sh
   suite "Space pages mask" scripts/test-pager-mask.sh
@@ -131,6 +90,7 @@ if [ "${1:-}" != core ]; then
   suite "DNS provider menu" scripts/test-dns-provider-menu.sh
   suite "Policies" scripts/test-policies.sh
   suite "Import skipped list" scripts/test-skipped-list.sh
+  suite "Import lists" scripts/test-import-list.sh
   suite "Content blocker" scripts/test-content-blocker.sh
   suite "WebKit stores" scripts/test-webkit-stores.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
@@ -164,19 +124,14 @@ if [ "${1:-}" != core ]; then
   suite "CEF download" python3 Tests/test_cef_download.py
   suite "CEF update check" python3 Tests/test_cef_update_check.py
   suite "Sponsors" python3 Tests/test_sponsors.py
+  suite "CI retry of jobs no runner took" python3 Tests/test_ci_unstarted_jobs.py
+  suite "Harness compile cache" scripts/test-harness-cache.sh
+  suite "Harness incremental builds" scripts/test-harness-incremental.sh
+  suite "App icon cache" scripts/test-app-icon-cache.sh
+  suite "Slim app module (debug builds)" scripts/test-slim-app-module.sh
+  suite "Lint rules" python3 Tests/test_lint.py
   suite "Lint" scripts/lint.py
 fi
 
-while [ "${#RUNNING_PIDS[@]}" -gt 0 ]; do reap_one; done
-for cmd in "${SERIAL_CMDS[@]+"${SERIAL_CMDS[@]}"}"; do
-  eval "set -- $cmd"
-  name="$1"; shift
-  echo "==> $name"
-  if ! CRA_SWIFTC_JOBS="$JOBS" "$@"; then failed+=("$name"); fi
-done
-
-if [ ${#failed[@]} -gt 0 ]; then
-  printf 'Failed: %s\n' "${failed[@]}"
-  exit 1
-fi
-echo "All tests passed."
+# Without `core`, CraCore's library for the harnesses builds once, as the first suite (scripts/harness-cracore.sh).
+python3 -I scripts/suites.py "$LIST" "$JOBS" $([ "${1:-}" != core ] && echo --library)

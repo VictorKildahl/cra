@@ -13,6 +13,7 @@ enum TranslatedSitePrompts {
     private static let blockedLanguages = "translate_blocked_languages"
     /// Profiles whose prefs were being read when the reset ran: reset as each finishes loading.
     private static var pendingProfiles: Set<String> = []
+    private static var listening = false
 
     /// Resets the translate choices of Default and every other profile. Returns how many profiles it reached
     /// now (a loading one is reset when it has loaded).
@@ -26,8 +27,9 @@ enum TranslatedSitePrompts {
                 reached += 1
             case 1:
                 if let path { pendingProfiles.insert(path) }
-                CraCEFRuntime.setProfileLoadedHandler { path in
-                    MainActor.assumeIsolated {
+                if !listening {
+                    listening = true
+                    ProfileLoads.add { path in
                         guard pendingProfiles.remove(path) != nil else { return }
                         resetLoaded(path)
                         CraLog.note("translate prompts reset: profile loaded and reset")

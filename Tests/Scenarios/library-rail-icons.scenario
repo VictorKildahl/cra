@@ -6,6 +6,9 @@
 # shows nothing playing. The ink is white on a dark theme and black on a light one. A short window
 # shrinks the tiles and then drops their labels.
 
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://action/viewMedia
 wait 1
 cra://debug?libraryRail=media&as=shown

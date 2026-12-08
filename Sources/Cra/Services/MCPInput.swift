@@ -1322,7 +1322,7 @@ final class MCPInput {
     }
 
     private func content(_ value: [String: Any]) -> [String: Any] {
-        let data = try! JSONSerialization.data(withJSONObject: value)
+        let data = try! JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes])
         return MCPProtocol.content(String(decoding: data, as: UTF8.self))
     }
 }

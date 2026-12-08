@@ -1,0 +1,20 @@
+# A visible floating sidebar follows both halves of an Auto theme without another swipe or resize.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000002","title":"Linen","emoji":"\u2600\ufe0f","theme":{"colors":["#F4F1EA","#E6DCC8"],"intensity":0.6,"noise":0.15,"appearance":"auto","dark":{"colors":["#1C242B","#3A3660"],"intensity":0.6,"noise":0}},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=light
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?spaceGradient=initial&floatingPalette=1
+expect-log space gradient initial: appearance=light matchesPalette=1$
+cra://debug?spaceGradient=appearance-observed&gradientAppearance=dark
+expect-log space gradient appearance-observed: matchesPalette=1$
+cra://debug?spaceGradient=darkened&floatingPalette=1
+expect-log space gradient darkened: appearance=dark matchesPalette=1$
+cra://debug?systemAppearance=light
+wait 1
+cra://debug?spaceGradient=lightened&floatingPalette=1
+expect-log space gradient lightened: appearance=light matchesPalette=1$
+cra://debug?systemAppearance=system

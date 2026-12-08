@@ -1,0 +1,23 @@
+# promise: #1296
+# A link dragged from another app onto a window that shows no page opens in a new tab there, as in Arc: with no pane
+# there is nothing to split, so the drop used to do nothing (SplitDropProposal.opensLinkInNewTab). A local file's link
+# is still refused, and once a page is open a link in its middle stays the page's.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://debug?windowSize=1200x800
+wait 1
+cra://debug?emptyCard=before
+expect-log empty card before: veil=
+# A local file's link is refused before anything opens.
+cra://debug?dropSplit=file:///etc/hosts&link=1&x=0.5&y=0.5
+expect-log dropSplit: refused file:///etc/hosts$
+cra://debug?dropSplit=${PAGE}?n=dropped&link=1&name=Dropped&x=0.5&y=0.5
+expect-log dropSplit: new tab n=dropped open=n=dropped today=1$
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?emptyCard=after
+expect-log empty card after: none$
+# With the page open, a link in its middle is the page's again, not a second tab.
+cra://debug?dropSplit=${PAGE}?n=second&link=1&x=0.5&y=0.5
+expect-log dropSplit: none$

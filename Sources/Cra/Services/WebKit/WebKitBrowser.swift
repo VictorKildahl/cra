@@ -30,6 +30,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var closed = false
     private var pageClosedItself = false
     private var committed = false
+    /// Main-frame navigations started, as the engine's bridge counts them (BrowserManager reads a page again on a new one).
+    private var starts = 0
     /// The page's own navigation to another app's address asks once per load (decidePolicyFor).
     private var appRedirects = AppLinks.RedirectGuard()
     private var lastStatus = 0
@@ -292,6 +294,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     override var currentTitle: String { MainActor.assumeIsolated { webView?.title ?? "" } }
     override var isLoading: Bool { MainActor.assumeIsolated { webView?.isLoading ?? false } }
     override var hasCommittedLoad: Bool { committed }
+    override var navigationStarts: Int { starts }
     override var canGoBack: Bool { MainActor.assumeIsolated { webView?.canGoBack ?? false } }
     override var canGoForward: Bool { MainActor.assumeIsolated { webView?.canGoForward ?? false } }
     override var isCreated: Bool { created && !closed }
@@ -452,6 +455,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        starts += 1
         failedURL = nil
         setCommitted(false)
     }
@@ -484,8 +488,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && (e.code == 102 || e.code == 204) { return }
         let url = (e.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? webView.url?.absoluteString ?? pendingURL
+        let failing = !closed && e.domain == NSURLErrorDomain ? URL(string: url) : nil
+        // The error page's own load starts no page of its own. A page that had committed ends before the failure is
+        // told, as from Chromium, so the error page's title is not taken for the tab's name (ErrorPageTitle).
+        if failing != nil { setCommitted(false) }
         delegate?.browser?(self, didFailLoadingURL: url, errorCode: Self.netError(e))
-        guard !closed, e.domain == NSURLErrorDomain, let failing = URL(string: url) else { return }
+        guard !closed, let failing else { return }
         // Chrome's error page shows the address that failed; Reload tries it again (reload()).
         failedURL = url
         webView.loadSimulatedRequest(URLRequest(url: failing), responseHTML: Self.errorPage(host: failing.host ?? url, message: e.localizedDescription))
@@ -744,14 +752,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             let action = WebKitPictureInPicture(automatic: automatic, active: inPictureInPicture || Self.flag(web, "_isPictureInPictureActive"),
                                                 canToggle: Self.flag(web, "_canTogglePictureInPicture"))
             CraLog.note("WebKit Picture in Picture: \(action) (WebKit: can toggle \(Self.flag(web, "_canTogglePictureInPicture")), active \(Self.flag(web, "_isPictureInPictureActive")))")
-            let toggle = {
-                let sel = NSSelectorFromString("_togglePictureInPicture")
-                guard let m = class_getInstanceMethod(type(of: web), sel) else { return }
-                typealias Fn = @convention(c) (AnyObject, Selector) -> Void
-                unsafeBitCast(method_getImplementation(m), to: Fn.self)(web, sel)
-            }
             switch action {
-            case .toggle: toggle()
+            case .toggle: Self.togglePictureInPicture(web)
             case .page:
                 runPictureInPicture("""
                 (() => { if (document.pictureInPictureElement) return;
@@ -760,11 +762,33 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
                     .sort((a, b) => ((b.paused ? 0 : 1) - (a.paused ? 0 : 1)) || (area(b) - area(a)))[0];
                   v?.requestPictureInPicture().catch(() => {}); })()
                 """)
-            case .exit:
-                // The page's document.exitPictureInPicture() never settled here; WebKit's own call ends it.
-                if Self.flag(web, "_isPictureInPictureActive") { toggle() } else { WebKitMediaPresentations.close(web) }
+            case .exit: Self.endPictureInPicture(web)
             case .none: break
             }
+        }
+    }
+
+    /// WebKit's own Picture in Picture toggle, as Safari's menu uses it.
+    private static func togglePictureInPicture(_ web: WKWebView) {
+        let sel = NSSelectorFromString("_togglePictureInPicture")
+        guard let m = class_getInstanceMethod(type(of: web), sel) else { return }
+        typealias Fn = @convention(c) (AnyObject, Selector) -> Void
+        unsafeBitCast(method_getImplementation(m), to: Fn.self)(web, sel)
+    }
+
+    /// The video back into its page. The page's document.exitPictureInPicture() never settled here; WebKit's own
+    /// toggle ends what it opened, and closing the page's media presentations ends what the page's request opened.
+    @MainActor
+    private static func endPictureInPicture(_ web: WKWebView) {
+        if flag(web, "_isPictureInPictureActive") { togglePictureInPicture(web) } else { WebKitMediaPresentations.close(web) }
+    }
+
+    /// Another tab's video went into Picture in Picture (#1309): this one comes back into its page, as View ▸ Exit
+    /// Picture in Picture brings it.
+    func leavePictureInPicture() {
+        MainActor.assumeIsolated {
+            guard let web = webView, inPictureInPicture || Self.flag(web, "_isPictureInPictureActive") else { return }
+            Self.endPictureInPicture(web)
         }
     }
 
@@ -957,7 +981,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             guard let web = webView else { return }
             let sel = NSSelectorFromString("_evaluateJavaScriptWithoutUserGesture:completionHandler:")
             guard web.responds(to: sel) else { return executeJavaScript(script) }
-            typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, @convention(block) (Any?, Error?) -> Void) -> Void
+            // @escaping: WebKit keeps the handler past the call, and a non-escaping block it kept is a crash ("closure
+            // argument passed as @noescape to Objective-C has escaped", the external-app-links scenario).
+            typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, @escaping @convention(block) (Any?, Error?) -> Void) -> Void
             unsafeBitCast(web.method(for: sel), to: Evaluate.self)(web, sel, script as NSString, { _, _ in })
         }
     }

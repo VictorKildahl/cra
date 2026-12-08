@@ -1,0 +1,72 @@
+# promise: #1044
+# Settings ▸ Advanced ▸ "Also when you switch to another space" (#1044), the way Brady Sewall tried it in 0.1.65, with
+# three spaces on three profiles: Home (the Default profile, start.me in his), Work (the call's) and Side. A switch from
+# the call to Side puts it in its window, and it comes back with Work; a switch from the call to Home did ask Meet, and a
+# second later there was no window (Cra's log: "its Picture in Picture a second on: windows=0"), every time, while Side
+# worked every time. Passes here (macOS 26, Cra in front with its window key, start.me in Home too), so the log now says
+# whether a window opened and when it closed within that second (CraCore CallWindowWatch): his next export tells a
+# window Meet never opened from one Chrome closed again.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1000 stalls50=40
+arg --use-fake-device-for-media-stream
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoPictureInPictureOnSpaceSwitch": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002", "A0000000-0000-0000-0000-000000000003"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z", "profileID": "B0000000-0000-0000-0000-000000000001"}, {"id": "A0000000-0000-0000-0000-000000000003", "title": "Side", "emoji": "\ud83c\udfa8", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000031", "pinnedContainerID": "C0000000-0000-0000-0000-000000000032", "todayContainerID": "C0000000-0000-0000-0000-000000000033", "createdAt": "2026-11-06T08:00:00Z", "profileID": "B0000000-0000-0000-0000-000000000002"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000031", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000003"}}}}}, {"id": "C0000000-0000-0000-0000-000000000032", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000003"}}}}}, {"id": "C0000000-0000-0000-0000-000000000033", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000003"}}}}}], "profiles": [{"id": "B0000000-0000-0000-0000-000000000001", "name": "Hobbies"}, {"id": "B0000000-0000-0000-0000-000000000002", "name": "Side"}]}
+# The page Cra starts on, in Home on the Default profile, with Cra in front and its window key, as for a person.
+cra://debug?activate=1
+wait 1
+cra://open?url=${PAGE}?n=home
+expect-log "GET /page\.html\?n=home HTTP
+wait 2
+# Side, on its own profile: a page.
+cra://action/nextSpace
+wait 1
+cra://action/nextSpace
+wait 2
+cra://open?url=${PAGE}?n=side
+expect-log "GET /page\.html\?n=side HTTP
+wait 1
+# Work, on its own profile: a page, then the call. Chrome offers it to https and file pages only.
+cra://action/previousSpace
+wait 2
+cra://open?url=${PAGE}?n=work
+expect-log "GET /page\.html\?n=work HTTP
+wait 1
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__log=[];window.__closedAt=0;navigator.mediaSession.setActionHandler('enterpictureinpicture',async()=>{if(documentPictureInPicture.window)return;const w=await documentPictureInPicture.requestWindow({width:320,height:240});window.__log.push('opened');w.addEventListener('pagehide',()=>{window.__closedAt=Date.now()});});document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;window.__log.push((window.__closedAt>Date.now()-300?'back with it':'back without it'));window.__closedAt=0});navigator.mediaDevices.getUserMedia({audio:true}).then(s=>{window.__mic=s});'armed'","returnByValue":true,"userGesture":true}
+wait 2
+cra://debug?permissionCard=1
+expect-log permission card: \S+ wants to use your microphone
+cra://debug?permissionCard=Allow
+expect-log permission card: .*; pressed Allow
+expect-log tab \S+ uses the camera or microphone
+wait 2
+# A tab switch in Work and back.
+cra://action/previousTab
+wait 3
+cra://action/nextTab
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'call log '+window.__log.join(',')","returnByValue":true}
+expect-log "value":"call log opened,back with it"
+# Side: the call goes into its window, and back with Work.
+cra://action/nextSpace
+wait 3
+expect-log its Picture in Picture a second on: windows=1 .*; opened after [0-9]+ ms$
+cra://debug?docPip=side
+expect-log Cra docPip side: windows=1 .*onScreen=1
+cra://action/previousSpace
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'call log '+window.__log.join(',')","returnByValue":true}
+expect-log "value":"call log opened,back with it,opened,back with it"
+# Home, on the Default profile: the call goes into its window too, in sight, until Work comes back.
+cra://action/previousSpace
+wait 3
+cra://debug?docPip=home
+expect-log Cra docPip home: windows=1 .*onScreen=1 .* seen=1 space=1
+cra://action/nextSpace
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'call log '+window.__log.join(',')","returnByValue":true}
+expect-log "value":"call log opened,back with it,opened,back with it,opened,back with it"

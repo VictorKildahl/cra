@@ -45,6 +45,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
+#include "base/files/file.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
@@ -53,6 +54,7 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/task_runner.h"
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -163,6 +165,7 @@
 #include "ui/gfx/image/image.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
+#include "net/base/file_stream.h"
 #include "net/base/net_errors.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
@@ -189,6 +192,7 @@
 #include "chrome/browser/extensions/extension_install_prompt_show_params.h"
 #include "extensions/common/mojom/view_type.mojom.h"
 #include "ui/views/controls/webview/cra_hosted_page.h"
+#include "ui/views/controls/webview/webview.h"
 #include "ui/compositor/compositor.h"
 #include "ui/views/widget/widget.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -196,6 +200,7 @@
 #include "ui/base/interaction/element_tracker.h"
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_utils.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -939,15 +944,20 @@ class DevToolsFrontendObserver : public content::WebContentsObserver {
 // page's popup or link opened in a new tab, which becomes a Cra tab through the opener's delegate.
 class PageHost : public TabStripModelObserver {
  public:
-  explicit PageHost(BrowserWindowInterface* browser) : browser_(browser) {
-    // The blank page: the Browser stays open with no page of Cra's in it. Never navigated, so it has no renderer
-    // process; about:blank took one of its own for as long as Cra ran.
-    std::unique_ptr<content::WebContents> blank =
-        content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
-    placeholder_ = blank->GetWeakPtr();
-    // Not a tab to extensions (chrome.tabs.query, chrome.windows.getAll), as a spare page isn't.
-    placeholder_->SetUserData(content::CraSparePageKey(), std::make_unique<base::SupportsUserData::Data>());
-    browser->GetTabStripModel()->AppendWebContents(std::move(blank), /*foreground=*/true);
+  // `own_window`: a window an extension opened with windows.create on a page (StrayWindows::TakePages), which hosts
+  // its own pages from then on. It gets no blank page, so it closes with its last page, as Chrome's window does
+  // with its last tab (GitHub #1269).
+  explicit PageHost(BrowserWindowInterface* browser, bool own_window = false) : browser_(browser) {
+    if (!own_window) {
+      // The blank page: the Browser stays open with no page of Cra's in it. Never navigated, so it has no renderer
+      // process; about:blank took one of its own for as long as Cra ran.
+      std::unique_ptr<content::WebContents> blank =
+          content::WebContents::Create(content::WebContents::CreateParams(browser->GetProfile()));
+      placeholder_ = blank->GetWeakPtr();
+      // Not a tab to extensions (chrome.tabs.query, chrome.windows.getAll), as a spare page isn't.
+      placeholder_->SetUserData(content::CraSparePageKey(), std::make_unique<base::SupportsUserData::Data>());
+      browser->GetTabStripModel()->AppendWebContents(std::move(blank), /*foreground=*/true);
+    }
     browser->GetTabStripModel()->AddObserver(this);
     MakeHostWindow(window());
     StopDrawing();
@@ -1028,6 +1038,11 @@ class PageHost : public TabStripModelObserver {
 
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
+  // A page that was in the window before it became a host: a Cra tab, as an extension's tabs.create page is.
+  void AdoptOwnPage(content::WebContents* page, bool background) {
+    Adopt(page->GetWeakPtr(), base::WeakPtr<content::WebContents>(), base::WeakPtr<content::WebContents>(), background);
+  }
+
  private:
   void Adopt(base::WeakPtr<content::WebContents> page,
              base::WeakPtr<content::WebContents> opener,
@@ -1098,8 +1113,26 @@ std::map<Profile*, PageHost*>& Hosts() {
   return *hosts;
 }
 
-// The Browser closed (Chrome quits): its profile gets a new one if a page asks again. The host itself stays
-// (it is still in the model's observer list while this runs); a few bytes, once per Browser.
+// Windows an extension opened on a page, which host their own pages (GitHub #1269). New pages never go to them:
+// each profile's host in Hosts() takes those.
+std::vector<PageHost*>& WindowHosts() {
+  static auto* hosts = new std::vector<PageHost*>();
+  return *hosts;
+}
+
+// Every host: the profiles' and the extensions' windows.
+std::vector<PageHost*> AllHosts() {
+  std::vector<PageHost*> all;
+  for (auto& [profile, host] : Hosts()) {
+    all.push_back(host);
+  }
+  all.insert(all.end(), WindowHosts().begin(), WindowHosts().end());
+  return all;
+}
+
+// The Browser closed (Chrome quits, or an extension's window lost its last page): its profile gets a new one if a
+// page asks again. The host itself stays (it is still in the model's observer list while this runs); a few bytes,
+// once per Browser.
 void PageHost::OnTabStripModelDestroyed(TabStripModel* model) {
   for (auto it = Hosts().begin(); it != Hosts().end(); ++it) {
     if (it->second == this) {
@@ -1107,13 +1140,14 @@ void PageHost::OnTabStripModelDestroyed(TabStripModel* model) {
       break;
     }
   }
+  std::erase(WindowHosts(), this);
   browser_ = nullptr;
   placeholder_ = nullptr;
 }
 
 // The page's tab in its host Browser, or nullptr.
 PageHost* HostOf(content::WebContents* contents) {
-  for (auto& [profile, host] : Hosts()) {
+  for (PageHost* host : AllHosts()) {
     if (host->browser() && host->browser()->GetTabStripModel()->GetIndexOfWebContents(contents) != TabStripModel::kNoTab) {
       return host;
     }
@@ -1603,6 +1637,39 @@ bool IsClosing(BrowserWindowInterface* browser) {
   return !browser || browser->IsDeleteScheduled() || UnloadController::From(browser)->is_attempting_to_close_browser();
 }
 
+// A host's WebViews attach no page (cra_hosted_page.h): a page Chrome puts in front there (a link opened in a new
+// tab) drew into the never-shown window from then on, and its Cra tab stayed blank (GitHub #469).
+void AttachNoPages(BrowserWindowInterface* browser) {
+  if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow())) {
+    widget->SetNativeWindowProperty(views::kCraPageHostWindow, widget);
+  }
+}
+
+// A window that becomes a host with pages already in it (StrayWindows::TakePages): the one Chrome had in front is
+// attached to the window's view, and AttachNoPages only stops the next one. It stayed there, in a window that is
+// never shown, so its Cra tab never drew: hidden, no frames (GitHub #1269, 0.1.66). Its WebViews let go of the
+// window's pages before Cra takes them; they attach none again.
+void DetachPages(BrowserWindowInterface* browser) {
+  views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow());
+  TabStripModel* tabs = browser->GetTabStripModel();
+  std::vector<views::View*> queue = {widget ? widget->GetRootView() : nullptr};
+  while (!queue.empty()) {
+    views::View* view = queue.back();
+    queue.pop_back();
+    if (!view) {
+      continue;
+    }
+    if (auto* web = views::AsViewClass<views::WebView>(view);
+        web && web->web_contents() &&
+        tabs->GetIndexOfWebContents(web->web_contents()) != TabStripModel::kNoTab) {
+      web->SetWebContents(nullptr);
+    }
+    for (views::View* child : view->children()) {
+      queue.push_back(child);
+    }
+  }
+}
+
 // The profile's host, or nullptr while Chrome shuts down. A page added to a host that was closing stayed in its tab
 // strip when Chrome deleted it, after its window's features had gone: ExclusiveAccessManager::OnTabClosing on a null
 // manager from ~Browser (0.1.44 crash reports). A closing host is left to close; a new one takes the page.
@@ -1620,11 +1687,7 @@ PageHost* HostFor(Profile* profile) {
   g_making_host = true;
   BrowserWindowInterface* browser = CreateBrowserWindow(BrowserWindowCreateParams(*profile, false));
   g_making_host = false;
-  // Its WebViews attach no page (cra_hosted_page.h): a page Chrome puts in front here (a link opened in a new
-  // tab) drew into this never-shown window from then on, and its Cra tab stayed blank (GitHub #469).
-  if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(browser->GetWindow()->GetNativeWindow())) {
-    widget->SetNativeWindowProperty(views::kCraPageHostWindow, widget);
-  }
+  AttachNoPages(browser);
   auto* host = new PageHost(browser);
   Hosts()[profile] = host;
   return host;
@@ -1665,7 +1728,7 @@ void FloatOverFullScreenSpaces(NSWindow* window) {
 }
 
 bool IsHost(BrowserWindowInterface* browser) {
-  for (auto& [profile, host] : Hosts()) {
+  for (PageHost* host : AllHosts()) {
     if (host->browser() == browser) {
       return true;
     }
@@ -1674,8 +1737,9 @@ bool IsHost(BrowserWindowInterface* browser) {
 }
 
 // Chrome windows Cra didn't make (the CEF bridge's stray page handling): a normal one, which Chrome opens for an
-// extension's windows.create or a welcome page after an extension loads, is never shown; its page becomes a
-// Cra tab through the app's stray page handler and the window closes. One with only a blank page (an extension's
+// extension's windows.create or a welcome page after an extension loads, is never shown. Its page becomes a Cra tab
+// and the window stays, unseen, as that page's host, so the extension's window id names the window its tab is in;
+// the window closes with its last page (GitHub #1269). One with only a blank page (an extension's
 // windows.create({url: "about:blank"}), to fill later) has nothing to adopt and stays, unseen, so the extension's
 // window id keeps working (GitHub #578). A popup one (windows.create type popup) stays Chrome's window, as in Arc.
 class StrayWindows : public BrowserCollectionObserver, public TabStripModelObserver {
@@ -1778,10 +1842,13 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       return;
     }
     TabStripModel* tabs = browser->GetTabStripModel();
-    NSString* profile = ProfileFolder(browser->GetProfile());
+    tabs->RemoveObserver(this);
     bool blank_only = true;
+    std::vector<content::WebContents*> pages;
+    std::vector<content::WebContents*> empty_tabs;
     for (int i = 0; i < tabs->count(); ++i) {
-      std::string url = tabs->GetWebContentsAt(i)->GetVisibleURL().spec();
+      content::WebContents* page = tabs->GetWebContentsAt(i);
+      std::string url = page->GetVisibleURL().spec();
       // A blank page: what an extension's windows.create({url: "about:blank"}) starts with, to fill it later.
       if (url.empty() || url == url::kAboutBlankURL) {
         continue;
@@ -1789,20 +1856,54 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       blank_only = false;
       // Chrome's own empty tab (after a Web Store install): nobody asked for it.
       if (base::StartsWith(url, "chrome://newtab") || base::StartsWith(url, "chrome://new-tab-page")) {
+        empty_tabs.push_back(page);
         continue;
       }
-      if (g_stray_page_handler) {
-        g_stray_page_handler(NS(url), profile);
-      }
+      pages.push_back(page);
     }
-    tabs->RemoveObserver(this);
     // Only blank pages: the window stays, unseen, for the extension that made it, as the CEF bridge kept it (GitHub
     // #578). Closed, the id windows.create gave back named no window: windows.get, tabs.query and tabs.create on it
     // all failed, and windows.getAll never listed it.
     if (blank_only && tabs->count() > 0) {
       return;
     }
-    browser->GetWindow()->Close();
+    // A page opened by a page (a ⇧-clicked link, which Chromium puts in a window of its own when Shift-click Peek is
+    // off): Chrome makes the clicked page's tab its opener, where an extension's windows.create leaves none. It goes
+    // where the stray handler puts it, on the window's profile: a new incognito window for an incognito page (GitHub
+    // #907). Engine -14 to -15 (0.1.66) hosted it here as an extension's window, so it skipped the stray handler and
+    // no new incognito window opened for it (incognito-shift-click-stays-private).
+    bool opened_by_a_page = false;
+    for (int i = 0; i < tabs->count(); ++i) {
+      if (tabs->GetOpenerOfTabAt(i)) {
+        opened_by_a_page = true;
+      }
+    }
+    if (pages.empty() || !g_extension_tab_handler || opened_by_a_page) {
+      NSString* profile = ProfileFolder(browser->GetProfile());
+      for (content::WebContents* page : pages) {
+        if (g_stray_page_handler) {
+          g_stray_page_handler(NS(page->GetVisibleURL().spec()), profile);
+        }
+      }
+      browser->GetWindow()->Close();
+      return;
+    }
+    // A page: the window stays and hosts it where it is, unseen, and the page becomes a Cra tab, as an extension's
+    // tabs.create page does (GitHub #292). It isn't loaded again, and the window id windows.create gave back lists
+    // the tab the page runs in: tabs.query({windowId}), windows.get and tabs.create({windowId}) work on it, as in
+    // Chrome. Cra made the page a new tab of its own and closed the window, so an extension that looks its tab up
+    // by the window's id (Trezor Connect's, in wallets such as Rabby) never found it (GitHub #1269).
+    content::WebContents* active = tabs->GetActiveWebContents();
+    for (content::WebContents* empty : empty_tabs) {
+      chrome::CloseWebContents(browser.get(), empty, false);
+    }
+    AttachNoPages(browser.get());
+    DetachPages(browser.get());
+    auto* host = new PageHost(browser.get(), /*own_window=*/true);
+    WindowHosts().push_back(host);
+    for (content::WebContents* page : pages) {
+      host->AdoptOwnPage(page, /*background=*/page != active);
+    }
   }
 
   base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver> observation_{this};
@@ -1943,7 +2044,7 @@ namespace cra {
 
 // Chrome closes its windows at quit: the hidden ones leave Cra's windows first.
 void DetachHostWindows() {
-  for (auto& [profile, host] : Hosts()) {
+  for (PageHost* host : AllHosts()) {
     NSWindow* hidden = host->window();
     [hidden.parentWindow removeChildWindow:hidden];
   }
@@ -2090,7 +2191,15 @@ GURL LinkHandlerPage(content::WebContents* contents, const GURL& url) {
 // patches/cra-links.patch: a link a page of Cra's opens elsewhere than its own tab, in the CEF bridge's order
 // (OnBeforePopup): another app's address, a Little Window, a split pane, then a Peek for a clicked target=_blank
 // link (Shift-click: Chrome's new window). window.open with features (a sign-in pop-up) stays a pop-up.
-bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposition disposition, bool user_gesture) {
+// `keeps_opener`: a page window.open made without noopener, which its opener holds and goes on using (Dropbox's
+// Print opens its print page so). The page's window says whether it stays a pop-up instead (a Little Window's does:
+// loading it in place replaced the opener itself, #1335). A target=_blank link has no opener (Chrome's noopener
+// default), so it never asks.
+bool LinkOpen(content::WebContents* source,
+              const GURL& gurl,
+              WindowOpenDisposition disposition,
+              bool user_gesture,
+              bool keeps_opener) {
   CraBrowser* page = BrowserFor(source);
   if (!page || g_quitting) {
     return false;
@@ -2106,6 +2215,11 @@ bool LinkOpen(content::WebContents* source, const GURL& gurl, WindowOpenDisposit
   }
   if (OpensLittleWindow(page, url, disposition, user_gesture) || OpensSplitPane(page, url, disposition, user_gesture)) {
     return true;
+  }
+  if (keeps_opener && disposition == WindowOpenDisposition::kNewForegroundTab &&
+      [page.delegate respondsToSelector:@selector(browser:keepsOpenedPageForURL:)] &&
+      [page.delegate browser:page keepsOpenedPageForURL:url]) {
+    return false;
   }
   bool peek_kind = disposition == WindowOpenDisposition::kNewForegroundTab ||
                    disposition == WindowOpenDisposition::kNewWindow;
@@ -2613,6 +2727,11 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 // Chrome's active tab follows the page Cra focuses, so extensions see the tab the user is on. A page Cra hosts
 // is never attached to Chrome's window (cra_hosted_page.h), so this moves nothing.
 - (void)makeChromeActiveTab {
+  // An extension's side panel is no tab in Chrome: a click in it leaves the page beside it active, which is the tab
+  // the panel's extension acts on (Muse from Meta's "Let Muse control this tab", GitHub #1182).
+  if (_sidePanel) {
+    return;
+  }
   PageHost* host = _contents ? HostOf(_contents) : nullptr;
   if (!host) {
     return;
@@ -3620,11 +3739,12 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   if (!_contents) {
     return NO;
   }
-  auto it = Hosts().find(Profile::FromBrowserContext(_contents->GetBrowserContext()));
-  if (it == Hosts().end() || IsClosing(it->second->browser())) {
+  // The page's own host: a window an extension opened holds its pages (GitHub #1269).
+  PageHost* host = HostOf(_contents);
+  if (!host || IsClosing(host->browser())) {
     return NO;
   }
-  ExclusiveAccessManager* manager = ExclusiveAccessManager::From(it->second->browser());
+  ExclusiveAccessManager* manager = ExclusiveAccessManager::From(host->browser());
   KeyboardLockController* lock = manager ? manager->keyboard_lock_controller() : nullptr;
   return lock && lock->exclusive_access_tab() == _contents && lock->RequiresPressAndHoldEscToExit();
 }
@@ -4386,6 +4506,26 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
   int step_ = 0;
 };
 
+// crash-quit-file-guard: a task runner that keeps what's posted to it and never runs it, as the thread pool's
+// sequences do once shutdown has begun. Drop() deletes the tasks unrun, as Sequence::Clear() does at quit.
+class HeldTaskRunner : public base::TaskRunner {
+ public:
+  bool PostDelayedTask(const base::Location& from_here, base::OnceClosure task, base::TimeDelta delay) override {
+    tasks_.push_back(std::move(task));
+    return true;
+  }
+  size_t Drop() {
+    size_t count = tasks_.size();
+    std::vector<base::OnceClosure> tasks;
+    tasks.swap(tasks_);
+    return count;  // `tasks` goes here, unrun.
+  }
+
+ private:
+  ~HeldTaskRunner() override = default;
+  std::vector<base::OnceClosure> tasks_;
+};
+
 }  // namespace
 
 #pragma mark - CraCEFRuntime
@@ -4705,8 +4845,8 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
 // The last incognito window closed: the off-the-record profile's Browser closes, so Chrome destroys the profile
 // and the next incognito page starts a fresh one.
 + (void)endIncognitoSession {
-  for (auto& [profile, host] : Hosts()) {
-    if (profile->IsOffTheRecord() && host->browser()) {
+  for (PageHost* host : AllHosts()) {
+    if (host->browser() && host->browser()->GetProfile()->IsOffTheRecord()) {
       host->browser()->GetWindow()->Close();
     }
   }
@@ -4772,7 +4912,7 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
 }
 // The hidden window of a profile's Browser (it hosts Chrome's bubbles for Cra's pages).
 + (BOOL)isPageWindow:(NSWindow*)window {
-  for (auto& [profile, host] : Hosts()) {
+  for (PageHost* host : AllHosts()) {
     if (host->window() == window) {
       return YES;
     }
@@ -5017,6 +5157,23 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 #else
   return @"not PartitionAlloc";
 #endif
+}
+// crash-quit-file-guard: a file stream let go with its file open posts a task that closes the file and deletes the
+// stream's context; at quit the thread pool deletes that task unrun. On a Mac the context guards its descriptor, so
+// base::File then closed a guarded descriptor and macOS killed Cra (EXC_GUARD). Says what became of the descriptor.
++ (NSString*)debugFileStreamCloseDropped {
+  char path[] = "/tmp/cra-file-stream-XXXXXX";
+  int fd = mkstemp(path);
+  if (fd < 0) {
+    return @"no temporary file";
+  }
+  unlink(path);
+  auto runner = base::MakeRefCounted<HeldTaskRunner>();
+  auto stream = std::make_unique<net::FileStream>(base::File(fd), runner);
+  stream.reset();
+  size_t dropped = runner->Drop();
+  bool closed = fcntl(fd, F_GETFD) == -1 && errno == EBADF;
+  return [NSString stringWithFormat:@"dropped %zu, %@", dropped, closed ? @"closed" : @"left open"];
 }
 + (NSInteger)pageHostTabAnimations {
   return cra::PageHostTabAnimations();

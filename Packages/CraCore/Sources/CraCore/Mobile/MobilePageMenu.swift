@@ -8,13 +8,19 @@ import Foundation
 /// Page Zoom and Request Desktop Site, "Site Settings", and a footer card that counts what was
 /// scrubbed and restores the page without blockers.
 public enum MobilePageMenu {
+    /// The bar's plus stays hidden while search or the page menu is up (#1324).
+    public static func barPlusShows(searching: Bool, menuUp: Bool) -> Bool {
+        !searching && !menuUp
+    }
+
     public enum Tile: String, CaseIterable {
-        case findOnPage, summarize, pin, share
+        case findOnPage, summarize, readerMode, pin, share
 
         public var label: String {
             switch self {
             case .findOnPage: return "Find on Page"
             case .summarize: return "Summarize"
+            case .readerMode: return "Reader Mode"
             case .pin: return "Pin"
             case .share: return "Share"
             }
@@ -39,9 +45,16 @@ public enum MobilePageMenu {
     /// What "Display Options" opens to, in its order.
     public static let displayOptions: [Row] = [.translate, .readerMode, .pageZoom, .requestDesktopSite]
 
-    /// The tiles on offer. Summarize needs the device's own model, and leaves when there is none.
+    /// The tiles on offer, always four. Summarize needs the device's own model; on a phone without it
+    /// Reader Mode takes its place, as in Arc Search (the reporter's iPhone 14 Pro, 7 Dec 2026, #1353),
+    /// where it had left an empty slot. Reader Mode stays under Display Options as well.
     public static func tiles(canSummarize: Bool) -> [Tile] {
-        Tile.allCases.filter { $0 != .summarize || canSummarize }
+        [.findOnPage, canSummarize ? .summarize : .readerMode, .pin, .share]
+    }
+
+    /// The Reader Mode tile's label: "Exit Reader Mode" while the page is in Reader, as the row's.
+    public static func readerLabel(isReader: Bool) -> String {
+        isReader ? "Exit Reader Mode" : Row.readerMode.label
     }
 
     /// Sheet top to the address capsule, and the capsule's and rows' distance from each side.

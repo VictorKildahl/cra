@@ -8,6 +8,8 @@ requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+# GitHub's virtual Mac has Reduce Motion on, under which the card stays flat.
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=card
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1

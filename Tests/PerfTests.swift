@@ -8,21 +8,32 @@ enum PerfTests {
     private static var checks = 0
     private static let root = FileManager.default.temporaryDirectory.appendingPathComponent("cra-perf-tests-\(getpid())")
 
+    /// Each test on its own: they share the one recorder of the process, so scripts/test-perf.sh runs each in a
+    /// process of its own, all at once (most of each is waiting on the run loop, `sample` or the watchdog).
+    @MainActor static let tests: [(name: String, run: @MainActor () -> Void)] = [
+        ("availableFilesystemCapacityIsSampled", { availableFilesystemCapacityIsSampled() }),
+        ("stallsAreRecordedWithTheirBreadcrumbs", { stallsAreRecordedWithTheirBreadcrumbs() }),
+        ("aHangIsWrittenWhileItLastsWithItsStack", { aHangIsWrittenWhileItLastsWithItsStack() }),
+        ("aSessionThatNeverQuitIsAbnormalNextLaunch", { aSessionThatNeverQuitIsAbnormalNextLaunch() }),
+        ("aSecondCraWritesNothing", { aSecondCraWritesNothing() }),
+        ("recordingOffStopsSamplingAndWriting", { recordingOffStopsSamplingAndWriting() }),
+        ("theFacadeWaitsForTheRecorderAndTimesWork", { theFacadeWaitsForTheRecorderAndTimesWork() }),
+        ("aSlowLaunchIsAStallButNotAFreeze", { aSlowLaunchIsAStallButNotAFreeze() }),
+        ("workAcrossATimerBoundaryIsOnePass", { workAcrossATimerBoundaryIsOnePass() }),
+        ("theFirstSlowPassGetsAStack", { theFirstSlowPassGetsAStack() }),
+        ("theObserversCostIsCPUNotWaiting", { theObserversCostIsCPUNotWaiting() }),
+        ("aThreadClockThatStepsBackIsNoCost", { aThreadClockThatStepsBackIsNoCost() }),
+    ]
+
+    /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
     @MainActor
     static func main() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        if args == ["--list"] { tests.forEach { print($0.name) }; return }
         defer { try? FileManager.default.removeItem(at: root) }
-        availableFilesystemCapacityIsSampled()
-        stallsAreRecordedWithTheirBreadcrumbs()
-        aHangIsWrittenWhileItLastsWithItsStack()
-        aSessionThatNeverQuitIsAbnormalNextLaunch()
-        aSecondCraWritesNothing()
-        recordingOffStopsSamplingAndWriting()
-        theFacadeWaitsForTheRecorderAndTimesWork()
-        aSlowLaunchIsAStallButNotAFreeze()
-        workAcrossATimerBoundaryIsOnePass()
-        theFirstSlowPassGetsAStack()
-        theObserversCostIsCPUNotWaiting()
-        aThreadClockThatStepsBackIsNoCost()
+        let picked = args.isEmpty ? tests : tests.filter { args.contains($0.name) }
+        guard !picked.isEmpty else { FileHandle.standardError.write(Data("FAIL: no test named \(args)\n".utf8)); exit(1) }
+        picked.forEach { $0.run() }
         print("Perf recorder: \(checks) checks passed")
     }
 
@@ -142,7 +153,7 @@ enum PerfTests {
         // lasts until the stack is in the file, however long `sample` takes to attach (a CI runner
         // is slower than a desk Mac).
         DispatchQueue.main.async {
-            busyMainThreadForPerfTest(atLeast: 1, limit: 15) {
+            busyMainThreadForPerfTest(atLeast: 1, limit: 60) {
                 files.hangFiles().first.flatMap { files.read(PerfHang.self, from: $0) }.map { $0.stackNote != "sampling" } ?? false
             }
             seenDuring = !files.hangFiles().isEmpty
@@ -308,7 +319,7 @@ enum PerfTests {
         spin(0.3)
         DispatchQueue.main.async {
             Perf.mark("slow-test")
-            busyMainThreadForPerfTest(atLeast: 0.8, limit: 15) { PerfRecorder.shared?.slowPass.map { $0.stackNote != "sampling" } ?? false }
+            busyMainThreadForPerfTest(atLeast: 0.8, limit: 60) { PerfRecorder.shared?.slowPass.map { $0.stackNote != "sampling" } ?? false }
         }
         spin(0.5)
         let slow = report()?.mainThread.slowPass

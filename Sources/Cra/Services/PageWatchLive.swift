@@ -19,6 +19,9 @@ extension PageWatchService {
 extension PageWatchNotifier {
     fileprivate static let system = SystemPageWatchNotificationCenter.make()
 
+    /// `cra://debug?notifications=`: the center Notify Me and Chromium's page banners share (#1310).
+    static var debugSystemCenter: String { system?.debugState ?? "no center (no app bundle)" }
+
     static let shared = PageWatchNotifier(center: system) { watch, content in
         (NSApp.delegate as? AppDelegate)?.showPageWatchMatch(watch, content: content)
     }

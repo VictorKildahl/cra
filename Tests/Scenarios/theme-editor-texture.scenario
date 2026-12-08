@@ -1,0 +1,50 @@
+# promise: #1293
+# Arc's grain dial has a texture as well as an amount: a click on its centre goes fine grain → sand → denim and round
+# again, the centre shows it, and the sidebar is drawn with it. Cra's dial had the grain only (GitHub #1293,
+# balaena-mysticetus). The dial's centre clicked as a click does (themeEditor=texture:next), the saved theme and the
+# window's backdrop read back after each, then one real click on the centre through the window server; with no colour on
+# the pad the centre is off with the rest of the dial (#1214). The editor takes its hooks only on screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=800 stalls50=20
+pace 0.5
+wait 2
+cra://debug?mainFrame=0,0,1100,800
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 1.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=noise:0.6
+wait 0.5
+cra://debug?themeTexture=start
+expect-log Cra theme texture start: space=.* saved=grain drawn=grain$
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: sand controls=on
+wait 0.5
+cra://debug?themeTexture=sand
+expect-log Cra theme texture sand: space=.* saved=sand drawn=sand$
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: denim controls=on
+wait 0.5
+cra://debug?themeTexture=denim
+expect-log Cra theme texture denim: space=.* saved=denim drawn=denim$
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: grain controls=on
+wait 0.5
+cra://debug?themeTexture=round
+expect-log Cra theme texture round: space=.* saved=grain drawn=grain$
+# A real click on the centre: sand again. A press there doesn't turn the dial.
+drag theme-dial 0,0 1,0
+wait 0.5
+cra://debug?themeTexture=clicked
+expect-log Cra theme texture clicked: space=.* saved=sand drawn=sand$
+cra://debug?themeEditor=controls:clicked
+expect-log theme editor controls clicked: on slider=[0-9.]+ dial=0\.60
+# No colour on the pad: the centre takes no click.
+cra://debug?themeEditor=remove:1
+wait 0.5
+cra://debug?themeEditor=texture:next
+expect-log theme editor texture: sand controls=off

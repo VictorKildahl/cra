@@ -41,10 +41,10 @@ enum PageEngines {
     private static func load() -> ProtectedMediaSites {
         let env = ProcessInfo.processInfo.environment
         let enabled = env["CRA_WEBKIT_DRM"].map { $0 != "0" } ?? (UserDefaults.standard.object(forKey: "webKitProtectedMedia") as? Bool ?? true)
-        let extra = (env["CRA_WEBKIT_HOSTS"] ?? "").split(separator: ",").map(String.init) + choices.added
+        let extra = (env["CRA_WEBKIT_HOSTS"] ?? "").split(separator: ",").map(String.init)
         // CRA_MIXED_HOSTS=<host,host>: a test's own sites with protected videos among ordinary ones.
         let mixed = (env["CRA_MIXED_HOSTS"] ?? "").split(separator: ",").map(String.init)
-        return ProtectedMediaSites(isEnabled: enabled, extraHosts: extra, removedHosts: choices.removed, mixedHosts: mixed)
+        return ProtectedMediaSites(choices: choices, isEnabled: enabled, extraHosts: extra, mixedHosts: mixed)
     }
 
     /// The pages of mixed sites (YouTube) that asked for Widevine, moved to WebKit for one video
@@ -77,6 +77,19 @@ enum PageEngines {
         choices = choices.forgetting(site)
         file.saveNow(choices)
         sites = load()
+    }
+
+    /// Settings ▸ General ▸ Web engine: the engine every web page gets unless a rule picks one
+    /// (`ProtectedMediaSites.defaultEngine`), kept and in force from the next page on. A Chromium page
+    /// moves when it next navigates; a WebKit page stays until Cra opens it again.
+    static var defaultEngine: PageEngine { choices.defaultEngine }
+
+    static func setDefaultEngine(_ engine: PageEngine) {
+        guard engine != choices.defaultEngine else { return }
+        choices.defaultEngine = engine
+        file.saveNow(choices)
+        sites = load()
+        CraLog.note("web engine: \(engine.rawValue)")
     }
 
     /// Whether `service`'s "plays with Safari's engine" toast was closed with its ✕.

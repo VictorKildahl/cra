@@ -1,0 +1,25 @@
+# New Window (⌘N) from a window in full screen, when AppKit fails the new window's entry into full screen, as macOS 27.2.1
+# did on 0.1.67: the window stayed windowed in a black "Fullscreen" Space, with ⌘N's command bar in it (#1289). Cra tries
+# the entry once more once the move has settled, so the window gets to full screen and fills it, with the bar up there.
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #1289
+requires screen
+budget rss=700 stalls50=5
+cra://open?url=${PAGE}?n=first
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?failFullScreenEntry=1
+cra://action/newWindow
+wait 5
+expect-log full screen: failed to enter, trying once more
+cra://debug?windowState=retried
+expect-log window state retried: main1 fullscreen=1 visible=1 onSpace=1
+reject-log full screen: in, .*doesn't fill it
+cra://debug?commandBarRows=retried
+expect-log command bar rows retried: open=1 mode=newTab
+cra://dismiss
+cra://action/closeWindow
+wait 3
+cra://debug?fullscreen=0
+wait 3

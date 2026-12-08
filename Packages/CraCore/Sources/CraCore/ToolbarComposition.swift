@@ -4,9 +4,9 @@ import Foundation
 /// Which buttons Arc's toolbar carries, in order, for a pane's state; PaneToolbarView makes
 /// and places the views. Measured against Arc 1.170: the full bar is sidebar toggle ← → ↻ on
 /// the left and pinned extensions, Extensions, Split View on the right; the developer bar swaps
-/// the navigation for copy · divider · Console, Network, Inspect (Arc's Toggle Console, Toggle
-/// Network Panel and Inspect Element, GitHub #88; Arc's Capture Window and Capture between them
-/// are not in Cra). The toggle is there only while the sidebar is hidden or floating: otherwise
+/// the navigation for copy · divider · Capture Window, Capture · divider · Console, Network,
+/// Inspect (Arc's Toggle Console, Toggle Network Panel and Inspect Element, GitHub #88; Capture
+/// Window is Arc's Capture in Portrait Mode, GitHub #1295). The toggle is there only while the sidebar is hidden or floating: otherwise
 /// the sidebar's header carries it (Arc 1.171, GitHub #50). With the sidebar on the right (#464)
 /// the toggle ends the bar instead, on the side the sidebar comes from.
 ///
@@ -23,23 +23,32 @@ public struct ToolbarComposition: Equatable, Sendable {
     public enum Kind: Equatable, Sendable { case noTab, emptyPane, normal, developer }
 
     /// Reader (#1202, not in Arc): its button while the page has an article (ReaderArticle.offersReader), filled
-    /// while Reader is open.
+    /// while Reader is open, and only with Settings' "Show the Reader button" on (#1253).
     public enum ReaderButton: Equatable, Sendable {
         case none, offered, open
 
         var item: Item? { self == .none ? nil : .reader(open: self == .open) }
+
+        /// The button only with Settings ▸ General ▸ "Show the Reader button" on (#1253), off by default.
+        public func shown(_ setting: Bool) -> ReaderButton { setting ? self : .none }
     }
 
     public enum Item: Equatable, Sendable {
         case toggleSidebar
-        /// Reader's button (ReaderButton): the first on the right, before Chrome's and Arc's page buttons.
+        /// Reader's button (ReaderButton): after the Extensions button and the pinned extensions, before Split View (#1253).
         case reader(open: Bool)
         case back(enabled: Bool)
         case forward(enabled: Bool)
         /// An ✕ while the page loads.
         case reload(loading: Bool, enabled: Bool)
         case copyURL
+        /// A rule between the developer bar's groups: the first after Copy, the second before Console.
         case divider
+        /// The developer bar's Capture Window (Arc's picture glyph): Capture in Portrait Mode (#1295).
+        case captureWindow
+        /// The developer bar's Capture (Arc's camera): Capture… (⇧⌘2).
+        case capture
+        case secondDivider
         case console
         case network
         case inspect
@@ -84,17 +93,18 @@ public struct ToolbarComposition: Equatable, Sendable {
             left += [.back(enabled: canGoBack), .forward(enabled: canGoForward)]
             if !essentialOnly { left.append(.reload(loading: isLoading, enabled: true)) }
         case .developer:
-            right += [.copyURL, .divider, .console, .network, .inspect]
+            right += [.copyURL, .divider, .captureWindow, .capture, .secondDivider, .console, .network, .inspect]
         }
         // Arc's right end: pinned extensions, the Extensions button, then Split View (not in a
         // split); also on the no-tab bar. The developer bar has the Extensions button first.
         if !essentialOnly, kind != .emptyPane {
-            if let item = reader.item, kind == .normal || kind == .developer { right.append(item) }
             if blockedPopups, kind == .normal || kind == .developer { right.append(.blockedPopups) }
             // Arc 1.172: the translate button sits right before the sliders, 36 pt apart (#310).
             if translatable, kind == .normal || kind == .developer { right.append(.translate) }
             let pins = pinnedExtensions.map(Item.pinnedExtension)
             right += kind == .developer ? [.extensions] + pins : pins + [.extensions]
+            // Reader, Cra's own: between the Extensions button and Split View (#1253), so Arc's buttons keep their places.
+            if let item = reader.item, kind == .normal || kind == .developer { right.append(item) }
             if !inSplit { right.append(.addSplit) }
         }
         reloadMenu = left.contains { if case .reload(_, true) = $0 { true } else { false } }
@@ -108,9 +118,9 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// The sidebar's URL field while the toolbar is hidden, shown on hover over the header: the
     /// pinned extensions while they leave the address its room (else they go in the grid over the
     /// favorites), Copy Link, then the Site Control Center's sliders (Arc 1.171, GitHub #226).
-    /// Reader's button (#1202, not in Arc) comes first while the page has an article.
+    /// Reader's button (#1202, not in Arc) comes last while the page has an article (#1253).
     public static func urlFieldAccessories(pinnedExtensions: [String], fieldWidth: CGFloat, reader: ReaderButton = .none) -> [Item] {
         let pins = PinnedExtensionGrid.fitsInURLField(count: pinnedExtensions.count, fieldWidth: fieldWidth) ? pinnedExtensions : []
-        return (reader.item.map { [$0] } ?? []) + pins.map(Item.pinnedExtension) + [.copyURL, .extensions]
+        return pins.map(Item.pinnedExtension) + [.copyURL, .extensions] + (reader.item.map { [$0] } ?? [])
     }
 }

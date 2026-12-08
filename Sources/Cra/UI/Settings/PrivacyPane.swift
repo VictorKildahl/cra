@@ -18,7 +18,7 @@ struct PrivacyPane: View {
                     SettingsPlainRow("Blocking",
                                        detail: store.settings.adBlockingLevel == .strict
                                            ? "Strict also blocks the ads and trackers EasyList and EasyPrivacy know about. It catches more, and now and then a page needs ads turned off for it."
-                                           : "Standard blocks well-known ad and tracker servers and rarely gets in a page’s way.",
+                                           : "Standard blocks well-known ad and tracker servers and YouTube’s ads, and rarely gets in a page’s way.",
                                        trailing: {
                         Picker("Blocking", selection: $store.settings.adBlockingLevel) {
                             Text("Standard").tag(AdBlockingLevel.standard)
@@ -54,31 +54,50 @@ struct PrivacyPane: View {
             }
             if let dnsError { SettingsFootnote(dnsError).foregroundStyle(.red) }
 
+            // GitHub #1311: Google Translate instead of Apple's on-device translation, Victor's yes (7 Dec 2026).
+            SettingsHeader("Translation").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsToggleRow("Translate with Google",
+                                  detail: "Translate pages with Google Translate, which is faster on long pages but sends the page’s text to Google. Off, pages are translated on this Mac by Apple, and Google is used only for a language Apple can’t translate.",
+                                  isOn: $store.settings.translateWithGoogle)
+            }
+
             SettingsHeader("Data").padding(.top, 20)
             SettingsFeatureCard {
                 SettingsPlainRow("Clear browsing data",
                                    detail: "Delete history, cookies and cached files for the current space’s profile. History you delete also leaves the command bar.",
                                    trailing: { Button("Clear…") { actions.openURL(BrowsingDataClear.pageURL) } })
                 SettingsCardDivider()
-                SettingsToggleRow("Share anonymous usage stats",
-                                  detail: "Once a day: your Cra and macOS versions, the kind of Mac, rough counts of spaces, tabs and extensions, and which settings you changed. Never the sites you visit, what you search or anything on a page. Each report has a new random ID, so reports can’t be tied together or to you.",
-                                  isOn: $store.settings.shareUsageStats) {
+                // Discussion #1282: one switch that stops everything Cra itself sends.
+                SettingsToggleRow("Send anonymous data to Cra",
+                                  detail: "Once a day, Cra sends a random ID made for this copy, with Cra’s version and the kind of chip, so we know how many people use Cra. Turn this off and Cra sends nothing about itself: no daily count, no usage stats and no crash reports. Checking for updates still works.",
+                                  isOn: $store.settings.sendAnonymousData) {
                     HStack(spacing: 12) {
-                        Button("Show What’s Sent") { SharingService.shared.showStats() }
+                        Button("Show What’s Sent") { SharingService.shared.showCheckIn() }
                         Link("How Cra handles your data", destination: URL(string: SiteLinks.tagged("https://crabrowser.app/privacy", from: .privacy))!)
                     }
+                }
+                SettingsCardDivider()
+                SettingsToggleRow("Share anonymous usage stats",
+                                  detail: "Once a day: your Cra and macOS versions, the kind of Mac, rough counts of spaces, tabs and extensions, and which settings you changed. Never the sites you visit, what you search or anything on a page. Each report has a new random ID, so reports can’t be tied together or to you.",
+                                  isOn: $store.settings.shareUsageStats, enabled: store.settings.sendAnonymousData) {
+                    Button("Show What’s Sent") { SharingService.shared.showStats() }
+                        .disabled(!store.settings.sendAnonymousData)
                 }
                 SettingsCardDivider()
                 SettingsPlainRow("Crash reports",
                                    detail: "A report shows what Cra was doing when it crashed, without your name, file paths or anything that identifies this Mac.",
                                    trailing: { EmptyView() }) {
-                    Picker("Crash reports", selection: $store.settings.crashReports) {
+                    // While sending is off this reads Never send (what happens) and keeps the choice underneath.
+                    Picker("Crash reports", selection: Binding(get: { store.settings.crashReportsInEffect },
+                                                               set: { store.settings.crashReports = $0 })) {
                         Text("Ask each time").tag(CrashReportChoice.ask)
                         Text("Send automatically").tag(CrashReportChoice.send)
                         Text("Never send").tag(CrashReportChoice.never)
                     }
                     .labelsHidden()
                     .fixedSize()
+                    .disabled(!store.settings.sendAnonymousData)
                 }
             }
         }

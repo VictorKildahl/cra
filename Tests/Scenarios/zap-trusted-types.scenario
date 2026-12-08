@@ -1,0 +1,21 @@
+# promise: #1346
+# Zap works on a page that requires Trusted Types (require-trusted-types-for 'script'), as YouTube, Gmail and Google
+# Meet do. Zap built its overlay with innerHTML, which such a page refuses as a plain string, so its script threw
+# before it set anything up: hovering lit nothing and a click held nothing (0.1.67). It builds it from elements now.
+budget rss=700 stalls50=10
+cra://open?url=${ORIGIN}/node-text.html?n=zap
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostZap=1
+expect-log zap on: shelf under the page
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{if(!window.__craZap)return 'no zap';document.getElementById('filler').click();const st=JSON.parse(window.__craZap.state());return 'held-'+st.lit+'-'+st.footer})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"held-1-1.*#filler"
+cra://debug?zapPress=this
+expect-log zap kept 1 selector$
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'filler-'+getComputedStyle(document.getElementById('filler')).display"}
+expect-log Cra cdp Runtime.evaluate .*"value":"filler-none"
+cra://debug?boostZap=0

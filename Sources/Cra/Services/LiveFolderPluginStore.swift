@@ -5,6 +5,28 @@ import Observation
 @MainActor
 @Observable
 final class LiveFolderPluginStore {
+    private(set) var entries: [String: Entry] = [:]
+
+    private(set) var packages: [LiveFolderPluginPackage] = []
+
+    private(set) var failures: [String] = []
+
+    private(set) var loaded = false
+
+    private(set) var reloading = false
+
+    private(set) var disabled: Set<String>
+
+    @ObservationIgnored private let disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
+
+    private init() { disabled = Set(disabledFile.load(or: { [] })) }
+
+    @ObservationIgnored private var reloadTask: Task<Void, Never>?
+
+    @ObservationIgnored private var reloadAgain = false
+}
+
+extension LiveFolderPluginStore {
     struct Entry {
         let package: LiveFolderPluginPackage
         let presentation: LiveFolderPluginPresentation
@@ -12,15 +34,6 @@ final class LiveFolderPluginStore {
     }
 
     static let shared = LiveFolderPluginStore()
-    private(set) var entries: [String: Entry] = [:]
-    private(set) var packages: [LiveFolderPluginPackage] = []
-    private(set) var failures: [String] = []
-    private(set) var loaded = false
-    private(set) var reloading = false
-    private(set) var disabled: Set<String>
-    @ObservationIgnored private let disabledFile = JSONStore<[String]>("disabled-live-folder-plugins.json")
-
-    private init() { disabled = Set(disabledFile.load(or: { [] })) }
 
     func isEnabled(_ id: String) -> Bool { !disabled.contains(id) }
 
@@ -84,9 +97,6 @@ final class LiveFolderPluginStore {
     private static var executable: URL {
         Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("CraPluginHost")
     }
-
-    @ObservationIgnored private var reloadTask: Task<Void, Never>?
-    @ObservationIgnored private var reloadAgain = false
 
     /// Reads both plugin folders again. A call while one runs waits for a second pass that starts
     /// after it, so an install or a toggle never returns before its plugin is (or isn't) loaded.
@@ -176,6 +186,7 @@ final class LiveFolderPluginStore {
     }
 
     nonisolated private static let queue = DispatchQueue(label: "cra.live-folder-plugins", qos: .utility, attributes: .concurrent)
+
     /// CRA_LIVE_FOLDER_DEBUG=1 writes every session response a plugin gets to <data dir>/live-folder-debug/.
     nonisolated private static let debug = ProcessInfo.processInfo.environment["CRA_LIVE_FOLDER_DEBUG"] == "1"
 

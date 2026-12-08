@@ -34,8 +34,16 @@ final class CommandBarView: NSView {
     private var rows: [CommandBarRowView] = []
     /// The rows' clip: five in view (four over the banner), the rest scroll behind them (#805).
     private let list = CommandBarList()
-    /// The first row in view (CraCore CommandBarRowWindow).
-    private var firstRow = 0
+    /// Where the list is scrolled to, in points (CraCore CommandBarRowWindow.Offset, #1333).
+    private var offset: CGFloat = 0
+    /// The first row in view, cut or whole.
+    private var firstRow: Int { Int((offset / Self.pitch).rounded(.down)) }
+    /// The selection and list the offset was last lined up for: a later pass (a favicon arriving) leaves a
+    /// row cut by the trackpad alone, and so does a hover on it.
+    private var alignedFor: (selected: Int, listed: Int, query: String)?
+    /// A wheel's notches not yet a whole row (#1333).
+    private var wheel = CommandBarRowWindow.Wheel()
+    static let pitch = rowHeight + 4
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
@@ -47,8 +55,13 @@ final class CommandBarView: NSView {
     var debugShown: String {
         let inView = rows.indices.filter { !rows[$0].isHidden && rows[$0].frame.intersects(list.bounds) }
             .sorted { rows[$0].frame.minY < rows[$1].frame.minY }
-        let sliding = rows.filter { !$0.isHidden && (!list.bounds.contains($0.frame) || $0.layer?.animationKeys()?.isEmpty == false) }.count
-        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding)"
+        // A row the trackpad left cut at either end is in its place, not on its way.
+        let placed = rowsInView
+        let sliding = rows.indices.filter { i in
+            let r = rows[i]
+            return !r.isHidden && ((!list.bounds.contains(r.frame) && !placed.contains(i)) || r.layer?.animationKeys()?.isEmpty == false)
+        }.count
+        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding) offset=\(Int(offset.rounded()))"
     }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the rows as the step leaves them, on the turn it
     /// was taken: the controller's change applied and laid out now, not on the next pass of the run loop.
@@ -181,6 +194,58 @@ final class CommandBarView: NSView {
         sync()
     }
 
+    private var rowsInView: Range<Int> {
+        CommandBarRowWindow.Offset.rowsInView(Double(offset), count: controller.result.items.count, shown: shownRows,
+                                              pitch: Double(Self.pitch), rowHeight: Double(Self.rowHeight))
+    }
+
+    /// Two-finger scrolling moves the list point by point, following the fingers as Arc's list does, and a mouse
+    /// wheel's notch a row (#1333). Only the list moves: the selected row stays selected and scrolls out of view
+    /// with the rest, as in Arc (shoeipikaia's 120 fps recording), and Return still opens it.
+    override func scrollWheel(with event: NSEvent) {
+        scrollList(event)
+    }
+
+    func scrollList(_ event: NSEvent) {
+        let count = controller.result.items.count
+        guard shownRows > 0, count > shownRows else { return }
+        let pitch = Double(Self.pitch)
+        let before = offset
+        if event.hasPreciseScrollingDeltas {
+            offset = CGFloat(CommandBarRowWindow.Offset.scrolled(Double(offset), deltaY: Double(event.scrollingDeltaY),
+                                                                 count: count, shown: shownRows, pitch: pitch))
+        } else {
+            let n = wheel.rows(deltaY: Double(event.scrollingDeltaY), precise: false, pitch: pitch)
+            offset = CGFloat(CommandBarRowWindow.Offset.scrolled(Double(offset), rows: n, count: count, shown: shownRows, pitch: pitch))
+        }
+        guard offset != before else { return }
+        controller.listScrolled()
+        // The offset is the scroll's: the next pass doesn't bring the selected row back into view.
+        alignedFor = (controller.selectedIndex, count, controller.query)
+        // The rows move on this event, not on the next pass of the run loop: they follow the fingers, and a row
+        // coming into view is filled in on the same event.
+        sync()
+        layoutRows()
+    }
+
+    /// Each row at its place in the whole list, less the offset (#1333); the clip shows the ones in view.
+    private func layoutRows() {
+        let w = list.bounds.width
+        for (i, r) in rows.enumerated() {
+            r.frame = NSRect(x: 10, y: CGFloat(i) * Self.pitch - offset, width: w - 20, height: Self.rowHeight)
+        }
+    }
+
+    /// cra://debug?commandBarScroll (#1333): a scroll event over the list as the trackpad (`precise`, in points)
+    /// or a wheel (in lines) sends it, laid out on its own turn.
+    func debugScroll(deltaY: Int32, precise: Bool) -> String {
+        guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1,
+                               wheel1: deltaY, wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: cg) else { return "no event" }
+        scrollList(event)
+        return debugShownNow
+    }
+
     private func scheduleSync() {
         guard !syncQueued else { return }
         syncQueued = true
@@ -309,6 +374,8 @@ final class CommandBarView: NSView {
             r.onHover = { [weak self, weak r] in
                 guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
                 self.controller.hover(row: i)
+                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
+                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
             }
             r.onClick = { [weak self, weak r] in
                 guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }), self.controller.result.items.indices.contains(i) else { return }
@@ -323,12 +390,24 @@ final class CommandBarView: NSView {
         }
         // The rows in view: the selected one always is, the list moving a row at a time (#805).
         shownRows = CommandBarRowWindow.shown(count: items.count, banner: c.showsNoticeBanner)
-        let first = CommandBarRowWindow.first(selected: c.selectedIndex, count: items.count, shown: shownRows, previous: firstRow)
-        if first != firstRow { c.listScrolled() }
-        firstRow = first
+        // A new selection or list lines the list up on the selected row; otherwise it stays where it was, a row the
+        // trackpad cut included (#1333). It never stays past the end of a shorter list.
+        let pitch = Double(Self.pitch)
+        let key = (selected: c.selectedIndex, listed: items.count, query: c.query)
+        let target: Double
+        if let a = alignedFor, a == key {
+            target = min(Double(offset), CommandBarRowWindow.Offset.maximum(count: items.count, shown: shownRows, pitch: pitch))
+        } else {
+            target = CommandBarRowWindow.Offset.keeping(selected: c.selectedIndex, count: items.count, shown: shownRows,
+                                                        previous: Double(offset), pitch: pitch, rowHeight: Double(Self.rowHeight))
+        }
+        alignedFor = key
+        if CGFloat(target) != offset { c.listScrolled() }
+        offset = CGFloat(target)
+        let inView = rowsInView
         for (i, r) in rows.enumerated() {
             // Out of view: hidden, so its hover area can't sit over the field.
-            guard i < items.count, (firstRow..<firstRow + shownRows).contains(i) else { r.isHidden = true; continue }
+            guard i < items.count, inView.contains(i) else { r.isHidden = true; continue }
             r.isHidden = false
             let s = items[i]
             let icon = s.faviconKey.flatMap { favicons.image(forKey: $0) }
@@ -422,11 +501,8 @@ final class CommandBarView: NSView {
         // The rows' clip spans the rows in view; each row sits at its place in the whole list, offset by the
         // first one in view. A step that scrolls moves them a whole row at once, as Arc's list does (#1236): a
         // slide left the selected row below the clip while it ran, and ↓ held kept it there.
-        let pitch = Self.rowHeight + 4
-        list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * pitch)
-        for (i, r) in rows.enumerated() {
-            r.frame = NSRect(x: 10, y: CGFloat(i - firstRow) * pitch, width: b.width - 20, height: Self.rowHeight)
-        }
+        list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * Self.pitch)
+        layoutRows()
         // Arc: 60 pt at the bottom, edge to edge under the outline, in the last row's place.
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
         notice.frame = NSRect(x: 0, y: b.height - nh, width: b.width, height: nh)
@@ -531,8 +607,40 @@ final class CommandBarView: NSView {
     /// back: the bar dips about 1% and returns within 0.2 s.
     private func bounce() {
         guard let layer else { return }
+        layer.add(Self.bounceAnimation(layer), forKey: "arc_commandBarBounce")
+        var moved = ["bar"]
+        // Arc's shadow round the ⌘T bar is cut out under the bar at the bar's size: it dips with the bar, about the bar's
+        // centre (its panel has the same room all round), or the cut-out's edge stays at the full size round the smaller
+        // bar, a second frame of the bar (#1302).
+        if shadowPanel != nil {
+            for l in [shadowLayer, shadowCut] { l.add(Self.bounceAnimation(l), forKey: "arc_commandBarBounce") }
+            moved.append("shadow")
+        }
+        // The window's own shadow is the shape the panel shows when it is asked for: asked each frame of the bounce,
+        // it dips with the bar too instead of keeping the bar's full outline.
+        if let window {
+            let until = Date().addingTimeInterval(2 * Self.bounceDuration + 0.05)
+            shadowFollower?.invalidate()
+            shadowFollower = Timer.scheduledTimer(withTimeInterval: 1.0 / 120, repeats: true) { [weak self, weak window] t in
+                MainActor.assumeIsolated {
+                    window?.invalidateShadow()
+                    if Date().isAtOrAfter(until) { t.invalidate(); self?.shadowFollower = nil }
+                }
+            }
+            RunLoop.main.add(shadowFollower!, forMode: .common)
+            moved.append("windowShadow")
+        }
+        bounceReadout = moved.joined(separator: ",")
+    }
+
+    private static let bounceDuration = 0.1
+    private var shadowFollower: Timer?
+    /// cra://debug?commandBarBounce (#1302): what the last Tab into a scope (or Backspace out) dipped with the bar.
+    private(set) var bounceReadout = "none"
+
+    /// Arc's arc_commandBarBounce on `layer`, about the layer's centre whatever anchor it has.
+    private static func bounceAnimation(_ layer: CALayer) -> CASpringAnimation {
         let w = layer.bounds.width, h = layer.bounds.height
-        // About the bar's centre, whatever anchor AppKit gave the layer.
         let dx = (0.5 - layer.anchorPoint.x) * w, dy = (0.5 - layer.anchorPoint.y) * h
         let scaled = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(dx, dy, 0), 0.95, 0.95, 1), -dx, -dy, 0)
         let a = CASpringAnimation(keyPath: "transform")
@@ -544,8 +652,8 @@ final class CommandBarView: NSView {
         a.autoreverses = true
         a.repeatCount = 1
         a.fillMode = .forwards
-        a.duration = 0.1
-        layer.add(a, forKey: "arc_commandBarBounce")
+        a.duration = bounceDuration
+        return a
     }
 
     /// The site's colour as a 12 pt rounded rectangle under the bar, blurring to 150 and fading

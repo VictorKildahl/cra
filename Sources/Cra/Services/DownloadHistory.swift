@@ -11,20 +11,13 @@ import QuickLookThumbnailing
 @MainActor
 @Observable
 final class DownloadHistory {
-    static let shared = DownloadHistory()
-
-    typealias Entry = DownloadList.Entry
-    typealias Live = DownloadList.Live
-    typealias Listed = DownloadList.Listed
-
-    /// Arc 1.170 listed every recent download it still had on disk (four, oldest at the
-    /// top); how many it shows at most was not observed.
-    static let listLimit = 5
-
     private(set) var entries: [Entry]
+
     /// Quick Look thumbnails by path, made on demand.
     private(set) var thumbnails: [String: NSImage] = [:]
+
     @ObservationIgnored private let file = JSONStore<[Entry]>("downloads.json")
+
     @ObservationIgnored private var loading: Set<String> = []
 
     private init() {
@@ -32,12 +25,31 @@ final class DownloadHistory {
     }
 
     private(set) var live: [Live] = []
+
     /// Screenshots the system took lately, listed with the downloads in the hover list (ScreenshotWatcher).
     var screenshots: [Entry] = []
+
     /// Hide from Cra on a screenshot: it stays off the list and Library ▸ Media.
     @ObservationIgnored var hideScreenshot: (String) -> Void = { _ in }
+
     /// When a download last stopped running (finished, failed or cancelled), for the bin.
     @ObservationIgnored private(set) var lastEnded: Date?
+
+    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
+}
+
+extension DownloadHistory {
+    static let shared = DownloadHistory()
+
+    typealias Entry = DownloadList.Entry
+
+    typealias Live = DownloadList.Live
+
+    typealias Listed = DownloadList.Listed
+
+    /// Arc 1.170 listed every recent download it still had on disk (four, oldest at the
+    /// top); how many it shows at most was not observed.
+    static let listLimit = 5
 
     /// The hover list: newest downloads, oldest first: files still on disk, and running, failed
     /// or cancelled ones. An incognito window's lists only its own, a normal window's none of them (#899).
@@ -105,8 +117,12 @@ final class DownloadHistory {
         CraLog.note("download control: \(["pause", "resume", "cancel"][action.rawValue])")
     }
 
+    /// Posted with the hidden row (`object`), for the bin over each window's Library button (#1172).
+    static let hidRow = Notification.Name("CraDownloadRowHidden")
+
     /// Arc's Hide from Arc: the row leaves both lists, the file stays where it is.
     func hide(_ row: Listed) {
+        defer { NotificationCenter.default.post(name: Self.hidRow, object: row) }
         switch row {
         case .finished(let e) where isScreenshot(e):
             screenshots.removeAll { $0.id == e.id }
@@ -162,7 +178,6 @@ final class DownloadHistory {
         whereFroms[path] = read
         return read
     }
-    @ObservationIgnored private var whereFroms: [String: [String]] = [:]
 
     nonisolated static func readWhereFroms(_ path: String) -> [String] {
         let name = "com.apple.metadata:kMDItemWhereFroms"

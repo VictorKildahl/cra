@@ -98,6 +98,18 @@ public enum MCPNotesLocation: Equatable, Sendable {
         profileFileExists || limited ? .profile(MCPProfileAccess.key(profile)) : .shared
     }
 
+    /// Where the site notes of a tab whose pages load in the Chromium profile folder `profilePath` are, nil for none:
+    /// a clean windowless tab's profile (MCPCleanProfile) holds nothing of the user's, so it has no notes to read or
+    /// write. Its folder is no profile of the user's, and taken for Default it read, overwrote and attached to its
+    /// snapshots Default's notes (or the shared ones), even with Default closed to agents (GitHub #1362).
+    public static func forTab(profilePath: String?, profile: UUID?, profileFileExists: Bool, limited: Bool) -> MCPNotesLocation? {
+        if let profilePath, MCPCleanProfile.isFolder(URL(fileURLWithPath: profilePath).lastPathComponent) { return nil }
+        return of(profile: profile, profileFileExists: profileFileExists, limited: limited)
+    }
+
+    /// What site_notes says for a clean tab (`forTab` gives it none).
+    public static let cleanTabRefusal = "This tab is clean (tab_open clean=true): it holds nothing of the user's, so it has no site notes. Use a tab in one of the user's profiles, or name the site without a tabId."
+
     /// The folder under `Notes/`: none for the shared notes.
     public var folder: String? {
         if case .profile(let key) = self { return key }

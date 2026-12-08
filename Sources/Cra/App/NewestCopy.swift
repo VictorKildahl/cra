@@ -39,8 +39,9 @@ enum NewestCopy {
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         open.arguments = [newer.url.path]
+        let ended = ProcessExit(open)
         guard (try? open.run()) != nil else { return }
-        open.waitUntilExit()
+        ended.wait()
         if open.terminationStatus == 0 { exit(0) }
     }
 

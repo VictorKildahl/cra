@@ -6,6 +6,8 @@ const presentation = {
         {id: "teamReview", title: "Team Review Requests", enabledByDefault: true}
     ],
     groups: {title: "Repositories", description: "This list is generated based on your currently active pull requests."},
+    // Arc's Single Sign-On ▸ Required (requireSSO): off, organisations behind SSO don't hold the folder back (#1279).
+    signInSwitch: {title: "Single Sign-On", item: "Required", note: "SSO ensures all of your organizations’ PRs appear"},
     statusMessages: {
         notSignedIn: "Not signed in to GitHub", rateLimited: "GitHub rate limit exceeded",
         unexpectedPage: "Failed to update: unexpected GitHub response", network: "Failed to update: GitHub can’t be reached"
@@ -218,8 +220,9 @@ function refresh(input) {
             previous.details ??= item.details;
         } else items.set(item.url, item);
     }
-    const sso = pages.flatMap(page => page.sso);
-    if (pages.length && !pages.some(page => page.ssoKnown)) sso.push(...pageSSO());
+    const ssoRequired = input.settings?.signInRequired !== "false";
+    const sso = ssoRequired ? pages.flatMap(page => page.sso) : [];
+    if (ssoRequired && pages.length && !pages.some(page => page.ssoKnown)) sso.push(...pageSSO());
     const orgs = [...new Set(sso)].sort();
     return {
         items: [...items.values()].sort((a, b) => {

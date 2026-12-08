@@ -1,0 +1,31 @@
+# promise: #1333
+# Settings ▸ Advanced ▸ Command bar sets how many rows ⌘T lists (shoeipikaia on GitHub #1333, not in Arc): Recent tabs
+# on an empty bar (Arc's five) and Results once something is typed (Arc's fifteen, #805). Five rows stay in view and
+# the rest are a scroll or an arrow away. Here: ten recent tabs of twelve, and twenty results for "zephyr".
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "commandBarRecentRows": 10, "commandBarRows": 20}
+seed history.json [{"url":"https://zephyr01.example.com/","title":"Zephyr page 01","lastVisit":"2026-11-21T01:00:00Z","visitCount":3},{"url":"https://zephyr02.example.com/","title":"Zephyr page 02","lastVisit":"2026-11-22T02:00:00Z","visitCount":3},{"url":"https://zephyr03.example.com/","title":"Zephyr page 03","lastVisit":"2026-11-23T03:00:00Z","visitCount":3},{"url":"https://zephyr04.example.com/","title":"Zephyr page 04","lastVisit":"2026-11-24T04:00:00Z","visitCount":3},{"url":"https://zephyr05.example.com/","title":"Zephyr page 05","lastVisit":"2026-11-20T05:00:00Z","visitCount":3},{"url":"https://zephyr06.example.com/","title":"Zephyr page 06","lastVisit":"2026-11-21T06:00:00Z","visitCount":3},{"url":"https://zephyr07.example.com/","title":"Zephyr page 07","lastVisit":"2026-11-22T07:00:00Z","visitCount":3},{"url":"https://zephyr08.example.com/","title":"Zephyr page 08","lastVisit":"2026-11-23T08:00:00Z","visitCount":3},{"url":"https://zephyr09.example.com/","title":"Zephyr page 09","lastVisit":"2026-11-24T09:00:00Z","visitCount":3},{"url":"https://zephyr10.example.com/","title":"Zephyr page 10","lastVisit":"2026-11-20T00:00:00Z","visitCount":3},{"url":"https://zephyr11.example.com/","title":"Zephyr page 11","lastVisit":"2026-11-21T01:00:00Z","visitCount":3},{"url":"https://zephyr12.example.com/","title":"Zephyr page 12","lastVisit":"2026-11-22T02:00:00Z","visitCount":3},{"url":"https://zephyr13.example.com/","title":"Zephyr page 13","lastVisit":"2026-11-23T03:00:00Z","visitCount":3},{"url":"https://zephyr14.example.com/","title":"Zephyr page 14","lastVisit":"2026-11-24T04:00:00Z","visitCount":3},{"url":"https://zephyr15.example.com/","title":"Zephyr page 15","lastVisit":"2026-11-20T05:00:00Z","visitCount":3},{"url":"https://zephyr16.example.com/","title":"Zephyr page 16","lastVisit":"2026-11-21T06:00:00Z","visitCount":3},{"url":"https://zephyr17.example.com/","title":"Zephyr page 17","lastVisit":"2026-11-22T07:00:00Z","visitCount":3},{"url":"https://zephyr18.example.com/","title":"Zephyr page 18","lastVisit":"2026-11-23T08:00:00Z","visitCount":3},{"url":"https://zephyr19.example.com/","title":"Zephyr page 19","lastVisit":"2026-11-24T09:00:00Z","visitCount":3},{"url":"https://zephyr20.example.com/","title":"Zephyr page 20","lastVisit":"2026-11-20T00:00:00Z","visitCount":3}]
+cra://open?url=${PAGE}?n=01
+cra://open?url=${PAGE}?n=02
+cra://open?url=${PAGE}?n=03
+cra://open?url=${PAGE}?n=04
+cra://open?url=${PAGE}?n=05
+cra://open?url=${PAGE}?n=06
+cra://open?url=${PAGE}?n=07
+cra://open?url=${PAGE}?n=08
+cra://open?url=${PAGE}?n=09
+cra://open?url=${PAGE}?n=10
+cra://open?url=${PAGE}?n=11
+cra://open?url=${PAGE}?n=12
+wait 3
+cra://commandbar
+wait 2
+cra://debug?commandBarShown=recent
+expect-log command bar shown recent: listed=10 first=0 inView=0,1,2,3,4 selected=0 height=250 sliding=0
+cra://debug?commandBarMove=9&commandBarShown=lastrecent
+expect-log command bar shown lastrecent: listed=10 first=5 inView=5,6,7,8,9 selected=9 height=250 sliding=0
+cra://dismiss
+wait 1
+cra://commandbar?query=zephyr
+wait 2
+cra://debug?commandBarShown=typed
+expect-log command bar shown typed: listed=20 first=0 inView=0,1,2,3,4 selected=0 height=250 sliding=0

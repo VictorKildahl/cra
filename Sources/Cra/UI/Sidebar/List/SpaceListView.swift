@@ -331,11 +331,36 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var rowsWidth: CGFloat { legacyScrollerShown ? bounds.width - 8 : bounds.width }
 
     @objc private func relayoutIfResized() {
-        guard rowsWidth != laidOutWidth else { return }
+        guard rowsWidth != laidOutWidth else { return fitDocumentHeight() }
         laidOutWidth = rowsWidth
         layoutRows()
         placeViews(animated: false, fresh: [], gone: [])
         materialize()
+        // The cards take the rows' new width too, or they keep the last apply's frames (#971).
+        updateFolderCards(animated: false, recolor: false)
+    }
+
+    /// The list got taller or shorter without a new width (the window resized, the list laid out before the sidebar
+    /// had its height): the document follows, or a short list kept a taller sidebar's height, overflowed, and showed
+    /// a legacy knob nearly as tall as the sidebar (#1319).
+    private func fitDocumentHeight() {
+        let height = SidebarListHeight.document(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
+        if document.frame.height != height { document.setFrameSize(NSSize(width: document.frame.width, height: height)) }
+        showScrollerIfOverflowing()
+    }
+
+    /// For cra://debug?listHeight: the shown space's list, its document's height against the list's, and whether the
+    /// scroller shows, and whether a legacy knob is hidden for a swipe (#1319), e.g.
+    /// `doc=760 visible=760 scrolls=no scroller=hidden legacy=yes legacyKnob=shown`.
+    static func heightReadout(in window: NSWindow?) -> String {
+        let knob = " legacyKnob=\(SidebarScroller.legacyHiddenForSwipe ? "hidden" : "shown")"
+        guard let list = all.allObjects.first(where: { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.visibleRect.width > 0 }) else { return "none" + knob }
+        let clip = list.scrollView.contentView.bounds.height
+        let scroller = list.scrollView.verticalScroller
+        return String(format: "doc=%.0f visible=%.0f", list.document.frame.height, clip)
+            + " scrolls=\(list.document.frame.height > clip + 0.5 ? "yes" : "no")"
+            + " scroller=\(list.scrollView.hasVerticalScroller && scroller?.isHidden == false ? "shown" : "hidden")"
+            + " legacy=\(scroller?.scrollerStyle == .legacy ? "yes" : "no")" + knob
     }
 
     // MARK: Model
@@ -508,6 +533,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 let expanded = store.isExpanded(item.id)
                 let peeked = expanded ? [] : peekedOrLoaded(in: item.id)
                 row.kind = .folder
+                row.pinned = pinned
                 row.color = GroupColor.drawn(item.id, cards: cards, item: store.item)
                 row.expanded = expanded
                 row.folderPeeks = !peeked.isEmpty
@@ -548,22 +574,28 @@ final class SpaceListView: NSView, NSDraggingSource {
             switch row.kind {
             case .folder:
                 let glyph = palette.folderColors(item.folderIcon)
+                let look = FolderIconLook.drawn(item, enabled: store.settings.moreFolderIcons)
+                let icon = self.groupIcon(item, cards: cards, palette: palette, incognito: incognito,
+                                          visible: self.placed(row).intersects(self.scrollView.contentView.bounds)
+                                              && store.showsSpace(self.spaceID, in: self, window: window))
                 return .folder(FolderRowModel(
-                    id: item.id, depth: row.depth, title: item.title ?? "Folder", renameText: item.title ?? "",
+                    id: item.id, depth: row.depth, title: item.title ?? TabGroupEdits.containerName(cards: cards),
+                    renameText: item.title ?? "",
                     editing: renaming == item.id, expanded: row.expanded, peeked: row.folderPeeks, live: item.isLiveFolder,
-                    linkGroup: item.isLinkGroup,
+                    linkGroup: item.isLinkGroup, belowLine: !row.pinned,
                     tint: NSColor(glyph.tint), fill: NSColor(glyph.fill), back: NSColor(glyph.back),
                     tabCount: row.folderTabCount,
                     liveBusy: refreshing.contains(item.id), liveWarning: item.liveFolder.flatMap(LiveFolderText.warning),
                     liveHelp: LiveFolderText.refreshHelp(item.liveFolder), liveIcon: item.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon },
-                    symbol: item.folderIconPick, cards: cards, color: row.color))
+                    symbol: look.pick, replacesFolder: look.replacesFolder, cards: cards, color: row.color,
+                    icon: icon.icon, iconImage: icon.image, iconFlip: icon.flip))
             case .tab:
                 guard let tab = item.tab else { return nil }
                 let selected = row.selected, pinned = row.pinned
                 let navigatedAway = pinned && tab.url != tab.savedURL && !tab.savedURL.isEmpty
                 // An easel's row has an easel glyph, not a favicon (Arc's EaselCellView).
                 let (img, flip) = Easel.id(fromURL: tab.url) != nil && tab.customIconKey == nil
-                    ? (NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Easel"), false) : icon(tab.iconKey)
+                    ? (Self.easelGlyph, false) : icon(tab.iconKey)
                 if !self.favicons.hasOwnImage(forKey: tab.iconKey) {
                     // A tab that never loaded here, or shows only its host's icon (#909): its site's icon, the rows on screen before those near it
                     // and those of spaces paged out of view.
@@ -677,6 +709,32 @@ final class SpaceListView: NSView, NSDraggingSource {
         return (place ?? SidebarDragGap.ownPlace(lifted: lifted, rows: list)).map { GapPlan(lifted: lifted, place: $0) }
     }
 
+    /// An easel's glyph, where its row would show a favicon (Arc's EaselCellView): one image for the easel's row and a
+    /// group it heads, so cra://debug?groupIcons= can tell the picture the group draws.
+    static let easelGlyph = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Easel")
+
+    /// On cards, a group's icon as a tab's row draws the same key (GroupIcon). A tab's icon not on hand is
+    /// asked for as that tab's row asks, `visible` the group's row on screen: a closed group lists no row for its first
+    /// tab.
+    private func groupIcon(_ item: SidebarItem, cards: Bool, palette: SpacePalette, incognito: Bool,
+                           visible: @autoclosure () -> Bool) -> (icon: GroupIcon, image: NSImage?, flip: Bool) {
+        let shown = GroupIcon.shown(item, item: store.item, cards: cards)
+        let key: String?
+        switch shown {
+        case .picked(let k): key = k
+        case .tab(let id, let k):
+            key = k
+            if !favicons.hasOwnImage(forKey: k), let tab = store.item(id)?.tab {
+                SiteIconLoader.shared.want(.init(url: tab.url, iconKey: k, visible: visible(), incognito: incognito),
+                                           into: favicons)
+            }
+        case .easel: return (shown, Self.easelGlyph, false)
+        case .folder, .empty: return (shown, nil, false)
+        }
+        guard let image = favicons.image(forKey: key) else { return (shown, nil, false) }
+        return (shown, image, favicons.glyphIsDark(forKey: key) == palette.isDark)
+    }
+
     /// A line inside the open live folder when there are no pull requests to show, or GitHub
     /// can't be read (Arc: "Sign back in to GitHub.", "Login with SSO to unlock this folder").
     private static func liveStatus(_ item: SidebarItem, hasTabs: Bool) -> (text: String, url: String?)? {
@@ -684,7 +742,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let plugin = live.plugin else { return nil }
         if live.lastError == .notSignedIn, let text = plugin.signInWarning { return (text, plugin.signIn?.url) }
         if live.lastError != nil, let text = plugin.failureText { return (text, plugin.failureURL) }
-        if let text = plugin.snapshot?.warning { return (text, plugin.snapshot?.actions.first?.url) }
+        if let text = plugin.heldBackWarning { return (text, plugin.heldBackActions.first?.url) }
         guard live.lastFetch != nil, let text = plugin.emptyText else { return nil }
         return (text, nil)
     }
@@ -762,6 +820,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            v.isLeaving = true
             gone.append(v)
         }
         let moved = rows[near].contains { row in oldFrames[row.key].map { $0 != row.frame } ?? false }
@@ -775,6 +834,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         synced = true
         if let h = hovered, h.superview == nil || gone.contains(h) { hovered = nil }
         refreshHover()
+        TabHoverCardController.shared.refresh(in: self)
         scrollToRenaming()
         if wasSynced { revealActiveRow() } else { lastActive = activeRowKey() }
         updateJumpPill(animated: synced)
@@ -883,6 +943,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func retire(_ v: SidebarRowView) {
         if hovered === v { hovered = nil }
+        TabHoverCardController.shared.cancel(v)
         v.removeFromSuperview()
     }
 
@@ -932,11 +993,20 @@ final class SpaceListView: NSView, NSDraggingSource {
         let todayTop = rows.indices.contains(pinnedCount) ? rows[pinnedCount].frame.maxY : y
         todayFrame = NSRect(x: CraMetrics.rowInset, y: todayTop, width: inner, height: max(0, y - todayTop))
         contentBottom = y
-        let height = max(y + 121, scrollView.contentView.bounds.height)
+        let height = SidebarListHeight.document(contentBottom: y, visible: scrollView.contentView.bounds.height)
         let docWidth = legacyScrollerShown ? scrollView.contentView.frame.width : width
         if document.frame.size != NSSize(width: docWidth, height: height) {
             document.frame = NSRect(x: 0, y: 0, width: docWidth, height: height)
         }
+        showScrollerIfOverflowing()
+    }
+
+    /// Arc's list has a scroller only while its rows overflow (#48). AppKit's autohiding kept a legacy one for a
+    /// document exactly as tall as the list, or half a point taller once the clip view rounded itself to pixels: a
+    /// list of one tab showed a knob as tall as the sidebar (#1319). The list decides from its rows instead.
+    private func showScrollerIfOverflowing() {
+        let overflows = SidebarListHeight.overflows(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
+        if scrollView.hasVerticalScroller != overflows { scrollView.hasVerticalScroller = overflows }
     }
 
     /// Dia's gap (SidebarDragGap): the lifted rows leave, the rows behind them close up, and a gap as tall as what left
@@ -1125,6 +1195,24 @@ final class SpaceListView: NSView, NSDraggingSource {
         return closed.isEmpty ? "none" : closed.joined(separator: " | ")
     }
 
+    /// cra://debug?groupIcons=: each folder header with a view in the shown list, top to bottom, and the icon its row
+    /// draws (GroupIconReadout). Only rows near the screen have views (#618).
+    static func debugGroupIcons(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let icons = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugIcon }
+        return icons.isEmpty ? "none" : icons.joined(separator: ", ")
+    }
+
+    /// cra://debug?folderGlyphs=: each folder header with a view in the shown list, top to bottom, its glyph as drawn
+    /// (FolderRowView.debugGlyph). Only rows near the screen have views (#618).
+    static func debugFolderGlyphs(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let glyphs = list.rows.compactMap { r in (list.views[r.key] as? FolderRowView)?.debugGlyph }
+        return glyphs.isEmpty ? "none" : glyphs.joined(separator: ", ")
+    }
+
     /// cra://debug?groupHeaders=: each folder and Tidy Tabs header with a view in the shown list, top to bottom, as drawn
     /// (GroupChevronView.readout). Only rows near the screen have views (#618).
     static func debugGroupHeaders(ui: SidebarUIState) -> String? {
@@ -1272,6 +1360,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             tipTarget = nil
             ArcTooltipController.shared.paused = true
         }
+        TabHoverCardController.shared.dismiss(in: self)
         scrollRest?.cancel()
         scrollRest = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(200))
@@ -1279,6 +1368,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             ArcTooltipController.shared.paused = false
             self?.scrolling = false
             self?.refreshHover()
+            // The row the pointer rests on now gets its card, as it would had the pointer moved onto it.
+            self?.tabHoverCard(self?.hovered)
         }
         updateHairlines(animated: true)
         updateJumpPill(animated: true)
@@ -1443,6 +1534,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
             return row.debugShadow
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?rowShadowFalls=<id>, #831): where that item's row casts its shadow.
+    static func debugRowShadowFalls(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
+            return row.debugShadowFalls
         }
         return nil
     }
@@ -1709,8 +1809,20 @@ final class SpaceListView: NSView, NSDraggingSource {
         TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: rect)
     }
 
+    /// Change Icon… on a group on Open folders on cards: a tab's Emoji | Icon picker under the group's icon, its
+    /// pick the group's icon (GroupIcon).
+    func showGroupIconPicker(_ id: UUID) {
+        guard let row = views[.item(id)] as? FolderRowView else { return }
+        TabIconPicker.show(for: id, store: store, favicons: favicons, anchor: row, rect: row.iconRect)
+    }
+
+    /// Change Icon… on a folder that shows Arc's glyph: Arc's folder picker with the search, or under More folder icons a
+    /// tab's Emoji | Icon picker with Inside Folder | Replace Folder (FolderIconPicker.showMore).
     func showFolderIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? FolderRowView, let item = store.item(id) else { return }
+        if store.settings.moreFolderIcons {
+            return FolderIconPicker.showMore(for: id, store: store, anchor: row, rect: row.iconRect)
+        }
         FolderIconPicker.show(current: item.folderIconPick, anchor: row, rect: row.iconRect) { [store] pick in
             store.setFolderIconPick(pick, for: id)
         }
@@ -1878,6 +1990,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         return (h as? TabRowView)?.text ?? "\(type(of: h))"
     }
 
+    /// Scenarios (cra://debug?tabHoverCardRow=): whether the list handed `row` to Arc's tip controller, whose name tip then
+    /// waits for the pointer to rest. A background copy never shows that tip: the controller checks the real pointer.
+    func debugAsksTip(for row: SidebarRowView) -> Bool { tipTarget === row }
+
     private func hoverAt(_ windowPoint: NSPoint?) {
         var target: SidebarRowView?
         var local = NSPoint.zero
@@ -1897,10 +2013,13 @@ final class SpaceListView: NSView, NSDraggingSource {
             target?.isHovered = true
             FolderPreviewController.shared.hover(target, in: self)
             tabPreviewHover(target)
+            tabHoverCard(target)
         }
         target?.hoverMoved(to: local)
-        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does.
-        let tip = scrolling || (target != nil && target === previewRow) ? nil : target?.tooltipTarget(at: local)
+        // A pinned tab with a Previews card shows the card instead of its name, as a favorite does; so does a tab with
+        // Dia's card, while it is up or on its way.
+        let tip = scrolling || (target != nil && (target === previewRow || target === TabHoverCardController.shared.row))
+            ? nil : target?.tooltipTarget(at: local)
         if let old = tipTarget, old !== tip { ArcTooltipController.shared.mouseExited(old) }
         tipTarget = tip
         if let tip { ArcTooltipController.shared.mouseMoved(in: tip) }
@@ -1933,6 +2052,51 @@ final class SpaceListView: NSView, NSDraggingSource {
                 (self.window?.windowController as? MainWindowController)?.loadInSelectedTab(u)
             },
             openNewTab: { [weak self] u in self?.actions.openURL(u) }))
+    }
+
+    /// Dia's card beside a resting tab (Settings ▸ Tabs ▸ "Tab card on hover", CraCore TabHoverCard): any tab row, the
+    /// open one too, unless the row gets a Previews card. Called after tabPreviewHover, which sets previewRow.
+    private func tabHoverCard(_ row: SidebarRowView?) {
+        let tab = (row as? TabRowView).flatMap { tabHoverCardOpens($0) ? $0 : nil }
+        TabHoverCardController.shared.hover(tab, list: self)
+    }
+
+    /// Whether `tab`'s card may open now (TabHoverCard.opens). Asked when the hovered row changes, again when the row's
+    /// rename begins or ends, and right before a card that waited for the rest shows: a rename from the keyboard, a drag
+    /// or a pick can come while the pointer stays on the row. Off, the row's facts aren't even read. On, only what the
+    /// row's own model and the list hold: this runs on every change of the hovered row. The buttons' facts wait for the
+    /// card to show (tabHoverCardTab).
+    func tabHoverCardOpens(_ tab: TabRowView) -> Bool {
+        let setting = store.settings.tabHoverCard
+        guard setting, let m = tab.model else { return false }
+        return TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
+            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+            scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow))
+    }
+
+    /// A tab row's rename began or ended, as Rename Tab does from the keyboard while the pointer rests on the row, so the
+    /// hovered row stays the same. A rename takes the row: its card, up or on its way, goes at once, not through the grace,
+    /// which would leave it beside the field. Then the hovered row's card is asked for again, so it comes back once the
+    /// rename ends.
+    func tabRowRenameChanged(_ row: TabRowView) {
+        if row.model?.editing == true { TabHoverCardController.shared.cancel(row) }
+        if hovered === row { tabHoverCard(row) }
+    }
+
+    /// What a tab row's card decides its buttons from, read once as the card shows. Where the tab lives is the store's
+    /// answer, as ⌘D's and Add to Favorites' are. Split and the open tab follow the tab menu's rule (SidebarMenus.tab). Ask
+    /// on Page shows where ⌘F would ask, and as syncAskOnPage does, the model is asked for only while the setting is on,
+    /// the cached status before the system's.
+    func tabHoverCardTab(_ tab: TabRowView) -> TabHoverCard.Tab? {
+        guard let m = tab.model else { return nil }
+        let space = store.spaceID(ofItem: m.id)
+        let ask = store.settings.askOnPage
+        return TabHoverCard.Tab(
+            pinned: store.isPinned(m.id),
+            open: store.isSelected(m.id, window: ui.windowID),
+            canSplit: store.selectedTabID(window: ui.windowID) != nil && space == store.focusedSpaceID(window: ui.windowID),
+            blank: store.isBlank(space: space), askOnPage: ask,
+            appleIntelligence: ask && TidyTabsService.shared.modelAvailable && AskOnPageLocalModel.isAvailable)
     }
 
     // MARK: Clicks
@@ -1968,6 +2132,13 @@ final class SpaceListView: NSView, NSDraggingSource {
             if ui.keyboardFocusID != nil { ui.keyboardFocusID = nil }
             store.selectTab(id, window: ui.windowID)
         }
+    }
+
+    /// The window shows a split and `id` isn't one of its panes: a press on it waits for the release, so a drag
+    /// from it can aim at the split (SidebarRowPress.selectsOnPress).
+    func outsideShownSplit(_ id: UUID) -> Bool {
+        guard let open = store.selectedTabID(window: ui.windowID), store.splitContaining(open) != nil else { return false }
+        return !store.paneTabIDs(for: open).contains(id)
     }
 
     /// Close acts on every picked tab when this row is one of them.
@@ -2487,6 +2658,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .split(let tab, _)? where store.liveFolder(containing: tab) != nil: target = nil
         default: break
         }
+        // On cards a Tidy Tabs group is drawn as every group, and a group goes into a group, but a Tidy Tabs group holds
+        // only tabs and splits and goes into no group (GroupNesting.holds): no place the store refuses.
+        if store.settings.folderCards, let dragged = store.item(id) {
+            switch target {
+            case .into(let g)?, .insert(let g, _)?:
+                if let group = store.item(g), group.isFolder, !GroupNesting.holds(dragged, in: group) { target = nil }
+            default: break
+            }
+        }
 
         var drop = SidebarListDrop(draggedID: id, target: target)
         guard case .insert(let parent, let index)? = target else { return drop }
@@ -2596,6 +2776,11 @@ final class SidebarScroller: NSScroller {
     static var hiddenForSwipe = false {
         didSet { if hiddenForSwipe != oldValue { for s in all.allObjects { s.needsDisplay = true } } }
     }
+    /// A legacy knob hides while a swipe between spaces is under way, as Arc's does, instead of sliding along with
+    /// the lists (#1319, ListKnobGate.shows).
+    static var legacyHiddenForSwipe = false {
+        didSet { if legacyHiddenForSwipe != oldValue { for s in all.allObjects { s.needsDisplay = true } } }
+    }
     private static let all = NSHashTable<SidebarScroller>.weakObjects()
 
     override init(frame: NSRect) {
@@ -2614,6 +2799,7 @@ final class SidebarScroller: NSScroller {
         let knob = rect(for: .knob)
         guard knob.height > 0 else { return }
         if scrollerStyle == .legacy {
+            guard !Self.legacyHiddenForSwipe else { return }
             let r = NSRect(x: bounds.maxX - 8, y: knob.minY + 1, width: 5, height: max(0, knob.height - 2))
             NSColor(white: isDarkTheme ? 1 : 0, alpha: 0.5).setFill()
             NSBezierPath(roundedRect: backingAlignedRect(r, options: .alignAllEdgesNearest), xRadius: 2.5, yRadius: 2.5).fill()

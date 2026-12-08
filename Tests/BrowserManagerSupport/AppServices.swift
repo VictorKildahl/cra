@@ -89,6 +89,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var keepActiveHosts: Set<String> = []
         /// Settings ▸ Tabs ▸ "Player with artwork" (Discussion #761): only the island reads what plays.
         var nowPlayingStyle: NowPlayingStyle = .arc
+        /// Settings ▸ Privacy ▸ "Translate with Google" (#1311), off by default.
+        var translateWithGoogle = false
         func keepsActive(url: String) -> Bool { keepActiveHosts.contains(URL(string: url)?.host ?? "") }
         var defaultLinkDestination: LinkDestination = .littleWindowInUse
         var linkRoutes: [LinkRoute] = []
@@ -176,10 +178,14 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         tabGroupSlotRequests.append(source)
         return tabGroupSlot
     }
-    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil) {
+    /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
+    var errorPageTitles: [UUID: String] = [:]
+    func updateTab(_ id: UUID, url: String? = nil, title: String? = nil, errorPage: Bool = false) {
         if let url { items[id]?.tab?.url = url }
-        if let title { items[id]?.tab?.savedTitle = title }
+        guard let title else { return }
+        if errorPage { errorPageTitles[id] = title } else { errorPageTitles[id] = nil; items[id]?.tab?.savedTitle = title }
     }
+    func endErrorPage(_ id: UUID) { errorPageTitles[id] = nil }
     func setThemeColor(_ id: UUID, _ hex: String) { items[id]?.tab?.themeColor = hex }
     func setFaviconKey(_ id: UUID, _ key: String) { items[id]?.tab?.faviconKey = key }
     /// The URLs a finished load counted as visits, in order.
@@ -307,6 +313,7 @@ final class PictureInPictureChrome {
 final class DocumentPictureInPictureSpring {
     static let shared = DocumentPictureInPictureSpring()
     func readout() -> String { "windows=0" }
+    static func windows() -> [NSObject] { [] }
 }
 /// The WebKit page (Sources/Cra/Services/WebKit/WebKitBrowser.swift): here only its type, which
 /// is what PageEngines and BrowserManager decide on.
@@ -322,6 +329,9 @@ final class WebKitBrowser: CraBrowser {
         savedInteractionState = interactionState
         self.resume = resume
     }
+    /// Another tab's video went into Picture in Picture (#1309): how many times this page was asked to take its back.
+    var leftPictureInPicture = 0
+    func leavePictureInPicture() { leftPictureInPicture += 1 }
 }
 /// WebKit's stores (Sources/Cra/Services/WebKit/WebKitStores.swift): here only what was copied in.
 @MainActor

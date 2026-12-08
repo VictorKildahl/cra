@@ -1,0 +1,520 @@
+import AppKit
+import CraCEF
+import SwiftUI
+
+/// The navy strip on top, the page edge to edge below.
+final class LittleShellView: NSView {
+    private(set) var toolbarHost = NSView()
+    let page = NSView()
+    /// Reports the page area (window coordinates) so a Chrome-style page window can follow it.
+    var onPageFrame: ((NSRect) -> Void)?
+    var onHover: ((LittleHover) -> Void)?
+    /// Where the pointer moved over the window, or nil once it left (for the floating bar).
+    var onPointer: ((NSPoint?) -> Void)?
+    var openButtonWidth: () -> CGFloat = { 160 }
+    /// The profile chip's width in the pill, 0 while it is hidden.
+    var profileChipWidth: () -> CGFloat = { 0 }
+    var showsChevron: () -> Bool = { true }
+    /// The puzzle piece is shown: the page's profile has an extension (#1157).
+    var showsPuzzle: () -> Bool = { false }
+    /// While the window grows open, lay out for this (final) size anchored top-left.
+    var frozenSize: NSSize? { didSet { needsLayout = true } }
+    /// Arc's Peek card: its own 32 pt bar, the page edge to edge, 8 pt corners all round.
+    var isPeek = false {
+        didSet {
+            layer?.cornerRadius = isPeek ? PeekLayout.cornerRadius : 0
+            layer?.cornerCurve = .continuous
+            layer?.masksToBounds = isPeek
+            needsLayout = true
+        }
+    }
+    private var hasBar: Bool { ToolbarAutoHide.littleWindowHasBar(barless: hidesBar, pageFullscreen: pageFullscreen) }
+    private var barHeight: CGFloat { hasBar ? (isPeek ? PeekLayout.barHeight : LittleMetrics.barHeight) : 0 }
+    /// A page with no toolbar over it (an easel in Peek).
+    var hidesBar = false { didSet { syncBarVisibility(); needsLayout = true } }
+    /// The page (a video) is in full screen: it has the whole window, with no bar above or over it.
+    var pageFullscreen = false {
+        didSet {
+            guard pageFullscreen != oldValue else { return }
+            syncBarVisibility()
+            needsLayout = true
+        }
+    }
+    /// Settings ▸ Links ▸ "Hide the Little Window toolbar until you need it" (GitHub #435,
+    /// `ToolbarAutoHide.littleWindowFloats`): the page takes the bar's room, inside the window's rim on
+    /// every side, and the bar floats over its top, slid up out of the window until `barRevealed`. The
+    /// page is a view in this one with the Chromium engine, so the bar can lie over it.
+    var floatsBar = false {
+        didSet {
+            guard floatsBar != oldValue else { return }
+            barRevealed = false
+            // Over the page while it floats, under it otherwise (the window's open animation grows
+            // the page from under the strip).
+            addSubview(toolbarHost, positioned: floatsBar ? .above : .below, relativeTo: page)
+            syncBarVisibility()
+            needsLayout = true
+        }
+    }
+    private(set) var barRevealed = false
+    /// Whether the bar floats and is put away.
+    var barAway: Bool { floatsBar && !barRevealed }
+
+    /// A floating bar that is put away is up out of the window, where it can't be seen or clicked. It
+    /// isn't hidden: Tab (with Full Keyboard Access) still reaches a Peek's buttons on it, and the
+    /// controller brings it out for the one that gets the focus.
+    /// A page in full screen has no bar at all (`ToolbarAutoHide.littleWindowHasBar`).
+    private func syncBarVisibility() { toolbarHost.isHidden = !hasBar }
+    /// Whether the bar can be seen: shown, and inside the window (not put away above it).
+    var barInSight: Bool { !toolbarHost.isHidden && bounds.intersects(toolbarHost.frame) }
+
+    /// Slides the floating bar down over the page's top, or back up out of the window.
+    func setBarRevealed(_ revealed: Bool, animated: Bool) {
+        guard floatsBar, barRevealed != revealed else { return }
+        barRevealed = revealed
+        guard animated, window != nil else { syncBarVisibility(); needsLayout = true; layoutSubtreeIfNeeded(); return }
+        if revealed { toolbarHost.isHidden = false }
+        let target = barFrame(in: layoutBounds)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
+            ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
+            toolbarHost.animator().frame = target
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                self?.syncBarVisibility()
+                self?.needsLayout = true
+            }
+        })
+    }
+    /// ⌥⌘N's card (#337): no page, Little Arc's own background where the bar doesn't reach.
+    var isCard = false {
+        didSet {
+            cardBackground.isHidden = !isCard
+            page.isHidden = isCard
+            needsLayout = true
+        }
+    }
+    private let cardBackground = CAGradientLayer()
+    private var trackingArea: NSTrackingArea?
+    /// Behind the strip and around the page: the strip's left colour.
+    var stripColor = LittlePalette.barNS { didSet { layer?.backgroundColor = stripColor.cgColor } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = stripColor.cgColor
+        // Top left to bottom right (the layer's y runs up).
+        cardBackground.colors = [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
+        cardBackground.startPoint = CGPoint(x: 0, y: 1)
+        cardBackground.endPoint = CGPoint(x: 1, y: 0)
+        cardBackground.isHidden = true
+        layer?.addSublayer(cardBackground)
+        addSubview(toolbarHost)
+        page.wantsLayer = true
+        page.layer?.cornerCurve = .continuous
+        page.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        page.layer?.masksToBounds = true
+        page.layer?.backgroundColor = CraBrowser.pageCanvasColor.cgColor
+        page.autoresizesSubviews = true
+        addSubview(page)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setPeekBar(_ bar: PeekBarView) {
+        toolbarHost.removeFromSuperview()
+        toolbarHost = bar
+        addSubview(bar, positioned: .below, relativeTo: page)
+        needsLayout = true
+    }
+
+    func setToolbar(_ toolbar: LittleToolbarView) {
+        toolbar.isOverControl = { [weak self] p in
+            guard let self else { return false }
+            // p is in the strip's own coordinates (flipped: y from the top).
+            return self.hoverTarget(x: p.x, y: p.y) != .none
+        }
+        toolbarHost.removeFromSuperview()
+        toolbarHost = toolbar
+        addSubview(toolbar, positioned: .below, relativeTo: page)
+        needsLayout = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = trackingArea { removeTrackingArea(t) }
+        // activeAlways: the strip must react while the page window (a child) is key.
+        let t = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(t)
+        trackingArea = t
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let p = convert(event.locationInWindow, from: nil)
+        // A Peek's bar shows its own hovers; the floating bar still wants the pointer (#493).
+        guard !isPeek else { onPointer?(p); return }
+        let inBar = !barAway && p.y > bounds.height - LittleMetrics.barHeight
+        onHover?(inBar ? hoverTarget(x: p.x, y: bounds.height - p.y) : .none)
+        onPointer?(p)
+    }
+
+    /// Mirrors LittleToolbarView's layout (pill from x 83, 10pt gap, button, 7pt margin).
+    private func hoverTarget(x: CGFloat, y: CGFloat) -> LittleHover {
+        guard y >= 8, y <= 8 + LittleMetrics.controlHeight else { return .none }
+        let w = bounds.width
+        let buttonLeft = w - LittleMetrics.rightMargin - openButtonWidth()
+        let pillRight = buttonLeft - LittleMetrics.pillGap
+        if x >= LittleMetrics.pillLeft, x < pillRight {
+            if showsPuzzle(), abs(x - (pillRight - 46)) <= 13 { return .puzzle }
+            if abs(x - (pillRight - 15)) <= 13 { return .link }
+            // The profile indicator at the pill's left, where the magnifier would be (#1157).
+            let chipW = profileChipWidth()
+            let chipLeft = LittleMetrics.pillLeft + LittleMetrics.profileChipLeading
+            if chipW > 0, x >= chipLeft, x < chipLeft + chipW { return .profile }
+            return .pill
+        }
+        if x >= buttonLeft, x < w - LittleMetrics.rightMargin {
+            return showsChevron() && x >= w - LittleMetrics.rightMargin - LittleMetrics.chevronWidth ? .chevron : .open
+        }
+        return .none
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onHover?(.none)
+        onPointer?(nil)
+    }
+
+    /// The area laid out: the final size while the window grows open, anchored top left.
+    private var layoutBounds: NSRect {
+        let size = frozenSize ?? bounds.size
+        return NSRect(x: 0, y: bounds.height - size.height, width: size.width, height: size.height)
+    }
+
+    /// The strip's frame: across the top, or just above the window while a floating bar is away.
+    private func barFrame(in b: NSRect) -> NSRect {
+        let barH = barHeight
+        return NSRect(x: 0, y: barAway ? b.maxY + 1 : b.maxY - barH, width: b.width, height: barH)
+    }
+
+    override func layout() {
+        super.layout()
+        let b = layoutBounds
+        let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
+        if isCard {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            cardBackground.frame = bounds
+            CATransaction.commit()
+        }
+        toolbarHost.frame = barFrame(in: b)
+        let inset = fullscreen || isPeek ? 0 : LittleMetrics.edgeInset
+        // A floating bar takes no room: the page reaches the rim at the top as on the other sides.
+        let top = floatsBar ? inset : barHeight
+        page.frame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        page.layer?.cornerRadius = pageCornerRadius
+        let corners: CACornerMask = floatsBar ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        if page.layer?.maskedCorners != corners { page.layer?.maskedCorners = corners }
+        for sub in page.subviews where sub.frame != page.bounds { sub.frame = page.bounds }
+        onPageFrame?(convert(page.frame, to: nil))
+    }
+
+    /// The page's bottom corners follow the window's, just inside its rim.
+    var pageCornerRadius: CGFloat {
+        if isPeek { return PeekLayout.cornerRadius }
+        guard let window = window as? LittleWindow, !window.styleMask.contains(.fullScreen) else { return 0 }
+        return max(0, window.systemCornerRadius - LittleMetrics.edgeInset)
+    }
+}
+
+extension StackedWindow {
+    /// The windows on screen now, front to back.
+    static func onScreen() -> [StackedWindow] {
+        stack(from: CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+    }
+}
+
+/// Browser windows another app's window covered before a Little Window came up for a link from that app, each with the
+/// window just in front of it (#607): macOS raised the browser window over the app the link came from, on its own display.
+/// Arc's main window rises too; Cra's stays behind on purpose (docs/arc-parity.md).
+struct BrowserWindowsBehind {
+    static let none = BrowserWindowsBehind(pairs: [])
+    private let pairs: [(window: NSWindow, anchor: Int)]
+
+    private init(pairs: [(window: NSWindow, anchor: Int)]) { self.pairs = pairs }
+
+    /// From the window order before Cra came forward.
+    init(_ windows: [NSWindow], stack: [StackedWindow]) {
+        let pid = getpid()
+        pairs = windows.compactMap { w in
+            guard w.isVisible, let anchor = LittleWindowRaise.anchor(for: w.windowNumber, in: stack, pid: pid) else { return nil }
+            return (w, anchor)
+        }
+    }
+
+    /// Out of sight while Cra comes forward for Picture in Picture's window (#741): AppKit raised a browser window then,
+    /// over the app the user was in, for a moment. Each is behind another window, so nothing shows going.
+    func takeOut() {
+        for (w, _) in pairs where w.isVisible { w.orderOut(nil) }
+    }
+
+    /// Back where `takeOut` found each: just behind the window that was in front of it.
+    func bringBackIn() {
+        for (w, anchor) in pairs where !w.isVisible { w.order(.below, relativeTo: anchor) }
+    }
+
+    /// Each goes back behind its window. `clickedIfKey`: the Little Window has had the keys, so a browser window that has
+    /// them now was clicked meanwhile and stays in front (LittleWindowRaise.goesBack).
+    func putBack(clickedIfKey: Bool) {
+        guard !pairs.isEmpty else { return }
+        let stack = StackedWindow.onScreen()
+        for (w, anchor) in pairs where w.isVisible
+            && LittleWindowRaise.goesBack(w.windowNumber, behind: anchor, in: stack, isKey: w.isKeyWindow, clickedIfKey: clickedIfKey) {
+            w.order(.below, relativeTo: anchor)
+        }
+    }
+}
+
+/// Traffic lights at Arc's spots (x 17/39/61, centred on the strip), drawn as in Apple's apps: in colour while
+/// the window is in use, grey while it isn't (Victor, 7 Dec 2026, GitHub #1321; Arc keeps them grey until hovered).
+/// A panel like Little Arc's, so it can open on another app's full-screen Space (#186), that
+/// otherwise acts as the window it was: main when titled, Escape left to the page and the app.
+final class LittleWindow: NSPanel {
+    /// Arc's open animation: ~120 ms from a small rectangle to the full frame.
+    override func animationResizeTime(_ newFrame: NSRect) -> TimeInterval { LittleMetrics.openDuration }
+    /// A Peek is borderless (Arc's card has no title bar) but still takes the keyboard, unless it
+    /// waits on its tab out of sight (#242).
+    var isParked = false
+    override var canBecomeKey: Bool { !isParked }
+    /// A panel never becomes main; a titled window did, and the browser window's active look
+    /// and the page's hover state follow the main window.
+    override var canBecomeMain: Bool { styleMask.contains(.titled) }
+    /// AppKit tells accessibility a non-activating panel is a system dialog, and window managers
+    /// (Raycast, Rectangle, Magnet) leave those alone: their shortcuts did nothing to a Little
+    /// Window (X, 17 Nov 2026). It is a window a person works in, so it answers as a standard one.
+    /// A Peek (borderless) is part of the browser window and keeps AppKit's answer.
+    /// Clients ask by attribute name, which NSWindow answers without its getter, so both answer.
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? {
+        styleMask.contains(.titled) ? .standardWindow : super.accessibilitySubrole()
+    }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
+        if attribute == .subrole, styleMask.contains(.titled) { return NSAccessibility.Subrole.standardWindow.rawValue }
+        return super.accessibilityAttributeValue(attribute)
+    }
+    /// NSPanel closes itself on Escape; a window passes it on.
+    override func cancelOperation(_ sender: Any?) {
+        nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
+    }
+    /// A non-activating panel takes clicks without bringing Cra forward; a window brings it. Also once it is an ordinary
+    /// panel on a desktop (#581): a click comes the same way as before then (#641).
+    override func sendEvent(_ event: NSEvent) {
+        if styleMask.contains(.nonactivatingPanel) || styleMask.contains(.titled), !NSApp.isActive,
+           [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            NSApp.activate(ignoringOtherApps: true)
+            // Cra comes forward on the click, but a non-activating panel isn't raised with it: the window
+            // stayed behind the app it was clicked over (#641). It comes to the front of its level itself.
+            orderFrontRegardless()
+        }
+        // The page is a Chromium child window. With it key, a press on the bar reached the button
+        // but its release never came, so Back, Forward, Refresh, the address and "Open in" did
+        // nothing (GitHub #195). The browser window makes the window under a click key first for
+        // its own children (MainWindowController.installChildClickMonitor); this window does too.
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type), !isKeyWindow, canBecomeKey,
+           NSApp.isActive, NSApp.keyWindow?.parent === self {
+            makeKey()
+        }
+        super.sendEvent(event)
+    }
+
+    /// No longer a non-activating panel (#581). The style mask alone leaves AppKit's own flag, which is what the
+    /// WindowServer goes by: picked in Mission Control, the window still lost the front as Mission Control closed. A
+    /// panel made without the style keeps Cra in front, and so does this one once the flag is off too.
+    func becomeActivating() {
+        styleMask.remove(.nonactivatingPanel)
+        let set = NSSelectorFromString("_setPreventsActivation:")
+        guard responds(to: set) else { return }
+        typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(method(for: set), to: Setter.self)(self, set, false)
+    }
+
+    /// AppKit's own flag (`_preventsActivation`); nil if AppKit has none.
+    var preventsActivation: Bool? {
+        let get = NSSelectorFromString("_preventsActivation")
+        guard responds(to: get) else { return nil }
+        typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
+        return unsafeBitCast(method(for: get), to: Getter.self)(self, get)
+    }
+
+    /// macOS's corner radius for this window (16 pt on macOS 26, larger than Arc's
+    /// 10), read from the frame view's private `_cornerRadius`.
+    var systemCornerRadius: CGFloat { Self.cornerRadius(of: self) }
+
+    static func cornerRadius(of window: NSWindow) -> CGFloat {
+        typealias RadiusIMP = @convention(c) (AnyObject, Selector) -> CGFloat
+        let sel = NSSelectorFromString("_cornerRadius")
+        guard let frameView = window.contentView?.superview, let method = class_getInstanceMethod(type(of: frameView), sel) else { return LittleMetrics.cornerRadius }
+        let radius = unsafeBitCast(method_getImplementation(method), to: RadiusIMP.self)(frameView, sel)
+        return radius > 0 ? radius : LittleMetrics.cornerRadius
+    }
+
+    override func layoutIfNeeded() {
+        super.layoutIfNeeded()
+        positionTrafficLights()
+    }
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        positionTrafficLights()
+    }
+
+    private func positionTrafficLights() {
+        guard !styleMask.contains(.fullScreen) else { return }
+        for (i, type) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let b = standardWindowButton(type), let sv = b.superview else { continue }
+            let target = NSPoint(x: 17 + CGFloat(i) * 22 - b.frame.width / 2, y: sv.bounds.height - LittleMetrics.barHeight / 2 - b.frame.height / 2)
+            if abs(b.frame.origin.x - target.x) > 0.5 || abs(b.frame.origin.y - target.y) > 0.5 { b.setFrameOrigin(target) }
+        }
+    }
+}
+
+/// Borderless, non-activating tooltip panel (never takes key status).
+final class LittleTooltipPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 120, height: 28),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        level = .floating
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = true
+        ignoresMouseEvents = true
+        hidesOnDeactivate = false
+        animationBehavior = .none
+        collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+    }
+}
+
+/// Arc's hover tip: 28pt navy pill, 14pt semibold text, 20pt key caps.
+final class LittleTooltipView: NSView {
+    init(text: String, caps: [String]) {
+        super.init(frame: .zero)
+        let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
+        let textW = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+        let capsW = caps.isEmpty ? 0 : 2 + CGFloat(caps.count) * 20 + CGFloat(caps.count - 1) * 4
+        let pillW = 10 + textW + (caps.isEmpty ? 0 : 6 + capsW) + (caps.isEmpty ? 10 : 6)
+        // .padding(2) around the 28 pt pill.
+        setFrameSize(NSSize(width: pillW + 4, height: 32))
+        let pill = NSView(frame: NSRect(x: 2, y: 2, width: pillW, height: 28))
+        pill.wantsLayer = true
+        pill.layer?.backgroundColor = NSColor(LittlePalette.tooltip).cgColor
+        pill.layer?.cornerRadius = 10
+        pill.layer?.cornerCurve = .continuous
+        pill.layer?.borderWidth = 1
+        pill.layer?.borderColor = NSColor(LittlePalette.tooltipBorder).cgColor
+        addSubview(pill)
+        let label = NSTextField.sidebarLabel(size: 14, weight: .semibold)
+        label.stringValue = text
+        label.textColor = NSColor(LittlePalette.tooltipText)
+        label.frame = NSRect(x: 10 - SidebarText.inset, y: (28 - 17) / 2, width: textW + 2 * SidebarText.inset, height: 17)
+        pill.addSubview(label)
+        var x = 10 + textW + 6 + 2
+        for c in caps {
+            let cap = NSView(frame: NSRect(x: x, y: 4, width: 20, height: 20))
+            cap.wantsLayer = true
+            cap.layer?.backgroundColor = NSColor(LittlePalette.tooltipCap).cgColor
+            cap.layer?.cornerRadius = 5
+            cap.layer?.cornerCurve = .continuous
+            let glyph = NSTextField.sidebarLabel(size: 12, weight: .semibold)
+            glyph.stringValue = c
+            glyph.textColor = NSColor(LittlePalette.tooltipCapGlyph)
+            glyph.alignment = .center
+            glyph.frame = NSRect(x: -SidebarText.inset, y: (20 - 15) / 2, width: 20 + 2 * SidebarText.inset, height: 15)
+            cap.addSubview(glyph)
+            pill.addSubview(cap)
+            x += 24
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Borderless child panel for the spaces menu; takes the keyboard for filtering.
+final class LittlePopupPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    /// Room round the menu for its shadow. Arc draws the menu in a transparent window with a soft shadow and no
+    /// rim; the window server's shadow drew a grey rim round Arc's light menu.
+    static let shadowMargin: CGFloat = 12
+    private let menuShadow = CALayer()
+    /// The menu, inset by the shadow's margin.
+    var spaces: LittleSpacesPopup? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            guard let spaces, let host = contentView else { return }
+            spaces.frame = host.bounds.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin)
+            spaces.autoresizingMask = [.width, .height]
+            host.addSubview(spaces)
+        }
+    }
+    /// The menu's own frame on screen (the window is larger by the shadow's margin).
+    var menuFrame: NSRect {
+        get { frame.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin) }
+        set { setFrame(newValue.insetBy(dx: -Self.shadowMargin, dy: -Self.shadowMargin), display: true) }
+    }
+
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: LittleMoveMenu.width, height: 150),
+                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        level = .floating
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = false
+        let host = LittlePopupShadowView(shadowLayer: menuShadow)
+        host.wantsLayer = true
+        menuShadow.shadowColor = NSColor.black.cgColor
+        menuShadow.shadowOpacity = 0.2
+        menuShadow.shadowRadius = 5
+        menuShadow.shadowOffset = CGSize(width: 0, height: -2)
+        host.layer?.addSublayer(menuShadow)
+        contentView = host
+        hidesOnDeactivate = false
+        // Arc's menu is whole in the first frame after the click (#331): no system fade.
+        animationBehavior = .none
+        collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
+    }
+}
+
+/// The menu's window behind it: transparent, with the menu's shadow, which follows its size.
+private final class LittlePopupShadowView: NSView {
+    private let shadowLayer: CALayer
+
+    init(shadowLayer: CALayer) {
+        self.shadowLayer = shadowLayer
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        let menu = bounds.insetBy(dx: LittlePopupPanel.shadowMargin, dy: LittlePopupPanel.shadowMargin)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shadowLayer.frame = bounds
+        shadowLayer.shadowPath = CGPath(roundedRect: menu, cornerWidth: LittleMoveMenu.cornerRadius, cornerHeight: LittleMoveMenu.cornerRadius,
+                                   transform: nil)
+        CATransaction.commit()
+    }
+
+    /// Only the menu takes clicks; its shadow doesn't.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
+// MARK: - Strip

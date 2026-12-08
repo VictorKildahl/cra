@@ -16,6 +16,7 @@ enum LiveFolderProviderTests {
         try gitHubMergedSinceLastRefresh(github, executable: executable)
         try gitHubSSOKey(github, executable: executable)
         try gitHubSSOBesideOtherPullRequests(github, executable: executable)
+        try gitHubSSOSwitchedOff(github, executable: executable)
         try gitLab(gitlab, executable: executable)
         let azure = try LiveFolderPluginPackage(directory: URL(fileURLWithPath: "resources/live-folder-plugins/azure-devops"))
         try azureDevOps(azure, executable: executable)
@@ -449,6 +450,31 @@ enum LiveFolderProviderTests {
 
         let (healthy, _) = try read("[]")
         check(healthy.warning == nil && healthy.actions.isEmpty, "no organisation waiting, no key")
+    }
+
+    // promise: #1279
+    /// Arc's Pull Requests ▸ Single Sign-On ▸ Required (requireSSO): switched off, an organisation behind
+    /// SAML SSO no longer puts the key on the folder or keeps its old rows, and the folder doesn't read
+    /// the pulls page again to find such organisations. Members of big organisations had to sign in
+    /// every day to get the key off (#1279). The plug-in offers the switch in its presentation.
+    private static func gitHubSSOSwitchedOff(_ github: LiveFolderPluginPackage, executable: URL) throws {
+        let presentation = try JSONDecoder().decode(LiveFolderPluginPresentation.self, from: invoke(github, "describe", input: [:],
+                                                                                                   origins: [], executable: executable))
+        check(presentation.signInSwitch == .init(title: "Single Sign-On", item: "Required",
+                                                        note: "SSO ensures all of your organizations’ PRs appear"),
+              "the folder's menu offers Arc's Single Sign-On ▸ Required")
+        let answer = #"{"protected_org_logins":["protected"],"results":[],"x":"/orgs/second/sso"}"#
+        let off = try refresh(github, executable: executable, origins: ["https://github.com"], filters: ["authored"],
+                              settings: ["signInRequired": "false"], groups: ["protected/app", "other/app"]) { request in
+            LiveFolderPluginResponse(status: 200, url: request.url, body: answer)
+        }.get()
+        check(off.warning == nil && off.actions.isEmpty && off.actionMessage == nil, "switched off: no key, no SSO sign-ins")
+        check(off.preservedGroups.isEmpty, "and the protected organisation's old rows aren't kept")
+        let on = try refresh(github, executable: executable, origins: ["https://github.com"], filters: ["authored"],
+                             settings: ["signInRequired": "true"], groups: ["protected/app"]) { request in
+            LiveFolderPluginResponse(status: 200, url: request.url, body: answer)
+        }.get()
+        check(on.warning != nil && on.actions.count == 2, "any other value leaves SSO required")
     }
 
     // MARK: GitLab

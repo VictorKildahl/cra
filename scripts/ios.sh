@@ -83,7 +83,7 @@ case "$command" in
     trap 'rm -rf "$tls_dir"' EXIT
     openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=cra.localhost" \
       -addext "subjectAltName=DNS:cra.localhost,IP:127.0.0.1" -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" >/dev/null 2>&1
-    python3 -I iOS/Tests/popup_server.py --port 0 --tls-port 0 \
+    python3 -I iOS/Tests/popup_server.py --port 0 --tls-port 0 --second-port 0 \
       --tls-cert "$tls_dir/cert.pem" --tls-key "$tls_dir/key.pem" > "$server_log" 2>&1 &
     server=$!
     trap 'kill "$server" 2>/dev/null || true; rm -f "$server_log"; rm -rf "$tls_dir"' EXIT
@@ -99,6 +99,8 @@ case "$command" in
     export TEST_RUNNER_CRA_POPUP_TEST_BASE_URL="$base"
     TEST_RUNNER_CRA_UNTRUSTED_TEST_URL="$(sed -n 's#^Untrusted fixtures: \(https://.*\)$#\1#p' "$server_log")"
     export TEST_RUNNER_CRA_UNTRUSTED_TEST_URL
+    TEST_RUNNER_CRA_SECOND_TEST_BASE_URL="$(sed -n 's#^Second fixtures: \(http://.*\)$#\1#p' "$server_log")"
+    export TEST_RUNNER_CRA_SECOND_TEST_BASE_URL
     # One simulator: parallel testing clones it per worker, which loads the Mac and has left a
     # run waiting for a runner that never launched.
     xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Debug \

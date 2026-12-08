@@ -6,8 +6,20 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 xcrun swiftc -swift-version 5 -parse-as-library $CRA_TEST_SWIFTC_FLAGS \
   Packages/CraCore/Sources/CraCore/MCPInputPlan.swift \
   Packages/CraCore/Sources/CraCore/MCPScreenshot.swift \
+  Packages/CraCore/Sources/CraCore/MCPStyles.swift \
   Packages/CraCore/Sources/CraCore/MCPProtocol.swift \
+  Packages/CraCore/Sources/CraCore/MCPLines.swift \
+  Packages/CraCore/Sources/CraCore/MCPCommandLine.swift \
+  Packages/CraCore/Sources/CraCore/MCPCommandLineInstall.swift \
+  Packages/CraCore/Sources/CraCore/MCPSessionKeeper.swift \
+  Packages/CraCore/Sources/CraCore/DateComparison.swift \
+  Packages/CraCore/Sources/CraCore/MCPAgentSetup.swift \
+  Sources/Cra/Services/MCPCommandLineSetup.swift \
+  Packages/CraCore/Sources/CraCore/MCPViewport.swift \
+  Packages/CraCore/Sources/CraCore/MCPAgentLaunch.swift \
+  Packages/CraCore/Sources/CraCore/ProcessExit.swift \
   Sources/Cra/Services/MCPListener.swift Sources/Cra/Services/MCPConnection.swift Tests/MCPTransportTests.swift -o "$TEST_DIR/mcp-tests"
 "$TEST_DIR/mcp-tests"
 python3 Tests/mcp_bridge_test.py "$TEST_DIR/mcp-tests"
+python3 Tests/mcp_cli_test.py "$TEST_DIR/mcp-tests"
 [ -z "$CRA_TEST_KEEP" ] || cp "$TEST_DIR/mcp-tests" "$CRA_TEST_KEEP/"

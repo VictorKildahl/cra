@@ -55,6 +55,31 @@ public enum MobileTranslate {
         """
     }
 
+    /// Writes some of the translations (collected text's index → translation) into the page as they come, keeping each
+    /// node's own leading and trailing whitespace. The Mac writes each part as Apple's translator hands it over, so the
+    /// top of a long page reads translated in about a second instead of after the whole page (#1311).
+    public static func applyScript(updates: [Int: String]) -> String {
+        let object = Dictionary(uniqueKeysWithValues: updates.map { (String($0.key), $0.value) })
+        let json = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        return """
+        (() => {
+          const state = window.__craTranslation; if (!state) return 0;
+          const out = \(json);
+          let written = 0;
+          for (const key in out) {
+            const i = Number(key), node = state.nodes[i];
+            if (!node || out[key] == null) continue;
+            const original = state.originals[i];
+            const lead = original.match(/^\\s*/)[0], trail = original.match(/\\s*$/)[0];
+            node.nodeValue = lead + out[key] + trail;
+            written++;
+          }
+          state.translated = true;
+          return written;
+        })()
+        """
+    }
+
     /// Puts the page's own words back.
     public static let restoreScript = """
     (() => {

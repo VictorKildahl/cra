@@ -1,0 +1,43 @@
+# promise: #1371
+# A sign-in pop-up (window.open with features, as Google's "Sign in with Google" opens from Colab's Mount Drive) from a
+# pinned tab opens in a Peek, as a target=_blank link or a plain window.open does there, and keeps its opener, so the
+# sign-in can hand its answer back to the page that asked, as offline Arc 1.176.1 did (8 Dec 2026: a Peek, the opener
+# set, its message delivered). It opened as a Today tab: Chromium's pop-up came to Cra as a new page, which Cra made a
+# tab of whatever tab it came from (GitHub #1371).
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1200x800
+
+cra://open?url=${PAGE}?n=pinned
+expect-log n=pinned HTTP
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: $
+
+# The page listens for the sign-in's answer, then opens it as a pop-up from a click.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(addEventListener('message',e=>document.title='answer '+e.data),String(!!window.open('${PAGE}?n=signin','signin','popup,width=480,height=560')))","userGesture":true}
+expect-log n=signin HTTP
+wait 1.5
+cra://debug?peeks=popup
+expect-log Cra peeks popup: shown \S+n=signin$
+cra://debug?todayOrder=popup
+expect-log today order popup: $
+
+# The Peek's page is the pop-up itself: its opener is the pinned tab's page, which gets its message.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(window.opener.postMessage('signed-in','*'),'opener '+(!!window.opener))"}
+expect-log "value":"opener true"
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'title '+document.title"}
+expect-log "value":"title answer signed-in"
+
+# The sign-in closes itself when it's done, and the Peek goes with it.
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.close()"}
+wait 1.5
+cra://debug?peeks=closed
+expect-log Cra peeks closed: none$
+cra://debug?todayOrder=after
+expect-log today order after: $
+reject-log fault:

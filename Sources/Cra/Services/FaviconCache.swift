@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import ImageIO
 import Observation
 
@@ -8,9 +9,25 @@ import Observation
 @MainActor
 @Observable
 final class FaviconCache {
-    private static let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.favicons", qos: .utility)
     private(set) var images: [String: NSImage] = [:]
+
     private var attemptedDiskLoad: Set<String> = []
+
+    private var dominant: [String: String] = [:]
+
+    private var selectionPalettes: [String: [String]] = [:]
+
+    private var mainColors: [String: String] = [:]
+
+    private var glyphTone: [String: Bool?] = [:]
+
+    /// A fingerprint of what each key holds, so the same icon reported again changes nothing (#1374). Bookkeeping, not
+    /// state anything draws from, so Observation ignores it.
+    @ObservationIgnored fileprivate var storeCheck = FaviconStoreCheck()
+}
+
+extension FaviconCache {
+    private static let persistenceQueue = DispatchQueue(label: "dk.kildahl.cra.favicons", qos: .utility)
 
     /// FaviconKey.key(for:), for code written before it moved to CraCore (#51).
     static func key(for urlString: String) -> String? { FaviconKey.key(for: urlString) }
@@ -41,9 +58,6 @@ final class FaviconCache {
 
     func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.sectionKey(for: urlString)) }
 
-    private var dominant: [String: String] = [:]
-    private var selectionPalettes: [String: [String]] = [:]
-
     /// Spatial logo colors for the selected favorite's outline, cached until the icon changes.
     func selectionColors(forKey key: String?) -> [String]? {
         guard let key else { return nil }
@@ -61,8 +75,6 @@ final class FaviconCache {
         selectionPalettes[key] = colors
         return colors
     }
-
-    private var mainColors: [String: String] = [:]
 
     /// The icon's main colour for the open favorite's rim (Arc's FaviconDominantColorFetcher, #1048),
     /// cached until the icon changes; nil for an icon without colour of its own.
@@ -106,8 +118,6 @@ final class FaviconCache {
         return hex
     }
 
-    private var glyphTone: [String: Bool?] = [:]
-
     /// For a one-color gray glyph on a transparent background (GitHub's
     /// octocat, black or white depending on the page's color scheme): true when
     /// it is dark, false when light, nil for any other icon. Such glyphs vanish
@@ -148,6 +158,7 @@ final class FaviconCache {
         selectionPalettes = [:]
         mainColors = [:]
         glyphTone = [:]
+        storeCheck.forgetAll()
     }
 
     static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
@@ -181,27 +192,84 @@ final class FaviconCache {
         return key
     }
 
+    /// The picture under `key` stored again under `copy`, for a group's Duplicate (TabGroupEdits.Duplicate.icons): each
+    /// group owns its picture, so a later pick on one throws away only its own.
+    func copyCustomIcon(_ key: String, to copy: String) {
+        guard let image = storedImage(key) else { return }
+        store(image, forKey: copy)
+    }
+
     func removeCustomIcon(_ key: String) {
         guard Self.isCustom(key) else { return }
         images[key] = nil
+        storeCheck.forget(key)
         try? FileManager.default.removeItem(at: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
     }
 
-    /// `persist` false keeps the icon in memory only (incognito pages).
+    /// `persist` false keeps the icon in memory only (incognito pages). The same pixels again, which Chromium reports on
+    /// every load and for each icon candidate, change nothing: no sidebar list rebuilds and no file is written (#1374).
     func store(_ image: NSImage, forKey key: String, persist: Bool = true) {
-        dominant[key] = nil
-        glyphTone[key] = nil
-        images[key] = image
-        selectionPalettes[key] = nil
-        mainColors[key] = nil
-        guard persist else { return }
+        // Chromium hands the same icon over in more than one bitmap layout (premultiplied alpha first, then unpremultiplied
+        // alpha last, by turns on GitHub), so the pixels are compared drawn into one layout, not as encoded.
+        let change: FaviconStoreCheck.Change
+        if let fingerprint = Self.fingerprint(of: image) {
+            change = storeCheck.report(fingerprint, forKey: key, persist: persist)
+        } else {
+            // Pixels that can't be compared are stored as before, and the key's next icon is too.
+            storeCheck.forget(key)
+            change = .store
+        }
         let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
+        switch change {
+        case .none:
+            // Nothing on screen changes. The file is still written when it isn't there: a write that failed (a full
+            // disk) is tried again, where each report used to rewrite it (Greptile on #1375).
+            guard persist, !FileManager.default.fileExists(atPath: file.path) else { return }
+        case .writeOnly:
+            break
+        case .store:
+            dominant[key] = nil
+            glyphTone[key] = nil
+            images[key] = image
+            selectionPalettes[key] = nil
+            mainColors[key] = nil
+        }
+        guard persist else { return }
+        guard let tiff = image.tiffRepresentation else {
+            storeCheck.forget(key)
+            return
+        }
         Self.persistenceQueue.async {
-            guard let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff),
+            guard let rep = NSBitmapImageRep(data: tiff),
                   let png = rep.representation(using: .png, properties: [:]) else { return }
             try? png.write(to: file, options: .atomic)
         }
+    }
+
+    /// Returns once the icon files asked for so far are written (tests).
+    static func waitForWrites() { persistenceQueue.sync {} }
+
+    /// A SHA-256 of every bitmap of the image, smallest first, drawn as 8-bit sRGB with premultiplied alpha last: the same
+    /// picture gives the same fingerprint whichever layout it arrived in. Nil when a representation can't be drawn (no
+    /// pixel size, as a PDF's, or a side over `largestSource`).
+    static func fingerprint(of image: NSImage) -> Data? {
+        let reps = image.representations.sorted { ($0.pixelsWide, $0.pixelsHigh) < ($1.pixelsWide, $1.pixelsHigh) }
+        guard !reps.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var hash = SHA256()
+        for rep in reps {
+            let width = rep.pixelsWide, height = rep.pixelsHigh
+            guard width > 0, height > 0, width <= largestSource, height <= largestSource,
+                  let cg = rep.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            guard let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return nil }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            withUnsafeBytes(of: (Int32(width), Int32(height))) { hash.update(bufferPointer: $0) }
+            hash.update(data: bytes)
+        }
+        return Data(hash.finalize())
     }
 
     static func fileName(_ key: String) -> String {

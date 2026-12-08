@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// Arc's ⌘T keeps five rows in view and more behind them (#805, the reporter's recording of Arc):
@@ -44,4 +45,84 @@ struct CommandBarRowWindowTests {
         #expect(CommandBarRowWindow.first(selected: 0, count: 6, shown: 5, previous: 5) == 0)
         #expect(CommandBarRowWindow.first(selected: 5, count: 6, shown: 5, previous: 5) == 1)
     }
+
+    /// A wheel over the list (#1333): whole rows, stopping at both ends.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func scrollingMovesTheListARowAtATime() {
+        #expect(CommandBarRowWindow.scrolled(first: 0, by: 3, count: 15, shown: 5) == 3)
+        #expect(CommandBarRowWindow.scrolled(first: 8, by: 4, count: 15, shown: 5) == 10, "stops with the last row at the bottom")
+        #expect(CommandBarRowWindow.scrolled(first: 2, by: -5, count: 15, shown: 5) == 0, "stops at the top, no wrap")
+        #expect(CommandBarRowWindow.scrolled(first: 0, by: 2, count: 5, shown: 5) == 0, "nothing beyond the rows in view")
+    }
+
+    /// A trackpad's points add up to whole rows of the pitch, both ways; a wheel's notch is a row.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func wheelTurnsDeltasIntoRows() {
+        var w = CommandBarRowWindow.Wheel()
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -20, precise: true, pitch: 50) == 1, "60 points down: one row, 10 kept")
+        #expect(w.rows(deltaY: -140, precise: true, pitch: 50) == 3)
+        #expect(w.rows(deltaY: 100, precise: true, pitch: 50) == -2, "content moving down brings the rows above")
+        #expect(w.rows(deltaY: 0, precise: true, pitch: 50) == 0)
+        #expect(w.rows(deltaY: -1, precise: false, pitch: 50) == 1)
+        #expect(w.rows(deltaY: 0.3, precise: false, pitch: 50) == -1, "a small notch still moves a row")
+        #expect(w.rows(deltaY: -3, precise: false, pitch: 50) == 3)
+        #expect(w.pending == 0)
+    }
+
+    /// Two-finger scrolling follows the fingers point by point, as Arc's list does (#1333, shoeipikaia checked it in
+    /// Arc): 0.1.68's main moved whole rows. It stops at both ends, a row can show cut at the top or the bottom, and a
+    /// wheel's notch or the arrows line the list up on rows again. A scroll leaves the selection alone (Arc at 120 fps).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func trackpadScrollingFollowsTheFingers() {
+        typealias O = CommandBarRowWindow.Offset
+        let pitch = 50.0, height = 46.0
+        #expect(O.scrolled(0, deltaY: -20, count: 15, shown: 5, pitch: pitch) == 20, "20 points down move the list 20 points")
+        #expect(O.scrolled(20, deltaY: 5, count: 15, shown: 5, pitch: pitch) == 15)
+        #expect(O.scrolled(10, deltaY: 40, count: 15, shown: 5, pitch: pitch) == 0, "stops at the top")
+        #expect(O.scrolled(480, deltaY: -60, count: 15, shown: 5, pitch: pitch) == 500, "stops with the last row at the bottom")
+        #expect(O.scrolled(0, deltaY: -60, count: 5, shown: 5, pitch: pitch) == 0, "nothing beyond the rows in view")
+        // 120 points down: rows 2 and 7 cut, 3–6 whole.
+        #expect(O.rowsInView(120, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2..<8)
+        #expect(O.wholeRows(120, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 3...6)
+        #expect(O.rowsInView(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2..<7, "lined up: five rows")
+        #expect(O.wholeRows(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2...6)
+        #expect(O.rowsInView(0, count: 3, shown: 3, pitch: pitch, rowHeight: height) == 0..<3)
+        // A whole selected row keeps a cut list where it is; one out of view lines it up as the arrows do.
+        #expect(O.keeping(selected: 4, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 120)
+        #expect(O.keeping(selected: 7, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 150)
+        #expect(O.keeping(selected: 2, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 100)
+        #expect(O.keeping(selected: 0, count: 6, shown: 5, previous: 400, pitch: pitch, rowHeight: height) == 0, "a shorter list")
+        #expect(O.keeping(selected: 14, count: 15, shown: 5, previous: 0, pitch: pitch, rowHeight: height) == 500, "a wrap to the end")
+        // A wheel's notch from a cut list lines up on the next row in its direction.
+        #expect(O.scrolled(120, rows: 1, count: 15, shown: 5, pitch: pitch) == 150)
+        #expect(O.scrolled(120, rows: -1, count: 15, shown: 5, pitch: pitch) == 100)
+        #expect(O.scrolled(100, rows: 2, count: 15, shown: 5, pitch: pitch) == 200)
+        #expect(O.scrolled(450, rows: 3, count: 15, shown: 5, pitch: pitch) == 500)
+    }
+
+    /// Settings ▸ Advanced ▸ Command bar (#1333, not in Arc): how many recent tabs the empty bar lists and how many
+    /// results it holds once something is typed. Arc's five and fifteen by default, for settings from before too;
+    /// five stay in view whatever they say.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func rowCountsAreSettings() throws {
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(CommandBarRowWindow.recentRows(old) == 5)
+        #expect(CommandBarRowWindow.rows(old) == 15)
+        var s = AppSettings()
+        s.commandBarRecentRows = 15
+        s.commandBarRows = 30
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(CommandBarRowWindow.recentRows(back) == 15)
+        #expect(CommandBarRowWindow.rows(back) == 30)
+        #expect(CommandBarRowWindow.shown(count: CommandBarRowWindow.rows(back), banner: false) == 5)
+        s.commandBarRecentRows = 500
+        s.commandBarRows = 2
+        #expect(CommandBarRowWindow.recentRows(s) == 20, "no more than the largest choice")
+        #expect(CommandBarRowWindow.rows(s) == 5, "never fewer than the rows in view")
+        #expect(CommandBarRowWindow.recentRowChoices.first == 5 && CommandBarRowWindow.rowChoices.first == 15, "Arc's first")
+        #expect(UsageStats.reportedSettings.isSuperset(of: ["commandBarRecentRows", "commandBarRows"]))
+    }
 }
+

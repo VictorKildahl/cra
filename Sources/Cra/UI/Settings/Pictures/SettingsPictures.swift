@@ -82,6 +82,24 @@ extension SettingsArt {
         }
     }
 
+    /// Discussion #915: two folders, each with its tabs one level in under it, whose icons take the folder's place
+    /// (FolderIconLook): an emoji in its own colors, and a symbol in the folder's black, with Apple Intelligence's
+    /// sparkles beside it for the symbols it suggests.
+    static var moreFolderIcons: some View {
+        let t = ArtTint.rose
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: blue, title: 0.55, height: 7)
+                ArtTabRow(title: 0.45, emoji: "🍕", height: 7)
+                ArtTabRow(favicon: yellow, width: 41, title: 0.6, height: 7).padding(.leading, 5)
+                ArtTabRow(title: 0.5, symbol: "music.note", height: 7)
+                ArtTabRow(favicon: green, width: 41, title: 0.5, selected: true, height: 7).padding(.leading, 5)
+            }
+            .at(18, 3)
+            ArtSymbol(name: "sparkles", size: 8, color: t.ink, weight: .bold).at(73, 29)
+        }
+    }
+
     /// The sidebar's rows drawn at the Tab height and Text size the sliders set (Discussions #637, TabSize): Arc's
     /// 40 pt row is 9 of the picture's points, its 14 pt title a 2.2 pt line, so lower rows fit more of them.
     static func tabSize(_ size: TabSize) -> some View {
@@ -97,6 +115,38 @@ extension SettingsArt {
             }
             .clipped()
             .at(18, 3)
+        }
+    }
+
+    /// Favorites per row (Discord #help, Abid; not in Arc): two rows of favorites, `perRow` to a row, over two tabs.
+    /// Arc's four are its 47 pt tiles; past four they are the narrow sidebar's small squares.
+    static func favoritesPerRow(_ perRow: Int) -> some View {
+        let t = ArtTint.sky
+        let logos = [blue, red, yellow, green, purple, blue, red, green]
+        let n = FavoritesLayout.clampedPerRow(perRow), gap: CGFloat = n > 4 ? 1.2 : 1.6
+        let w = (34 - CGFloat(n - 1) * gap) / CGFloat(n), h = n > 4 ? w : 7.5
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                VStack(spacing: gap) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: gap) {
+                            ForEach(0..<n, id: \.self) { c in
+                                RoundedRectangle(cornerRadius: min(2.5, w / 3), style: .continuous)
+                                    .fill(Color.white.opacity(r == 0 && c == 0 ? 1 : 0.55))
+                                    .frame(width: w, height: h)
+                                    .overlay(RoundedRectangle(cornerRadius: 0.8, style: .continuous)
+                                        .fill(logos[(r * n + c) % logos.count]).frame(width: min(5, w * 0.55), height: min(5, w * 0.55)))
+                            }
+                        }
+                    }
+                }
+                .frame(width: 34)
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                ArtTabRow(favicon: purple, width: 34, title: 0.7, height: 6)
+            }
+            .at(24, 3)
         }
     }
 
@@ -140,6 +190,35 @@ extension SettingsArt {
         }
     }
 
+    /// Not in Arc, after Dia: the pointer rests on a tab, and a card beside the sidebar shows its name over Pin, Add to
+    /// Favorites, Split View and Ask on Page (TabHoverCard).
+    static var tabHoverCard: some View {
+        let t = ArtTint.peach
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                ArtTabRow(favicon: blue, width: 34, title: 0.6, selected: true, height: 7)
+                ArtTabRow(favicon: red, width: 34, title: 0.5, height: 7)
+                ArtTabRow(favicon: green, width: 34, title: 0.8, height: 7)
+                ArtTabRow(favicon: yellow, width: 34, title: 0.45, height: 7)
+                ArtTabRow(favicon: purple, width: 34, title: 0.65, height: 7)
+            }
+            .at(6, 3)
+            ArtCard(width: 36, height: 22) {
+                VStack(alignment: .leading, spacing: 3.5) {
+                    ArtLines(count: 2, width: 28, height: 2, spacing: 2, color: Color(white: 0.6)).padding(.leading, 3.5)
+                    HStack(spacing: 0) {
+                        ForEach(["pin", "star", "rectangle.split.2x1", "bubble.left"], id: \.self) { name in
+                            ArtSymbol(name: name, size: 4.5, color: Color(white: 0.45), weight: .medium).frame(width: 9)
+                        }
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .at(48, 14.5)
+            ArtCursor(size: 8).at(28, 23)
+        }
+    }
+
     /// The open favorite's rim in its logo's colours.
     static var favoriteLogoOutline: some View {
         let t = ArtTint.lemon
@@ -170,6 +249,22 @@ extension SettingsArt {
                         .overlay(ArtSymbol(name: "arrow.up.left.and.arrow.down.right", size: 8, color: .white, weight: .bold))
                     ArtLines(count: 4, width: 36).padding(.leading, 4)
                 }
+            }
+            .at(9, 5)
+        }
+    }
+
+    /// A light-only page drawn dark, its text turned light, with the moon on it (Discussion #751).
+    static var darkWebsites: some View {
+        let t = ArtTint.mauve
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                ZStack(alignment: .topLeading) {
+                    Color(white: 0.14)
+                    ArtLines(count: 5, width: 36, color: Color(white: 0.42)).padding(.leading, 4).padding(.top, 5)
+                    ArtSymbol(name: "moon.fill", size: 9, color: Color(white: 0.88), weight: .bold).at(38, 26)
+                }
+                .frame(width: 50, height: 42, alignment: .topLeading)
             }
             .at(9, 5)
         }
@@ -212,6 +307,31 @@ extension SettingsArt {
         }
     }
 
+    /// The dark floating sidebar out over the page, with Arc's thin white line just inside its rounded edge (#1219, #1277).
+    static var floatingSidebarOutline: some View {
+        let t = ArtTint.slate
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, sidebar: false) {
+                ArtLines(count: 5, width: 36).padding(.leading, 24).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(white: 0.16))
+                ArtLights().at(3, 3.5)
+                ForEach(0..<4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1, style: .continuous)
+                        .fill(Color.white.opacity(i == 1 ? 0.32 : 0.14))
+                        .frame(width: 15, height: 3.2)
+                        .at(2.5, 10 + CGFloat(i) * 5.2)
+                }
+                RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(Color.white.opacity(0.9), lineWidth: 0.8)
+            }
+            .frame(width: 20, height: 42, alignment: .topLeading)
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .at(11, 7)
+        }
+    }
+
     /// The now-playing card at the bottom of the sidebar in the space's own colour, a selected tab's
     /// white over it, with its play controls (#366).
     static var nowPlayingTint: some View {
@@ -231,6 +351,28 @@ extension SettingsArt {
                 }
             }
             .frame(width: 13, height: 6)
+            .at(11.5, 42)
+        }
+    }
+
+    /// Arc's now-playing card at the bottom of the sidebar, in its white with its play controls, the switch's "on" (#1317).
+    static var sidebarPlayer: some View {
+        let t = ArtTint.slate
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3) {
+                ArtLines(count: 5, width: 36).padding(.leading, 4).padding(.top, 4)
+            }
+            .at(9, 5)
+            ZStack {
+                RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(Color.white)
+                HStack(spacing: 1.6) {
+                    ForEach(0..<3, id: \.self) { i in
+                        Circle().fill(Color.black.opacity(0.6)).frame(width: i == 1 ? 2.2 : 1.5, height: i == 1 ? 2.2 : 1.5)
+                    }
+                }
+            }
+            .frame(width: 13, height: 6)
+            .shadow(color: .black.opacity(0.18), radius: 0.8, y: 0.4)
             .at(11.5, 42)
         }
     }
@@ -414,5 +556,46 @@ extension SettingsArt {
             }
             .at(9, 5)
         }
+    }
+
+    /// Settings ▸ Extensions ▸ Popups (#1379): an extension's popup hanging from its toolbar button by an arrow.
+    static var extensionPopupsAttachedToIcon: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3, toolbar: true) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 26).padding(.leading, 4).padding(.top, 5)
+                    // The extension's button at the toolbar's right end.
+                    RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(t.ink)
+                        .frame(width: 3.6, height: 3.6)
+                        .at(41, -4.8)
+                    ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6)
+                        .fill(Color.white)
+                        .overlay(ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6).stroke(t.ink.opacity(0.35), lineWidth: 0.5))
+                        .frame(width: 24, height: 26)
+                        .artLift(2)
+                        .at(24, 0.6)
+                    ArtLines(count: 4, width: 16, height: 1.6, spacing: 2.4, color: t.theme.opacity(0.7))
+                        .at(28, 7)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+}
+
+/// A popover: a rounded body with an arrow on its top edge at `arrowX` (#1379's picture).
+struct ArtPopoverShape: Shape {
+    var arrowX: CGFloat
+    var arrowHeight: CGFloat
+    func path(in rect: CGRect) -> Path {
+        let top = rect.minY + arrowHeight, half = arrowHeight * 1.1
+        var p = Path(roundedRect: CGRect(x: rect.minX, y: top, width: rect.width, height: rect.height - arrowHeight),
+                     cornerRadius: 2.5, style: .continuous)
+        p.move(to: CGPoint(x: rect.minX + arrowX - half, y: top + 0.5))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX + half, y: top + 0.5))
+        p.closeSubpath()
+        return p
     }
 }

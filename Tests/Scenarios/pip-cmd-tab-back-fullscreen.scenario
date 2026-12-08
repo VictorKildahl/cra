@@ -1,0 +1,41 @@
+# promise: #1280
+# Cra in full screen with a service's video playing in WebKit (Hotstar in the report), the desktop on screen and another
+# app in front: the video goes into the system's Picture in Picture window. ⌘⇥ back to Cra takes the user to Cra's
+# full-screen Space, as in Arc, and the video comes home. That window is on every Space, so macOS counted it as Cra's
+# window on the desktop and stayed there: Cra was the app in front, its browser window out of sight, and the video
+# grew to its page's size over the desktop (the reporter's second display). Decided by CraCore PictureInPictureFront.
+# Leaves the screen to a full-screen Space and back with real keys through the window server, so it needs the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/media.html
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>v.play().then(()=>'playing'))(document.querySelector('video'))","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 visible=1 onSpace=1
+
+# The swipe to the desktop: macOS puts the app whose window is there in front, Cra the app before it in ⌘⇥'s list, and
+# the video goes into Picture in Picture.
+space previous
+wait 3
+expect-log enters Picture in Picture
+cra://debug?windowState=desktop
+expect-log window state desktop: main0 fullscreen=1 visible=1 onSpace=0
+
+# ⌘⇥ back: Cra's full-screen Space on screen, and the video home.
+app previous
+wait 3
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1 visible=1 onSpace=1
+expect-log leaves Picture in Picture
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'home:'+document.querySelector('video').webkitPresentationMode"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home:inline"

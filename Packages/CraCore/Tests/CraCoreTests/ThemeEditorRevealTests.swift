@@ -47,6 +47,25 @@ struct ThemeEditorRevealTests {
     }
 }
 
+/// The editor stands at the height of the click that opened it, as Arc's (#1196): it was always at the window's top.
+struct ThemeEditorPlacementTests {
+    /// The card's middle at the click, kept 12 pt inside the window; from a key or a command, at the top as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1196"))
+    func itStandsAtTheClick() {
+        func top(_ click: CGFloat?, window: CGFloat = 800) -> CGFloat {
+            ThemeEditorPlacement.cardTop(click: click, cardHeight: 503, windowHeight: window, margin: 12)
+        }
+        #expect(top(300) == 48.5)
+        #expect(top(40) == 12)
+        #expect(top(780) == 285)  // 800 − 12 − 503: flush with the bottom
+        #expect(top(nil) == 12)
+        // A window too short for the card keeps it at the top.
+        #expect(top(300, window: 400) == 12)
+        // The reporter's Arc, a click halfway down its 1205 pt window: the card's middle there, 351 pt down.
+        #expect(top(602, window: 1205) == 350.5)
+    }
+}
+
 /// The card is see-through, the page behind it blurred under it, as Arc's (#942); it was the space's theme alone.
 struct ThemeEditorCardTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))

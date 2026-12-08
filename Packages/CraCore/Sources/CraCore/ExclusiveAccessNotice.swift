@@ -6,7 +6,7 @@ import Foundation
 ///
 /// Arc 1.173.1, measured 19 Nov 2026 on a test page in Victor's Arc:
 /// - a page's full screen in a browser window: "To exit full screen, press ⎋." at the top right; none in a
-///   Little Arc;
+///   Little Arc, and none when the window was already full screen (#1373, PageFullscreenWindow);
 /// - the page takes the pointer (requestPointerLock), browser window or Little Arc: "Your cursor is hidden.
 ///   Press 'esc' to show cursor.";
 /// - full screen under the page's keyboard lock: the same full-screen toast (not Chrome's "press and hold").

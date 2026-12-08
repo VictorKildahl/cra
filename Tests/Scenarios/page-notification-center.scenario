@@ -1,0 +1,33 @@
+# promise: #1310
+# web-features: a page's notification after Allow. Chromium posts a page's banner from Cra's own process, through
+# NSUserNotificationCenter. Notify Me used UNUserNotificationCenter in that process (0.1.65), and macOS serves an app one
+# kind of client: it dropped every page banner ("You can't mix modern clients with legacy clients"), so Slack and a test
+# page never notified (#1310). Notify Me now posts through the same center (SystemNotificationCenter.swift). The center
+# keeps one delegate, the relay, which takes the one Chromium sets when its banner service starts and hands it Chromium's
+# notifications. Whether macOS then showed the banner isn't asserted: while an older Cra with the same bundle id runs,
+# macOS refuses it anyway. When it shows, cra.log says "Notifications: macOS took a page's notification".
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+home
+cra://debug?windowSize=1200x800
+cra://debug?notifications=launch
+expect-log notifications launch: relay is the center's delegate,
+cra://open?url=${ORIGIN}/features.html?n=notify
+expect-log GET /features.html\?n=notify
+wait 2
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"settle('notify',Notification.requestPermission().then(r=>{if(r!='granted')throw {name:r}}))","userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Allow
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'notify '+state.notify"}
+expect-log "value":"notify ok"
+
+# A banner (no requireInteraction): Chromium's in-process service, which sets its delegate on the center as it starts.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Notification('Cra scenario',{body:'A page notification'}),'posted'"}
+expect-log "value":"posted"
+wait 2
+cra://debug?notifications=page
+expect-log notifications page: relay is the center's delegate, Chromium's delegate relayed
+reject-log fault:

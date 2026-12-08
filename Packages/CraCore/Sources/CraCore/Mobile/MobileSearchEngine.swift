@@ -85,10 +85,14 @@ public struct MobileSearch: Equatable {
     public var engine: MobileSearchEngine
     /// A custom engine's address, `%s` where the query goes; nil uses `engine`.
     public var customTemplate: String?
+    /// Kagi's private session link token (App Settings ▸ Kagi Session Link, GitHub #1284, not in Arc Search): Kagi's
+    /// searches carry it, so they come back signed in without taking the custom engine's place.
+    public var kagiToken: String?
 
-    public init(_ engine: MobileSearchEngine, customTemplate: String? = nil) {
+    public init(_ engine: MobileSearchEngine, customTemplate: String? = nil, kagiToken: String? = nil) {
         self.engine = engine
         self.customTemplate = customTemplate.flatMap { Self.isValidTemplate($0) ? $0 : nil }
+        self.kagiToken = kagiToken
     }
 
     public static let google = MobileSearch(.google)
@@ -115,7 +119,10 @@ public struct MobileSearch: Equatable {
     }
 
     public func searchURL(_ query: String) -> String {
-        guard let customTemplate else { return engine.searchURL(query) }
+        guard let customTemplate else {
+            let address = engine.searchURL(query)
+            return engine == .kagi ? KagiSessionLink.address(address, token: kagiToken) : address
+        }
         let encoded = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? query
         return customTemplate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "%s", with: encoded)
     }

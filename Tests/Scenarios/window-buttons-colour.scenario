@@ -1,11 +1,23 @@
 # promise: #1107
-# The browser window's traffic lights stay in colour while the window is inactive, as in Dia, and the docked sidebar
-# still goes to its inactive look (#156). Since Cra records SDK 27.2 (#876) the buttons are AppKit's glass ones, which
-# ask the window's _hasActiveAppearanceIgnoringKeyFocus and not _hasActiveAppearanceForStandardWindowButton:, so they
-# turned to grey discs whenever the window wasn't key or main. A scenario's window sits behind the app in use.
+# promise: #1321
+# The browser window's traffic lights are drawn as in Apple's apps (Victor, 7 Dec 2026, #1321): in colour while the
+# window is in use and grey while it isn't, like the docked sidebar's inactive look (#156). #1107 had kept them in
+# colour behind other apps; Arc mutes them until hovered even in front. Since Cra records SDK 27.2 (#876) the buttons
+# are AppKit's glass ones, which ask the window's _hasActiveAppearanceIgnoringKeyFocus. A scenario's window sits
+# behind the app in use. FloatingSidebarTests checks the floating sidebar's lights follow the browser window.
 budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 cra://open?url=${PAGE}?n=colour
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?windowButtons=behind
-expect-log window buttons behind: main0 colour=yes material=inactive$
+expect-log window buttons behind: main0 colour=no material=inactive$
+# The floating sidebar's lights are the browser window's: grey with it behind, as its own are.
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowButtons=floating
+expect-log window buttons floating: main0 floating colour=no$
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0

@@ -8,7 +8,7 @@ extension NSImageView {
     /// the link springs back. A second click starts it over. `glyphSize` is the link's point size.
     func playCopyCheck(glyphSize: CGFloat) {
         guard let layer, let host = superview?.layer, window != nil else { return }
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduce = ReduceMotion.isOn
         host.sublayers?.filter { $0.name == Self.copyCheckName }.forEach { $0.removeFromSuperlayer() }
         layer.removeAnimation(forKey: Self.copyCheckName)
 

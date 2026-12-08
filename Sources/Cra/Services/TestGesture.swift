@@ -5,6 +5,13 @@ import AppKit
 /// the pointer and the front app stay put.
 @MainActor
 enum TestGesture {
+    /// Screen scenarios can send clicks and keys to the window the user is working in.
+    /// A test copy behind another app has a front window but no key window.
+    private static func inputWindow(_ window: NSWindow) -> NSWindow {
+        guard ProcessInfo.processInfo.environment["CRA_TEST_INPUT_WINDOW"] == "front" else { return window }
+        return NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeKey } ?? window
+    }
+
     static func scroll(by dy: CGFloat, steps: Int, at point: NSPoint, in window: NSWindow, interval: TimeInterval = 1.0 / 120) {
         guard let root = window.contentView?.superview,
               let sv = root.hitTest(point)?.enclosingScrollView else { NSLog("Cra TestGesture: no scroll view"); return }
@@ -27,12 +34,15 @@ enum TestGesture {
     /// `gap`: seconds between a multi-click's presses, still counted as one double-click (#1087: a slower pair).
     static func click(at point: NSPoint, in window: NSWindow, clicks: Int = 1, modifiers: NSEvent.ModifierFlags = [],
                       right: Bool = false, gap: TimeInterval = 0) {
+        let target = inputWindow(window)
+        // clickAt measures from the top left, even when the front window is a different height.
+        let location = NSPoint(x: point.x, y: point.y + (target.frame.height - window.frame.height))
         let (down, up): (NSEvent.EventType, NSEvent.EventType) = right ? (.rightMouseDown, .rightMouseUp) : (.leftMouseDown, .leftMouseUp)
         // A double-click is two presses, the second with clickCount 2, as AppKit counts them.
         func press(_ count: Int) {
             for (type, pressure) in [(down, Float(1)), (up, 0)] {
-                guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-                                                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count,
+                guard let e = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                                                 windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
                                                  pressure: pressure) else { return }
                 post(e)
             }
@@ -151,9 +161,10 @@ enum TestGesture {
     }
 
     static func key(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags, in window: NSWindow, fromKeyboard: Bool = false) {
+        let target = inputWindow(window)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
-                                           windowNumber: window.windowNumber, context: nil, characters: characters,
+                                           windowNumber: target.windowNumber, context: nil, characters: characters,
                                            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: keyCode) else { return }
             NSApp.postEvent(asTyped(e, fromKeyboard: fromKeyboard), atStart: false)
         }

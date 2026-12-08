@@ -225,10 +225,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func layoutPageView(_ page: WebPage) {
         if ridesInSwipeCard(page) { return }
         // On iOS 26 the frame holds still as the bar moves; setting it again anyway makes
-        // WebKit work out what it shows again, on every frame of the bar's travel.
+        // WebKit work out what it shows again, on every frame of the bar's travel. One that differs
+        // only in its last bits is the same frame too (`MobilePageFrame`).
         let frame = pageViewFrame(top: webViewTop(), barProgress: barCollapse.progress, underBar: runsUnderBar(page),
                                   incognito: page.isIncognito)
-        if page.webView.frame != frame { page.webView.frame = frame }
+        if MobilePageFrame.moves(from: page.webView.frame, to: frame) { page.webView.frame = frame }
         updatePageInsets(page)
     }
 
@@ -664,9 +665,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// The band's colour for a page, as hex: its theme-color, else its own background.
     private func bandFill(for page: WebPage) -> String? {
-        MobileStatusBand.fill(themeColor: Palette.hex(page.webView.themeColor, traits: traitCollection),
-                              underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
-                              incognito: page.isIncognito)
+        let theme = Palette.hex(page.webView.themeColor, traits: traitCollection)
+        return MobileStatusBand.fill(themeColor: page.isDrawnDark ? theme.flatMap(MobileDarkWebsites.drawn) : theme,
+                                     underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
+                                     incognito: page.isIncognito)
     }
 
     /// The band's bottom edge stays on the page's visible top as the pull grows it; the ring sits
@@ -720,13 +722,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let safeTop = view.safeAreaInsets.top
         // Under the status band: an incognito tab's is taller (`MobileStatusBand.height`).
         let band = MobileStatusBand.height(safeTop: safeTop, incognito: shownPage?.isIncognito ?? false)
-        var top = band + (pagePull ?? 0)
-        if drawerProgress > 0.001 {
-            let scale = MobilePageBehindSearch.transform(in: view.bounds.size, safeTop: safeTop,
-                                                         progress: drawerProgress).scale
-            top += band * ((1 - drawerProgress) / max(scale, 0.001) - 1)
-        }
-        return top
+        // Behind the search sheet, the page's top stays on the band's edge as the card goes back, never above it.
+        return MobilePageBehindSearch.pageTop(band: band, in: view.bounds.size, safeTop: safeTop, progress: drawerProgress)
+            + (pagePull ?? 0)
     }
 
     /// Lays out what the bar's own travel changes: the page's bottom edge, the bar and its
@@ -1058,7 +1056,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         sheet.hideIncognitoLabel(animated: false)
         // The drawer's incognito is only for the search: back to the shown tab's own state.
         restoreBarIncognito()
-        bar.pillVisibility = 1
+        bar.pillVisibility = MobilePageMenu.barPlusShows(searching: isSearching, menuUp: menuHost != nil) ? 1 : 0
         // The drawer is gone with the sheet: the bar is only the bar again, unless it is carrying the page menu.
         if menuCarry == nil { settleBarDrawer() }
         drawer = MobileNewTabDrawer()
@@ -1124,11 +1122,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the field, and whether the drawer's colour is over the bar's material.
     func newTabDrawerTrace() -> String {
         String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f "
-               + "incognito %@ under black %.2f status %@",
+               + "incognito %@ under black %.2f status %@ plus %.2f",
                bar.drawerRise, sheet.fieldOpenness, bar.drawerAppearance, bar.materialAlpha,
                sheet.listOpenness, sheet.incognitoWordOpacity,
                bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha,
-               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace)
+               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace, bar.pillVisibility)
     }
 
     /// Keeps a drag's last frame for `-CraTraceNewTabDrawer`: the release overwrites the settled
@@ -1656,7 +1654,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let page = store.page(for: tab)
         page.siteOptions = { [weak self] host in self?.settings.value.options(for: host) ?? MobileSiteOptions() }
         page.appLinks = { [weak self] in self?.settings.value.openAppLinksIn ?? .nativeApp }
+        page.darkWebsites = settings.value.darkWebsites
         return page
+    }
+
+    /// App Settings ▸ Dark Websites reaches every open page at once.
+    func applyDarkWebsites() {
+        for page in store.loadedPages { page.darkWebsites = settings.value.darkWebsites }
     }
 
     /// Starts a page with nothing in it yet on its tab's content: Browse for Me's answer, where
@@ -2182,7 +2186,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func presentSettings(site host: String?, startingAtSite: Bool) {
         let model = SettingsModel(store: settings, host: host, canSummarize: BrowseForMe.isOffered)
         model.done = { [weak self] in self?.dismiss(animated: true) }
-        model.changed = { [weak self] in self?.view.setNeedsLayout() }
+        model.changed = { [weak self] in
+            self?.view.setNeedsLayout()
+            self?.applyDarkWebsites()
+        }
         model.showArchive = { [weak self] in self?.showArchive() }
         model.showOnboarding = { [weak self] in self?.showOnboarding() }
         model.showIconDock = { [weak self] in
@@ -2440,6 +2447,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         shownPage?.webView.url.map { CleanURL.withoutTrackers($0.absoluteString) }
     }
 
+    /// What the page's share sheet hands iOS: its address, and for a web page the page itself, so iOS offers Add to
+    /// Home Screen beside the rest, as in Arc Search (MobilePageShare, GitHub #1307).
+    func pageShareItems(_ url: URL) -> [Any] {
+        guard let page = shownPage, MobilePageShare.offersHomeScreen(url.absoluteString) else { return [url] }
+        return [url, page.webView]
+    }
+
     func copyLink() {
         guard let address = shareableAddress else { return }
         UIPasteboard.general.string = address
@@ -2553,7 +2567,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             guard let address = shareableAddress, let url = URL(string: address) else { return }
             menuHost?.dismiss { [weak self] in
                 guard let self else { return }
-                let share = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                let share = UIActivityViewController(activityItems: self.pageShareItems(url), applicationActivities: nil)
                 share.popoverPresentationController?.sourceView = self.bar.menuButton
                 self.present(share, animated: true)
             }
@@ -2561,6 +2575,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             menuHost?.dismiss()
             guard appleIntelligenceIsReady() else { return }
             summarize()
+        case .readerMode:
+            // In Summarize's place on a phone without Apple Intelligence, as in Arc Search (#1353).
+            guard shownPage != nil else { return }
+            menuHost?.dismiss()
+            toggleReader()
         }
     }
 

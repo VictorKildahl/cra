@@ -21,8 +21,10 @@ class BrowserTestCase: XCTestCase {
     /// A slow drag on the page, `dy` points (negative is up, scrolling the page down and closing
     /// the bar), held a moment before it lifts so it ends without a flick.
     /// The fixture server `scripts/ios.sh test` starts (`iOS/Tests/popup_server.py`); run by hand,
-    /// start it yourself on port 18765.
+    /// start it yourself on port 18765 with `--second-port 18767` for the other plain-HTTP port.
     var fixtureBase: String { ProcessInfo.processInfo.environment["CRA_POPUP_TEST_BASE_URL"] ?? "http://127.0.0.1:18765" }
+
+    var secondFixtureBase: String { ProcessInfo.processInfo.environment["CRA_SECOND_TEST_BASE_URL"] ?? "http://127.0.0.1:18767" }
 
     /// A page far longer than the screen, so a drag has plenty to scroll and the bar can go.
     static let longPage = page("Tall") + "<div/style=height:5000px></div>"
@@ -96,8 +98,18 @@ class BrowserTestCase: XCTestCase {
         return (bgra ? third : first, Int(bytes[i + 1]), bgra ? first : third)
     }
 
+    /// Attaches the screen as `name` once it has held still: the same picture twice, a tenth of a second apart, or
+    /// what it shows after a second (a blinking caret never holds still). A `sleep(1)` before each took the whole second.
     func keep(_ name: String) {
-        guard let shot = capture() else { return }
+        var shot = capture()
+        let end = Date().addingTimeInterval(1)
+        while let before = shot, Date() < end {
+            Thread.sleep(forTimeInterval: 0.1)
+            guard let after = capture() else { break }
+            shot = after
+            if after.pngRepresentation == before.pngRepresentation { break }
+        }
+        guard let shot else { return }
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -132,6 +144,19 @@ class BrowserTestCase: XCTestCase {
         }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: still, evaluatedWith: nil)], timeout: 5), .completed,
                        "\(card) keeps moving", file: file, line: line)
+    }
+
+    /// Waits until `element`'s frame reads the same twice, a tenth of a second apart: a card done flying in, without a
+    /// set time. At most `timeout`, then the test goes on as a `sleep` would have.
+    func settle(_ element: XCUIElement, timeout: TimeInterval = 3) {
+        var last = CGRect.null
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            let now = element.exists ? element.frame : .null
+            if !now.isNull, now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.1)
+        }
     }
 
     func waitForValue(_ value: String, of element: XCUIElement, timeout: TimeInterval = 5,
@@ -315,7 +340,6 @@ final class TabSwitcherTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["bar-spaces"].exists)
         XCTAssertTrue(app.buttons["bar-settings"].exists)
-        sleep(1)
         keep("tab-row")
         // The older card is tucked behind the newest: only its left edge can be tapped.
         app.buttons["tab-card-0"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
@@ -333,7 +357,7 @@ final class TabSwitcherTests: BrowserTestCase {
         waitForPage("Second")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-0"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         waitForPage("First")
         XCTAssertEqual(app.descendants(matching: .any)["tab-open-trace"].value as? String, "live")
@@ -341,7 +365,7 @@ final class TabSwitcherTests: BrowserTestCase {
         // The page's view is in its own container again: the next row opens from it as usual.
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         // A picked tab moves to the row's end (#647): Second is the older card now.
         app.buttons["tab-card-0"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         waitForPage("Second")
@@ -358,7 +382,7 @@ final class TabSwitcherTests: BrowserTestCase {
         waitForPage("Second")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-0"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         waitForPage("First")
         // The row has no slab to crossfade: the bar's slab comes back already light. It fades in
@@ -388,7 +412,7 @@ final class TabSwitcherTests: BrowserTestCase {
         waitForPage("Second")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-0"].coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         waitForPage("First")
         XCTAssertEqual(app.descendants(matching: .any)["tab-open-trace"].value as? String, "live under picture")
@@ -419,7 +443,7 @@ final class TabSwitcherTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let newest = app.buttons["tab-card-1"]
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(newest)
         newest.swipeUp(velocity: .fast)
         XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
@@ -651,6 +675,23 @@ final class PageMenuTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["menu-tile-share"].waitForExistence(timeout: 5))
     }
 
+    /// The page's share sheet offers iOS's Add to Home Screen, as Arc Search's does: a web page's web view goes in
+    /// beside its address (MobilePageShare). Before, only the address went, and iOS left the action out. The page is
+    /// the fixture server's, since iOS offers it only for http(s) pages.
+    // promise: #1307
+    func testThePageShareSheetOffersAddToHomeScreen() {
+        launch(["-CraOpenURL", fixtureBase + "/plain", "-CraSearch", "NO"])
+        waitForPage("Plain HTTP Fixture")
+        let menu = app.buttons["bar-menu"]
+        menu.tap()
+        app.buttons["menu-tile-share"].tap()
+        let action = app.cells.matching(NSPredicate(format: "label == %@", "Add to Home Screen")).firstMatch
+        // The sheet lists every action in its tree, ones past the end of its row too, so no scrolling is needed.
+        let found = action.waitForExistence(timeout: 8)
+        XCTAssertTrue(found, "Add to Home Screen is in the page's share sheet")
+        closeShareSheet(openedFrom: menu)
+    }
+
     // promise: #670
     func testHoldingTheMenuSharesThePage() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO"])
@@ -674,7 +715,6 @@ final class PageMenuTests: BrowserTestCase {
         for row in ["displayOptions", "siteSettings"] { XCTAssertTrue(app.buttons["menu-row-\(row)"].exists, row) }
         XCTAssertTrue(app.buttons["menu-copy-link"].exists)
         XCTAssertFalse(app.buttons["menu-back"].isEnabled)
-        sleep(1)
         keep("page-menu")
         // Display Options opens in place to its four rows.
         XCTAssertFalse(app.buttons["menu-row-translate"].isHittable)
@@ -682,7 +722,6 @@ final class PageMenuTests: BrowserTestCase {
         for row in ["translate", "readerMode", "requestDesktopSite"] {
             XCTAssertTrue(app.buttons["menu-row-\(row)"].waitForExistence(timeout: 3), row)
         }
-        sleep(1)
         keep("page-menu-options")
         // Zooming shows the percentage, and a tap on it goes back to the page's own size.
         app.buttons["menu-zoom-in"].tap()
@@ -741,7 +780,6 @@ final class SettingsTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["EXAMPLE.COM SETTINGS"].waitForExistence(timeout: 5))
         let ads = app.switches["setting-block-ads"]
         XCTAssertEqual(ads.value as? String, "1")
-        sleep(1)
         keep("site-settings")
         ads.switches.firstMatch.tap()
         waitForValue("0", of: ads)
@@ -754,13 +792,11 @@ final class SettingsTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["setting-app-settings"].waitForExistence(timeout: 5))
         app.buttons["setting-app-settings"].tap()
         XCTAssertTrue(app.buttons["setting-global-site-settings"].waitForExistence(timeout: 5))
-        sleep(1)
         keep("app-settings")
         app.buttons["setting-global-site-settings"].tap()
         XCTAssertTrue(app.switches["setting-block-ads"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Default Site Settings"].exists)
         XCTAssertTrue(app.staticTexts["default-site-settings-caption"].exists)
-        sleep(1)
         keep("default-site-settings")
         XCTAssertEqual(app.switches["setting-block-ads"].value as? String, "1", "the site's choice leaves the global one alone")
     }
@@ -772,7 +808,6 @@ final class SettingsTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         app.buttons["bar-settings"].tap()
         XCTAssertTrue(app.buttons["setting-global-site-settings"].waitForExistence(timeout: 5))
-        sleep(1)
         keep("app-settings-open")
         if MobileScreenClass.of(size: app.frame.size, isPad: UIDevice.current.userInterfaceIdiom == .pad).opensSheetsFull {
             XCTAssertLessThan(app.buttons["Done"].frame.minY, app.frame.height / 3,
@@ -797,7 +832,6 @@ final class SettingsTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["setting-sync"].exists)
         XCTAssertTrue(app.buttons["setting-share-cra"].exists)
         XCTAssertTrue(app.buttons["setting-contact"].exists)
-        sleep(1)
         keep("app-settings-bottom")
         licenses.tap()
         let notice = app.staticTexts["licenses-notice"]
@@ -815,7 +849,7 @@ final class SettingsTests: BrowserTestCase {
         waitForPage("Second")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-1"].swipeUp(velocity: .fast)
         XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
         app.buttons["bar-settings"].tap()
@@ -824,7 +858,6 @@ final class SettingsTests: BrowserTestCase {
         let row = app.buttons["archive-row-Second"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["TODAY"].exists)
-        sleep(1)
         keep("archive")
         row.tap()
         waitForPage("Second")
@@ -1011,7 +1044,6 @@ final class BlockingTests: BrowserTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["lists.invalid"].exists)
         XCTAssertTrue(app.staticTexts["Couldn’t reach the list. Cra tries again later."].waitForExistence(timeout: 30))
-        sleep(1)
         keep("block-lists")
 
         row.swipeLeft()
@@ -1029,7 +1061,6 @@ final class BlockingTests: BrowserTestCase {
         let title = app.staticTexts["block-tip-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         XCTAssertEqual(title.label, "Cra just blocked 1 tracker")
-        sleep(1)
         keep("block-tip")
         app.buttons["block-tip-close"].tap()
         XCTAssertFalse(title.waitForExistence(timeout: 2))
@@ -1050,7 +1081,6 @@ final class BlockingTests: BrowserTestCase {
         let yes = app.buttons["fix-yes"]
         XCTAssertTrue(yes.waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["fix-question-label"].label, "Did it fix the issue?")
-        sleep(1)
         keep("fix-question")
         yes.tap()
         XCTAssertEqual(app.staticTexts["fix-question-label"].label, "Blockers disabled for example.com")
@@ -1143,7 +1173,7 @@ final class GestureTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(cards.firstMatch)
         // The focused card is the one in the middle of the screen: First, the tab to the left,
         // which is also the first card of the row.
         let middle = app.windows.firstMatch.frame.midX
@@ -1167,7 +1197,7 @@ final class GestureTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(cards.firstMatch)
         // Only the card in focus shows its title (`testOnlyTheFocusedCardIsTitled...`).
         let focused = cards.allElementsBoundByIndex.first { ($0.value as? String)?.hasPrefix("title to ") == true }
         XCTAssertEqual(focused?.label, "Second")
@@ -1564,6 +1594,58 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertFalse(app.staticTexts["summary-overview"].waitForExistence(timeout: 1))
     }
 
+    // promise: #1294
+    /// A refused summary is asked for again as plain text and shows its sections; a page the model declines
+    /// altogether says so, not that it has too little text.
+    func testARefusedSummaryIsWrittenAsPlainTextAndADeclinedOneSaysSo() {
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraFakeModel", "REFUSES"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+        app.buttons["menu-tile-summarize"].tap()
+        let overview = app.staticTexts["summary-overview"]
+        XCTAssertTrue(overview.waitForExistence(timeout: 10))
+        XCTAssertEqual(overview.label, "About Pizza.")
+        XCTAssertTrue(app.staticTexts["Point 1"].exists)
+        XCTAssertFalse(app.staticTexts["summary-failed"].exists)
+
+        app.terminate()
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraFakeModel", "DECLINES"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+        app.buttons["menu-tile-summarize"].tap()
+        let failed = app.staticTexts["summary-failed"]
+        XCTAssertTrue(failed.waitForExistence(timeout: 10))
+        XCTAssertEqual(failed.label, "Apple Intelligence couldn't summarize this page.")
+        keep("summary-declined")
+    }
+
+    // promise: #1353
+    /// On a phone without Apple Intelligence the page menu's top row had an empty slot where Summarize
+    /// goes. Arc Search puts Reader Mode there: the tile opens Reader, and reads "Exit Reader Mode" to close it.
+    func testReaderModeTileTakesSummarizesSlot() {
+        // A phone that can't run Apple Intelligence, as the reporter's iPhone 14 Pro (the simulator can).
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraAIState", "unsupported"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        let tile = app.buttons["menu-tile-readerMode"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["menu-tile-summarize"].exists)
+        let find = app.buttons["menu-tile-findOnPage"], pin = app.buttons["menu-tile-pin"]
+        XCTAssertLessThan(find.frame.midX, tile.frame.midX, "Reader Mode follows Find on Page")
+        XCTAssertLessThan(tile.frame.midX, pin.frame.midX, "and comes before Pin")
+        XCTAssertEqual(tile.label, "Reader Mode")
+        keep("reader-tile")
+        tile.tap()
+        XCTAssertTrue(app.webViews["reader"].waitForExistence(timeout: 10))
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertEqual(tile.label, "Exit Reader Mode")
+        tile.tap()
+        XCTAssertFalse(app.webViews["reader"].waitForExistence(timeout: 2))
+    }
+
     /// Reader shows the article without the page's navigation and footer, and the tile closes it again.
     func testReaderShowsTheArticleAlone() {
         launch(["-CraOpenURL", Self.article, "-CraSearch", "NO"])
@@ -1578,7 +1660,6 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertTrue(reader.staticTexts["About Pizza"].waitForExistence(timeout: 5))
         XCTAssertFalse(reader.staticTexts["Copyright"].exists)
         XCTAssertFalse(reader.staticTexts["Menu Home Shop"].exists)
-        sleep(1)
         keep("reader")
         app.buttons["bar-menu"].tap()
         app.buttons["menu-row-displayOptions"].tap()
@@ -1606,7 +1687,6 @@ final class BrowseForMeTests: BrowserTestCase {
         keep("browse-loading")
         XCTAssertTrue(app.webViews.staticTexts["About pizza ovens"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.webViews.staticTexts["Read 3 web pages"].exists)
-        sleep(1)
         keep("browse-page")
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
@@ -1709,6 +1789,8 @@ final class BrowseFollowUpTests: BrowserTestCase {
         XCTAssertTrue(followUp.waitForExistence(timeout: 5), "the follow-up is offered")
         XCTAssertTrue(app.webViews.staticTexts["Sources"].exists)
         keep("browse-follow-ups")
+        // The swipes' momentum ends before the tap: a link still gliding takes it somewhere else.
+        settle(followUp)
         followUp.tap()
         XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["browse-query"].label, "best pizza ovens")
@@ -1741,7 +1823,6 @@ final class StarterQuestionsTests: BrowserTestCase {
         // Arc Search 1.49's coach mark points at the first question's Browse for Me.
         XCTAssertTrue(app.staticTexts["coach-mark"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["coach-mark"].label, "Tap Browse for Me for a faster answer")
-        sleep(1)
         keep("starter-questions")
         app.buttons["browse-for-me"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["browse-query"].waitForExistence(timeout: 8))
@@ -1769,7 +1850,6 @@ final class IncognitoTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["incognito-note"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["incognito-note"].label, "You're browsing Incognito")
         waitForValue("On", of: app.buttons["search-incognito"])
-        sleep(1)
         keep("incognito")
         field.typeText(Self.page("Secret") + "\n")
         waitForPage("Secret")
@@ -1857,7 +1937,9 @@ final class IncognitoTests: BrowserTestCase {
         let trace = app.descendants(matching: .any)["privacy-cover-trace"]
         let cover = app.descendants(matching: .any)["privacy-cover"]
         XCTAssertTrue(trace.waitForExistence(timeout: 5))
-        /// Swipes up from the bottom edge and holds, into the app switcher, and reads the middle of Cra's card there.
+        /// Swipes up from the bottom edge and holds, into the app switcher, and reads Cra's card there: the frontmost, on the
+        /// right, so its right part, not the screen's middle, where another app's card sits once one has been opened
+        /// (Messages, after ExternalLinkTests: the test read its white card as Cra's, 8 Dec 2026).
         func cardInTheSwitcher(_ name: String) -> (r: Int, g: Int, b: Int) {
             let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
@@ -1865,7 +1947,7 @@ final class IncognitoTests: BrowserTestCase {
                        withVelocity: .slow, thenHoldForDuration: 1.5)
             sleep(2)
             keep(name)
-            return screenColour(x: 0.5, y: 0.35)
+            return screenColour(x: 0.8, y: 0.35)
         }
         let open = cardInTheSwitcher("switcher-normal-page")
         XCTAssertGreaterThan(open.r + open.g + open.b, 600, "a normal page shows in its card: \(open)")
@@ -2032,7 +2114,6 @@ final class SpacesTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["space-tab-A Story"].exists)
         app.buttons["space-folder-Work"].tap()
         XCTAssertTrue(app.buttons["space-tab-Docs"].waitForExistence(timeout: 2))
-        sleep(1)
         keep("spaces")
         app.buttons["space-folder-Work"].tap()
         XCTAssertFalse(app.buttons["space-tab-Docs"].waitForExistence(timeout: 1))
@@ -2059,7 +2140,6 @@ final class SpacesTests: BrowserTestCase {
         noThanks.tap()
         let title = app.staticTexts["space-title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        sleep(1)
         keep("many-spaces")
         let window = app.windows.firstMatch.frame
         XCTAssertEqual(title.frame.minX - window.minX, 29, accuracy: 2, "the title starts at the sheet's margin")
@@ -2193,7 +2273,6 @@ final class SpacesTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["Pin to Space:"].waitForExistence(timeout: 5), "the pin menu lists the Mac's Spaces")
         XCTAssertTrue(app.buttons["Favorite in App"].exists)
         XCTAssertTrue(app.buttons["Pin to Folder…"].exists)
-        sleep(1)
         keep("pin-menu")
         app.buttons["Work"].tap()
         let pinned = NSPredicate(format: "label == 'Pinned'")
@@ -2360,12 +2439,10 @@ final class SpacesTests: BrowserTestCase {
         // Arc Search's "Every tab, anywhere." card points at the Spaces button and opens the sheet.
         let card = app.buttons["sync-card-open"]
         XCTAssertTrue(card.waitForExistence(timeout: 8))
-        sleep(1)
         keep("sync-card")
         card.tap()
         XCTAssertTrue(app.staticTexts["sync-title"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["sync-title"].label, "Sync with Cra for Mac")
-        sleep(1)
         keep("sync-intro")
         app.buttons["sync-have-mac"].tap()
         XCTAssertTrue(app.staticTexts["sync-detail-title"].waitForExistence(timeout: 3))
@@ -2423,7 +2500,6 @@ final class FavoritesTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Starred"].waitForExistence(timeout: 3), "the favorite is listed under the empty field")
-        sleep(1)
         keep("favorites")
         app.textFields["search-field"].typeText("x")
         XCTAssertFalse(app.staticTexts["Starred"].waitForExistence(timeout: 1), "typing replaces the favorites with suggestions")
@@ -2441,7 +2517,7 @@ final class FavoritesTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(cards.firstMatch)
         let titles = cards.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
         XCTAssertEqual(titles, ["Second", "Starred", "Starred"], "switched to the first, then a new tab for the one on screen")
     }
@@ -2630,7 +2706,6 @@ final class OnboardingTests: BrowserTestCase {
         // The four cards wrap and scroll; the last one comes up clear of Next.
         let last = app.staticTexts["Navigate faster"]
         XCTAssertTrue(app.staticTexts["Meet your new favorite browser"].waitForExistence(timeout: 3))
-        sleep(1)
         keep("xxxl-meet")
         XCTAssertTrue(scroll.exists, "meet: the cards scroll")
         XCTAssertLessThanOrEqual(scroll.frame.maxY, next.frame.minY + 0.5, "meet: the cards end above Next")
@@ -2660,7 +2735,6 @@ final class OnboardingTests: BrowserTestCase {
         XCTAssertTrue(check.waitForExistence(timeout: 5))
         next.tap()
         XCTAssertTrue(app.buttons["icon-violet"].waitForExistence(timeout: 3))
-        sleep(1)
         keep("xxxl-icon")
         next.tap()
         XCTAssertTrue(app.switches["onboarding-blocking"].waitForExistence(timeout: 3))
@@ -2672,7 +2746,6 @@ final class OnboardingTests: BrowserTestCase {
         // The last step's words end above Set as Default and Skip, which grows to hold its two lines.
         let skip = app.buttons["onboarding-skip"]
         XCTAssertTrue(skip.waitForExistence(timeout: 4))
-        sleep(1)
         keep("xxxl-default")
         XCTAssertGreaterThan(next.frame.height, 60, "default: Set as Default Browser wraps in a taller button: \(next.frame)")
         XCTAssertTrue(scroll.exists, "default: the words scroll")
@@ -2697,7 +2770,6 @@ final class OnboardingTests: BrowserTestCase {
         next.tap()
         XCTAssertTrue(app.staticTexts["Meet your new favorite browser"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["No more virtual dust bunnies"].exists)
-        sleep(1)
         keep("onboarding-meet")
         next.tap()
         // The device can answer (the canned model), so Browse for Me gets its step: tried on a
@@ -2705,46 +2777,37 @@ final class OnboardingTests: BrowserTestCase {
         XCTAssertTrue(app.staticTexts["Let Cra search and summarize for you"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["things to do in paris"].exists)
         XCTAssertFalse(next.isHittable, "Next waits for the try")
-        sleep(1)
         keep("onboarding-browse")
         app.buttons["onboarding-try"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["onboarding-check"].waitForExistence(timeout: 5))
-        sleep(1)
         keep("onboarding-browse-done")
         next.tap()
         XCTAssertTrue(app.staticTexts["onboarding-title"].waitForExistence(timeout: 3))
         XCTAssertEqual(app.staticTexts["onboarding-title"].label, "Pinch to summarize any web page")
-        sleep(1)
         keep("onboarding-pinch")
         app.descendants(matching: .any)["onboarding-pinch-page"].pinch(withScale: 0.5, velocity: -1)
         XCTAssertTrue(app.descendants(matching: .any)["onboarding-check"].waitForExistence(timeout: 5), "a pinch summarizes the page")
-        sleep(1)
         keep("onboarding-pinch-done")
         next.tap()
         XCTAssertTrue(app.staticTexts["Pick an icon for your home screen"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["icon-violet"].exists)
-        sleep(1)
         keep("onboarding-icon")
         next.tap()
         XCTAssertTrue(app.staticTexts["Get what you need, without the noise"].waitForExistence(timeout: 3))
         XCTAssertEqual(next.label, "Let\u{2019}s go")
         app.switches["onboarding-blocking"].switches.firstMatch.tap()
-        sleep(1)
         keep("onboarding-blocking")
         next.tap()
         // "Never see another ad.", then the inset sheet with the way to the default browser.
         XCTAssertTrue(app.buttons["onboarding-skip"].waitForExistence(timeout: 4))
         XCTAssertEqual(app.staticTexts["onboarding-title"].label, "Never see another ad.")
-        sleep(1)
         keep("onboarding-default")
         next.tap()
         XCTAssertTrue(app.staticTexts["onboarding-howto"].waitForExistence(timeout: 3))
-        sleep(1)
         keep("onboarding-howto")
         app.buttons["onboarding-later"].tap()
         XCTAssertTrue(app.textFields["search-field"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
         keep("onboarding-after")
     }
 }
@@ -2759,7 +2822,6 @@ final class PageBasicsTests: BrowserTestCase {
         launch(["-CraOpenURL", "data:text/html,<meta/name=viewport/content=width=device-width><title>Plain</title><h1>Plain</h1>",
                 "-CraSearch", "NO", "-CraAppearance", "dark"])
         waitForPage("Plain")
-        sleep(1)
         keep("plain-page-dark")
         guard let capture = capture() else {
             throw XCTSkip("XCTest screen capture is blank on this display (iPhone Duo inner screen); the pixel check cannot judge Cra here")
@@ -2833,7 +2895,6 @@ final class EmptyHomeTests: BrowserTestCase {
         // A flick across its right-hand side, downwards: clockwise.
         let from = logo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2))
         from.press(forDuration: 0.05, thenDragTo: logo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)), withVelocity: .fast, thenHoldForDuration: 0)
-        sleep(1)
         keep("empty-home")
         XCTAssertNotEqual(logo.value as? String, "0.0 turns")
         app.buttons["bar-search"].tap()
@@ -2857,7 +2918,6 @@ final class EmptyHomeTests: BrowserTestCase {
         XCTAssertFalse(app.buttons["bar-menu"].exists, "no page menu with no page")
         let from = logo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.2))
         from.press(forDuration: 0.05, thenDragTo: logo.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)), withVelocity: .fast, thenHoldForDuration: 0)
-        sleep(1)
         keep("empty-home-tab-row")
         XCTAssertNotEqual(logo.value as? String, "0.0 turns")
         // App Settings opens from the home's gear, and the home is still there behind it. The dots are the home's
@@ -2912,7 +2972,7 @@ final class EmptyHomeTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(card)
         card.swipeUp(velocity: .fast)
         // The last tab gone, the sheet comes up ready to type (as without the dots); put away, the home is left.
         let field = app.textFields["search-field"]
@@ -3025,7 +3085,6 @@ final class BrowseToggleTests: BrowserTestCase {
         XCTAssertTrue(browse.waitForExistence(timeout: 5), "the switch shows on a Browse for Me page")
         XCTAssertTrue(browse.isSelected)
         XCTAssertEqual(engine.label, "Google")
-        sleep(1)
         keep("browse-toggle")
         engine.tap()
         let engineOn = NSPredicate(format: "isSelected == true")
@@ -3053,14 +3112,13 @@ final class BrowseToggleTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(card)
         card.swipeUp(velocity: .fast)
         // The last tab gone, the sheet comes up; put away, it leaves the empty home, without the switch.
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         let start = field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 200)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(app.images["logo"].waitForExistence(timeout: 5))
-        sleep(1)
         keep("browse-toggle-tab-closed")
         XCTAssertFalse(browse.exists, "the closed tab's switch went with it")
     }
@@ -3179,7 +3237,6 @@ final class ShareExtensionTests: BrowserTestCase {
         }
         cra.tap()
         XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 8))
-        sleep(1)
         keep("share-saved")
         // #829: the place says it's the iPhone's, not a Mac Space.
         let place = app.buttons["share-destination"]
@@ -3206,7 +3263,6 @@ final class TranslateTests: BrowserTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertEqual(row.label, "Translate")
         row.tap()
-        sleep(1)
         keep("translated")
         app.buttons["bar-menu"].tap()
         app.buttons["menu-row-displayOptions"].tap()
@@ -3277,7 +3333,6 @@ final class WidgetGuideTests: BrowserTestCase {
         let title = app.staticTexts["widget-guide-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.label, "Bring Cra to your home screen")
-        sleep(1)
         keep("widget-guide-1")
         app.buttons["widget-guide-next"].tap()
         sleep(2)
@@ -3301,7 +3356,6 @@ final class AppIconDockTests: BrowserTestCase {
         for icon in ["segments", "midnight", "mono", "violet"] {
             XCTAssertTrue(app.buttons["icon-\(icon)"].exists, icon)
         }
-        sleep(1)
         keep("app-icon-picker-open")
         if MobileScreenClass.of(size: app.frame.size, isPad: UIDevice.current.userInterfaceIdiom == .pad).opensSheetsFull {
             XCTAssertLessThan(navigationBar.frame.minY, app.frame.height / 3,
@@ -3339,7 +3393,6 @@ final class AppIconDockTests: BrowserTestCase {
     func testArcIconSetChangesTheAppIcon() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
         XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
-        sleep(1)
         keep("app-icon-picker-arc-set")
         for icon in ["original", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary", "early-birds"] {
             XCTAssertTrue(reveal(icon, down: true), "\(icon) is in the picker")
@@ -3404,7 +3457,6 @@ final class AppIconDockTests: BrowserTestCase {
             XCTAssertTrue(app.buttons["icon-\(icon)"].exists, icon)
         }
         XCTAssertTrue(app.buttons["icon-segments"].isSelected, "the current icon is marked")
-        sleep(1)
         keep("icon-dock")
     }
 
@@ -3500,6 +3552,66 @@ final class CustomSearchEngineTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons["tab-card-1"].label, "custom.invalid", "the search went to the custom engine")
+    }
+}
+
+final class KagiSessionLinkTests: BrowserTestCase {
+    // promise: #1284
+    /// With Kagi as the engine, App Settings offers Kagi Session Link: a pasted private session link is kept (shown by
+    /// its last four characters, through a relaunch) in a file of its own, never in settings.json, and Remove takes it
+    /// off. Another engine shows no such row. CraCore's MobileKagiSessionLinkTests pins the address it searches with.
+    func testAPastedSessionLinkIsKeptAndRemoved() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        openAppSettings()
+        let menu = app.buttons["setting-search-engine"]
+        scrollUntilHittable(menu)
+        XCTAssertFalse(app.buttons["setting-kagi-link"].exists, "no session link with Google")
+        menu.tap()
+        app.buttons["Kagi"].firstMatch.tap()
+        let row = app.buttons["setting-kagi-link"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Kagi offers its session link")
+        scrollUntilHittable(row)
+        row.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("https://kagi.com/search?token=AbCdEf123456&q=%s")
+        keep("kagi-session-link")
+        app.alerts.buttons["Save"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS '••••3456'"), evaluatedWith: row)
+        waitForExpectations(timeout: 5)
+        let saved = try String(contentsOf: data.appendingPathComponent(KagiSessionLink.fileName), encoding: .utf8)
+        XCTAssertEqual(saved, "AbCdEf123456", "kept in its own file")
+        let settings = try String(contentsOf: data.appendingPathComponent("settings.json"), encoding: .utf8)
+        XCTAssertFalse(settings.contains("AbCdEf123456"), "never in settings.json")
+
+        // Through a relaunch.
+        app.terminate()
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        openAppSettings()
+        let again = app.buttons["setting-kagi-link"]
+        scrollUntilHittable(again)
+        XCTAssertTrue(again.label.contains("••••3456"), again.label)
+        again.tap()
+        XCTAssertTrue(app.alerts.buttons["Remove"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Remove"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS 'Search signed in to Kagi'"), evaluatedWith: again)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: data.appendingPathComponent(KagiSessionLink.fileName).path))
+    }
+
+    private func openAppSettings() {
+        XCTAssertTrue(app.buttons["bar-tabs"].waitForExistence(timeout: 10))
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
+        app.buttons["bar-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-default-browser"].waitForExistence(timeout: 5))
     }
 }
 
@@ -3706,7 +3818,6 @@ final class AppleIntelligenceTests: BrowserTestCase {
         let alert = app.alerts["Turn on Apple Intelligence"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.buttons["Open Settings"].exists)
-        sleep(1)
         keep("apple-intelligence-off")
         alert.buttons["Not Now"].tap()
         XCTAssertFalse(alert.waitForExistence(timeout: 1))
@@ -3725,6 +3836,28 @@ final class AppleIntelligenceTests: BrowserTestCase {
 }
 
 final class RecentTabsTests: BrowserTestCase {
+    // promise: #1325
+    func testAClosedTabOnAnotherPortShowsUnderTheEmptyField() throws {
+        let firstPort = try XCTUnwrap(URL(string: fixtureBase)?.port)
+        let secondPort = try XCTUnwrap(URL(string: secondFixtureBase)?.port)
+        launch(["-CraOpenURL", fixtureBase + "/port", "-CraSearch", "NO"])
+        waitForPage("Port \(firstPort)")
+        app.buttons["bar-search"].tap()
+        app.textFields["search-field"].typeText(secondFixtureBase + "/port\n")
+        waitForPage("Port \(secondPort)")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
+        waitForStillFrame(app.buttons["tab-card-1"])
+        app.buttons["tab-card-1"].swipeUp(velocity: .fast)
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
+        app.buttons["tab-card-0"].tap()
+        waitForPage("Port \(firstPort)")
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["suggestion-0"].staticTexts["Port \(secondPort)"].waitForExistence(timeout: 10),
+                      "a closed tab on another port is another page")
+        keep("recent-tabs-other-port")
+    }
+
     /// Under the empty search field: the Mac's pinned tabs, then the phone's recently closed tabs, never its open
     /// ones, which the tab switcher has (Arc Search as jefvel found it, PR #910). A Mac row opens a new tab; a
     /// closed one comes back from the archive instead of opening a copy.
@@ -3743,7 +3876,7 @@ final class RecentTabsTests: BrowserTestCase {
         // Second goes to the archive; First stays open.
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-1"].swipeUp(velocity: .fast)
         XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
         app.buttons["tab-card-0"].tap()
@@ -3786,7 +3919,7 @@ final class RecentTabsTests: BrowserTestCase {
         // Second goes to the archive.
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-1"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-1"])
         app.buttons["tab-card-1"].swipeUp(velocity: .fast)
         XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2))
         app.buttons["tab-card-0"].tap()

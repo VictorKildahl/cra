@@ -12,6 +12,7 @@ enum FolderGlyphTests {
         templateMask()
         arcEmblemSize()
         followsFrontPanel()
+        replacesFolder()
         imageRendering()
         backingScaleAndRemoval()
         symbolArtwork()
@@ -79,6 +80,32 @@ enum FolderGlyphTests {
             expect(sourceImage(mark) === cachedImage, "a toggle must reuse the image bitmap")
         }
         expect(glyph.hitTest(.zero) == nil, "the emblem must not intercept folder clicks")
+    }
+
+    /// More folder icons' Replace Folder: the emblem alone in the glyph's 16 pt square, the panels not drawn.
+    @MainActor
+    private static func replacesFolder() {
+        let glyph = makeGlyph()
+        let root = glyph.layer!
+        var alone = FolderEmblem(image: image(), coloring: .template)
+        alone.replacesFolder = true
+        show(glyph, emblem: alone)
+        expect(glyph.debugEmblem == "replaced", "Replace Folder draws the emblem in the folder's place")
+        let mark = imageLayer(in: root)!
+        expect(mark.bounds.size == CGSize(width: 16, height: 16), "the emblem fills the glyph's 16 pt square")
+        let center = mark.convert(CGPoint(x: 8, y: 8), to: root)
+        expect(distance(center, CGPoint(x: 10, y: 10)) < 0.001, "the emblem sits in the glyph's middle")
+        for open in [true, false] {
+            show(glyph, open: open, emblem: alone, animated: true)
+            expect(distance(mark.convert(CGPoint(x: 8, y: 8), to: root), center) < 0.001,
+                   "opening the folder doesn't tip an emblem that replaces it")
+        }
+        show(glyph, emblem: FolderEmblem(image: image(), coloring: .template))
+        expect(glyph.debugEmblem == "inside", "Inside Folder prints the emblem on the front again")
+        expect(imageLayer(in: root)!.bounds.size == CGSize(width: 9.5, height: 9.5),
+               "back inside, the emblem is Arc's size, with nothing left of the replaced one")
+        show(glyph, emblem: nil)
+        expect(glyph.debugEmblem == "folder" && imageLayer(in: root) == nil, "no emblem leaves the bare folder")
     }
 
     @MainActor

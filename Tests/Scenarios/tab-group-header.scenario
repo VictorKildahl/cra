@@ -2,7 +2,8 @@
 # header is Arc's: the pinned folders Project, Design open inside it and the closed Archive show their glyph and a medium
 # name, Archive its tab count under the pointer, and the Tidy Tabs group Reading a grey 13 pt name over its tabs, offering
 # Create Folder and ✕. On, every header is Dia's: the glyph, the name in semibold at the tabs' text size, ⌄ or › 4 pt after
-# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps Create Folder and ✕, Group 1 its ✕ (on
+# it, and no tab count, the ⌘-click group Group 1 and Reading too; Reading keeps its folder button, which says Create
+# Group on cards (TabGroupEdits.createFolderHelp), and ✕, Group 1 its ✕ (on
 # and off, Discussion #1104, link-group-close), and the closed
 # Archive gets its box under the pointer (tab-group-closed-row). Still on after a relaunch, and Arc's again with the switch
 # off. A header's count, box and buttons are read from its row with the pointer put on it (cra://debug?groupHeaders=).

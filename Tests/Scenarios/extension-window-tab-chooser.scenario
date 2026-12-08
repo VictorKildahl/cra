@@ -1,0 +1,27 @@
+# promise: #1354
+# An extension's own page that it opens with tabs.create while its window's page is in front (Trezor Connect's USB
+# permissions page, opened from its popup) asks for a USB device and gets Chrome's chooser over Cra's window, as a
+# website's page does (page-device-chooser). Chrome hangs an extension page's chooser from the extension's button in
+# the toolbar of the page's Chrome window, which Cra never shows: on 0.1.67 (engine -16 to -18) the chooser was made
+# and stayed off screen (pageDialogs n=0, the request pending), so a hardware wallet couldn't be paired. The tab
+# lands in the extension's window, which Cra keeps unseen as its page's host (#1269).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1200x800
+extension ${FIXTURES}/ExtensionWindowTabExtension
+cra://open?url=${PAGE}?n=window-tab
+expect-log GET /page\.html\?n=window-tab-host
+expect-log GET /page\.html\?n=window-tab-created-in-popup
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title+': '+settle('usb',navigator.usb.requestDevice({filters:[]}))","userGesture":true}
+expect-log "value":"Window tab USB: usb asked"
+wait 2
+cra://debug?pageDialogs=usb
+expect-log page dialog usb: chrome [0-9]+x[0-9]+ at=(page|window) front=1 .*buttons=.*Cancel
+cra://debug?pageDialogs=usb-cancel&press=Cancel
+expect-log page dialogs usb-cancel: pressed Cancel
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'said '+said.join(',')"}
+expect-log "value":"said usb:NotFoundError"
+reject-log fault:

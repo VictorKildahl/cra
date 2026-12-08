@@ -69,4 +69,19 @@ struct PickedTabsMenuTests {
         #expect(FolderShareLink.folder(from: link) == folder)
         #expect(FolderShareLink.url(for: FolderShareLink.picked([settings])) == nil)
     }
+
+    /// On Open folders on cards (after Dia) the row that makes Arc's folder at the top of Pinned makes a group in the first
+    /// pick's place, and says Group, as New Group with Tab does for one tab. With an Easel among the picks it counts items,
+    /// as Archive Items does. With cards off, Arc's row.
+    @Test func onCardsTheRowMakesAGroup() {
+        #expect(rows(.init(count: 2, cards: true)) == [
+            "Copy Links|Share 2 Items…",
+            "Change Icon…|Mute",
+            "Open in Split View|Duplicate|Move to|New Group with 2 Tabs",
+            "Archive Tabs|Archive Tabs Below",
+        ])
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true, cards: true)) == "New Group with 3 Items")
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: false)) == "New Folder with 2 Items")
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true)) == "New Folder with 3 Items")
+    }
 }

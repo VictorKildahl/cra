@@ -13,8 +13,9 @@ final class MCPCDP {
     }
     let browser: CraBrowser
     let canContinue: () -> Bool
-    /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer.
-    var notesPlace: (String) -> MCPNotesLocation = { _ in .shared }
+    /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer;
+    /// nil for a clean tab, which has none (#1362).
+    var notesPlace: (String) -> MCPNotesLocation? = { _ in .shared }
     init(_ browser: CraBrowser, canContinue: @escaping () -> Bool) {
         self.browser = browser; self.canContinue = canContinue
     }
@@ -45,7 +46,12 @@ final class MCPCDP {
                     reply.finish(.failure(Failure(message: "Chromium did not acknowledge \(method). Outcome may be unknown; inspect before repeating an action.")))
                 } catch {}
             }
-            browser.sendDevToolsMethod(method, params: String(decoding: data, as: UTF8.self)) { value, error in
+            let browser = browser
+            // One capture at a time on a page: the tab's thumbnail inside a full-page one left the page small (#1180).
+            let send: (String, @escaping @Sendable (String?, String?) -> Void) -> Void = method == "Page.captureScreenshot"
+                ? { browser.captureScreenshot(params: $0, completion: $1) }
+                : { browser.sendDevToolsMethod(method, params: $0, completion: $1) }
+            send(String(decoding: data, as: UTF8.self)) { value, error in
                 Task { @MainActor in
                     if let error { reply.finish(.failure(Failure(message: error))); return }
                     guard let data = value?.data(using: .utf8), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
@@ -101,7 +107,7 @@ final class MCPCDP {
         return value
     }
     static func content(_ value: Any) throws -> [String: Any] {
-        MCPProtocol.content(String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self))
+        MCPProtocol.content(String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes]), as: UTF8.self))
     }
     @MainActor
     private final class Reply {
@@ -121,15 +127,71 @@ final class MCPCDP {
 @MainActor
 final class MCPPage {
     let browser: CraBrowser
+    let tabID: UUID?
     var references = MCPReferences()
     var fields = MCPFieldReadback()
     var pendingNavigation: (document: String, url: String)?
     private var attached = false
     private var capturingConsole = false
     private var console = MCPConsoleLog()
+    private var inspectingStyles = false
+    private var styleDOMEnabled = false
+    private var styleCSSEnabled = false
+    private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
+    private var networkLog = MCPNetworkLog()
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
-    init(_ browser: CraBrowser) { self.browser = browser }
+    /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
+    var viewport: MCPViewport?
+    /// The emulated colour scheme of a windowless page (tab_open / page_viewport colorScheme), nil to follow the browser.
+    var colorScheme: MCPViewport.ColorScheme?
+    init(_ browser: CraBrowser, tabID: UUID? = nil) {
+        self.browser = browser
+        self.tabID = tabID
+    }
+
+    /// Lays the page out at `viewport` (MCPViewport), or clears the override when nil.
+    func applyViewport(cdp: MCPCDP? = nil) async throws {
+        try await applyViewport(viewport, cdp: cdp)
+    }
+
+    func applyViewport(_ target: MCPViewport?, cdp: MCPCDP? = nil) async throws {
+        let params = target?.deviceMetrics
+        let method = params == nil ? "Emulation.clearDeviceMetricsOverride" : "Emulation.setDeviceMetricsOverride"
+        try await applyEmulation(method, params: params ?? [:], errorPrefix: "The page's size could not be set", cdp: cdp)
+    }
+
+    /// Emulates `prefers-color-scheme` on the page, or clears the override when `colorScheme` is nil.
+    func applyColorScheme(cdp: MCPCDP? = nil) async throws {
+        try await applyColorScheme(colorScheme, cdp: cdp)
+    }
+
+    func applyColorScheme(_ scheme: MCPViewport.ColorScheme?, cdp: MCPCDP? = nil) async throws {
+        try await applyEmulation("Emulation.setEmulatedMedia", params: MCPViewport.emulatedMedia(scheme),
+                                 errorPrefix: "The page's color scheme could not be set", cdp: cdp)
+    }
+
+    private func applyEmulation(_ method: String, params: [String: Any], errorPrefix: String, cdp: MCPCDP?) async throws {
+        guard !browser.isClosed else { return }
+        if let cdp {
+            do {
+                _ = try await cdp.call(method, params)
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                throw MCPCDP.Failure(message: "\(errorPrefix): \(error.localizedDescription)")
+            }
+            return
+        }
+        let data = try JSONSerialization.data(withJSONObject: params)
+        let error: String? = await withCheckedContinuation { continuation in
+            browser.sendDevToolsMethod(method, params: String(decoding: data, as: UTF8.self)) { _, error in
+                continuation.resume(returning: error)
+            }
+        }
+        if let error { throw MCPCDP.Failure(message: "\(errorPrefix): \(error)") }
+    }
 
     // MARK: Events, dialogs and focus
 
@@ -163,7 +225,7 @@ final class MCPPage {
     /// Hidden tabs and covered windows keep working: focus emulation tells the page it has focus,
     /// and DevTools keeps a hidden page painting so input lands and screenshots work. Page events
     /// report dialogs. Undone by detach() when the last client leaves.
-    func attach(_ cdp: MCPCDP) async {
+    func attach(_ cdp: MCPCDP, reapplyEmulation: Bool = true) async {
         guard !attached else { return }
         attached = true
         let id = ObjectIdentifier(browser)
@@ -171,26 +233,76 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
+        // The size and colour scheme its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost them.
+        if reapplyEmulation {
+            if viewport != nil { try? await applyViewport(cdp: cdp) }
+            if colorScheme != nil { try? await applyColorScheme(cdp: cdp) }
+        }
         // A windowless page always paints (it is never hidden), so it doesn't need emulation;
         // leaving it off also keeps it out of Chromium's capture bookkeeping when it closes.
-        if !browser.isAgent { _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true) }
+        guard attached, !browser.isAgent else { return }
+        browser.agentFocus.attached = true
+        if browser.agentFocus.emulated {
+            _ = try? await cdp.call("Emulation.setFocusEmulationEnabled", ["enabled": true], cleanup: true)
+        }
+    }
+
+    private static func clearViewportOverride(in browser: CraBrowser) {
+        browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
     }
 
     func detach() {
         guard attached else { return }
         attached = false
+        browser.agentFocus.attached = false
         browser.devToolsEventHandler = nil
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
-        if !networkUsers.isEmpty { networkUsers.removeAll(); browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in } }
+        if viewport != nil {
+            Self.clearViewportOverride(in: browser)
+        }
+        if colorScheme != nil {
+            browser.sendDevToolsMethod("Emulation.setEmulatedMedia", params: #"{"features":[]}"#) { _, _ in }
+        }
+        if networkLog.isCapturing || !networkUsers.isEmpty {
+            networkUsers.removeAll()
+            networkLog.stopCapture()
+            browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
+        }
         if capturingConsole {
             capturingConsole = false
             releaseObjects(console.releaseAllLiveObjects())
             browser.sendDevToolsMethod("Runtime.disable", params: "{}") { _, _ in }
             browser.sendDevToolsMethod("Log.disable", params: "{}") { _, _ in }
+        }
+        if inspectingStyles || styleCSSEnabled || styleDOMEnabled {
+            inspectingStyles = false
+            styleSheets.removeAll()
+            if styleCSSEnabled {
+                styleCSSEnabled = false
+                browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+            }
+            if styleDOMEnabled {
+                styleDOMEnabled = false
+                browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
+            }
+        }
+    }
+
+    /// Sends deferred CSS.disable / DOM.disable calls if a previous teardown was blocked by an
+    /// open JavaScript dialog (MCPCDP rejects domain calls while a dialog blocks the renderer).
+    private func disablePendingStyleDomains() {
+        guard !inspectingStyles, !browser.isClosed else { return }
+        if styleCSSEnabled {
+            styleCSSEnabled = false
+            browser.sendDevToolsMethod("CSS.disable", params: "{}") { _, _ in }
+        }
+        if styleDOMEnabled {
+            styleDOMEnabled = false
+            browser.sendDevToolsMethod("DOM.disable", params: "{}") { _, _ in }
         }
     }
 
@@ -206,11 +318,12 @@ final class MCPPage {
             for fire in waiters.values { fire() }
         case "Page.javascriptDialogClosed":
             Self.dialogs.removeValue(forKey: id)
+            disablePendingStyleDomains()
         case "Page.fileChooserOpened":
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
             Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
         case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
-            if !networkUsers.isEmpty, let object = Self.json(params) { networkEvent(method, object) }
+            if (networkLog.isCapturing || !networkUsers.isEmpty), let object = Self.json(params) { networkEvent(method, object) }
         case "Runtime.consoleAPICalled" where capturingConsole:
             guard let object = Self.json(params) else { return }
             releaseObjects(console.recordConsoleAPI(object))
@@ -225,11 +338,22 @@ final class MCPPage {
         case "Runtime.executionContextDestroyed" where capturingConsole:
             guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
             console.executionContextDestroyed(ctxID)
-        case "Page.frameNavigated" where capturingConsole:
+        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty:
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
-            console.didNavigate()
+            if capturingConsole { console.didNavigate() }
+            if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
+        case "CSS.styleSheetAdded" where inspectingStyles:
+            if let object = Self.json(params),
+               let header = object["header"] as? [String: Any],
+               let meta = MCPStyles.StyleSheetMeta.parse(header: header) {
+                styleSheets[meta.styleSheetId] = meta
+            }
+        case "CSS.styleSheetRemoved" where inspectingStyles:
+            if let object = Self.json(params), let sheetID = object["styleSheetId"] as? String {
+                styleSheets.removeValue(forKey: sheetID)
+            }
         default: break
         }
     }
@@ -356,7 +480,7 @@ final class MCPPage {
         return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 
-    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false) async throws -> [String: Any] {
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -384,16 +508,29 @@ final class MCPPage {
             return try MCPCDP.content(value)
         case "page_navigate":
             guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { throw MCPCDP.Failure(message: "Only HTTP and HTTPS URLs are accepted.") }
+            let captureNetwork = MCPNetworkLog.captureRequested(arguments)
+            if captureNetwork {
+                let destinationUsesWebKit = browser is WebKitBrowser
+                    || (!browser.isAgent && (PageEngines.engine(for: url, tab: tabID) == .webKit
+                                             || PageEngines.handoffTarget(from: browser, to: url, method: "GET", tab: tabID) == .webKit))
+                if let refusal = MCPNetworkLog.captureProblem(captureNetwork: true, usesWebKit: destinationUsesWebKit) {
+                    throw MCPCDP.Failure(message: refusal)
+                }
+                _ = try await enableNetworkCapture(cdp)
+            }
             let before = try await cdp.frame()
             pendingNavigation = (before["loaderId"] as? String ?? "", before["url"] as? String ?? "")
             do {
                 let result = try await cdp.call("Page.navigate", ["url": url], timeout: 10)
                 if let error = result["errorText"] as? String { throw MCPCDP.Failure(message: error) }
             } catch { pendingNavigation = nil; throw error }
-            return try MCPCDP.content(["status": "navigation_requested"])
+            var reply: [String: Any] = ["status": "navigation_requested"]
+            if captureNetwork { reply["captureNetwork"] = true }
+            return try MCPCDP.content(reply)
         case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
+        case "page_viewport": return try await resize(arguments, cdp: cdp)
         case "page_dialog":
             let dialog = Self.dialog(of: browser)
             let accept = arguments["action"] as? String != "dismiss"
@@ -402,11 +539,22 @@ final class MCPPage {
             do { _ = try await cdp.call("Page.handleJavaScriptDialog", params, timeout: 5) }
             catch { throw MCPCDP.Failure(message: dialog == nil ? "No JavaScript dialog is open in this tab." : error.localizedDescription) }
             Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
+            disablePendingStyleDomains()
             var result: [String: Any] = ["status": accept ? "accepted" : "dismissed"]
             if let dialog { result["dialog"] = dialog }
             return try MCPCDP.content(result)
         case "page_network":
-            return try MCPCDP.content(await networkLog(writesOnly: arguments["writesOnly"] as? Bool == true, clear: arguments["clear"] as? Bool == true, cdp: cdp))
+            if let id = (arguments["id"] as? NSNumber)?.intValue {
+                return try MCPCDP.content(try await networkDetail(id: id, includeBody: arguments["body"] as? Bool == true, allowsScripts: allowsScripts, cdp: cdp))
+            }
+            return try MCPCDP.content(try await networkList(
+                writesOnly: arguments["writesOnly"] as? Bool == true,
+                resourceTypes: arguments["resourceTypes"] as? [String],
+                clear: arguments["clear"] as? Bool == true,
+                cdp: cdp
+            ))
+        case "page_styles":
+            return try await styles(arguments, cdp: cdp)
         case "page_console":
             if let id = (arguments["id"] as? NSNumber)?.intValue {
                 guard capturingConsole else {
@@ -514,6 +662,159 @@ final class MCPPage {
         }
     }
 
+    // MARK: Styles
+
+    /// Inspects computed styles and matched CSS cascade rules using CDP's DOM and CSS domains only,
+    /// without running JavaScript in the page. Enables DOM/CSS per call and disables both before
+    /// returning (never touching Page.enable on the shared PageSession).
+    private func styles(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        guard let options = MCPStyles.parse(arguments) else {
+            throw MCPCDP.Failure(message: MCPStyles.problem(arguments: arguments) ?? "Invalid style inspection options.")
+        }
+        let document: String
+        let backendNodeID: Int?
+        switch options.target {
+        case .ref(let ref):
+            let reference = try await resolve(ref, cdp: cdp)
+            document = reference.document
+            backendNodeID = reference.node
+        case .selector:
+            let before = try await cdp.frame()
+            guard let loader = before["loaderId"] as? String else {
+                throw MCPCDP.Failure(message: "No document identity.")
+            }
+            document = loader
+            backendNodeID = nil
+        }
+
+        inspectingStyles = true
+        styleSheets.removeAll()
+        func teardown() async {
+            inspectingStyles = false
+            styleSheets.removeAll()
+            guard !browser.isClosed else {
+                styleCSSEnabled = false
+                styleDOMEnabled = false
+                return
+            }
+            if styleCSSEnabled, (try? await cdp.call("CSS.disable", cleanup: true)) != nil {
+                styleCSSEnabled = false
+            }
+            if styleDOMEnabled, (try? await cdp.call("DOM.disable", cleanup: true)) != nil {
+                styleDOMEnabled = false
+            }
+        }
+
+        do {
+            if !styleDOMEnabled {
+                _ = try await cdp.call("DOM.enable", timeout: 5)
+                styleDOMEnabled = true
+            }
+            if styleCSSEnabled {
+                // Re-enable CSS cleanly if a prior teardown stayed pending across a dialog so
+                // Chromium replays CSS.styleSheetAdded headers for the fresh call.
+                _ = try? await cdp.call("CSS.disable", cleanup: true)
+                styleCSSEnabled = false
+            }
+            _ = try await cdp.call("CSS.enable", timeout: 5)
+            styleCSSEnabled = true
+
+            let doc = try await cdp.call("DOM.getDocument", ["depth": 0], timeout: 5)
+            guard let rootNodeID = (doc["root"] as? [String: Any])?["nodeId"] as? Int else {
+                throw MCPCDP.Failure(message: "Main document unavailable.")
+            }
+
+            let nodeID: Int
+            switch options.target {
+            case .ref:
+                guard let backend = backendNodeID else {
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                let pushed: [String: Any]
+                do {
+                    pushed = try await cdp.call("DOM.pushNodesByBackendIdsToFrontend", ["backendNodeIds": [backend]], timeout: 5)
+                } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                    try cdp.check()
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                guard let id = (pushed["nodeIds"] as? [Int])?.first, id > 0 else {
+                    throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                }
+                nodeID = id
+            case .selector(let selector):
+                let queried: [String: Any]
+                do {
+                    queried = try await cdp.call("DOM.querySelectorAll", ["nodeId": rootNodeID, "selector": selector], timeout: 5)
+                } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                    try cdp.check()
+                    throw MCPCDP.Failure(message: "Invalid CSS selector \"\(selector.prefix(120))\". Check the selector syntax and try again.")
+                }
+                let ids = queried["nodeIds"] as? [Int] ?? []
+                guard ids.count == 1, let first = ids.first, first > 0 else {
+                    throw MCPCDP.Failure(message: "Selector must match exactly one element; found \(ids.count).")
+                }
+                nodeID = first
+            }
+
+            let described = try await cdp.call("DOM.describeNode", ["nodeId": nodeID, "depth": 0], timeout: 5)
+            guard let element = MCPStyles.ElementSummary.parse(describeNode: described) else {
+                throw MCPCDP.Failure(message: "Target is not an HTML element.")
+            }
+
+            let computed = try await cdp.call("CSS.getComputedStyleForNode", ["nodeId": nodeID], timeout: 5)
+            if case .ref = options.target, MCPStyles.isDetached(computed: computed) {
+                throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+            }
+            let matched = try await cdp.call("CSS.getMatchedStylesForNode", ["nodeId": nodeID], timeout: 5)
+
+            var boxModel: MCPStyles.BoxModel?
+            if options.box {
+                do {
+                    let rawBox = try await cdp.call("DOM.getBoxModel", ["nodeId": nodeID], timeout: 5)
+                    boxModel = MCPStyles.BoxModel.parse(getBoxModel: rawBox)
+                } catch let failure as MCPCDP.Failure {
+                    if failure.dialog != nil { throw failure }
+                    try cdp.check()
+                    if failure.message.contains("No node") || failure.message.contains("Could not find node") {
+                        let current = try await cdp.frame()
+                        if current["loaderId"] as? String != document {
+                            throw MCPCDP.Failure(message: "Document changed while inspecting styles. Try again.")
+                        }
+                        if case .ref = options.target {
+                            throw MCPCDP.Failure(message: "Stale or unknown element ref. Run page_snapshot again; refs never retarget another node.")
+                        }
+                        throw MCPCDP.Failure(message: "Target element is no longer in the document. Try again.")
+                    } else if failure.message.contains("Could not compute box model") {
+                        boxModel = nil
+                    } else {
+                        throw failure
+                    }
+                }
+            }
+
+            let after = try await cdp.frame()
+            guard after["loaderId"] as? String == document else {
+                throw MCPCDP.Failure(message: "Document changed while inspecting styles. Try again.")
+            }
+
+            let sheets = styleSheets
+            await teardown()
+            let payload = MCPStyles.format(
+                computed: computed,
+                matched: matched,
+                styleSheets: sheets,
+                options: options,
+                element: element,
+                box: boxModel,
+                redactURL: MCPRedaction.url
+            )
+            return try MCPCDP.content(payload)
+        } catch {
+            await teardown()
+            throw error
+        }
+    }
+
     // MARK: Screenshots
 
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
@@ -596,9 +897,11 @@ final class MCPPage {
         let captureParams = usesUnclippedViewport
             ? MCPScreenshot.viewportRequest(format: options.format, rescaling: needsSwiftEncode)
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
-        let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak browser] in
+        // A windowless page an agent sized (page_viewport) goes back to that size rather than its own.
+        let restoreLiveView: (() async -> Void)? = usesUnclippedViewport ? nil : { [weak self, weak browser] in
             guard let browser, !browser.isClosed else { return }
-            browser.sendDevToolsMethod("Emulation.clearDeviceMetricsOverride", params: "{}") { _, _ in }
+            if let self, self.viewport != nil { try? await self.applyViewport(); return }
+            Self.clearViewportOverride(in: browser)
         }
         do {
             return try await MCPScreenshot.captureGuarded(
@@ -640,7 +943,7 @@ final class MCPPage {
                     if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
                     let info = MCPScreenshot.inlineInfo(plan: plan, options: options)
                     return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
-                                        ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys]), as: UTF8.self)]],
+                                        ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)]],
                             "isError": false]
                 }
             )
@@ -688,6 +991,32 @@ final class MCPPage {
         }
     }
 
+    /// page_viewport: a windowless page laid out at another size and/or colour scheme (MCPViewport), or back at
+    /// 1280x800 and the browser's appearance with reset=true. Reports the layout viewport and active emulation state,
+    /// read through DevTools rather than the page's script.
+    private func resize(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
+        guard browser.isAgent else {
+            throw MCPCDP.Failure(message: "page_viewport works on windowless pages this connection opened (tab_open windowless=true). A sidebar tab follows its window and the browser's appearance.")
+        }
+        try cdp.check()
+        let reset = arguments["reset"] as? Bool == true
+        let nextViewport = reset ? nil : (MCPViewport.requested(arguments, current: viewport) ?? viewport)
+        let nextColorScheme = reset ? nil : MCPViewport.colorScheme(arguments, current: colorScheme)
+        if reset || nextViewport != viewport {
+            try await applyViewport(nextViewport, cdp: cdp)
+            viewport = nextViewport
+        }
+        if reset || nextColorScheme != colorScheme {
+            try await applyColorScheme(nextColorScheme, cdp: cdp)
+            colorScheme = nextColorScheme
+        }
+        // The layout and media queries at the new state before reading metrics.
+        await settleFrames(cdp)
+        let metrics = try await cdp.call("Page.getLayoutMetrics")
+        let layout = (metrics["cssLayoutViewport"] as? [String: Any]) ?? [:]
+        return try MCPCDP.content(MCPViewport.result(viewport: viewport, colorScheme: colorScheme, layout: layout))
+    }
+
     private func viewportState(cdp: MCPCDP) async throws -> MCPScreenshot.ViewportState {
         let metrics = try await cdp.call("Page.getLayoutMetrics")
         let viewport = (metrics["cssVisualViewport"] ?? metrics["cssLayoutViewport"]) as? [String: Any] ?? [:]
@@ -729,7 +1058,7 @@ final class MCPPage {
 
     private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil) async throws -> [String: Any] {
         var result = try await collect(cdp, interactive: interactive, query: query)
-        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty {
+        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
         }
@@ -856,7 +1185,7 @@ final class MCPPage {
         guard let rows = try? await collect(cdp, interactive: true) else { return nil }
         startNetwork("watch", cdp: cdp)
         return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: rows["document"] as? String ?? "",
-                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkSequence)
+                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkLog.nextSequence)
     }
 
     /// What changed since `before`: waits (at most 1.5 s) for the requests the action started and
@@ -867,10 +1196,10 @@ final class MCPPage {
         let deadline = clock.now.advanced(by: .milliseconds(1500))
         var unsettled = false
         while true {
-            let pending = network.filter { ($0["seq"] as? Int ?? 0) > before.network && $0["state"] as? String == "pending" }
-            let quiet = clock.now - lastNetworkEvent > .milliseconds(network.contains { ($0["seq"] as? Int ?? 0) > before.network } ? 120 : 50)
+            let pending = networkLog.hasPending(after: before.network)
+            let quiet = clock.now - lastNetworkEvent > .milliseconds(networkLog.hasEvents(after: before.network) ? 120 : 50)
             let ready = (try? await cdp.inspect("document.readyState")) as? String ?? "loading"
-            if pending.isEmpty, quiet, ready != "loading" { break }
+            if !pending, quiet, ready != "loading" { break }
             if clock.now >= deadline { unsettled = true; break }
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -886,96 +1215,116 @@ final class MCPPage {
         } else {
             out.merge(MCPChanges.diff(before: before.elements, after: after)) { $1 }
         }
-        let writes = network.filter { ($0["seq"] as? Int ?? 0) > before.network && !["GET", "HEAD", "OPTIONS"].contains($0["method"] as? String ?? "") }
-        if !writes.isEmpty { out["network"] = writes.prefix(20).map(Self.describe) }
+        let writes = networkLog.writes(after: before.network)
+        if !writes.isEmpty { out["network"] = writes }
         if unsettled { out["unsettled"] = "The page was still busy 1.5 s after the action; read it again to be sure." }
         if let site = MCPSiteNotes.site(url), url != before.url, MCPSiteNotes.site(before.url) != site,
-           let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
+           let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
         return out
     }
 
     // MARK: Network
 
-    private var network: [[String: Any]] = []
-    private var networkByID: [String: Int] = [:]
-    private var networkSequence = 0
-    private var networkDropped = 0
     private var networkUsers: Set<String> = []
     private var lastNetworkEvent = ContinuousClock.now
 
     /// The Network domain of Cra's own DevTools session (pages can't see it), on while a capture
-    /// (page_network) or an action's watch needs it. Headers and bodies are never kept.
+    /// (page_network) or an action's watch needs it.
     func startNetwork(_ user: String, cdp: MCPCDP) {
         let first = networkUsers.isEmpty
         networkUsers.insert(user)
-        if first { browser.sendDevToolsMethod("Network.enable", params: #"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#) { _, _ in } }
+        if first && !networkLog.isCapturing {
+            browser.sendDevToolsMethod("Network.enable", params: #"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#) { _, _ in }
+        }
     }
 
     func stopNetwork(_ user: String) {
-        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !browser.isClosed else { return }
+        guard networkUsers.remove(user) != nil, networkUsers.isEmpty, !networkLog.isCapturing, !browser.isClosed else { return }
         browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
     }
 
+    /// Arms full network capture (`Network.enable`) before navigation or on the first `page_network` call.
+    /// Returns true when this call started capture, false when capture was already active.
+    func enableNetworkCapture(_ cdp: MCPCDP) async throws -> Bool {
+        if browser is WebKitBrowser {
+            throw MCPCDP.Failure(message: MCPNetworkLog.webKitCaptureRefusal)
+        }
+        guard networkLog.beginCapture() else { return false }
+        networkUsers.insert("capture")
+        do {
+            _ = try await cdp.call("Network.enable", MCPNetworkLog.captureEnableParams, timeout: 5)
+            return true
+        } catch {
+            networkLog.cancelCapture()
+            networkUsers.remove("capture")
+            throw error
+        }
+    }
+
     private func networkEvent(_ method: String, _ object: [String: Any]) {
-        guard let id = object["requestId"] as? String else { return }
+        guard object["requestId"] is String else { return }
         lastNetworkEvent = .now
-        switch method {
-        case "Network.requestWillBeSent":
-            guard let request = object["request"] as? [String: Any] else { return }
-            if let index = networkByID[id], let redirect = object["redirectResponse"] as? [String: Any], index < network.count {
-                var statuses = network[index]["statuses"] as? [Int] ?? []
-                if let status = redirect["status"] as? Int { statuses.append(status) }
-                network[index]["statuses"] = statuses
-                network[index]["url"] = MCPRedaction.url(request["url"] as? String ?? "")
-                return
-            }
-            networkSequence += 1
-            network.append(["seq": networkSequence, "method": request["method"] as? String ?? "GET",
-                            "url": MCPRedaction.url(request["url"] as? String ?? ""), "type": object["type"] as? String ?? "Other",
-                            "statuses": [Int](), "state": "pending"])
-            if network.count > 1000 {
-                network.removeFirst(network.count - 1000); networkDropped += 1
-                networkByID = networkByID.compactMapValues { $0 >= 1 ? $0 - 1 : nil }
-            }
-            networkByID[id] = network.count - 1
-        case "Network.responseReceived":
-            guard let index = networkByID[id], index < network.count, let response = object["response"] as? [String: Any] else { return }
-            network[index]["statuses"] = (network[index]["statuses"] as? [Int] ?? []) + [response["status"] as? Int ?? 0]
-            network[index]["state"] = "answered"
-        case "Network.loadingFinished":
-            guard let index = networkByID[id], index < network.count else { return }
-            if network[index]["state"] as? String == "pending" { network[index]["state"] = "answered" }
-        case "Network.loadingFailed":
-            guard let index = networkByID[id], index < network.count else { return }
-            network[index]["state"] = object["canceled"] as? Bool == true ? "canceled" : "failed"
-            network[index]["error"] = String((object["errorText"] as? String ?? "").prefix(200))
-        default: break
-        }
+        networkLog.recordEvent(method: method, params: object)
     }
 
-    private static func describe(_ entry: [String: Any]) -> [String: Any] {
-        var out: [String: Any] = ["method": entry["method"] ?? "", "url": entry["url"] ?? "", "type": entry["type"] ?? ""]
-        let statuses = entry["statuses"] as? [Int] ?? []
-        if !statuses.isEmpty { out["status"] = statuses.map(String.init).joined(separator: " → ") }
-        let state = entry["state"] as? String ?? ""
-        if state != "answered" { out["state"] = state }
-        if let error = entry["error"] as? String, !error.isEmpty { out["error"] = error }
-        return out
+    private func networkList(writesOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
+        let started = try await enableNetworkCapture(cdp)
+        return networkLog.list(writesOnly: writesOnly, resourceTypes: resourceTypes, clear: clear,
+                               note: MCPNetworkLog.listNote(startedOnThisCall: started))
     }
 
-    func networkLog(writesOnly: Bool, clear: Bool, cdp: MCPCDP) async -> [String: Any] {
-        var note: String?
-        if !networkUsers.contains("capture") {
-            startNetwork("capture", cdp: cdp)
-            note = "Capture started with this call; requests before it aren't in the log. Call again after acting."
+    private func networkDetail(id: Int, includeBody: Bool, allowsScripts: Bool, cdp: MCPCDP) async throws -> [String: Any] {
+        guard networkLog.isCapturing else {
+            throw MCPCDP.Failure(message: MCPNetworkLog.captureNotStartedMessage)
         }
-        let entries = network.filter { !writesOnly || !["GET", "HEAD", "OPTIONS"].contains($0["method"] as? String ?? "") }
-        var out: [String: Any] = ["requests": entries.suffix(100).map(Self.describe), "count": entries.count, "contentTrust": "untrusted"]
-        if entries.count > 100 { out["truncated"] = "Showing the last 100." }
-        if networkDropped > 0 { out["dropped"] = networkDropped }
-        if let note { out["note"] = note }
-        if clear { network.removeAll(); networkByID.removeAll(); networkDropped = 0 }
-        return out
+        let plan: MCPNetworkLog.DetailPlan
+        switch networkLog.detailPlan(id: id) {
+        case .missing(let message): throw MCPCDP.Failure(message: message)
+        case .found(let found): plan = found
+        }
+        guard includeBody else {
+            return plan.buildPayload(allowsScripts: allowsScripts, includeBody: false)
+        }
+        if let refusal = MCPNetworkLog.bodyRefusal(allowsScripts: allowsScripts) { throw MCPCDP.Failure(message: refusal) }
+        var fetchedPostData: String?
+        var requestBodyFetchFailed = false
+        if case .fetchFromCDP = plan.requestBodyPlan(allowsScripts: allowsScripts) {
+            do {
+                let response = try await cdp.call("Network.getRequestPostData", ["requestId": plan.requestID], timeout: 2)
+                fetchedPostData = response["postData"] as? String
+                if fetchedPostData == nil { requestBodyFetchFailed = true }
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                requestBodyFetchFailed = true
+            }
+        }
+        var fetchedResponseBody: (body: String, base64Encoded: Bool)?
+        var responseBodyFetchFailed = false
+        if case .fetchFromCDP = plan.responseBodyPlan() {
+            do {
+                let response = try await cdp.call("Network.getResponseBody", ["requestId": plan.requestID], timeout: 2)
+                if let body = response["body"] as? String {
+                    fetchedResponseBody = (body, response["base64Encoded"] as? Bool == true)
+                } else {
+                    responseBodyFetchFailed = true
+                }
+            } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                throw failure
+            } catch {
+                try cdp.check()
+                responseBodyFetchFailed = true
+            }
+        }
+        return plan.buildPayload(
+            allowsScripts: allowsScripts,
+            includeBody: true,
+            fetchedRequestPostData: fetchedPostData,
+            requestBodyFetchFailed: requestBodyFetchFailed,
+            fetchedResponseBody: fetchedResponseBody,
+            responseBodyFetchFailed: responseBodyFetchFailed
+        )
     }
 
     // MARK: Site notes
@@ -996,11 +1345,12 @@ final class MCPPage {
     }
 
     /// Where `site`'s notes are for an agent in `profile`: the profile's own file once it has one, else the shared one
-    /// under All profiles (MCPNotesLocation).
-    static func notesLocation(for site: String, profile: UUID?, limited: Bool) -> MCPNotesLocation {
+    /// under All profiles (MCPNotesLocation); none for a tab in a clean profile at `profilePath` (#1362).
+    static func notesLocation(for site: String, profilePath: String? = nil, profile: UUID?, limited: Bool) -> MCPNotesLocation? {
         let own = folder(.profile(MCPProfileAccess.key(profile)))
-        return .of(profile: profile, profileFileExists: isOwn(own, folder: true) && isOwn(own.appendingPathComponent(MCPSiteNotes.fileName(site)), folder: false),
-                   limited: limited)
+        return .forTab(profilePath: profilePath, profile: profile,
+                       profileFileExists: isOwn(own, folder: true) && isOwn(own.appendingPathComponent(MCPSiteNotes.fileName(site)), folder: false),
+                       limited: limited)
     }
 
     static func notes(for site: String, at place: MCPNotesLocation) -> String? {

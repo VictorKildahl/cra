@@ -46,6 +46,17 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(set(skip.group(1).split("|")), coverage.NOT_HARNESSES,
                          "nightly.yml's harness loop skips other files than scripts/coverage.py's NOT_HARNESSES")
 
+    def test_the_sanitizer_loop_skips_harnesses_that_ignore_its_flags(self):
+        # A harness that never reads CRA_TEST_SWIFTC_FLAGS (directly or through scripts/harness-cracore.sh) runs
+        # exactly as on CI under every sanitizer: about 200 s of each sanitizer job's 1,015 (7 Dec 2026).
+        nightly = (ROOT / ".github/workflows/nightly.yml").read_text()
+        loop = re.search(r'for t in scripts/test-\*\.sh Tests/test-\*\.sh; do\n(.*?)\n\s*done', nightly, re.S)
+        self.assertIsNotNone(loop, "nightly.yml: no harness loop")
+        self.assertIn("grep -qE 'CRA_TEST_SWIFTC_FLAGS|harness-cracore.sh' \"$t\" || continue", loop.group(1))
+        blind = [s for s in looped() if not re.search(r"CRA_TEST_SWIFTC_FLAGS|harness-cracore\.sh", (ROOT / s).read_text())]
+        self.assertNotIn("scripts/test-dialogs.sh", blind)
+        self.assertIn("scripts/test-sdk-version.sh", blind)
+
 
 if __name__ == "__main__":
     unittest.main()

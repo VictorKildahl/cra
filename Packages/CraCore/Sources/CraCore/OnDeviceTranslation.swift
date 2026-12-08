@@ -28,9 +28,11 @@ public enum OnDeviceTranslation {
     /// Who translates the page. `availability` is nil when Apple wasn't asked (macOS 14, or a language
     /// Apple has no name for). A page Chromium already translated goes on with Chromium, so its
     /// Show Original and its next language stay Chromium's.
+    /// `google`: Settings ▸ Privacy ▸ "Translate with Google" (#1311, Victor's yes, 7 Dec 2026). Off by default; on,
+    /// every page goes to Chromium's Google Translate, which is faster on a long page but sends its text to Google.
     public static func engine(macOS: Int, source: String, target: String, availability: Availability?,
-                              chromiumTranslated: Bool = false) -> Engine {
-        guard macOS >= firstMacOS, !chromiumTranslated,
+                              chromiumTranslated: Bool = false, google: Bool = false) -> Engine {
+        guard !google, macOS >= firstMacOS, !chromiumTranslated,
               let from = appleLanguage(source), let to = appleLanguage(target), from != to else { return .chromium }
         switch availability {
         case .installed?, .supported?: return .onDevice

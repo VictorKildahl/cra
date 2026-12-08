@@ -1,0 +1,31 @@
+# promise: #1334
+# The "Cra updated!" card's links go through Air Traffic Control (cysazi on GitHub #1334): a route that matches
+# What's new's address opens it in the route's space and the window goes there, as for a URL typed in ⌘T (#421);
+# Sponsor Cra goes by crabrowser.app/go/sponsor to GitHub, and a route on GitHub's address moves the new tab
+# there once the redirect lands, as for a link from another app (#868). 0.1.67 opened both in the space in use.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "linkRoutes": [{"id": "E0000000-0000-0000-0000-000000000001", "match": "contains", "text": "crabrowser.app/release-notes", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}, {"id": "E0000000-0000-0000-0000-000000000002", "match": "contains", "text": "github.com/sponsors", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=home
+wait 2
+cra://debug?browserWindows=start
+expect-log Cra browser windows start: kind=normal space=Home .*open=\S*n=home 
+cra://debug?banner=0.1.98
+wait 1
+
+# What's new: its route sends it to Work, and the window follows.
+cra://debug?updatedCard=x&press=whatsNew
+wait 2
+cra://debug?browserWindows=whatsnew
+expect-log Cra browser windows whatsnew: kind=normal space=Work .*open=https://crabrowser\.app/release-notes\S*
+expect-log updated card link: .*release-notes\S* opens in its route's space Work$
+
+# Sponsor Cra from Home: through the site's redirect to GitHub, whose route moves the tab to Work.
+cra://action/previousSpace
+wait 1
+cra://debug?browserWindows=home
+expect-log Cra browser windows home: kind=normal space=Home 
+cra://debug?updatedCard=y&press=sponsor
+wait 6
+cra://debug?browserWindows=sponsor
+expect-log Cra browser windows sponsor: kind=normal space=Work .*open=https://github\.com/sponsors\S*

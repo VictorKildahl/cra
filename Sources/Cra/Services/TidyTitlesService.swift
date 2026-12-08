@@ -8,6 +8,35 @@ import Observation
 /// "Double-click to rename" shows under it for a few seconds.
 @MainActor @Observable
 final class TidyTitlesService {
+    /// Tabs renamed in the last few seconds: their rows show the subtitle and play the sweep once.
+    private(set) var effects: [UUID: Effect] = [:]
+
+    @ObservationIgnored private var requests: [UUID: Request] = [:]
+
+    @ObservationIgnored private let titleLayout: @MainActor (UUID, UUID) -> TidyTitleLayout?
+
+    @ObservationIgnored private let generate: @MainActor (String, String, String) async -> TidyTitles.Answer?
+
+    @ObservationIgnored private let modelAvailable: @MainActor () -> Bool
+
+    init(titleLayout: @escaping @MainActor (UUID, UUID) -> TidyTitleLayout? = { id, window in
+        SpaceListView.tidyTitleLayout(for: id, window: window)
+    }, generate: @escaping @MainActor (String, String, String) async -> TidyTitles.Answer? = { title, url, language in
+        await TidyTitlesService.ask(title: title, url: url, language: language)
+    }, modelAvailable: @escaping @MainActor () -> Bool = { TidyTabsService.shared.currentModelAvailable }) {
+        self.titleLayout = titleLayout
+        self.generate = generate
+        self.modelAvailable = modelAvailable
+    }
+
+    deinit {
+        let pending = Array(requests.values)
+        pending.forEach { $0.task?.cancel() }
+        Task { @MainActor in pending.forEach { $0.cancel() } }
+    }
+}
+
+extension TidyTitlesService {
     static let shared = TidyTitlesService()
 
     /// A rename the row is showing: what it was called, and since when.
@@ -16,9 +45,6 @@ final class TidyTitlesService {
         var oldTitle: String
         var start: Date
     }
-
-    /// Tabs renamed in the last few seconds: their rows show the subtitle and play the sweep once.
-    private(set) var effects: [UUID: Effect] = [:]
 
     /// Arc 1.171, two 120 fps recordings (4 Nov 2026): the rename started ~1 s after the pin (its
     /// server's round trip; Cra's model answers in ~0.5 s, so it waits the rest), the sweep and
@@ -31,8 +57,11 @@ final class TidyTitlesService {
               let delay = ProcessInfo.processInfo.environment["CRA_TIDY_TITLES_DELAY"].flatMap(Double.init), delay > 0 else { return 1.0 }
         return delay
     }()
+
     static let sweep: TimeInterval = 0.55
+
     static let subtitleShown: TimeInterval = 3.65
+
     static let subtitle = "Double-click to rename"
 
     private struct Request {
@@ -50,27 +79,6 @@ final class TidyTitlesService {
             reveal?.cancel()
             expiry?.cancel()
         }
-    }
-
-    @ObservationIgnored private var requests: [UUID: Request] = [:]
-    @ObservationIgnored private let titleLayout: @MainActor (UUID, UUID) -> TidyTitleLayout?
-    @ObservationIgnored private let generate: @MainActor (String, String, String) async -> TidyTitles.Answer?
-    @ObservationIgnored private let modelAvailable: @MainActor () -> Bool
-
-    init(titleLayout: @escaping @MainActor (UUID, UUID) -> TidyTitleLayout? = { id, window in
-        SpaceListView.tidyTitleLayout(for: id, window: window)
-    }, generate: @escaping @MainActor (String, String, String) async -> TidyTitles.Answer? = { title, url, language in
-        await TidyTitlesService.ask(title: title, url: url, language: language)
-    }, modelAvailable: @escaping @MainActor () -> Bool = { TidyTabsService.shared.currentModelAvailable }) {
-        self.titleLayout = titleLayout
-        self.generate = generate
-        self.modelAvailable = modelAvailable
-    }
-
-    deinit {
-        let pending = Array(requests.values)
-        pending.forEach { $0.task?.cancel() }
-        Task { @MainActor in pending.forEach { $0.cancel() } }
     }
 
     /// Disabling the feature invalidates work before asking its tasks/timers to stop.

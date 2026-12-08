@@ -2,7 +2,10 @@
 //   key previous-space <pid>   ⌃← (Mission Control's "Move left a space"), as a three-finger swipe to the right does:
 //                        from <pid>'s full-screen window's Space to the desktop beside it (#1275); prints "space changed"
 //                        once that window is off screen, or "no space change" and exits 3
-// Built by scripts/scenario.sh's `space` lines.
+//   key previous-app <pid>     ⌘⇥, as a hand switches back to the app it was in: brings <pid> forward if it was the app
+//                        before the one in front (#1280); prints "front" once <pid> is the frontmost app, or what is in
+//                        front instead and exits 3
+// Built by scripts/scenario.sh's `space` and `app` lines.
 #import <AppKit/AppKit.h>
 
 /// Whether <pid> has a window on screen that covers most of a display: its full-screen window (its Picture in Picture
@@ -21,24 +24,51 @@ static BOOL BigWindowOnScreen(pid_t pid) {
   return NO;
 }
 
+/// Keys pressed and let go in order through the window server, with `flags` held on each (`flags[i]`).
+static void Press(int n, const CGKeyCode* keys, const bool* downs, const CGEventFlags* flags) {
+  CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
+  for (int i = 0; i < n; i++) {
+    CGEventRef e = CGEventCreateKeyboardEvent(source, keys[i], downs[i]);
+    CGEventSetFlags(e, flags[i]);
+    CGEventPost(kCGHIDEventTap, e);
+    CFRelease(e);
+    usleep(40000);
+  }
+  if (source) CFRelease(source);
+}
+
+static BOOL InFront(pid_t pid) {
+  return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid;
+}
+
 int main(int argc, const char* argv[]) {
   @autoreleasepool {
-    if (argc < 3 || strcmp(argv[1], "previous-space") != 0) { fprintf(stderr, "usage: key previous-space <pid>\n"); return 2; }
+    if (argc < 3 || (strcmp(argv[1], "previous-space") != 0 && strcmp(argv[1], "previous-app") != 0)) {
+      fprintf(stderr, "usage: key previous-space|previous-app <pid>\n");
+      return 2;
+    }
     pid_t pid = atoi(argv[2]);
+    if (strcmp(argv[1], "previous-app") == 0) {
+      // Command held around the tab, as a keyboard sends them (55: left command, 48: tab).
+      CGKeyCode keys[4] = {55, 48, 48, 55};
+      bool downs[4] = {true, true, false, false};
+      CGEventFlags flags[4] = {kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, 0};
+      Press(4, keys, downs, flags);
+      // The workspace learns of the change through the run loop.
+      for (int i = 0; i < 60 && !InFront(pid); i++) [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+      if (InFront(pid)) { [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]]; printf("front\n"); return 0; }
+      NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+      printf("not front: %s (pid %d) is\n", front.localizedName.UTF8String ?: "nothing", front.processIdentifier);
+      return 3;
+    }
     if (!BigWindowOnScreen(pid)) { printf("no space change: pid %d has no full-screen window on screen to leave\n", pid); return 3; }
     // Control held around the arrow, as a keyboard sends them: the window server reads Mission Control's shortcut from
-    // the modifier state, not from flags set on the arrow alone.
-    CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStateHIDSystemState);
-    CGKeyCode keys[4] = {59, 123, 123, 59};   // left control down, ← down, ← up, control up
+    // the modifier state, not from flags set on the arrow alone (59: left control, 123: the left arrow).
+    CGKeyCode keys[4] = {59, 123, 123, 59};
     bool downs[4] = {true, true, false, false};
-    for (int i = 0; i < 4; i++) {
-      CGEventRef e = CGEventCreateKeyboardEvent(source, keys[i], downs[i]);
-      CGEventSetFlags(e, (i == 3 ? 0 : kCGEventFlagMaskControl) | (keys[i] == 123 ? kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad : 0));
-      CGEventPost(kCGHIDEventTap, e);
-      CFRelease(e);
-      usleep(40000);
-    }
-    if (source) CFRelease(source);
+    CGEventFlags arrow = kCGEventFlagMaskControl | kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad;
+    CGEventFlags flags[4] = {kCGEventFlagMaskControl, arrow, arrow, 0};
+    Press(4, keys, downs, flags);
     BOOL changed = NO;
     for (int i = 0; i < 60 && !(changed = !BigWindowOnScreen(pid)); i++) usleep(50000);
     // The Space's slide: what is on the desktop is only in front once it has settled.

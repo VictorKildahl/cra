@@ -211,6 +211,8 @@ final class TabStore {
     }
 
     func existingPage(_ id: UUID) -> WebPage? { pages[id] }
+    /// Every tab's page that is loaded now.
+    var loadedPages: [WebPage] { Array(pages.values) }
 
     // MARK: Pictures
 

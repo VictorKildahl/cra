@@ -1,0 +1,26 @@
+# promise: #1335
+# A window a page in a Little Window opens with window.open, and goes on using, stays a window of its own (#1335).
+# Dropbox's File ▸ Print opens its print page that way and prints it; #599's rule loaded it in the Little Window
+# instead and dropped the new page, so Dropbox's own page was replaced, the script was left with a closed window,
+# and nothing printed. A target=_blank link (no opener) still loads in the Little Window (little-window-stays).
+budget rss=800 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://debug?externalURL=${PAGE}?n=little
+expect-log GET /page\.html\?n=little
+wait 2
+cra://debug?littleShown=front
+expect-log little shown front: windows=1
+
+# The page opens a window from a click and keeps it, as Dropbox's Print does: a second Little Window with that page,
+# whose opener is the first one, still on its own page.
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"(window.printWindow=window.open('${PAGE}?n=print'),'opened '+!!printWindow)","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"opened true"
+expect-log GET /page\.html\?n=print
+wait 2
+cra://debug?littleShown=popup
+expect-log little shown popup: windows=2
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"'popup at '+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"popup at \?n=print"
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"'from '+window.opener?.location.search+' kept '+!window.opener?.printWindow.closed"}
+expect-log Cra cdp Runtime.evaluate .*"value":"from \?n=little kept true"

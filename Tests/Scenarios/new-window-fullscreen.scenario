@@ -1,8 +1,10 @@
 # New Window (⌘N) and New Incognito Window (⇧⌘N) from a window in full screen go full screen on a
 # Space of their own, with ⌘N's command bar up once there, as in Safari and Chrome; from a
 # windowed one they stay windowed (#528). It takes over Spaces, so it runs only with
-# CRA_SCENARIO_SCREEN=1 (CI).
+# CRA_SCENARIO_SCREEN=1 (CI). Each window that goes full screen fills its screen: on macOS 27 the new one could land
+# window-sized in a black full-screen Space (#1289, #1318).
 # promise: #528
+# promise: #1318
 requires screen
 budget rss=700 stalls50=5
 cra://open?url=${PAGE}?n=first
@@ -21,6 +23,8 @@ cra://action/newIncognitoWindow
 wait 4
 cra://debug?windowState=incognito
 expect-log window state incognito: main2 fullscreen=1 visible=1 onSpace=1
+expect-log full screen: in, window [0-9]+x[0-9]+ on a [0-9]+x[0-9]+ screen \(fills it\)
+reject-log full screen: in, .*doesn't fill it
 cra://action/closeWindow
 wait 3
 cra://debug?fullscreen=0

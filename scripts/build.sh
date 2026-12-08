@@ -77,11 +77,18 @@ scripts/fetch-sparkle.sh
 source scripts/swift-sdk-args.sh
 SWIFT_ARGS+=(--disable-index-store "${SWIFT_SDK_ARGS[@]}")
 [ -n "${CRA_SWIFT_JOBS:-}" ] && SWIFT_ARGS+=(-j "$CRA_SWIFT_JOBS")
+# Debug builds skip most of the Cra module nothing imports (scripts/slim-app-module.sh).
+if [ "$CONFIG" = debug ]; then source scripts/slim-app-module.sh; slim_app_module; fi
+# Debug builds decide what to compile again by each source's bytes, not its date: after a checkout, a branch switch or
+# CI restoring the last run's folder onto a fresh clone, only the files that really changed compile (every source
+# touched: 52 s -> 11 s here). Adding or removing it compiles everything once, as any change of flags does.
+[ "$CONFIG" = debug ] && SWIFT_ARGS+=(-Xswiftc -enable-incremental-file-hashing)
 
 swift build "${SWIFT_ARGS[@]}"
 # Asked, never guessed: with --arch, SwiftPM's products are in <scratch>/out/Products/<Config>, and an older
 # <arch>-apple-macosx folder from an earlier toolchain still holds an old Cra (scripts/lint.py swiftpm-bin-guess).
-BIN="$(swift build "${SWIFT_ARGS[@]}" --show-bin-path)"
+source scripts/swift-bin-path.sh
+BIN="$(swift_bin_path "${SWIFT_ARGS[@]}")"
 
 # APFS clone when on the same volume, falling back to ditto across volumes.
 clone_tree() { cp -cRp "$1" "$2" 2>/dev/null || ditto "$1" "$2"; }
@@ -94,8 +101,9 @@ trap 'rm -rf "$STAGE"' EXIT
 APP="$STAGE/Cra.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 
-cp "$BIN/Cra" "$APP/Contents/MacOS/$EXE"
-cp "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost"
+# Clones (copy on write) where the volume allows: the debug binary is ~90 MB.
+cp -c "$BIN/Cra" "$APP/Contents/MacOS/$EXE" 2>/dev/null || cp "$BIN/Cra" "$APP/Contents/MacOS/$EXE"
+cp -c "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost" 2>/dev/null || cp "$BIN/CraPluginHost" "$APP/Contents/MacOS/CraPluginHost"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" resources/Info.plist > "$APP/Contents/Info.plist"
 # CRA_BUNDLE_ID builds under another identifier: a test build signed with one's own team and
 # a provisioning profile for it (docs/release.md, "iCloud sync"). The data folder stays Cra's,
@@ -115,8 +123,9 @@ echo -n "APPL????" > "$APP/Contents/PkgInfo"
 # Cra's icon is Gilad's Icon Composer icon (resources/AppIcon.icon, PR #690). macOS 26 and later draw it in the Dark,
 # Clear and Tinted icon styles only from the bundle's catalog (Assets.car, named by CFBundleIconName, GitHub #739); the
 # .icns actool renders from it is the icon on macOS 14 and 15, the Alerts helper's and the DMG's.
+# The stamp reads Xcode's version.plist: `xcodebuild -version` took about 12 s on a fresh CI runner, then aborted.
 ICON_OUT="build/app-icon"
-ICON_STAMP="$({ xcodebuild -version 2>/dev/null | head -1; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
+ICON_STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
   cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
 if [ "$(cat "$ICON_OUT/.stamp" 2>/dev/null)" != "$ICON_STAMP" ] || \
@@ -233,14 +242,28 @@ for exe in "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" "$APP"
   [ -e "$exe" ] || continue
   lipo "$exe" -verify_arch "$ARCH" || { echo "$exe has no $ARCH code: $(lipo -archs "$exe")" >&2; exit 1; }
 done
+# Three checks that only read Cra's own binaries, at once; the build fails after all three if any failed.
+CHECK_PIDS=()
 # Cra's own binaries carry the SDK they were built with, so AppKit gives them this macOS's windows (#876).
 scripts/check-sdk-version.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
 # No call to a symbol a beta of the newest macOS can lack: 0.1.59's Date <= crashed on a macOS 27.2 beta.
 scripts/check-weak-imports.sh "$APP/Contents/MacOS/$EXE" "$APP/Contents/MacOS/CraPluginHost" \
-  "$DOCK_TILE/Contents/MacOS/CraDockTile"
+  "$DOCK_TILE/Contents/MacOS/CraDockTile" & CHECK_PIDS+=($!)
 # Agents run `Cra --mcp` in their own sandbox, where nothing from Cra.app may be mapped (crash-mcp-bridge-sandboxed-launch).
-scripts/check-mcp-bridge-launch.sh "$APP/Contents/MacOS/$EXE"
+# A binary that already passed isn't launched again (about 2 s of a build with nothing changed); a release always launches it.
+MCP_STAMP=()
+[ "${CRA_RELEASE:-}" = 1 ] || MCP_STAMP=(--stamp "$ROOT/build/.mcp-bridge-launch-passed")
+# A binary for the other CPU launches under Rosetta, which took 4-5 min on CI for this one launch. What it checks is how
+# Package.swift links (the same for both CPUs), so a debug build for the other CPU leaves it to the host's build.
+if [ "${CRA_RELEASE:-}" = 1 ] || [ "$ARCH" = "$(uname -m)" ]; then
+  scripts/check-mcp-bridge-launch.sh ${MCP_STAMP[@]+"${MCP_STAMP[@]}"} "$APP/Contents/MacOS/$EXE" & CHECK_PIDS+=($!)
+else
+  echo "check-mcp-bridge-launch: not launched for a $ARCH debug build on $(uname -m) (Rosetta); the $(uname -m) build checks it"
+fi
+CHECKS_FAILED=0
+for pid in "${CHECK_PIDS[@]}"; do wait "$pid" || CHECKS_FAILED=1; done
+[ "$CHECKS_FAILED" = 0 ] || exit 1
 
 # SwiftPM links Cra's own binaries with an rpath into the toolchain that built them
 # (/Applications/Xcode….app/…/usr/lib/swift-6.2/macosx, for back-deployed Swift libraries Cra doesn't load).
@@ -361,7 +384,8 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
   fi
   # iCloud sync (Settings ▸ General ▸ Sync) needs the container entitlements the profile grants
   # once iCloud Documents is on for the App ID. The first container is also named in Info.plist,
-  # so the folder shows in iCloud Drive as "Cra".
+  # as app data: not a "Cra" folder in iCloud Drive, as Arc's and Crest's sync isn't (#1368).
+  # The container is the same one, so older copies of Cra and the iPhone still sync with it.
   if CONTAINER="$($PB -c "Print :Entitlements:com.apple.developer.ubiquity-container-identifiers:0" "$PROFILE" 2>/dev/null)"; then
     for key in com.apple.developer.ubiquity-container-identifiers com.apple.developer.icloud-container-identifiers; do
       $PB -c "Add :$key array" "$APP_ENTITLEMENTS"
@@ -378,7 +402,7 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
       $PB -c "Add :com.apple.developer.icloud-container-environment string Production" "$APP_ENTITLEMENTS"
     fi
     $PB -c "Add :NSUbiquitousContainers dict" -c "Add :NSUbiquitousContainers:$CONTAINER dict" \
-        -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerIsDocumentScopePublic bool true" \
+        -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerIsDocumentScopePublic bool false" \
         -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerName string Cra" \
         -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerSupportedFolderLevels string Any" "$APP/Contents/Info.plist"
   else
@@ -407,12 +431,15 @@ LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchSe
 "$LSREGISTER" -u "$APP" >/dev/null 2>&1 || true
 if [ -d "$FINAL_APP" ]; then
   # Keep the existing Cra.app directory inode so LaunchServices doesn't launch duplicate instances.
-  rm -rf "$FINAL_APP/Contents"
+  # The old contents move aside first, so the app is without them only between two renames.
+  mv "$FINAL_APP/Contents" "$STAGE/old-contents"
   mv "$APP/Contents" "$FINAL_APP/Contents"
 else
   mv "$APP" "$FINAL_APP"
 fi
-rm -rf "$STAGE"
+# The stage (with the old app, ~450 MB) is deleted in the background: nothing reads it again.
+trap - EXIT
+rm -rf "$STAGE" </dev/null >/dev/null 2>&1 &
 "$LSREGISTER" -u "$FINAL_APP" >/dev/null 2>&1 || true
 echo "Built $FINAL_APP"
 

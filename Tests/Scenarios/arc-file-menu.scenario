@@ -2,13 +2,14 @@
 # The menu bar's File menu has Arc 1.172.1's rows and dividers (#279): Share… heads the
 # Capture section, New Profile sits with New Easel, Open Command Bar has a section of its own,
 # and Close Tab shows only while a tab is selected. New Space… moves to Spaces and New Folder…
-# to Tabs, where Arc keeps them. Each step reads the menu as it draws (menuRows).
+# to Tabs, where Arc keeps them. Each step reads the menu as it draws (menuRows). Install Page as App… (sites as
+# apps, Discussion #470) sits above Print, where Arc has none: Victor kept it there on 7 Dec 2026.
 budget rss=600 stalls50=10
 cra://open?url=${PAGE}
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?menuRows=File
-expect-log menu rows File: New Tab…\|New Window\|Blank Window\|New Incognito Window\|New Little Window\|Restore Last Closed Tab\|──\|Open Command Bar\|──\|New Profile\|New Easel\|──\|Close Window\|Close Tab\|──\|Share…\|Capture…\|Capture Full Page\|Capture in Portrait Mode\|Save Page As\|Print$
+expect-log menu rows File: New Tab…\|New Window\|Blank Window\|New Incognito Window\|New Little Window\|Restore Last Closed Tab\|──\|Open Command Bar\|──\|New Profile\|New Easel\|──\|Close Window\|Close Tab\|──\|Share…\|Capture…\|Capture Full Page\|Capture in Portrait Mode\|Save Page As\|Install Page as App…\|Print$
 cra://action/closeTab
 wait 1
 cra://debug?menuRows=File&label=no-tab

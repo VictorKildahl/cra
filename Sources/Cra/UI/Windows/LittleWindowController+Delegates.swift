@@ -1,0 +1,336 @@
+import AppKit
+import CraCEF
+import SwiftUI
+
+/// The window's NSWindowDelegate and its page's CraBrowserDelegate sides.
+/// Split from LittleWindowController.swift so that an edit compiles this part, not all of it (docs/development.md).
+extension LittleWindowController {
+    // MARK: NSWindowDelegate
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window else { return true }
+        // Before the page and its windows go: one of them may have the keyboard.
+        handBackFocus()
+        tooltipTimer?.invalidate(); hideTooltip()
+        closeCapture()
+        closePopup()
+        closeExtensions()
+        commandBar.close()
+        finder.close()
+        archivePage()
+        if let b = browser {
+            b.containerView.isHidden = true
+            // Its DevTools close with the page, an undocked window of theirs too.
+            for w in pageWindows { sender.removeChildWindow(w); w.orderOut(nil) }
+            b.close()  // -browserDidClose: drops the controller
+        }
+        return true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
+        closeCapture()
+        stopBarLook()
+        endPeek()
+        if browser == nil { app.removeLittleWindow(self) }
+    }
+
+    /// Arc's Little Arc closes back to the app it was opened over (#430). Left to AppKit, the
+    /// keyboard goes to Cra's next window, which brings the browser window (and its Space) forward.
+    /// The app comes forward before the window goes, so Cra is no longer in front by then.
+    private func handBackFocus() {
+        guard !handedBack, let window else { return }
+        handedBack = true
+        var key = NSApp.keyWindow
+        while let parent = key?.parent { key = parent }
+        // key != nil: with no key window and no popup, `key === popup` was nil === nil.
+        let keyIsThis = key != nil && (key === window || key === commandPanel || key === popup)
+        // A click on its close button while another app is in front closes it before AppKit makes Cra active (#659).
+        let event = NSApp.currentEvent
+        let clicked = event.map { ($0.type == .leftMouseUp || $0.type == .leftMouseDown) && $0.window === window } ?? false
+        let close = LittleWindowClose(keyIsThisWindow: keyIsThis, craActive: NSApp.isActive,
+                                      craFrontmost: NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier,
+                                      clickedInWindow: clicked)
+        // Other Little Windows still open (#646): the front one takes the keyboard, as in Arc, and the app
+        // the window was opened over comes back only after the last.
+        let next = isPeek ? nil : frontLittleWindow()
+        if LittleWindowReturn.nextTakesKeyboard(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
+                                                littleWindowsLeft: next != nil), let next {
+            CraLog.note("Little Window closed: the next one takes the keyboard (#646)")
+            next.takeKeyboard()
+            return
+        }
+        guard let pid = focusReturn.target(closingKeyWindow: close.closingKeyWindow, craActive: close.craActive, movedToTab: movedToTab,
+                                           littleWindowsLeft: next != nil),
+              let other = NSRunningApplication(processIdentifier: pid), !other.isTerminated else { return }
+        CraLog.note("Little Window closed: the app it was opened over comes forward (#430)")
+        // Cra is still the active app for a moment, or about to become it (the close button clicked while that app
+        // was in front): with this window gone, AppKit gave the keyboard to the browser window then, which came
+        // forward on its display over the app in use there (#659). The hold has it until Cra lets go of the front.
+        KeyboardHoldPanel.take(at: window.frame)
+        NSApp.yieldActivation(to: other)
+        other.activate(from: .current, options: [])
+    }
+
+    /// The front one of the other Little Windows open on this Space (not a Peek, not minimized), in the
+    /// window server's order, front to back. One on another desktop isn't: it would switch macOS there (#738).
+    private func frontLittleWindow() -> LittleWindowController? {
+        let others = app.littleWindows.filter { other in
+            guard other !== self, let w = other.window else { return false }
+            return LittleWindowReturn.canTakeKeyboard(isPeek: other.isPeek, visible: w.isVisible, miniaturized: w.isMiniaturized,
+                                                      onActiveSpace: w.isOnActiveSpace && !other.debugOnOtherDesktop)
+        }
+        guard !others.isEmpty else { return nil }
+        let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
+        return others.min { a, b in
+            (a.window.flatMap { order.firstIndex(of: $0.windowNumber) } ?? .max) < (b.window.flatMap { order.firstIndex(of: $0.windowNumber) } ?? .max)
+        }
+    }
+
+    /// Another Little Window closed while this one was next in front (#646): it comes forward with the keys.
+    func takeKeyboard() {
+        guard let window else { return }
+        window.makeKeyAndOrderFront(nil)
+        if hasPage { focusPage() }
+    }
+
+    /// Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
+    func windowDidExitFullScreen(_ notification: Notification) {
+        guard let window, (notification.object as? NSWindow) === window else { return }
+        if !isPeek { window.collectionBehavior.remove(.fullScreenPrimary) }
+        guard pageFullscreen else { return }
+        pageFullscreen = false
+        syncFloatingBar()
+        browser?.exitFullscreen()
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard let window, (notification.object as? NSWindow) === window, !window.styleMask.contains(.fullScreen) else { return }
+        if commandBar.isOpen { positionCommandPanel() }
+        if popup != nil { closePopup() }
+        // A toast that stays (the slow-response notice) keeps to the top right.
+        if let content = window.contentView { toast.follow(page: content.convert(content.bounds, to: nil), in: window) }
+    }
+
+    /// Only a drag by the user sets the remembered size, not placement clamping
+    /// or the open animation.
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard let window, (notification.object as? NSWindow) === window, !window.styleMask.contains(.fullScreen) else { return }
+        store.prefs.littleWindowSize = NSStringFromSize(window.frame.size)
+    }
+
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        browser?.probeBackgroundColor()
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        if commandBar.isOpen { positionCommandPanel() }
+        if popup != nil { closePopup() }
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // Back from another app or window: the page is looked at again, at most every 10 s (#848).
+        if Date().timeIntervalSince(pageCheckedOnKey) > 10 {
+            pageCheckedOnKey = Date()
+            checkPageDraws("became key")
+        }
+        guard let host = browser?.hostWindow else { return }
+        ChromiumPageFocus.focus(host)
+    }
+
+    /// Cra came forward: on a desktop the window stops being a non-activating panel (LittleWindowActivation, #581).
+    /// Picked in Mission Control or App Exposé, Cra comes forward as the pick lands, a moment before Mission Control
+    /// hands the screen back: the WindowServer then sees an ordinary window of Cra's on that desktop and leaves Cra in
+    /// front, also with the browser window on another desktop. Over another app's full screen it stays one (#186).
+    func settleActivation() {
+        guard let window, !isPeek, window.isVisible, window.styleMask.contains(.nonactivatingPanel),
+              !window.styleMask.contains(.fullScreen) else { return }
+        let space = WindowSpaces.space(of: window)
+        guard !LittleWindowActivation.staysNonActivating(on: space) else { return }
+        (window as? LittleWindow)?.becomeActivating()
+        CraLog.note("little window: an ordinary panel on its \(space)")
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        let w = notification.object as? NSWindow
+        if w === window, let host = browser?.hostWindow { ChromiumPageFocus.blur(host) }
+        if let panel = extensionsPanel, w === panel {
+            // A click elsewhere closes it; a right-click's menu over it keeps it.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.extensionsPanel === panel, !panel.isKeyWindow, !self.extensionMenuOpen else { return }
+                self.closeExtensions(refocus: false)
+                self.extensionsLostKeysAt = ProcessInfo.processInfo.systemUptime
+            }
+            return
+        }
+        if w === popup {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let p = self.popup, !p.isKeyWindow else { return }
+                let ours = NSApp.keyWindow.map { $0 === self.window || $0 === p || $0.parent === self.window } ?? false
+                self.closePopup()
+                self.popupClosedByFocusLoss = !ours
+            }
+            return
+        }
+        guard w === commandPanel, commandBar.isOpen else { return }
+        if isCard {
+            // A click on the card below a shrunk bar keeps it; another window or app closes it.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.commandBar.isOpen else { return }
+                if NSApp.isActive, NSApp.keyWindow === self.window { self.commandPanel.makeKeyAndOrderFront(nil); return }
+                if NSApp.keyWindow === self.commandPanel { return }
+                // A test copy runs behind other apps (CRA_TEST_BACKGROUND): it never has the focus to lose.
+                if HitchMonitor.background || Date().timeIntervalSince(self.commandBarOpenedAt) < 0.6 {
+                    self.commandPanel.makeKeyAndOrderFront(nil)
+                    return
+                }
+                self.commandBar.close()
+            }
+            return
+        }
+        // While opening it takes the keys back, not from a click (#807): a click closes it.
+        let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window !== commandPanel } ?? false
+        if CommandBarClosing.takesKeysBack(secondsOpen: Date().timeIntervalSince(commandBarOpenedAt), byClick: click) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.commandBar.isOpen else { return }
+                self.commandPanel.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
+        commandBarLostTheKeys()
+    }
+
+    // MARK: CraBrowserDelegate
+
+    func browser(_ browser: CraBrowser, didChangeTitle title: String) {
+        state.title = title
+        window?.title = title.isEmpty ? "Little Window" : title
+    }
+
+    func browser(_ browser: CraBrowser, didChangeSoundPlaying playing: Bool) {
+        if browser === self.browser { soundPlaying = playing }
+    }
+
+    func browser(_ browser: CraBrowser, didChangeURL url: String) {
+        if browser === self.browser { finder.addressChanged() }
+        if url.hasPrefix("data:text/html;base64,") { return }
+        state.url = url == "about:blank" ? "" : url
+        peekParent?.syncPeekAddress()
+        // The card's blank page went somewhere by itself: show it.
+        if isCard, hasPage { expandCard() }
+    }
+
+    func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
+        if !loading { browser.mainDocumentFinished() }
+        let showsLoading = browser.showsPageLoading
+        if showsLoading, !state.isLoading, browser === self.browser { finder.pageChanged() }
+        state.isLoading = showsLoading
+        state.canGoBack = canGoBack
+        state.canGoForward = canGoForward
+        if !loading { state.progress = 0 }
+        // A loaded page can be asked about (Ask on Page in a Peek, #1097).
+        if !loading, browser === self.browser { finder.pageUpdated() }
+        peekParent?.syncPeekAddress()
+        // Peek's bar takes the page's colour as the main window's does (#629): its top-right corner, once per page.
+        if !loading, browser === self.browser, !stripColor.isRead {
+            let page = stripColor.page
+            ToolbarSampler.sample(browser, background: { [weak self] in self?.pageBackground }) { [weak self, weak browser] hex in
+                guard let self, let hex, let browser, browser === self.browser, !browser.isLoading else { return }
+                self.stripColor.sampled(hex, page: page)
+                self.state.themeColor = self.stripColor.hex
+            }
+        }
+        syncSlowResponse(browser)
+    }
+
+    func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
+        if !committed {
+            browser.mainDocumentStarted()
+            state.isLoading = browser.showsPageLoading
+            peekParent?.syncPeekAddress()
+        }
+        if committed, browser === self.browser { stripColor.committed() }
+        if committed { AppLinkPrompt.pageLoaded(browser) }
+        syncSlowResponse(browser)
+    }
+
+    /// As in a browser window (MainWindowController.syncSlowResponse): ten seconds without the
+    /// page's first response puts it in the toast, with Stop Loading. `reporting`: the page whose
+    /// event this is; its first one comes while it is still being made, before `browser` is set.
+    private func syncSlowResponse(_ reporting: CraBrowser? = nil) {
+        let browser = reporting ?? self.browser
+        let clock = app.composition.clock
+        let now = clock.now
+        if let browser {
+            slowResponse.update(LoadingIndicator.Phase(isLoading: browser.isLoading, committed: browser.hasCommittedLoad),
+                                navigation: browser.navigationStarts, now: now)
+        } else {
+            slowResponse.update(.hidden, navigation: 0, now: now)
+        }
+        let waiting = slowResponse.waitingSince != nil
+        if state.awaitsFirstResponse != waiting { state.awaitsFirstResponse = waiting }
+        slowResponseCheck?.cancel()
+        slowResponseCheck = nil
+        if let due = slowResponse.showsAt, due > now {
+            slowResponseCheck = clock.after(due.timeIntervalSince(now)) { [weak self] in self?.syncSlowResponse() }
+        }
+        if slowResponse.isShown(at: now) {
+            guard !slowResponseShown, let window, let content = window.contentView, let browser else { return }
+            slowResponseShown = true
+            let host = browser.isIncognito ? "(incognito)" : CraLog.host(browser.navigatingURL ?? currentURL)
+            toast.show(SlowResponseNotice.message(for: browser.navigatingURL ?? currentURL),
+                       action: ShinyToast.Action(title: "Stop Loading") { [weak browser] in
+                           CraLog.note("Little Window: page \(host) stopped from the notice")
+                           browser?.stopLoading()
+                       },
+                       page: content.convert(content.bounds, to: nil), in: window, colors: LittlePalette.toast,
+                       onClose: { [weak self] in
+                           self?.slowResponse.close()
+                           self?.slowResponseShown = false
+                       })
+            CraLog.note("Little Window: page \(host) still waiting for a response: notice shown (navigation \(browser.navigationStarts))")
+        } else if slowResponseShown {
+            slowResponseShown = false
+            CraLog.note("Little Window: page no longer waiting: notice gone")
+            toast.dismiss()
+        }
+    }
+
+    func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }
+
+    func browser(_ browser: CraBrowser, didFinishLoadingURL url: String, title: String, statusCode: Int) {
+        browser.mainDocumentFinished()
+        state.isLoading = browser.showsPageLoading
+        peekParent?.syncPeekAddress()
+        guard !isIncognito else { return }
+        store.recordVisit(url: url, title: title, profile: state.profileID)
+    }
+
+    func browser(_ browser: CraBrowser, didLoadFavicon image: NSImage, forURL iconURL: String) {
+        favicon = image
+        // Its section's and its host's, as a tab's (#909): the badge on the tab it came from reads the section's.
+        if let key = FaviconKey.sectionKey(for: browser.currentURL) {
+            for k in FaviconKey.chain(of: key).reversed() { app.favicons.store(image, forKey: k, persist: !isIncognito) }
+        }
+    }
+
+    func browser(_ browser: CraBrowser, didReportThemeColor hex: String) {
+        stripColor.sampled(hex)
+        state.themeColor = stripColor.hex
+    }
+    /// The page window trails the shell during a fast resize; the gap shows the page's colour
+    /// (Arc's canvas while a new page has none yet).
+    func browser(_ browser: CraBrowser, didReportBackgroundColor hex: String) {
+        if browser === self.browser {
+            pageBackground = hex
+            stripColor.background(hex)
+            if state.themeColor != stripColor.hex { state.themeColor = stripColor.hex }
+        }
+        shell.page.layer?.backgroundColor = (hex.isEmpty ? CraBrowser.pageCanvasColor : NSColor(Color(hex: hex))).cgColor
+    }
+    func browser(_ browser: CraBrowser, didChangeStatusMessage message: String) {}
+}

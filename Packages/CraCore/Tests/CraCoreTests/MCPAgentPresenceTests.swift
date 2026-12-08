@@ -22,6 +22,10 @@ struct MCPAgentPresenceTests {
         #expect(say("tab_open", ["url": "javascript:alert(1)"]) == "Claude Code is opening a page")
         #expect(say("page_history", ["action": "back"]) == "Claude Code is going back")
         #expect(say("page_history", ["action": "reload"]) == "Claude Code is reloading grindnotes.com")
+        #expect(say("page_viewport", ["width": 390]) == "Claude Code is adjusting the viewport on grindnotes.com")
+        #expect(say("page_viewport", ["colorScheme": "dark"], site: nil) == "Claude Code is adjusting the viewport")
+        #expect(say("page_viewport", ["reset": true]) == "Claude Code is resetting the viewport on grindnotes.com")
+        #expect(say("page_viewport", ["reset": true], site: nil) == "Claude Code is resetting the viewport")
         // Upload paths are the user's files: never in the toast.
         #expect(say("page_upload", ["paths": ["/Users/me/secret.pdf"]]) == "Claude Code is uploading a file to grindnotes.com")
         #expect(say("something_new") == "Claude Code is using Cra")

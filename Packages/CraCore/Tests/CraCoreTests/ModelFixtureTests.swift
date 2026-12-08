@@ -49,7 +49,8 @@ struct ModelFixtureTests {
     }
 
     @Test(arguments: ["sidebar.json", "sidebar-legacy.json", "sidebar-stacked-icon.json", "sidebar-auto-theme.json",
-                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json"])
+                     "sidebar-plugin-folder.json", "sidebar-image-icon.json", "sidebar-folder-system-symbol.json",
+                     "sidebar-folder-emoji.json"])
     func sidebarLoadsAsRecorded(name: String) throws {
         let (loaded, recorded) = try Self.load(name, as: SidebarDocument.self)
         #expect(loaded == recorded)
@@ -109,7 +110,42 @@ struct ModelFixtureTests {
         #expect(symbol(2) == .code)
     }
 
-    /// sidebar.json as a Cra without group colors reads an item: the keys it names, and nothing of `groupColor`.
+    /// sidebar.json as a Cra from before More folder icons reads a folder's icon: Arc's glyph and the SF Symbol, and
+    /// nothing of `folderEmoji` or `folderIconReplaces`.
+    private struct SidebarBeforeMoreFolderIcons: Decodable {
+        struct Item: Decodable {
+            var id: UUID
+            var folderSymbol: FolderSymbol?
+            var folderSystemSymbol: String?
+        }
+        var items: [Item]
+    }
+
+    /// A folder's emoji and Replace Folder (More folder icons) load, and save under keys of their own only when set, so a
+    /// Cra from before them still opens the sidebar: a folder with only an emoji shows no icon there, and one with an
+    /// emoji over Arc's glyph shows the glyph.
+    @Test func folderEmojisAndReplaceStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar-folder-emoji.json", as: SidebarDocument.self)
+        let folder = { (n: Int) in loaded.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! } }
+        #expect(folder(1)?.folderIconPick == .emoji("🍕"))
+        #expect(folder(1)?.folderIconReplaces == true)
+        #expect(folder(2)?.folderIconPick == .system("house.fill"))
+        #expect(folder(2)?.folderIconReplaces == true)
+        #expect(folder(3)?.folderIconPick == .emoji("🌿"))
+        #expect(folder(3)?.folderIconReplaces == nil)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.filter { $0["folderEmoji"] != nil }.count == 2, "saved only when set")
+        #expect(items.filter { $0["folderIconReplaces"] != nil }.count == 2, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeMoreFolderIcons.self, from: saved)
+        let item = { (n: Int) in older.items.first { $0.id == UUID(uuidString: "D0000000-0000-0000-0000-00000000000\(n)")! } }
+        #expect(item(1).map { $0.folderSymbol == nil && $0.folderSystemSymbol == nil } == true)
+        #expect(item(2)?.folderSystemSymbol == "house.fill")
+        #expect(item(3)?.folderSymbol == .star)
+    }
+
+    /// sidebar.json as a Cra without group colors or icons reads an item: the keys it names, and nothing of `groupColor`
+    /// or `groupIconKey`.
     private struct SidebarBeforeGroupColors: Decodable {
         struct Item: Decodable {
             var id: UUID
@@ -141,6 +177,26 @@ struct ModelFixtureTests {
         let newer = #"{"id": "D0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "teal"}"#
         let item = try Self.decoder.decode(SidebarItem.self, from: Data(newer.utf8))
         #expect(item.isFolder && item.groupColor == nil)
+    }
+
+    /// The icon picked for a group in Today on cards (`GroupIcon`) loads, and saves under a key of its own only when set,
+    /// so a Cra without it reads the group as a plain folder with its name and tabs. A sidebar.json from before loads
+    /// with none.
+    @Test func groupIconsStayReadableByOlderCra() throws {
+        let (loaded, _) = try Self.load("sidebar.json", as: SidebarDocument.self)
+        let reading = UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!
+        let key = "custom-emoji-3f2a9c1e-5b7d-4e8a-9c0f-1d2e3f4a5b6c"
+        #expect(loaded.items.first { $0.id == reading }?.groupIconKey == key)
+        let saved = try Self.encoder.encode(loaded)
+        let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.first { $0["id"] as? String == reading.uuidString }?["groupIconKey"] as? String == key)
+        #expect(items.filter { $0["groupIconKey"] != nil }.count == 1, "saved only when set")
+        let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: saved)
+        let folder = try #require(older.items.first { $0.id == reading })
+        #expect(folder.data == .folder && folder.title == "Reading" && folder.children.count == 1)
+
+        let legacy = try Self.load("sidebar-legacy.json", as: SidebarDocument.self).loaded
+        #expect(!legacy.items.isEmpty && legacy.items.allSatisfy { $0.groupIconKey == nil })
     }
 
     /// A custom color from the ring's picker saves under the same key, as its Display P3 hex, and reads back as the same
@@ -494,6 +550,26 @@ struct ModelFixtureTests {
         #expect(MCPSettings.decode(loaded.encoded()) == loaded)
         #expect(try loaded.encoded() == Self.data("recorded", name).dropLast())
         #expect(loaded.profileAccess.isLimited == (name == "mcp-profiles.json"))
+    }
+
+    /// mcp.json saved with Ring around the icon (0.1.64, 0.1.65) loads with Glow around the row, which replaced it, and
+    /// saves it as "glow" (Discussion #1227).
+    @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1227"))
+    func mcpSettingsWithTheRingLoadWithTheGlow() throws {
+        let (loaded, recorded) = try Self.load("mcp-ring.json", as: MCPSettings.self)
+        #expect(loaded == recorded)
+        #expect(loaded.sidebarMark == .glow)
+        #expect(try loaded.encoded() == Self.data("recorded", "mcp-ring.json").dropLast())
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func damagedMCPSettingsKeepTheReadableAnswers() throws {
+        let (loaded, recorded) = try Self.load("mcp-damaged.json", as: MCPSettings.self)
+        #expect(loaded == recorded)
+        #expect(loaded.profileAccess == MCPProfileAccess(allowed: ["default"]))
+        #expect(loaded.agents.count == 1)
+        #expect(!loaded.approvesAgents && !loaded.allowsScripts && loaded.allowsHistory)
+        #expect(try loaded.encoded() == Self.data("recorded", "mcp-damaged.json").dropLast())
     }
 
     // MARK: What the old shapes turn into

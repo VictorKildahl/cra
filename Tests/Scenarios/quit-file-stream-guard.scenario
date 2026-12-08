@@ -1,0 +1,12 @@
+# promise: crash-quit-file-guard
+# Chrome's file streams guard their file's descriptor on a Mac, and only the task that closes the file takes the guard
+# off. A stream let go with its file open posts that task, and at quit the thread pool deletes tasks it won't run:
+# base::File then closed the still-guarded descriptor and macOS killed Cra (EXC_GUARD, reports from 0.1.58 on). The
+# stream's context now takes the guard off when it goes. Here the close task is deleted unrun, as at quit.
+budget rss=600
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=file-stream
+wait 2
+cra://debug?fileStreamCloseDropped=1
+expect-log file stream close dropped: dropped 1, closed$
+wait 1

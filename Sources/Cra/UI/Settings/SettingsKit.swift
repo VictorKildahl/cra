@@ -484,9 +484,12 @@ struct SettingsPointsSlider: View {
     var enabled = true
     /// What it reads while greyed (Margin: Edge to edge's 0 pt).
     var disabledValue: Double?
+    /// After the number: points, or nothing for a count (Favorites per row).
+    var unit = "pt"
 
     init(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, clamp: @escaping (Double) -> Double,
-         enabled: Bool = true, disabledValue: Double? = nil) {
+         enabled: Bool = true, disabledValue: Double? = nil, unit: String = "pt") {
+        self.unit = unit
         self.label = label
         self._value = value
         self.range = range
@@ -501,7 +504,7 @@ struct SettingsPointsSlider: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 120)
-            Text("\(Int(enabled ? clamp(value) : disabledValue ?? clamp(value))) pt")
+            Text("\(Int(enabled ? clamp(value) : disabledValue ?? clamp(value)))\(unit.isEmpty ? "" : " \(unit)")")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 32, alignment: .trailing)

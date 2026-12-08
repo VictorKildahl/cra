@@ -10,9 +10,10 @@ extension MCPAgentPresence {
     public enum SidebarMark: String, CaseIterable, Sendable, Codable {
         /// The face alone, as Cra has it (Toni's A).
         case none
-        /// A thin ring in Dia's gradient around the site icon on the row and the favorite's tile, with a light running
-        /// around it while the agent works (B).
-        case ring
+        /// A soft glow in Dia's gradient around the whole row and round the favorite's tile, slowly pulsing while the
+        /// agent works (Toni's E, Discussion #1227). It replaced Ring around the icon (B), which looked wrong in a real
+        /// sidebar (Victor, 6 Dec 2026: "go with option E as a replacement instead").
+        case glow
         /// The row takes a light tint of Dia's gradient with Dia's shimmer crossing it; a favorite's tile a gradient rim (C).
         case tint
         /// As now, plus a small still face on the icon of each space an agent works in, its tooltip naming the agent and
@@ -22,17 +23,49 @@ extension MCPAgentPresence {
         public var title: String {
             switch self {
             case .none: "Face only"
-            case .ring: "Ring around the icon"
+            case .glow: "Glow around the row"
             case .tint: "Tinted row"
             case .spaceFace: "Face on the space"
             }
         }
 
-        /// A saved choice, or the face alone for a file from before the setting or a value that isn't one of them.
-        public init(saved: String?) { self = saved.flatMap(SidebarMark.init(rawValue:)) ?? .none }
+        /// A saved choice, or the face alone for a file from before the setting or a value that isn't one of them. Ring
+        /// around the icon ("ring", 0.1.64 and 0.1.65) is the glow now: whoever picked a mark on the tab keeps one.
+        public init(saved: String?) {
+            if saved == "ring" { self = .glow; return }
+            self = saved.flatMap(SidebarMark.init(rawValue:)) ?? .none
+        }
 
-        /// The light runs around the ring and the shimmer crosses the row; with Reduce Motion both stay still.
+        /// The glow pulses and the shimmer crosses the row; with Reduce Motion both stay still.
         public static func moves(reduceMotion: Bool) -> Bool { !reduceMotion }
+    }
+
+    /// Glow around the row (Discussion #1227), measured on Toni's mockup (2x, a light space): a 1 pt edge in Dia's
+    /// gradient, blue at the left to orange at the right, with a soft halo that reaches about 3 pt past the row at rest
+    /// and 7 pt at its height, brighter there, on a 4.8 s loop (2.4 s out, 2.4 s back).
+    public enum RowGlow {
+        /// The page glow's colours without its white and cream, which vanish on a light sidebar, blue first: blue at the
+        /// row's left, then violet and mauve, orange at its right, as in the mockup.
+        public static var colours: [(red: Double, green: Double, blue: Double)] { Array(PageGlow.colours.dropFirst(2).reversed()) }
+        public static let edgeWidth: CGFloat = 1
+        /// The halo is the blurred shadow of a band this wide on the row's outline: the edge's 1 pt alone gave a halo too
+        /// faint to see on a light sidebar.
+        public static let haloSource: CGFloat = 3
+        /// The halo's blur radius at rest and at the pulse's height.
+        public static let restRadius: CGFloat = 3
+        public static let peakRadius: CGFloat = 6
+        public static let restOpacity: Float = 0.6
+        public static let peakOpacity: Float = 1
+        /// One way of the pulse, in seconds.
+        public static let halfPeriod: Double = 2.4
+        /// How far the glow's layer reaches past the row, room for the halo at its height.
+        public static let outset: CGFloat = 12
+
+        /// The glow's layer round `rect` (a row's fill or a favorite's tile).
+        public static func frame(around rect: CGRect) -> CGRect { rect.insetBy(dx: -outset, dy: -outset) }
+
+        /// With Reduce Motion it stays still, between rest and height.
+        public static func stillRadius() -> CGFloat { (restRadius + peakRadius) / 2 }
     }
 
     /// One tab an agent works in, for its card in the sidebar (Settings ▸ Agents ▸ Agent card in the sidebar): the

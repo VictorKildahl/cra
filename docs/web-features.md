@@ -60,8 +60,9 @@ installed web apps only, no UI).
   `CRA_PROMOTE_UNTESTED="<why>"` for a release from before the check.
 - **Nightly**: every scenario, these among them, the screen ones too.
 
-`scripts/scenario.sh web-features` runs the scenarios that need no screen three at a time (`CRA_LANES`), then the
-screen ones one by one (`CRA_SCENARIO_SCREEN=1`); without it they're listed as skipped.
+`scripts/scenario.sh web-features` runs the scenarios that need no screen six at a time (`CRA_LANES`), at most three
+of them starting at once (`CRA_LAUNCH_SLOTS`: more stall each other's start-up past its budget), then the screen ones
+one by one (`CRA_SCENARIO_SCREEN=1`); without it they're listed as skipped.
 `build/scenarios/web-features.txt` says how it went.
 
 ## Adding a feature or changing the seam
@@ -97,8 +98,8 @@ never-seen strip, so only the callers that matter get Cra's answer (`cra::g_page
 
 Chrome decides the notice for a page's locks and hands it over (`cra-exclusive-access-notice.patch`); a page's
 full screen is Cra's own (`cra-fullscreen-status.patch`), so Cra says that one itself as it takes the window full
-screen. Either way it is Arc's toast (CraCore `ExclusiveAccessNotice`): "To exit full screen, press ⎋." in a browser window (none in a Little Window, as in
-Little Arc), "Your cursor is hidden. Press 'esc' to show cursor." for a pointer lock. Under a page's keyboard lock
+screen. Either way it is Arc's toast (CraCore `ExclusiveAccessNotice`): "To exit full screen, press ⎋." in a browser window when the page takes it full screen (none
+when the window was already full screen, #1373; none in a Little Window, as in Little Arc), "Your cursor is hidden. Press 'esc' to show cursor." for a pointer lock. Under a page's keyboard lock
 Arc shows the same full-screen toast; a press of Esc is the page's and Arc offers the next ("[⎋] again to exit
 fullscreen"), which leaves full screen (`KeyboardLockEscape`). Arc's toast has "Edit the shortcut" there; Cra's Esc
 isn't a shortcut you can change, so it has no button.

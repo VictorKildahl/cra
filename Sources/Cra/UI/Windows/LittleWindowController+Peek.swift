@@ -1,0 +1,504 @@
+import AppKit
+import CraCEF
+import SwiftUI
+
+/// Peek: the window over its parent, and swiping it away (#944).
+/// Split from LittleWindowController.swift so that an edit compiles this part, not all of it (docs/development.md).
+extension LittleWindowController {
+    // MARK: Peek
+
+    /// The click catcher, the Peek and its buttons, in their order above the parent's other children.
+    var peekWindows: [NSWindow] { isParked ? [] : [dim, window, controls].compactMap { $0 } }
+
+    /// Arc's Peek: the card grows out of the link clicked in `tabID`'s page (without one, from the
+    /// whole area right of the sidebar) to its own frame, its buttons riding its corner, while the
+    /// page behind fades to 28 % (GitHub #204). The motion is PeekTransition's pictures on Core
+    /// Animation; the real card and buttons wait at their places, invisible, and take over when it
+    /// lands.
+    /// `reopenedAt`: ⇧⌘T brought it back with the pointer there (screen coordinates): it grows from the pointer and
+    /// closes back into it, not from a link (#944).
+    func showAsPeek(fromTab tabID: UUID?, reopenedAt pointer: NSPoint? = nil) {
+        guard let window, let parent = peekParent, let pw = parent.window else { return }
+        let dim = PeekDimPanel(covering: parent.peekDismissArea(), of: pw,
+                               onClick: { [weak self] in self?.attemptPeekClose(.background) },
+                               onScroll: { [weak self] in self?.peekScrolled($0) })
+        self.dim = dim
+        pw.addChildWindow(dim, ordered: .above)
+        dim.orderFront(nil)
+        // Arc's Peek of an easel (Library ▸ Easels, 8 Nov 2026): no toolbar, the canvas on #0B0B0B,
+        // and only ✕ and ⤢ beside it.
+        let easel = browser as? EaselBrowser
+        easel?.usePeekLook()
+        // The card's page under its own bar, or under one that floats (#493), or under none with the
+        // address in the sidebar (#648).
+        syncPeekBar()
+        syncFloatingBar()
+        var buttons: [PeekControlsPanel.Button] = [
+            .init(control: .close, symbol: "xmark", help: "Close (⌘W)") { [weak self] in self?.attemptPeekClose(.closeButton) },
+            .init(control: .expand, symbol: "arrow.up.left.and.arrow.down.right", help: "Expand (⌘O)") { [weak self] in
+                self?.expandPeek(commandClick: NSApp.currentEvent?.modifierFlags.contains(.command) == true)
+            },
+        ]
+        if easel == nil {
+            buttons.append(.init(control: .addToSplit, symbol: "square.split.2x1", help: "Add To Split") { [weak self] in self?.promoteToSplit() })
+        }
+        let controls = PeekControlsPanel(buttons: buttons)
+        self.controls = controls
+        controls.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+        controls.alphaValue = 0
+        window.alphaValue = 0
+        window.setFrame(parent.peekFrame(), display: false)
+        shell.layoutSubtreeIfNeeded()
+        pw.addChildWindow(window, ordered: .above)
+        pw.addChildWindow(controls, ordered: .above)
+        parent.peekWindowsAttached()
+        pw.makeMain()
+        controls.orderFront(nil)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        openingPeek = true
+        // The sidebar's address field takes the Peek's page (#648).
+        parent.syncPeekAddress()
+        // Hidden, not transparent: Chromium sets its page window's alpha back to 1 as it shows it.
+        for w in pageWindows { w.contentView?.isHidden = true }
+        if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
+        // The card waits, invisible at its place, for the link it grows out of (at most
+        // PeekSource.wait); a close meanwhile ends it unseen (closePeekAnimated).
+        parent.peekSource(fromTab: tabID, reopenedAt: pointer) { [weak self] source in
+            guard let self, let window = self.window, let controls = self.controls, self.openingPeek, !self.closingPeek else { return }
+            self.peekSource = source
+            let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame), cardImage: PeekTransition.picture(of: self.shell),
+                                   column: pw.convertFromScreen(controls.frame), columnImage: controls.contentView.flatMap { PeekTransition.picture(of: $0) },
+                                   source: source?.rect ?? pw.convertFromScreen(parent.peekArea()), sourceImage: source?.image)
+            self.transition = t
+            // Next turn, with the panel on its way to the screen.
+            DispatchQueue.main.async { [weak self, weak t] in
+                guard let self, let t, self.transition === t, !self.closingPeek else { return }
+                // A Peek gone by then (Expand, Add To Split, a close) never veils the page, nor
+                // one waiting on its tab.
+                let peek = self.peekID
+                DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.lead) { [weak self, weak parent] in
+                    guard self?.isParked != true else { return }
+                    parent?.showPeekVeil(for: peek)
+                }
+                self.landPeek(t)
+            }
+        }
+    }
+
+    func landPeek(_ t: PeekTransition) {
+        t.open { [weak self, weak t] in
+            guard let self, let window = self.window, !self.closingPeek else { return }
+            self.openingPeek = false
+            window.alphaValue = 1
+            for w in self.pageWindows { w.contentView?.isHidden = false }
+            self.controls?.alphaValue = 1
+            // The real card is on screen a frame later; the picture goes after it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                t?.remove()
+                if self.transition === t { self.transition = nil }
+            }
+        }
+    }
+
+    /// Another tab came on screen in the window (#242): Arc keeps a Peek per tab
+    /// (`modalByWindowContent`), so it waits out of sight, its page as it was, until its tab is
+    /// back (PeekPresence). The page behind comes back at once, as the tab switch is.
+    func parkPeek() {
+        guard isPeek, !isParked, !closingPeek, let window, let parent = peekParent else { return }
+        isParked = true
+        closeCapture()
+        openingPeek = false
+        transition?.remove()
+        transition = nil
+        endSwipe()
+        tooltipTimer?.invalidate(); hideTooltip()
+        closePopup()
+        closeExtensions()
+        commandBar.close()
+        finder.close()
+        for w in [dim, controls].compactMap({ $0 }) {
+            w.parent?.removeChildWindow(w)
+            w.orderOut(nil)
+        }
+        // The card and its page window stay ordered in, invisible and letting clicks through to the
+        // tab under them: ordered out and back, Chromium scrolled the page to the top, and the
+        // reporter comes back for the next link where they left it. The page hidden, not
+        // transparent: Chromium sets its window's alpha back.
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        (window as? LittleWindow)?.isParked = true
+        for w in pageWindows {
+            w.contentView?.isHidden = true
+            w.ignoresMouseEvents = true
+        }
+        parent.parkPeekVeil(for: peekID)
+        // The keyboard goes back to the window (also in the background, where actions follow the key window).
+        if let pw = parent.window { if NSApp.isActive { pw.makeKeyAndOrderFront(nil) } else { pw.makeKey() } }
+        parent.currentBrowser?.setFocused(true)
+    }
+
+    /// Its tab is on screen again: the Peek is back where it was, over the page faded behind it.
+    func unparkPeek() {
+        guard isParked, let window, let parent = peekParent, let pw = parent.window else { return }
+        isParked = false
+        // Parked while it was still opening: it lands now, without the motion.
+        window.alphaValue = 1
+        window.ignoresMouseEvents = false
+        (window as? LittleWindow)?.isParked = false
+        for w in pageWindows {
+            w.contentView?.isHidden = false
+            w.alphaValue = 1
+            w.ignoresMouseEvents = false
+        }
+        controls?.alphaValue = 1
+        // The click catcher under the card, the buttons over it, all above the window's other children.
+        window.parent?.removeChildWindow(window)
+        for w in [dim, window, controls].compactMap({ $0 }) {
+            pw.addChildWindow(w, ordered: .above)
+            w.orderFront(nil)
+        }
+        parent.peekWindowsAttached()
+        repositionPeek()
+        rejoinPage()
+        if NSApp.isActive { window.makeKeyAndOrderFront(nil) }
+        if hasPage || isPopupHost { focusPage() }
+        parent.showPeekVeil(for: peekID, animated: false)
+        parent.syncPeekAddress()
+    }
+
+    /// The tab the Peek waits on is gone (#242): the Peek goes with it, unseen and not offered
+    /// back by ⇧⌘T, which reopens the tab.
+    func dropPeek() {
+        guard isPeek, let window, !closingPeek else { return }
+        closingPeek = true
+        closeCapture()
+        transition?.remove()
+        transition = nil
+        guard windowShouldClose(window) else { return }
+        window.close()
+    }
+
+    func repositionPeek() {
+        guard let window, let parent = peekParent, let pw = parent.window, !closingPeek else { return }
+        dim?.reposition(covering: parent.peekDismissArea(), of: pw)
+        window.setFrame(parent.peekFrame(), display: true)
+        controls?.place(parent.peekButtonFrames(), theme: parent.focusedSpace.theme)
+    }
+
+    /// Arc closes a Peek the way it opened, backwards: into the link it came from, where the page
+    /// has it now (out to the whole area, fading, without one), as the page behind comes back. A
+    /// picture of the card with its page (Chromium's own screenshot, waited for at most 80 ms)
+    /// takes over from the real one. Expand and Add To Split don't animate.
+    func closePeekAnimated(then finish: @escaping () -> Void) {
+        guard let window, let parent = peekParent, let pw = parent.window else { finish(); return }
+        let neverShown = openingPeek && transition == nil
+        closingPeek = true
+        closeCapture()
+        // A swipe let go far enough (#944): the card closes from where the swipe left it, its picture staying
+        // there until the close's own is up.
+        var swiped: (transition: PeekTransition, moment: PeekLayout.Moment)?
+        if case .following(let t) = swipeLook, let m = t.swipeMoment { swiped = (t, m) } else { transition?.remove() }
+        swipeLook = .none
+        swipe = PeekSwipe()
+        transition = nil
+        // Closed while it was still finding its link: it goes without having been seen.
+        if neverShown { finish(); return }
+        var started = false
+        // The card's screenshot and the link's place now, asked together; a swipe's picture is the card already.
+        var shot: CGImage?? = swiped.map { s -> CGImage? in s.transition.cardPicture }
+        // No link to look for again: the area, or the place the Peek was clicked open (#359).
+        var linkNow: PeekLayout.SourceAnswer? = peekSource.map { $0.fromLink ? nil : .found($0.rect) } ?? .gone
+        let start: (CGImage?) -> Void = { [weak self] page in
+            guard let self, !started else { return }
+            started = true
+            self.closingPicture = page
+            let card = pw.convertFromScreen(window.frame)
+            let pageRect = self.shell.page.frame
+            // Into the link where the page has it now; where it was when Chromium is late or its
+            // script fails; out to the whole area, fading, only when it's gone (#682).
+            let area = pw.convertFromScreen(parent.peekArea())
+            let back: (rect: NSRect, image: CGImage?)
+            switch PeekLayout.closeTarget(linkNow ?? .noAnswer, stored: self.peekSource?.rect ?? area, area: area) {
+            case .link(let r): back = (r, self.peekSource?.image)
+            case .area(let a): back = (a, nil)
+            }
+            let how: String = switch linkNow ?? .noAnswer {
+            case _ where self.peekSource == nil: "out to the area (it opened from there)"
+            case _ where self.peekSource?.fromLink == false: "back into the place it grew from"
+            case .found: "into the link where it is now"
+            case .noAnswer: "into the link where it was (no answer)"
+            case .gone: "out to the area (the link is gone)"
+            }
+            CraLog.note("peek closes \(how)\(swiped == nil ? "" : " from the swipe")")
+            let t = PeekTransition(over: pw, card: card,
+                                   cardImage: swiped?.transition.cardPicture ?? PeekTransition.picture(of: self.shell, page: page, pageRect: pageRect),
+                                   column: self.controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
+                                   columnImage: swiped?.transition.columnPicture ?? self.controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
+                                   source: back.rect, sourceImage: back.image)
+            self.transition = t
+            t.close(swiped: swiped?.moment) {
+                finish()
+                t.remove()
+            }
+            // The picture is on screen (the same pixels) before the real card goes, so nothing blinks.
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.lead) {
+                swiped?.transition.remove()
+                window.alphaValue = 0
+                for w in self.pageWindows { w.alphaValue = 0 }
+                self.controls?.alphaValue = 0
+                parent.hidePeekVeil(for: self.peekID)
+            }
+        }
+        let ready: (Bool) -> Void = { timedOut in
+            guard !started, timedOut || (shot != nil && linkNow != nil) else { return }
+            start(shot ?? nil)
+        }
+        if let source = peekSource, source.fromLink {
+            parent.peekSourceAgain(source) { answer in
+                if linkNow == nil { linkNow = answer }
+                ready(false)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { ready(true) }
+        if swiped != nil { ready(false); return }
+        guard let b = browser, hasPage else { shot = .some(nil); ready(false); return }
+        b.captureScreenshot(params: PeekLayout.screenshotParams) { result, _ in
+            let image = PeekSource.image(fromScreenshot: result)
+            DispatchQueue.main.async {
+                if shot == nil { shot = .some(image) }
+                ready(false)
+            }
+        }
+    }
+
+    // MARK: Swipe to dismiss (#944)
+
+    /// Two fingers on the page around the card (PeekDimPanel). Arc tracks the swipe as AppKit's swipe tracking
+    /// does, so only with System Settings' "Swipe between pages" on two fingers, as Chromium's history swipe.
+    private func peekScrolled(_ event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, NSEvent.isSwipeTrackingFromScrollEventsEnabled else { return }
+        peekSwipe(event.phase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
+    }
+
+    private func peekSwipe(_ phase: NSEvent.Phase, dx: CGFloat, dy: CGFloat, inverted: Bool) {
+        guard isPeek, !closingPeek, !openingPeek, !isParked else { return }
+        if case .settling = swipeLook { return }
+        switch phase {
+        case .mayBegin:
+            swipe.begin()
+        case .began:
+            swipe.begin()
+            if swipe.move(dx: dx, dy: dy, inverted: inverted) { followSwipe() }
+        case .changed:
+            if swipe.move(dx: dx, dy: dy, inverted: inverted) { followSwipe() }
+        case .ended, .cancelled:
+            guard let outcome = swipe.end(cancelled: phase == .cancelled) else { return }
+            CraLog.note("peek swipe let go at \(String(format: "%.2f", swipe.progress)): \(outcome == .close ? "closes" : "settles back")")
+            switch outcome {
+            case .close:
+                attemptPeekClose(.swipe)
+                // A Peek on a call asks first (#425): the card goes back meanwhile.
+                if !closingPeek { settleSwipe(from: swipe.progress) }
+            case .settle:
+                settleSwipe(from: swipe.progress)
+            }
+        default:
+            break
+        }
+    }
+
+    /// The card's picture where the fingers have it. The first move makes the picture (the page's own
+    /// screenshot, as a close does, at most 80 ms): it takes over from the real card, which can't scale.
+    private func followSwipe() {
+        switch swipeLook {
+        case .following(let t):
+            t.follow(swipeMoment(swipe.progress))
+        case .picturing, .settling:
+            break
+        case .none:
+            makeSwipePicture()
+        }
+    }
+
+    /// The card and its buttons at `progress`, in the browser window's coordinates.
+    private func swipeMoment(_ progress: Double) -> PeekLayout.Moment {
+        guard let window, let pw = peekParent?.window else { return .init(frame: .zero, sourceOpacity: 0, buttonsOpacity: 1) }
+        return PeekSwipe.moment(card: pw.convertFromScreen(window.frame), column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
+                                at: progress)
+    }
+
+    private func makeSwipePicture() {
+        guard let window, let parent = peekParent, let pw = parent.window else { return }
+        swipeLook = .picturing
+        var made = false
+        let make: (CGImage?) -> Void = { [weak self] page in
+            guard let self, !made else { return }
+            made = true
+            guard case .picturing = self.swipeLook, !self.closingPeek, !self.isParked else { return }
+            // Let go before the picture was ready, and not closing: nothing to show.
+            guard self.swipe.state == .tracking else { self.swipeLook = .none; return }
+            let card = pw.convertFromScreen(window.frame)
+            let t = PeekTransition(over: pw, card: card,
+                                   cardImage: PeekTransition.picture(of: self.shell, page: page, pageRect: self.shell.page.frame),
+                                   column: self.controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
+                                   columnImage: self.controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
+                                   source: card, sourceImage: nil)
+            self.transition = t
+            self.swipeLook = .following(t)
+            t.follow(self.swipeMoment(self.swipe.progress))
+            // The picture is on screen before the real card goes, so nothing blinks.
+            DispatchQueue.main.asyncAfter(deadline: .now() + PeekTransition.lead) { [weak self] in
+                guard let self, case .following(let now) = self.swipeLook, now === t else { return }
+                self.showRealCard(false)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { make(nil) }
+        guard let b = browser, hasPage else { make(nil); return }
+        b.captureScreenshot(params: PeekLayout.screenshotParams) { result, _ in
+            let image = PeekSource.image(fromScreenshot: result)
+            DispatchQueue.main.async { make(image) }
+        }
+    }
+
+    /// The real card, its page and its buttons, shown or left invisible under a swipe's picture.
+    private func showRealCard(_ shown: Bool) {
+        let alpha: CGFloat = shown ? 1 : 0
+        window?.alphaValue = alpha
+        for w in pageWindows { w.alphaValue = alpha }
+        controls?.alphaValue = alpha
+    }
+
+    /// Back to its place from `progress` (Arc's 0.19 s ease-out), then the real card takes over again.
+    private func settleSwipe(from progress: Double) {
+        guard case .following(let t) = swipeLook else { endSwipe(); return }
+        swipeLook = .settling
+        t.settle(from: progress) { [weak self, weak t] in
+            guard let self, case .settling = self.swipeLook else { return }
+            self.showRealCard(true)
+            self.swipeLook = .none
+            // The real card is on screen a frame later; the picture goes after it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                t?.remove()
+                if self.transition === t { self.transition = nil }
+            }
+        }
+    }
+
+    /// The swipe is over however it went (the Peek parked or closed under it).
+    private func endSwipe() {
+        swipe = PeekSwipe()
+        swipeLook = .none
+    }
+
+    /// `cra://debug?peekSwipe=…`: a two-finger swipe over the page around the card, `points` sideways in 10 pt
+    /// steps, made of the scroll events a trackpad sends and handed to the click catcher as the window server
+    /// hands them (#944). `begin`: the fingers touch first; `lift`: they let go at the end.
+    func debugSwipe(_ label: String, fingersRight: Bool, points: CGFloat, begin: Bool, lift: Bool) {
+        guard let dim else { CraLog.note("peek swipe \(label): no Peek"); return }
+        let at = NSPoint(x: dim.frame.minX + 30, y: dim.frame.midY)
+        func event(_ phase: CGScrollPhase, dx: CGFloat) -> NSEvent? {
+            guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: Int32(dx), wheel3: 0) else { return nil }
+            cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+            cg.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: Double(dx))
+            cg.location = CGPoint(x: at.x, y: (NSScreen.screens.first?.frame.height ?? 0) - at.y)
+            return NSEvent(cgEvent: cg)
+        }
+        // The fingers' direction: the deltas follow the device's scroll direction setting.
+        let inverted = event(.began, dx: 0)?.isDirectionInvertedFromDevice ?? true
+        let step: CGFloat = 10 * (fingersRight == inverted ? 1 : -1)
+        let events = (begin ? [event(.began, dx: 0)] : []) + (0..<Int(points / 10)).map { _ in event(.changed, dx: step) }
+            + (lift ? [event(.ended, dx: 0)] : [])
+        for e in events.compactMap({ $0 }) { dim.scroll(e) }
+        CraLog.note("peek swipe \(label): \(swipeReadout()) pages=\(NSEvent.isSwipeTrackingFromScrollEventsEnabled ? 1 : 0)")
+    }
+
+    /// The swipe as it is: whether the card follows the fingers, how far, and where the picture has the card and
+    /// its buttons against their places (scale, centre and column moves in points, y up).
+    func swipeReadout() -> String {
+        let look: String
+        switch swipeLook {
+        case .none: look = "none"
+        case .picturing: look = "picturing"
+        case .settling: look = "settling"
+        case .following(let t):
+            if let m = t.swipeMoment, let window, let pw = peekParent?.window {
+                let card = pw.convertFromScreen(window.frame)
+                let column = controls.map { pw.convertFromScreen($0.frame) } ?? .zero
+                look = String(format: "following scale=%.3f dx=%+.1f dy=%+.1f column=%+.1f,%+.1f", m.frame.width / max(card.width, 1),
+                              m.frame.midX - card.midX, m.frame.midY - card.midY,
+                              (m.column ?? column).minX - column.minX, (m.column ?? column).maxY - column.maxY)
+            } else {
+                look = "following"
+            }
+        }
+        return "state=\(swipe.state) progress=\(String(format: "%.2f", swipe.progress)) look=\(look) card=\(window.map { $0.alphaValue > 0 ? "shown" : "hidden" } ?? "-") open=\(closingPeek ? 0 : 1)"
+    }
+
+    func endPeek() {
+        guard isPeek, let dim else { return }
+        self.dim = nil
+        finder.close()
+        transition?.remove()
+        transition = nil
+        dim.parent?.removeChildWindow(dim)
+        dim.orderOut(nil)
+        if let controls {
+            controls.parent?.removeChildWindow(controls)
+            controls.orderOut(nil)
+            self.controls = nil
+        }
+        if let window, let p = window.parent { p.removeChildWindow(window) }
+        peekParent?.endPeekVeil(for: peekID)
+        // On its way out however it goes: Expand, Add to Split, the page's window.close() end it here, in
+        // windowWillClose, with its window still visible. Unmarked, it stayed the Peek in front, and the
+        // sidebar's address field kept its page for every tab after (#706). The flag syncs the field.
+        if closingPeek { peekParent?.syncPeekAddress() } else { closingPeek = true }
+        if !promoted, let pw = peekParent?.window, NSApp.isActive { pw.makeKeyAndOrderFront(nil) }
+    }
+
+    /// The Expand button: the page becomes a new tab, or with ⌘ held and Settings ▸ Links ▸ "⌘-click
+    /// Expand opens in the tab" on, loads in the tab the Peek came from (PeekExpand, GitHub #380).
+    func expandPeek(commandClick: Bool) {
+        let source = peekSourceTab.flatMap { store.item($0) != nil ? $0 : nil }
+        switch PeekExpand.target(commandClick: commandClick, hasSourceTab: source != nil, settings: store.settings) {
+        case .newTab: promote(to: nil)
+        case .sourceTab: if let source { loadInSourceTab(source) }
+        }
+    }
+
+    /// The tab under the Peek navigates to the peeked page and the Peek goes, without its closing
+    /// motion (Expand's own way out). The tab's history stays, so Back returns to where it was.
+    private func loadInSourceTab(_ tabID: UUID) {
+        guard hasPage, let parent = peekParent, let window else { return }
+        let url = currentURL
+        promoted = true  // the page lives on in the tab: not a closed Peek to reopen
+        guard windowShouldClose(window) else { return }
+        window.close()
+        parent.loadPeekPage(url, inTab: tabID)
+    }
+
+    /// Add To Split: the peeked page becomes a tab and joins the tab under the Peek as a split
+    /// pane, live as it is (Arc's openInSplit).
+    func promoteToSplit() {
+        guard let b = browser, hasPage, let parent = peekParent, let source = parent.selectedTabID else { return }
+        guard parent.canAddPane(to: source) else {
+            parent.showToast("Cannot Add New Pane")
+            return
+        }
+        closePopup()
+        commandBar.close()
+        let sid = store.spaceID(ofItem: source) ?? parent.focusedSpaceID
+        // Arc leaves a pinned tab where it is: the split is a new one at the top of Today, a copy
+        // of the pinned tab's page beside the peeked one.
+        var partner = source
+        if store.isPinned(source), store.splitContaining(source) == nil, let page = store.item(source)?.tab {
+            partner = store.createTab(url: page.url, title: page.savedTitle, in: sid, select: false, window: parent.windowID).id
+        }
+        let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID)
+        if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
+        movePage(b, to: tab.id, in: parent)
+        parent.joinSplit(tab.id, with: partner)
+    }
+}

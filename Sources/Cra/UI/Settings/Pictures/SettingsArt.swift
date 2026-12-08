@@ -157,6 +157,8 @@ struct ArtTabRow: View {
     var title: CGFloat = 0.6
     var selected = false
     var symbol: String?
+    /// An emoji in the favicon's place, as a folder draws one under More folder icons.
+    var emoji: String?
     var ink: Color = .black
     var height: CGFloat = 9
     /// The title's size against Arc's 14 pt (Settings ▸ Tabs ▸ Text size).
@@ -164,7 +166,9 @@ struct ArtTabRow: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            if let symbol {
+            if let emoji {
+                Text(emoji).font(.system(size: 4.4)).frame(width: 5, height: 5)
+            } else if let symbol {
                 Image(systemName: symbol).font(.system(size: 5, weight: .bold)).foregroundStyle(ink).frame(width: 5, height: 5)
             } else {
                 RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(favicon).frame(width: 5, height: 5)

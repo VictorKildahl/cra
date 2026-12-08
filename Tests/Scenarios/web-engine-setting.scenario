@@ -1,0 +1,80 @@
+# Settings ▸ General ▸ Web engine: Chromium (the default, streaming sites still go to WebKit) or WebKit, in a menu
+# with each engine's logo before its name. WebKit takes every web page there: a page open in Chromium moves on its
+# next navigation, a new one opens there, and no "plays with Safari's engine" toast says so. The Safari's Engine
+# switch still keeps one site in Chromium. The choice lasts across a relaunch, and Chromium brings ordinary pages
+# back. The rules are DefaultWebEngineTests.
+# No & in a script: it ends the cra:// query.
+budget rss=900 stalls50=40
+pace 0.5
+
+cra://open?url=${PAGE}?n=before
+expect-log loaded 127\.0\.0\.1
+cra://debug?protectedVideo=state&step=before
+expect-log protected video state before: prompt none, engine chromium, row Off
+
+# The menu: Chromium chosen, both logos at 16 pt with 5 pt of room before the name.
+cra://action/settings
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?webEngine=default
+expect-log web engine default: setting chromium, menu Chromium, items Chromium 21x16,WebKit 21x16$
+cra://debug?webEngine=picked&pick=WebKit
+expect-log web engine: webKit$
+expect-log web engine picked: setting webkit, menu WebKit, items Chromium 21x16,WebKit 21x16$
+
+# The page open in Chromium moves when it navigates, and nothing toasts about it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=moved'","userGesture":true}
+expect-log moves to WebKit for 127\.0\.0\.1
+wait 3
+cra://debug?protectedVideo=state&step=moved
+expect-log protected video state moved: prompt none, engine webkit, row On
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture moved,false"
+wait 1
+cra://debug?toastShown=moved
+expect-log toast shown moved: no$
+
+# A new tab opens in WebKit.
+cra://open?url=${PAGE}?n=fresh
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture fresh,false"
+
+# The Safari's Engine switch takes this one site back to Chromium; Settings ▸ Advanced lists it.
+cra://debug?safariEngine=off
+expect-log moves to Chromium for 127\.0\.0\.1, as chosen
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture fresh,true"
+cra://debug?siteEngines=kept
+expect-log site engines kept: 127\.0\.0\.1=chromium
+cra://debug?siteEngines=forgot&forget=127.0.0.1
+expect-log site engines forgot: none
+
+# The choice is kept across a relaunch.
+relaunch
+wait 2
+cra://action/settings
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?webEngine=relaunched
+expect-log web engine relaunched: setting webkit, menu WebKit
+cra://open?url=${PAGE}?n=relaunched
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture relaunched,false"
+
+# Chromium again: a new page is Chromium's.
+cra://debug?webEngine=back&pick=Chromium
+expect-log web engine: chromium$
+expect-log web engine back: setting chromium, menu Chromium
+cra://open?url=${PAGE}?n=chromium
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"Fixture chromium,true"
+cra://debug?checkStore=1

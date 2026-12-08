@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UserNotifications
 
 /// Whether macOS lets Cra post notifications, as Notify Me's UI says it.
 enum PageWatchNotificationPermission: Equatable {
@@ -21,8 +20,8 @@ protocol PageWatchNotificationCenter: AnyObject {
     func post(identifier: String, title: String, body: String, userInfo: [String: String])
 }
 
-/// Max ▸ Notify Me's notices of a match. Cra's main process posts these itself (page notifications come from
-/// Chromium's Alerts helper and its own permission): the page's name as the title, what changed as the body
+/// Max ▸ Notify Me's notices of a match. Cra's main process posts these itself, through the same center Chromium posts
+/// page banners through (`SystemPageWatchNotificationCenter`): the page's name as the title, what changed as the body
 /// (`PageWatchNotification`). Clicking one opens the page. In Cra the page's sidebar row gets the unread dot and, with
 /// Cra in front, a toast says it instead of a banner (`inApp`).
 @MainActor @Observable
@@ -109,80 +108,5 @@ final class PageWatchNotifier {
     static func target(of userInfo: [String: String]) -> (url: String, profileID: UUID?)? {
         guard let url = userInfo[urlKey], PageWatchPolicy.canWatch(url: url, incognito: false) else { return nil }
         return (url, userInfo[profileKey].flatMap(UUID.init(uuidString:)))
-    }
-}
-
-/// `UNUserNotificationCenter` for the app. It is also the center's delegate, which must be in place before launch
-/// ends so a click that started Cra still arrives (`opened`).
-@MainActor
-final class SystemPageWatchNotificationCenter: NSObject, PageWatchNotificationCenter, UNUserNotificationCenterDelegate {
-    /// A click on a notification of Notify Me's, with its userInfo.
-    var opened: ([String: String]) -> Void = { _ in }
-    /// Cra is in front: the toast has said it, so the notification goes to Notification Center without a banner.
-    var appIsActive: () -> Bool = { false }
-
-    private let center: UNUserNotificationCenter
-
-    /// Nil without an app bundle: UNUserNotificationCenter raises there.
-    static func make() -> SystemPageWatchNotificationCenter? {
-        guard Bundle.main.bundleIdentifier != nil, Bundle.main.bundleURL.pathExtension == "app" else { return nil }
-        return SystemPageWatchNotificationCenter(center: .current())
-    }
-
-    private init(center: UNUserNotificationCenter) {
-        self.center = center
-        super.init()
-        // Nothing else in Cra's process sets one (Chromium posts page notifications from its Alerts helper); if that
-        // changes, the log says so, since only one delegate gets the clicks.
-        if center.delegate != nil { CraLog.note("Notify Me: replaced another notification delegate") }
-        center.delegate = self
-    }
-
-    func permission() async -> PageWatchNotificationPermission {
-        Self.permission(await center.notificationSettings().authorizationStatus)
-    }
-
-    func requestPermission() async -> PageWatchNotificationPermission {
-        _ = try? await center.requestAuthorization(options: [.alert, .sound])
-        return await permission()
-    }
-
-    func post(identifier: String, title: String, body: String, userInfo: [String: String]) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        content.userInfo = userInfo
-        content.threadIdentifier = userInfo[PageWatchNotifier.watchKey] ?? "page-watch"
-        center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil)) { error in
-            if error != nil { CraLog.note("Notify Me: the notification wasn't posted") }
-        }
-    }
-
-    private static func permission(_ status: UNAuthorizationStatus) -> PageWatchNotificationPermission {
-        switch status {
-        case .notDetermined: .notAsked
-        case .denied: .denied
-        default: .allowed
-        }
-    }
-
-    // The center calls its delegate on a queue of its own.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        DispatchQueue.main.async {
-            let active = MainActor.assumeIsolated { self.appIsActive() }
-            completionHandler(active ? [.list] : [.banner, .list, .sound])
-        }
-    }
-
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-                                            withCompletionHandler completionHandler: @escaping () -> Void) {
-        let info = response.notification.request.content.userInfo as? [String: String] ?? [:]
-        let clicked = response.actionIdentifier == UNNotificationDefaultActionIdentifier
-        DispatchQueue.main.async {
-            if clicked { MainActor.assumeIsolated { self.opened(info) } }
-            completionHandler()
-        }
     }
 }

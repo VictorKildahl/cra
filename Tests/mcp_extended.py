@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Real-app MCP regressions with a temporary profile and localhost; briefly opens visible PiP."""
+from __future__ import annotations
+
 import argparse
 import base64
-import http.server
 import json
 import os
-from pathlib import Path
 import plistlib
 import re
 import select
@@ -15,9 +15,12 @@ import subprocess
 import tempfile
 import threading
 import time
+import typing
 import uuid
-from urllib.parse import quote
 import zlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import quote
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--app", default="build/CraDev.app")
@@ -26,8 +29,8 @@ parser.add_argument("--hold", action="store_true", help="Keep the isolated insta
 parser.add_argument("--with-pip", action="store_true", help="Also check Document PiP, which floats a window over the screen.")
 options = parser.parse_args()
 app = Path(options.app).resolve()
-with (app / "Contents/Info.plist").open("rb") as file:
-    executable = app / "Contents/MacOS" / plistlib.load(file)["CFBundleExecutable"]
+with (app / "Contents/Info.plist").open("rb") as bundle_info:
+    executable = app / "Contents/MacOS" / plistlib.load(bundle_info)["CFBundleExecutable"]
 folder = Path(tempfile.mkdtemp(prefix="cra-mcp-integration-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
@@ -37,21 +40,21 @@ commands.touch()
 socket_path = profile / "mcp.sock"
 log = (folder / "browser.log").open("ab")
 process = None
-clients = []
-checks = []
-seen_paths = set()
+clients: list[Client] = []
+checks: list[str] = []
+seen_paths: set[str] = set()
+PollResult = typing.TypeVar("PollResult")
 
 def check(name, condition, detail=None):
     assert condition, name if detail is None else f"{name}: {detail}"
     checks.append(name)
-    print("PASS " + name, flush=True)
+    print(f"PASS {name}", flush=True)
 
-def eventually(predicate, timeout=15):
+def eventually(predicate: typing.Callable[[], PollResult | None], timeout: float = 15) -> PollResult:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        result = predicate()
-        if result:
-            return result
+        if observed := predicate():
+            return observed
         time.sleep(.1)
     raise AssertionError("Condition timed out")
 
@@ -65,7 +68,7 @@ def decode_png(data):
         chunk = data[pos + 8:pos + 8 + length]
         pos += 12 + length
         if kind == b"IHDR":
-            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk)
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">2I5B", chunk)
             assert bit_depth == 8 and color_type in (2, 6) and interlace == 0, (bit_depth, color_type, interlace)
         elif kind == b"IDAT":
             idat.extend(chunk)
@@ -75,7 +78,7 @@ def decode_png(data):
     raw = zlib.decompress(bytes(idat))
     bpp = 3 if color_type == 2 else 4
     stride = width * bpp
-    rows = []
+    rows: list[bytes] = []
     offset = 0
     for _ in range(height):
         flt = raw[offset]
@@ -103,19 +106,20 @@ def decode_png(data):
                 pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
                 line[i] = (line[i] + pr) & 0xFF
         elif flt != 0:
-            raise AssertionError("unsupported PNG filter " + str(flt))
+            raise AssertionError(f"unsupported PNG filter {flt}")
         rows.append(bytes(line))
     def pixel(x, y):
         row = rows[y]
-        i = x * bpp
-        return row[i], row[i + 1], row[i + 2]
+        start = x * bpp
+        return row[start], row[start + 1], row[start + 2]
+
     return width, height, pixel
 
-uploaded = {}
-download_cookies = []
+uploaded: dict[str, bytes] = {}
+download_cookies: list[str] = []
 delayed_requests = 0
-class Fixture(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
+class Fixture(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
         seen_paths.add(self.path)
         global delayed_requests
         delayed_body = None
@@ -141,7 +145,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 if self.path.endswith('/slow'):
                     for _ in range(1024): self.wfile.write(b'x'*1024); self.wfile.flush(); time.sleep(.03)
                 elif self.path.endswith('/oversize'): self.wfile.write(b'x')
-                else: self.wfile.write(delayed_body if delayed_body else b'Cra authenticated sample\n')
+                else: self.wfile.write(delayed_body or b'Cra authenticated sample\n')
             except (BrokenPipeError, ConnectionResetError): pass
             return
         page = {'/comment-upload': 'comment-upload.html', '/clearing-upload': 'clearing-upload.html', '/shadow-upload': 'shadow-upload.html', '/upload-frame': 'upload-frame.html', '/upload-components.js': 'upload-components.js'}.get(self.path, 'transfers.html')
@@ -151,29 +155,30 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         try: self.wfile.write((Path(__file__).parent / 'Fixtures/MCP' / page).read_bytes())
         except (BrokenPipeError, ConnectionResetError): pass
-    def do_POST(self):
+    def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
         uploaded[self.path] = body
         self.send_response(200); self.end_headers(); self.wfile.write(b'Received '+str(len(body)).encode()+b' bytes')
-    def log_message(self, *args): pass
+    def log_message(self, *args: object, **kwargs: object) -> None: pass
 
-http = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
+http = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
 threading.Thread(target=http.serve_forever, daemon=True).start()
-url = "http://127.0.0.1:" + str(http.server_port)
+url = f"http://127.0.0.1:{http.server_port}"
 
-def command(value):
+def command(action: str) -> None:
     with commands.open("a") as file:
-        file.write(value + "\n")
+        file.write(f"{action}\n")
 
 def launch(enabled):
     global process
     environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
-    process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
+    media_args = ["--use-fake-device-for-media-stream"] if options.with_pip else []
+    process = subprocess.Popen([str(executable), *media_args, "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
-    marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
+    marker = f"pid {process.pid} reads commands from CRA_COMMAND_FILE".encode()
     eventually(lambda: marker in (folder / "browser.log").read_bytes())
     if enabled:
-        def listening():
+        def listening() -> bool:
             try:
                 with socket.socket(socket.AF_UNIX) as probe:
                     probe.connect(str(socket_path))
@@ -189,81 +194,127 @@ def quit_browser():
         command("cra://debug?quit=1")
         try:
             process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as e:
             process.kill()
             process.wait()
-            raise AssertionError("Browser did not quit cleanly")
+            raise AssertionError("Browser did not quit cleanly") from e
 
 class Client:
     def __init__(self):
         self.proc = subprocess.Popen([str(executable), "--mcp", str(socket_path)],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        assert self.proc.stdin is not None and self.proc.stdout is not None
+        self.stdin = self.proc.stdin
+        self.stdout = self.proc.stdout
         self.next_id = 0
         clients.append(self)
-        result = self.call("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
-                                         "clientInfo": {"name": "cra-integration", "version": "1"}})
-        assert "result" in result, result
-        self.proc.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
-        self.proc.stdin.flush()
+        handshake = self.call("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                             "clientInfo": {"name": "cra-integration", "version": "1"}})
+        assert "result" in handshake, handshake
+        self.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+        self.stdin.flush()
     def call(self, method, params=None):
         self.next_id += 1
         request = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
         if params is not None:
             request["params"] = params
-        self.proc.stdin.write(json.dumps(request).encode() + b"\n")
-        self.proc.stdin.flush()
-        assert select.select([self.proc.stdout], [], [], 125)[0], "MCP response timeout"
-        line = self.proc.stdout.readline()
+        self.stdin.write(json.dumps(request).encode() + b"\n")
+        self.stdin.flush()
+        assert select.select([self.stdout], [], [], 125)[0], "MCP response timeout"
+        line = self.stdout.readline()
         if not line:
             raise EOFError("MCP connection closed")
-        response = json.loads(line)
-        assert response["id"] == self.next_id
-        return response
+        reply = json.loads(line)
+        assert reply["id"] == self.next_id
+        return reply
     def tool(self, name, arguments=None):
         return self.call("tools/call", {"name": name, "arguments": arguments or {}})
     def close(self):
         if self.proc.poll() is None:
-            self.proc.stdin.close()
+            self.stdin.close()
             self.proc.wait(timeout=5)
 
-def value(response):
-    assert not response.get("error"), response
-    result = response["result"]
-    assert not result.get("isError"), result
-    return json.loads(result["content"][0]["text"])
+def value(reply):
+    assert not reply.get("error"), reply
+    payload = reply["result"]
+    assert not payload.get("isError"), payload
+    return json.loads(payload["content"][0]["text"])
 
-def tabs(client):
-    return value(client.tool("tabs_list"))
+def tabs(session: Client):
+    return value(session.tool("tabs_list"))
 
-def evaluate(client, tab, expression):
-    return client.tool("page_evaluate", {"tabId": tab, "expression": expression})
+def evaluate(session: Client, tab, expression):
+    return session.tool("page_evaluate", {"tabId": tab, "expression": expression})
 
-def js(client, tab, expression):
-    return value(evaluate(client, tab, expression))["result"].get("value")
+def js(session: Client, tab, expression):
+    return value(evaluate(session, tab, expression))["result"].get("value")
 
-def fail(name, response):
-    check(name, bool(response.get('error') or response.get('result',{}).get('isError')))
+def fail(name, reply):
+    check(name, bool(reply.get('error') or reply.get('result',{}).get('isError')))
 
-def ready(client, tab):
-    eventually(lambda: next((t for t in tabs(client) if t['id']==tab and t['loaded']), None))
-    value(client.tool('page_wait', {'tabId':tab}))
+def ready(session: Client, tab):
+    eventually(lambda: next((t for t in tabs(session) if t['id']==tab and t['loaded']), None))
+    value(session.tool('page_wait', {'tabId':tab}))
 
-def terminal(client, tab, identifier):
-    def result():
-        state=value(client.tool('download_status',{'tabId':tab,'downloadId':identifier}))
+def terminal(session: Client, tab, identifier):
+    def terminal_state():
+        state=value(session.tool('download_status',{'tabId':tab,'downloadId':identifier}))
         return state if state['status']!='in_progress' else None
-    return eventually(result)
+    return eventually(terminal_state)
 
-def live_count():
-    offset=(folder/'browser.log').stat().st_size
-    command('cra://debug?windows=1')
-    def count():
-        entries=re.findall(r'Cra windows: liveBrowsers=(\d+)',(folder/'browser.log').read_text(errors='replace')[offset:])
-        return int(entries[-1]) if entries else None
-    return eventually(count)
+def debug_count(query: str, pattern: str) -> int:
+    with (folder / "browser.log").open(errors="replace") as browser_log:
+        offset = browser_log.seek(0, os.SEEK_END)
+        command(f"cra://debug?{query}")
 
-def settled(client,tab,identifier):
-    return eventually(lambda: value(client.tool('download_status',{'tabId':tab,'downloadId':identifier})).get('canStartNext'))
+        def find_count() -> re.Match[str] | None:
+            browser_log.seek(offset)
+            return re.search(pattern, browser_log.read())
+
+        entry = eventually(find_count)
+    return int(entry[1])
+
+def live_count() -> int:
+    return debug_count("windows=1", r"Cra windows: liveBrowsers=(\d+)")
+
+def doc_pip_count() -> int:
+    return debug_count("docPip=mcp", r"Cra docPip mcp: windows=(\d+)")
+
+def auto_pip_after_snapshot(session: Client, *, inspected: bool) -> None:
+    # Chromium allows automatic PiP on file and HTTPS pages. Inspect the same tab
+    # on loopback before it joins the local file call, with the MCP client still connected.
+    fixture = (Path(__file__).parent / "Fixtures/MCP/auto-pip-call.html").resolve().as_uri()
+    browser_log = profile / "cra.log"
+    address = f"{url}/before-call?inspected={inspected}"
+    command(f"cra://open?url={quote(address, safe='')}")
+    tab = eventually(lambda: next((t["id"] for t in tabs(session) if t["url"] == address and t["loaded"]), None))
+    if inspected:
+        value(session.tool("page_snapshot", {"tabId": tab}))
+    offset = browser_log.stat().st_size
+
+    def since(pattern: str) -> re.Match[str] | None:
+        with browser_log.open() as log_file:
+            log_file.seek(offset)
+            entries = log_file.read()
+        return re.search(pattern, entries)
+
+    command("cra://debug?cdp=Page.navigate&params=" + quote(json.dumps({"url": fixture}), safe=""))
+    eventually(lambda: since("wants to use your microphone"))
+    command("cra://debug?permissionCard=Allow")
+    eventually(lambda: since("uses the camera or microphone"))
+    away = f"{url}/away"
+    command(f"cra://open?url={quote(away, safe='')}")
+    pip_entry = eventually(lambda: since(r"its Picture in Picture a second on: ([^\n]+)"))
+    check("automatic call PiP after page_snapshot" if inspected else "automatic call PiP without inspection",
+          "windows=1" in pip_entry[1] and "onScreen=1" in pip_entry[1], pip_entry[1])
+    away_tab = eventually(lambda: next((t["id"] for t in tabs(session) if t["url"] == away and t.get("active")), None))
+    value(session.tool("tab_show", {"tabId": tab}))
+    eventually(lambda: since("comes back from its Picture in Picture"))
+    value(session.tool("tab_close", {"tabId": tab}))
+    value(session.tool("tab_close", {"tabId": away_tab}))
+
+def settled(session: Client, tab, identifier):
+    return eventually(lambda: value(session.tool('download_status',{'tabId':tab,'downloadId':identifier})).get('canStartNext'))
 
 try:
     root=profile/'mcp-transfers';root.mkdir(mode=0o700)
@@ -280,7 +331,7 @@ try:
     normal=eventually(lambda: next((t['id'] for t in tabs(client) if t['url']==url+'/normal'),None))
     ready(client,normal)
     baseline=live_count()
-    check('33 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==33)
+    check('35 tools advertised (history off)',len(client.call('tools/list')['result']['tools'])==35)
     agent=value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId']
     ready(client,agent)
     eventually(lambda:live_count()==baseline+1)
@@ -291,7 +342,6 @@ try:
     check('background input does not alter foreground page',js(client,normal,'document.querySelector("#name").value')=='')
     screenshot=client.tool('page_screenshot',{'tabId':agent})
     check('windowless screenshot',screenshot['result']['content'][0]['type']=='image')
-    import base64
     (folder/'agent.jpg').write_bytes(base64.b64decode(screenshot['result']['content'][0]['data']))
     second=Client()
     check('agent tabs are connection-private',agent not in [t['id'] for t in tabs(second)])
@@ -347,20 +397,22 @@ try:
     large=folder/'staging-cancel.bin'
     with large.open('wb') as output_file: output_file.truncate(16*1024*1024)
     for attempt in range(17):
-        before=set((profile/'mcp-transfers').glob('upload-*'))
+        staged_before=set((profile/'mcp-transfers').glob('upload-*'))
         client.next_id+=1;request_id=client.next_id
-        request={'jsonrpc':'2.0','id':request_id,'method':'tools/call','params':{'name':'page_upload','arguments':{'tabId':agent,'selector':'#upload','paths':[str(large)]*4}}}
-        client.proc.stdin.write(json.dumps(request).encode()+b'\n');client.proc.stdin.flush()
-        deadline=time.monotonic()+5
-        while not (set((profile/'mcp-transfers').glob('upload-*'))-before):
-            assert time.monotonic()<deadline,'staging did not start'
-            assert not select.select([client.proc.stdout],[],[],0)[0],'upload finished before staging cancellation'
+        upload_request={'jsonrpc':'2.0','id':request_id,'method':'tools/call','params':{'name':'page_upload','arguments':{'tabId':agent,'selector':'#upload','paths':[str(large)]*4}}}
+        client.stdin.write(json.dumps(upload_request).encode()+b'\n');client.stdin.flush()
+        staging_deadline=time.monotonic()+5
+        while not (set((profile/'mcp-transfers').glob('upload-*'))-staged_before):
+            assert time.monotonic()<staging_deadline,'staging did not start'
+            assert not select.select([client.stdout],[],[],0)[0],'upload finished before staging cancellation'
             time.sleep(.001)
-        client.proc.stdin.write(json.dumps({'jsonrpc':'2.0','method':'notifications/cancelled','params':{'requestId':request_id}}).encode()+b'\n');client.proc.stdin.flush()
-        assert select.select([client.proc.stdout],[],[],15)[0]
-        response=json.loads(client.proc.stdout.readline())
+        client.stdin.write(json.dumps({'jsonrpc':'2.0','method':'notifications/cancelled','params':{'requestId':request_id}}).encode()+b'\n');client.stdin.flush()
+        assert select.select([client.stdout],[],[],15)[0]
+        response=json.loads(client.stdout.readline())
         assert response['id']==request_id and response['result'].get('isError'),response
-        eventually(lambda:set((profile/'mcp-transfers').glob('upload-*'))==before)
+        def staging_restored(expected: set[Path] = staged_before) -> bool:
+            return set((profile/'mcp-transfers').glob('upload-*')) == expected
+        eventually(staging_restored)
     check('17 cancellations during real staging release files and quota',True)
     value(client.tool('page_upload',{'tabId':agent,'selector':'#hidden-upload','paths':[str(files[0])]}))
     check('hidden file input uses native selection',js(client,agent,'document.querySelector("#hidden-upload").files[0].name')=='sample.txt')
@@ -371,10 +423,10 @@ try:
     # label, host or slotted control, and still selects through Chromium with a trusted change event.
     shadow=value(client.tool('tab_open',{'url':url+'/shadow-upload','windowless':True}))['tabId'];ready(client,shadow)
     eventually(lambda:js(client,shadow,'document.querySelector("#frame").contentDocument?.querySelector("settings-dropzone")?.shadowRoot ? 1 : 0')==1)
-    rows=value(client.tool('page_snapshot',{'tabId':shadow}))['elements']
+    shadow_elements=value(client.tool('page_snapshot',{'tabId':shadow}))['elements']
     def shadow_ref(name,frame=None):
-        found=[r['ref'] for r in rows if r.get('name')==name and r.get('ref') and r.get('frame')==frame]
-        assert len(found)==1,(name,[r for r in rows if r.get('name')==name])
+        found=[r['ref'] for r in shadow_elements if r.get('name')==name and r.get('ref') and r.get('frame')==frame]
+        assert len(found)==1,(name,[r for r in shadow_elements if r.get('name')==name])
         return found[0]
     def shown(selector,frame=False):
         return js(client,shadow,('document.querySelector("#frame").contentDocument' if frame else 'document')+'.querySelector("'+selector+'").textContent')
@@ -486,8 +538,8 @@ try:
     value(client.tool('page_upload',{'tabId':comment,'selector':'#attach','paths':[str(files[0])]}))
     added_link='![sample.txt](https://uploads.invalid/sample.txt)'
     def uploaded_read():
-        response=client.tool('page_read',{'tabId':comment,'ref':ref})
-        return response if value(response).get('added')==added_link else None
+        read_reply=client.tool('page_read',{'tabId':comment,'ref':ref})
+        return read_reply if value(read_reply).get('added')==added_link else None
     response=eventually(uploaded_read)
     check('field read-back c: only uploaded link returned',value(response)['added']==added_link and 'Draft' not in response['result']['content'][0]['text'])
     value(client.tool('page_type',{'tabId':comment,'ref':ref,'text':' thanks'}))
@@ -605,7 +657,7 @@ try:
     fail('upload directory refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(folder)]}))
     fail('upload relative path refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':['sample.txt']}))
     huge=folder/'huge.bin'
-    with huge.open('wb') as file: file.truncate(16*1024*1024+1)
+    with huge.open('wb') as oversized_file: oversized_file.truncate(16*1024*1024+1)
     fail('oversize upload refused',client.tool('page_upload',{'tabId':agent,'selector':'#upload','paths':[str(huge)]}))
     fail('downloads cannot redirect user tab downloads',client.tool('page_download',{'tabId':normal,'url':url+'/download/auth.txt'}))
     started=value(client.tool('page_download',{'tabId':agent,'url':url+'/download/redirect'}))
@@ -645,7 +697,9 @@ try:
     check('notification permission initially unset',js(client,normal,'Notification.permission')=='default')
     for attempt in range(6):
         value(client.tool('page_click',{'tabId':agent,'selector':'#permission'}))
-        eventually(lambda:js(client,agent,'window.permissionRequests')==attempt+1)
+        def permission_requested(expected: int = attempt + 1) -> bool:
+            return js(client,agent,'window.permissionRequests') == expected
+        eventually(permission_requested)
         check('agent prompt '+str(attempt+1)+' ignored without a profile embargo',js(client,agent,'document.querySelector("#permission-result").textContent')=='default' and js(client,normal,'Notification.permission')=='default')
     agent_staged=set((profile/'mcp-transfers').glob('*/*/*'))
     # Verify ordinary visible tabs support the same native file/drag tools.
@@ -668,60 +722,77 @@ try:
     # Document PiP intentionally has no CraBrowser owner. Keep it alive, while the
     # immediate-close tests below must still reclaim tabs whose weak owner vanished.
     # PiP floats over every app, so it runs only when asked (--with-pip).
-    def pip_checks(baseline):
+    def pip_checks(browser_count: int) -> None:
+        def open_document_pip() -> None:
+            value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
+            eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
+            eventually(lambda: doc_pip_count() == 1)
+
         value(client.tool('tab_show',{'tabId':normal}))
         tab_ids={t['id'] for t in tabs(client)}
-        value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
-        eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
-        eventually(lambda:live_count()==baseline+1)
+        open_document_pip()
         check('Document PiP stays alive without a sidebar tab',
               {t['id'] for t in tabs(client)}==tab_ids and
               js(client,normal,'testPiP.document.body.textContent')=='Cra Document PiP fixture')
         js(client,normal,'testPiP.close()')
-        eventually(lambda:live_count()==baseline)
+        eventually(lambda: doc_pip_count() == 0)
+        eventually(lambda:live_count()==browser_count)
         check('closing Document PiP releases its browser',js(client,normal,'testPiP.closed'))
         value(client.tool('tab_show',{'tabId':normal}))
-        value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
-        eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
-        eventually(lambda:live_count()==baseline+1)
-        value(client.tool('page_navigate',{'tabId':normal,'url':url+'/normal?pip-cleanup'}))
+        open_document_pip()
+        value(
+            client.tool(
+                'page_navigate',
+                {'tabId': normal, 'url': f'{url}/normal?pip-cleanup'},
+            )
+        )
         ready(client,normal)
-        eventually(lambda:live_count()==baseline)
+        eventually(lambda: doc_pip_count() == 0)
+        eventually(lambda:live_count()==browser_count)
         check('navigating the opener closes Document PiP',js(client,normal,'!window.testPiP'))
     if options.with_pip: pip_checks(baseline)
     # Immediate close races asynchronous CEF creation; no orphan agent pages may remain.
     for _ in range(8):
-        quick=value(client.tool('tab_open',{'url':url+'/quick','windowless':True}))['tabId']
+        quick=value(client.tool('tab_open',{'url':f'{url}/quick','windowless':True}))['tabId']
         value(client.tool('tab_close',{'tabId':quick}))
     eventually(lambda:live_count()==baseline)
     check('immediate agent open/close leaves no CEF browsers',True)
     # Delayed response headers exercise native cancellation before an ID is known.
-    delayed=value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId'];ready(client,delayed)
-    first=value(client.tool('page_download',{'tabId':delayed,'url':url+'/download/delayed'}))
+    delayed=value(client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId'];ready(client,delayed)
+    first=value(client.tool('page_download',{'tabId':delayed,'url':f'{url}/download/delayed'}))
     eventually(lambda:delayed_requests>0)
     value(client.tool('download_cancel',{'tabId':delayed,'downloadId':first['downloadId']}))
     settled(client,delayed,first['downloadId'])
     previous=delayed_requests
-    next_download=value(client.tool('page_download',{'tabId':delayed,'url':url+'/download/delayed'}))
+    next_download=value(client.tool('page_download',{'tabId':delayed,'url':f'{url}/download/delayed'}))
     done_next=terminal(client,delayed,next_download['downloadId'])
     check('cancelled request cannot replace next same-URL download',done_next['status']=='completed' and Path(done_next['path']).read_text()==str(previous+1))
     value(client.tool('tab_close',{'tabId':delayed}))
     downloads_before=set((Path.home()/'Downloads').glob('*'))
     for i in range(8):
-        closing=value(client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId'];ready(client,closing)
-        value(client.tool('page_download',{'tabId':closing,'url':url+'/download/delayed?close='+str(i)}))
+        closing=value(client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId'];ready(client,closing)
+        value(client.tool('page_download',{'tabId':closing,'url':f'{url}/download/delayed?close={i}'}))
         value(client.tool('tab_close',{'tabId':closing}))
     eventually(lambda:live_count()==baseline)
     time.sleep(.6)
     check('late download callbacks never escape to user Downloads',set((Path.home()/'Downloads').glob('*'))==downloads_before)
     check('closing pending downloads leaves no CEF browsers',live_count()==baseline)
-    abandoned=value(client.tool('tab_open',{'url':url+'/abandoned','windowless':True}))['tabId'];ready(client,abandoned)
+    # Eight windowless pages are each connection's own: another agent's eight don't refuse this one's first.
+    held=[value(client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId'] for _ in range(8)]
+    fail('a ninth windowless page of one connection is refused',client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))
+    other=Client()
+    beside=value(other.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId']
+    check("another connection's windowless page opens beside the first one's eight",any(t['id']==beside for t in tabs(other)))
+    other.close()
+    for held_tab in held: value(client.tool('tab_close',{'tabId':held_tab}))
+    eventually(lambda:live_count()==baseline)
+    abandoned=value(client.tool('tab_open',{'url':f'{url}/abandoned','windowless':True}))['tabId'];ready(client,abandoned)
     client.close()
     eventually(lambda:live_count()==baseline)
     check('disconnect cleans up connection-owned agents',True)
     timeout_client=Client()
-    waiting=value(timeout_client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId'];ready(timeout_client,waiting)
-    stalled=value(timeout_client.tool('page_download',{'tabId':waiting,'url':url+'/download/no-headers'}))
+    waiting=value(timeout_client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId'];ready(timeout_client,waiting)
+    stalled=value(timeout_client.tool('page_download',{'tabId':waiting,'url':f'{url}/download/no-headers'}))
     def timed_out():
         state=value(timeout_client.tool('download_status',{'tabId':waiting,'downloadId':stalled['downloadId']}))
         return state if state['status']=='timed_out' else None
@@ -731,13 +802,18 @@ try:
     check('timed-out tab remains discoverable for cleanup',True)
     eventually(lambda:live_count()==baseline)
     value(timeout_client.tool('tab_close',{'tabId':waiting}))
-    replacement=value(timeout_client.tool('tab_open',{'url':url+'/agent','windowless':True}))['tabId'];ready(timeout_client,replacement)
-    retry=value(timeout_client.tool('page_download',{'tabId':replacement,'url':url+'/download/auth.txt'}))
+    replacement=value(timeout_client.tool('tab_open',{'url':f'{url}/agent','windowless':True}))['tabId'];ready(timeout_client,replacement)
+    retry=value(timeout_client.tool('page_download',{'tabId':replacement,'url':f'{url}/download/auth.txt'}))
     check('new agent can download after a stalled request',terminal(timeout_client,replacement,retry['downloadId'])['status']=='completed')
     timeout_client.close()
     eventually(lambda:live_count()==baseline)
+    if options.with_pip:
+        call_client = Client()
+        auto_pip_after_snapshot(call_client, inspected=False)
+        auto_pip_after_snapshot(call_client, inspected=True)
+        call_client.close()
     quit_browser()
-    saved=json.loads(preferences.read_text())['profile']['content_settings']['exceptions']['permission_autoblocking_data'][url+',*']['setting']
+    saved=json.loads(preferences.read_text())['profile']['content_settings']['exceptions']['permission_autoblocking_data'][f'{url},*']['setting']
     check('agent prompts preserve existing user permission history on disk',saved==permission_history)
     print('ALL',len(checks),'CHECKS PASSED',flush=True)
 finally:

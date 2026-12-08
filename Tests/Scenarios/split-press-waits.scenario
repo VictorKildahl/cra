@@ -1,0 +1,23 @@
+# A press on a sidebar tab switches to it at once, as in Arc, except with a split on screen and the tab not one of its
+# panes: then it waits for the release, so the split stays while a drag from the tab aims at a place in it (Victor,
+# 8 Dec 2026: "when i click and hold to drag, it switches to that tab immediately, so i cant drag it into the right
+# position of the split view"). Let go without a drag, it opens the tab as a click does. The decision is CraCore's
+# (SidebarRowPressTests.pressOutsideTheShownSplitWaitsForTheRelease).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-28T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=alpha", "savedURL": "http://127.0.0.1/page.html?n=alpha", "savedTitle": "Alpha"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=beta", "savedURL": "http://127.0.0.1/page.html?n=beta", "savedTitle": "Beta"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=gamma", "savedURL": "http://127.0.0.1/page.html?n=gamma", "savedTitle": "Gamma"}}}}]}
+wait 2
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?dropSplit=n=beta&x=0.97&y=0.5
+expect-log dropSplit: split horizontal \S*n=alpha \| \S*n=beta open=\S*n=beta
+wait 1
+# Held on Gamma, the split stays; let go, Gamma opens.
+cra://debug?pressRow=B0000000-0000-0000-0000-000000000103&label=gamma
+expect-log press row gamma: held picks=\d+ group=1 open=\S*n=beta$
+expect-log press row gamma: released picks=\d+ open=\S*n=gamma$
+wait 1
+# No split on screen: a press switches at once, as in Arc.
+cra://debug?pressRow=B0000000-0000-0000-0000-000000000001&label=pinned
+expect-log press row pinned: held picks=\d+ group=1 open=\S*n=pinned$
+reject-log fault:

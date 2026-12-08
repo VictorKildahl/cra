@@ -39,8 +39,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
-draw_icon() {
-  swift - "$APP" "$@" <<'SWIFT'
+# The program that draws, compiled once per version of it (and of the compiler) into build/icon-render: run by
+# `swift -` it was compiled again on every call, 1–2 s each, twice a picture.
+DRAW_SOURCE="$(cat <<'SWIFT'
 import AppKit
 
 func draw(_ icon: NSImage, size: Int, to path: String) {
@@ -70,6 +71,17 @@ if args[2] == "catalog" {
     draw(NSWorkspace.shared.icon(forFile: app), size: Int(args[4])!, to: args[3])
 }
 SWIFT
+)"
+DRAW="$(cd "$(dirname "$0")/.." && pwd)/build/icon-render/draw-$(uname -m)-$({ printf '%s\n' "$DRAW_SOURCE"; xcrun swiftc --version 2>&1; } | shasum | cut -c1-12)"
+if [ ! -x "$DRAW" ]; then
+  mkdir -p "$(dirname "$DRAW")"
+  printf '%s\n' "$DRAW_SOURCE" > "$TMP/draw.swift"
+  # Built beside its final name and renamed into place: another render may be looking for it at the same time.
+  xcrun swiftc -o "$DRAW.$$" "$TMP/draw.swift"
+  mv -f "$DRAW.$$" "$DRAW"
+fi
+draw_icon() {
+  "$DRAW" "$APP" "$@"
 }
 
 # A catalog-backed app follows the Mac's icon style. Give Finder an ordinary .icns made from

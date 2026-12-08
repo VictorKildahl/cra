@@ -1,0 +1,45 @@
+# The empty page card's white veil follows the same Space progress as the gradient beneath it.
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#654C49","#654C56"],"appearance":"dark","vibrant":true,"intensity":0.8,"noise":0},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#12151B","#1C1811"],"appearance":"dark","vibrant":true,"intensity":0.25,"noise":0,"key":["#12151B"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?emptyCard=start
+expect-log empty card start: veil=0\.12 shadow=1
+cra://debug?spaceGradient=held&backdropProgress=0.5&hold=1
+cra://debug?emptyCard=half
+expect-log empty card half: veil=0\.10 shadow=1
+cra://debug?spaceGradient=cancel&backdropProgress=0&hold=1
+cra://debug?emptyCard=reversed
+expect-log empty card reversed: veil=0\.12 shadow=1
+cra://debug?spaceDockInk=reset-forward&dockProgress=0
+cra://debug?swipe=-19,12&releaseStall=120&dockRelease=forward
+expect-log empty card veil settle forward: 0\.(09[4-9]|10[0-3]) to 0\.088
+wait 1
+cra://debug?emptyCard=arrived
+expect-log empty card arrived: veil=0\.09 shadow=1
+cra://debug?spaceGradient=return&backdropProgress=-0.5&hold=1
+cra://debug?emptyCard=return
+expect-log empty card return: veil=0\.10 shadow=1
+cra://debug?spaceDockInk=reset-back&dockProgress=0
+cra://debug?swipe=19,12&releaseStall=120&dockRelease=back
+expect-log empty card veil settle back: 0\.1[01][0-9] to 0\.120
+wait 1
+cra://debug?emptyCard=finished
+expect-log empty card finished: veil=0\.12 shadow=1
+
+# A keyboard Space switch interrupts the active release spring. It must not finish toward Work.
+cra://debug?swipe=-19,12&dockRelease=pre-interrupt&interruptVeil=-1
+expect-log empty card veil settle pre-interrupt: 0\.(09[4-9]|10[0-3]) to 0\.088$
+expect-log empty card veil interrupted: 0\.(09[4-9]|10[0-3]) to 0\.120$
+wait 1
+cra://debug?emptyCard=interrupted-landing
+expect-log empty card interrupted-landing: veil=0\.12 shadow=1$
+
+# A swipe that leaves the space where it was without a settle (it went on into the Library) can't keep its
+# veil on the card: the Space a shortcut shows next gets its own.
+cra://debug?spaceGradient=peek&backdropProgress=0.5
+cra://action/space2
+wait 1
+cra://debug?currentSpace=shortcut
+expect-log current space shortcut: Work profile=
+cra://debug?emptyCard=shortcut
+expect-log empty card shortcut: veil=0\.09 shadow=1

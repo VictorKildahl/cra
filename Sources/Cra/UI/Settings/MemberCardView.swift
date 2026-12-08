@@ -133,8 +133,9 @@ private struct TiltingMemberCard: View {
     /// with the pointer at rest (MemberCardTilt.drawn).
     @State private var tilt = MemberCardTilt.flat
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    /// The setting, or what a scenario set with `cra://debug?memberCardReduceMotion=`: SwiftUI's value is read-only.
-    private var reduceMotion: Bool { MemberCardHover.shared.reduceMotion ?? systemReduceMotion }
+    /// The setting, or what a scenario set: `cra://debug?memberCardReduceMotion=` for this card, else
+    /// `cra://debug?reduceMotion=` for the app (ReduceMotion). SwiftUI's value is read-only.
+    private var reduceMotion: Bool { MemberCardHover.shared.reduceMotion ?? ReduceMotion.forced ?? systemReduceMotion }
 
     var body: some View {
         let reach = MemberCardTilt.reach(in: MemberCardFace.size)

@@ -1,0 +1,95 @@
+# Links ▸ Split View ▸ "Stack panes in a split" (not in Arc, off by default; after a split Joyce sent on X,
+# 7 Dec 2026): a tab dropped on a split pane's bottom quarter goes below that pane in its column, half each, and
+# the other pane keeps the full height. A side of a stacked pane opens a column beside the whole stack. Flip Split
+# View Orientation makes the stacks rows; the switch off puts the panes back in Arc's row, and a pane's bottom is
+# replaced again. The layout and the drop's decision are CraCore's (SplitStackLayoutTests, SplitStackDropTests).
+budget stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "splitStacks": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=spare
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=fourth
+cra://open?url=${PAGE}?n=third
+cra://open?url=${PAGE}?n=other
+cra://open?url=${PAGE}?n=shown
+wait 1
+# A lone page has nothing to stack with: its right edge splits it, as in Arc.
+cra://debug?dropSplit=n=other&x=0.97&y=0.5
+# With the switch on the region says where the page goes, as the split Joyce sent does.
+expect-log dropSplit: label Add Right Split$
+expect-log dropSplit: split horizontal n=shown \| n=other open=n=other shares=0\.50 0\.50$
+wait 1
+
+# The left pane's bottom: the region is its lower half, and the tab goes below it.
+cra://debug?dropSplit=n=third&x=0.25&y=0.95
+expect-log dropSplit: label Add Bottom Split$
+expect-log dropSplit: proposed stack below 0 \(n=shown\), region 0\.(49|50|51)$
+# The whole label, with room to spare (it was cut to "Add Bottom S…" in a half-window region, 8 Dec).
+expect-log dropSplit: region label Add Bottom Split whole in
+expect-log dropSplit: split horizontal n=shown \| n=third \| n=other open=n=third .* stacks=n=shown\+n=third \| n=other$
+wait 1
+cra://debug?paneFrames=stacked
+expect-log pane frames stacked: stacks 0,0,(\d+)x(\d+) \| 0,(\d+),\1x\d+ \| (\d+),0,\d+x\d+ columns=- rows=-$
+
+# The right side of the lower stacked pane: a column of its own between the stack and the other pane.
+cra://debug?dropSplit=n=fourth&x=0.45&y=0.75
+expect-log dropSplit: proposed horizontal 2, region middle 0\.3\d$
+expect-log dropSplit: split horizontal n=shown \| n=third \| n=fourth \| n=other open=n=fourth .* stacks=n=shown\+n=third \| n=fourth \| n=other$
+wait 1
+cra://debug?paneFrames=columns
+expect-log pane frames columns: stacks 0,0,(\d+)x\d+ \| 0,\d+,\1x\d+ \| \d+,0,\d+x(\d+) \| \d+,0,\d+x\2 columns=- rows=-$
+
+# Flipped: the stack is the top row, side by side, and the others are rows of their own.
+cra://action/flipSplitOrientation
+wait 1
+cra://debug?paneFrames=flipped
+expect-log pane frames flipped: stacks 0,0,\d+x(\d+) \| \d+,0,\d+x\1 \| 0,\d+,(\d+)x\d+ \| 0,\d+,\2x\d+ columns=- rows=-$
+cra://action/flipSplitOrientation
+wait 1
+
+# The switch off: Arc's row again, and a pane's bottom takes the tab in its place.
+cra://debug?splitStacks=off
+wait 1
+cra://debug?paneFrames=off
+expect-log pane frames off: horizontal 0,0,\d+x(\d+) \| \d+,0,\d+x\1 \| \d+,0,\d+x\1 \| \d+,0,\d+x\1 columns=- rows=-$
+cra://debug?splitStacks=on
+wait 1
+cra://debug?paneFrames=on
+expect-log pane frames on: stacks 0,0,(\d+)x\d+ \| 0,\d+,\1x
+cra://debug?splitStacks=off
+wait 1
+cra://debug?dropSplit=n=spare&x=0.1&y=0.95
+expect-log dropSplit: proposed replace 0 \(n=shown\)$
+# The new page keeps the replaced pane's place in its stack, for when the switch is on again.
+expect-log dropSplit: split horizontal n=spare \| n=third \| n=fourth \| n=other open=n=spare .* stacks=n=spare\+n=third \| n=fourth \| n=other$
+
+# The split menu's Layout section (Victor, 8 Dec: "show some kind of layouts to choose from when clicking that button";
+# design 2 of five, named rows with pictures):
+# a drag-made shape marks none, and the pane whose menu it is takes the left at full height, the others stacked.
+cra://debug?splitStacks=on
+wait 1
+cra://debug?splitLayout=mainLeft&pane=n=other
+expect-log split menu: columns mainLeft mainRight grid rows mainTop mainBottom current=-$
+expect-log split menu rows: \[Layout\] \| Side by Side \| One Left, Three Stacked \| Three Stacked, One Right \| Grid \| Stacked \| One on Top, Three Below \| Three on Top, One Below$
+expect-log splitLayout: mainLeft$
+wait 1
+cra://debug?paneFrames=mainLeft
+expect-log pane frames mainLeft: stacks 0,0,\d+x(\d+) \| (\d+),0,\d+x\d+ \| \2,\d+,\d+x\d+ \| \2,\d+,\d+x\d+ columns=- rows=-$
+cra://debug?splitLayout=grid
+expect-log split menu: .* current=mainLeft$
+expect-log split menu rows: .*\| One Left, Three Stacked ✓ \|
+wait 1
+cra://debug?paneFrames=grid
+expect-log pane frames grid: stacks 0,0,(\d+)x(\d+) \| 0,(\d+),\1x\d+ \| (\d+),0,\d+x\2 \| \4,\3,\d+x\d+ columns=- rows=-$
+cra://debug?splitLayout=rows
+expect-log split menu: .* current=grid$
+wait 1
+cra://debug?paneFrames=rows
+expect-log pane frames rows: vertical 0,0,(\d+)x\d+ \| 0,\d+,\1x\d+ \| 0,\d+,\1x\d+ \| 0,\d+,\1x\d+ columns=- rows=-$
+# The switch off, the menu has Arc's options only.
+cra://debug?splitStacks=off
+cra://debug?splitLayout=columns
+expect-log split menu: no layouts$
+reject-log fault:

@@ -44,10 +44,16 @@ final class NowPlaying {
     /// Tabs in the window's panes, and tabs whose video is in Picture in Picture: no card.
     var onScreen: Set<UUID> = []
     var pictureInPicture: Set<UUID> = []
+    /// Settings ▸ Tabs ▸ "Sidebar player" (#1317, not in Arc). Off, no card shows; the entries are still kept, so
+    /// the tabs' speakers and Picture in Picture work as before and the cards are back when it's on again.
+    var playerOn = true
     @ObservationIgnored var perform: (UUID, Action) -> Void = { _, _ in }
 
     /// Oldest first, as Arc stacks them (the newest is the front card).
-    var shown: [Entry] { entries.filter { !onScreen.contains($0.id) && !pictureInPicture.contains($0.id) } }
+    var shown: [Entry] {
+        let ids = Set(SidebarPlayerCards.shown(entries.map(\.id), onScreen: onScreen, pictureInPicture: pictureInPicture, playerOn: playerOn))
+        return entries.filter { ids.contains($0.id) }
+    }
 
     func update(_ id: UUID, _ change: (inout Entry) -> Void) {
         guard let i = entries.firstIndex(where: { $0.id == id }) else { return }
