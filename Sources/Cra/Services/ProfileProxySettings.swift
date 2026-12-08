@@ -13,7 +13,11 @@ enum ProfileProxySettings {
     private static var resetDone: Set<String> = []
     private static var webRTCResetDone: Set<String> = []
 
-    static func apply(store: SidebarStore, networks: ProfileNetworkStore = .shared) {
+    static func apply(store: SidebarStore) {
+        apply(store: store, networks: .shared)
+    }
+
+    static func apply(store: SidebarStore, networks: ProfileNetworkStore) {
         if !listening {
             listening = true
             ProfileLoads.add { [weak store] path in

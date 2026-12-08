@@ -16,3 +16,4 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$
   Sources/Cra/Services/ProfileLoads.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/Persistence.swift \
   Tests/ProfileProxySettingsSupport.swift Tests/ProfileProxySettingsTests.swift -o "$TEST_DIR/proxy-settings-tests"
 CRA_DATA_DIR="$TEST_DIR/data" "$TEST_DIR/proxy-settings-tests"
+[ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/proxy-settings-tests" "$CRA_TEST_KEEP/"

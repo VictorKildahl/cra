@@ -285,7 +285,11 @@ Automated coverage includes:
 - compile-time app verification and the existing CraCore regression suite.
 
 The Chromium proxy-authentication hook requires a full Chromium engine build to execute end to end.
-Its patch is checked for application in the patch harness, but it cannot be runtime-tested with the
-prebuilt engine downloaded for ordinary app builds. Controlled HTTP/HTTPS/SOCKS fixture validation
-of real browsing should be run after `scripts/build-chromium.sh` produces an engine containing the
-hook.
+The patch-series mechanism is covered by the patch harness, but applying and compiling this patch
+against real Chromium sources requires a Chromium checkout; it cannot be runtime-tested with the
+prebuilt engine downloaded for ordinary app builds. The controlled integration fixture covers HTTP
+and SOCKS5. A local HTTPS-proxy fixture is intentionally absent because Chromium must validate the
+proxy's TLS certificate: using an untrusted fixture certificate would weaken the very validation
+this feature must preserve, and installing trust roots is not an acceptable test side effect.
+Real HTTPS-proxy and authenticated-proxy validation should be run after `scripts/build-chromium.sh`
+produces an engine containing the hook.

@@ -14,3 +14,4 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$
   Sources/Cra/Services/ProfileEmulationSettings.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/Persistence.swift \
   Tests/ProfileEmulationSettingsTests.swift -o "$TEST_DIR/emulation-settings-tests"
 CRA_DATA_DIR="$TEST_DIR/data" "$TEST_DIR/emulation-settings-tests"
+[ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/emulation-settings-tests" "$CRA_TEST_KEEP/"
