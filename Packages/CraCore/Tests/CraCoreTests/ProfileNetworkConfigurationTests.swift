@@ -32,4 +32,28 @@ struct ProfileNetworkConfigurationTests {
         #expect(throws: ProxyValidationError.invalidPort) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 65536) }
         #expect(throws: ProxyValidationError.credentialsUnsupported) { try ProfileNetworkConfiguration(scheme: .socks5, host: "proxy.example.com", port: 1080, username: "u") }
     }
+
+    @Test func bypassListIsValidatedAndEncoded() throws {
+        let config = try ProfileNetworkConfiguration(
+            scheme: .http,
+            host: "proxy.example.com",
+            port: 8080,
+            bypassList: ["internal.example.com", "*.local", "<local>"]
+        )
+
+        #expect(config.chromiumPreferenceJSON == #"{"bypass_list":"internal.example.com,*.local,<local>","mode":"fixed_servers","server":"proxy.example.com:8080"}"#)
+        #expect(throws: ProxyValidationError.invalidBypassEntry) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, bypassList: [""])
+        }
+        #expect(throws: ProxyValidationError.invalidBypassEntry) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, bypassList: ["bad entry"])
+        }
+    }
+
+    @Test func logSummaryNeverContainsCredentials() throws {
+        let config = try ProfileNetworkConfiguration(scheme: .https, host: "proxy.example.com", port: 8443, username: "secret-user")
+
+        #expect(config.logSummary == "https proxy.example.com:8443")
+        #expect(!config.logSummary.contains("secret-user"))
+    }
 }

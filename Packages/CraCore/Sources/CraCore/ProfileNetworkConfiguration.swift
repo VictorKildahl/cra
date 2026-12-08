@@ -17,6 +17,7 @@ public enum ProxyValidationError: Error, Equatable, Sendable {
     case invalidHost
     case invalidPort
     case credentialsUnsupported
+    case invalidBypassEntry
 }
 
 public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
@@ -31,6 +32,7 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         guard !host.isEmpty else { throw ProxyValidationError.emptyHost }
         guard username == nil || scheme.supportsCredentials else { throw ProxyValidationError.credentialsUnsupported }
         guard let canonicalHost = Self.canonicalHost(host) else { throw ProxyValidationError.invalidHost }
+        guard bypassList.allSatisfy(Self.isValidBypassEntry) else { throw ProxyValidationError.invalidBypassEntry }
 
         self.scheme = scheme
         self.host = canonicalHost
@@ -54,15 +56,26 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
     }
 
     public var chromiumPreferenceJSON: String {
-        let object: [String: Any] = [
+        var object: [String: Any] = [
             "mode": "fixed_servers",
             "server": chromiumServer,
         ]
+        if !bypassList.isEmpty {
+            object["bypass_list"] = bypassList.joined(separator: ",")
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8) else {
             return "{}"
         }
         return json
+    }
+
+    public var logSummary: String {
+        "\(scheme.rawValue) \(host):\(port)"
+    }
+
+    private static func isValidBypassEntry(_ entry: String) -> Bool {
+        !entry.isEmpty && !entry.contains(where: { $0.isWhitespace || $0.isNewline || $0 == "," || $0 == ";" })
     }
 
     static func canonicalHost(_ host: String) -> String? {
