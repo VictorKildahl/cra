@@ -260,6 +260,10 @@ final class SidebarStore {
     /// Pinned tabs (or favorites) closed while open, kept in the sidebar and unloaded.
     /// ⇧⌘T and ⌘Z reopen them, in reverse chronological order with archived tabs and Peek.
     private(set) var closedPinnedTabs: [ReopenClosedTab.ClosedPinnedTab] = []
+    /// The tabs closed in incognito windows, in memory only, for ⇧⌘T there (#1369).
+    @ObservationIgnored private var closedIncognito = IncognitoClosedTabs()
+    /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
+    var closedIncognitoTabs: Int { closedIncognito.total }
 
     @ObservationIgnored private var lastRemovedFavorite: RemovedFavorite?
 
@@ -516,6 +520,7 @@ extension SidebarStore {
             for i in ids { items[i] = nil }
             spaces[sid] = nil
             incognitoSpaceIDs.remove(sid)
+            closedIncognito.forget(sid)
             blankSpaceIDs.remove(sid)
             touch()
         }
@@ -3074,8 +3079,12 @@ extension SidebarStore {
         detach(id)
         items[id] = nil
         forgetClosedPinnedTab(id)
-        // Empty panes never had a page and incognito pages leave no trace: nothing for the Library.
-        if !it.isEmptyTab, !isIncognito(space: sid) {
+        // Empty panes never had a page and incognito pages leave no trace: nothing for the Library. An incognito tab is
+        // kept in memory for its window's ⇧⌘T only, as Arc and Chrome do (#1369).
+        if !it.isEmptyTab, isIncognito(space: sid) {
+            closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
+                                                sourceFolderID: folder, sourceIndex: index))
+        } else if !it.isEmptyTab {
             archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                         sourceFolderID: folder, sourceIndex: index), at: 0)
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
@@ -3164,6 +3173,14 @@ extension SidebarStore {
         }
         let entry = archive.remove(at: idx)
         closedWhileUnselected.remove(id)
+        return putBackClosed(entry, in: sid, select: select, inPlace: inPlace)
+    }
+
+    /// Puts a closed tab back in space `sid`: restoreArchived's for the Archive, reopenLastClosed's for an incognito
+    /// window (#1369). `window` is the one it is selected in, the active one when nil.
+    @discardableResult
+    private func putBackClosed(_ entry: ArchivedItem, in sid: UUID, select: Bool, inPlace: Bool, window: UUID? = nil) -> SidebarItem {
+        let space = spaces[sid]!
         var it = entry.item
         // Back into the folder it was closed from, if that's still in the space.
         let folder = entry.sourceFolderID.flatMap { items[$0]?.isFolder == true && spaceID(ofItem: $0) == sid ? $0 : nil }
@@ -3191,7 +3208,7 @@ extension SidebarStore {
         let index = place.map { min(max(0, $0), p.children.count) } ?? (entry.wasPinned ? p.children.count : 0)
         p.children.insert(it.id, at: index)
         items[parent] = p
-        if select { selectTab(it.id) } else { touch() }
+        if select { selectTab(it.id, window: window) } else { touch() }
         return it
     }
 
@@ -3368,6 +3385,13 @@ extension SidebarStore {
     func reopenLastClosed(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil,
                           undo: Bool = false) -> ReopenClosedTab.Restoration? {
         let w = self.window(windowID).id
+        // An incognito window brings back what was closed in it, and only that (#1369).
+        let here = focusedSpaceID(window: w)
+        if isIncognito(space: here) {
+            guard let entry = closedIncognito.reopen(in: here) else { return nil }
+            let it = putBackClosed(entry, in: here, select: true, inPlace: true, window: w)
+            return .archived(it.id)
+        }
         let currentSelected = selectedTabID(window: w)
         // #601, not in Arc: only what was closed in the window's space, which ⇧⌘T then stays in.
         // An archived tab counts by the space it was closed from; a pinned tab or a Peek's tab by

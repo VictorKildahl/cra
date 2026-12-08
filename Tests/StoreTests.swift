@@ -117,6 +117,7 @@ enum StoreTests {
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { persistenceFaults() },
             { incognitoStaysOffDisk() },
+            { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
             { incognitoKeepsItsSpacesProfile() },
             { blankWindowKeepsItsSpacesProfile() },
@@ -2926,6 +2927,42 @@ enum StoreTests {
         expect(!store.allTabs().contains { $0.tab?.url == "https://example.com/left-behind" }, "rather than landing in a space")
         expect(store.item(secret.id) != nil, "an open incognito window keeps its tabs")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1369
+    /// ⇧⌘T in an Incognito window brings back the tab closed there last, at its place and selected, as Arc and Chrome do.
+    /// Nothing of it reaches the Archive or the disk, another window's ⇧⌘T doesn't see it, and closing the window forgets it.
+    @MainActor
+    private static func incognitoReopensItsClosedTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let normal = store.createTab(url: "https://example.com/normal-1369")
+        let mainWindow = store.activeWindowID
+        let window = store.addIncognitoWindow(frame: nil)
+        guard let sid = window.focusedSpaceID, let today = store.space(sid)?.todayContainerID else {
+            return expect(false, "set up: an incognito window with its Today")
+        }
+        func tab(_ name: String) -> UUID { store.createTab(url: "https://example.com/\(name)-1369", in: sid, select: false).id }
+        let c = tab("c"), b = tab("b"), a = tab("a")
+        store.selectTab(a, window: window.id)
+        let rows = store.children(of: today).map(\.id)
+        store.archiveTabClosedWithCommandW(b)
+        store.archiveTabClosedWithCommandW(c)
+        expect(!store.archive.contains { [b, c].contains($0.id) }, "an incognito tab closed with ⌘W stays out of the Archive")
+        expect(store.reopenLastClosed(in: mainWindow) == nil || store.item(c) == nil, "a normal window's ⇧⌘T doesn't bring it back")
+        expect(store.reopenLastClosed(in: window.id) == .archived(c) && store.item(c) != nil
+               && store.selectedTabID(window: window.id) == c, "⇧⌘T brings back the tab closed last, selected")
+        store.reopenLastClosed(in: window.id)
+        expect(store.children(of: today).map(\.id) == rows, "and the one before it, each at its place: \(store.children(of: today).map(\.id)) \(rows)")
+        expect(store.spaceID(ofItem: b) == sid && store.isIncognito(item: b), "back in the incognito window")
+        store.flushSaves()
+        let saved = (((try? String(contentsOf: AppPaths.file("sidebar.json"), encoding: .utf8)) ?? "")
+            + ((try? String(contentsOf: AppPaths.file("archive.json"), encoding: .utf8)) ?? "")).replacingOccurrences(of: "\\/", with: "/")
+        expect(saved.contains("normal-1369") && !["a-1369", "b-1369", "c-1369"].contains(where: saved.contains),
+               "the normal tab is saved, nothing of the incognito tabs is")
+        store.archiveTabClosedWithCommandW(b)
+        store.removeWindow(window.id)
+        expect(store.closedIncognitoTabs == 0, "closing the window forgets what was closed in it")
+        expect(store.item(normal.id) != nil && store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     /// An Arc sidebar that lists an item's id twice imports as if it were listed once, the later

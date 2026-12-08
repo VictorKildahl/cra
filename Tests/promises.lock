@@ -2892,6 +2892,10 @@
 #1362  Packages/CraCore/Tests/CraCoreTests/MCPProfileAccessTests.swift::aCleanTabHasNoSiteNotes  d1bf19c9edb9
 #1366  Packages/CraCore/Tests/CraCoreTests/LittleStripColorTests.swift::aPageIsReadOnce  9b6a75d30b75
 #1366  Tests/BrowserManagerLifecycleTests.swift::frameLoadKeepsReadingCase  ea28952bb39f
+#1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::eachIncognitoWindowReopensItsOwnClosedTabsNewestFirst  7cadfbf79f47
+#1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::theListKeepsTheNewestAndOnlyTabsOfAWindow  5d45f119914b
+#1369  Tests/Scenarios/incognito-reopen-closed-tab.scenario  ccfcd9a417be
+#1369  Tests/StoreTests.swift::incognitoReopensItsClosedTabs  fed6d31de3c1
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
