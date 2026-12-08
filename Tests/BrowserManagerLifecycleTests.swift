@@ -167,6 +167,7 @@ enum BrowserManagerLifecycleTests {
         fullscreenTabClosedCase()
         fullscreenTabLeftCase()
         await sparePagesCase()
+        await profileInitialLoadCase()
         await tabFaviconsCase()
         sameFaviconStoresNothingCase()
         unchangedFaviconCase()
@@ -1866,10 +1867,15 @@ enum BrowserManagerLifecycleTests {
         let one = manager.ensureRuntime(for: first)!
         expect(one.browser.takenURL == nil && !one.browser.isSpare, "with no spare yet, the page is made on the spot")
         expect(SparePages.shared.take(profilePath: nil) == nil, "the next spare isn't made on the same click")
+        ProfileNetworkStore.shared.managedProxyProfiles.insert("default")
+        let networkApplications = ProfileProxySettings.initialLoadApplications.count
         clock.advance(by: SparePage.refillDelay)
         let second = store.createTab(url: "https://example.test/two").id
         let two = manager.ensureRuntime(for: second)!
         expect(two.browser.takenURL == "https://example.test/two", "the next tab takes the spare made after the first and loads its address")
+        expect(ProfileProxySettings.initialLoadApplications.count == networkApplications + 1,
+               "a managed profile's network preferences go in before the spare's first navigation")
+        ProfileNetworkStore.shared.managedProxyProfiles.remove("default")
         expect(two.browser.delegate === manager && manager.runtime(for: second)?.browser === two.browser,
                "the taken spare is the tab's page, reporting to its window")
         expect(SparePages.shared.take(profilePath: nil) == nil, "a taken spare is no longer kept")
@@ -1902,6 +1908,39 @@ enum BrowserManagerLifecycleTests {
         verifyDeferred(initialURL: "https://example.test/deferred-spare", finalURL: "https://example.test/deferred-spare-loaded", expectsSpare: true)
         manager.closeAll()
         SparePages.shared.dropAll()
+    }
+
+    /// The first-load delegate hook keeps an unmanaged page immediate, applies a managed profile's
+    /// network preferences before a first navigation, hands emulation to the serialized applier and
+    /// forgets that applier when the page closes.
+    @MainActor
+    private static func profileInitialLoadCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let plain = CraBrowser(frame: .zero, url: "https://example.test/plain", delegate: manager, incognito: false, profilePath: nil)
+        expect(!manager.browserShouldDelayInitialLoad(plain), "an unmanaged profile does not hold its first load")
+
+        ProfileNetworkStore.shared.managedProxyProfiles.insert("default")
+        let networked = CraBrowser(frame: .zero, url: "https://example.test/network", delegate: manager, incognito: false, profilePath: nil)
+        expect(manager.browserShouldDelayInitialLoad(networked), "a managed network profile holds its first load")
+        await drainMainQueue()
+        expect(networked.initialLoadResumes == 1, "synchronous network preferences release that hold immediately")
+        expect(ProfileProxySettings.initialLoadApplications.last?.path == nil,
+               "the application used the page's own profile path")
+
+        let emulation = try! ProfileEmulationConfiguration(timezoneID: "UTC")
+        ProfileNetworkStore.shared.emulations["default"] = emulation
+        let emulated = CraBrowser(frame: .zero, url: "https://example.test/emulated", delegate: manager, incognito: false, profilePath: nil)
+        expect(manager.browserShouldDelayInitialLoad(emulated), "an emulated profile holds its first load")
+        expect(ProfileEmulationSettings.initialApplications.contains(ObjectIdentifier(emulated)),
+               "the page's emulation application starts before its first navigation")
+        expect(emulated.initialLoadResumes == 1, "the emulation applier owns releasing the held load")
+        manager.browserDidClose(emulated)
+        expect(ProfileEmulationSettings.forgotten.contains(ObjectIdentifier(emulated)),
+               "closing the page forgets its emulation generation")
+        ProfileNetworkStore.shared.managedProxyProfiles.remove("default")
+        ProfileNetworkStore.shared.emulations.removeValue(forKey: "default")
+        manager.closeAll()
     }
 
     // promise: #32

@@ -60,6 +60,7 @@ open class CraBrowser {
     public var hasDevTools = false
     public var closedByPage = false
     public let isIncognito: Bool
+    public var isAgent = false
     public let profilePath: String?
     public var userInfo: Any?
     public private(set) var closeRequested = false
@@ -102,6 +103,9 @@ open class CraBrowser {
         self.init(frame: frame, url: "", delegate: nil, incognito: false, profilePath: profilePath)
         isSpare = true
     }
+    public private(set) var initialLoadResumes = 0
+    public func resumeInitialLoad() { initialLoadResumes += 1 }
+
     public func takeSpare(withURL url: String, history: [String: Any]?) {
         isSpare = false
         startedHidden = delegate?.browserStartsHidden(self) ?? false

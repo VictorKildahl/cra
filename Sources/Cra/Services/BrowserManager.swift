@@ -444,14 +444,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 spare.delegate = self
                 // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
                 // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
-                let load = { spare.takeSpare(withURL: loadInitialURL ? tab.url : "about:blank", history: loadInitialURL ? fill.history : nil) }
+                // Network preferences are synchronous. Emulation needs the contents that taking the
+                // spare inserts, so Chromium's initial-load hold applies it inside takeSpare.
                 _ = ProfileProxySettings.applyBeforeInitialLoad(profileID: store.profileID(item: tabID), path: spare.profilePath)
-                if !incognito,
-                   let emulation = ProfileNetworkStore.shared.emulation(for: store.profileID(item: tabID)), emulation.hasOverrides {
-                    ProfileEmulationSettings.apply(emulation, to: spare) { _ in load() }
-                } else {
-                    load()
-                }
+                spare.takeSpare(withURL: loadInitialURL ? tab.url : "about:blank", history: loadInitialURL ? fill.history : nil)
                 log(tabID, "takes a spare page")
                 return spare
             }
