@@ -2959,13 +2959,15 @@
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aFieldBeingEditedKeepsIt  f707105a8cc6
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressAfterTheHintIsGoneOffersAgain  0aaeb3cb569d
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressThePageLeftOffersTheNextAndThatOneLeaves  5871f2d93eed
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressThePageUsedStillCountsWhenTheKeysMoveToTheWindow  c127218c1188
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aToastInTheHintsPlaceTakesItsOfferAway  0586572c2af9
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::heldEscNeverLeaves  16caa6434e12
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::notTheWindowsOutsideItsOwnFullScreen  05d2934098a0
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::nothingCountsOnTheWayInOrOut  5ffc63d13c4f
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::pressesThePageUsesNeverCount  0dc92796daf6
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::theLibraryClosesFirstOverAPageAndLeavesAtOnceWithout  652bc2edee09
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::theUsersFullScreenSaysHowToLeave  655b90a6dc7a
-#1398  Tests/Scenarios/window-fullscreen-escape.scenario  ac6d0ffb2838
+#1398  Tests/Scenarios/window-fullscreen-escape.scenario  5a7c91eb1982
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::macOS14And15KeepOriginalsPicture  c1fb64a5471f
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::onlyARememberedPicksDrawingIsNamedInTheDefaults  cf9a7d569bcb
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::originalIsDrawnByMacOSFrom26  77dba666c7bd

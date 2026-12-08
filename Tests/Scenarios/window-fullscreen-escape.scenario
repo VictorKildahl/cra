@@ -106,9 +106,11 @@ cra://action/manageSpaces
 wait 1
 cra://debug?libraryShown=empty
 expect-log library shown empty: spaces
+# The press reaches the Library's view (macOS 27) or, with the Library's view not holding the keys, the window (macOS
+# 26): either way it leaves at once.
 cra://debug?key=%1B,53,0
 wait 3
 cra://debug?windowState=empty
 expect-log window state empty: main0 fullscreen=0 visible=1
-expect-log window escape: leaves full screen, the Library$
+expect-log window escape: leaves full screen, (the Library|nothing in the window used it)$
 reject-log fault:

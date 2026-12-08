@@ -131,4 +131,25 @@ struct WindowFullscreenEscapeTests {
         esc.reset()
         #expect(Self.pageLeaves(&esc, at: 12) == .offerAgain)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    func aPressThePageUsedStillCountsWhenTheKeysMoveToTheWindow() {
+        var esc = WindowFullscreenEscape()
+        #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
+        // The page uses the next press (a dialog closing), then a click in the sidebar takes the keys off the page.
+        Self.pageUses(&esc, at: 10.5)
+        #expect(esc.press(at: 11, offerTime: Self.hint, isRepeat: false, origin: .window, window: Self.full) == .offerAgain)
+        #expect(esc.press(at: 11.5, offerTime: Self.hint, isRepeat: false, origin: .window, window: Self.full) == .exitFullscreen)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1398"))
+    func aToastInTheHintsPlaceTakesItsOfferAway() {
+        var esc = WindowFullscreenEscape()
+        #expect(Self.pageLeaves(&esc, at: 10) == .offerAgain)
+        // ⇧⌘C put "Copied Current URL" where the hint was: the next press offers again, and only then leaves.
+        var replaced = Self.full
+        replaced.hintShown = false
+        #expect(Self.pageLeaves(&esc, at: 11, window: replaced) == .offerAgain)
+        #expect(Self.pageLeaves(&esc, at: 11.5) == .exitFullscreen)
+    }
 }

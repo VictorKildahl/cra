@@ -53,15 +53,19 @@ public struct WindowFullscreenEscape: Equatable, Sendable {
         public var transitioning: Bool
         /// One of Cra's text fields is being edited (a field with no use for Esc passes it on).
         public var editingText: Bool
+        /// The "again" hint is still the toast on the screen: another toast (Copied Current URL, a download) took its
+        /// place, or it went, and then a press offers again rather than leave.
+        public var hintShown: Bool
 
         public init(fullscreen: Bool, pageFullscreen: Bool, libraryShown: Bool, pageShown: Bool, transitioning: Bool = false,
-                    editingText: Bool = false) {
+                    editingText: Bool = false, hintShown: Bool = true) {
             self.fullscreen = fullscreen
             self.pageFullscreen = pageFullscreen
             self.libraryShown = libraryShown
             self.pageShown = pageShown
             self.transitioning = transitioning
             self.editingText = editingText
+            self.hintShown = hintShown
         }
     }
 
@@ -99,7 +103,10 @@ public struct WindowFullscreenEscape: Equatable, Sendable {
         case .pageLeftIt:
             withPage = false
         case .window:
-            break
+            // The page kept the press before this one: the hint it may have followed no longer counts, even when the
+            // keys moved off the page (a click in the sidebar) before this press.
+            if withPage { offeredAt = nil }
+            withPage = false
         }
         if window.transitioning {
             offeredAt = nil
@@ -114,7 +121,7 @@ public struct WindowFullscreenEscape: Equatable, Sendable {
             // Over a page the Library closes first; with no page Arc leaves at once.
             return window.pageShown ? .notMine : .exitFullscreen
         }
-        if let offeredAt, time >= offeredAt, time - offeredAt <= offerTime {
+        if let offeredAt, window.hintShown, time >= offeredAt, time - offeredAt <= offerTime {
             self.offeredAt = nil
             return .exitFullscreen
         }
