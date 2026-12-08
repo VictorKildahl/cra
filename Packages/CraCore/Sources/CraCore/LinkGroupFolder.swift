@@ -62,6 +62,13 @@ public enum LinkGroupFolder {
         return split.id
     }
 
+    /// The link group `tab` is in, which its new title tells so Max ▸ Tidy Group Names looks at it again: its row's
+    /// (`row(of:)`), so a pane's is the group its split is in, as one row (#1339). None for a tab in no link group.
+    public static func group(of tab: UUID, item: (UUID) -> SidebarItem?) -> UUID? {
+        guard let id = item(row(of: tab, item: item))?.parentID, item(id)?.isLinkGroup == true else { return nil }
+        return id
+    }
+
     /// Whether `start` is the pinned or favorites container or a folder in one.
     private static func isPinnedOrFavorite(_ start: SidebarItem, item: (UUID) -> SidebarItem?) -> Bool {
         var cur: SidebarItem? = start, hops = 0

@@ -1099,7 +1099,7 @@ extension SidebarStore {
         let otherSite = it.tab?.url != was.tab?.url
             && it.tab.flatMap { URL(string: $0.url)?.host } != was.tab.flatMap { URL(string: $0.url)?.host }
         items[id] = it
-        if retitled, let p = it.parentID, items[p]?.isLinkGroup == true { linkGroupChanged(p) }
+        if retitled, let g = LinkGroupFolder.group(of: id, item: { self.items[$0] }) { linkGroupChanged(g) }
         // The window's layout (refresh) only depends on a tab becoming or ceasing to be an
         // empty pane; the rows and the toolbar observe the tab themselves.
         if it.isEmptyTab != was.isEmptyTab { revision &+= 1 }
