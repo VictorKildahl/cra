@@ -2897,6 +2897,7 @@
 #1366  Packages/CraCore/Tests/CraCoreTests/LittleStripColorTests.swift::aPageIsReadOnce  9b6a75d30b75
 #1366  Tests/BrowserManagerLifecycleTests.swift::failedReadingReadsAgainCase  25cff90b7e32
 #1366  Tests/BrowserManagerLifecycleTests.swift::frameLoadKeepsReadingCase  ea28952bb39f
+#1368  Packages/CraCore/Tests/CraCoreTests/ICloudSyncContainerTests.swift::theSyncContainerIsNotAFolderInICloudDrive  e51079291647
 #1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::eachIncognitoWindowReopensItsOwnClosedTabsNewestFirst  7cadfbf79f47
 #1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::theListKeepsTheNewestAndOnlyTabsOfAWindow  5d45f119914b
 #1369  Tests/Scenarios/incognito-reopen-closed-tab.scenario  ccfcd9a417be
