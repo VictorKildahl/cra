@@ -2759,7 +2759,9 @@
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::aPastedSessionLinkPutsItsTokenOnKagisSearches  42a408bffaa9
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::onlyKagiOffersAToken  a5133a2f29bb
 #1284  Packages/CraCore/Tests/CraCoreTests/KagiSessionLinkTests.swift::whatCountsAsALinkOrAToken  7afb2502adcb
+#1284  Packages/CraCore/Tests/CraCoreTests/MobileKagiSessionLinkTests.swift::kagiSearchesCarryTheSessionToken  6777626258a1
 #1284  Tests/Scenarios/kagi-session-link.scenario  eff70156d2d7
+#1284  iOS/CraUITests/BrowserTests.swift::testAPastedSessionLinkIsKeptAndRemoved  4d526ce13fc6
 #1285  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::protonPassInstalledGetsItsManifestWithoutAnImport  b4020b22fba8
 #1288  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::duplicateKeepsTheIconPickedWithChangeIcon  6906a54d99f8
 #1288  Tests/Scenarios/tab-group-duplicate-icon.scenario  550ae3decf26

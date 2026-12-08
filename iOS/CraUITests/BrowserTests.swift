@@ -3574,6 +3574,66 @@ final class CustomSearchEngineTests: BrowserTestCase {
     }
 }
 
+final class KagiSessionLinkTests: BrowserTestCase {
+    // promise: #1284
+    /// With Kagi as the engine, App Settings offers Kagi Session Link: a pasted private session link is kept (shown by
+    /// its last four characters, through a relaunch) in a file of its own, never in settings.json, and Remove takes it
+    /// off. Another engine shows no such row. CraCore's MobileKagiSessionLinkTests pins the address it searches with.
+    func testAPastedSessionLinkIsKeptAndRemoved() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        openAppSettings()
+        let menu = app.buttons["setting-search-engine"]
+        scrollUntilHittable(menu)
+        XCTAssertFalse(app.buttons["setting-kagi-link"].exists, "no session link with Google")
+        menu.tap()
+        app.buttons["Kagi"].firstMatch.tap()
+        let row = app.buttons["setting-kagi-link"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Kagi offers its session link")
+        scrollUntilHittable(row)
+        row.tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("https://kagi.com/search?token=AbCdEf123456&q=%s")
+        keep("kagi-session-link")
+        app.alerts.buttons["Save"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS '••••3456'"), evaluatedWith: row)
+        waitForExpectations(timeout: 5)
+        let saved = try String(contentsOf: data.appendingPathComponent(KagiSessionLink.fileName), encoding: .utf8)
+        XCTAssertEqual(saved, "AbCdEf123456", "kept in its own file")
+        let settings = try String(contentsOf: data.appendingPathComponent("settings.json"), encoding: .utf8)
+        XCTAssertFalse(settings.contains("AbCdEf123456"), "never in settings.json")
+
+        // Through a relaunch.
+        app.terminate()
+        app.launchArguments = ["-CraDataDir", data.path, "-CraSearch", "NO"]
+        app.launch()
+        waitForPage("First")
+        openAppSettings()
+        let again = app.buttons["setting-kagi-link"]
+        scrollUntilHittable(again)
+        XCTAssertTrue(again.label.contains("••••3456"), again.label)
+        again.tap()
+        XCTAssertTrue(app.alerts.buttons["Remove"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Remove"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS 'Search signed in to Kagi'"), evaluatedWith: again)
+        waitForExpectations(timeout: 5)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: data.appendingPathComponent(KagiSessionLink.fileName).path))
+    }
+
+    private func openAppSettings() {
+        XCTAssertTrue(app.buttons["bar-tabs"].waitForExistence(timeout: 10))
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
+        app.buttons["bar-settings"].tap()
+        XCTAssertTrue(app.buttons["setting-default-browser"].waitForExistence(timeout: 5))
+    }
+}
+
 final class LandscapeTests: BrowserTestCase {
     override func tearDown() {
         XCUIDevice.shared.orientation = .portrait

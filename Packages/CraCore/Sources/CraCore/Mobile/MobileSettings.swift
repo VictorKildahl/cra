@@ -160,12 +160,16 @@ public struct MobileSettings: Codable, Equatable {
     /// App Settings ▸ Dark Websites (Discussion #751, not in Arc Search): while the iPhone is dark, pages with only a
     /// light look are drawn dark (`MobileDarkWebsites`). Off until switched on.
     public var darkWebsites = false
+    /// App Settings ▸ Kagi Session Link (GitHub #1284, not in Arc Search): the token from Kagi's private session link.
+    /// Never in settings.json (it isn't among the coding keys): the app keeps it in a file of its own
+    /// (`KagiSessionLink.fileName`), as the Mac keeps it in the profile's folder.
+    public var kagiToken: String?
 
     public init() {}
 
     /// Where searches go now.
     public var search: MobileSearch {
-        MobileSearch(searchEngine, customTemplate: searchesWithCustom ? customSearchURL : nil)
+        MobileSearch(searchEngine, customTemplate: searchesWithCustom ? customSearchURL : nil, kagiToken: kagiToken)
     }
 
     /// The Search Engine row's value.

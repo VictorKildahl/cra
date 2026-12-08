@@ -233,6 +233,8 @@ struct AppSettingsList: View {
     @State private var shareFrame = CGRect.zero
     @State private var editingCustom = false
     @State private var customAddress = ""
+    @State private var editingKagi = false
+    @State private var kagiLink = ""
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -283,6 +285,17 @@ struct AppSettingsList: View {
                          options: MobileSearchChoice.all(browseForMeAvailable: BrowseForMe.isAvailable),
                          title: { $0 == .custom && model.settings.customSearchURL != nil ? model.settings.search.label : $0.label })
                     .accessibilityIdentifier("setting-search-engine")
+                // GitHub #1284, not in Arc Search: Kagi's private session link, as the Mac's key beside the Kagi engine
+                // takes it, so Kagi searches come back signed in without taking the custom engine's place.
+                if model.settings.searchEngine == .kagi && !model.settings.searchesWithCustom {
+                    ActionRow(label: SettingLabel(title: "Kagi Session Link", symbol: "key.fill", color: .orange,
+                                                  subtitle: model.settings.kagiToken.map(KagiSessionLink.masked) ?? "Search signed in to Kagi"),
+                              chevron: false) {
+                        kagiLink = ""
+                        editingKagi = true
+                    }
+                    .accessibilityIdentifier("setting-kagi-link")
+                }
                 ValueRow(label: SettingLabel(title: "Languages", symbol: "character.bubble.fill", color: .green),
                          selection: model.binding(\.answerLanguage),
                          options: [nil] + MobileLanguages.codes.map(Optional.some),
@@ -386,6 +399,22 @@ struct AppSettingsList: View {
             }
         } message: {
             Text("The search page's address with %s where the search goes, such as https://search.brave.com/search?q=%s")
+        }
+        .alert("Kagi Session Link", isPresented: $editingKagi) {
+            TextField("https://kagi.com/search?token=…", text: $kagiLink)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .accessibilityIdentifier("kagi-link-field")
+            Button("Cancel", role: .cancel) {}
+            if model.settings.kagiToken != nil {
+                Button("Remove", role: .destructive) { model.update { $0.kagiToken = nil } }
+            }
+            Button("Save") {
+                // Something that isn't Kagi's link or a token changes nothing.
+                guard let token = KagiSessionLink.token(in: kagiLink) else { return }
+                model.update { $0.kagiToken = token }
+            }
+        } message: {
+            Text("Paste the private session link from kagi.com ▸ Settings ▸ Account. Kagi searches then come back signed in.")
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
