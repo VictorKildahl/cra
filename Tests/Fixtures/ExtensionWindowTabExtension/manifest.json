@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Extension Window Tab Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: on a page opened with ?n=window-tab it makes a normal window on a page, as Trezor Connect's popup does (its page becomes a Cra tab, the window stays: GitHub #1269), and once that page runs, opens a tab with tabs.create and no window id, as Trezor Connect's USB permissions page is opened (GitHub #1354). It reports where the tab went by asking the fixture server for page.html?n=window-tab-<answers>.",
+  "permissions": [
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ]
+    }
+  ]
+}
