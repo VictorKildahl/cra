@@ -1937,7 +1937,9 @@ final class IncognitoTests: BrowserTestCase {
         let trace = app.descendants(matching: .any)["privacy-cover-trace"]
         let cover = app.descendants(matching: .any)["privacy-cover"]
         XCTAssertTrue(trace.waitForExistence(timeout: 5))
-        /// Swipes up from the bottom edge and holds, into the app switcher, and reads the middle of Cra's card there.
+        /// Swipes up from the bottom edge and holds, into the app switcher, and reads Cra's card there: the frontmost, on the
+        /// right, so its right part, not the screen's middle, where another app's card sits once one has been opened
+        /// (Messages, after ExternalLinkTests: the test read its white card as Cra's, 8 Dec 2026).
         func cardInTheSwitcher(_ name: String) -> (r: Int, g: Int, b: Int) {
             let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
             spring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.998))
@@ -1945,7 +1947,7 @@ final class IncognitoTests: BrowserTestCase {
                        withVelocity: .slow, thenHoldForDuration: 1.5)
             sleep(2)
             keep(name)
-            return screenColour(x: 0.5, y: 0.35)
+            return screenColour(x: 0.8, y: 0.35)
         }
         let open = cardInTheSwitcher("switcher-normal-page")
         XCTAssertGreaterThan(open.r + open.g + open.b, 600, "a normal page shows in its card: \(open)")
