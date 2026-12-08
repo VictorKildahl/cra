@@ -46,25 +46,13 @@ struct CommandBarRowWindowTests {
         #expect(CommandBarRowWindow.first(selected: 5, count: 6, shown: 5, previous: 5) == 1)
     }
 
-    /// Scrolling over the list (#1333, Arc's list scrolls with the trackpad): whole rows, stopping at both ends,
-    /// and the selection stays in view, on the row under the pointer when there is one.
+    /// A wheel over the list (#1333): whole rows, stopping at both ends.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
     func scrollingMovesTheListARowAtATime() {
         #expect(CommandBarRowWindow.scrolled(first: 0, by: 3, count: 15, shown: 5) == 3)
         #expect(CommandBarRowWindow.scrolled(first: 8, by: 4, count: 15, shown: 5) == 10, "stops with the last row at the bottom")
         #expect(CommandBarRowWindow.scrolled(first: 2, by: -5, count: 15, shown: 5) == 0, "stops at the top, no wrap")
         #expect(CommandBarRowWindow.scrolled(first: 0, by: 2, count: 5, shown: 5) == 0, "nothing beyond the rows in view")
-        // The selected row left above the view: the top row takes it; below it, the bottom one.
-        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 0, pointerRow: nil) == 3)
-        #expect(CommandBarRowWindow.selection(scrolledTo: 0, shown: 5, count: 15, selected: 9, pointerRow: nil) == 4)
-        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 5, pointerRow: nil) == 5)
-        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 5, pointerRow: 6) == 6)
-        #expect(CommandBarRowWindow.selection(scrolledTo: 3, shown: 5, count: 15, selected: 0, pointerRow: 12) == 3,
-                "a pointer off the rows in view doesn't choose")
-        // Whatever the selection, the window rule keeps the list where the scroll left it.
-        let first = CommandBarRowWindow.scrolled(first: 0, by: 6, count: 15, shown: 5)
-        let selected = CommandBarRowWindow.selection(scrolledTo: first, shown: 5, count: 15, selected: 1, pointerRow: nil)
-        #expect(CommandBarRowWindow.first(selected: selected, count: 15, shown: 5, previous: first) == first)
     }
 
     /// A trackpad's points add up to whole rows of the pitch, both ways; a wheel's notch is a row.
@@ -84,8 +72,8 @@ struct CommandBarRowWindowTests {
     }
 
     /// Two-finger scrolling follows the fingers point by point, as Arc's list does (#1333, shoeipikaia checked it in
-    /// Arc): 0.1.68's main moved whole rows. It stops at both ends, a row can show cut at the top or the bottom, the
-    /// selection rests only on a whole row, and a wheel's notch or the arrows line the list up on rows again.
+    /// Arc): 0.1.68's main moved whole rows. It stops at both ends, a row can show cut at the top or the bottom, and a
+    /// wheel's notch or the arrows line the list up on rows again. A scroll leaves the selection alone (Arc at 120 fps).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
     func trackpadScrollingFollowsTheFingers() {
         typealias O = CommandBarRowWindow.Offset
@@ -101,13 +89,6 @@ struct CommandBarRowWindowTests {
         #expect(O.rowsInView(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2..<7, "lined up: five rows")
         #expect(O.wholeRows(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2...6)
         #expect(O.rowsInView(0, count: 3, shown: 3, pitch: pitch, rowHeight: height) == 0..<3)
-        #expect(O.row(atY: 10, offset: 120, pitch: pitch) == 2)
-        #expect(O.row(atY: 40, offset: 120, pitch: pitch) == 3)
-        // The selection: the row under the pointer when whole, else kept among the whole rows.
-        #expect(O.selection(whole: 3...6, selected: 0, pointerRow: nil) == 3)
-        #expect(O.selection(whole: 3...6, selected: 9, pointerRow: nil) == 6)
-        #expect(O.selection(whole: 3...6, selected: 4, pointerRow: 5) == 5)
-        #expect(O.selection(whole: 3...6, selected: 4, pointerRow: 2) == 4, "a cut row under the pointer doesn't choose")
         // A whole selected row keeps a cut list where it is; one out of view lines it up as the arrows do.
         #expect(O.keeping(selected: 4, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 120)
         #expect(O.keeping(selected: 7, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 150)

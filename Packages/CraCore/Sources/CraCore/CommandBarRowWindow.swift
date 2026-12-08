@@ -54,15 +54,6 @@ public enum CommandBarRowWindow {
         return min(max(0, first + rows), count - shown)
     }
 
-    /// The selected row once the list scrolled to `first` (#1333): the row under the pointer, as hovering one
-    /// selects it, else the selected row kept in view, so the list stays where the scroll left it.
-    public static func selection(scrolledTo first: Int, shown: Int, count: Int, selected: Int, pointerRow: Int?) -> Int {
-        guard shown > 0, count > 0 else { return selected }
-        let last = min(count, first + shown) - 1
-        if let p = pointerRow, (first...last).contains(p) { return p }
-        return min(max(selected, first), last)
-    }
-
     /// A mouse wheel over the list (#1333): a notch moves a whole row, as the arrows do (#1236). A trackpad's
     /// points add up to rows of the list's pitch here; the list itself follows the fingers (`Offset`).
     public struct Wheel: Equatable, Sendable {
@@ -87,8 +78,9 @@ public enum CommandBarRowWindow {
     }
 
     /// Where the list is scrolled to, in points from the top of the first row (#1333): two-finger scrolling moves it
-    /// point by point and follows the fingers, as Arc's list does (shoeipikaia, checked in Arc), momentum included,
-    /// so a row can show cut at the top or the bottom. A wheel's notch and the arrows still move whole rows.
+    /// point by point and follows the fingers, as Arc's list does (shoeipikaia, checked in Arc at 120 fps), momentum
+    /// included, so a row can show cut at the top or the bottom. A wheel's notch and the arrows still move whole rows.
+    /// A scroll leaves the selection alone, as Arc's does: the selected row scrolls out of view with the rest.
     public enum Offset {
         /// The furthest the list scrolls: the last row at the bottom of the view.
         public static func maximum(count: Int, shown: Int, pitch: Double) -> Double {
@@ -126,19 +118,6 @@ public enum CommandBarRowWindow {
             let low = min(count - 1, Int((offset / pitch - 1e-9).rounded(.up)))
             let high = min(count - 1, Int(((offset + Double(shown) * pitch - rowHeight) / pitch + 1e-9).rounded(.down)))
             return low...max(low, high)
-        }
-
-        /// The row at `y` points below the top of the view.
-        public static func row(atY y: Double, offset: Double, pitch: Double) -> Int {
-            guard pitch > 0 else { return 0 }
-            return Int(((y + offset) / pitch).rounded(.down))
-        }
-
-        /// The selected row after a scroll: the one under the pointer when it is wholly in view, as hovering it
-        /// selects it, else the selected row kept among the rows wholly in view.
-        public static func selection(whole: ClosedRange<Int>, selected: Int, pointerRow: Int?) -> Int {
-            if let p = pointerRow, whole.contains(p) { return p }
-            return min(max(selected, whole.lowerBound), whole.upperBound)
         }
 
         /// The offset that shows `selected` wholly (`first(selected:…)` in points): the list stays where it was while

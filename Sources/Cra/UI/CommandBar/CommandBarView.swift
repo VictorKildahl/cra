@@ -200,13 +200,13 @@ final class CommandBarView: NSView {
     }
 
     /// Two-finger scrolling moves the list point by point, following the fingers as Arc's list does, and a mouse
-    /// wheel's notch a row (#1333); the row under the pointer takes the selection, as hovering it does.
+    /// wheel's notch a row (#1333). Only the list moves: the selected row stays selected and scrolls out of view
+    /// with the rest, as in Arc (shoeipikaia's 120 fps recording), and Return still opens it.
     override func scrollWheel(with event: NSEvent) {
-        scrollList(event, pointerRow: nil)
+        scrollList(event)
     }
 
-    /// `pointerRow` stands in for the row under the pointer (cra://debug?commandBarScroll); nil finds it.
-    func scrollList(_ event: NSEvent, pointerRow: Int??) {
+    func scrollList(_ event: NSEvent) {
         let count = controller.result.items.count
         guard shownRows > 0, count > shownRows else { return }
         let pitch = Double(Self.pitch)
@@ -219,15 +219,8 @@ final class CommandBarView: NSView {
             offset = CGFloat(CommandBarRowWindow.Offset.scrolled(Double(offset), rows: n, count: count, shown: shownRows, pitch: pitch))
         }
         guard offset != before else { return }
-        let under: Int? = pointerRow ?? {
-            let p = convert(event.locationInWindow, from: nil)
-            guard list.frame.contains(p) else { return nil }
-            return CommandBarRowWindow.Offset.row(atY: Double(p.y - list.frame.minY), offset: Double(offset), pitch: pitch)
-        }()
         controller.listScrolled()
-        let whole = CommandBarRowWindow.Offset.wholeRows(Double(offset), count: count, shown: shownRows, pitch: pitch,
-                                                         rowHeight: Double(Self.rowHeight))
-        controller.selectedIndex = CommandBarRowWindow.Offset.selection(whole: whole, selected: controller.selectedIndex, pointerRow: under)
+        // The offset is the scroll's: the next pass doesn't bring the selected row back into view.
         alignedFor = (controller.selectedIndex, count, controller.query)
         // The rows move on this event, not on the next pass of the run loop: they follow the fingers, and a row
         // coming into view is filled in on the same event.
@@ -245,11 +238,11 @@ final class CommandBarView: NSView {
 
     /// cra://debug?commandBarScroll (#1333): a scroll event over the list as the trackpad (`precise`, in points)
     /// or a wheel (in lines) sends it, laid out on its own turn.
-    func debugScroll(deltaY: Int32, precise: Bool, pointerRow: Int?) -> String {
+    func debugScroll(deltaY: Int32, precise: Bool) -> String {
         guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1,
                                wheel1: deltaY, wheel2: 0, wheel3: 0),
               let event = NSEvent(cgEvent: cg) else { return "no event" }
-        scrollList(event, pointerRow: .some(pointerRow))
+        scrollList(event)
         return debugShownNow
     }
 
