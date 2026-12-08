@@ -36,4 +36,13 @@ struct AppIconLayeredTests {
         #expect(AppIconBundle.keptDrawingRecord(remembered: false, recordedPath: "/b.png", path: "/a.png") == .leave)
         #expect(AppIconBundle.keptDrawingRecord(remembered: false, recordedPath: nil, path: "/a.png") == .leave)
     }
+
+    /// A pick in Settings after a launch with -appIcon is remembered, so its drawing is named for the plug-in and the
+    /// Dock keeps it after quit; a pick that isn't remembered after an ordinary launch is not.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theLastPickDecidesWhetherItIsRemembered() {
+        #expect(AppIconBundle.pickIsRemembered(launchedWithArgument: false, lastPickRemembered: nil))
+        #expect(!AppIconBundle.pickIsRemembered(launchedWithArgument: true, lastPickRemembered: nil))
+        #expect(AppIconBundle.pickIsRemembered(launchedWithArgument: true, lastPickRemembered: true))
+        #expect(!AppIconBundle.pickIsRemembered(launchedWithArgument: false, lastPickRemembered: false))
+    }
 }
