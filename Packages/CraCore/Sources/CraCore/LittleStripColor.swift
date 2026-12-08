@@ -11,6 +11,10 @@ public struct LittleStripColor: Equatable, Sendable {
 
     public init() {}
 
+    /// Whether this page's corner has been read: a later load end is a frame's (an ad, a widget), which can come every
+    /// second or two, and each reading copies the whole page off the GPU (#1366).
+    public var isRead: Bool { read }
+
     /// A new page committed: its background may stand in again until its corner is read.
     public mutating func committed() { read = false }
 

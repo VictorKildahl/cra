@@ -27,4 +27,18 @@ struct LittleStripColorTests {
         color.background("#FFFFFF")
         #expect(color.hex == "#FFFFFF")
     }
+
+    /// The corner is read once per page: a frame's load ending later doesn't read it again (#1366).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1366"))
+    func aPageIsReadOnce() {
+        var color = LittleStripColor()
+        color.committed()
+        #expect(!color.isRead)
+        color.sampled("#1A73E8")
+        #expect(color.isRead)
+        color.background("#FFFFFF")
+        #expect(color.isRead)
+        color.committed()
+        #expect(!color.isRead)
+    }
 }
