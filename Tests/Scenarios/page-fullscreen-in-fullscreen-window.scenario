@@ -1,0 +1,56 @@
+# promise: #1373
+# A page's own full screen (a video's F key or button, requestFullscreen) in a window the user had already made full
+# screen says nothing, as in Arc: "To exit full screen, press ⎋." only comes when the page's full screen takes the
+# window full screen with it (the reporter's Arc against Cra, macOS 26.3.1). Cra showed it every time. The window
+# stays full screen when the page leaves its own, as before (PageFullscreenWindow); from a plain window the toast
+# still shows (page-fullscreen-keyboard-lock has its wording and Esc).
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=video
+expect-log GET /features.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+
+# The user's full screen first (⌃⌘F), then the page's: no toast, twice.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=user
+expect-log window state user: main0 fullscreen=1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered in full')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered in full"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left in full')","awaitPromise":true}
+expect-log "value":"left in full"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered again')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered again"
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left again')","awaitPromise":true}
+expect-log "value":"left again"
+wait 2
+cra://debug?windowState=still
+expect-log window state still: main0 fullscreen=1
+reject-log page notice: To exit full screen
+
+# From a plain window the page's full screen takes the window with it, and the toast says how to leave.
+cra://debug?fullscreen=0
+wait 3
+cra://debug?windowState=plain
+expect-log window state plain: main0 fullscreen=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered plain')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered plain"
+wait 3
+expect-log page notice: To exit full screen, press ⎋\.$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left plain')","awaitPromise":true}
+expect-log "value":"left plain"
+wait 3
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=0

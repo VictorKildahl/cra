@@ -98,8 +98,8 @@ never-seen strip, so only the callers that matter get Cra's answer (`cra::g_page
 
 Chrome decides the notice for a page's locks and hands it over (`cra-exclusive-access-notice.patch`); a page's
 full screen is Cra's own (`cra-fullscreen-status.patch`), so Cra says that one itself as it takes the window full
-screen. Either way it is Arc's toast (CraCore `ExclusiveAccessNotice`): "To exit full screen, press ⎋." in a browser window (none in a Little Window, as in
-Little Arc), "Your cursor is hidden. Press 'esc' to show cursor." for a pointer lock. Under a page's keyboard lock
+screen. Either way it is Arc's toast (CraCore `ExclusiveAccessNotice`): "To exit full screen, press ⎋." in a browser window when the page takes it full screen (none
+when the window was already full screen, #1373; none in a Little Window, as in Little Arc), "Your cursor is hidden. Press 'esc' to show cursor." for a pointer lock. Under a page's keyboard lock
 Arc shows the same full-screen toast; a press of Esc is the page's and Arc offers the next ("[⎋] again to exit
 fullscreen"), which leaves full screen (`KeyboardLockEscape`). Arc's toast has "Edit the shortcut" there; Cra's Esc
 isn't a shortcut you can change, so it has no button.

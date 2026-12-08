@@ -2907,6 +2907,9 @@
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::aFavoriteIsRenamedInArcsDialog  2c1b8f7f2ad6
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::renameSavesOnlyANewName  65908c65ad38
 #1372  Tests/Scenarios/favorite-rename.scenario  ca6e1532c014
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::aWindowAlreadyFullScreenSaysNothing  43197be8df17
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::thePageTakingTheWindowSaysHowToLeave  c666e46275bb
+#1373  Tests/Scenarios/page-fullscreen-in-fullscreen-window.scenario  59c0775c821a
 #1374  Tests/BrowserManagerLifecycleTests.swift::sameFaviconStoresNothingCase  717549752c99
 #1378  Tests/Scenarios/webkit-extension-popup-layout.scenario  69884dc4acb0
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::atTheScreensEdgeTheArrowStaysOnTheButton  b83891a8b67d
