@@ -1054,7 +1054,7 @@
 #507   Tests/Scenarios/custom-blocklist-live.scenario  d25c4d78a16e
 #507   Tests/Scenarios/custom-blocklist.scenario  d51bfd215d03
 #507   iOS/CraUITests/BrowserTests.swift::testAKeptBlockListStopsItsDomainsFromTheFirstPage  6d6603e6cef7
-#507   iOS/CraUITests/BrowserTests.swift::testAnAddedBlockListShowsItsFetchAndCanBeRemoved  1258559df75c
+#507   iOS/CraUITests/BrowserTests.swift::testAnAddedBlockListShowsItsFetchAndCanBeRemoved  4f6eee45d7d7
 #508   Tests/Scenarios/devtools-link-hover.scenario  32f0a400e052
 #509   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aTapUnderThePageBringsTheBarBack  bdd673327a2a
 #509   iOS/CraUITests/BrowserTests.swift::testATapOnTheBottomEdgeBringsTheBarBack  b83f7bf51c39
@@ -1231,11 +1231,11 @@
 #572   Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::anEditedAddressStaysInItsTab  1a2c0f53767f
 #572   Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::anIncognitoPageOpensLinksPrivately  8eb965c260af
 #572   Packages/CraCore/Tests/CraCoreTests/MobileLinkMenuTests.swift::theAddressIsThePagesOwn  f95c09e6535c
-#572   iOS/CraUITests/LinkMenuTests.swift::testALinkOpensInABackgroundTab  546b068841cf
+#572   iOS/CraUITests/LinkMenuTests.swift::testALinkOpensInABackgroundTab  0b456f76d6ed
 #572   iOS/CraUITests/LinkMenuTests.swift::testALinkOpensInIncognito  1a20a0ca9c24
-#572   iOS/CraUITests/LinkMenuTests.swift::testAPrivateBackgroundTabWaitsInTheRow  9481b8bad081
+#572   iOS/CraUITests/LinkMenuTests.swift::testAPrivateBackgroundTabWaitsInTheRow  616f6c3582c3
 #572   iOS/CraUITests/LinkMenuTests.swift::testAPrivateTabsLinksStayPrivate  816a99844682
-#572   iOS/CraUITests/LinkMenuTests.swift::testTheMenusAddressIsEditedInThisTab  e77e414daca3
+#572   iOS/CraUITests/LinkMenuTests.swift::testTheMenusAddressIsEditedInThisTab  10ce94c18027
 #573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aLostEndDoesntStrandTheWindow  a0bb37bd00af
 #573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aPinchAfterRestingFingersResizes  c9e5ac139e62
 #573   Packages/CraCore/Tests/CraCoreTests/PictureInPictureFingersTests.swift::aPinchThatStartsWithAChangeTakesTheWindow  ab5064e702c4
@@ -1303,7 +1303,7 @@
 #591   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::manyPinnedTabsFillTheListAlone  6473d173e6c6
 #591   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::pinnedTabsComeFirstThenClosedOnes  6cb72984aefe
 #591   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theOpenTabsNeverShow  b21c69bef71e
-#591   iOS/CraUITests/BrowserTests.swift::testRecentTabsShowUnderTheEmptyField  1750813844a9
+#591   iOS/CraUITests/BrowserTests.swift::testRecentTabsShowUnderTheEmptyField  e6e949eb9c9e
 #593   Tests/Scenarios/extension-crx-drop.scenario  7ccdf8c9c6e1
 #594   Packages/CraCore/Tests/CraCoreTests/TidyTabsTests.swift::aModelThatNamesEveryTabLeavesThemLoose  c97e1f073cec
 #595   Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::optInSharedExtensionsLoadAsRecorded  846e3d1e8c64
@@ -1437,9 +1437,9 @@
 #627   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSidewaysDragScrollsWhatCanScrollBeforeItNavigates  b047657926fb
 #627   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::scrollRoomIsWhatIsLeftOnEitherSide  5e2c9ad0b408
 #627   iOS/CraUITests/PageGestureTests.swift::testACarouselScrollsSidewaysInsteadOfGoingBack  23f7bb675666
-#627   iOS/CraUITests/PageGestureTests.swift::testAZoomedPageScrollsSidewaysAndItsEndGoesBack  f944ad9e228b
+#627   iOS/CraUITests/PageGestureTests.swift::testAZoomedPageScrollsSidewaysAndItsEndGoesBack  3a56dd2ac55f
 #628   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::twoFingersNeverSwipeThePage  81a648c56aa4
-#628   iOS/CraUITests/PageGestureTests.swift::testAZoomedPageScrollsSidewaysAndItsEndGoesBack  f944ad9e228b
+#628   iOS/CraUITests/PageGestureTests.swift::testAZoomedPageScrollsSidewaysAndItsEndGoesBack  3a56dd2ac55f
 #629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::classicScrollbarIsNotThePage  abccd5334bec
 #629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::emptyCaptureHasNoColour  3bc22c2230eb
 #629   Packages/CraCore/Tests/CraCoreTests/ToolbarSampleTests.swift::gradientGivesItsRightEdge  318ba07ac859
@@ -1567,7 +1567,7 @@
 #670   iOS/CraUITests/LinkMenuTests.swift::testShareFromALinksMenu  8d893605c190
 #673   Tests/StoreTests.swift::importedTabsKeepTheirOwnIcons  6b33b1cf8f28
 #674   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::appSettingsUsesFullHeightOnIPadAndKeepsMediumOnIPhone  ab096e56dcb8
-#674   iOS/CraUITests/BrowserTests.swift::testAppSettingsOpensTallOnIPadAndHalfOnIPhone  dd89d7f72609
+#674   iOS/CraUITests/BrowserTests.swift::testAppSettingsOpensTallOnIPadAndHalfOnIPhone  9d1aaacea3cf
 #675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theBarsButtonsTickOnlyAsTheFingerComesDown  fcf94e21a913
 #675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theCapsulesButtonsTickOnlyAsTheFingerLetsGo  d0cc43b0e2ef
 #675   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMenusTilesAndRowsTickOnPress  c7a41ea96da6
@@ -1607,7 +1607,7 @@
 #685   Tests/Scenarios/toolbar-double-click-zoom-edge-to-edge.scenario  6b68cb549ef5
 #685   Tests/Scenarios/toolbar-double-click-zoom.scenario  e5a054fce232
 #685   Tests/WindowContentGrabberTests.swift::checkEdgeToEdgeDoubleClick  bb8ee9288aec
-#686   iOS/CraUITests/BrowserTests.swift::testChangeIconQuickActionOpensTallOnIPadAndHalfOnIPhone  66bd77fe0f20
+#686   iOS/CraUITests/BrowserTests.swift::testChangeIconQuickActionOpensTallOnIPadAndHalfOnIPhone  7ca22f683abf
 #688   Tests/Scenarios/crest-import.scenario  1f12d0e1f934
 #688   Tests/StoreTests.swift::crestImport  28fcb56b5b9b
 #689   Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aHeldKeySaysWhatAClickWillDo  2c24d1b0aa7b
@@ -1875,8 +1875,8 @@
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aLoneCardSitsInTheMiddle  b7c3dcd36125
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheCardInFocusShowsItsTitle  5eacdc53a690
 #816   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theFocusedTitleStopsBeforeTheCardInFront  77639a7af889
-#816   iOS/CraUITests/TabSwitcherIconTests.swift::testALoneCardSitsInTheMiddle  a525b83c8604
-#816   iOS/CraUITests/TabSwitcherIconTests.swift::testOnlyTheFocusedCardIsTitledAndItsTitleStopsBeforeTheNextCard  b046f3fd2493
+#816   iOS/CraUITests/TabSwitcherIconTests.swift::testALoneCardSitsInTheMiddle  40558cdec54c
+#816   iOS/CraUITests/TabSwitcherIconTests.swift::testOnlyTheFocusedCardIsTitledAndItsTitleStopsBeforeTheNextCard  619b7c856869
 #817   Tests/Scenarios/hidden-page-late-frame.scenario  cc6ea4fc470c
 #818   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderHitTests.swift::neighbouringButtonsLeaveNoDeadSpace  bcd899a069b8
 #818   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderHitTests.swift::theDrawnBoxesStayArcs  65fac1adc52c
@@ -1919,8 +1919,8 @@
 #829   Tests/StoreTests.swift::syncCarriesOutPinsFromThePhone  9505f332c3d4
 #829   iOS/CraUITests/BrowserTests.swift::testALinkSavedToAMacSpaceIsPinnedThere  20d5a5dec80a
 #829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToAFolderOfTheMacsSpace  93b1f624b378
-#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToTheMacsSpace  2c31f41113da
-#829   iOS/CraUITests/BrowserTests.swift::testTheShareSheetSavesThroughTheExtension  8102a922a145
+#829   iOS/CraUITests/BrowserTests.swift::testPinningAPageToTheMacsSpace  12cd18675724
+#829   iOS/CraUITests/BrowserTests.swift::testTheShareSheetSavesThroughTheExtension  39dec993a4b6
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::liesBelowTheRowNotAbove  b418b8f6ca85
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::matchesArcBelowBesideAndAbove  1a582e67265d
 #831   Packages/CraCore/Tests/CraCoreTests/SidebarRowShadowTests.swift::theLayerOffsetPointsDownInFlippedAndUnflippedLayers  b0ee368b9f48
@@ -2017,7 +2017,7 @@
 #884   Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::onlyTheBundlesOwnIconSwitchesWithLightAndDark  b32d18164fe2
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::eightSpacesScrollOnAMini  e6cb437f094e
 #885   Packages/CraCore/Tests/CraCoreTests/MobileSpaceBarTests.swift::whatFitsStaysStill  c3c40ac4d337
-#885   iOS/CraUITests/BrowserTests.swift::testManySpacesKeepTheSheetOnScreen  983d85777c2d
+#885   iOS/CraUITests/BrowserTests.swift::testManySpacesKeepTheSheetOnScreen  9e34619a7d98
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aResizedWindowKeepsItsCentre  0573fb050da5
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoMidScreenStaysThere  2804b7b41e3b
 #886   Packages/CraCore/Tests/CraCoreTests/PictureInPictureThrowTests.swift::aWindowLetGoPastTheEdgeRestsInside  c9302b204dcc
@@ -2035,7 +2035,7 @@
 #896   Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::theCardIsTheRowsClickArea  ee3b4517a411
 #896   Tests/Scenarios/downloads-tray-row-hover.scenario  489860ec98f8
 #897   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theWayToSyncNamesTheMacsSwitchWhereItIs  1daa34af0a9c
-#897   iOS/CraUITests/BrowserTests.swift::testWithoutSyncTheSpacesViewExplains  bec958d5e3ae
+#897   iOS/CraUITests/BrowserTests.swift::testWithoutSyncTheSpacesViewExplains  f4eeb497925e
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::aFileDownloadedAgainToTheSamePathIsOneRow  0eafab61c1f8
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryNamesTheKindAndTheSite  46144d0d6814
 #898   Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::libraryWithoutAKindOrASite  4e14ab086c68
@@ -2119,7 +2119,7 @@
 #938   Packages/CraCore/Tests/CraCoreTests/ExtensionCopyRemovalsTests.swift::emptyEntryAfterLoadingMeansRemoval  05bc174a88cc
 #938   Tests/ExtensionStoreMigrationTests.swift::removedCopyWithEmptyEntry  cbc54150c851
 #939   Packages/CraCore/Tests/CraCoreTests/MobilePageZoomTests.swift::aPinchZoomsAPageThatForbidsIt  693ff765019b
-#939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  36bc8956ffcd
+#939   iOS/CraUITests/PageGestureTests.swift::testAPinchZoomsAPageThatForbidsZooming  a196ff0c2a1d
 #942   Packages/CraCore/Tests/CraCoreTests/IgnoreCacheRefreshTests.swift::ignoringTheCacheSticksToTheSite  e5f4b17ec9de
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::anIncognitoWindowSwipesIntoAThreePageLibrary  b75d9eb85a78
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theLibrarySwipeGivesNoTick  30e6a91c91fe
@@ -2199,7 +2199,7 @@
 #947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::insideCraChromiumDecides  e84d6295f115
 #947   Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theClickThatBringsCraForwardOnlyDoesThat  d47b737399db
 #947   Tests/Scenarios/page-first-click.scenario  c06db6c87417
-#948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  295e0a5872f4
+#948   iOS/CraUITests/SearchFieldTests.swift::testTypedTextStandsOutFromTheField  8082a3bc9db1
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::googleAIModeHasNoBrowseSwitch  078b9e4aaac0
 #949   Packages/CraCore/Tests/CraCoreTests/MobileKeyboardTests.swift::thePageHasScrollRoomForTheKeyboard  f2bd40077b2b
 #949   iOS/CraUITests/PageKeyboardTests.swift::testAnAppShellsComposerStaysAboveTheKeyboard  d40bfeee0f42
@@ -2659,11 +2659,11 @@
 #1205  Tests/Scenarios/fullscreen-floating-sidebar-lights.scenario  59f137e3b313
 #1210  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPrivateTabsCertificateExceptionStaysInIt  1413b555a78f
 #1210  iOS/CraUITests/CertificateTests.swift::testContinueAnywayInAPrivateTabLeavesNormalTabsWarning  39790b75901e
-#1211  iOS/CraUITests/BrowserTests.swift::testTheLargestTextSizeWrapsAndScrolls  622e89f9a9e3
+#1211  iOS/CraUITests/BrowserTests.swift::testTheLargestTextSizeWrapsAndScrolls  19d4a8ab6e6d
 #1212  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSiteIsPinnedOnceWhateverItsSpelling  925566ad16e8
 #1212  iOS/CraUITests/BrowserTests.swift::testASiteIsPinnedOnceWhateverItsSpelling  925960dd9b98
 #1213  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aPrivateTabDoesNotHideAClosedTab  6f710a3ae90e
-#1213  iOS/CraUITests/BrowserTests.swift::testAPrivateTabDoesNotHideTheSamePagesClosedTab  cc390d22451d
+#1213  iOS/CraUITests/BrowserTests.swift::testAPrivateTabDoesNotHideTheSamePagesClosedTab  10870508c9ae
 #1214  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noColourDisablesTheSliderAndTheDial  0b4abe842cd6
 #1214  Tests/Scenarios/theme-editor-no-colour-controls.scenario  35be6c35bc60
 #1214  Tests/Scenarios/theme-editor-no-colour-drag.scenario  1fe5d31c5358
@@ -2728,7 +2728,7 @@
 #1242  Packages/CraCore/Tests/CraCoreTests/MobileLaunchLinkTests.swift::crasOwnAppAndWidgetMayStartIt  92cac0c2db4b
 #1242  iOS/CraUITests/LaunchLinkTests.swift::testAVoiceLinkFromOutsideOnlyOpensSearch  1ef63a96f65b
 #1243  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theEmptyFieldsTextStopsShortOfTheMic  33a4732447eb
-#1243  iOS/CraUITests/SearchFieldTests.swift::testTheEmptyFieldsTextKeepsClearOfTheMic  42471ee86c64
+#1243  iOS/CraUITests/SearchFieldTests.swift::testTheEmptyFieldsTextKeepsClearOfTheMic  80d34e6fe75e
 #1244  Packages/CraCore/Tests/CraCoreTests/TypedCompletionTests.swift::oneLetterCompletesATypedSite  df98655d25f1
 #1244  Tests/Scenarios/command-bar-first-letter.scenario  e055ddf3c025
 #1248  Packages/CraCore/Tests/CraCoreTests/TypedURLTests.swift::localhostPrefixesReachTypedDestinations  ead6e55f3264
@@ -2861,7 +2861,7 @@
 #1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aSplitsPaneGroupsTheWholeSplit  83f1dfdef7af
 #1339  Tests/Scenarios/link-group-split-command-click.scenario  5484dad19e6c
 #1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f
-#1340  iOS/CraUITests/ClearDataTests.swift::testTheClearDataSheetIsReadableInDarkMode  b350c88c4cd8
+#1340  iOS/CraUITests/ClearDataTests.swift::testTheClearDataSheetIsReadableInDarkMode  f665ebfe5e14
 #1341  Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::zenAndFirefoxBringWhatWasTypedInTheirAddressBar  1b202c4b9434
 #1341  Tests/StoreTests.swift::zenAndFirefoxBringTypedAddresses  fe2e39dedde0
 #1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79

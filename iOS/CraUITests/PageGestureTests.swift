@@ -41,7 +41,7 @@ final class PageGestureTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(cards.firstMatch)
         return cards.allElementsBoundByIndex.map(\.label)
     }
 
@@ -87,7 +87,6 @@ final class PageGestureTests: BrowserTestCase {
         let normal = probe.frame.width
 
         app.webViews.firstMatch.pinch(withScale: 3, velocity: 4)
-        sleep(1)
         keep("zoomed")
         // A word well inside the screen, which a short drag either way keeps on it.
         let words = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'W'")).allElementsBoundByIndex
@@ -138,7 +137,6 @@ final class PageGestureTests: BrowserTestCase {
         let normal = probe.frame.width
 
         app.webViews.firstMatch.pinch(withScale: 3, velocity: 4)
-        sleep(1)
         keep("pinched")
         let words = app.webViews.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'W'")).allElementsBoundByIndex
         let widest = words.map(\.frame.width).max() ?? 0

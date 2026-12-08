@@ -12,7 +12,6 @@ final class SearchFieldTests: BrowserTestCase {
         let mic = app.buttons["search-voice"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertTrue(mic.waitForExistence(timeout: 5))
-        sleep(1)
         keep("empty field, Arabic")
         let micFrame = mic.frame
         // The mic's glyph is about 16 pt wide in the middle of its 44 pt button.
@@ -165,7 +164,6 @@ final class SearchFieldTests: BrowserTestCase {
                 XCTAssertTrue(field.waitForExistence(timeout: 10))
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
                 field.typeText("WWWWWWWWWW")
-                sleep(1)
                 keep("typed text, \(name)")
                 let (fill, ink) = fillAndInk(in: field.frame)
                 XCTAssertGreaterThan(abs(ink - fill), 90, "\(name): the text (\(ink)) stands out from the field (\(fill))")
