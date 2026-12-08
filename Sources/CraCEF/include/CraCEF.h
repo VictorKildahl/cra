@@ -150,8 +150,8 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 - (BOOL)browserStartsHidden:(CraBrowser *)browser;
 
 /// Chromium only: the page's contents exist but its first saved-history restoration or URL load has
-/// not started. Return YES to hold that load while putting persistent emulation in place, then call
-/// -resumeInitialLoad exactly once. WebKit pages are never asked.
+/// not started. Return YES to hold that load while putting profile network preferences and persistent
+/// emulation in place, then call -resumeInitialLoad exactly once. WebKit pages are never asked.
 - (BOOL)browserShouldDelayInitialLoad:(CraBrowser *)browser;
 
 /// Chromium only: a popup or extension-created page's already-created contents were adopted into this
