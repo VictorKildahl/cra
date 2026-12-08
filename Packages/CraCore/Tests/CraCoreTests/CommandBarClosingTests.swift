@@ -17,6 +17,16 @@ struct CommandBarClosingTests {
         #expect(!CommandBarClosing.closesBar(lostKeysTo: .none))
     }
 
+    /// GitHub #1427: after ⌘Tab away and back the bar was still open and its field took the keys, where the report
+    /// said Arc's field isn't focused. Arc 1.176.1 (measured 9 Dec 2026, offline, with real keys: ⌘T, "abc", ⌘Tab to
+    /// another app and back, "x") keeps the bar open with its field focused, and the "x" goes into it ("abcx"). So
+    /// leaving Cra neither closes the bar nor sends the keys anywhere else when Cra comes back.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1427"))
+    func comingBackFromAnotherAppGivesTheBarItsKeys() {
+        #expect(!CommandBarClosing.closesBar(lostKeysTo: .none), "the bar stays open")
+        #expect(CommandBarClosing.lostKeys(to: .none).barsWindowTakesKeys, "and its window takes the keys back")
+    }
+
     /// A click on the bar's window or another Cra window still closes it.
     @Test func aClickInCraClosesTheBar() {
         #expect(CommandBarClosing.closesBar(lostKeysTo: .barsWindow))
