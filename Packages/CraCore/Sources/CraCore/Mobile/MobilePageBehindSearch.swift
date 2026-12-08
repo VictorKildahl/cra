@@ -30,4 +30,19 @@ public enum MobilePageBehindSearch {
         let p = min(1, max(0, progress))
         return (1 + (final.scale - 1) * p, final.shiftDown * p)
     }
+
+    /// Where the page's top goes inside the pushed-back page, `progress` of the way, under a status band ending at
+    /// `band`: the scale and the shift then keep it on the band's edge on screen as the card shrinks and moves down.
+    /// `edgeMargin` below it, never above: on paper the two cancel out exactly, but in floating point the top came out
+    /// at 61.999 999 999 999 986 under a status bar ending at 62, which UIKit takes as under the status bar (a scroll
+    /// edge effect put in, then taken out mid-fade; XCTest waited 60 s for that animation to end, 8 Dec 2026).
+    public static func pageTop(band: CGFloat, in size: CGSize, safeTop: CGFloat, progress: CGFloat) -> CGFloat {
+        let p = min(1, max(0, progress))
+        guard p > 0.001 else { return band }
+        let scale = transform(in: size, safeTop: safeTop, progress: p).scale
+        return band * (1 - p) / max(scale, 0.001) + edgeMargin
+    }
+
+    /// A thousandth of a point, a three-thousandth of a pixel: far past a rounding error, far short of anything seen.
+    public static let edgeMargin: CGFloat = 0.001
 }

@@ -722,13 +722,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let safeTop = view.safeAreaInsets.top
         // Under the status band: an incognito tab's is taller (`MobileStatusBand.height`).
         let band = MobileStatusBand.height(safeTop: safeTop, incognito: shownPage?.isIncognito ?? false)
-        var top = band + (pagePull ?? 0)
-        if drawerProgress > 0.001 {
-            let scale = MobilePageBehindSearch.transform(in: view.bounds.size, safeTop: safeTop,
-                                                         progress: drawerProgress).scale
-            top += band * ((1 - drawerProgress) / max(scale, 0.001) - 1)
-        }
-        return top
+        // Behind the search sheet, the page's top stays on the band's edge as the card goes back, never above it.
+        return MobilePageBehindSearch.pageTop(band: band, in: view.bounds.size, safeTop: safeTop, progress: drawerProgress)
+            + (pagePull ?? 0)
     }
 
     /// Lays out what the bar's own travel changes: the page's bottom edge, the bar and its

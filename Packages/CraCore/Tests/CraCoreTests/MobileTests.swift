@@ -2679,6 +2679,28 @@ struct MobilePageBehindSearchTests {
         #expect(abs(open.scale - card.scale) < 1e-9 && abs(open.shiftDown - card.shiftDown) < 1e-9)
         #expect(MobilePageBehindSearch.transform(in: size, safeTop: 59, progress: 2).scale == card.scale)
     }
+
+    /// As the card goes back, the page's top stays on the status bar's edge on screen and never above it, not even by a
+    /// rounding error: UIKit took a scroll view at 61.999 999 999 999 986 under a status bar ending at 62 as under it,
+    /// put in its scroll edge effect, and took it out mid-fade once the card reached 62, which left XCTest waiting
+    /// 60 s for the app's animations to end in about every other run of the iPhone UI tests (8 Dec 2026).
+    @Test func thePagesTopNeverRisesUnderTheStatusBar() {
+        for (size, safeTop) in [(CGSize(width: 402, height: 874), CGFloat(62)), (CGSize(width: 393, height: 852), 59),
+                                (CGSize(width: 440, height: 956), 62), (CGSize(width: 375, height: 667), 20)] {
+            var lowest = CGFloat.infinity
+            for step in 0...4000 {
+                let progress = CGFloat(step) / 4000
+                let card = MobilePageBehindSearch.transform(in: size, safeTop: safeTop, progress: progress)
+                let top = MobilePageBehindSearch.pageTop(band: safeTop, in: size, safeTop: safeTop, progress: progress)
+                // As UIKit places it: the page's view in a full-screen container scaled about its middle and moved down.
+                let moved = CGAffineTransform(translationX: 0, y: card.shiftDown).scaledBy(x: card.scale, y: card.scale)
+                let onScreen = CGPoint(x: 0, y: top - size.height / 2).applying(moved).y + size.height / 2
+                #expect(onScreen >= safeTop, "\(size) at \(progress): \(onScreen)")
+                lowest = min(lowest, onScreen)
+            }
+            #expect(lowest - safeTop < 0.01, "and on the edge, not below it: \(lowest)")
+        }
+    }
 }
 
 /// What the screen does once something is chosen in the search sheet.
