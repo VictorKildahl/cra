@@ -1,5 +1,5 @@
 import CoreGraphics
-import CraCore
+@testable import CraCore
 import Foundation
 import Testing
 
@@ -107,16 +107,30 @@ struct SplitStackLayoutTests {
         #expect(r.hidden == [a, b] && r.gaps.isEmpty && r.dividers.isEmpty)
     }
 
-    /// Off unless turned on; the stacks are kept with the split, a split from before (or from an older Cra)
+    /// 0.1.68 saved the switch off for everyone who never touched it, by the old default: a file without the mark turns
+    /// it on once, and one saved after that keeps what it says, so a switch turned off stays off.
+    @Test func theSwitchTurnsOnOnceForSettingsSavedWhileItWasOffByDefault() throws {
+        let decoder = ModelFixtureTests.decoder
+        let saved0168 = try decoder.decode(AppSettings.self, from: Data(#"{"splitStacks": false}"#.utf8))
+        #expect(saved0168.splitStacks && saved0168.splitStacksDefaultMigrated)
+        let chosenOff = try decoder.decode(AppSettings.self, from: Data(#"{"splitStacks": false, "splitStacksDefaultMigrated": true}"#.utf8))
+        #expect(!chosenOff.splitStacks)
+        #expect(AppSettings().splitStacksDefaultMigrated)
+        // Settings from another Mac never undo this Mac's mark.
+        #expect(AppSettings().applyingSynced(chosenOff).splitStacksDefaultMigrated)
+    }
+
+    /// On by default (Victor, 8 Dec 2026); the stacks are kept with the split, a split from before (or from an older Cra)
     /// has none, and a broken `stacks` value doesn't lose the split.
     @Test func settingAndStacksAreSaved() throws {
         let decoder = ModelFixtureTests.decoder, encoder = ModelFixtureTests.encoder
-        #expect(!AppSettings().splitStacks)
-        #expect(try !decoder.decode(AppSettings.self, from: Data("{}".utf8)).splitStacks)
-        var on = AppSettings()
-        on.splitStacks = true
-        #expect(try decoder.decode(AppSettings.self, from: encoder.encode(on)).splitStacks)
+        #expect(AppSettings().splitStacks)
+        #expect(try decoder.decode(AppSettings.self, from: Data("{}".utf8)).splitStacks)
+        var off = AppSettings()
+        off.splitStacks = false
+        #expect(try !decoder.decode(AppSettings.self, from: encoder.encode(off)).splitStacks)
         #expect(UsageStats.reportedSettings.contains("splitStacks"))
+        #expect(UsageStats.unreportedSettings.contains("splitStacksDefaultMigrated"))
 
         #expect(try decoder.decode(SplitData.self, from: Data("{}".utf8)).stacks == nil)
         #expect(!String(decoding: try encoder.encode(SplitData()), as: UTF8.self).contains("stacks"), "nothing new in a split without them")

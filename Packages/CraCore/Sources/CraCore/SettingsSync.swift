@@ -350,6 +350,7 @@ public extension AppSettings {
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true
+        s.splitStacksDefaultMigrated = true
         return s
     }
 
@@ -368,6 +369,7 @@ public extension AppSettings {
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true
+        s.splitStacksDefaultMigrated = true
         return s
     }
 }
