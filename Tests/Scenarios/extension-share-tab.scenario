@@ -1,0 +1,10 @@
+# promise: #1182
+# An extension lets its agent control a tab the way Muse from Meta does: chrome.debugger on the tab, focus emulation,
+# a read of the page, then the tab in a tab group of its own in its window, named. Muse's side panel offered the tab,
+# and after "Let Muse control this tab" the tab was gone from it and Muse said it had no tab (takboo, 0.1.67).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/ShareTabExtension
+cra://open?url=${PAGE}?n=share
+expect-log GET /page\.html\?n=share-
+reject-log fault:
