@@ -54,6 +54,8 @@ final class ShellView: NSView {
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
+    /// The split's dividers, for scenarios.
+    var dividerHandles: [SplitDraggerHandleView] { handles }
     /// Keeps Alloy-hosted Chromium views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
@@ -91,6 +93,8 @@ final class ShellView: NSView {
     /// The same for a stacked split: its stacks with their new sizes.
     var onStacksResizeEnded: ((SplitStacks) -> Void)?
     var onPaneResizeBegan: (() -> Void)?
+    /// A divider drag just snapped its two sides equal (#1417): the window plays the haptic tick.
+    var onDividerSnap: (() -> Void)?
     /// Builds a pane's toolbar (the window controller owns the environment).
     var makeToolbar: ((UUID?) -> NSView)?
     /// Where the status bubble and find bar live (the content container, or an
@@ -1025,37 +1029,52 @@ final class ShellView: NSView {
     private var dragStartGrid = SplitGridFactors()
     private var dragStartStacks: SplitStacks?
 
+    private var snapTick = SplitSnapTick(startsSnapped: false)
+    /// Snaps the drag gave, for scenarios (`debug?dividerCursor`).
+    private(set) var dividerSnapTicks = 0
+
     private func beginPaneDrag(_ index: Int) {
         dragStartFactors = paneFactors
         dragStartGrid = gridFactors
         dragStartStacks = showsStacks ? splitStacks : nil
         for c in paneCards { c.frozenWebBounds = nil }
+        // Panes already equal tick only once the drag has left the snap and come back.
+        snapTick = SplitSnapTick(startsSnapped: paneDrag(index, delta: 0)?.snapped ?? false)
         onPaneResizeBegan?()
     }
 
     private func dragPane(_ index: Int, delta: CGFloat) {
+        guard let step = paneDrag(index, delta: delta) else { return }
+        step.apply()
+        layoutContentChildren()
+        if snapTick.offer(snapped: step.snapped) {
+            dividerSnapTicks += 1
+            onDividerSnap?()
+        }
+    }
+
+    /// What dragging divider `index` by `delta` from where the drag began gives: whether it snaps, and the change.
+    private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
             let layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
             let dividers = layout.compute().dividers
-            guard dividers.indices.contains(index) else { return }
-            splitStacks = layout.dragging(dividers[index], by: delta)
-            layoutContentChildren()
-            return
+            guard dividers.indices.contains(index) else { return nil }
+            let moved = layout.draggingSnap(dividers[index], by: delta)
+            return (moved.snapped, { [weak self] in self?.splitStacks = moved.stacks })
         }
         if showsGrid {
             let area = paneArea(in: contentContainer.bounds).size
             let start = gridLayout(ids, orientation: splitOrientation, size: area, factors: dragStartGrid)
             let dividers = start.compute().dividers
-            guard dividers.indices.contains(index) else { return }
-            gridFactors = start.dragging(dividers[index], by: delta)
-            layoutContentChildren()
-            return
+            guard dividers.indices.contains(index) else { return nil }
+            let moved = start.draggingSnap(dividers[index], by: delta)
+            return (moved.snapped, { [weak self] in self?.gridFactors = moved.factors })
         }
         let panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: dragStartFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
         let layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
-        paneFactors = layout.dragging(dividerAfter: index, by: delta).factors
-        layoutContentChildren()
+        let moved = layout.dragging(dividerAfter: index, by: delta)
+        return (moved.snapped, { [weak self] in self?.paneFactors = moved.factors })
     }
 
     private func endPaneDrag() {

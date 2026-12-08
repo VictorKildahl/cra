@@ -280,6 +280,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             return PaneToolbarView(paneTabID: id, store: self.store, ui: self.sidebarUI, actions: self.sidebarActions)
         }
         shell.onPaneResizeBegan = { [weak self] in self?.pageWindowsFollowLive = true }
+        // The divider's 50/50 snap (#1417) ticks like a tab reorder does, with the same setting.
+        shell.onDividerSnap = { [weak self] in
+            guard self?.store.settings.hapticFeedbackOnReorder == true else { return }
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
         shell.onPaneResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
@@ -843,6 +848,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
         sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
+        sidebarActions.swapPanes = { [weak self] a, b in self?.swapSplitPanes(a, b) }
+        sidebarActions.movePane = { [weak self] id, point in self?.movePane(id, toScreen: point) }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -1199,6 +1206,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         store.setSplitGridFactors(split.id, nil)
         store.setSplitStacks(split.id, preset.stacks(split.children, main: main))
         CraLog.note("splitLayout: \(preset.rawValue)")
+    }
+
+    /// Two panes trade places (#1417); the focused pane stays focused, now in the other place.
+    func swapSplitPanes(_ a: UUID, _ b: UUID) {
+        guard store.swapSplitPanes(a, b) else { return }
+        CraLog.note("swap panes: \(store.item(a)?.displayTitle ?? "?") <> \(store.item(b)?.displayTitle ?? "?")")
+    }
+
+    /// A pane dragged by its bar to `point` (screen): over another pane, the two trade places (#1417). The dragged pane
+    /// lands under the pointer, so it stays put until the pointer crosses into another pane.
+    func movePane(_ id: UUID, toScreen point: NSPoint) {
+        guard let window, let shell else { return }
+        let local = shell.contentContainer.convert(window.convertPoint(fromScreen: point), from: nil)
+        let frames = shell.paneCards.reduce(into: [UUID: CGRect]()) { $0[$1.tabID] = $1.frame }
+        guard let target = SplitPaneSwap.dropTarget(at: local, dragged: id, frames: frames), target != ShellView.noTabID else { return }
+        swapSplitPanes(id, target)
     }
 
     /// Arc's View ▸ Expand Current Split: the pane takes the window and the other panes keep the

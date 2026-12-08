@@ -80,6 +80,26 @@ final class SplitDraggerHandleView: NSView {
     override func mouseEntered(with event: NSEvent) { hovered = true; refreshPill(); resizeCursor.set() }
     override func mouseExited(with event: NSEvent) { hovered = false; refreshPill(); if !dragging { NSCursor.arrow.set() } }
 
+    /// While dragging, the cursor stays the resize cursor wherever the pointer is: the snap and the panes' minimum
+    /// leave the divider behind the pointer, and the window's cursor rects would show the arrow there (#1417).
+    private func holdCursor(_ on: Bool) {
+        if on {
+            window?.disableCursorRects()
+            resizeCursor.set()
+        } else {
+            window?.enableCursorRects()
+            window?.invalidateCursorRects(for: self)
+            let p = convert(window?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
+            (bounds.insetBy(dx: -hitOutset, dy: -hitOutset).contains(p) ? resizeCursor : NSCursor.arrow).set()
+        }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        // A divider taken away mid-drag must not leave its window's cursor rects off.
+        if dragging, newWindow !== window { window?.enableCursorRects(); dragging = false; dragStart = nil }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     /// Observed on Arc 1.170: hovering the gap shows nothing; the gap only
     /// changes the cursor. The pill is shown while dragging.
     private func refreshPill() {
@@ -97,6 +117,7 @@ final class SplitDraggerHandleView: NSView {
         // and in its own coordinates half the pointer's travel cancelled out.
         dragStart = event.locationInWindow
         dragging = true
+        holdCursor(true)
         refreshPill()
         onDragBegan?()
     }
@@ -107,12 +128,14 @@ final class SplitDraggerHandleView: NSView {
         // Vertical layouts stack downwards; AppKit's y grows upwards.
         let delta = orientation == .horizontal ? p.x - start.x : start.y - p.y
         onDrag?(delta)
+        resizeCursor.set()
     }
 
     override func mouseUp(with event: NSEvent) {
         guard dragging else { return }
         dragging = false
         dragStart = nil
+        holdCursor(false)
         refreshPill()
         onDragEnded?()
     }
