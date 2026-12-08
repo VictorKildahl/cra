@@ -68,6 +68,11 @@ http_log = []
 http_lock = threading.Lock()
 class HTTPProxyHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    def do_CONNECT(self):
+        with http_lock:
+            http_log.append({"connect": self.path})
+        self.send_error(502)
+        self.close_connection = True
     def do_GET(self):
         with http_lock:
             http_log.append({"host": self.headers.get("Host", ""), "path": self.path,
@@ -136,6 +141,8 @@ def socks5_client(conn):
             return
         port = int.from_bytes(recv_exact(conn, 2), "big")
         conn.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
+        with socks_lock:
+            socks_log.append({"connect": host + ":" + str(port)})
         request = read_http_request(conn)
         first = request.split(b"\r\n", 1)[0].decode("latin1")
         path = first.split(" ")[1] if " " in first else ""
@@ -170,6 +177,16 @@ def socks5_server():
         threading.Thread(target=socks5_client, args=(conn,), daemon=True).start()
 socks5_server.port = 0
 threading.Thread(target=socks5_server, daemon=True).start()
+
+def held_tcp_port():
+    listener = socket.socket()
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+    return listener, listener.getsockname()[1]
+
+http_connect_listener, http_connect_port = held_tcp_port()
+socks_connect_listener, socks_connect_port = held_tcp_port()
 for _ in range(50):
     if socks5_server.port:
         break
@@ -296,11 +313,29 @@ try:
     check("the HTTP profile's page is answered through its HTTP proxy", http_text.startswith("http-proxy:"), http_text)
     check("the SOCKS profile's page is answered through its SOCKS5 proxy", socks_text.startswith("socks5:/socks"), socks_text)
     check("the HTTP proxy saw only the HTTP profile's request",
-          any("/http" in row["path"] for row in http_log)
-          and not any("/direct" in row["path"] or "/socks" in row["path"] for row in http_log), http_log)
+          any("/http" in row.get("path", "") for row in http_log)
+          and not any("/direct" in row.get("path", "") or "/socks" in row.get("path", "") for row in http_log), http_log)
     check("the SOCKS proxy saw only the SOCKS profile's request",
-          any(row["path"].startswith("/socks") and row["port"] == direct_port for row in socks_log)
-          and not any(row["path"].startswith(("/direct", "/http")) for row in socks_log), socks_log)
+          any(row.get("path", "").startswith("/socks") and row.get("port") == direct_port for row in socks_log)
+          and not any(row.get("path", "").startswith(("/direct", "/http")) for row in socks_log), socks_log)
+
+    # HTTPS pages use CONNECT rather than an absolute-URI GET. The loopback endpoints need not
+    # complete TLS: the controlled proxy's connect log is enough to prove which network context
+    # Chromium chose, without weakening certificate validation or installing a test trust root.
+    http_connect = "127.0.0.1:" + str(http_connect_port)
+    socks_connect = "127.0.0.1:" + str(socks_connect_port)
+    # The fixture deliberately refuses the tunnel, so the navigation itself is expected to fail;
+    # the assertion below is on the proxy-visible CONNECT, not page success.
+    agent.tool("page_navigate", tabId=tabs["http"], url="https://" + http_connect + "/probe")
+    agent.tool("page_navigate", tabId=tabs["socks"], url="https://" + socks_connect + "/probe")
+    eventually(lambda: any(row.get("connect") == http_connect for row in http_log), timeout=10)
+    eventually(lambda: any(row.get("connect") == socks_connect for row in socks_log), timeout=10)
+    check("HTTPS destinations use their profile's HTTP CONNECT or SOCKS tunnel",
+          any(row.get("connect") == http_connect for row in http_log)
+          and not any(row.get("connect") == socks_connect for row in http_log)
+          and any(row.get("connect") == socks_connect for row in socks_log)
+          and not any(row.get("connect") == http_connect for row in socks_log),
+          {"http": http_log, "socks": socks_log})
 
     agent.close()
     command("cra://debug?quit=1")
@@ -316,4 +351,6 @@ finally:
             process.wait()
     direct_server.shutdown()
     http_server.shutdown()
+    http_connect_listener.close()
+    socks_connect_listener.close()
     print("ARTIFACT " + str(folder), flush=True)
