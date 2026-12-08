@@ -646,6 +646,7 @@ extension MainWindowController {
         case "click": CraLog.note("toolbar address click: " + (bar?.debugAddressClick() ?? "none") + place)
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
         case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
+        case "centre": CraLog.note("toolbar address centre: " + (bar?.debugAddressCentre ?? "none"))
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())

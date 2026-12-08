@@ -2858,6 +2858,10 @@
 #1343  Packages/CraCore/Tests/CraCoreTests/PageHostMoveTests.swift::aHostLeftOnScreenByAnotherWindowGoesOutBeforeJoining  2f234d6cff79
 #1343  Tests/Scenarios/new-window-search-stays.scenario  ecf8146382ac
 #1354  Tests/Scenarios/extension-window-tab-chooser.scenario  f2f4b3dc612f
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::aLongAddressMovesOnlyAsFarAsTheButtonsNeed  107c7f20197d
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::anAddressFillingTheRoomTakesAllOfIt  fc7016c738b4
+#1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::theAddressIsCentredOnTheBarNotBetweenTheButtons  f40a67857c29
+#1357  Tests/Scenarios/toolbar-address-centre.scenario  cfee345bb259
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

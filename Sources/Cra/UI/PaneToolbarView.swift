@@ -304,6 +304,13 @@ final class PaneToolbarView: NSView {
         guard let text = urlButton.editingText else { return "not editing" }
         return "editing \(text), " + (urlButton.frame.width >= bounds.width / 2 ? "wide" : "narrow")
     }
+    /// Scenarios (#1357): the address's centre against the bar's, "centre <offset> of <bar width>",
+    /// offset in points (0 when the address sits on the bar's middle).
+    var debugAddressCentre: String {
+        guard !urlButton.isHidden else { return "hidden" }
+        layoutSubtreeIfNeeded()
+        return "centre \(Int((urlButton.frame.midX - bounds.midX).rounded())) of \(Int(bounds.width.rounded()))"
+    }
     /// Scenarios (#1148): what the address reads.
     var debugAddressShows: String { urlButton.isHidden ? "hidden" : urlButton.shownText }
     /// Scenarios: replace the edited text, then Return (commit) or Escape.
@@ -736,10 +743,11 @@ final class PaneToolbarView: NSView {
             // Edited in place: the field takes the room between the groups, as the developer bar's does.
             urlButton.frame = NSRect(x: a + 8, y: (h - 28) / 2, width: max(0, b - a - 16), height: 28)
         case .normal:
-            // Spacer(min 8) either side, the URL centred between them.
+            // Arc centres the address on the bar, not between the button groups, and moves it only as
+            // far as it must to keep Spacer(min 8) plus the HStack's 6 pt clear of either group (#1357).
             let room = max(0, b - a - 2 * (8 + 6))
             let uw = min(urlButton.idealWidth, room)
-            let ux = a + (b - a - uw) / 2
+            let ux = ToolbarAddressPlacement.x(width: uw, barWidth: bounds.width, leftEnd: a, rightStart: b, gap: 8 + 6)
             urlButton.frame = NSRect(x: ux, y: (h - 28) / 2, width: uw, height: 28)
         case .developer:
             // Arc's address field (contentPanelTextField) runs from its 8 pt lead to 7 pt before

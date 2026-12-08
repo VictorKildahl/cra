@@ -1,0 +1,18 @@
+# promise: #1357
+# The toolbar's address sits on the middle of the bar, as Arc's does, not halfway between the button
+# groups: the left group (sidebar, back, forward, reload) is wider than the right one, so the old
+# rule put a short address about 40 pt right of centre (the reporter's Arc and Cra screenshots, 806 pt).
+# Where the groups leave too little room it moves only as far as it must (CraCore
+# ToolbarAddressPlacement, ToolbarAddressPlacementTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=centre
+expect-log GET /page.html\?n=centre
+wait 2
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
+cra://debug?windowSize=806x700
+wait 1
+cra://debug?toolbarAddressEdit=centre
+expect-log toolbar address centre: centre 0 of [0-9]+$
