@@ -123,6 +123,7 @@ enum BrowserManagerLifecycleTests {
         handedOff?.browser.close()
     }
 
+    // promise: #1425
     @MainActor
     private static func askedPageCloseCase() {
         let store = SidebarStore()
