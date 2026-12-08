@@ -100,7 +100,7 @@ final class DownloadProgressBadgeView: NSView {
 
     func show(progress: Double?, finished: Bool) {
         guard let layer else { return }
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduce = ReduceMotion.isOn
         if let progress {
             hideWork?.cancel()
             hideWork = nil
@@ -153,7 +153,7 @@ final class DownloadProgressBadgeView: NSView {
             MainActor.assumeIsolated {
                 guard let self, self.shown == nil, let layer = self.layer else { return }
                 CATransaction.begin()
-                CATransaction.setAnimationDuration(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.2)
+                CATransaction.setAnimationDuration(ReduceMotion.isOn ? 0 : 0.2)
                 layer.opacity = 0
                 CATransaction.commit()
             }

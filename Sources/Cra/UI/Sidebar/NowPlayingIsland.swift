@@ -319,7 +319,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     func setOpened(_ open: Bool, animated: Bool) {
         guard open != opened else { return }
         opened = open
-        guard animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard animated, window != nil, !ReduceMotion.isOn else {
             rest.alphaValue = open ? 0 : 1
             self.open.alphaValue = open ? 1 : 0
             return
@@ -594,7 +594,7 @@ final class NowPlayingBarsView: NSView {
 
     private func refreshMotion() {
         let h = bounds.height
-        let still = !playing || window == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let still = !playing || window == nil || ReduceMotion.isOn
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, b) in bars.enumerated() {

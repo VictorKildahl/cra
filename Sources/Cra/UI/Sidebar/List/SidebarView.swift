@@ -2369,7 +2369,7 @@ final class LibraryButtonView: NSView {
         let opacity: Float = on ? 1 : 0
         guard binImage.opacity != opacity else { return }
         CATransaction.begin()
-        CATransaction.setAnimationDuration(on && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.2 : 0)
+        CATransaction.setAnimationDuration(on && !ReduceMotion.isOn ? 0.2 : 0)
         CATransaction.setDisableActions(!on)
         binImage.opacity = opacity
         CATransaction.commit()

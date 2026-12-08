@@ -1481,7 +1481,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private func slideSubtitle(appearing: Bool, titleFrom old: CGPoint?, leavingText: String) {
         layoutSubtreeIfNeeded()
         let duration = PinnedIconClick.hoverSubtitleSlide
-        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        guard window != nil, !ReduceMotion.isOn,
               let layer = titleLabel.layer, let old else { return }
         let move = CABasicAnimation(keyPath: "position")
         move.isAdditive = true
@@ -1640,7 +1640,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     /// Arc's pulse: the red toward white and back, forever; still under Reduce Motion.
     private func syncCapturePulse() {
         guard let layer = captureDot.layer else { return }
-        let pulse = showsCaptureDot && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let pulse = showsCaptureDot && window != nil && !ReduceMotion.isOn
         guard pulse != (layer.animation(forKey: "pulse") != nil) else { return }
         guard pulse else { layer.removeAnimation(forKey: "pulse"); return }
         let red = NSColor.systemRed
@@ -3013,7 +3013,7 @@ final class InstantLinksRowView: SidebarRowView {
 
     /// One turn a second, linear, for as long as it works; Reduce Motion leaves it still.
     private func refreshSpin() {
-        let spins = model?.failed == false && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let spins = model?.failed == false && !ReduceMotion.isOn
         if !spins { spinner.removeAnimation(forKey: "spin"); return }
         guard spinner.animation(forKey: "spin") == nil else { return }
         let turn = CABasicAnimation(keyPath: "transform.rotation.z")

@@ -32,7 +32,7 @@ final class LibraryRailIconView: NSView {
     /// window, it stays as it is (Arc plays nothing then).
     func playSelection() {
         framesSinceChange = 0
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, window != nil else {
+        guard !ReduceMotion.isOn, window != nil else {
             player.settle()
             needsDisplay = true
             return
