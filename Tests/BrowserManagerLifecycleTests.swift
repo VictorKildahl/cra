@@ -318,9 +318,9 @@ enum BrowserManagerLifecycleTests {
         await playerCallCase()
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
+        frameLoadKeepsReadingCase()
         pageColoursCase()
         await toolbarSampleCase()
-        await frameLoadKeepsReadingCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
@@ -3723,9 +3723,9 @@ enum BrowserManagerLifecycleTests {
     // promise: #1366
     /// A frame's load (an ad, a widget) ends the page's loading too, every second or two on some sites, and each
     /// reading copied the whole page off the GPU: the battery drained while the page sat there. Only a new page is
-    /// read again.
+    /// read again, and a frame's load leaves the page's colour standing for its group (GroupAutoColor.swatch).
     @MainActor
-    private static func frameLoadKeepsReadingCase() async {
+    private static func frameLoadKeepsReadingCase() {
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let id = store.createTab(url: "https://example.test/docs").id
@@ -3736,20 +3736,19 @@ enum BrowserManagerLifecycleTests {
         rt.browser.setLoading(true)
         rt.browser.setLoading(false)
         expect(captures() == 1, "the page is read when its load ends")
-        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
-        for _ in 0..<200 where rt.themeColor != "#203040" {
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        expect(rt.themeColor == "#203040", "the reading gives the bar (got \(rt.themeColor))")
-
+        manager.browser(rt.browser, didReportThemeColor: "#203040")
         for _ in 0..<3 {
             rt.browser.setFrameLoading(true)
             rt.browser.setFrameLoading(false)
         }
-        expect(captures() == 0, "a frame's load doesn't read the page again (got \(captures()))")
+        expect(rt.toolbarReadLoad == rt.browser.navigationStarts, "the colour read on the page is still the page's")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(captures() == 0, "a frame's load doesn't read the page again (\(captures()) more)")
         rt.browser.setLoading(true)
         rt.browser.setLoading(false)
         expect(captures() == 1, "a new page is read")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(rt.toolbarReadLoad != rt.browser.navigationStarts, "the last page's colour isn't the new page's")
         manager.closeAll()
     }
 
