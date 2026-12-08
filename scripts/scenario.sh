@@ -137,6 +137,8 @@ cd "$(dirname "$0")/.." || exit 1
 ROOT="$PWD"
 # shellcheck source=scenario-files.sh
 source "$ROOT/scripts/scenario-files.sh"
+# shellcheck source=scenario-helper.sh
+source "$ROOT/scripts/scenario-helper.sh"
 APP="${CRA_APP:-$ROOT/build/Cra.app}"
 FIXTURES="$ROOT/Tests/Fixtures"
 EXTENSION_ID="$(cat "$FIXTURES/Extension/ID")"
@@ -640,8 +642,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       # copy is brought forward from outside, as a person's click does (scripts/front-app/front.m). Only there: a copy
       # kept in the background stays behind.
       if [ "$line" = "cra://debug?activate=1" ] && grep -q '^requires screen' "$FILE"; then
-        [ -x "$OUT/front" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/front-app/front.m" \
-          -o "$OUT/front" 2>"$OUT/front-build.log"
+        helper front front-build.log "$ROOT/scripts/front-app/front.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
         if [ -x "$OUT/front" ]; then out=$("$OUT/front" "$PID") || echo "  activate: $out"
         else problem "the front helper did not build (front-build.log)"; fi
       fi ;;
@@ -714,7 +715,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       elif [ "${CRA_SNAPSHOT_RECORD:-}" = "1" ]; then mkdir -p "$ROOT/Tests/Snapshots"; cp "$shot" "$ref"; echo "  recorded $3"
       elif [ ! -f "$ref" ]; then problem "no reference Tests/Snapshots/$3.png (CRA_SNAPSHOT_RECORD=1 records one)"
       else
-        [ -x "$OUT/compare-png" ] || xcrun swiftc -O "$ROOT/scripts/compare-png.swift" -o "$OUT/compare-png" 2>"$OUT/compare-png.log"
+        helper compare-png compare-png.log "$ROOT/scripts/compare-png.swift" xcrun swiftc -O
         if ! verdict=$("$OUT/compare-png" "$ref" "$shot" "$OUT/snapshots/$3.diff.png" 2>&1); then
           if [ "${CRA_SNAPSHOTS:-}" = "strict" ]; then problem "snapshot $3: $verdict"; else budget_problem "snapshot $3: $verdict"; fi
         fi
@@ -725,7 +726,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         continue
       fi
       [ "${2:-}" = "at" ] && [ -z "${3:-}" ] && { problem "cover at: no frame"; continue; }
-      [ -x "$OUT/cover" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/cover-window/cover.m" -o "$OUT/cover" 2>"$OUT/cover-build.log"
+      helper cover cover-build.log "$ROOT/scripts/cover-window/cover.m" clang -fobjc-arc -framework AppKit
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"
       else
         if [ "${2:-}" = "at" ]; then "$OUT/cover" "$PID" "$3" >"$OUT/cover.log" 2>&1 & COVER=$!
@@ -738,7 +739,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         fi
       fi ;;
     bystander)
-      [ -x "$OUT/cover" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/cover-window/cover.m" -o "$OUT/cover" 2>"$OUT/cover-build.log"
+      helper cover cover-build.log "$ROOT/scripts/cover-window/cover.m" clang -fobjc-arc -framework AppKit
       if [ ! -x "$OUT/cover" ]; then problem "the cover window did not build (cover-build.log)"
       else
         "$OUT/cover" "$PID" >"$OUT/bystander.log" 2>&1 & BYSTANDER=$!
@@ -752,8 +753,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     space|app)
       [ "${2:-}" = previous ] || { problem "$1: unknown move ${2:-}"; continue; }
       grep -q '^requires screen' "$FILE" || { problem "$1: needs a scenario that requires the screen"; continue; }
-      [ -x "$OUT/key" ] || clang -fobjc-arc -framework AppKit -framework ApplicationServices "$ROOT/scripts/hid-key/key.m" \
-        -o "$OUT/key" 2>"$OUT/key-build.log"
+      helper key key-build.log "$ROOT/scripts/hid-key/key.m" clang -fobjc-arc -framework AppKit -framework ApplicationServices
       [ -x "$OUT/key" ] || { problem "the key helper did not build (key-build.log)"; continue; }
       out=$("$OUT/key" "previous-$1" "$PID") || problem "$1 previous: $out"
       echo "  $out" ;;
@@ -773,7 +773,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
       case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top) [ "${3:-}" = "move" ] && count=0 ;; esac
-      [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
+      helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
       send "cra://debug?$ask"
@@ -793,14 +793,14 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     drag)
       if [ "${2:-}" = link ]; then
         # drag link <fx,fy> <url>: a real drag of a link from another app onto the window (#1332).
-        [ -x "$OUT/link-drag" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/link-drag.m" -o "$OUT/link-drag" 2>"$OUT/link-drag-build.log"
+        helper link-drag link-drag-build.log "$ROOT/scripts/hid-click/link-drag.m" clang -fobjc-arc -framework AppKit
         [ -x "$OUT/link-drag" ] || { problem "the link-drag helper did not build (link-drag-build.log)"; continue; }
         out=$("$OUT/link-drag" "$PID" "${3%%,*}" "${3##*,}" "${4:-}" ${5:+"$5"}) || problem "drag link: $out"
         echo "  $out"
         continue
       fi
       case "${2:-}" in row|theme-pad|theme-slider|theme-dial) ;; *) problem "drag: unknown target ${2:-}"; continue ;; esac
-      [ -x "$OUT/click" ] || clang -fobjc-arc -framework AppKit "$ROOT/scripts/hid-click/click.m" -o "$OUT/click" 2>"$OUT/click-build.log"
+      helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       if [ "${2:-}" != row ]; then
         # theme-slider and theme-dial: their offsets measure from that control's centre (#1214).
