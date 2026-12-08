@@ -2842,9 +2842,10 @@
 #1332  Tests/Scenarios/link-drop-from-another-app.scenario  7b4e0af83f19
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::rowCountsAreSettings  dca2242dab88
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::scrollingMovesTheListARowAtATime  a1dea12abfdc
+#1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::trackpadScrollingFollowsTheFingers  d46aa7364971
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::wheelTurnsDeltasIntoRows  2b0b9c3381d9
 #1333  Tests/Scenarios/command-bar-row-settings.scenario  245eafd2ae52
-#1333  Tests/Scenarios/command-bar-scroll.scenario  b6a2bb3cb15f
+#1333  Tests/Scenarios/command-bar-scroll.scenario  90ccb9ef242b
 #1334  Packages/CraCore/Tests/CraCoreTests/UpdatedCardRowsTests.swift::cardLinksFollowAirTrafficControl  b25b59176611
 #1334  Tests/Scenarios/updated-card-link-routes.scenario  c9e9e0392b95
 #1335  Packages/CraCore/Tests/CraCoreTests/LittleWindowLinksTests.swift::pageItsOpenerKeepsStaysAWindow  e226a9780597

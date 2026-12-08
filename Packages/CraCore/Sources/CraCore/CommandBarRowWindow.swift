@@ -63,9 +63,8 @@ public enum CommandBarRowWindow {
         return min(max(selected, first), last)
     }
 
-    /// Two-finger scrolling and the mouse wheel over the list (#1333): the list moves a whole row at a time, as
-    /// it does for the arrows (#1236). A trackpad's points add up to rows of the list's pitch; a wheel's notch
-    /// moves one row, or as many as the lines it scrolled.
+    /// A mouse wheel over the list (#1333): a notch moves a whole row, as the arrows do (#1236). A trackpad's
+    /// points add up to rows of the list's pitch here; the list itself follows the fingers (`Offset`).
     public struct Wheel: Equatable, Sendable {
         /// Rows scrolled and not moved yet, down positive.
         public private(set) var pending = 0.0
@@ -86,5 +85,73 @@ public enum CommandBarRowWindow {
             return whole
         }
     }
-}
 
+    /// Where the list is scrolled to, in points from the top of the first row (#1333): two-finger scrolling moves it
+    /// point by point and follows the fingers, as Arc's list does (shoeipikaia, checked in Arc), momentum included,
+    /// so a row can show cut at the top or the bottom. A wheel's notch and the arrows still move whole rows.
+    public enum Offset {
+        /// The furthest the list scrolls: the last row at the bottom of the view.
+        public static func maximum(count: Int, shown: Int, pitch: Double) -> Double {
+            guard shown > 0, count > shown else { return 0 }
+            return Double(count - shown) * pitch
+        }
+
+        /// The offset after a trackpad's scroll event. `deltaY` is AppKit's `scrollingDeltaY` in points: positive
+        /// when the content moves down, which brings the rows above into view. It stops at both ends.
+        public static func scrolled(_ offset: Double, deltaY: Double, count: Int, shown: Int, pitch: Double) -> Double {
+            min(max(0, offset - deltaY), maximum(count: count, shown: shown, pitch: pitch))
+        }
+
+        /// The offset after a wheel moved `rows` whole rows, down positive: from a row cut at the top, the first
+        /// notch down lines up the next row and the first notch up the row it cut.
+        public static func scrolled(_ offset: Double, rows: Int, count: Int, shown: Int, pitch: Double) -> Double {
+            guard pitch > 0 else { return 0 }
+            let at = offset / pitch
+            let from = rows > 0 ? at.rounded(.down) : rows < 0 ? at.rounded(.up) : at.rounded()
+            let first = CommandBarRowWindow.scrolled(first: Int(from), by: rows, count: count, shown: shown)
+            return Double(first) * pitch
+        }
+
+        /// The rows showing in the view, a cut one at either end included.
+        public static func rowsInView(_ offset: Double, count: Int, shown: Int, pitch: Double, rowHeight: Double) -> Range<Int> {
+            guard count > 0, shown > 0, pitch > 0 else { return 0..<0 }
+            let low = max(0, Int(((offset - rowHeight) / pitch).rounded(.down)) + 1)
+            let high = min(count, Int(((offset + Double(shown) * pitch) / pitch - 1e-9).rounded(.up)))
+            return low..<max(low, high)
+        }
+
+        /// The rows wholly in view: the ones the selection may rest on.
+        public static func wholeRows(_ offset: Double, count: Int, shown: Int, pitch: Double, rowHeight: Double) -> ClosedRange<Int> {
+            guard count > 0, shown > 0, pitch > 0 else { return 0...0 }
+            let low = min(count - 1, Int((offset / pitch - 1e-9).rounded(.up)))
+            let high = min(count - 1, Int(((offset + Double(shown) * pitch - rowHeight) / pitch + 1e-9).rounded(.down)))
+            return low...max(low, high)
+        }
+
+        /// The row at `y` points below the top of the view.
+        public static func row(atY y: Double, offset: Double, pitch: Double) -> Int {
+            guard pitch > 0 else { return 0 }
+            return Int(((y + offset) / pitch).rounded(.down))
+        }
+
+        /// The selected row after a scroll: the one under the pointer when it is wholly in view, as hovering it
+        /// selects it, else the selected row kept among the rows wholly in view.
+        public static func selection(whole: ClosedRange<Int>, selected: Int, pointerRow: Int?) -> Int {
+            if let p = pointerRow, whole.contains(p) { return p }
+            return min(max(selected, whole.lowerBound), whole.upperBound)
+        }
+
+        /// The offset that shows `selected` wholly (`first(selected:…)` in points): the list stays where it was while
+        /// the selected row is wholly in view, and otherwise moves as little as it takes, lined up on rows.
+        public static func keeping(selected: Int, count: Int, shown: Int, previous: Double, pitch: Double, rowHeight: Double) -> Double {
+            guard shown > 0, count > shown, pitch > 0 else { return 0 }
+            let top = maximum(count: count, shown: shown, pitch: pitch)
+            let previous = min(max(0, previous), top)
+            let s = min(max(0, selected), count - 1)
+            let whole = wholeRows(previous, count: count, shown: shown, pitch: pitch, rowHeight: rowHeight)
+            if whole.contains(s) { return previous }
+            // Above the view: that row at the top; below it: that row at the bottom.
+            return min(max(0, Double(s < whole.lowerBound ? s : s - shown + 1) * pitch), top)
+        }
+    }
+}

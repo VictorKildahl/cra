@@ -83,6 +83,44 @@ struct CommandBarRowWindowTests {
         #expect(w.pending == 0)
     }
 
+    /// Two-finger scrolling follows the fingers point by point, as Arc's list does (#1333, shoeipikaia checked it in
+    /// Arc): 0.1.68's main moved whole rows. It stops at both ends, a row can show cut at the top or the bottom, the
+    /// selection rests only on a whole row, and a wheel's notch or the arrows line the list up on rows again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1333"))
+    func trackpadScrollingFollowsTheFingers() {
+        typealias O = CommandBarRowWindow.Offset
+        let pitch = 50.0, height = 46.0
+        #expect(O.scrolled(0, deltaY: -20, count: 15, shown: 5, pitch: pitch) == 20, "20 points down move the list 20 points")
+        #expect(O.scrolled(20, deltaY: 5, count: 15, shown: 5, pitch: pitch) == 15)
+        #expect(O.scrolled(10, deltaY: 40, count: 15, shown: 5, pitch: pitch) == 0, "stops at the top")
+        #expect(O.scrolled(480, deltaY: -60, count: 15, shown: 5, pitch: pitch) == 500, "stops with the last row at the bottom")
+        #expect(O.scrolled(0, deltaY: -60, count: 5, shown: 5, pitch: pitch) == 0, "nothing beyond the rows in view")
+        // 120 points down: rows 2 and 7 cut, 3–6 whole.
+        #expect(O.rowsInView(120, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2..<8)
+        #expect(O.wholeRows(120, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 3...6)
+        #expect(O.rowsInView(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2..<7, "lined up: five rows")
+        #expect(O.wholeRows(100, count: 15, shown: 5, pitch: pitch, rowHeight: height) == 2...6)
+        #expect(O.rowsInView(0, count: 3, shown: 3, pitch: pitch, rowHeight: height) == 0..<3)
+        #expect(O.row(atY: 10, offset: 120, pitch: pitch) == 2)
+        #expect(O.row(atY: 40, offset: 120, pitch: pitch) == 3)
+        // The selection: the row under the pointer when whole, else kept among the whole rows.
+        #expect(O.selection(whole: 3...6, selected: 0, pointerRow: nil) == 3)
+        #expect(O.selection(whole: 3...6, selected: 9, pointerRow: nil) == 6)
+        #expect(O.selection(whole: 3...6, selected: 4, pointerRow: 5) == 5)
+        #expect(O.selection(whole: 3...6, selected: 4, pointerRow: 2) == 4, "a cut row under the pointer doesn't choose")
+        // A whole selected row keeps a cut list where it is; one out of view lines it up as the arrows do.
+        #expect(O.keeping(selected: 4, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 120)
+        #expect(O.keeping(selected: 7, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 150)
+        #expect(O.keeping(selected: 2, count: 15, shown: 5, previous: 120, pitch: pitch, rowHeight: height) == 100)
+        #expect(O.keeping(selected: 0, count: 6, shown: 5, previous: 400, pitch: pitch, rowHeight: height) == 0, "a shorter list")
+        #expect(O.keeping(selected: 14, count: 15, shown: 5, previous: 0, pitch: pitch, rowHeight: height) == 500, "a wrap to the end")
+        // A wheel's notch from a cut list lines up on the next row in its direction.
+        #expect(O.scrolled(120, rows: 1, count: 15, shown: 5, pitch: pitch) == 150)
+        #expect(O.scrolled(120, rows: -1, count: 15, shown: 5, pitch: pitch) == 100)
+        #expect(O.scrolled(100, rows: 2, count: 15, shown: 5, pitch: pitch) == 200)
+        #expect(O.scrolled(450, rows: 3, count: 15, shown: 5, pitch: pitch) == 500)
+    }
+
     /// Settings ▸ Advanced ▸ Command bar (#1333, not in Arc): how many recent tabs the empty bar lists and how many
     /// results it holds once something is typed. Arc's five and fifteen by default, for settings from before too;
     /// five stay in view whatever they say.
