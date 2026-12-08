@@ -143,6 +143,24 @@ class SuitesTests(unittest.TestCase):
         argv, _ = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 6)
         self.assertEqual(argv[:4], ["swift", "test", "-j", "6"])
 
+    def test_cracore_tests_build_with_the_slim_toolchain(self):
+        # Its frontend writes CraCoreTests' module without bodies (scripts/slim-app-module-frontend): 35 -> 11 s for
+        # the tests' build on CI's fresh clone. CRA_FULL_MODULE=1 builds as before.
+        _, env = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 4)
+        self.assertEqual(env.get("SWIFT_EXEC"), str(ROOT / "build/slim-module.xctoolchain/usr/bin/swiftc"))
+        self.assertTrue(os.access(env["SWIFT_EXEC"], os.X_OK))
+        old = os.environ.get("CRA_FULL_MODULE")
+        os.environ["CRA_FULL_MODULE"] = "1"
+        try:
+            os.environ.pop("SWIFT_EXEC", None)
+            _, env = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 4)
+            self.assertNotIn("SWIFT_EXEC", env)
+        finally:
+            if old is None:
+                os.environ.pop("CRA_FULL_MODULE")
+            else:
+                os.environ["CRA_FULL_MODULE"] = old
+
     def test_ctrl_c_stops_every_running_suite(self):
         # test.sh's runner waits in threads; SIGINT must still end it and the suites it started, at once.
         import signal, subprocess, sys

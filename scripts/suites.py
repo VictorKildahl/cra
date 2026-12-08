@@ -70,6 +70,9 @@ def command(name, cmd, jobs):
     """The argv and environment a suite runs with: harnesses compile through scripts/harness-cache/xcrun."""
     env = dict(os.environ, PATH=os.path.join(ROOT, "scripts", "harness-cache") + os.pathsep + os.environ.get("PATH", ""))
     if cmd[:2] == ["swift", "test"]:
+        slim = coverage.slim_swift_exec()
+        if slim:
+            env["SWIFT_EXEC"] = slim
         return ["swift", "test", "-j", str(jobs), "--disable-index-store"] + cmd[2:], env
     if name == LIBRARY:
         env["CRA_CRACORE_BUILD_JOBS"] = str(jobs)

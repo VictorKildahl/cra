@@ -177,7 +177,9 @@ function bodies (`scripts/slim-app-module.sh`). Its emit-module job type-checked
 every build, about 10 s on an idle M2 Max and longer than the compile job of almost any one changed file, yet nothing
 imports the executable's module. The binary is the same: only that one job changes, through the swift-frontend of
 `build/slim-module.xctoolchain` (Xcode's toolchain, linked file by file), which `SWIFT_EXEC` points SwiftPM at. A one-file
-change in a typical file builds in about half the time. A big file's own compile job is then the long pole, so
+change in a typical file builds in about half the time. CraCore's tests build with the same toolchain (`scripts/test.sh`,
+`scripts/coverage.py`): nothing imports their module either, and its emit-module job was 24 of the 35 s their build took
+on CI's fresh clone. A big file's own compile job is then the long pole, so
 cra://debug's commands, 4,000 lines that once sat in `AppDelegate.handleInternalURL`, live in
 `App/AppDelegate+DebugURL1.swift` to `…6.swift`, which the case runs in order (lint's `debug-url-part-not-called` keeps
 each one called): an edit there compiles about a quarter of what it did, and one elsewhere in `AppDelegate.swift` less
