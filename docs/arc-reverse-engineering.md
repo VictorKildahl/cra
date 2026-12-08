@@ -60,6 +60,9 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   focusNextSpace/previous, LinkRouting rules (URL match -> space or Little Arc), per-space profile.
 
 ## Archive (StorableArchiveItems.json)
+- [O live] Rapid archive, Arc 1.175.0 (7 Dec 2026, #1347). In an incognito window with nine local pages,
+  eight clicks on the first row’s × with the pointer held still (166–185 ms between presses) left one tab.
+  In the 2x screen recording, the outgoing title fades as the next row moves up. The next click still archives it.
 - [O] { archivedAt, reason: manual|auto, source: space{id}|littleArc|standaloneSidebar|unknown, sidebarItem: <copy> }.
 - [O] Auto-archive thresholds enum: twelveHours, twentyFourHours, sevenDays, thirtyDays (this Mac: sevenDays, per profile).
 - [O] Actions: viewArchive, clearArchive, reopenClosedTab, resetSpace, archiveTab.

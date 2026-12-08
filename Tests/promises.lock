@@ -2863,6 +2863,7 @@
 #1344  Tests/Scenarios/history-sync-promo-hidden.scenario  a7e7aea5c575
 #1346  Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theOverlayIsBuiltWithoutHTMLStrings  64c44efff87b
 #1346  Tests/Scenarios/zap-trusted-types.scenario  403f6ee77ad4
+#1347  Tests/Scenarios/rapid-tab-close.scenario  76d0bcbbef99
 #1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::readerModeTakesSummarizesSlotWithoutTheModel  b7ba242c6a0b
 #1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theReaderModeTileTicksOnPressOnly  e9cad19a2e89
 #1353  iOS/CraUITests/BrowserTests.swift::testReaderModeTileTakesSummarizesSlot  eb243d007b30

@@ -820,6 +820,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            v.isLeaving = true
             gone.append(v)
         }
         let moved = rows[near].contains { row in oldFrames[row.key].map { $0 != row.frame } ?? false }
