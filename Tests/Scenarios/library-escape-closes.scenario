@@ -4,7 +4,6 @@
 # opens the Library on Downloads (its search field takes the keys), goes to Spaces and on to the page under test
 # through the call a rail tile makes (showLibrary), then presses Esc in the window. Before the fix no round logs
 # "library escape" and the Library stays open.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout library escape on spaces, 7 Dec 2026)
 budget rss=700 stalls50=30
 cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=library-escape

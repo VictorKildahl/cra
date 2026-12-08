@@ -1828,7 +1828,7 @@
 #796   Packages/CraCore/Tests/CraCoreTests/MCPTabSearchTests.swift::everyQueryWordCanMatchTitleOrURL  c3d5a243d397
 #796   Packages/CraCore/Tests/CraCoreTests/MCPTabSearchTests.swift::queryAndSidebarFiltersIgnoreCase  0cdd99cfbc19
 #797   Packages/CraCore/Tests/CraCoreTests/BackForwardMenuTests.swift::commandClickOpensTheNearestPageInANewTab  0c5ade47f014
-#797   Tests/Scenarios/back-cmd-click-new-tab.scenario  b1055b0199a3
+#797   Tests/Scenarios/back-cmd-click-new-tab.scenario  3d40bdb85ab4
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconOnALightTileIsTheSpaceColourDarkened  c8f874474b80
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconReadsOnItsTile  18146ccc0c97
 #798   Packages/CraCore/Tests/CraCoreTests/LittleMoveMenuTests.swift::spaceIconStaysWhiteWhereWhiteReads  bec91484a81d
@@ -2534,7 +2534,7 @@
 #1148  Packages/CraCore/Tests/CraCoreTests/IDNDisplayTests.swift::spoofsStayInPunycode  ff709f8a9575
 #1148  Tests/Scenarios/idn-address-unicode.scenario  66109473b45f
 #1149  Packages/CraCore/Tests/CraCoreTests/ReloadClickTests.swift::commandClickDuplicates  ee9d6b79a9d7
-#1149  Tests/Scenarios/reload-cmd-click-duplicate.scenario  d0e48159d873
+#1149  Tests/Scenarios/reload-cmd-click-duplicate.scenario  75eec196ec03
 #1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  48f6045bae5d
 #1152  Tests/Scenarios/tab-size-past-arc.scenario  34195e62c149
 #1155  Tests/BrowserManagerLifecycleTests.swift::mainDocumentLoadingCase  74ff2e9c848a
