@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
 /// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
 final class CraWindow: NSWindow {
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
-    /// keyboard nor main: the window's overlay has the keyboard, and the browser windows stay behind the app in use
-    /// (PictureInPictureChrome.pressed).
+    /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
+    /// windows stay behind the app in use (PictureInPictureChrome.pressed).
     static var stayBehindWhileComingForward = false
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }

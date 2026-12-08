@@ -619,6 +619,14 @@ extension AppDelegate {
                     + "resizable=\(flag(w.styleMask.contains(.resizable))) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")
+                // Other apps' windows over Settings and the browser window, and whether Settings is over it (#1411).
+                let stack = StackedWindow.onScreen()
+                func place(_ w: NSWindow?) -> Int? { stack.firstIndex { $0.number == w?.windowNumber } }
+                func over(_ w: NSWindow?) -> String {
+                    w.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: stack, pid: getpid())) } ?? "-"
+                }
+                let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
+                CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
             for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "

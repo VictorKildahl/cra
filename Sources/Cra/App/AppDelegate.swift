@@ -88,11 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             mainWindows.contains { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
         }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
-        // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026): those behind
-        // another window are out of sight while the activation lands and come back where they were, and meanwhile no
-        // browser window takes the keyboard or main.
-        PictureInPictureChrome.shared.browserWindowsComingForward = { [unowned self] in
-            let behind = BrowserWindowsBehind(mainWindows.compactMap(\.window), stack: StackedWindow.onScreen())
+        // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026), and with those
+        // out of the way Settings, to stay (#1411): every window of Cra's behind another app's is out of sight while the
+        // activation lands and comes back where it was, and meanwhile none takes the keyboard or main.
+        PictureInPictureChrome.shared.windowsComingForward = {
+            // A second press before the first has landed picks its windows afresh: held back, none would count.
+            CraWindow.stayBehindWhileComingForward = false
+            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen())
+            CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
             behind.takeOut()
             return { last in
