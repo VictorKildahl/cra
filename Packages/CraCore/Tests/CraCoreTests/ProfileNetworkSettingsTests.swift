@@ -1,0 +1,22 @@
+import CraCore
+import Foundation
+import Testing
+
+struct ProfileNetworkSettingsTests {
+    @Test func emptySettingsMeanBrowserDefault() throws {
+        let settings = try JSONDecoder().decode(ProfileNetworkSettings.self, from: Data(#"{}"#.utf8))
+
+        #expect(settings.proxy == nil)
+        #expect(settings.emulation == nil)
+        #expect(settings.version == 1)
+    }
+
+    @Test func persistedSettingsRoundTripWithoutSecrets() throws {
+        let proxy = try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, username: "alice")
+        let settings = ProfileNetworkSettings(proxy: proxy)
+        let data = try JSONEncoder().encode(settings)
+
+        #expect(!String(data: data, encoding: .utf8)!.contains("password"))
+        #expect(try JSONDecoder().decode(ProfileNetworkSettings.self, from: data) == settings)
+    }
+}
