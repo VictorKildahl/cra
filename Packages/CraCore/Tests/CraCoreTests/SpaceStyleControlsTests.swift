@@ -92,4 +92,21 @@ struct SpaceStyleHoverTests {
         #expect(SpaceStyleControls.toggleGlyphScale(chosen: false, hovered: false) == 1)
         #expect(SpaceStyleControls.toggleGlyphScale(chosen: true, hovered: true) == 1)
     }
+
+    /// With no colour Arc's slider and dial look empty, not set: one light tone for the whole wave, every dot of the
+    /// dial alike and an empty ring, on the light card 15 % black with an 8 % track (manonstreet's Arc 1.175
+    /// screenshot). Cra 0.1.68 kept the wave dark up to the intensity and the dial's grain disc and lit dot.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1214"))
+    func noColourControlsLookEmptyAsArcs() {
+        let light = SpaceStyleControls.disabledLook(lightCard: true)
+        #expect(light == .init(track: 0.08, wave: 0.15, dots: 0.15, ring: 0.15))
+        #expect(light.wave > light.track, "the wave still shows on its track")
+        for card in [true, false] {
+            let look = SpaceStyleControls.disabledLook(lightCard: card)
+            // Lighter than the faintest of what an enabled control draws lit: the wave up to the thumb (36 % / 75 %)
+            // and a lit dot (55 %).
+            #expect(look.wave < (card ? 0.36 : 0.75) && look.dots < 0.55)
+            #expect([look.track, look.wave, look.dots, look.ring].allSatisfy { $0 > 0 && $0 < 0.3 })
+        }
+    }
 }

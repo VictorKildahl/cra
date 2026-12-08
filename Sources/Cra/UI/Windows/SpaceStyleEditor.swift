@@ -512,10 +512,18 @@ private struct StarDiamonds: Shape {
 private struct WaveSlider: View {
     @Environment(\.editorInk) private var ink
     @Binding var value: Double
-    /// Off with no colour on the pad, as Arc has it: the track and the wave faint, no thumb, no drag (#1214).
+    /// Off with no colour on the pad, as Arc has it: the whole wave one light tone, nothing lit, no thumb, no drag
+    /// (SpaceStyleControls.disabledLook, #1214).
     var enabled = true
     @State private var hovered = false
     @State private var dragging = false
+
+    private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
+
+    /// What `cra://debug?themeEditor=look` reads: the wave one tone or lit up to the thumb (#1214).
+    private var look: String {
+        enabled ? "wave lit to the thumb" : String(format: "wave one tone %.2f on track %.2f", off.wave, off.track)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -532,17 +540,20 @@ private struct WaveSlider: View {
             let style = StrokeStyle(lineWidth: SpaceStyleControls.waveLine, lineCap: .round, lineJoin: .round)
             let thumb = SpaceStyleControls.thumbSize(value: value, held: hovered || dragging)
             ZStack(alignment: .leading) {
-                Capsule().fill(ink.opacity(0.1)).frame(height: 15)
-                wave.stroke(ink.opacity(ink == .black ? 0.12 : 0.25), style: style)
-                // Arc's light card draws the lit wave at about half black (130 on 237), its dark one brighter.
-                wave.stroke(ink.opacity(ink == .black ? 0.36 : 0.75), style: style).mask(Rectangle().frame(width: x).frame(maxWidth: .infinity, alignment: .leading))
+                Capsule().fill(ink.opacity(enabled ? 0.1 : off.track)).frame(height: 15)
+                if enabled {
+                    wave.stroke(ink.opacity(ink == .black ? 0.12 : 0.25), style: style)
+                    // Arc's light card draws the lit wave at about half black (130 on 237), its dark one brighter.
+                    wave.stroke(ink.opacity(ink == .black ? 0.36 : 0.75), style: style).mask(Rectangle().frame(width: x).frame(maxWidth: .infinity, alignment: .leading))
+                } else {
+                    wave.stroke(ink.opacity(off.wave), style: style)
+                }
                 if enabled {
                     Capsule().fill(.white).frame(width: thumb.width, height: thumb.height).position(x: x, y: h / 2)
                         .animation(.spring(response: SpaceStyleControls.heldSpring.response, dampingFraction: SpaceStyleControls.heldSpring.damping),
                                    value: hovered || dragging)
                 }
             }
-            .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
             .gesture(DragGesture(minimumDistance: 0)
@@ -557,6 +568,9 @@ private struct WaveSlider: View {
         }
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.intensityStep) { SpaceStyleTick.play() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
+            if note.userInfo?["look"] != nil { CraLog.note("theme editor slider: \(look)") }
         }
     }
 }
@@ -600,9 +614,22 @@ private struct GrainDial: View {
     @Binding var value: Double
     /// Arc's dial centre: it shows the texture, and a click on it goes on to the next one (#1293).
     @Binding var texture: ThemeOverlay
-    /// Off with no colour on the pad, as Arc has it: the dots and the disc faint, no knob, no turn (#1214).
+    /// Off with no colour on the pad, as Arc has it: an empty ring, every dot one light tone, no knob, no turn
+    /// (SpaceStyleControls.disabledLook, #1214).
     var enabled = true
     private let count = 24
+
+    private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
+
+    /// What `cra://debug?themeEditor=look` reads: an empty ring or the grain with its dots lit to the knob (#1214).
+    private var look: String {
+        enabled ? "grain disc, dots lit to the knob" : String(format: "empty ring %.2f, dots one tone %.2f", off.ring, off.dots)
+    }
+
+    private func dotTone(_ i: Int) -> Double {
+        guard enabled else { return off.dots }
+        return Double(i) / Double(count) <= value ? 0.55 : 0.18
+    }
 
     /// Inside the dial's 41 pt centre.
     static func onCentre(_ p: CGPoint, _ c: CGPoint) -> Bool { hypot(p.x - c.x, p.y - c.y) <= 20.5 }
@@ -615,20 +642,23 @@ private struct GrainDial: View {
                 ForEach(0..<count, id: \.self) { i in
                     let a = Double(i) / Double(count) * 2 * .pi - .pi / 2
                     Circle()
-                        .fill(ink.opacity(Double(i) / Double(count) <= value ? 0.55 : 0.18))
+                        .fill(ink.opacity(dotTone(i)))
                         .frame(width: 3.5, height: 3.5)
                         .position(x: c.x + 34 * cos(a), y: c.y + 34 * sin(a))
                 }
-                Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value, texture: texture)).clipShape(Circle())
-                    .overlay(Circle().strokeBorder(ink.opacity(0.12), lineWidth: 1))
-                    .frame(width: 41, height: 41)
+                if enabled {
+                    Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value, texture: texture)).clipShape(Circle())
+                        .overlay(Circle().strokeBorder(ink.opacity(0.12), lineWidth: 1))
+                        .frame(width: 41, height: 41)
+                } else {
+                    Circle().strokeBorder(ink.opacity(off.ring), lineWidth: 1).frame(width: 41, height: 41)
+                }
                 if enabled {
                     Capsule().fill(.white).frame(width: 4.5, height: 12)
                         .rotationEffect(.radians(knob + .pi / 2))
                         .position(x: c.x + 31 * cos(knob), y: c.y + 31 * sin(knob))
                 }
             }
-            .opacity(enabled ? 1 : SpaceStyleControls.disabledOpacity)
             .contentShape(Circle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
                 // A press on the centre is a click on it, not a turn (#1293).
@@ -647,6 +677,9 @@ private struct GrainDial: View {
         // Arc's dial ticks as the grain crosses each fifth.
         .onChange(of: value) { old, new in
             if SpaceStyleControls.ticks(from: old, to: new, step: SpaceStyleControls.grainStep) { SpaceStyleTick.play() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
+            if note.userInfo?["look"] != nil { CraLog.note("theme editor dial: \(look)") }
         }
     }
 }

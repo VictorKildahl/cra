@@ -33,8 +33,32 @@ public enum SpaceStyleControls {
     /// disables both under Light, Dark and Auto: no thumb, no knob, and the window keeps one fixed tint
     /// (`SpaceThemeVariants.colourless`, #1214). Cra let both move, giving that theme a see-through or grainy look.
     public static func enabled(key: [String]) -> Bool { !key.isEmpty }
-    /// How much of the track, the wave and the dial's dots a disabled control keeps.
-    public static let disabledOpacity: Double = 0.4
+    /// What a disabled slider and dial draw, as ink opacities (black on a light card, white on a dark one). Arc's look
+    /// empty: the whole wave in one light tone on its track, the dial an empty ring of dots all the same tone, no thumb
+    /// and no knob. Cra 0.1.66–0.1.68 faded the enabled drawing instead, which kept the wave dark up to the theme's
+    /// intensity and the dial's grain disc and lit dot, so the controls still looked set (#1214).
+    public struct DisabledLook: Equatable, Sendable {
+        /// The track under the wave.
+        public let track: Double
+        /// The whole wave: nothing is lit up to where the thumb was.
+        public let wave: Double
+        /// Every dot round the dial: none is lit.
+        public let dots: Double
+        /// The dial's ring; inside it is empty, no grain.
+        public let ring: Double
+
+        public init(track: Double, wave: Double, dots: Double, ring: Double) {
+            self.track = track; self.wave = wave; self.dots = dots; self.ring = ring
+        }
+    }
+
+    /// Measured on Arc 1.175's colourless theme on a light card (manonstreet, 8 Dec 2026): the wave 211 and the track
+    /// 229 on the card's 248 (15 % and 8 % black), the dial's dots and ring 212–216 (15 %). The dark card wasn't
+    /// measured: it keeps Cra's own unlit tones.
+    public static func disabledLook(lightCard: Bool) -> DisabledLook {
+        lightCard ? DisabledLook(track: 0.08, wave: 0.15, dots: 0.15, ring: 0.15)
+            : DisabledLook(track: 0.1, wave: 0.25, dots: 0.18, ring: 0.12)
+    }
 
     // MARK: Hover on the pad (#1220)
 

@@ -394,6 +394,11 @@ extension AppDelegate {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["glyphs": true])
                 return true
             }
+            // themeEditor=look: what the slider and the dial draw, lit or Arc's empty no-colour look (#1214).
+            if parts == ["look"] {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["look": true])
+                return true
+            }
             // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
             if parts.count == 2, parts[0] == "hoverToggle" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverToggle": parts[1]])
