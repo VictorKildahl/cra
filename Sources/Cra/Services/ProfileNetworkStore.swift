@@ -56,7 +56,7 @@ final class ProfileNetworkStore {
         var settings = records[profileKey] ?? ProfileNetworkSettings()
         settings.emulation = configuration.hasOverrides ? configuration : nil
         records[profileKey] = settings
-        file.save(records)
+        file.saveNow(records)
     }
 
     func clearEmulation(profileID: UUID?) {
@@ -64,7 +64,7 @@ final class ProfileNetworkStore {
         guard var settings = records[profileKey] else { return }
         settings.emulation = nil
         records[profileKey] = settings
-        file.save(records)
+        file.saveNow(records)
     }
 
     func saveProxy(profileID: UUID?, configuration: ProfileNetworkConfiguration, password: String?) throws {
@@ -87,7 +87,7 @@ final class ProfileNetworkStore {
         var settings = records[profileKey] ?? ProfileNetworkSettings()
         settings.proxy = configuration
         records[profileKey] = settings
-        file.save(records)
+        file.saveNow(records)
     }
 
     func clearProxy(profileID: UUID?) throws {
@@ -98,7 +98,7 @@ final class ProfileNetworkStore {
         // An empty record still means Cra manages this profile's proxy state: saving and then clearing
         // must reset Chromium's pref, while a profile with no record at all keeps pre-existing behavior.
         records[profileKey] = settings
-        file.save(records)
+        file.saveNow(records)
     }
 
     func removeProfile(_ profileID: UUID) {
@@ -108,7 +108,7 @@ final class ProfileNetworkStore {
         } catch {
             CraLog.fault("profile network: Keychain cleanup failed for a deleted profile: \(error)")
         }
-        if records.removeValue(forKey: profileKey) != nil { file.save(records) }
+        if records.removeValue(forKey: profileKey) != nil { file.saveNow(records) }
     }
 
     func password(profileID: UUID?, configuration: ProfileNetworkConfiguration) -> String? {

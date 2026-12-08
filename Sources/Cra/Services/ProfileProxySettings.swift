@@ -2,26 +2,6 @@ import CraCEF
 import CraCore
 import Foundation
 
-enum ProfileProxyStatus: Equatable {
-    case unmanaged
-    case notLoaded
-    case active(String)
-    case browserDefault
-    case controlledByExtension(String)
-    case controlledExternally
-
-    var text: String {
-        switch self {
-        case .unmanaged: return "Not configured"
-        case .notLoaded: return "Applies when the profile loads"
-        case .active(let proxy): return "Active: \(proxy)"
-        case .browserDefault: return "Browser default"
-        case .controlledByExtension(let extensionID): return "Controlled by extension \(extensionID)"
-        case .controlledExternally: return "Controlled by Chromium policy or another extension"
-        }
-    }
-}
-
 /// Writes each managed profile's fixed-server proxy into that Chromium profile's own `proxy`
 /// preference. No command-line flag or process-wide network setting is involved; unmanaged
 /// profiles, including every profile that existed before this feature, are left exactly as they were.
