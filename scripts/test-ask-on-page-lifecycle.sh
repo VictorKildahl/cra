@@ -16,7 +16,7 @@ PYMAX
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" Sources/Cra/Perf/Perf.swift \
   Sources/Cra/Services/Import/*.swift Sources/Cra/Services/SidebarStore.swift Sources/Cra/Services/SidebarIntegrity.swift \
-  Sources/Cra/Services/Persistence.swift Tests/Support/LegacyLiveFolderResults.swift Sources/Cra/Services/FaviconCache.swift \
+  Sources/Cra/Services/Persistence.swift Sources/Cra/Services/ProfileNetworkStore.swift Sources/Cra/Services/KeychainProxyCredentials.swift Sources/Cra/Services/ProfileProxyStatus.swift Tests/Support/LegacyLiveFolderResults.swift Sources/Cra/Services/FaviconCache.swift \
   Sources/Cra/Services/SafeStorage.swift Sources/Cra/App/EngineFramework.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/Scheduler.swift \
   Sources/Cra/Services/TidyTabsService.swift Sources/Cra/Services/TidyTabsModel.swift Sources/Cra/Services/AskOnPageService.swift \
   Tests/Support/ManualScheduler.swift Sources/Cra/Services/AskOnPagePageSource.swift Tests/AskOnPageSupport/BrowserServices.swift \
