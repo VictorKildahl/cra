@@ -2966,6 +2966,7 @@ crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.s
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::craCoreDoesNotCallFoundationsNewDateOperators  6e84c54a16dc
 crash-date-compare-27-2-beta Packages/CraCore/Tests/CraCoreTests/DateComparisonTests.swift::sameAnswersAsLessOrEqual  f96304d548b2
 crash-deleted-profile-launch Tests/Scenarios/deleted-profile-launch.scenario  d7f012c9cd01
+crash-dialog-closed-frame-gone Tests/Scenarios/dialog-closed-frame-gone.scenario  c647bc1d1876
 crash-download-stalled-time-left Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::aStalledDownloadShowsNoTimeLeft  9d5b00d816de
 crash-download-stalled-time-left Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::timeLeftTakesAnyNumber  1d84bfbb64e9
 crash-download-stalled-time-left Tests/Scenarios/download-stalled-time-left.scenario  e4917df95fca

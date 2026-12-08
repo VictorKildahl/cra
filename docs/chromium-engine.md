@@ -499,3 +499,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   outlined the whole window group from there. `cra-find-bar-hosted-page.patch` skips it for a page that carries
   `views::CraHostedPageKey`. Scenario `find-hidden-page-no-chrome-find-bar` (Find, a resize, `hiddenPageScript`):
   Chrome's window is on screen at (0,1116) 1×1 on -8, none on -9.
+- 8 Dec 2026: **engine-159.0.8154.74-23**, answering an iframe's alert after its page removed the iframe no longer
+  crashes Cra (crash-dialog-closed-frame-gone). `WebContentsImpl::OnDialogClosed` tells every enabled DevTools
+  `PageHandler` the dialog closed with `rfh->devtools_frame_token()`, but `rfh` is looked up by id then and is null
+  once the frame that asked is gone. A navigation cancels a page's dialogs; a removed cross-site iframe doesn't, so its
+  sheet stays up until the user answers it. Cra enables DevTools' Page domain on its own for its document-start
+  scripts, so no DevTools window is needed. `cra-dialog-closed-frame-gone.patch` binds the frame's token when the
+  dialog opens and hands DevTools that. Scenario `dialog-closed-frame-gone` (a cross-site iframe's alert, the parent
+  removes the iframe, OK): signal 11 at 0x1450 on -21, passes on -23. -23 also carries
+  `cra-notifications-modern-client.patch` (#1310): page banners from the browser's process through
+  UNUserNotificationCenter, behind the CraModernNotifications feature, off unless Cra enables it.

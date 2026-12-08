@@ -42,7 +42,7 @@ delegate	PrerenderWebContentsCreated	n/a: Chrome's preloading, no UI	a prerender
 delegate	PrerenderWebContentsReleased	n/a: Chrome's preloading, no UI	a prerendered page let go
 delegate	RendererUnresponsive	scenarios page-hung	"Page Unresponsive": a page whose script never ends
 delegate	RendererResponsive	scenarios page-hung	a hung page answering again
-delegate	GetJavaScriptDialogManager	scenarios page-dialogs,page-dialog-split	alert, confirm, prompt
+delegate	GetJavaScriptDialogManager	scenarios page-dialogs,page-dialog-split,dialog-closed-frame-gone	alert, confirm, prompt; an iframe's alert answered after its page removed the iframe
 delegate	OpenColorChooser	scenarios page-pickers	<input type=color> (macOS's colour panel)
 delegate	OpenEyeDropper	scenarios page-eyedropper	new EyeDropper().open()
 delegate	RunFileChooser	scenarios upload-picker,upload-picker-after-focus	<input type=file>
