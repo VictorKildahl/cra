@@ -1477,6 +1477,7 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1424
     @MainActor
     private static func closedVideoStateCase() {
         let store = SidebarStore()

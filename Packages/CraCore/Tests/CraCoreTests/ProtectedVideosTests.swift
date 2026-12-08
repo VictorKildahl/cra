@@ -101,7 +101,8 @@ struct ProtectedVideosTests {
 
     // MARK: A switched page stays that page
 
-    @Test func pruningArchivedTabsAlsoForgetsUnansweredAndDeclinedPrompts() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1424"))
+    func pruningArchivedTabsAlsoForgetsUnansweredAndDeclinedPrompts() {
         let pages = Pages(sites)
         let waiting = UUID(), declined = UUID()
         let choices = ProtectedMediaChoices()

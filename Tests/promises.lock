@@ -2999,6 +2999,8 @@
 #1423  Tests/BrowserManagerLifecycleTests.swift::splitCopyWhileAskingCase  f7d70ad69ef6
 #1423  Tests/BrowserManagerLifecycleTests.swift::unloadWhileAskingCase  b6588286c3ae
 #1423  Tests/Scenarios/tab-leave-site-handoff.scenario  a538cc7e5dab
+#1424  Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::pruningArchivedTabsAlsoForgetsUnansweredAndDeclinedPrompts  f940c564fde0
+#1424  Tests/BrowserManagerLifecycleTests.swift::closedVideoStateCase  fe6fc5d30c8a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
