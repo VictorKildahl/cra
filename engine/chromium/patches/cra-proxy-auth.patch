@@ -41,7 +41,7 @@ diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/ch
 +  // logs; a miss or a wrong first attempt falls through to Chromium's normal prompt.
 +  if (auto cra_login_delegate = cra::CreateProxyLoginDelegate(
 +          auth_info, browser_context, first_auth_attempt,
-+          auth_required_callback)) {
++          &auth_required_callback)) {
 +    return cra_login_delegate;
 +  }
 +#endif

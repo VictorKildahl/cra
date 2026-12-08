@@ -28,7 +28,7 @@ std::unique_ptr<content::LoginDelegate> CreateProxyLoginDelegate(
     const net::AuthChallengeInfo& auth_info,
     content::BrowserContext* browser_context,
     bool first_auth_attempt,
-    content::LoginDelegate::LoginAuthRequiredCallback& auth_required_callback);
+    content::LoginDelegate::LoginAuthRequiredCallback* auth_required_callback);
 
 }  // namespace cra
 

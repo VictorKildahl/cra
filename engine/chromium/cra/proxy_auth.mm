@@ -21,6 +21,7 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/browser/profiles/profile.h"
+#include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "net/base/auth.h"
 #include "url/scheme_host_port.h"
@@ -161,8 +162,9 @@ std::unique_ptr<content::LoginDelegate> CreateProxyLoginDelegate(
     const net::AuthChallengeInfo& auth_info,
     content::BrowserContext* browser_context,
     bool first_auth_attempt,
-    content::LoginDelegate::LoginAuthRequiredCallback& auth_required_callback) {
-  if (!auth_info.is_proxy || !first_auth_attempt) {
+    content::LoginDelegate::LoginAuthRequiredCallback* auth_required_callback) {
+  if (!auth_info.is_proxy || !first_auth_attempt || !auth_required_callback ||
+      auth_required_callback->is_null()) {
     return nullptr;
   }
   NSString* profile_key = ProfileKey(browser_context);
@@ -190,7 +192,7 @@ std::unique_ptr<content::LoginDelegate> CreateProxyLoginDelegate(
   if (credentials.Empty()) {
     return nullptr;
   }
-  return std::make_unique<CraProxyLoginDelegate>(credentials, std::move(auth_required_callback));
+  return std::make_unique<CraProxyLoginDelegate>(credentials, std::move(*auth_required_callback));
 }
 
 }  // namespace cra
