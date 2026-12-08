@@ -985,6 +985,24 @@ extension MainWindowController {
                 return false
             }
         }
+        // The window's own full screen (#1398): as Arc, a press of Esc is the page's and offers the next, and that one
+        // leaves full screen. A page's own full screen took its turn above.
+        if event.keyCode == 53, let window {
+            switch windowFullscreenEscape.press(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,
+                                                at: event.timestamp, windowFullscreen: window.styleMask.contains(.fullScreen),
+                                                pageFullscreen: contentFullscreenTab != nil, pageHasKeys: true, editingText: false,
+                                                offerTime: ShinyToast.visibleFor) {
+            case .pass: break
+            case .offerAgain:
+                CraLog.note("window notice: \(KeyboardLockEscape.againKeys) \(KeyboardLockEscape.againText)")
+                showToast("", keyCap: (KeyboardLockEscape.againKeys, KeyboardLockEscape.againText))
+                return false
+            case .leave:
+                CraLog.note("window full screen: Esc again leaves it")
+                window.toggleFullScreen(nil)
+                return true
+            }
+        }
         // An extension's shortcut comes before the page, as in Chrome and Arc: ⌘ keys reach Cra only here (#744).
         if app.runExtensionCommandBeforePage(event) { return true }
         return app.handleReservedKey(event)

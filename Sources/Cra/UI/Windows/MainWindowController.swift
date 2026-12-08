@@ -65,6 +65,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var contentFullscreenTab: UUID? { didSet { shell?.contentFullscreenTabID = contentFullscreenTab } }
     /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
     var keyboardLockEscape = KeyboardLockEscape()
+    /// Esc in the window's own full screen, Arc's (#1398): a page's first press offers the next, one that reaches the window leaves.
+    var windowFullscreenEscape = WindowFullscreenEscape()
     /// A page's notice that came while the window was still going full screen: shown once it is there.
     var pendingNoticeToast: ExclusiveAccessNotice.Toast?
     var lastSidebarVisible = true

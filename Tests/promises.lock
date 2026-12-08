@@ -2956,6 +2956,11 @@
 #1390  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightOneColourAtFullIntensityPassesArcsShareOfTheWallpaper  240ef5828a14
 #1393  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aPickedIconStaysInTheDockAndOffTheApp  b2f2687e8292
 #1393  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::escapeInAPageLeavesOnTheSecondPress  bf054fe98772
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::escapeThatReachesTheWindowLeavesAtOnce  cb201ea472bf
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::goingFullScreenSaysHowToLeave  7297c1375f88
+#1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::otherPressesPass  9877baa00121
+#1398  Tests/Scenarios/window-fullscreen-escape.scenario  6547b4322c86
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::macOS14And15KeepOriginalsPicture  c1fb64a5471f
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::onlyARememberedPicksDrawingIsNamedInTheDefaults  cf9a7d569bcb
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::originalIsDrawnByMacOSFrom26  77dba666c7bd

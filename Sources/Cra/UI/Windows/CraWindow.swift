@@ -26,11 +26,15 @@ final class CraWindow: NSWindow {
     /// which finds the Library gone and passes it on.
     override func keyDown(with event: NSEvent) {
         if (windowController as? MainWindowController)?.escapeLeavesLibrary(event, from: "nothing in the window used it") == true { return }
+        // And out of the window's own full screen, as cancelOperation: below does where macOS still sends it (#1398).
+        if (windowController as? MainWindowController)?.escapeLeavesFullScreen(event) == true { return }
         super.keyDown(with: event)
     }
 
     override func cancelOperation(_ sender: Any?) {
         if (windowController as? MainWindowController)?.escapeLeavesLibrary(NSApp.currentEvent, from: "nothing in the window used it") == true { return }
+        // Then out of the window's own full screen, at once, as Arc's Esc does with no page holding the keys (#1398).
+        if (windowController as? MainWindowController)?.escapeLeavesFullScreen(NSApp.currentEvent) == true { return }
         super.cancelOperation(sender)
     }
 

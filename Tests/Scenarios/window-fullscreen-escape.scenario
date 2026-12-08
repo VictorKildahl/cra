@@ -1,0 +1,55 @@
+# promise: #1398
+# The window's own full screen (the green button, ⌃⌘F), as Arc 1.175 (manonstreet's and tonibiocic's Arcs): going in
+# says "To exit full screen, press ⎋." With a page holding the keys, a press of Esc is the page's and offers the next
+# ("[⎋] again to exit fullscreen"); that one leaves full screen. Esc that reaches the window, no page holding the keys,
+# leaves at once. Cra said nothing, and Esc left the window's full screen only now and then.
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=window-full
+expect-log GET /features.html\?n=window-full
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=in
+expect-log window state in: main0 fullscreen=1
+expect-log window notice: To exit full screen, press ⎋\.$
+
+# The page has the keys: the first press is the page's, the window stays and offers the next.
+cra://debug?key=%1B,53,0&page=1
+wait 1
+cra://debug?windowState=offered
+expect-log window state offered: main0 fullscreen=1
+expect-log window notice: ⎋ again to exit fullscreen$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'heard '+said.join(',')"}
+expect-log "value":"heard key:Escape"
+# The next, while the toast shows, leaves; the page doesn't hear that one.
+cra://debug?key=%1B,53,0&page=1
+wait 3
+cra://debug?windowState=left
+expect-log window state left: main0 fullscreen=0 visible=1
+expect-log window full screen: Esc again leaves it$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after '+said.join(',')"}
+expect-log "value":"after key:Escape"
+
+# In again, with no page left: Esc reaches the window and leaves at once, as Arc's does with no page.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1
+cra://action/closeTab
+wait 1.5
+cra://debug?key=%1B,53,0
+wait 3
+cra://debug?windowState=out
+expect-log window state out: main0 fullscreen=0 visible=1
+expect-log window full screen: Esc leaves it$
+reject-log fault:
