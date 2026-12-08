@@ -87,7 +87,7 @@ extension AppDelegate {
         // plug-in reads, name it ("1 record=leave" for a pick that isn't remembered); iconStyleChanged=1: what a change
         // of the icon style in System Settings does.
         if let label = dict["dockTileArt"] { CraLog.note("dock tile art \(label): \(AppIconManager.shared.dockTileArtReadout())"); return true }
-        if let label = dict["dockTileKept"] { CraLog.note("dock tile kept \(label): \(AppIconManager.shared.keptDrawingReadout())"); return true }
+        if let label = dict["dockTileKept"] { AppIconManager.shared.logKeptDrawing(label); return true }
         if dict["iconStyleChanged"] != nil { AppIconManager.shared.iconStyleChanged(); return true }
         // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
         if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }

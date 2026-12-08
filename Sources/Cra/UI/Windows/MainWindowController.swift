@@ -1324,6 +1324,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func browserManager(download: CraDownloadInfo) {
+        if download.state == .removed {
+            // Chrome dropped it from its own list: an extension took it over (Free Download Manager cancels and erases
+            // each download it takes) or chrome://downloads removed it. Its row goes, and so does the bin over the
+            // Library button unless it holds a file that finished (#1382). Ids only, never the file.
+            CraLog.note("Download \(download.identifier) removed from Chrome's list")
+            DownloadHistory.shared.removedByChrome(id: download.identifier)
+            TidyDownloadsService.shared.cancel(download.identifier, window: windowID)
+            if sidebarUI.recentDownload?.id == download.identifier, !finishedDownloads.contains(download.identifier) {
+                withAnimation(.easeOut(duration: 0.15)) { sidebarUI.recentDownload = nil }
+            }
+            return
+        }
         let name = (download.fullPath as NSString).lastPathComponent.isEmpty ? download.suggestedName : (download.fullPath as NSString).lastPathComponent
         if download.state == .inProgress, !finishedDownloads.contains(download.identifier),
            let tab = browsers.downloadSourceTab, let item = store.item(tab), let t = item.tab {

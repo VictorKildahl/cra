@@ -23,7 +23,7 @@ final class AppIconManager {
         let known = Self.presets.contains { $0.id == stored } || (stored == Self.customID && custom != nil)
         selectedID = known ? stored : Self.defaultID
         customImage = custom
-        remembered = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Keys.selected] == nil
+        launchedWithArgument = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Keys.selected] != nil
     }
 
     /// The picked icon as the Dock tile gets it, nil while the Dock draws the bundle's own (Segments, in the
@@ -50,8 +50,16 @@ final class AppIconManager {
     @ObservationIgnored private var keptDrawingRecord: AppIconBundle.KeptDrawingRecord?
 
     /// Whether the pick is the one in Cra's defaults, which the plug-in reads: not one a launch was given as an
-    /// argument (-appIcon, as the scenarios pass it).
-    @ObservationIgnored private var remembered: Bool
+    /// argument (-appIcon, as the scenarios pass it), and not one picked since without being remembered.
+    private var remembered: Bool {
+        AppIconBundle.pickIsRemembered(launchedWithArgument: launchedWithArgument, lastPickRemembered: lastPickRemembered)
+    }
+    @ObservationIgnored private let launchedWithArgument: Bool
+    @ObservationIgnored private var lastPickRemembered: Bool?
+
+    /// Counts the drawings handed to drawingQueue, so one that is saved after a later pick doesn't report as the
+    /// current pick's.
+    @ObservationIgnored private var drawingsKept = 0
 
     /// Counts the icon style changes (System Settings > Appearance), so Settings > Icon draws a layered pick again:
     /// image(for:) reads it.
@@ -194,6 +202,7 @@ extension AppIconManager {
         guard id == Self.defaultID || id == Self.customID || Self.presets.contains(where: { $0.id == id }) else { return }
         guard id != Self.customID || customImage != nil else { return }
         selectedID = id
+        lastPickRemembered = remember
         if remember { UserDefaults.standard.set(id, forKey: Keys.selected) }
         apply()
     }
@@ -314,28 +323,46 @@ extension AppIconManager {
         }
     }
 
+    /// Encoding and writing the drawing, off the main thread and one after another, so an older drawing never lands on
+    /// a newer one.
+    private static let drawingQueue = DispatchQueue(label: "dk.kildahl.cra.app-icon-drawing", qos: .utility)
+
     /// The drawing goes into this copy's data folder. The defaults, which a test copy shares with the installed Cra,
-    /// only name it for a remembered pick (AppIconBundle.keptDrawingRecord).
+    /// only name it for a remembered pick (AppIconBundle.keptDrawingRecord), and only once the file is written.
     private func keepDrawing() {
         keptDrawing = false
         keptDrawingRecord = nil
-        guard dockImageDrawnByMacOS, let tiff = dockImage?.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]),
-              (try? png.write(to: Self.drawnURL, options: .atomic)) != nil else { return }
-        keptDrawing = true
-        let defaults = UserDefaults.standard
-        let record = AppIconBundle.keptDrawingRecord(remembered: remembered, recordedPath: defaults.string(forKey: Keys.drawnPath),
-                                                     path: Self.drawnURL.path)
-        keptDrawingRecord = record
-        switch record {
-        case .write:
-            defaults.set(selectedID, forKey: Keys.drawnID)
-            defaults.set(Self.drawnURL.path, forKey: Keys.drawnPath)
-        case .forget:
-            defaults.removeObject(forKey: Keys.drawnID)
-            defaults.removeObject(forKey: Keys.drawnPath)
-        case .leave:
-            break
+        drawingsKept += 1
+        guard dockImageDrawnByMacOS, let drawing = dockImage?.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        let kept = drawingsKept, id = selectedID, remembered = remembered, url = Self.drawnURL
+        Self.drawingQueue.async {
+            guard let png = NSBitmapImageRep(cgImage: drawing).representation(using: .png, properties: [:]),
+                  (try? png.write(to: url, options: .atomic)) != nil else { return }
+            let defaults = UserDefaults.standard
+            let record = AppIconBundle.keptDrawingRecord(remembered: remembered, recordedPath: defaults.string(forKey: Keys.drawnPath),
+                                                         path: url.path)
+            switch record {
+            case .write:
+                defaults.set(id, forKey: Keys.drawnID)
+                defaults.set(url.path, forKey: Keys.drawnPath)
+            case .forget:
+                defaults.removeObject(forKey: Keys.drawnID)
+                defaults.removeObject(forKey: Keys.drawnPath)
+            case .leave:
+                break
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let manager = AppIconManager.shared
+                    // The plug-in read the defaults at the pick, before this drawing was in them, and keeps what it
+                    // showed then until it is told again.
+                    manager.notifyDockTile()
+                    CraLog.note("app icon: \(id) drawing kept, Dock tile told")
+                    guard manager.drawingsKept == kept else { return }
+                    manager.keptDrawing = true
+                    manager.keptDrawingRecord = record
+                }
+            }
         }
     }
 
@@ -346,9 +373,16 @@ extension AppIconManager {
     }
 
     /// For cra://debug?dockTileKept=<label>: whether the pick's drawing is kept for the plug-in, and what was done to
-    /// the defaults (write, forget, leave; none when nothing was kept).
-    func keptDrawingReadout() -> String {
-        "\(keptDrawing ? 1 : 0) record=\(keptDrawingRecord.map { "\($0)" } ?? "none")"
+    /// the defaults (write, forget, leave; none when nothing was kept), read after the drawings queued before it.
+    func logKeptDrawing(_ label: String) {
+        Self.drawingQueue.async {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let manager = AppIconManager.shared
+                    CraLog.note("dock tile kept \(label): \(manager.keptDrawing ? 1 : 0) record=\(manager.keptDrawingRecord.map { "\($0)" } ?? "none")")
+                }
+            }
+        }
     }
 
     private func notifyDockTile() {

@@ -19,12 +19,14 @@ ICON="$PWD/resources/AppIcon-Original.icon"
 NAME=AppIcon-Original
 # build/original-app-icon-cache/<stamp>/original.prefPane, stamped like scripts/compile-app-icon.sh's cache. It is built in a
 # folder of its own and renamed into place whole, so a build that runs while another one stores it reads all of it or none.
+# A debug and a release build have different stamps and can run at once, so another stamp's folder is only removed once
+# no build has used it for an hour: a build marks the folder it copies from.
 STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon-Original.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
   cat scripts/compile-original-app-icon.sh; } | shasum | cut -c1-16)"
 CACHE="$PWD/build/original-app-icon-cache/$STAMP"
 publish() { rm -rf "$OUT/original.prefPane"; cp -R "$CACHE/original.prefPane" "$OUT/original.prefPane"; }
-if [ -s "$CACHE/original.prefPane/Contents/Resources/Assets.car" ]; then publish; exit 0; fi
+if [ -s "$CACHE/original.prefPane/Contents/Resources/Assets.car" ]; then touch "$CACHE"; publish; exit 0; fi
 
 fail() { echo "compile-original-app-icon.sh: $*" >&2; exit 1; }
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/cra-original-icon.XXXXXX")"
@@ -82,5 +84,5 @@ STAGE="$(mktemp -d "$(dirname "$CACHE")/.store.XXXXXX")"
 mv "$STORE" "$STAGE/original.prefPane"
 if [ -d "$CACHE" ]; then rm -rf "$STAGE"; else mv "$STAGE" "$CACHE" 2>/dev/null || rm -rf "$STAGE"; fi
 [ -s "$CACHE/original.prefPane/Contents/Resources/Assets.car" ] || fail "could not keep the bundle in $CACHE"
-for old in "$(dirname "$CACHE")"/*; do [ "$old" = "$CACHE" ] || rm -rf "$old"; done
+find "$(dirname "$CACHE")" -mindepth 1 -maxdepth 1 ! -name "$STAMP" -mmin +60 -exec rm -rf {} + 2> /dev/null || true
 publish

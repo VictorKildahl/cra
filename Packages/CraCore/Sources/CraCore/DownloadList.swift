@@ -97,6 +97,13 @@ public enum DownloadList {
         live.contains { $0.running && ($0.paused || now.timeIntervalSince($0.moved) < stuckAfter) }
     }
 
+    /// The live rows once Chrome has dropped download `id` from its own list: an extension erased it
+    /// (chrome.downloads.erase, as Free Download Manager's does to each download it takes over) or
+    /// chrome://downloads' Remove took it out. Its row leaves with it, as it leaves chrome://downloads; it had
+    /// stayed as "Cancelled" for the rest of the session (#1382). Finished files aren't Chrome's list but
+    /// Cra's own (downloads.json), as Arc's are: only Hide from Cra or Move to Trash takes them out.
+    public static func removedByChrome(_ id: UInt32, from live: [Live]) -> [Live] { live.filter { $0.id != id } }
+
     /// How a download that Chromium has gone quiet about ended, by its file on disk.
     public enum Ending: Equatable, Sendable { case complete, cancelled }
 

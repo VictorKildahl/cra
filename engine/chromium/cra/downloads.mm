@@ -92,7 +92,7 @@ class Downloads : public ProfileManagerObserver,
     // (a profile with a hundred of them hung the app at launch). A new download starts in progress; an old one
     // stays quiet until it runs again (resumed), and then reports through OnDownloadUpdated.
     if (item->GetState() == download::DownloadItem::IN_PROGRESS) {
-      updated_(item);
+      updated_(item, /*removed=*/false);
     } else {
       item->SetUserData(kFromHistory, std::make_unique<base::SupportsUserData::Data>());
     }
@@ -113,7 +113,17 @@ class Downloads : public ProfileManagerObserver,
       }
       item->RemoveUserData(kFromHistory);
     }
-    updated_(item);
+    updated_(item, /*removed=*/false);
+  }
+  // A download leaves Chrome's list when an extension erases it (chrome.downloads.erase: Free Download Manager's
+  // cancels and erases each download it takes over) or chrome://downloads' Remove takes it out. Cra heard only the
+  // cancel, and kept a "Cancelled" row for the rest of the session (GitHub #1382). Chrome deletes the item right
+  // after its observers hear this. One from the profile's history was never reported, so its removal isn't either.
+  void OnDownloadRemoved(download::DownloadItem* item) override {
+    if (item->GetUserData(kFromHistory)) {
+      return;
+    }
+    updated_(item, /*removed=*/true);
   }
   void OnDownloadDestroyed(download::DownloadItem* item) override { item->RemoveObserver(this); }
 
