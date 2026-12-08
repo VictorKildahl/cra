@@ -23,15 +23,23 @@ final class CraWindow: NSWindow {
     /// macOS 27 no longer turns an Esc that reaches the window's keyDown: into cancelOperation:, so with the window itself
     /// holding the keys (the Library's Spaces page) Esc left nothing (GitHub's macOS 27.0.1 virtual Mac, 8 Dec 2026:
     /// keyDown 53, no cancelOperation). The window takes that Esc here first; macOS 26 still sends cancelOperation: too,
-    /// which finds the Library gone and passes it on.
+    /// which finds the Library gone and passes it on. In the user's full screen the window's Esc comes before the
+    /// Library's (#1398): over a page the Library still closes first, and a press the window used never goes on.
     override func keyDown(with event: NSEvent) {
-        if (windowController as? MainWindowController)?.escapeLeavesLibrary(event, from: "nothing in the window used it") == true { return }
+        if escapeUsed(event) { return }
         super.keyDown(with: event)
     }
 
     override func cancelOperation(_ sender: Any?) {
-        if (windowController as? MainWindowController)?.escapeLeavesLibrary(NSApp.currentEvent, from: "nothing in the window used it") == true { return }
+        if escapeUsed(NSApp.currentEvent) { return }
         super.cancelOperation(sender)
+    }
+
+    /// Esc that nothing in the window used: the window's full screen (#1398), then the Library.
+    private func escapeUsed(_ event: NSEvent?) -> Bool {
+        guard let main = windowController as? MainWindowController else { return false }
+        if main.escapeLeavesWindowFullscreen(event, origin: .window, from: "nothing in the window used it") { return true }
+        return main.escapeLeavesLibrary(event, from: "nothing in the window used it")
     }
 
     /// The real title bar is hidden under the content, so double-clicks on the

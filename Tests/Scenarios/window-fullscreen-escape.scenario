@@ -1,0 +1,114 @@
+# promise: #1398
+# The window the user makes full screen (⌃⌘F, the green button), as in Arc: "To exit full screen, press ⎋." shows on
+# the way in, and Esc leaves in two presses. A press the page uses (preventDefault: a web app's dialog or menu) is the
+# page's alone: no hint, and the window stays. A press the page leaves alone shows "[⎋] again to exit fullscreen"; one
+# more while that shows leaves full screen. A press after the hint is gone offers again. With the Library over a page
+# the first Esc closes the Library; with no page open, the Library's Esc leaves at once (WindowFullscreenEscape). Cra
+# said nothing and Esc did nothing from the page. A page taking a plain window full screen has only its own toast
+# (page-fullscreen-in-fullscreen-window, page-fullscreen-keyboard-lock).
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=full
+expect-log GET /features.html\?n=full
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+
+# The page takes the plain window full screen: its own toast, not the window's.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'page full')","awaitPromise":true,"userGesture":true}
+expect-log "value":"page full"
+wait 3
+expect-log page notice: To exit full screen, press ⎋\.$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'page back')","awaitPromise":true}
+expect-log "value":"page back"
+wait 3
+cra://debug?windowState=plain
+expect-log window state plain: main0 fullscreen=0
+reject-log window notice:
+
+# The user's full screen: the window's toast.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=user
+expect-log window state user: main0 fullscreen=1
+expect-log window notice: To exit full screen, press ⎋\.$
+
+# Presses the page uses (two nested dialogs closing) are the page's: no hint, and the window stays.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(said.length=0,window.keep=e=>{if(e.key==='Escape')e.preventDefault()},addEventListener('keydown',keep,true),'keeps')"}
+expect-log "value":"keeps"
+cra://debug?key=%1B,53,0&page=1
+wait 0.3
+cra://debug?key=%1B,53,0&page=1
+wait 2
+cra://debug?windowState=kept
+expect-log window state kept: main0 fullscreen=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'kept '+said.join(',')"}
+expect-log "value":"kept key:Escape,key:Escape"
+reject-log window notice: ⎋ again
+reject-log window escape:
+
+# A press the page leaves alone is the page's too, and offers the next.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(removeEventListener('keydown',keep,true),said.length=0,'left')"}
+expect-log "value":"left"
+cra://debug?key=%1B,53,0&page=1
+wait 1
+cra://debug?windowState=offered
+expect-log window state offered: main0 fullscreen=1
+expect-log window notice: ⎋ again to exit fullscreen, the page left it$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'first '+said.join(',')"}
+expect-log "value":"first key:Escape"
+
+# Once the hint is gone, a press offers again.
+wait 6
+cra://debug?key=%1B,53,0&page=1
+wait 1
+cra://debug?windowState=late
+expect-log window state late: main0 fullscreen=1
+
+# Then the next press, while the hint shows, leaves full screen, and the hint goes with it rather than stay where the
+# full-screen window's corner was (it would show for another few seconds).
+cra://debug?key=%1B,53,0&page=1
+wait 1
+cra://debug?toastShown=gone
+expect-log toast shown gone: no
+wait 2
+cra://debug?windowState=left
+expect-log window state left: main0 fullscreen=0 visible=1
+expect-log window escape: leaves full screen, the page left it$
+
+# The Library over a page: the first Esc closes the Library, and the window stays full screen.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=again
+expect-log window state again: main0 fullscreen=1
+cra://action/manageSpaces
+wait 1
+cra://debug?libraryShown=over
+expect-log library shown over: spaces
+cra://debug?key=%1B,53,0
+wait 1.5
+cra://debug?libraryShown=closed
+expect-log library shown closed: closed
+cra://debug?windowState=library
+expect-log window state library: main0 fullscreen=1
+
+# No page open: the Library's Esc leaves full screen at once.
+cra://action/closeTab
+wait 1
+cra://action/manageSpaces
+wait 1
+cra://debug?libraryShown=empty
+expect-log library shown empty: spaces
+cra://debug?key=%1B,53,0
+wait 3
+cra://debug?windowState=empty
+expect-log window state empty: main0 fullscreen=0 visible=1
+expect-log window escape: leaves full screen, the Library$
+reject-log fault:
