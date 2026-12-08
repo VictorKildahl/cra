@@ -29,6 +29,17 @@ enum ProfileProxySettings {
         }
     }
 
+    /// Writes this profile's network preferences synchronously once Chromium has loaded it. Returning
+    /// true means the profile is managed, so a caller creating its first page can hold that page's
+    /// initial navigation until these preferences are in place.
+    @discardableResult
+    static func applyBeforeInitialLoad(profileID: UUID?, path: String?) -> Bool {
+        guard ProfileNetworkStore.shared.managesProxy(for: profileID) else { return false }
+        let directoryName = path.flatMap { URL(fileURLWithPath: $0).lastPathComponent }.flatMap { $0.isEmpty ? nil : $0 } ?? "Default"
+        applyOne(profileID: profileID, path: path, directoryName: directoryName, networks: .shared)
+        return true
+    }
+
     private static func applyOne(profileID: UUID?, path: String?, directoryName: String, networks: ProfileNetworkStore) {
         let profileKey = ProfileNetworkStore.key(for: profileID)
         guard networks.managesProxy(for: profileID) else {

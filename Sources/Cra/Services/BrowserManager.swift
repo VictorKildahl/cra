@@ -877,13 +877,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
     func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
 
-    /// Chromium lets a profile's persistent developer emulation go in before the page's first
-    /// history restoration or URL load. WebKit pages are never asked and do not support these overrides.
+    /// Chromium lets a profile's network preferences and persistent developer emulation go in
+    /// before the page's first history restoration or URL load. WebKit pages are never asked and
+    /// do not support these overrides.
     func browserShouldDelayInitialLoad(_ browser: CraBrowser) -> Bool {
         guard !browser.isIncognito, !browser.isAgent else { return false }
         let profileID = store.profileID(path: browser.profilePath)
-        guard let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides else { return false }
-        ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
+        let networkHeld = ProfileProxySettings.applyBeforeInitialLoad(profileID: profileID, path: browser.profilePath)
+        if let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides {
+            ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
+            return true
+        }
+        guard networkHeld else { return false }
+        Task { @MainActor in browser.resumeInitialLoad() }
         return true
     }
 
