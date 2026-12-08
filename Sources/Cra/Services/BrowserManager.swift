@@ -2502,9 +2502,14 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.readNavigation = navigation
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
             guard let self, let rt, self.runtimes[id] === rt else { return }
-            // A reading that lands after the page moved on isn't the new page's colour; the next load end reads again.
-            guard rt.navigationRevision == revision, !rt.browser.isLoading else {
-                if rt.readNavigation == navigation { rt.readNavigation = nil }
+            // A reading that failed reads nothing, and one that lands after the page moved on isn't its colour. Frame
+            // loads don't read a page whose reading started, so it is read again: now if it has settled, else at its
+            // load's end, or when it next comes on screen.
+            guard let hex, rt.navigationRevision == revision, !rt.browser.isLoading else {
+                guard rt.readNavigation == navigation else { return }
+                rt.readNavigation = nil
+                rt.toolbarSamplePending = true
+                if hex != nil, !rt.browser.isLoading { self.sampleToolbarColor(id) }
                 return
             }
             self.browser(rt.browser, didReportThemeColor: hex)

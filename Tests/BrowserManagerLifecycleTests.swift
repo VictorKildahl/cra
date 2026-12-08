@@ -320,6 +320,7 @@ enum BrowserManagerLifecycleTests {
         await islandHidesOutsideDocumentTimeCase()
         frameLoadKeepsReadingCase()
         captureAfterAGonePageCase()
+        failedReadingReadsAgainCase()
         pageColoursCase()
         await toolbarSampleCase()
         syncedDocumentKeepsLivePagesCase()
@@ -3774,6 +3775,29 @@ enum BrowserManagerLifecycleTests {
             if next.replies.filter({ $0.method == "Page.captureScreenshot" }).count != 1 { stuck += 1 }
         }
         expect(stuck == 0, "a new page captures at once, whatever page was closed before it (\(stuck) of 50 waited)")
+    }
+
+    // promise: #1366
+    /// A frame's load doesn't read a page whose reading has started (frameLoadKeepsReadingCase), so a reading that
+    /// failed has to say so: the next load end reads again, or the bar kept the last page's colour.
+    @MainActor
+    private static func failedReadingReadsAgainCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/docs").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        expect(captures() == 1, "the page is read when its load ends")
+        rt.browser.fail("Page.captureScreenshot", with: "No page")
+        rt.browser.setFrameLoading(true)
+        rt.browser.setFrameLoading(false)
+        expect(captures() == 1, "a failed reading is taken again at the next load end")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        manager.closeAll()
     }
 
     /// Page.captureScreenshot's answer: a 2x viewport 400×200 points, a 64-point header over the page.
