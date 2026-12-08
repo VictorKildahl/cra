@@ -1409,7 +1409,7 @@
 #620   Tests/Scenarios/incognito-extension-list.scenario  25db6fe8b583
 #620   Tests/Scenarios/incognito-space-profile.scenario  2e76ee02603e
 #620   Tests/StoreTests.swift::incognitoKeepsItsSpacesProfile  c9a5e854a829
-#621   Tests/Scenarios/extension-action-other-profiles.scenario  aa5990e872cb
+#621   Tests/Scenarios/extension-action-other-profiles.scenario  5bbe7514d15c
 #621   Tests/Scenarios/extension-capture-other-profiles.scenario  652b58bfd185
 #622   Packages/CraCore/Tests/CraCoreTests/TabsMenuTests.swift::aLittleWindowInFrontDimsTheTabRows  bcd7c394cab4
 #622   Packages/CraCore/Tests/CraCoreTests/TabsMenuTests.swift::anEmptySpaceOffersOnlyNewTabAndNewFolder  1135e1e8a412
@@ -2414,7 +2414,7 @@
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
-#1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  5b0fc9568b8e
+#1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  a2e4c041f6de
 #1069  Tests/Scenarios/space-swipe-shared-favorites-still.scenario  5f1b93bb592c
 #1070  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theFloatingSidebarGoesAsTheDockedOne  07a5ee3abe84
 #1070  Tests/Scenarios/floating-sidebar-click-behind-setting.scenario  d79d043886e1
