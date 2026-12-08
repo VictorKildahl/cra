@@ -30,7 +30,16 @@ enum WindowColourProbe {
 
     /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs.
     static func record(seconds: Double, view: @escaping @MainActor () -> NSView?, done: @escaping @MainActor (String) -> Void) {
-        var runs: [(String, Int)] = []
+        recordRuns(seconds: seconds, view: view) { runs in
+            done(runs.isEmpty ? "none" : runs.map { "\($0.colour)x\($0.count)" }.joined(separator: " "))
+        }
+    }
+
+    typealias ColourRun = (colour: String, count: Int)
+
+    static func recordRuns(seconds: Double, view: @escaping @MainActor () -> NSView?,
+                           done: @escaping @MainActor ([ColourRun]) -> Void) {
+        var runs: [ColourRun] = []
         let end = Date().addingTimeInterval(seconds)
         Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { timer in
             MainActor.assumeIsolated {
@@ -39,8 +48,15 @@ enum WindowColourProbe {
                 }
                 guard Date().isAtOrAfter(end) else { return }
                 timer.invalidate()
-                done(runs.isEmpty ? "none" : runs.map { "\($0.0)x\($0.1)" }.joined(separator: " "))
+                done(runs)
             }
         }
+    }
+
+    /// Compare composited frames in sRGB code values, allowing for sampling jitter.
+    static func channelDistance(_ a: String, _ b: String) -> Int {
+        guard let lhs = Int(a, radix: 16), let rhs = Int(b, radix: 16) else { return 255 }
+        func delta(_ shift: Int) -> Int { abs(((lhs >> shift) & 255) - ((rhs >> shift) & 255)) }
+        return max(delta(16), delta(8), delta(0))
     }
 }

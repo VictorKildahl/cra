@@ -748,6 +748,8 @@ final class FloatingSidebarController {
             window.removeChildWindow(w)
             w.orderOut(nil)
         }
+        // A hidden or redocked panel won't receive the release that settles its Space blend.
+        resetGroundSwipe()
     }
 
     /// The panel's collection behaviour for its role in full screen (TrafficLightLayout.floatingPanelRole, #1175).
@@ -925,13 +927,17 @@ final class FloatingSidebarController {
     }
 
     private func finishGroundSwipe() {
+        resetGroundSwipe()
+        refreshBackdrop()
+    }
+
+    private func resetGroundSwipe() {
         groundSettle?.cancel()
         groundSettle = nil
         groundSwipe = nil
         shadeSwipe = nil
         ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
         ground.cancelShadeAnimation()
-        refreshBackdrop()
     }
 
     private func calibratedGround(_ pal: SpacePalette) -> SidebarBackdrop? {
@@ -1046,11 +1052,39 @@ final class FloatingSidebarController {
         return "\(WindowColourProbe.colour(at: at) ?? "none") ground=\(ground)"
     }
 
-    func recordColour(_ label: String, seconds: Double) {
+    var spaceGroundReadout: String {
+        groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"
+    }
+
+    private var colourReference: String?
+
+    func captureColourReference() {
         let at = makeColourProbe()
-        WindowColourProbe.record(seconds: seconds, view: { at }) { runs in
+        defer { at.removeFromSuperview() }
+        colourReference = WindowColourProbe.colour(at: at)
+        CraLog.note("floating sidebar colour reference: \(colourReference ?? "none")")
+    }
+
+    func recordColour(_ label: String, seconds: Double, verifyTransition: Bool = false) {
+        let at = makeColourProbe()
+        let reference = colourReference
+        WindowColourProbe.recordRuns(seconds: seconds, view: { at }) { runs in
             at.removeFromSuperview()
-            CraLog.note("floating sidebar colour frames \(label): \(runs)")
+            let samples = runs.map { "\($0.colour)x\($0.count)" }.joined(separator: " ")
+            CraLog.note("floating sidebar colour frames \(label): \(samples.isEmpty ? "none" : samples)")
+            guard verifyTransition else { return }
+            let distance = WindowColourProbe.channelDistance
+            let count = runs.reduce(0) { $0 + $1.count }
+            let jump = zip(runs, runs.dropFirst()).map { distance($0.colour, $1.colour) }.max() ?? 0
+            let movement = runs.first.flatMap { first in runs.last.map { distance(first.colour, $0.colour) } } ?? 0
+            // Compare against a separately shown destination on this Mac, not an absolute screenshot colour.
+            let finalError = reference.flatMap { target in runs.last.map { distance(target, $0.colour) } } ?? 255
+            let changed = runs.count >= 4 && movement >= 14
+            // A skipped display sample can span several steps. A flash or a one-frame handoff still exceeds this.
+            let smooth = count >= 24 && jump <= 19
+            let settled = (runs.last?.count ?? 0) >= 8 && finalError <= 10
+            CraLog.note("floating sidebar transition \(label): \(changed && smooth && settled ? "pass" : "fail")"
+                + " (samples=\(count) jump=\(jump) movement=\(movement) destinationError=\(finalError))")
         }
     }
     /// The last backdrop cra.log heard of (#1144).
@@ -1069,6 +1103,11 @@ final class FloatingSidebarController {
         if fresh { stage() }
         // From tucked away (not back from a hide in flight): the spring starts a beat late, see slide.
         let tucked = fresh || staged
+        if !tucked {
+            // A reveal can reverse a hide before detachPanels clears the old blend.
+            resetGroundSwipe()
+            refreshBackdrop()
+        }
         isShown = true
         staged = false
         waitingAtEdge = false

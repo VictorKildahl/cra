@@ -9,6 +9,14 @@ wait 1
 cra://open?url=${ORIGIN}/toolbar-dark.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColourReference=1
+expect-log floating sidebar colour reference: [0-9A-F]{6}$
+cra://debug?floatingSidebar=0
+wait 1
 cra://action/space2
 wait 1
 cra://open?url=${ORIGIN}/dark-websites-light.html
@@ -16,14 +24,12 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?pagePixel=content&x=20&y=20
 expect-log Cra page pixel content: 255/255/255$
-cra://action/toggleSidebar
-wait 1
 cra://debug?floatingSidebar=hold
 wait 1
-cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3
+cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3&verifyTransition=1
 cra://debug?swipe=22,26&holdSwipe=450
 wait 2.5
-expect-log floating sidebar colour frames single-gesture: [0-9A-F]{6}x
+expect-log floating sidebar transition single-gesture: pass
 cra://debug?currentSpace=final
 expect-log current space final: School profile=
 cra://debug?floatingSidebarColour=final
