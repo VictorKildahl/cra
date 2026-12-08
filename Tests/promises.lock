@@ -2950,6 +2950,12 @@
 #1379  Tests/ExtensionPopupWindowTests.swift::showsAsAPopoverWhenAttachedToItsIcon  32337b21fbb4
 #1379  Tests/Scenarios/extension-popup-popover.scenario  ad6a22ee74f1
 #1383  Tests/BrowserManagerLifecycleTests.swift::pageHistoryUnchangedCase  84483470ca35
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::macOS14And15KeepOriginalsPicture  c1fb64a5471f
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::onlyARememberedPicksDrawingIsNamedInTheDefaults  cf9a7d569bcb
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::originalIsDrawnByMacOSFrom26  77dba666c7bd
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::originalIsStillGivenToTheDock  a9e0fbb2c3f5
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theOtherPicksStayPictures  dfac5afa988d
+#1399  Tests/Scenarios/app-icon-layered.scenario  bbb258277560
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayPageComesBackWhenUsedAgain  a399b42147bf
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayRowLeavesTheList  9bd2fdc76f13
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::clearHistoryForgetsTheSwipedAwayPages  b9efaf0bfe05

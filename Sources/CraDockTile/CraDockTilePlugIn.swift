@@ -46,6 +46,17 @@ final class CraDockTilePlugIn: NSObject, NSDockTilePlugIn {
         if selected == "custom" {
             return (CFPreferencesCopyAppValue("appIconCustomPath" as CFString, id) as? String).flatMap(NSImage.init(contentsOfFile:))
         }
-        return app.url(forResource: selected, withExtension: "png", subdirectory: "app-icons").flatMap(NSImage.init(contentsOf:))
+        return layeredImage(selected, id: id)
+            ?? app.url(forResource: selected, withExtension: "png", subdirectory: "app-icons").flatMap(NSImage.init(contentsOf:))
+    }
+
+    /// Original is drawn by macOS from its Icon Composer icon, glass included (#1399). The plug-in can't have macOS draw
+    /// it: in the Dock's plug-in host NSWorkspace.icon(forFile:) of that bundle draws nothing, an empty tile. So it shows
+    /// the drawing Cra kept when it last gave the Dock this icon, in the icon style of then (AppIconManager.keepDrawing).
+    /// AppIconBundle.layeredIDs in CraCore, which this plug-in doesn't link, is ["original"]. A pick Cra hasn't drawn yet, and
+    /// macOS 14 and 15, get the picture.
+    private func layeredImage(_ selected: String, id: CFString) -> NSImage? {
+        guard selected == "original", CFPreferencesCopyAppValue("appIconDrawnID" as CFString, id) as? String == selected else { return nil }
+        return (CFPreferencesCopyAppValue("appIconDrawnPath" as CFString, id) as? String).flatMap(NSImage.init(contentsOfFile:))
     }
 }

@@ -149,6 +149,9 @@ cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
 [ -d resources/app-icons ] && cp -R resources/app-icons "$APP/Contents/Resources/app-icons"
 # Settings ▸ Icon's Segments tile on macOS 26 is the icon this build carries (#865), rendered with it above.
 cp "$ICON_OUT/segments-glass.png" "$APP/Contents/Resources/app-icons/segments-glass.png"
+# Original is a layered icon too: a bundle of its own that macOS 26 and later draw in the icon style, glass included
+# (#1399). The cache is kept by the script, which stores it atomically.
+scripts/compile-original-app-icon.sh "$APP/Contents/Resources/app-icons" > /dev/null
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
 [ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"
 cp -R resources/live-folder-plugins "$APP/Contents/Resources/live-folder-plugins"

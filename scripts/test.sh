@@ -129,6 +129,7 @@ if [ "${1:-}" != core ]; then
   suite "Harness compile cache" scripts/test-harness-cache.sh
   suite "Harness incremental builds" scripts/test-harness-incremental.sh
   suite "App icon cache" scripts/test-app-icon-cache.sh
+  suite "Original app icon" scripts/test-original-app-icon.sh
   suite "Slim app module (debug builds)" scripts/test-slim-app-module.sh
   suite "Lint rules" python3 Tests/test_lint.py
   suite "Lint" scripts/lint.py
