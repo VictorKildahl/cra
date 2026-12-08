@@ -215,6 +215,7 @@ extern "C" int CraEngineMain(int argc, const char** argv);
 /// The page's Boost colorize for its WebPreferences (#602), empty for none.
 - (std::string)boostTintForPrefs;
 - (void)contentsCreated:(content::WebContents*)contents;
+- (void)loadInitialRequest;
 - (void)pageStartedNavigation:(content::NavigationHandle*)handle;
 - (void)pageFinishedNavigation:(content::NavigationHandle*)handle;
 - (void)pageLoadingChanged;
@@ -2527,6 +2528,8 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   BOOL _pendingFocus;
   // The saved back and forward list the page opens with (GitHub #273), until it has gone in.
   NSDictionary<NSString*, id>* _pendingHistory;
+  // The first load waits while the app puts persistent developer emulation in place.
+  BOOL _initialLoadHeld;
   // An extension's side panel page (initWithFrame:extensionSidePanelURL:…).
   BOOL _sidePanel;
   // A spare page's contents, made ahead and kept out of the tab strip (so out of extensions' sight) until a tab
@@ -2691,11 +2694,28 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   host->browser()->GetTabStripModel()->AppendWebContents(std::move(made), /*foreground=*/false);
   g_adding_own_page = false;
   [self contentsCreated:contents];
+  if ([self.delegate respondsToSelector:@selector(browserShouldDelayInitialLoad:)] &&
+      [self.delegate browserShouldDelayInitialLoad:self]) {
+    _initialLoadHeld = YES;
+    return;
+  }
+  [self loadInitialRequest];
+}
+
+- (void)resumeInitialLoad {
+  if (!_initialLoadHeld) {
+    return;
+  }
+  _initialLoadHeld = NO;
+  [self loadInitialRequest];
+}
+
+- (void)loadInitialRequest {
   if (_pendingHistory) {
     NSDictionary* history = _pendingHistory;
     _pendingHistory = nil;
     std::string error;
-    int count = cra::RestorePageHistory(contents, UTF8(history[@"history"]), [history[@"index"] intValue], &error);
+    int count = cra::RestorePageHistory(_contents, UTF8(history[@"history"]), [history[@"index"] intValue], &error);
     // Told a moment later, as the CEF bridge does: this can run while the page is still being made, before the
     // app knows which tab it is.
     NSString* failure = count > 0 ? nil : (error.empty() ? @"nothing restored" : NS(error));

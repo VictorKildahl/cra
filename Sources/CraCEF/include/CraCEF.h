@@ -149,6 +149,11 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// page in front (#552). Asked as the page is made and as a tab takes a spare; without it, pages start shown.
 - (BOOL)browserStartsHidden:(CraBrowser *)browser;
 
+/// Chromium only: the page's contents exist but its first saved-history restoration or URL load has
+/// not started. Return YES to hold that load while putting persistent emulation in place, then call
+/// -resumeInitialLoad exactly once. WebKit pages are never asked.
+- (BOOL)browserShouldDelayInitialLoad:(CraBrowser *)browser;
+
 /// Chrome's notice for this page's full screen or locks, or None when it ends; `force`: show it again even when
 /// it hasn't changed (the page asked again). Cra shows it as Arc's toast.
 - (void)browser:(CraBrowser *)browser exclusiveAccessNotice:(CraExclusiveAccessNotice)notice force:(BOOL)force;
@@ -360,6 +365,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// (as -initWithFrame:…history: takes it) with `url` as its current entry.
 - (void)takeSpareWithURL:(NSString *)url history:(nullable NSDictionary<NSString *, id> *)history;
 
+/// Starts an initial load held by -browserShouldDelayInitialLoad:. Does nothing when this page's
+/// first load was not held.
+- (void)resumeInitialLoad;
 - (void)loadURL:(NSString *)url;
 - (void)goBack;
 - (void)goForward;

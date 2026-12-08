@@ -602,6 +602,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { ExtensionStore.shared.proxyControllers }) { [store] _ in
             ProfileProxySettings.apply(store: store)
         }
+        observeChanges(of: { ProfileNetworkStore.shared.records.mapValues(\.emulation) }) { [weak self] _ in
+            guard let self else { return }
+            for window in mainWindows { window.browsers.applyProfileEmulation() }
+        }
         ProfileProxySettings.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.profiles.map(\.directoryName) ?? []) }

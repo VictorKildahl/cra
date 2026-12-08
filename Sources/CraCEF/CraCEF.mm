@@ -2954,6 +2954,10 @@ static BOOL g_makingSpare = NO;
     return ((__bridge NSView*)_devToolsBrowser->GetHost()->GetWindowHandle()).window;
 }
 
+- (void)resumeInitialLoad {
+  // The CEF bridge has no initial-load hold; the Chromium engine implements this.
+}
+
 - (void)loadURL:(NSString*)url {
     // An address asked for now wins over the saved list still waiting to go in.
     _pendingHistory = nil;

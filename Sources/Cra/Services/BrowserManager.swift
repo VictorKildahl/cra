@@ -871,6 +871,27 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
     func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
 
+    /// Chromium lets a profile's persistent developer emulation go in before the page's first
+    /// history restoration or URL load. WebKit pages are never asked and do not support these overrides.
+    func browserShouldDelayInitialLoad(_ browser: CraBrowser) -> Bool {
+        guard !browser.isIncognito, !browser.isAgent else { return false }
+        let profileID = store.profileID(path: browser.profilePath)
+        guard let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides else { return false }
+        ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
+        return true
+    }
+
+    /// Reapplies persistent emulation in every open page after Settings changes it. New pages get it
+    /// before their first load through browserShouldDelayInitialLoad.
+    func applyProfileEmulation() {
+        for rt in runtimes.values {
+            let browser = rt.browser
+            guard !browser.isIncognito, !browser.isAgent, !browser.isClosed else { continue }
+            let profileID = store.profileID(path: browser.profilePath)
+            ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: profileID), to: browser)
+        }
+    }
+
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
     /// asks again, as it takes it).
@@ -3422,6 +3443,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browserDidClose(_ browser: CraBrowser) {
+        ProfileEmulationSettings.forget(browser)
         closingBrowsers[ObjectIdentifier(browser)] = nil
         guard let id = tabID(of: browser) else { return }
         let released = release(id) != nil

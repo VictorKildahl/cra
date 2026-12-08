@@ -47,6 +47,26 @@ final class ProfileNetworkStore {
         settings(for: profileID).proxy
     }
 
+    func emulation(for profileID: UUID?) -> ProfileEmulationConfiguration? {
+        settings(for: profileID).emulation
+    }
+
+    func saveEmulation(profileID: UUID?, configuration: ProfileEmulationConfiguration) {
+        let profileKey = Self.key(for: profileID)
+        var settings = records[profileKey] ?? ProfileNetworkSettings()
+        settings.emulation = configuration.hasOverrides ? configuration : nil
+        records[profileKey] = settings
+        file.save(records)
+    }
+
+    func clearEmulation(profileID: UUID?) {
+        let profileKey = Self.key(for: profileID)
+        guard var settings = records[profileKey] else { return }
+        settings.emulation = nil
+        records[profileKey] = settings
+        file.save(records)
+    }
+
     func saveProxy(profileID: UUID?, configuration: ProfileNetworkConfiguration, password: String?) throws {
         let profileKey = Self.key(for: profileID)
         let existingAccounts = try KeychainProxyCredentials.accounts(profileKey: profileKey)
