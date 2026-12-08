@@ -103,7 +103,9 @@ public enum BoostZap {
     (()=>{if(window.__craZap)return;
     const host=document.createElement('cra-zap'),root=host.attachShadow({mode:'closed'});
     host.style.cssText='all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none';
-    root.innerHTML=`<style>
+    // Built from elements: a page that requires Trusted Types (YouTube, Gmail, Google Meet) refuses HTML as a plain
+    // string, and the script stopped before it set anything up (#1346).
+    const css=document.createElement('style');css.textContent=`
     *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,sans-serif;-webkit-font-smoothing:antialiased}
     .hl{position:fixed;border:1px solid \(p3(highlight, highlightBorderAlpha));border-radius:3px}
     .dim{position:fixed;inset:0;background:rgba(0,0,0,.36);display:none}
@@ -120,8 +122,13 @@ public enum BoostZap {
     button:disabled{opacity:.45}
     .foot{height:32.5px;line-height:32.5px;padding:0 13px;background:\(p3(popoverFooter));color:\(p3(footerInk));font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .foot b{font-weight:400;margin-right:6px}
-    </style><div class=dim></div><div class=hls></div><div class=pop><div class=row><button class=this>Zap this</button>
-    <button class=rel><i></i><span>Zap all related elements</span></button><button class=cancel>Cancel</button></div><div class=foot><b></b><span></span></div></div>`;
+    `;
+    const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n};
+    const relButton=el('button','rel');relButton.append(el('i'),el('span','','\(zapRelated)'));
+    const row=el('div','row');row.append(el('button','this','\(zapThis)'),relButton,el('button','cancel','\(cancel)'));
+    const footer=el('div','foot');footer.append(el('b'),el('span'));
+    const popover=el('div','pop');popover.append(row,footer);
+    root.append(css,el('div','dim'),el('div','hls'),popover);
     // The fill multiplies the page under it (white text turns the yellow, the background a dark
     // tint); a host of its own, since a stacking context can only blend with what's below it.
     const tint=document.createElement('cra-zap-tint');

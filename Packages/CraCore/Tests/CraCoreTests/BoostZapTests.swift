@@ -65,4 +65,15 @@ struct BoostZapSliderTests {
                 "the fill takes Arc's lighter orange")
         #expect(!BoostZap.script.contains("relSel"), "no single fixed related selector")
     }
+
+    /// A page that requires Trusted Types (YouTube, Gmail, Google Meet) refuses HTML as a plain string, so Zap's overlay
+    /// is built from elements: with innerHTML its script threw before it set anything up (#1346; the scenario
+    /// zap-trusted-types runs it on such a page).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1346"))
+    func theOverlayIsBuiltWithoutHTMLStrings() {
+        for sink in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"] {
+            #expect(!BoostZap.script.contains(sink), "\(sink)")
+        }
+        #expect(BoostZap.script.contains("'Zap this'") && BoostZap.script.contains("'Zap all related elements'") && BoostZap.script.contains("'Cancel'"))
+    }
 }
