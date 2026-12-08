@@ -148,8 +148,11 @@ open class CraBrowser {
     /// The page's own protocol events (PageCloseAsk listens for its dialog's).
     public var devToolsEventHandler: ((String, String) -> Void)?
     public private(set) var lastParams = ""
+    /// For each `Cra.autoPictureInPicture` "hidden" Cra sent: whether the page's view was hidden by then (#1044).
+    public private(set) var hiddenWhenAskedForCall: [Bool] = []
     public func sendDevToolsMethod(_ method: String, params: String, completion: @escaping (String?, String?) -> Void) {
         lastParams = params
+        if method == "Cra.autoPictureInPicture", params.contains("hidden") { hiddenWhenAskedForCall.append(containerView.isHidden) }
         replies.append((method, params, completion))
     }
     /// Scripts run in the page's own world (a Boost's JavaScript), in order.

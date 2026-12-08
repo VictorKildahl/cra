@@ -2348,8 +2348,10 @@
 #1044  Packages/CraCore/Tests/CraCoreTests/CallWindowWatchTests.swift::tellsANeverOpenedWindowFromOneClosedAgain  44ac9bb8d6ee
 #1044  Tests/BrowserManagerLifecycleTests.swift::agentCallFocusCase  460158cad9c1
 #1044  Tests/BrowserManagerLifecycleTests.swift::agentFocusAcrossWindowsCase  b088113b76cb
+#1044  Tests/BrowserManagerLifecycleTests.swift::callAskedOnceHiddenCase  928bd5072657
 #1044  Tests/Scenarios/meet-auto-pip-after-tab-switch.scenario  f73005a7c7ae
 #1044  Tests/Scenarios/meet-auto-pip-empty-space.scenario  f62c5181c6d4
+#1044  Tests/Scenarios/meet-auto-pip-hidden-page.scenario  e416a03006d3
 #1044  Tests/Scenarios/meet-auto-pip-space-switch.scenario  91f8f02d688a
 #1044  Tests/Scenarios/meet-auto-pip-three-profiles.scenario  2a749112d25e
 #1044  Tests/Scenarios/meet-auto-pip-video-comes-home.scenario  ddd4e0394cf0

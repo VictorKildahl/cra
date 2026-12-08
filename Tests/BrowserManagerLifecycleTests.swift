@@ -319,6 +319,7 @@ enum BrowserManagerLifecycleTests {
         await agentCallFocusCase()
         agentFocusAcrossWindowsCase()
         await callPictureInPictureCase()
+        callAskedOnceHiddenCase()
         await playerMediaSessionCase()
         await playerCallCase()
         await playerPausesOutsideDocumentCase()
@@ -3331,6 +3332,29 @@ enum BrowserManagerLifecycleTests {
         attachment.attached = false
         to.show(call, focus: false)
         expect(focusCommands() == [#"{"enabled":false}"#], "a client detached during the transfer cannot re-enable focus")
+    }
+
+    /// Meet opens its automatic Picture in Picture window only from a hidden page: a call left by a tab or space switch is
+    /// asked (Chrome's `enterpictureinpicture`, through `Cra.autoPictureInPicture`) only once its page is out of sight.
+    /// Asked before, it heard the ask while it still said visible, and a switch to a space with another profile's page on
+    /// screen opened no window (Brady Sewall's exports, 0.1.66 and 0.1.67).
+    // promise: #1044
+    @MainActor
+    private static func callAskedOnceHiddenCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
+        defer { manager.closeAll() }
+        let call = store.createTab(url: "https://meet.example.test/call").id
+        let other = store.createTab(url: "https://example.test/other").id
+        store.settings.autoPictureInPicture = true
+        manager.show(call, focus: false)
+        let page = manager.runtime(for: call)!.browser
+        page.isCapturingMedia = true
+        manager.show(other, focus: false)
+        expect(page.hiddenWhenAskedForCall == [true], "the call is asked once its page is hidden: \(page.hiddenWhenAskedForCall)")
+        manager.show(call, focus: false)
+        manager.show([], focused: nil, focus: false)
+        expect(page.hiddenWhenAskedForCall == [true, true], "a switch to a space with nothing on screen too: \(page.hiddenWhenAskedForCall)")
     }
 
     /// A call (Google Meet with "Automatic picture-in-picture" on) registers its own

@@ -599,6 +599,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let newSet = Set(tabIDs)
         // A video coming home from Picture in Picture still has the window: a call left now waits for it (#1044).
         let videoComesHome = tabIDs.contains { !visibleTabIDs.contains($0) && runtimes[$0]?.browser.isInPictureInPicture == true }
+        // Asked once their pages are out of sight, below (#1044).
+        var leaving: [UUID] = []
         for previous in visibleTabIDs where !newSet.contains(previous) {
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
@@ -616,13 +618,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
-                if let rt = runtimes[previous],
-                   AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
-                                                                 videoComesHome: videoComesHome) {
-                    waitForPictureInPictureWindow(previous)
-                } else {
-                    leaveTab(previous)
-                }
+                leaving.append(previous)
             }
         }
         let wasVisible = Set(visibleTabIDs)
@@ -665,6 +661,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
                 container.addSubview(other.browser.containerView)
+            }
+        }
+        // The pages left are asked for their automatic Picture in Picture only now that they are hidden: asked before,
+        // a call's `enterpictureinpicture` reached it while it still said visible and focused, and Meet, which opens its
+        // window only from a hidden page, opened none. A switch to a space with another profile's page on screen did
+        // that every time, while a tab switch worked by Chrome's own second ask and an empty space by luck (#1044).
+        for previous in leaving {
+            if let rt = runtimes[previous],
+               AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
+                                                             videoComesHome: videoComesHome) {
+                waitForPictureInPictureWindow(previous)
+            } else {
+                leaveTab(previous)
             }
         }
         let wasPlayingVideo = isShowingPlayingVideo
