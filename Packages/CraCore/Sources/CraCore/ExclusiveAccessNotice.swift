@@ -18,8 +18,7 @@ public enum ExclusiveAccessNotice: Int, Equatable, Sendable {
     case fullscreenPointerLock = 2
     case pointerLock = 3
     case keyboardLock = 4
-    /// The browser's own full screen, and an extension's: not a page's, so no page toast. The window going full screen
-    /// by the green button or ⌃⌘F has Arc's toast from the window's side instead (WindowFullscreenEscape, #1398).
+    /// The browser's own full screen, and an extension's: not a page's, and Arc shows nothing for them.
     case browserFullscreen = 5
     case extensionFullscreen = 6
 

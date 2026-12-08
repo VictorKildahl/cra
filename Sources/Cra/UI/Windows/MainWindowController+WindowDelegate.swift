@@ -140,14 +140,9 @@ extension MainWindowController {
         floatingSidebar?.windowFullScreenChanged()
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
-        windowFullscreenEscape.reset()
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
-        } else if let toast = WindowFullscreenEscape.enterToast(forPage: pageFullscreenWindow.enteredForPage || contentFullscreenTab != nil) {
-            // The green button, ⌃⌘F or the menu: Arc says how to leave, as for a page's (#1398).
-            CraLog.note("window notice: \(toast.text)")
-            showToast(toast.text)
         }
         runAfterFullScreen()
     }
@@ -173,7 +168,6 @@ extension MainWindowController {
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
-        windowFullscreenEscape.reset()
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
@@ -190,21 +184,6 @@ extension MainWindowController {
         shell.needsLayout = true
         // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
         if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
-    }
-
-    /// Esc that nothing in the window used (CraWindow.cancelOperation): out of the window's own full screen at once, as
-    /// Arc's Esc does with no page holding the keys (#1398). Not while a field of Cra's is being edited, nor in a
-    /// page's own full screen, whose Esc is the page path's.
-    func escapeLeavesFullScreen(_ event: NSEvent?) -> Bool {
-        guard let event, event.type == .keyDown, let window else { return false }
-        let outcome = windowFullscreenEscape.press(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue, isRepeat: event.isARepeat,
-                                                   at: event.timestamp, windowFullscreen: window.styleMask.contains(.fullScreen),
-                                                   pageFullscreen: contentFullscreenTab != nil, pageHasKeys: false,
-                                                   editingText: ownFieldHasKeys, offerTime: ShinyToast.visibleFor)
-        guard outcome == .leave else { return false }
-        CraLog.note("window full screen: Esc leaves it")
-        window.toggleFullScreen(nil)
-        return true
     }
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
