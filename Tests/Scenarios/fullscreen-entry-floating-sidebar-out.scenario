@@ -1,0 +1,30 @@
+# promise: #1318
+# The floating sidebar out over a window that then goes into full screen. A new window from one in full screen opens
+# empty, with its hidden sidebar held out over it (#483), and since 0.1.68 it goes into full screen a moment later,
+# once it is on the active Space (#1289). The sidebar's panel kept what it had in the window: its own traffic lights
+# showed on the toggle, and on macOS 27 it stayed where the window had been, in the middle of the screen (the
+# reporter's screenshots). In full screen the sidebar out has no buttons and rests at the screen's left edge.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=600 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowState=windowed-out
+expect-log window lights windowed-out: main0 floatLights=1\.0\+,1\.0\+,1\.0\+@
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full-out
+expect-log window state full-out: main0 fullscreen=1 .* floating=left [0-9]+ 
+expect-log window lights full-out: main0 floatLights=hidden\+,hidden\+,hidden\+@
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+wait 1
+cra://debug?fullscreen=0
+wait 3
+cra://action/toggleSidebar
+wait 2

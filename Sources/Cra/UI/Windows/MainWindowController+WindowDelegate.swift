@@ -137,6 +137,7 @@ extension MainWindowController {
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
         shell.needsLayout = true
+        floatingSidebar?.windowFullScreenChanged()
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
         if let toast = pendingNoticeToast {
@@ -152,6 +153,7 @@ extension MainWindowController {
         CraLog.note("full screen: failed to enter")
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
+        floatingSidebar?.windowFullScreenChanged()
         if pageFullscreenWindow.windowFailedToEnterFullScreen(), let id = contentFullscreenTab {
             browsers.runtime(for: id)?.browser.exitFullscreen()
         }
@@ -177,6 +179,7 @@ extension MainWindowController {
         contentFullscreenTab = nil
         if shell.contentFullscreen { shell.contentFullscreen = false }
         floatingSidebar?.sidebarVisibilityChanged()
+        floatingSidebar?.windowFullScreenChanged()
         pageFullscreenWindow.windowLeftFullScreen()
         shell.needsLayout = true
         // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
