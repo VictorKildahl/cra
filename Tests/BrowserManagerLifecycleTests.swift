@@ -886,6 +886,7 @@ enum BrowserManagerLifecycleTests {
         }
     }
 
+    // promise: #1423
     @MainActor
     private static func unloadWhileAskingCase(profileChanged: Bool) {
         let store = SidebarStore()
@@ -912,6 +913,7 @@ enum BrowserManagerLifecycleTests {
         expect(answers == 1, "the reopened tab handles its own close once")
     }
 
+    // promise: #1423
     @MainActor
     private static func moveWhileAskingCase(explicitHandoff: Bool) {
         let store = SidebarStore()
@@ -934,6 +936,7 @@ enum BrowserManagerLifecycleTests {
                "the new window handles the page's close and completes the original request")
     }
 
+    // promise: #1423
     @MainActor
     private static func splitCopyWhileAskingCase() {
         let store = SidebarStore()

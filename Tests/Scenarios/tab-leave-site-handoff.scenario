@@ -1,3 +1,4 @@
+# promise: #1423
 # Two normal windows show the same Today tab. Closing the window that asked “Leave site?”
 # hands its live page to the window behind it. The reply must finish there.
 budget rss=900 stalls50=40

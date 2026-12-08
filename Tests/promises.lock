@@ -2995,6 +2995,10 @@
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460
 #1420  Tests/Scenarios/space-swipe-hold-at-end.scenario  d658bb025f45
+#1423  Tests/BrowserManagerLifecycleTests.swift::moveWhileAskingCase  f57d85593473
+#1423  Tests/BrowserManagerLifecycleTests.swift::splitCopyWhileAskingCase  f7d70ad69ef6
+#1423  Tests/BrowserManagerLifecycleTests.swift::unloadWhileAskingCase  b6588286c3ae
+#1423  Tests/Scenarios/tab-leave-site-handoff.scenario  a538cc7e5dab
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
