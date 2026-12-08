@@ -138,7 +138,7 @@ public enum MobileSuggestions {
 
     /// One page whatever its scheme, "www.", host case, trailing slash, fragment or default port (80 or 443);
     /// another port is another page. An address that isn't a web page is its own key.
-    static func pageKey(_ address: String) -> String {
+    public static func pageKey(_ address: String) -> String {
         guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host?.lowercased(), !host.isEmpty else { return address }
         return pageKey(url, host: host)

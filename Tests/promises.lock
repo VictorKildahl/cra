@@ -2950,6 +2950,12 @@
 #1379  Tests/ExtensionPopupWindowTests.swift::showsAsAPopoverWhenAttachedToItsIcon  32337b21fbb4
 #1379  Tests/Scenarios/extension-popup-popover.scenario  ad6a22ee74f1
 #1383  Tests/BrowserManagerLifecycleTests.swift::pageHistoryUnchangedCase  84483470ca35
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayPageComesBackWhenUsedAgain  a399b42147bf
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayRowLeavesTheList  9bd2fdc76f13
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::clearHistoryForgetsTheSwipedAwayPages  b9efaf0bfe05
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::onlyTheNewestSwipesAreKept  09040787578f
+#1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::swipedAwayPagesAreSavedWithTheSettings  e5cd54f43a0f
+#1407  iOS/CraUITests/BrowserTests.swift::testARecentTabSwipedLeftLeavesTheList  6771fd6ad371
 #1411  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aLowerWindowNeverGoesBackOverTheOneAboveIt  b879118b7052
 #1411  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aWindowOverACoveredOneKeepsItsPlaceOverIt  c4082f53f4e0
 #1411  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::everyCoveredWindowStaysBehindNotOnlyTheBrowsers  2b513c607b92

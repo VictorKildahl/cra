@@ -3239,6 +3239,67 @@ struct MobileRecentTabsTests {
                                                  Self.tab("https://example.com/#x", "C", 4)], mac: nil, limit: 10).isEmpty)
     }
 
+    /// A row swiped away under the empty field (Remove, as Arc Search's links there could be swiped away, #1407) leaves
+    /// the list and the next one fills its place. The same page under another scheme, "www." or fragment goes with it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func aSwipedAwayRowLeavesTheList() {
+        let document = Self.sidebar(pinned: [Self.mac("https://pin.example", "Pin", 8)])
+        let archived = [Self.tab("https://a.example", "A", 6), Self.tab("https://b.example", "B", 5)]
+        let before = MobileRecentTabs.rows(open: [], archived: archived, mac: document, limit: 2)
+        #expect(before.map(\.title) == ["Pin", "A"])
+        var dismissed = MobileRecentTabs.dismissing(before[0], at: Date(timeIntervalSince1970: 10), from: [:])
+        #expect(MobileRecentTabs.rows(open: [], archived: archived, mac: document, dismissed: dismissed, limit: 2).map(\.title) == ["A", "B"])
+        dismissed = MobileRecentTabs.dismissing(before[1], at: Date(timeIntervalSince1970: 11), from: dismissed)
+        #expect(MobileRecentTabs.rows(open: [], archived: archived, mac: document, dismissed: dismissed, limit: 2).map(\.title) == ["B"])
+        let sameA = [Self.tab("http://www.a.example/#top", "A again", 6)]
+        #expect(MobileRecentTabs.rows(open: [], archived: sameA, mac: nil, dismissed: dismissed, limit: 4).isEmpty)
+    }
+
+    /// A page swiped away comes back once it is used again: a Mac pinned tab picked on the Mac after the swipe, a phone
+    /// tab closed again after it. One never used since stays away, a never-used Mac pin included.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func aSwipedAwayPageComesBackWhenUsedAgain() {
+        let swiped = Date(timeIntervalSince1970: 100)
+        let dismissed = ["https://pin.example": swiped, "https://never.example": swiped, "https://closed.example": swiped]
+            .reduce(into: [String: Date]()) { $0[MobileSuggestions.pageKey($1.key)] = $1.value }
+        let stale = Self.sidebar(pinned: [Self.mac("https://pin.example", "Pin", 50), Self.mac("https://never.example", "Never", nil)])
+        #expect(MobileRecentTabs.rows(open: [], archived: [Self.tab("https://closed.example", "Closed", 90)], mac: stale,
+                                      dismissed: dismissed, limit: 4).isEmpty)
+        let used = Self.sidebar(pinned: [Self.mac("https://pin.example", "Pin", 150), Self.mac("https://never.example", "Never", nil)])
+        #expect(MobileRecentTabs.rows(open: [], archived: [Self.tab("https://closed.example", "Closed", 120)], mac: used,
+                                      dismissed: dismissed, limit: 4).map(\.title) == ["Pin", "Closed"])
+    }
+
+    /// What was swiped away is kept for the newest `maxDismissed` pages only, so the list can't grow without end.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func onlyTheNewestSwipesAreKept() {
+        var dismissed: [String: Date] = [:]
+        for i in 0..<(MobileRecentTabs.maxDismissed + 5) {
+            let row = MobileRecentTabs.Row(title: "\(i)", url: "https://p\(i).example", source: .mac, lastUsed: nil)
+            dismissed = MobileRecentTabs.dismissing(row, at: Date(timeIntervalSince1970: Double(i)), from: dismissed)
+        }
+        #expect(dismissed.count == MobileRecentTabs.maxDismissed)
+        #expect(dismissed[MobileSuggestions.pageKey("https://p0.example")] == nil)
+        #expect(dismissed[MobileSuggestions.pageKey("https://p\(MobileRecentTabs.maxDismissed + 4).example")] != nil)
+    }
+
+    /// The swiped-away pages are kept in settings.json; a file from before #1407 has none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func swipedAwayPagesAreSavedWithTheSettings() throws {
+        var settings = MobileSettings()
+        settings.dismissedRecentTabs = ["https://a.example/": Date(timeIntervalSince1970: 1_000)]
+        let decoded = try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded.dismissedRecentTabs == settings.dismissedRecentTabs)
+        let old = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"hasSearched":true}"#.utf8))
+        #expect(old.dismissedRecentTabs.isEmpty && old.hasSearched)
+    }
+
+    /// Clear History forgets the swiped-away pages too: they are pages visited.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1407")) func clearHistoryForgetsTheSwipedAwayPages() {
+        var settings = MobileSettings()
+        settings.hasSearched = true
+        settings.dismissedRecentTabs = ["https://a.example/": Date(timeIntervalSince1970: 1_000)]
+        settings.forgetHistory()
+        #expect(settings.dismissedRecentTabs.isEmpty)
+        #expect(settings.hasSearched, "only history goes")
+    }
+
     static func mac(_ url: String, _ title: String, _ date: Double?) -> SidebarItem {
         var item = SidebarItem.tab(url, title: title, parent: nil)
         if case .tab(var tab) = item.data {
