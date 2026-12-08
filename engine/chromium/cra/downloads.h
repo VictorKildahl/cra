@@ -11,7 +11,9 @@ class DownloadItem;
 
 namespace cra {
 
-using DownloadUpdated = void (*)(download::DownloadItem* item);
+// `removed`: Chrome is dropping the download from its list (an extension's chrome.downloads.erase, chrome://downloads'
+// Remove); the item is deleted right after (GitHub #1382).
+using DownloadUpdated = void (*)(download::DownloadItem* item, bool removed);
 
 // Once Chrome is up: watches the downloads of every profile loaded now and later, off the record too.
 void StartDownloads(DownloadUpdated updated);

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Desktop apps (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro) whose browser extension reaches them through a native messaging host,
+/// Desktop apps (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager) whose browser extension reaches them through a native messaging host,
 /// and that install the host's manifest only into the browsers they know, never into Cra's profile. Cra links other browsers' manifests only for
 /// the browsers the person imported from (reading Chrome's folder unasked set off macOS's "Data Access Blocked",
 /// #757), so someone who never imported had no 1Password connection: the extension found no host and fell back to
@@ -92,6 +92,14 @@ public enum KnownNativeHosts {
         paths: ["/Applications/StopTheMadness Pro.app/Contents/MacOS/StopTheMadness Chrome.app/Contents/MacOS/StopTheMadness Chrome"],
         allowedOrigins: ["chrome-extension://paflpghjhdjaeapkeiophohkhagfcjih/"])
 
+    /// Free Download Manager, from the manifest it writes for Chrome (8 Dec 2026): its `wenativehost` inside the app, and
+    /// the Chrome Web Store and Edge extensions. FDM writes it only into Chrome's folder, so after an import from Arc, or
+    /// none, its extension couldn't reach the app and never took a download over (#1382).
+    public static let freeDownloadManager = Host(
+        name: "org.freedownloadmanager.fdm5.cnh", description: "Free Download Manager",
+        paths: ["/Applications/Free Download Manager.app/Contents/MacOS/wenativehost"],
+        allowedOrigins: ["chrome-extension://ahmpjcflkgiildlgicmcieglgoilbfdp/", "chrome-extension://mdfcjfioplkdchnhcpcobaheocanedjg/"])
+
     /// Claude Code, from the manifest it writes for Chrome, Brave, Arc, Edge, Chromium, Vivaldi and Opera (30 Nov
     /// 2026): its `chrome-native-host` script in `~/.claude/chrome`, and the Claude in Chrome extension. Without it the
     /// extension can't reach Claude Code (#920). Claude Code then works in the browser's pages, so only with local
@@ -101,7 +109,7 @@ public enum KnownNativeHosts {
         paths: ["~/.claude/chrome/chrome-native-host"],
         allowedOrigins: ["chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/"], needsLocalAgents: true)
 
-    public static let all: [Host] = [onePassword, bitwarden, adGuard, protonPass, stopTheMadnessPro, claudeCode]
+    public static let all: [Host] = [onePassword, bitwarden, adGuard, protonPass, stopTheMadnessPro, freeDownloadManager, claudeCode]
 
     /// The manifests Cra writes: each known host whose helper `exists`, unless `linked` (the file names already in
     /// Cra's NativeMessagingHosts folder: linked from a browser, or the person's own) has it, or it needs `localAgents`

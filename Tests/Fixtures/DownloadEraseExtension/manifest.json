@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Download Erase Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: cancels and erases every download as it starts, as Free Download Manager's extension does when it takes a download over (GitHub #1382).",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuqg4QagNOINAkRh8AYBu+U7pCj66U2O+eYM2gPhsoaRQiK9qGoyBduRt+MFN3lKx8zNVfrfhxOTKElz2k7M57T9G1HVj3Ygr+hYK7YP4IcIYlIoLAnDYzE/pykP9RZWFUIN3jVjtdsYXomeRBeFpePVyfuFBisVhjnl3aznR1dmmYlRk9My7P2s+a5q1jpr2zqP3UnhNvxFBxZZmg5ChIDEXMzPEUQoiapeVCGbirBwL/43hKJ4cGDmTpTXyoE9A3y/8eFvAuYO5U1kLmakbj5fFIv2lyAA41Utmcs5RNDaPnMsphfCtKB9csy7YnGnl0CduqPVmgumvHvXUKbZ3/wIDAQAB",
+  "permissions": ["downloads"],
+  "background": { "service_worker": "worker.js" }
+}

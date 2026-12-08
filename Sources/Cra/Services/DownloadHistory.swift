@@ -106,6 +106,13 @@ extension DownloadHistory {
         if let i = live.firstIndex(where: { $0.id == id }) { live[i] = l } else { live.append(l) }
     }
 
+    /// Chrome dropped the download from its own list (an extension took it over, #1382): its row goes, a finished
+    /// file stays (`DownloadList.removedByChrome`).
+    func removedByChrome(id: UInt32, now: Date = Date()) {
+        if live.first(where: { $0.id == id })?.running == true { lastEnded = now }
+        live = DownloadList.removedByChrome(id, from: live)
+    }
+
     // MARK: Acting on a row (#272)
 
     /// Pauses, resumes or cancels a download still in progress; Chromium's next report shows it.

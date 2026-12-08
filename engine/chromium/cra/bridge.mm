@@ -1216,13 +1216,18 @@ CraBrowser* DownloadPage(download::DownloadItem* item) {
   return it == LastPages().end() ? nil : it->second;
 }
 
-// A download's progress, for the page that started it (the CEF bridge's OnDownloadUpdated).
-void ReportDownload(download::DownloadItem* item) {
+// A download's progress, for the page that started it (the CEF bridge's OnDownloadUpdated), and its leaving
+// Chrome's list (`removed`, GitHub #1382).
+void ReportDownload(download::DownloadItem* item, bool removed) {
   CraBrowser* browser = DownloadPage(item);
   if (!browser) {
     return;
   }
   if (browser.isAgent) {
+    // An agent's download is its own to finish; the cancel before a removal already reached it.
+    if (removed) {
+      return;
+    }
     [browser agentDownloadItem:item];
     return;
   }
@@ -1247,6 +1252,9 @@ void ReportDownload(download::DownloadItem* item) {
       break;
     default:
       info.state = CraDownloadStateInProgress;
+  }
+  if (removed) {
+    info.state = CraDownloadStateRemoved;
   }
   [browser.delegate browser:browser didUpdateDownload:info];
 }
