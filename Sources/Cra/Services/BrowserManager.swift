@@ -46,6 +46,9 @@ final class TabRuntime {
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
     /// where it paints nothing, so it is read when it comes on screen (#629).
     var toolbarSamplePending = false
+    /// The main-frame navigation (CraBrowser.navigationStarts) the toolbar was last read on. A load that ends on the same
+    /// one was a frame's (an ad, a widget), and isn't read or captured again.
+    var readNavigation: Int?
     /// The page's loads so far, and the one whose reading stored `themeColor`: until a reading of the load the page is
     /// on comes back, that color can be a site the tab has left (GroupAutoColor.swatch). Both 0 before the first load,
     /// while the color is the one the tab saved with its page.
@@ -2173,9 +2176,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
         }
         if !loading { scheduleHistorySave(id) }
+        // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
+        // the whole page off the GPU: only a new main-frame page is captured again.
+        let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
         // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if !loading { scheduleSnapshot(id, after: 2) }
-        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading }
+        if !loading, newPage { scheduleSnapshot(id, after: 2) }
+        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading && newPage }
         if !loading { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
@@ -2494,10 +2500,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func sampleToolbarColor(_ id: UUID) {
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded, visibleTabIDs.contains(id) else { return }
         rt.toolbarSamplePending = false
-        let revision = rt.navigationRevision
+        let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
             // A reading that lands after the page moved on isn't the new page's colour.
             guard let self, let rt, self.runtimes[id] === rt, rt.navigationRevision == revision, !rt.browser.isLoading else { return }
+            rt.readNavigation = navigation
             self.browser(rt.browser, didReportThemeColor: hex)
         }
     }
