@@ -1,0 +1,39 @@
+# promise: #1400
+# With no tab open the sidebar's URL field is Arc's: a magnifier and a short, dimmed "Search...", drawn whole at
+# the narrowest sidebar, where "Search or Enter URL…" was cut off in the middle. The Command Bar a click on it
+# opens keeps its own placeholder. With a page open the field shows the host with no magnifier, and closing the
+# tab brings the placeholder back. The floating sidebar's field reads the same. The strings, places and inks are
+# CraCore SidebarAddressField (SidebarAddressFieldTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 164}
+# A dark space and a light one.
+seed sidebar.json {"version":1,"spaceOrder":["A1400000-0000-0000-0001-000000000001","A1400000-0000-0000-0002-000000000001"],"spaces":[{"id":"A1400000-0000-0000-0001-000000000001","title":"Night","emoji":"🌙","theme":{"colors":["#2A2A40"],"intensity":0.5,"noise":0,"appearance":"dark","solid":true,"key":["#2A2A40"]},"favoritesContainerID":"A1400000-0000-0000-0001-000000000011","pinnedContainerID":"A1400000-0000-0000-0001-000000000012","todayContainerID":"A1400000-0000-0000-0001-000000000013","createdAt":"2026-12-08T08:00:00Z"},{"id":"A1400000-0000-0000-0002-000000000001","title":"Day","emoji":"☀️","theme":{"colors":["#E6DCC8"],"intensity":0.5,"noise":0,"appearance":"light","solid":true,"key":["#E6DCC8"]},"favoritesContainerID":"A1400000-0000-0000-0002-000000000011","pinnedContainerID":"A1400000-0000-0000-0002-000000000012","todayContainerID":"A1400000-0000-0000-0002-000000000013","createdAt":"2026-12-08T08:00:00Z"}],"items":[{"id":"A1400000-0000-0000-0001-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0001-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0001-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A1400000-0000-0000-0001-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}},{"id":"A1400000-0000-0000-0002-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A1400000-0000-0000-0002-000000000001"}}}}}]}
+cra://debug?windowSize=1200x760
+wait 2
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=white 0\.30$
+cra://debug?urlFieldEdit=click
+expect-log url field click: not editing, command bar open
+cra://debug?commandBarScope=empty-field
+expect-log command bar scope empty-field: none, .* placeholder Search or Enter URL…
+cra://dismiss
+wait 0.5
+
+cra://open?url=${PAGE}?n=search
+expect-log GET /page.html\?n=search
+wait 2
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=white
+cra://action/closeTab
+wait 1
+cra://action/space2
+wait 1
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=black 0\.38$
+
+# Hidden, an empty window's sidebar floats (#483): the same field.
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=black

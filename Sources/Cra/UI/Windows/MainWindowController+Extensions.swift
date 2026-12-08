@@ -629,6 +629,10 @@ extension MainWindowController {
             CraLog.note("url field shows: " + (sidebar?.debugURLFieldShows ?? "none"))
             return
         }
+        if step == "look" {
+            CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
+            return
+        }
         if step == "state" {
             CraLog.note("url field state: " + (sidebar?.debugURLFieldState ?? "none") + ", command bar " + (commandBar.isOpen ? "open" : "closed")
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))

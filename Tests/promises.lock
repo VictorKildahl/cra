@@ -2960,6 +2960,11 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theLastPickDecidesWhetherItIsRemembered  fc5aac18cdde
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theOtherPicksStayPictures  dfac5afa988d
 #1399  Tests/Scenarios/app-icon-layered.scenario  e564d411cb15
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressHasNoMagnifier  5502bcbaf2df
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anEmptyFieldReadsSearchBehindAMagnifier  9a04de6581ce
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
+#1400  Tests/Scenarios/sidebar-empty-search-field.scenario  3eab2f1a2ece
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
 #1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc
