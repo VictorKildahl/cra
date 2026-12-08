@@ -742,6 +742,24 @@ extension AppDelegate {
             }
             return true
         }
+        // tabHoverCardSelect=<url part>&label=<l>: that row's tab opened in the front window, as ⌃Tab opens a tab, while
+        // the pointer rests on the row. As for tabHoverCardRename, the row takes the hover again right after the sync
+        // that shows it open; then the card read, "tab hover card <l>: … open=1|0".
+        if let part = dict["tabHoverCardSelect"] {
+            guard let row = main.debugTabRow(part), let id = row.model?.id else { CraLog.note("tab hover card: no row at \(part)"); return true }
+            let label = dict["label"] ?? part
+            store.selectTab(id, window: main.windowID)
+            Task { @MainActor in
+                var waits = 0
+                while row.model?.selected != true, waits < 100 {
+                    waits += 1
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+                row.list?.debugHover(row)
+                CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) open=\(row.model?.selected == true ? 1 : 0)")
+            }
+            return true
+        }
         if let label = dict["tabHoverCard"] { CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout)"); return true }
         // boostZap=1|0: Boost editor's Zap on or off for the open page.
         if let z = dict["boostZap"] { main.debugZap(z == "1"); return true }

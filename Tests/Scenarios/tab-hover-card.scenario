@@ -1,3 +1,4 @@
+# promise: #1262
 # Settings ▸ Tabs ▸ "Tab card on hover", after Dia (Cra's own, not in Arc, off by default; CraCore TabHoverCard). Off, a
 # resting pointer gives a tab row Arc's ✕ and its name tip, and no card. On, the card comes 0.25 s after the pointer rests
 # on a tab row, the open one too, 198 pt wide and centred on the row, and the row shows no name tip while its card is up
@@ -6,7 +7,8 @@
 # takes the card away at once. The card's buttons act and close it: Pin moves the open tab to the pinned section, as ⌘D
 # does, and its card then says Unpin Tab; Split View puts another tab beside the open one. With Ask on Page off there is
 # no fourth button. The page's host shows under the name, as in Dia 1.60: under a name of one line in Dia's 91 pt card,
-# and under a name of two lines in a card one line taller. A rename from the keyboard, the pointer resting on the row,
+# and under a name of two lines in a card one line taller. A tab opened from the keyboard while its card is up turns the
+# card's Split View into Add Split View. A rename from the keyboard, the pointer resting on the row,
 # takes the card away at once. With two windows, Split View and Ask on Page act in the card's own window, also in one
 # behind the window in use.
 # A background copy's next sync moves the hover back to the real pointer and closes the card, so each card is read
@@ -84,6 +86,28 @@ cra://debug?tabHoverCardRow=n=with
 wait 0.5
 cra://debug?tabHoverCard=long
 expect-log tab hover card long: 198x107 dy=-?\d+ site=127\.0\.0\.1 buttons=
+
+# A card up for a tab that isn't open, then that tab opened from the keyboard while the pointer stays on its row: the
+# card now says Add Split View, and its Split View adds a pane beside the tab. It kept Open in Split View from when it
+# showed, and the button did nothing, as Open in Split View doesn't split the open tab with itself.
+cra://open?url=${PAGE}?n=switch
+wait 3
+cra://debug?selectTab=n=with
+cra://debug?tabHoverCardRow=n=switch
+wait 0.5
+cra://debug?tabHoverCard=not-open
+expect-log tab hover card not-open: 198x\d+ dy=-?\d+ site=127\.0\.0\.1 buttons=pin:1,favorite:1,split:1 help=Pin Tab\|Add to Favorites\|Open in Split View$
+cra://debug?tabHoverCardSelect=n=switch&label=opened
+expect-log tab hover card opened: 198x\d+ dy=-?\d+ site=127\.0\.0\.1 buttons=pin:1,favorite:1,split:1 help=Pin Tab\|Add to Favorites\|Add Split View open=1$
+cra://debug?tabHoverCardPress=split
+expect-log tab hover card press split: 1$
+wait 1
+cra://debug?split=opened
+expect-log split opened: panes=\S*n=switch \| +selected= downloads
+cra://dismiss
+wait 0.5
+cra://debug?selectTab=n=with
+wait 1
 
 # Rename Tab from the keyboard while the pointer rests on the open tab and its card is up: the card goes at once and
 # none comes while the field is open. It stayed: the card was asked for only when the hovered row changed, and the
