@@ -217,7 +217,7 @@ extension LittleWindowController {
             return true
         }
         guard networkHeld else { return false }
-        Task { @MainActor in browser.resumeInitialLoad() }
+        Task { @MainActor [weak browser] in browser?.resumeInitialLoad() }
         return true
     }
 

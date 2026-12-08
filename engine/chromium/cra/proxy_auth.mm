@@ -184,7 +184,7 @@ std::unique_ptr<content::LoginDelegate> CreateProxyLoginDelegate(
   }
   NSString* scheme = base::SysUTF8ToNSString(auth_info.challenger.scheme());
   NSString* host = base::SysUTF8ToNSString(auth_info.challenger.host());
-  NSString* authority = [NSString stringWithFormat:@"%@:%u", host, auth_info.challenger.port()];
+  NSString* authority = [NSString stringWithFormat:@"%@:%u", host, static_cast<unsigned>(auth_info.challenger.port())];
   NSString* wanted = [NSString stringWithFormat:@"%@/%@/%@/", profile_key, scheme, authority];
   // A one-shot connection test's account exists only in memory; it is not in the Keychain scan.
   NSString* account = EphemeralAccount(wanted);

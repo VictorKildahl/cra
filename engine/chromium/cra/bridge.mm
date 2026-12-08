@@ -2528,7 +2528,7 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
   BOOL _pendingFocus;
   // The saved back and forward list the page opens with (GitHub #273), until it has gone in.
   NSDictionary<NSString*, id>* _pendingHistory;
-  // The first load waits while the app puts persistent developer emulation in place.
+  // The first load waits while the app puts profile network preferences and persistent emulation in place.
   BOOL _initialLoadHeld;
   // An extension's side panel page (initWithFrame:extensionSidePanelURL:…).
   BOOL _sidePanel;
