@@ -123,6 +123,34 @@ enum BrowserManagerLifecycleTests {
         handedOff?.browser.close()
     }
 
+    @MainActor
+    private static func askedPageCloseCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/asked").id
+        manager.show(id, focus: false)
+        let page = manager.runtime(for: id)!.browser
+        let snapshot = manager.runtime(for: id)!.snapshotWork!
+        store.updateTab(id, title: "Loading failed", errorPage: true)
+        var closed: [UUID] = []
+        manager.pageClosed = { closed.append($0) }
+        var outcome: PageCloseAsk.Outcome?
+        _ = manager.askBeforeClosing(id) { outcome = $0 }
+        page.finishClose()
+        expect(outcome == .closed && manager.runtime(for: id) == nil && snapshot.isCancelled,
+               "a page permitting close retires its runtime and cancels its pending work")
+        expect(closed == [id] && !page.closeRequested,
+               "a page permitting close clears its extension action state without requesting another engine close")
+        expect(store.errorPageTitles[id] == nil, "a closed page leaves no error title on the tab")
+        manager.unload(id)
+        manager.show(id, focus: false)
+        store.updateTab(id, title: "Replacement error", errorPage: true)
+        page.finishClose()
+        expect(closed == [id] && store.errorPageTitles[id] == "Replacement error",
+               "a late close cannot clear the replacement page's state")
+        manager.closeAll()
+    }
+
     /// A page's full screen ends when its tab goes out of sight, as in Arc and Chrome: ⌘T and Return from a video in
     /// full screen opens the new page out of full screen, and the video goes to Picture in Picture. The window stayed
     /// full screen with the new page in it and the sidebar hidden, because nothing told the page or the window.
@@ -165,6 +193,7 @@ enum BrowserManagerLifecycleTests {
         mainDocumentLoadingCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
+        askedPageCloseCase()
         fullscreenTabLeftCase()
         await sparePagesCase()
         await tabFaviconsCase()

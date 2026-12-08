@@ -891,13 +891,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // CEF closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
         guard let rt = release(tabID) else { return }
-        redirectStates[tabID] = nil
-        // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
-        store.endErrorPage(tabID)
+        clearClosedPageState(tabID)
         log(tabID, "closes its page")
-        Perf.cancel(.pageLoad, tabID.uuidString)
-        Perf.cancel(.tabWake, tabID.uuidString)
-        pageClosed(tabID)
         rt.browser.containerView.isHidden = true
         closingBrowsers[ObjectIdentifier(rt.browser)] = rt.browser
         rt.closeQuestion?.cancel()
@@ -905,6 +900,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.browser.close()
         delegate?.browserManagerDidUpdate(tabID)
         delegate?.browserManagerPageWindowsChanged(focus: false)
+    }
+
+    /// Chromium can finish a close before the sidebar unloads the tab. Both paths retire the page's state once.
+    private func clearClosedPageState(_ tabID: UUID) {
+        redirectStates[tabID] = nil
+        // No page, no error page: the row shows the saved title of the last page that loaded (ErrorPageTitle).
+        store.endErrorPage(tabID)
+        Perf.cancel(.pageLoad, tabID.uuidString)
+        Perf.cancel(.tabWake, tabID.uuidString)
+        pageClosed(tabID)
         scheduleMemoryReclaim()
     }
 
@@ -3439,6 +3444,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let id = tabID(of: browser) else { return }
         let ask = runtimes[id]?.closeQuestion
         let released = release(id) != nil
+        if released { clearClosedPageState(id) }
         delegate?.browserManagerDidUpdate(id)
         delegate?.browserManagerPageWindowsChanged(focus: false)
         // Its tab was being closed and the page let it (#944): whoever asked closes the tab. The page went here, not in
