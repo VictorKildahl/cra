@@ -9,4 +9,27 @@ struct ProfileNetworkConfigurationTests {
         #expect(config.chromiumServer == "proxy.example.com:8080")
         #expect(config.chromiumPreferenceJSON == #"{"mode":"fixed_servers","server":"proxy.example.com:8080"}"#)
     }
+
+    @Test func chromiumServerSchemesMatchChromium() throws {
+        #expect(try ProfileNetworkConfiguration(scheme: .https, host: "secure.example.com", port: 8443).chromiumServer == "https://secure.example.com:8443")
+        #expect(try ProfileNetworkConfiguration(scheme: .socks4, host: "socks.example.com", port: 1080).chromiumServer == "socks4://socks.example.com:1080")
+        #expect(try ProfileNetworkConfiguration(scheme: .socks5, host: "socks.example.com", port: 1080).chromiumServer == "socks5://socks.example.com:1080")
+    }
+
+    @Test func acceptsHostnamesIPv4AndIPv6() throws {
+        #expect(try ProfileNetworkConfiguration(scheme: .http, host: "localhost", port: 1).host == "localhost")
+        #expect(try ProfileNetworkConfiguration(scheme: .http, host: "192.0.2.10", port: 65535).host == "192.0.2.10")
+        #expect(try ProfileNetworkConfiguration(scheme: .http, host: "[2001:db8::1]", port: 8080).host == "[2001:db8::1]")
+        #expect(try ProfileNetworkConfiguration(scheme: .http, host: "2001:db8::1", port: 8080).host == "[2001:db8::1]")
+    }
+
+    @Test func rejectsMalformedHostPortAndCredentials() {
+        #expect(throws: ProxyValidationError.emptyHost) { try ProfileNetworkConfiguration(scheme: .http, host: "", port: 8080) }
+        #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: " proxy.example.com", port: 8080) }
+        #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy/example.com", port: 8080) }
+        #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: "user@proxy.example.com", port: 8080) }
+        #expect(throws: ProxyValidationError.invalidPort) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 0) }
+        #expect(throws: ProxyValidationError.invalidPort) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 65536) }
+        #expect(throws: ProxyValidationError.credentialsUnsupported) { try ProfileNetworkConfiguration(scheme: .socks5, host: "proxy.example.com", port: 1080, username: "u") }
+    }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum ProxyScheme: String, Codable, Equatable, Sendable, CaseIterable {
@@ -5,6 +6,17 @@ public enum ProxyScheme: String, Codable, Equatable, Sendable, CaseIterable {
     case https
     case socks4
     case socks5
+
+    public var supportsCredentials: Bool {
+        self == .http || self == .https
+    }
+}
+
+public enum ProxyValidationError: Error, Equatable, Sendable {
+    case emptyHost
+    case invalidHost
+    case invalidPort
+    case credentialsUnsupported
 }
 
 public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
@@ -15,15 +27,30 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
     public var bypassList: [String]
 
     public init(scheme: ProxyScheme, host: String, port: Int, username: String? = nil, bypassList: [String] = []) throws {
+        guard port >= 1 && port <= 65_535 else { throw ProxyValidationError.invalidPort }
+        guard !host.isEmpty else { throw ProxyValidationError.emptyHost }
+        guard username == nil || scheme.supportsCredentials else { throw ProxyValidationError.credentialsUnsupported }
+        guard let canonicalHost = Self.canonicalHost(host) else { throw ProxyValidationError.invalidHost }
+
         self.scheme = scheme
-        self.host = host
+        self.host = canonicalHost
         self.port = port
         self.username = username
         self.bypassList = bypassList
     }
 
     public var chromiumServer: String {
-        "\(host):\(port)"
+        let authority = "\(host):\(port)"
+        switch scheme {
+        case .http:
+            return authority
+        case .https:
+            return "https://\(authority)"
+        case .socks4:
+            return "socks4://\(authority)"
+        case .socks5:
+            return "socks5://\(authority)"
+        }
     }
 
     public var chromiumPreferenceJSON: String {
@@ -36,5 +63,56 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
             return "{}"
         }
         return json
+    }
+
+    static func canonicalHost(_ host: String) -> String? {
+        guard host == host.trimmingCharacters(in: .whitespacesAndNewlines),
+              !host.contains(where: { $0 == "@" || $0 == "/" || $0 == "\\" || $0 == "?" || $0 == "#" || $0 == "%" || $0.isWhitespace || $0.isNewline }) else {
+            return nil
+        }
+
+        if host.hasPrefix("[") {
+            guard host.hasSuffix("]") else { return nil }
+            let inside = String(host.dropFirst().dropLast())
+            return isIPv6(inside) ? "[\(inside)]" : nil
+        }
+        if host.contains(":") {
+            return isIPv6(host) ? "[\(host)]" : nil
+        }
+        if isIPv4(host) || isHostname(host) {
+            return host.lowercased()
+        }
+        return nil
+    }
+
+    private static func isIPv4(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        return parts.allSatisfy { part in
+            guard !part.isEmpty, part.count <= 3, part.allSatisfy(\.isNumber), let value = Int(part), value <= 255 else { return false }
+            return part == "0" || !part.hasPrefix("0")
+        }
+    }
+
+    private static func isIPv6(_ host: String) -> Bool {
+        var address = in6_addr()
+        return host.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
+    }
+
+    private static func isHostname(_ host: String) -> Bool {
+        guard host.count <= 253 else { return false }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        for (index, label) in labels.enumerated() {
+            if label.isEmpty {
+                return index == labels.count - 1 && labels.count > 1
+            }
+            guard label.count <= 63,
+                  label.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }),
+                  label.first != "-",
+                  label.last != "-" else {
+                return false
+            }
+        }
+        return true
     }
 }
