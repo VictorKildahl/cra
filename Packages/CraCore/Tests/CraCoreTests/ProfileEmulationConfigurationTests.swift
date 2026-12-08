@@ -35,6 +35,29 @@ struct ProfileEmulationConfigurationTests {
         ])
     }
 
+    @Test func desktopAndMobilePresetsProduceValidConfigurations() throws {
+        for preset in ProfileEmulationPreset.allCases {
+            let configuration = try preset.configuration()
+
+            #expect(configuration.hasOverrides)
+            #expect(!configuration.overrideCommands.isEmpty)
+        }
+
+        let windows = try ProfileEmulationPreset.windowsDesktop.configuration()
+        #expect(windows.userAgent?.contains("Windows NT 10.0") == true)
+        #expect(windows.mobile == false)
+
+        let android = try ProfileEmulationPreset.androidMobile.configuration()
+        #expect(android.userAgent?.contains("Android 14") == true)
+        #expect(android.mobile == true)
+        #expect(android.touchEnabled == true)
+
+        let phoneViewport = try ProfileEmulationPreset.phoneSizedViewport.configuration()
+        #expect(phoneViewport.viewportWidth == 390)
+        #expect(phoneViewport.viewportHeight == 844)
+        #expect(phoneViewport.userAgent == nil)
+    }
+
     @Test func applicationCommandsClearRemovedGroupsBeforeApplyingCurrentOverrides() throws {
         let configuration = try ProfileEmulationConfiguration(timezoneID: "Europe/Paris")
         let methods = configuration.applicationCommands.map(\.method)

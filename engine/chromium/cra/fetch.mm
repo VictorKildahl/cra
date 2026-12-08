@@ -2,10 +2,12 @@
 
 #include "cra/fetch.h"
 
+#include <map>
 #include <memory>
 #include <set>
 #include <string>
 
+#include "base/files/file_path.h"
 #include "base/strings/sys_string_conversions.h"
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
@@ -38,16 +40,17 @@ constexpr net::NetworkTrafficAnnotationTag kTraffic = net::DefineNetworkTrafficA
       policy_exception_justification: "Not implemented."
     })");
 
-// Loaders stay alive until they answer.
-std::set<std::unique_ptr<network::SimpleURLLoader>>& InFlight() {
-  static auto* loaders = new std::set<std::unique_ptr<network::SimpleURLLoader>>();
+// Loaders stay alive until they answer. The profile-path key is data, not a Profile pointer:
+// cancellation must not touch a profile that Chromium may already have unloaded.
+std::map<std::string, std::set<std::unique_ptr<network::SimpleURLLoader>>>& InFlight() {
+  static auto* loaders = new std::map<std::string, std::set<std::unique_ptr<network::SimpleURLLoader>>>();
   return *loaders;
 }
 
 }  // namespace
 
-void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>* headers, bool restricted,
-           FetchDone done) {
+void Fetch(Profile* profile, const base::FilePath& profile_path, const GURL& url,
+           NSDictionary<NSString*, NSString*>* headers, bool restricted, FetchDone done) {
   FetchDone answer = [done copy];
   auto request = std::make_unique<network::ResourceRequest>();
   request->url = url;
@@ -71,13 +74,14 @@ void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>
   if (restricted) {
     loader->SetTimeoutDuration(base::Seconds(20));
   }
-  InFlight().insert(std::move(owned));
+  const std::string flight_key = profile_path.AsUTF8Unsafe();
+  InFlight()[flight_key].insert(std::move(owned));
   auto factory = profile->GetDefaultStoragePartition()->GetURLLoaderFactoryForBrowserProcess();
   loader->DownloadToString(
       factory.get(),
       base::BindOnce(
           [](network::SimpleURLLoader* loader, GURL asked, bool restricted, FetchDone answer,
-             std::optional<std::string> body) {
+             std::string flight_key, std::optional<std::string> body) {
             const network::mojom::URLResponseHead* head = loader->ResponseInfo();
             int code = head && head->headers ? head->headers->response_code() : 0;
             bool redirect = restricted && code >= 300 && code < 400;
@@ -94,18 +98,28 @@ void Fetch(Profile* profile, const GURL& url, NSDictionary<NSString*, NSString*>
             NSString* mime = head ? base::SysUTF8ToNSString(head->mime_type) : @"";
             NSString* text = body ? (base::SysUTF8ToNSString(*body) ?: @"") : @"";
             NSString* where = base::SysUTF8ToNSString(final_url.spec());
-            for (auto it = InFlight().begin(); it != InFlight().end(); ++it) {
-              if (it->get() == loader) {
-                InFlight().erase(it);
-                break;
+            auto group = InFlight().find(flight_key);
+            if (group != InFlight().end()) {
+              for (auto it = group->second.begin(); it != group->second.end(); ++it) {
+                if (it->get() == loader) {
+                  group->second.erase(it);
+                  break;
+                }
+              }
+              if (group->second.empty()) {
+                InFlight().erase(group);
               }
             }
             dispatch_async(dispatch_get_main_queue(), ^{
               answer(status, where, mime, text);
             });
           },
-          loader, url, restricted, answer),
+          loader, url, restricted, answer, flight_key),
       restricted ? 4 * 1024 * 1024 : 64 * 1024 * 1024);
+}
+
+void CancelFetches(const base::FilePath& profile_path) {
+  InFlight().erase(profile_path.AsUTF8Unsafe());
 }
 
 }  // namespace cra

@@ -3991,6 +3991,11 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
         });
     }
 }
++ (void)cancelFetchesForProfile:(NSString*)profilePath {
+    // The compatibility CEF bridge has no general fetch cancellation; proxy-test callers finish
+    // logically and the bounded engine request ends on its own.
+}
+
 + (void)sendBrowserDevToolsMethod:(NSString*)method params:(NSString*)params sessionID:(NSString*)sessionID
                        completion:(void (^)(NSString* _Nullable, NSString* _Nullable))completion {
     if (g_cdpWriteFD < 0) { completion(nil, @"no DevTools pipe"); return; }

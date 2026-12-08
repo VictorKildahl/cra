@@ -735,6 +735,8 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 + (void)fetchPluginURL:(NSString *)url headers:(nullable NSDictionary<NSString *, NSString *> *)headers
           profilePath:(nullable NSString *)profilePath
            completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
+/// Cancels unanswered fetches for one profile where the engine supports it (the explicit proxy test).
++ (void)cancelFetchesForProfile:(nullable NSString *)profilePath;
 /// Same, inside an attached target's session (Target.attachToTarget with flatten).
 + (void)sendBrowserDevToolsMethod:(NSString *)method params:(NSString *)params sessionID:(nullable NSString *)sessionID
                        completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;

@@ -18,6 +18,8 @@ struct ProfileNetworkEditor: View {
     @State private var testText: String?
     @State private var showingTestConsent = false
     @State private var testing = false
+    @State private var testStarted: Date?
+    @State private var lastTestDate: Date?
 
     init(profileID: UUID?, store: SidebarStore) {
         self.profileID = profileID
@@ -118,6 +120,13 @@ struct ProfileNetworkEditor: View {
                     .keyboardShortcut(.defaultAction)
                 Button(testing ? "Testing…" : "Test Connection…") { showingTestConsent = true }
                     .disabled(host.isEmpty || testing)
+                if testing {
+                    Button("Cancel") {
+                        ProxyConnectionTester.cancel()
+                        testing = false
+                        testText = "Test cancelled."
+                    }
+                }
                 if networks.managesProxy(for: profileID) {
                     Button("Use Browser Default") { clear() }
                 }
@@ -182,11 +191,13 @@ struct ProfileNetworkEditor: View {
         do {
             let config = try configuration()
             testing = true
+            testStarted = Date()
             errorText = nil
             testText = "Testing once in an isolated Chromium profile…"
             try ProxyConnectionTester.test(config, profileKey: ProfileNetworkStore.key(for: profileID), password: password.isEmpty ? nil : password) { result in
                 testing = false
-                testText = resultText(result)
+                lastTestDate = Date()
+                testText = resultText(result) + diagnosticsSuffix
             }
         } catch let error as ProxyValidationError {
             testing = false
@@ -195,6 +206,17 @@ struct ProfileNetworkEditor: View {
             testing = false
             errorText = "The isolated test profile could not be prepared."
         }
+    }
+
+    private var diagnosticsSuffix: String {
+        var parts: [String] = []
+        if let testStarted {
+            parts.append("\(Int((lastTestDate?.timeIntervalSince(testStarted) ?? 0) * 1000)) ms")
+        }
+        if let lastTestDate {
+            parts.append("tested at \(lastTestDate.formatted(date: .omitted, time: .shortened))")
+        }
+        return parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
     }
 
     private func resultText(_ result: ProxyConnectionResult) -> String {

@@ -80,6 +80,18 @@ struct ProfileEmulationEditor: View {
 
     private var editor: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Preset").font(.system(size: 12)).foregroundStyle(.secondary)
+                    .frame(width: 58, alignment: .leading)
+                Menu("Choose…") {
+                    ForEach(ProfileEmulationPreset.allCases, id: \.self) { preset in
+                        Button(preset.title) { apply(preset) }
+                    }
+                }
+                .controlSize(.small)
+                Text("Fills the fields below without saving them.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
             group("User Agent", enabled: $userAgentEnabled) {
                 TextField("User-Agent header", text: $userAgent)
                     .textFieldStyle(.roundedBorder).font(.system(size: 12))
@@ -159,6 +171,32 @@ struct ProfileEmulationEditor: View {
             touchEnabled: touchEnabled ? true : nil,
             maxTouchPoints: touchEnabled ? Int(maxTouchPoints) ?? -1 : nil
         )
+    }
+
+    private func apply(_ preset: ProfileEmulationPreset) {
+        guard let configuration = try? preset.configuration() else { return }
+        userAgentEnabled = configuration.userAgent != nil
+        userAgent = configuration.userAgent ?? ""
+        acceptLanguage = configuration.acceptLanguage ?? ""
+        viewportEnabled = configuration.viewportWidth != nil
+        viewportWidth = configuration.viewportWidth.map(String.init) ?? viewportWidth
+        viewportHeight = configuration.viewportHeight.map(String.init) ?? viewportHeight
+        deviceScaleFactor = configuration.deviceScaleFactor.map(number) ?? deviceScaleFactor
+        mobile = configuration.mobile ?? true
+        timezoneEnabled = configuration.timezoneID != nil
+        timezoneID = configuration.timezoneID ?? timezoneID
+        geolocationEnabled = configuration.latitude != nil
+        latitude = configuration.latitude.map(number) ?? latitude
+        longitude = configuration.longitude.map(number) ?? longitude
+        accuracy = configuration.accuracy.map(number) ?? accuracy
+        touchEnabled = configuration.touchEnabled != nil
+        maxTouchPoints = configuration.maxTouchPoints.map(String.init) ?? maxTouchPoints
+        errorText = nil
+        statusText = "Preset fields filled. Save to apply them."
+    }
+
+    private func number(_ value: Double) -> String {
+        value.rounded() == value ? String(Int(value)) : String(value)
     }
 
     private func save() {

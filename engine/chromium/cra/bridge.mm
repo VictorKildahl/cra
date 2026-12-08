@@ -5077,7 +5077,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   base::FilePath dir = ProfileDir(profilePath);
   ProfileManager* profiles = g_browser_process->profile_manager();
   if (Profile* profile = profiles->GetProfileByPath(dir)) {
-    cra::Fetch(profile, target, sent, restricted, done);
+    cra::Fetch(profile, dir, target, sent, restricted, done);
     return;
   }
   LoadingProfiles().insert(dir);
@@ -5087,9 +5087,16 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
                                    done(0, url, @"", @"");
                                    return;
                                  }
-                                 cra::Fetch(loaded, target, sent, restricted, done);
+                                 cra::Fetch(loaded, dir, target, sent, restricted, done);
                                }));
 }
++ (void)cancelFetchesForProfile:(NSString*)profilePath {
+  if (!g_ready || g_quitting) {
+    return;
+  }
+  cra::CancelFetches(ProfileDir(profilePath));
+}
+
 + (void)searchHistory:(NSString*)text
           profilePath:(NSString*)profilePath
              maxCount:(NSInteger)maxCount

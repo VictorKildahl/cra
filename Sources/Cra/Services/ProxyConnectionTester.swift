@@ -13,6 +13,7 @@ enum ProxyConnectionTestError: Error {
 enum ProxyConnectionTester {
     static let endpoint = "https://api.ipify.org?format=json"
     private static var active: UUID?
+    private static var activeProfilePath: String?
     private static var temporaryAccount: String?
 
     static func test(_ configuration: ProfileNetworkConfiguration, profileKey: String, password: String?, completion: @escaping @MainActor (ProxyConnectionResult) -> Void) throws {
@@ -28,10 +29,12 @@ enum ProxyConnectionTester {
         }
         let token = UUID()
         active = token
+        activeProfilePath = path
 
         func finish(_ result: ProxyConnectionResult) {
             guard active == token else { return }
             active = nil
+            activeProfilePath = nil
             if let account = temporaryAccount {
                 temporaryAccount = nil
                 CraCEFRuntime.clearTemporaryProxyCredential(account)
@@ -47,6 +50,24 @@ enum ProxyConnectionTester {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(25))
             finish(.unreachable)
+        }
+    }
+
+    /// User cancellation is logical in Swift and physical where the engine exposes fetch
+    /// cancellation: the completion is ignored, the ephemeral credential is cleared immediately,
+    /// and Chromium drops the hidden profile's unanswered request.
+    static func cancel() {
+        guard active != nil else { return }
+        active = nil
+        if let path = activeProfilePath {
+            activeProfilePath = nil
+            if CraCEFRuntime.responds(to: #selector(CraCEFRuntime.cancelFetches(forProfile:))) {
+                CraCEFRuntime.cancelFetches(forProfile: path)
+            }
+        }
+        if let account = temporaryAccount {
+            temporaryAccount = nil
+            CraCEFRuntime.clearTemporaryProxyCredential(account)
         }
     }
 
