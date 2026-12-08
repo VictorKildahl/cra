@@ -1931,7 +1931,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         guard let m = model, let list, !m.editing,
               SidebarRowPress.selectsOnPress(pressRow, clickCount: event.clickCount,
                                              modified: !event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty,
-                                             inPicks: list.closeGroup(for: m.id).count > 1),
+                                             inPicks: list.closeGroup(for: m.id).count > 1,
+                                             outsideShownSplit: list.outsideShownSplit(m.id)),
               !(canReset && iconRegion.contains(point)) else { return false }
         list.ui.iconWentBack = nil
         list.ui.tabBeforePress = list.store.selectedTabID(window: list.ui.windowID)

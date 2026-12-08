@@ -45,6 +45,15 @@ struct SidebarRowPressTests {
         #expect(SidebarRowPress.selectsOnPress(.tab, clickCount: 1, modified: false, inPicks: false))
     }
 
+    /// With a split on screen, a press on a tab outside it waits for the release (Victor, 8 Dec 2026): the split stays
+    /// while a drag from the tab aims at a place in it, and a click still opens the tab. A pane's own row switches on the press.
+    @Test func pressOutsideTheShownSplitWaitsForTheRelease() {
+        #expect(!SidebarRowPress.selectsOnPress(.tab, clickCount: 1, modified: false, outsideShownSplit: true))
+        #expect(SidebarRowPress.selectsOnPress(.tab, clickCount: 1, modified: false, outsideShownSplit: false))
+        #expect(SidebarRowPress.tabClick(command: false, shift: false, option: false, clickCount: 1, isOpen: false, canSplit: true) == .select,
+                "the release opens it")
+    }
+
     /// ⌥-click on another tab opens it in Split View with the open one, as in Arc (reported on X, 27 Nov 2026).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/922")) func optionClickOnAnotherTabSplitsIt() {
         func click(command: Bool = false, shift: Bool = false, option: Bool = false, count: Int = 1, open: Bool = false, canSplit: Bool = true) -> SidebarRowPress.TabClick {
