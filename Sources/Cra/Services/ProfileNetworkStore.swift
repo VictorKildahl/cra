@@ -53,8 +53,12 @@ final class ProfileNetworkStore {
         let account = ProxyCredentialKey.account(profileKey: profileKey, configuration: configuration)
 
         if configuration.username != nil {
-            guard let account, let password, !password.isEmpty else { throw ProfileNetworkStoreError.missingCredentialAccount }
-            try KeychainProxyCredentials.save(password: password, account: account)
+            guard let account else { throw ProfileNetworkStoreError.missingCredentialAccount }
+            if let password, !password.isEmpty {
+                try KeychainProxyCredentials.save(password: password, account: account)
+            } else if try !KeychainProxyCredentials.has(account: account) {
+                throw ProfileNetworkStoreError.missingCredentialAccount
+            }
         }
         for old in existingAccounts where old != account {
             try KeychainProxyCredentials.delete(account: old)

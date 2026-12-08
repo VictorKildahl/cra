@@ -40,6 +40,17 @@ enum KeychainProxyCredentials {
         return String(data: data, encoding: .utf8)
     }
 
+    static func has(account: String) throws -> Bool {
+        var query = baseQuery(account: account)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw ProxyCredentialStoreError.readFailed(status) }
+        return result != nil
+    }
+
     static func delete(account: String) throws {
         let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {

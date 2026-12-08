@@ -146,6 +146,9 @@ struct ProfilesPane: View {
             }
             .padding(.top, 9)
 
+            SettingsHeader("Network").padding(.top, 14)
+            SettingsCard { ProfileNetworkEditor(profileID: profileID, store: store) }
+
             SettingsHeader("Your Data and Settings").padding(.top, 14)
             SettingsCard {
                 ForEach(Array(Self.dataPages.enumerated()), id: \.offset) { i, page in
