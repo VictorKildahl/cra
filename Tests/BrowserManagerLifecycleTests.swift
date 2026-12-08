@@ -675,6 +675,23 @@ enum BrowserManagerLifecycleTests {
         expect(changes.count == 0 && cache.image(forKey: key) === blue, "the same icon reported again stores nothing")
         manager.browser(browser, didLoadFavicon: NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-orange.png")!, forURL: iconURL)
         expect(changes.count == 1 && cache.image(forKey: key) !== blue, "a new icon is stored")
+
+        // The same pixels still reach the disk when they aren't there yet (Greptile on #1375).
+        func onDisk(_ key: String) -> Bool {
+            FaviconCache.waitForWrites()
+            return FileManager.default.fileExists(atPath: AppPaths.favicons.appendingPathComponent(FaviconCache.fileName(key)).path)
+        }
+        let memoryOnly = "test-1374-memory-only"
+        cache.store(blue, forKey: memoryOnly, persist: false)
+        expect(!onDisk(memoryOnly), "an icon held in memory only isn't written")
+        cache.store(NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-blue.png")!, forKey: memoryOnly)
+        expect(onDisk(memoryOnly), "the same icon to be saved is written")
+        let lost = "test-1374-lost-file"
+        cache.store(blue, forKey: lost)
+        expect(onDisk(lost), "a new icon is written")
+        try? FileManager.default.removeItem(at: AppPaths.favicons.appendingPathComponent(FaviconCache.fileName(lost)))
+        cache.store(NSImage(contentsOfFile: "Tests/Fixtures/Pages/icon-blue.png")!, forKey: lost)
+        expect(onDisk(lost), "the same icon is written again when its file isn't there (a write that failed)")
     }
 
     // promise: #80

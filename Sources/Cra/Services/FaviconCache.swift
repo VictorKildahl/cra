@@ -12,7 +12,7 @@ final class FaviconCache {
 
     private var attemptedDiskLoad: Set<String> = []
 
-    /// Keys whose icon is held in memory only (`persist` false): an equal icon that should be saved is still written.
+    /// Keys whose icon is held in memory only (`persist` false): an equal icon that is to be saved is still written.
     private var unsaved: Set<String> = []
 
     private var dominant: [String: String] = [:]
@@ -204,10 +204,15 @@ extension FaviconCache {
 
     /// `persist` false keeps the icon in memory only (incognito pages).
     func store(_ image: NSImage, forKey key: String, persist: Bool = true) {
-        // Chromium reports a page's icon on every load and for each icon candidate (#1374): the same pixels again would
-        // still rebuild every list that reads `images` and write the file again.
-        if let old = images[key], !(persist && unsaved.contains(key)),
-           old === image || old.tiffRepresentation == image.tiffRepresentation { return }
+        // Chromium reports a page's icon on every load and for each icon candidate (#1374): the same pixels again change
+        // nothing on screen, so no list that reads `images` rebuilds. The file is still written when it isn't there: an
+        // icon held in memory only that is now to be saved, or a write that failed (a full disk) and was never retried.
+        if let old = images[key], old === image || old.tiffRepresentation == image.tiffRepresentation {
+            guard persist else { return }
+            let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
+            if unsaved.remove(key) != nil || !FileManager.default.fileExists(atPath: file.path) { Self.write(image, to: file) }
+            return
+        }
         if persist { unsaved.remove(key) } else { unsaved.insert(key) }
         dominant[key] = nil
         glyphTone[key] = nil
@@ -215,14 +220,20 @@ extension FaviconCache {
         selectionPalettes[key] = nil
         mainColors[key] = nil
         guard persist else { return }
-        let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
-        Self.persistenceQueue.async {
+        Self.write(image, to: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
+    }
+
+    private static func write(_ image: NSImage, to file: URL) {
+        persistenceQueue.async {
             guard let tiff = image.tiffRepresentation,
                   let rep = NSBitmapImageRep(data: tiff),
                   let png = rep.representation(using: .png, properties: [:]) else { return }
             try? png.write(to: file, options: .atomic)
         }
     }
+
+    /// Returns once the icon files asked for so far are written (tests).
+    static func waitForWrites() { persistenceQueue.sync {} }
 
     static func fileName(_ key: String) -> String {
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined()
