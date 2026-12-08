@@ -1,0 +1,61 @@
+# promise: #1372
+# Rename… on a favorite opens Arc's Rename Tab… dialog (the reporter's recording of Arc beside Cra): the tile has no
+# name to edit in place, so Cra's menu row did nothing. The dialog opens on the name the favorite shows, all of it
+# selected; Rename saves the new name, which the favorite keeps as a pinned tab again; Cancel keeps it; an emptied field
+# goes back to the page's title. Rename Tab (the command) on an open favorite asks in the same dialog, and so does a
+# favorite split's Rename…. The dialog's rules are CraCore's TabRenameDialogTests.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://open?url=${PAGE}?n=fav
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteName=1&label=before
+expect-log favorite name before: own=- shown=\S
+
+# The tile's Rename…: the dialog on the name it shows; Rename keeps the new one.
+cra://debug?favoriteMenu=1&label=menu&run=Rename%E2%80%A6
+wait 1
+cra://debug?dialogField=menu
+expect-log dialog field menu: Rename Tab… input=\S.* selected=all
+cra://debug?answerDialog=Rename&input=Mail%20box
+expect-log dialog Rename Tab… answered Rename
+cra://debug?favoriteName=1&label=renamed
+expect-log favorite name renamed: own=Mail box shown=Mail box$
+
+# Cancel keeps it.
+cra://debug?favoriteMenu=1&label=again&run=Rename%E2%80%A6
+wait 1
+cra://debug?dialogField=again
+expect-log dialog field again: Rename Tab… input=Mail box selected=all
+cra://debug?answerDialog=Cancel&input=Nope
+expect-log dialog Rename Tab… answered Cancel
+cra://debug?favoriteName=1&label=canceled
+expect-log favorite name canceled: own=Mail box shown=Mail box$
+
+# Rename Tab, the command, on the open favorite: the same dialog. An emptied field goes back to the page's title.
+cra://action/renameTab
+wait 1
+cra://debug?dialogField=command
+expect-log dialog field command: Rename Tab… input=Mail box selected=all
+cra://debug?answerDialog=Rename&input=
+expect-log dialog Rename Tab… answered Rename
+cra://debug?favoriteName=1&label=cleared
+expect-log favorite name cleared: own=- shown=\S
+reject-log favorite name cleared: .*shown=Mail box
+
+# A favorite split's Rename…: the same dialog.
+cra://open?url=${PAGE}?n=left
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteMenu=2&label=split&run=Rename%E2%80%A6
+wait 1
+cra://debug?answerDialog=Rename&input=Pair
+expect-log dialog Rename Tab… answered Rename
+cra://debug?favoriteName=2&label=split
+expect-log favorite name split: own=Pair shown=Pair$

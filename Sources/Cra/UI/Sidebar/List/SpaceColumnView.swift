@@ -2526,7 +2526,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             guard let grid else { return }
             store.setTileColor(tileColor, for: grid.spaceFavoriteIDs())
         }
-        MenuItems.add(m, action: "renameTab", title: "Rename…") { ui.renamingID = id }
+        // Arc's Rename Tab… dialog: the tile has no name to edit in place (#1372).
+        MenuItems.add(m, action: "renameTab", title: "Rename…") { actions.performAction("renameFavorite:\(id.uuidString)") }
         // Edit Pinned URL… and Replace Pinned URL with Current beside Rename…, flat (#76).
         if t.liveItemURL == nil {
             SidebarMenus.pinnedURLItems(m, id, navigatedAway: t.url != t.savedURL, store: store, actions: actions)

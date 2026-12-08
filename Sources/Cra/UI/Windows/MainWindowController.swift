@@ -925,6 +925,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 self?.addSplitPane(beside: uuid)
             } else if id.hasPrefix("find:"), let uuid = UUID(uuidString: String(id.dropFirst(5))) {
                 self?.showFindBar(on: uuid)
+            } else if id.hasPrefix("renameFavorite:"), let uuid = UUID(uuidString: String(id.dropFirst(15))) {
+                self?.showRenameTabDialog(uuid)
             } else if id.hasPrefix("castTab:"), let uuid = UUID(uuidString: String(id.dropFirst(8))) {
                 self?.castTab(uuid)
             } else if id.hasPrefix("notifyMe:"), let uuid = UUID(uuidString: String(id.dropFirst(9))) {

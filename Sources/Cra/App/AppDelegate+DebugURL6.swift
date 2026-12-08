@@ -581,6 +581,16 @@ extension AppDelegate {
             main.testFavoriteMenu(tile: n, label: dict["label"] ?? "\(n)", run: dict["run"])
             return true
         }
+        // favoriteName=<n>[&label=]: the n-th favorite of the front space, its own name ("-" for none) and the name it
+        // shows, the one Rename Tab… opens on (#1372).
+        if let n = dict["favoriteName"].flatMap(Int.init) {
+            let label = dict["label"] ?? "\(n)"
+            let favorites = store.children(of: store.focusedSpace(window: main.windowID).favoritesContainerID)
+            guard favorites.indices.contains(n - 1) else { CraLog.note("favorite name \(label): no favorite \(n)"); return true }
+            let item = favorites[n - 1]
+            CraLog.note("favorite name \(label): own=\(item.title ?? "-") shown=\(item.displayTitle)")
+            return true
+        }
         // liveTabs=<label>: each live folder's tabs, the address each shows and its item's, so a scenario sees
         // which ones a refresh or the expiry pass left (#697).
         if let label = dict["liveTabs"] {

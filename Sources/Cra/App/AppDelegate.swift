@@ -2499,7 +2499,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "joinNextMeeting":
             if let url = LiveCalendarClient.shared.nextCall()?.meetingURL { main.sidebarActions.openURL(url) } else { NSSound.beep() }
         // A pane has no row of its own: its split's name is edited.
-        case "renameTab": main.sidebarUI.renamingID = current.map { store.splitContaining($0)?.id ?? $0 }
+        // A favorite has no row to rename in: Arc's Rename Tab… dialog (#1372).
+        case "renameTab":
+            let target = current.map { store.splitContaining($0)?.id ?? $0 }
+            if let target, TabRenameDialog.asks(isFavorite: store.isFavorite(target)) {
+                main.showRenameTabDialog(target)
+            } else {
+                main.sidebarUI.renamingID = target
+            }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
         // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
