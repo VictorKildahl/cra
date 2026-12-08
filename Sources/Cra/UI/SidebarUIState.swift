@@ -383,6 +383,8 @@ final class SidebarActions {
     var closePane: (UUID) -> Void = { _ in }
     /// Split view: move a pane out into its own tab (Arc: "Separate Tab from Split").
     var separatePane: (UUID) -> Void = { _ in }
+    /// Split view: put the panes in a layout from the pane's split menu, that pane the big one (Links ▸ "Stack panes in a split").
+    var applySplitLayout: (SplitLayoutPreset, UUID) -> Void = { _, _ in }
     /// Split view: pane-level navigation (goBack/goForward/reload by tab).
     var paneNavigate: (UUID, String) -> Void = { _, _ in }
     /// Split view: open the command bar for one pane (edit its URL / fill an empty pane).

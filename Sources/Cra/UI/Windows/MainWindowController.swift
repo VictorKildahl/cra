@@ -280,6 +280,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 self.store.setSplitWidthFactors(split.id, factors.mapValues { Double($0) })
             }
         }
+        shell.onStacksResizeEnded = { [weak self] stacks in
+            guard let self else { return }
+            self.pageWindowsFollowLive = false
+            if let sel = self.selectedTabID, let split = self.store.splitContaining(sel) {
+                self.store.setSplitStacks(split.id, stacks)
+            }
+        }
         shell.onGridResizeEnded = { [weak self] factors in
             guard let self else { return }
             self.pageWindowsFollowLive = false
@@ -827,6 +834,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.toggleReader = { [weak self] id in self?.toggleReader(id) }
         sidebarActions.closePane = { [weak self] id in self?.closeSplitPane(id) }
         sidebarActions.separatePane = { [weak self] id in self?.separatePane(id) }
+        sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -883,6 +891,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // Popups from an extension's shortcut or chrome.action.openPopup() hang where the
         // menu bar's do: under the extension's toolbar button, else at the card's right end.
         // Arc puts every popup in one place, whatever opened it.
+        // Arc's titled window, or a popover on the button (Settings ▸ Extensions ▸ Popups, #1379), read as each opens.
+        ExtensionPopupWindow.style = { [weak app] in
+            ExtensionPopupStyle(attachedToIcon: app?.store.settings.extensionPopupsAttachedToIcon == true)
+        }
         ExtensionActions.shared.watchPopups { [weak app] id in
             // The window in use is Cra's main window or one of its children at any depth: a popup Chrome opens
             // (chrome.action.openPopup()) is key itself, a child of the page's host strip, a child of the window.
@@ -1168,6 +1180,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard store.splitContaining(id) != nil else { return }
         store.separateFromSplit(id)
         store.selectTab(id, window: windowID)
+    }
+
+    /// A layout from a pane's split menu (Links ▸ "Stack panes in a split", not in Arc): the split turns to the layout's
+    /// orientation, its panes go in its lines with `main` the big one, and every line and pane starts with an equal share.
+    func applySplitLayout(_ preset: SplitLayoutPreset, main: UUID) {
+        guard let split = store.splitContaining(main) else { return }
+        if split.split?.orientation != preset.orientation { store.flipSplitOrientation(split.id) }
+        store.setSplitWidthFactors(split.id, [:])
+        store.setSplitGridFactors(split.id, nil)
+        store.setSplitStacks(split.id, preset.stacks(split.children, main: main))
+        CraLog.note("splitLayout: \(preset.rawValue)")
     }
 
     /// Arc's View ▸ Expand Current Split: the pane takes the window and the other panes keep the
@@ -1476,13 +1499,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             keyboardLockEscape.reset()
             pendingNoticeToast = nil
         }
-        // Arc's "To exit full screen, press ⎋." Cra takes a page full screen itself (cra-fullscreen-status.patch),
+        let step = pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
+                                             closing: isTornDown || isPutAway)
+        // Arc's "To exit full screen, press ⎋.", only when the page takes the window full screen with it: none in a
+        // window the user had made full screen (#1373). Cra takes a page full screen itself (cra-fullscreen-status.patch),
         // so Chrome's own notice for it never comes; it shows once the window is full screen.
-        if fullscreen, let toast = ExclusiveAccessNotice.fullscreen.toast(inLittleWindow: false) {
-            if window.styleMask.contains(.fullScreen) { showNoticeToast(toast) } else { pendingNoticeToast = toast }
-        }
-        switch pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
-                                         closing: isTornDown || isPutAway) {
+        if let toast = ExclusiveAccessNotice.pageFullscreenToast(step) { pendingNoticeToast = toast }
+        switch step {
         case .enter, .leave: window.toggleFullScreen(nil)
         case .stay: break
         }

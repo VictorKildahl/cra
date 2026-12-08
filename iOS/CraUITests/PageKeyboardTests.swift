@@ -29,7 +29,6 @@ final class PageKeyboardTests: BrowserTestCase {
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         sleep(1)
         prompt.typeText("Can you see me")
-        sleep(1)
         keep("typing into \(title)")
         XCTAssertLessThanOrEqual(prompt.frame.maxY, keyboard.frame.minY + 1,
                                  "the composer \(prompt.frame) is above the keyboard \(keyboard.frame)")
@@ -46,7 +45,6 @@ final class PageKeyboardTests: BrowserTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         let bar = app.buttons["bar-search"]
         XCTAssertTrue(bar.waitForExistence(timeout: 5))
-        sleep(1)
         keep("\(title) after the keyboard")
         XCTAssertGreaterThan(prompt.frame.minY, keyboardTop, "the composer \(prompt.frame) went back down")
         XCTAssertLessThanOrEqual(send.frame.maxY, bar.frame.minY,

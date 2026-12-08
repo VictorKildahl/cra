@@ -10,7 +10,7 @@ enum AgentMarkColors {
     static var dia: [CGColor] {
         MCPAgentPresence.PageGlow.colours.map { NSColor(srgbRed: $0.red, green: $0.green, blue: $0.blue, alpha: 1).cgColor }
     }
-    static var moves: Bool { MCPAgentPresence.SidebarMark.moves(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+    static var moves: Bool { MCPAgentPresence.SidebarMark.moves(reduceMotion: ReduceMotion.isOn) }
 }
 
 /// A thin ring in Dia's gradient, a light running round it: the agent card's spinner. With Reduce Motion it stays still.

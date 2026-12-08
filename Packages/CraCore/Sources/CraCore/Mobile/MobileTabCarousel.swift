@@ -267,10 +267,15 @@ public enum MobileTabCarousel {
         }
     }
 
-    /// Whether a card dragged up by `translation` (negative: up) at `velocity` is thrown away.
+    /// Whether a card dragged up by `translation` (negative: up) at `velocity` is thrown away: far enough, or flicked,
+    /// and a flick of `flickAlone` or faster even before it has moved (UIKit can begin and end a quick pan in one batch
+    /// of touches, translation 0).
     public static func closes(translation: CGFloat, velocity: CGFloat) -> Bool {
-        translation < -120 || (translation < -30 && velocity < -700)
+        translation < -120 || (translation < -30 && velocity < -700) || (translation <= 0 && velocity < -flickAlone)
     }
+
+    /// The speed up, in points a second, that throws a card away by itself (a thumb's flick runs 2,000–4,000).
+    public static let flickAlone: CGFloat = 2000
 
     /// The slowest a thrown card leaves, in points a second: let go slowly after dragging it past
     /// `closes`' distance, it still goes briskly.

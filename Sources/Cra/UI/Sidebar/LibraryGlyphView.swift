@@ -23,7 +23,7 @@ final class LibraryGlyphView: NSView {
         guard pose != motion.target else { return }
         framesSinceChange = 0
         // With Reduce Motion the glyph takes its new place at once.
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || window == nil {
+        if ReduceMotion.isOn || window == nil {
             motion = LibraryGlyph.Motion(at: pose)
             needsDisplay = true
             return

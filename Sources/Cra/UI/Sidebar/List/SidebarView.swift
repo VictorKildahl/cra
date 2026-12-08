@@ -39,6 +39,9 @@ final class SidebarView: NSView {
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
+    var debugMoreRows: [String] { topBar.debugMoreRows }
+    /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
+    func debugOpenMore() -> Bool { topBar.debugOpenMore() }
 
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
@@ -967,17 +970,45 @@ final class SidebarTopBarView: NSView {
         return SidebarCreationMenuColors(SidebarMoreMenu.tones(theme: dark ? theme : theme.shown, dark: dark))
     }
 
-    /// The narrow header's ••• (Arc 1.17x, #287): Reload and Toggle Sidebar with their shortcuts,
-    /// in a popover under the button, which shows ✕ while it's open.
+    /// The narrow header's ••• rows (CraCore's SidebarMoreMenu.rows): Reload and Toggle Sidebar with their shortcuts, and on
+    /// a Developer Mode page Force Reload and Clear Cookies between them, as Arc's (#287, Discussion #1336).
+    private func moreItems() -> [SidebarMorePanel.Item] {
+        let keys = { (id: String) in KeyBindingRegistry.shared.action(id)?.primary?.caps ?? [] }
+        let tab = store.selectedTab(window: ui.windowID)?.tab
+        let developer = tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false
+        return SidebarMoreMenu.rows(developerMode: developer).map { row in
+            let symbol = switch row.action {
+            case "hardReload": SidebarSymbols.ignoreCacheReload
+            case "clearCookies": "arrow.triangle.2.circlepath"
+            case "toggleSidebar": store.settings.sidebarSide.toggleSymbol
+            default: "arrow.clockwise"
+            }
+            return .init(symbol: symbol, title: row.title, keys: keys(row.action), enabled: !row.needsTab || tab != nil) { [weak self] in
+                switch row.action {
+                case "reload": self?.actions.reload()
+                case "toggleSidebar": self?.actions.toggleSidebar()
+                default: self?.actions.performAction(row.action)
+                }
+            }
+        }
+    }
+
+    /// What the narrow header's ••• lists, "Title keys" per row, for scenarios (Discussion #1336).
+    var debugMoreRows: [String] {
+        moreItems().map { ([$0.title] + $0.keys).joined(separator: " ") + ($0.enabled ? "" : " (dimmed)") }
+    }
+
+    func debugOpenMore() -> Bool {
+        guard buttons["more"] != nil else { return false }
+        if morePanel == nil { toggleMorePanel() }
+        return morePanel != nil
+    }
+
+    /// The narrow header's ••• (Arc 1.17x, #287): its rows in a popover under the button, which shows ✕ while it's open.
     private func toggleMorePanel() {
         if let p = morePanel { p.dismiss(); return }
         guard let window, let b = buttons["more"] else { return }
-        let keys = { (id: String) in KeyBindingRegistry.shared.action(id)?.primary?.caps ?? [] }
-        let hasTab = store.selectedTab(window: ui.windowID) != nil
-        let panel = SidebarMorePanel(items: [
-            .init(symbol: "arrow.clockwise", title: "Reload", keys: keys("reload"), enabled: hasTab) { [weak self] in self?.actions.reload() },
-            .init(symbol: store.settings.sidebarSide.toggleSymbol, title: "Toggle Sidebar", keys: keys("toggleSidebar"), enabled: true) { [weak self] in self?.actions.toggleSidebar() },
-        ], colors: moreMenuColors())
+        let panel = SidebarMorePanel(items: moreItems(), colors: moreMenuColors())
         panel.onClose = { [weak self] in
             self?.morePanel = nil
             self?.apply()
@@ -2338,7 +2369,7 @@ final class LibraryButtonView: NSView {
         let opacity: Float = on ? 1 : 0
         guard binImage.opacity != opacity else { return }
         CATransaction.begin()
-        CATransaction.setAnimationDuration(on && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.2 : 0)
+        CATransaction.setAnimationDuration(on && !ReduceMotion.isOn ? 0.2 : 0)
         CATransaction.setDisableActions(!on)
         binImage.opacity = opacity
         CATransaction.commit()

@@ -11,12 +11,23 @@ import CoreGraphics
 /// default, `TabSize.narrow`): tiles at least 32 pt wide and 6 pt apart, as many columns as fit (up to four)
 /// however many favorites there are, so a 165 pt sidebar keeps four per row; a tile is as tall as it is wide,
 /// up to the Tab height's tile.
+///
+/// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): Arc never puts more than four
+/// side by side, however wide the sidebar. Set to 5–8, the grid is the narrow sidebar's (32 pt tiles at least, 6 pt
+/// apart, square while narrower than tall, no evening out of the rows) with that many columns at most, as many as the
+/// width fits: a 230 pt sidebar fits five, Arc's widest (500 pt) eight.
 public struct FavoritesLayout: Equatable {
     public static let tileHeight: CGFloat = 47
     public static let gap: CGFloat = 8
     /// A narrow sidebar's tiles (Discussions #988).
     public static let narrowGap: CGFloat = 6
     public static let narrowMinTileWidth: CGFloat = 32
+    /// Arc's most favorites per row, and what Settings ▸ Tabs ▸ Favorites per row offers past it.
+    public static let arcPerRow = 4
+    public static let perRowRange: ClosedRange<Int> = 4...8
+
+    /// A stored Favorites per row as the grid uses it: within `perRowRange`.
+    public static func clampedPerRow(_ n: Int) -> Int { min(perRowRange.upperBound, max(perRowRange.lowerBound, n)) }
 
     public let count: Int
     public let width: CGFloat
@@ -34,17 +45,20 @@ public struct FavoritesLayout: Equatable {
         self.init(count: count, width: width, size: TabSize(height: density.tabHeight))
     }
 
+    /// The narrow sidebar's grid: "Fit more in a narrow sidebar" on, or Favorites per row past Arc's four.
+    public var dense: Bool { size.narrow || size.favoritesPerRow > Self.arcPerRow }
+
     /// The space between two tiles, across and down.
-    public var spacing: CGFloat { size.narrow ? Self.narrowGap : Self.gap }
+    public var spacing: CGFloat { dense ? Self.narrowGap : Self.gap }
 
     /// A tile's height: Arc's 47 at Arc's tab height, 36 at 32 (`TabSize.tileHeight`). In a narrow sidebar's
     /// grid, its width when that is less, so the tiles stay square.
-    public var rowHeight: CGFloat { size.narrow ? min(size.tileHeight, tileWidth.rounded(.down)) : size.tileHeight }
+    public var rowHeight: CGFloat { dense ? min(size.tileHeight, tileWidth.rounded(.down)) : size.tileHeight }
 
     public var columns: Int {
-        let narrow = size.narrow, gap = spacing, least = narrow ? Self.narrowMinTileWidth : Self.tileHeight
-        let widest = (1...4).last { (width - CGFloat($0 - 1) * gap) / CGFloat($0) >= least } ?? 1
-        guard count > 0, !narrow else { return widest }
+        let dense = dense, gap = spacing, least = dense ? Self.narrowMinTileWidth : Self.tileHeight
+        let widest = (1...size.favoritesPerRow).last { (width - CGFloat($0 - 1) * gap) / CGFloat($0) >= least } ?? 1
+        guard count > 0, !dense else { return widest }
         let rows = (count + widest - 1) / widest
         return (count + rows - 1) / rows
     }

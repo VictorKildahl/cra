@@ -1293,6 +1293,10 @@ extension SidebarStore {
         s.symbol = data.symbol
         s.widthFactors = Dictionary(uniqueKeysWithValues: data.widthFactors.compactMap { k, v in copies[k].map { ($0, v) } })
         s.grid = data.grid
+        s.stacks = data.stacks.map { st in
+            SplitStacks(lines: st.lines.map { $0.compactMap { copies[$0] } }.filter { !$0.isEmpty }, lineFactors: st.lineFactors,
+                        paneFactors: Dictionary(uniqueKeysWithValues: st.paneFactors.compactMap { k, v in copies[k].map { ($0, v) } }))
+        }
         s.focusTabID = data.focusTabID.flatMap { copies[$0] } ?? split.children.first
         split.data = .split(s)
         items[split.id] = split
@@ -1631,8 +1635,8 @@ extension SidebarStore {
         if fromParent == newParent, let old = oldIndex, old < at { at -= 1 }
         at = min(max(0, at), parent.children.count)
         parent.children.insert(id, at: at)
-        // On cards a ⌘-click group that a group is dropped into is the person's, and stays (LinkGroupFolder.taking).
-        items[newParent] = LinkGroupFolder.taking(it, into: parent, cards: settings.folderCards)
+        // A ⌘-click group that a folder is dropped into is the person's, and stays (LinkGroupFolder.taking).
+        items[newParent] = LinkGroupFolder.taking(it, into: parent)
         it.parentID = newParent
         if var t = it.tab {
             // Moving into a pinned section makes the current page the home.
@@ -1938,6 +1942,17 @@ extension SidebarStore {
     func setSplitGridFactors(_ splitID: UUID, _ factors: SplitGridFactors?) {
         guard var split = items[splitID], var s = split.split else { return }
         s.grid = factors
+        split.data = .split(s)
+        items[splitID] = split
+        touch()
+    }
+
+    /// A stacked split's lines and sizes (Links ▸ "Stack panes in a split"); nil goes back to Arc's row or column.
+    func setSplitStacks(_ splitID: UUID, _ stacks: SplitStacks?) {
+        guard var split = items[splitID], var s = split.split else { return }
+        s.stacks = stacks.map { $0.pruned(to: split.children) }
+        // The panes in reading order, down each stack, so the sidebar's row and pane order match what shows.
+        if let order = s.stacks?.order, order.count == split.children.count { split.children = order }
         split.data = .split(s)
         items[splitID] = split
         touch()
@@ -2285,8 +2300,8 @@ extension SidebarStore {
         items[folder.id] = folder
         var p = items[parent]!
         p.children.insert(folder.id, at: min(index ?? p.children.count, p.children.count))
-        // On cards a ⌘-click group that gets a group inside it is the person's, and stays (LinkGroupFolder.taking).
-        items[parent] = LinkGroupFolder.taking(folder, into: p, cards: settings.folderCards)
+        // A ⌘-click group that gets a folder inside it is the person's, and stays (LinkGroupFolder.taking).
+        items[parent] = LinkGroupFolder.taking(folder, into: p)
         prefs.expandedFolders.insert(folder.id)
         // A collapsed pinned list would hide the new folder (and its rename field).
         if case .pinned(let sid)? = rootContainer(of: parent) { prefs.collapsedPinnedSpaces.remove(sid) }

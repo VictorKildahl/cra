@@ -665,9 +665,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// The band's colour for a page, as hex: its theme-color, else its own background.
     private func bandFill(for page: WebPage) -> String? {
-        MobileStatusBand.fill(themeColor: Palette.hex(page.webView.themeColor, traits: traitCollection),
-                              underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
-                              incognito: page.isIncognito)
+        let theme = Palette.hex(page.webView.themeColor, traits: traitCollection)
+        return MobileStatusBand.fill(themeColor: page.isDrawnDark ? theme.flatMap(MobileDarkWebsites.drawn) : theme,
+                                     underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
+                                     incognito: page.isIncognito)
     }
 
     /// The band's bottom edge stays on the page's visible top as the pull grows it; the ring sits
@@ -721,13 +722,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let safeTop = view.safeAreaInsets.top
         // Under the status band: an incognito tab's is taller (`MobileStatusBand.height`).
         let band = MobileStatusBand.height(safeTop: safeTop, incognito: shownPage?.isIncognito ?? false)
-        var top = band + (pagePull ?? 0)
-        if drawerProgress > 0.001 {
-            let scale = MobilePageBehindSearch.transform(in: view.bounds.size, safeTop: safeTop,
-                                                         progress: drawerProgress).scale
-            top += band * ((1 - drawerProgress) / max(scale, 0.001) - 1)
-        }
-        return top
+        // Behind the search sheet, the page's top stays on the band's edge as the card goes back, never above it.
+        return MobilePageBehindSearch.pageTop(band: band, in: view.bounds.size, safeTop: safeTop, progress: drawerProgress)
+            + (pagePull ?? 0)
     }
 
     /// Lays out what the bar's own travel changes: the page's bottom edge, the bar and its
@@ -1657,7 +1654,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let page = store.page(for: tab)
         page.siteOptions = { [weak self] host in self?.settings.value.options(for: host) ?? MobileSiteOptions() }
         page.appLinks = { [weak self] in self?.settings.value.openAppLinksIn ?? .nativeApp }
+        page.darkWebsites = settings.value.darkWebsites
         return page
+    }
+
+    /// App Settings ▸ Dark Websites reaches every open page at once.
+    func applyDarkWebsites() {
+        for page in store.loadedPages { page.darkWebsites = settings.value.darkWebsites }
     }
 
     /// Starts a page with nothing in it yet on its tab's content: Browse for Me's answer, where
@@ -2183,7 +2186,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func presentSettings(site host: String?, startingAtSite: Bool) {
         let model = SettingsModel(store: settings, host: host, canSummarize: BrowseForMe.isOffered)
         model.done = { [weak self] in self?.dismiss(animated: true) }
-        model.changed = { [weak self] in self?.view.setNeedsLayout() }
+        model.changed = { [weak self] in
+            self?.view.setNeedsLayout()
+            self?.applyDarkWebsites()
+        }
         model.showArchive = { [weak self] in self?.showArchive() }
         model.showOnboarding = { [weak self] in self?.showOnboarding() }
         model.showIconDock = { [weak self] in

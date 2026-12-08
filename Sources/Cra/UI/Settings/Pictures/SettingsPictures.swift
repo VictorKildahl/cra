@@ -118,6 +118,38 @@ extension SettingsArt {
         }
     }
 
+    /// Favorites per row (Discord #help, Abid; not in Arc): two rows of favorites, `perRow` to a row, over two tabs.
+    /// Arc's four are its 47 pt tiles; past four they are the narrow sidebar's small squares.
+    static func favoritesPerRow(_ perRow: Int) -> some View {
+        let t = ArtTint.sky
+        let logos = [blue, red, yellow, green, purple, blue, red, green]
+        let n = FavoritesLayout.clampedPerRow(perRow), gap: CGFloat = n > 4 ? 1.2 : 1.6
+        let w = (34 - CGFloat(n - 1) * gap) / CGFloat(n), h = n > 4 ? w : 7.5
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                VStack(spacing: gap) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: gap) {
+                            ForEach(0..<n, id: \.self) { c in
+                                RoundedRectangle(cornerRadius: min(2.5, w / 3), style: .continuous)
+                                    .fill(Color.white.opacity(r == 0 && c == 0 ? 1 : 0.55))
+                                    .frame(width: w, height: h)
+                                    .overlay(RoundedRectangle(cornerRadius: 0.8, style: .continuous)
+                                        .fill(logos[(r * n + c) % logos.count]).frame(width: min(5, w * 0.55), height: min(5, w * 0.55)))
+                            }
+                        }
+                    }
+                }
+                .frame(width: 34)
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                ArtTabRow(favicon: purple, width: 34, title: 0.7, height: 6)
+            }
+            .at(24, 3)
+        }
+    }
+
     /// Discussions #988 (tronic1983): a narrow sidebar that still holds seven pinned extensions in one row, four
     /// square favorites per row and every space's icon in the dock.
     static var narrowSidebar: some View {
@@ -524,5 +556,46 @@ extension SettingsArt {
             }
             .at(9, 5)
         }
+    }
+
+    /// Settings ▸ Extensions ▸ Popups (#1379): an extension's popup hanging from its toolbar button by an arrow.
+    static var extensionPopupsAttachedToIcon: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3, toolbar: true) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 26).padding(.leading, 4).padding(.top, 5)
+                    // The extension's button at the toolbar's right end.
+                    RoundedRectangle(cornerRadius: 0.8, style: .continuous).fill(t.ink)
+                        .frame(width: 3.6, height: 3.6)
+                        .at(41, -4.8)
+                    ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6)
+                        .fill(Color.white)
+                        .overlay(ArtPopoverShape(arrowX: 18.8, arrowHeight: 2.6).stroke(t.ink.opacity(0.35), lineWidth: 0.5))
+                        .frame(width: 24, height: 26)
+                        .artLift(2)
+                        .at(24, 0.6)
+                    ArtLines(count: 4, width: 16, height: 1.6, spacing: 2.4, color: t.theme.opacity(0.7))
+                        .at(28, 7)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+}
+
+/// A popover: a rounded body with an arrow on its top edge at `arrowX` (#1379's picture).
+struct ArtPopoverShape: Shape {
+    var arrowX: CGFloat
+    var arrowHeight: CGFloat
+    func path(in rect: CGRect) -> Path {
+        let top = rect.minY + arrowHeight, half = arrowHeight * 1.1
+        var p = Path(roundedRect: CGRect(x: rect.minX, y: top, width: rect.width, height: rect.height - arrowHeight),
+                     cornerRadius: 2.5, style: .continuous)
+        p.move(to: CGPoint(x: rect.minX + arrowX - half, y: top + 0.5))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.minX + arrowX + half, y: top + 0.5))
+        p.closeSubpath()
+        return p
     }
 }

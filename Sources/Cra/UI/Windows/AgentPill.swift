@@ -405,7 +405,7 @@ final class AgentPill {
         return l
     }
 
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduceMotion: Bool { ReduceMotion.isOn }
 
     /// The way in: up a little from below, fading in, on a soft spring.
     private func appear() {

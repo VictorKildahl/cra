@@ -429,6 +429,8 @@ extension AppDelegate {
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
+        // reduceMotion=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce motion.
+        if let v = dict["reduceMotion"] { ReduceMotion.force(v == "system" ? nil : v == "on"); return true }
         // nowPlayingTint=arc|theme: Settings ▸ Tabs ▸ "Player in the space's colour" switched (Ideas #366).
         if let v = dict["nowPlayingTint"].flatMap(NowPlayingTint.init(rawValue:)) { store.settings.nowPlayingTint = v; return true }
         // sidebarPlayer=on|off: Settings ▸ Tabs ▸ "Sidebar player" switched (#1317).
@@ -503,6 +505,8 @@ extension AppDelegate {
         // narrowSidebarOn=1|0: Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched (Discussions #988).
         // spaceDock=<label>: "space dock <label>: <mark>@<width> … buttons=<library><plus>", the window's dock.
         if let v = dict["narrowSidebarOn"] { store.settings.narrowSidebar = v == "1"; return true }
+        // favoritesPerRow=<n>: Settings ▸ Tabs ▸ Favorites per row moved there, as the slider does (Discord #help, Abid).
+        if let v = dict["favoritesPerRow"].flatMap(Int.init) { store.settings.favoritesPerRow = FavoritesLayout.clampedPerRow(v); return true }
         // favoritesGrid=<label>: "favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>", the shown favorites.
         if let label = dict["favoritesGrid"] {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")

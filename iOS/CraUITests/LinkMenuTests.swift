@@ -102,7 +102,6 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 5), "the background tab is in the row")
         XCTAssertEqual(card.label, "Later")
         XCTAssertEqual(app.buttons["tab-card-0"].label, "First")
-        sleep(1)
         keep("tab-row-with-background-tab")
     }
 
@@ -174,7 +173,6 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertEqual(card.label, "Waiting")
         XCTAssertEqual(app.buttons["tab-card-0"].label, "First")
         XCTAssertEqual(app.buttons["tab-card-1"].label, "Secret")
-        sleep(1)
         keep("tab-row-with-private-background-tab")
         card.tap()
         waitForPage("Waiting")
@@ -196,7 +194,6 @@ final class LinkMenuTests: BrowserTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         let value = field.value as? String ?? ""
         XCTAssertTrue(value.hasPrefix("data:text/html,") && value.contains("First"), "the page's address is in the field: \(value)")
-        sleep(1)
         keep("address-editing")
         // Selected, so what is typed replaces it.
         field.typeText(Self.page("Second") + "\n")

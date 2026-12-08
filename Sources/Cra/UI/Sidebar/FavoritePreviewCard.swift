@@ -580,7 +580,7 @@ private final class PreviewPanel: NSPanel {
         fade.fromValue = 0
         fade.toValue = 1
         var animations: [CAAnimation] = [fade]
-        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if !ReduceMotion.isOn {
             let grow = CABasicAnimation(keyPath: "transform.scale")
             grow.fromValue = FavoritePreviewMotion.openScale
             grow.toValue = 1
@@ -604,7 +604,7 @@ private final class PreviewPanel: NSPanel {
         fade.toValue = 0
         let shrink = CABasicAnimation(keyPath: "transform.scale")
         shrink.fromValue = 1
-        shrink.toValue = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : FavoritePreviewMotion.closeScale
+        shrink.toValue = ReduceMotion.isOn ? 1 : FavoritePreviewMotion.closeScale
         let group = CAAnimationGroup()
         group.animations = [fade, shrink]
         group.duration = FavoritePreviewMotion.closeDuration

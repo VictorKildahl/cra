@@ -649,7 +649,7 @@ private final class SiteActionButton: SiteHoverView {
         let target = hovered ? Self.hoverScale : 1
         guard target != scale else { return }
         scale = target
-        applyScale(animated: window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        applyScale(animated: window != nil && !ReduceMotion.isOn)
     }
 
     /// The fill, outline and glyph scaled about the button's middle (its layer's sublayers, from the layer's anchor at its corner).

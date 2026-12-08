@@ -6,7 +6,7 @@ final class TabOrderTests: BrowserTestCase {
     private func rowTitles() -> [String] {
         let cards = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 5))
-        sleep(1)
+        settle(cards.firstMatch)
         return cards.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }.map(\.label)
     }
 

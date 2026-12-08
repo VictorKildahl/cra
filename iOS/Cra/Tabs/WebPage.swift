@@ -98,6 +98,18 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
     var wantsDesktopSite = false
     /// App Settings ▸ Open App Links in...
     var appLinks: () -> MobileAppLinks = { .nativeApp }
+    /// App Settings ▸ Dark Websites (`MobileDarkWebsites`): its script runs in every page this tab loads from now on,
+    /// and the page showing turns dark or back at once.
+    var darkWebsites = false {
+        didSet {
+            guard darkWebsites != oldValue else { return }
+            installScripts()
+            webView.evaluateJavaScript(darkWebsites ? MobileDarkWebsites.script : MobileDarkWebsites.offScript)
+        }
+    }
+    /// The page showing is drawn dark by Dark Websites: the colours read from its style are drawn turned round
+    /// (`MobileDarkWebsites.drawn`).
+    private(set) var isDrawnDark = false
     /// The page shows Translate's words (MobileTranslate); a new page starts untranslated.
     var isTranslated = false
     /// What applies on a site: the app's settings, asked at every navigation.
@@ -169,6 +181,7 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
             siteOptions = opener.siteOptions
             appLinks = opener.appLinks
             wantsDesktopSite = opener.wantsDesktopSite
+            darkWebsites = opener.darkWebsites
         }
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -184,9 +197,9 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         webView.scrollView.panGestureRecognizer.addTarget(self, action: #selector(panChanged(_:)))
         let controller = webView.configuration.userContentController
         controller.add(WeakScriptHandler(self), name: "craBlocked")
-        controller.addUserScript(WKUserScript(source: Self.failedRequestScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         controller.add(WeakScriptHandler(self), name: "craDrawn")
-        controller.addUserScript(WKUserScript(source: Self.drawnScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.add(WeakScriptHandler(self), name: MobileDarkWebsites.messageName)
+        installScripts()
         observations = [
             webView.observe(\.title) { [weak self] _, _ in self?.changed() },
             webView.observe(\.url) { [weak self] _, _ in self?.changed() },
@@ -217,6 +230,18 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
             },
         ]
         applyBlocking(for: URL(string: tab.url))
+    }
+
+    /// The scripts every page of this tab starts with. WebKit removes user scripts only all at once, so a change to
+    /// Dark Websites puts them all back.
+    private func installScripts() {
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        controller.addUserScript(WKUserScript(source: Self.failedRequestScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(source: Self.drawnScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if darkWebsites {
+            controller.addUserScript(WKUserScript(source: MobileDarkWebsites.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
     }
 
     func load(_ address: String) {
@@ -281,6 +306,15 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         if message.name == "craDrawn" {
             markDrawn()
             onDrawn?()
+            return
+        }
+        if message.name == MobileDarkWebsites.messageName {
+            // Past the page's ends (pulled down, or a page shorter than the screen) the colour is the page's
+            // new one, not the white WebKit takes from the page's own background.
+            isDrawnDark = (message.body as? Bool) == true
+            webView.underPageBackgroundColor = isDrawnDark ? .black : nil
+            changed()
+            readShownColours(now: true)
             return
         }
         guard unblockedSite == nil, let address = message.body as? String,
@@ -605,8 +639,9 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         webView.callAsyncJavaScript(MobilePageColor.readScript, arguments: ["barX": at.x, "barY": at.y],
                                     in: nil, in: .defaultClient) { [weak self] result in
             guard let self, case .success(let value) = result, let colours = value as? [Any], colours.count == 2 else { return }
-            let bar = (colours[0] as? String).flatMap(MobilePageColor.hex(css:))
-            let status = (colours[1] as? String).flatMap(MobilePageColor.hex(css:))
+            let drawn: (String) -> String? = { self.isDrawnDark ? MobileDarkWebsites.drawn(hex: $0) : $0 }
+            let bar = (colours[0] as? String).flatMap(MobilePageColor.hex(css:)).flatMap(drawn)
+            let status = (colours[1] as? String).flatMap(MobilePageColor.hex(css:)).flatMap(drawn)
             guard bar != self.shownUnderBar || status != self.shownUnderStatus else { return }
             self.shownUnderBar = bar
             self.shownUnderStatus = status

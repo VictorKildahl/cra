@@ -738,6 +738,9 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// A system zone's block freed while that zone is out of the zone table, as PartitionAlloc moving its zone first at
 /// load leaves it (crash-allocator-zone-swap-race). Says what happened.
 + (NSString *)debugFreeWhileDefaultZoneMoves;
+/// A file stream let go with its file open, and the task that would close it deleted unrun, as the thread pool does at
+/// quit (crash-quit-file-guard: macOS killed Cra for closing a descriptor the stream guarded). Says what happened.
++ (NSString *)debugFileStreamCloseDropped;
 /// Shared extensions (GitHub discussion #595): by profile folder name ("Default", "Profile <id>"), the extensions Cra
 /// keeps installed there. Chrome can't remove them then (chrome://extensions has no Remove, chrome.management.uninstall
 /// and the Web Store's "Remove from Chrome" are refused) and chrome://extensions says "Managed by Cra". Replaces the

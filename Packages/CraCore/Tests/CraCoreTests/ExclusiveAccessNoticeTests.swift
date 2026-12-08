@@ -14,6 +14,27 @@ struct ExclusiveAccessNoticeTests {
         #expect(ExclusiveAccessNotice.fullscreenPointerLock.toast(inLittleWindow: false) == .pointerHidden)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1373"))
+    func aWindowAlreadyFullScreenSaysNothing() {
+        // The user's full screen first (⌃⌘F): the page's goes in and out with no toast, each time.
+        var window = PageFullscreenWindow()
+        for _ in 0..<2 {
+            let enter = window.page(fullscreen: true, windowFullscreen: true, closing: false)
+            #expect(ExclusiveAccessNotice.pageFullscreenToast(enter) == nil)
+            #expect(ExclusiveAccessNotice.pageFullscreenToast(window.page(fullscreen: false, windowFullscreen: true, closing: false)) == nil)
+        }
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1373"))
+    func thePageTakingTheWindowSaysHowToLeave() {
+        var window = PageFullscreenWindow()
+        #expect(ExclusiveAccessNotice.pageFullscreenToast(window.page(fullscreen: true, windowFullscreen: false, closing: false)) == .exitFullscreen)
+        // Leaving takes the window back, without a toast.
+        #expect(ExclusiveAccessNotice.pageFullscreenToast(window.page(fullscreen: false, windowFullscreen: true, closing: false)) == nil)
+        // A window closing or going to the menu bar doesn't go full screen, so nothing to say.
+        #expect(ExclusiveAccessNotice.pageFullscreenToast(window.page(fullscreen: true, windowFullscreen: false, closing: true)) == nil)
+    }
+
     @Test(.bug(id: "web-page-exclusive-access-notices")) func littleWindowsSayNothingAboutFullScreen() {
         // Little Arc: no toast for a page's full screen, the pointer one still.
         #expect(ExclusiveAccessNotice.fullscreen.toast(inLittleWindow: true) == nil)

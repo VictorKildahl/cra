@@ -21,7 +21,6 @@ final class TabSwitcherIconTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let found = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tab-card-'"))
         XCTAssertTrue(found.firstMatch.waitForExistence(timeout: 10))
-        sleep(1)
         keep("card-titles")
         let cards = found.allElementsBoundByIndex.sorted { $0.frame.minX < $1.frame.minX }
         XCTAssertEqual(cards.count, 3)
@@ -45,7 +44,6 @@ final class TabSwitcherIconTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        sleep(1)
         keep("lone-card")
         let screen = app.windows.firstMatch.frame
         XCTAssertEqual(card.frame.midX, screen.midX, accuracy: 2, "the lone card is centred: \(card.frame) in \(screen)")
@@ -63,7 +61,7 @@ final class TabSwitcherIconTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let first = app.buttons["tab-card-0"], second = app.buttons["tab-card-1"], newest = app.buttons["tab-card-2"]
         XCTAssertTrue(newest.waitForExistence(timeout: 10))
-        sleep(1)
+        settle(newest)
         let screen = app.windows.firstMatch.frame
         let screenClass = MobileScreenClass.of(size: screen.size, isPad: UIDevice.current.userInterfaceIdiom == .pad)
         // Side insets are zero because the test measures against the window, as before.
@@ -88,7 +86,7 @@ final class TabSwitcherIconTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let first = app.buttons["tab-card-0"], newest = app.buttons["tab-card-1"]
         XCTAssertTrue(newest.waitForExistence(timeout: 10))
-        sleep(1)
+        settle(newest)
         let screen = app.windows.firstMatch.frame
         // The row opens on the card left of the page: the first tab.
         XCTAssertEqual(first.frame.midX, screen.midX, accuracy: 2, "the first card is centred: \(first.frame) in \(screen)")
@@ -190,7 +188,6 @@ final class TabSwitcherIconTests: BrowserTestCase {
         app.buttons["bar-tabs"].tap()
         let card = app.buttons["tab-card-0"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        sleep(1)
         keep("icon-shapes")
         guard let shot = capture()?.image else {
             throw XCTSkip("XCTest screen capture is blank on this display; the pixel check cannot judge Cra here")

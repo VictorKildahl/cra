@@ -601,6 +601,25 @@ extension AppDelegate {
         }
         // splitGrid=on|off: Links ▸ "Show four panes as a grid" switched (Discussion #1050).
         if let v = dict["splitGrid"] { store.settings.splitGrid = v == "on"; return true }
+        // splitStacks=on|off: Links ▸ "Stack panes in a split" switched.
+        if let v = dict["splitStacks"] { store.settings.splitStacks = v == "on"; return true }
+        // splitLayout=<preset>&pane=<text>: the split menu of the pane whose address holds `text` (the selected one without
+        // it), its layout pictures and the one marked, then a click on <preset>'s: "split menu: columns mainLeft … current=columns".
+        if let name = dict["splitLayout"] {
+            let panes = main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []
+            let pane = dict["pane"].flatMap { t in panes.first { store.item($0)?.tab?.url.contains(t) == true } } ?? main.selectedTab?.id
+            guard let pane, let section = SplitLayoutMenu.section(store: store, pane: pane, choose: { [weak main] in main?.applySplitLayout($0, main: pane) })
+            else { CraLog.note("split menu: no layouts"); return true }
+            CraLog.note("split menu: \(section.presets.map(\.rawValue).joined(separator: " ")) current=\(section.current?.rawValue ?? "-")")
+            let rows = section.items.map { ($0.isSectionHeader ? "[\($0.title)]" : $0.title) + ($0.state == .on ? " ✓" : "") }
+            CraLog.note("split menu rows: \(rows.joined(separator: " | "))")
+            // A click on the row: its own action, as the menu sends it.
+            if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
+                let item = section.items[i + 1]
+                if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+            }
+            return true
+        }
         // paneFrames=<label>: each pane card in pane order as x,y,wxh from the panes' top left, whether
         // they show as a grid, and the split's stored grid sizes: "pane frames <label>: grid 0,0,595x369 |
         // 605,0,595x369 | … columns=0.50,0.50 rows=-" (Discussion #1050).
@@ -612,7 +631,7 @@ extension AppDelegate {
             }
             let grid = main.selectedTab.flatMap { store.splitContaining($0.id) }?.split?.grid
             func list(_ v: [Double]?) -> String { v.map { $0.isEmpty ? "-" : $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-" }
-            CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
+            CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
             return true
         }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:

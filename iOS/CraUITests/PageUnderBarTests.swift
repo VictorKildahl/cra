@@ -196,7 +196,7 @@ final class PageUnderBarTests: BrowserTestCase {
         openIncognitoTab()
         app.buttons["bar-tabs"].tap()
         XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
-        sleep(1)
+        settle(app.buttons["tab-card-0"])
         let bar = screenColour(x: 0.25, y: 0.94)
         XCTAssertGreaterThan(luminance(bar), 0.6, "no black slab under the tab row's buttons: \(bar)")
         keep("incognito tab row")

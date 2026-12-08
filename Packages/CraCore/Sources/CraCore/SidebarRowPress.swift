@@ -18,8 +18,14 @@ public enum SidebarRowPress {
     /// switched too). A ⌘ or ⇧ press (picking), a double-click's second press (rename) and a press
     /// with ⌃ (the menu) still act on the release, as Arc's ⌘-press does. So does a press on one of
     /// several picked tabs: switching there drops the picks, and a drag from it moves them all.
-    public static func selectsOnPress(_ row: Row, clickCount: Int, modified: Bool, inPicks: Bool = false) -> Bool {
-        row == .tab && clickCount == 1 && !modified && !inPicks
+    ///
+    /// Cra's own: a press on a tab that isn't one of the split the window shows waits for the release too (Victor,
+    /// 8 Dec 2026: "when i click and hold to drag, it switches to that tab immediately, so i cant drag it into the
+    /// right position of the split view"). The split stays on screen while the drag aims at a place in it; a click
+    /// still opens the tab.
+    public static func selectsOnPress(_ row: Row, clickCount: Int, modified: Bool, inPicks: Bool = false,
+                                      outsideShownSplit: Bool = false) -> Bool {
+        row == .tab && clickCount == 1 && !modified && !inPicks && !outsideShownSplit
     }
 
     /// What a click on a tab's row does once released (or pressed, for a plain one).

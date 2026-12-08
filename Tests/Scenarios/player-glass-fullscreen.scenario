@@ -2,12 +2,15 @@
 # the window, so the sidebar draws the desktop's tint, and the card now stands on the same tint (it went back to its
 # opaque fill); out of full screen it is the capture of what is behind the window again.
 # It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout of the windowed player card, 7 Dec 2026)
+requires layer-backdrop its readouts are of the glass the CABackdropLayer path draws; the material path has none (8 Dec 2026)
 requires screen
 budget rss=800 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
 pace 0.5
 
+# Reduce Transparency off, as a Mac comes: with it on (GitHub's virtual Mac) these surfaces are flat, not glass, and every
+# readout below fails, so the run says which it is rather than reading the machine's setting (8 Dec 2026).
+cra://debug?reduceTransparency=off
 cra://open?url=${ORIGIN}/now-playing.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1

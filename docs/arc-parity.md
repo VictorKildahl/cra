@@ -130,8 +130,9 @@ picked result opens its tab scrolled to the row, lit for a moment. The index is 
 Cra's own, not in Arc (GitHub #999, after Dia 1.58.1's "⌘-clicking links creates tab groups", Victor 30 Nov 2026):
 Settings ▸ Links ▸ "Group links you ⌘-click", off by default. A link ⌘-clicked (or middle-clicked) in a loose Today tab
 makes an open folder "Group N" in that tab's place with the tab and then the link's in it; further links from a tab in
-it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, it stays. Unlike other
-folders it lives in Today, as Dia's do (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, or given a folder inside it
+by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. Unlike other folders it lives in Today, as Dia's do
+(`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
 From a pane of a split in Today the whole split takes the tab's place, as one row, and the link's tab goes below it in
 the group (#1339, `LinkGroupFolder.row(of:)`, scenario link-group-split-command-click).
 Links ⌘-clicked in a pinned tab or a favorite (brady-sewall on #999, Dia 1.58.2 measured 30 Nov 2026, the same for both):
@@ -361,6 +362,13 @@ leaves its card for the window's colour: 40 pt tall from the top of the pages, t
 name 16 pt after it in 13 pt regular, a 15 pt ✕ centred 19 pt from the edge at 55 % of the ink; the card under it holds
 only the page, with a page card's round, shadow and 10 pt gap (`ExtensionSidePanelLook`, scenario
 extension-side-panel-look). Off, the header stays inside the card as in Chrome.
+
+*Deviation, opt-in, Victor's yes (8 Dec 2026, GitHub #1379):* Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their
+icon", off by default. Arc shows an extension's popup in a detached titled window that can be dragged away; with the
+switch on it is a popover as in Safari and Chrome: the system's popover material, 12 pt corners, a 20 × 10 pt arrow whose
+tip is under the middle of the extension's button, the body centred under it and kept 4 pt inside the screen, no title
+bar, and it stays where it opened. It covers Chrome's popups and the window a popup's page opens in on a WebKit page or
+with no page (`ExtensionPopover`, scenario extension-popup-popover). Off, popups are Arc's window.
 
 Cra's own, not in Arc (after Dia, from Toni's screenshot of 30 Nov 2026): Settings ▸ Tabs ▸ "Tab card on hover"
 (`tabHoverCard`), off by default. A pointer resting on a tab row, the open one too, opens a card right of the sidebar,

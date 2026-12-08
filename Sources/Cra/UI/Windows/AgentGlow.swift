@@ -105,7 +105,7 @@ final class AgentGlow {
     /// Where it is on screen while it is in the window.
     var frame: NSRect? { panel.parent != nil ? panel.frame : nil }
 
-    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var reduceMotion: Bool { ReduceMotion.isOn }
 
     /// Over `spot()` (on screen, with its corners' radius) in `window`. `step`: the agent just acted there, so a glow
     /// already up brightens a little and settles back (not with Reduce Motion on).

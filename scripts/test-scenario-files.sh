@@ -60,4 +60,12 @@ why=$(CRA_SCENARIO_VM=1 real_mac_reason "$work/vm.scenario") || { echo 'Expected
 [ "$why" = "counts animation frames, which the virtual GPU drops" ] || { echo "Wrong reason: $why" >&2; exit 1; }
 ! real_mac_reason "$work/vm.scenario" > /dev/null || { echo 'Expected it to run off the virtual Mac' >&2; exit 1; }
 ! CRA_SCENARIO_VM=1 real_mac_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on the virtual Mac' >&2; exit 1; }
+# "requires layer-backdrop <why>": skipped on the NSVisualEffectView path (CRA_FLAGS=backdrop=material), run on the layer one.
+printf 'requires layer-backdrop reads the glass capture\ncra://open\n' > "$work/layer.scenario"
+why=$(CRA_FLAGS='backdrop=material' layer_backdrop_reason "$work/layer.scenario") || { echo 'Expected a reason on the material backdrop' >&2; exit 1; }
+[ "$why" = "reads the glass capture" ] || { echo "Wrong reason: $why" >&2; exit 1; }
+why=$(CRA_FLAGS='x=1&backdrop=material' layer_backdrop_reason "$work/layer.scenario") || { echo 'Expected the flag found among others' >&2; exit 1; }
+! CRA_FLAGS='backdrop=layer' layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run on the layer backdrop' >&2; exit 1; }
+! CRA_FLAGS= layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run with no flags' >&2; exit 1; }
+! CRA_FLAGS='backdrop=material' layer_backdrop_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on the material backdrop' >&2; exit 1; }
 echo 'Scenario snapshot names and crash reports passed.'

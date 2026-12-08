@@ -34,7 +34,6 @@ final class ClearDataTests: BrowserTestCase {
         row.tap()
         let siteData = app.switches["clear-site-data"]
         XCTAssertTrue(siteData.waitForExistence(timeout: 5))
-        sleep(1)
         keep("clear-data-sheet-dark")
         XCTAssertEqual(siteData.value as? String, "1")
 

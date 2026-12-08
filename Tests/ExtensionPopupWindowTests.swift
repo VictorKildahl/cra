@@ -79,6 +79,7 @@ enum ExtensionPopupWindowTests {
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
         dragsItsTitleBarWithThePageItself()
         keepsADragWithARealMouse()
+        showsAsAPopoverWhenAttachedToItsIcon()
         print("Extension popup window: \(checks) checks passed")
     }
 
@@ -491,6 +492,38 @@ enum ExtensionPopupWindowTests {
         expect(current?.type == type && NSApp.currentEvent?.window === window, "the \(type) is on the popup's frame")
     }
 
+    // promise: #1379
+    /// Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" (#1379): the popup is a popover, with no title
+    /// bar, lights or drag, its arrow's tip under the middle of its 32 pt button, and Chrome's page filling the body
+    /// under the arrow. A place the user dragged Arc's window to doesn't move it. Off again, it is Arc's window.
+    @MainActor
+    private static func showsAsAPopoverWhenAttachedToItsIcon() {
+        let defaults = UserDefaults.standard
+        defaults.set("{107, -14}", forKey: "extensionPopupWindowOffset")
+        defer { defaults.removeObject(forKey: "extensionPopupWindowOffset") }
+        ExtensionPopupWindow.style = { .popover }
+        let anchor = NSPoint(x: -9800, y: -9700)
+        let (page, frame) = presentPopup(anchor: anchor)
+        expect(!frame.styleMask.contains(.titled) && !frame.isMovable && frame.lights.isEmpty,
+               "a popover has no title bar, lights or drag (#1379)")
+        expect(frame.contentView is ExtensionPopoverBackground && !frame.isOpaque && frame.hasShadow,
+               "a popover draws its own outline and arrow, with a shadow (#1379)")
+        expect(ExtensionPopupWindow.shownTip == NSPoint(x: anchor.x - 16, y: anchor.y),
+               "the arrow points at the middle of the button, not where Arc's window was dragged (#1379)")
+        let inset = ExtensionPopupWindow.bubbleInset
+        let pageOnScreen = page.frame.insetBy(dx: inset, dy: inset)
+        let f = frame.frame
+        expect(pageOnScreen.minX == f.minX && pageOnScreen.maxX == f.maxX && pageOnScreen.minY == f.minY
+               && pageOnScreen.maxY == f.maxY - ExtensionPopover.arrowHeight,
+               "Chrome's page fills the popover's body under the arrow (#1379)")
+        frame.performClose(nil)
+        ExtensionPopupWindow.style = { .window }
+        let (_, window) = presentPopup(anchor: anchor)
+        expect(window.styleMask.contains(.titled) && window.isMovable && window.lights.count == 3
+               && ExtensionPopupWindow.shownTip == nil, "switched off, the popup is Arc's titled window again (#1379)")
+        window.performClose(nil)
+    }
+
     /// A stand-in for Chrome's bubble, framed under `anchor`.
     @MainActor
     private static func presentPopup(anchor: NSPoint) -> (page: NSWindow, frame: ExtensionPopupWindow) {
@@ -537,6 +570,12 @@ final class PopupTestMainWindow {
 
 enum HitchMonitor {
     static func mark(_ message: String) {}
+}
+
+/// cra.log, kept for the checks.
+enum CraLog {
+    static var notes: [String] = []
+    static func note(_ s: String) { notes.append(s) }
 }
 
 enum ChromiumWindowCorners {

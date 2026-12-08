@@ -213,6 +213,10 @@ protocol BrowserManagerDelegate: AnyObject {
     /// Arc's Peek: a link the user clicked (or Shift-clicked) in `tabID`, whose page is at
     /// `pageURL`. Return true when it opens in a Peek instead.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool
+    /// Arc's Peek for a page's pop-up (a sign-in window, #1371) from `tabID`, whose page is at `pageURL`: the Peek's
+    /// browser, which `opener` fills with the pop-up's page, or nil when it goes to a tab (PeekTrigger.popUpPeeks).
+    func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
+                                     opener: CraBrowser) -> CraBrowser?
     /// Arc's ⌥⌘-click: a link clicked in `tabID` with both keys down, the switch on. Return true when it opens
     /// in a Little Window (after Chromium's call returns).
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool
@@ -595,6 +599,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let newSet = Set(tabIDs)
         // A video coming home from Picture in Picture still has the window: a call left now waits for it (#1044).
         let videoComesHome = tabIDs.contains { !visibleTabIDs.contains($0) && runtimes[$0]?.browser.isInPictureInPicture == true }
+        // Asked once their pages are out of sight, below (#1044).
+        var leaving: [UUID] = []
         for previous in visibleTabIDs where !newSet.contains(previous) {
             runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
@@ -612,13 +618,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if !handOver(previous, to: copy) { hibernate(previous) }
             } else if autoPictureInPicture {
                 runtimes[previous]?.lastShownSpaceID = currentSpace
-                if let rt = runtimes[previous],
-                   AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
-                                                                 videoComesHome: videoComesHome) {
-                    waitForPictureInPictureWindow(previous)
-                } else {
-                    leaveTab(previous)
-                }
+                leaving.append(previous)
             }
         }
         let wasVisible = Set(visibleTabIDs)
@@ -661,6 +661,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
                 container.addSubview(other.browser.containerView)
+            }
+        }
+        // The pages left are asked for their automatic Picture in Picture only now that they are hidden: asked before,
+        // a call's `enterpictureinpicture` reached it while it still said visible and focused, and Meet, which opens its
+        // window only from a hidden page, opened none. A switch to a space with another profile's page on screen did
+        // that every time, while a tab switch worked by Chrome's own second ask and an empty space by luck (#1044).
+        for previous in leaving {
+            if let rt = runtimes[previous],
+               AutoPictureInPictureMoment.callWaitsForWindow(isCall: rt.browser.isCapturingMedia && !(rt.browser is WebKitBrowser),
+                                                             videoComesHome: videoComesHome) {
+                waitForPictureInPictureWindow(previous)
+            } else {
+                leaveTab(previous)
             }
         }
         let wasPlayingVideo = isShowingPlayingVideo
@@ -960,30 +973,24 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             let navigationRevision = rt.navigationRevision
             // Cra's isolated world sees typed text and media; the page's own onbeforeunload is only
             // visible from the page's world, so that's asked second.
-            b.evaluate(inIsolatedWorld: PageScript.world, params: Self.sleepProbe) { [weak self, weak rt] result, _ in
-                DispatchQueue.main.async {
+            b.evaluate(inIsolatedWorld: PageScript.world, params: Self.sleepProbe, completion: Self.replyOnMain { [weak self, weak rt] result, _ in
+                guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
+                let refusal = Self.sleepRefusal(result)
+                guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
+                rt.browser.sendDevToolsMethod("Runtime.evaluate", params: Self.beforeUnloadProbe, completion: Self.replyOnMain { [weak self, weak rt] result, _ in
                     guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
                     let refusal = Self.sleepRefusal(result)
                     guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
-                    rt.browser.sendDevToolsMethod("Runtime.evaluate", params: Self.beforeUnloadProbe) { [weak self, weak rt] result, _ in
-                        DispatchQueue.main.async {
-                            guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
-                            let refusal = Self.sleepRefusal(result)
-                            guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
-                            // Chromium knows about calls, devices and capture that the page's own
-                            // world can't show; an older CEF without Cra's methods doesn't say.
-                            rt.browser.sendDevToolsMethod("Cra.getFreezingState", params: "{}") { [weak self, weak rt] result, _ in
-                                DispatchQueue.main.async {
-                                    guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
-                                    let refusal = TabSleepPolicy.refusal(freezingReasons: Self.freezingReasons(result))
-                                    guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
-                                    self.discard(id, rt, url, policy, pass)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                    // Chromium knows about calls, devices and capture that the page's own
+                    // world can't show; an older CEF without Cra's methods doesn't say.
+                    rt.browser.sendDevToolsMethod("Cra.getFreezingState", params: "{}", completion: Self.replyOnMain { [weak self, weak rt] result, _ in
+                        guard let self, let rt, self.stillSleepable(id, rt, url, navigationRevision, cutoff) else { return }
+                        let refusal = TabSleepPolicy.refusal(freezingReasons: Self.freezingReasons(result))
+                        guard refusal.isEmpty else { return self.keepAwake(rt, url, refusal, pass) }
+                        self.discard(id, rt, url, policy, pass)
+                    })
+                })
+            })
         }
         // A pressure sweep that asks nothing says why (#237); the minute's timer pass, with
         // nothing old enough most of the time, stays quiet.
@@ -1011,33 +1018,31 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// Chrome's in-place discard (Cra.discard, which needs WebContentsDiscard). A CEF without it
     /// answers an error: the page closes instead, and its tab loads the URL again when shown.
     private func discard(_ id: UUID, _ rt: TabRuntime, _ url: String, _ policy: TabSleepPolicy, _ pass: SleepPass) {
-        rt.browser.sendDevToolsMethod("Cra.discard", params: "{}") { [weak self, weak rt] result, error in
-            DispatchQueue.main.async {
-                guard let self, let rt, self.runtimes[id] === rt, !self.visibleTabIDs.contains(id) else { return }
-                let reply = error == nil ? Self.jsonObject(result) : nil
-                let discarded = reply?["discarded"] as? Bool == true
-                // Chromium keeps a page whose navigation was about to commit; ask again later.
-                // A split's copy can't wait: the hidden page would play on. It closes instead.
-                if error == nil, !discarded, policy.reason != .splitCopy { return self.keepAwake(rt, url, "navigating", pass) }
-                self.sleptTabs.insert(id)
-                Perf.count(.tabSlept, policy.reason.rawValue)
-                if !rt.browser.isIncognito {
-                    pass.log.closed(host: CraLog.host(url), hiddenFor: self.clock.now.timeIntervalSince(rt.hiddenAt ?? self.clock.now),
-                                    discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
-                }
-                guard discarded else { return self.unload(id) }
-                rt.discarded = true
-                rt.soundPlaying = false
-                rt.sleepRefusal = nil
-                // The error page went with the page: a sleeping row shows the saved title (ErrorPageTitle).
-                rt.errorPageTitle = ErrorPageTitle()
-                self.store.endErrorPage(id)
-                // Its page is gone, as a closed one's is: the card would play nothing (#275).
-                self.nowPlaying?.remove(id)
-                if rt.freezeVoted { self.setFreezingVote(rt, false) }
-                self.delegate?.browserManagerDidUpdate(id)
+        rt.browser.sendDevToolsMethod("Cra.discard", params: "{}", completion: Self.replyOnMain { [weak self, weak rt] result, error in
+            guard let self, let rt, self.runtimes[id] === rt, !self.visibleTabIDs.contains(id) else { return }
+            let reply = error == nil ? Self.jsonObject(result) : nil
+            let discarded = reply?["discarded"] as? Bool == true
+            // Chromium keeps a page whose navigation was about to commit; ask again later.
+            // A split's copy can't wait: the hidden page would play on. It closes instead.
+            if error == nil, !discarded, policy.reason != .splitCopy { return self.keepAwake(rt, url, "navigating", pass) }
+            self.sleptTabs.insert(id)
+            Perf.count(.tabSlept, policy.reason.rawValue)
+            if !rt.browser.isIncognito {
+                pass.log.closed(host: CraLog.host(url), hiddenFor: self.clock.now.timeIntervalSince(rt.hiddenAt ?? self.clock.now),
+                                discarded: discarded, processEnded: reply?["processEnded"] as? Bool == true)
             }
-        }
+            guard discarded else { return self.unload(id) }
+            rt.discarded = true
+            rt.soundPlaying = false
+            rt.sleepRefusal = nil
+            // The error page went with the page: a sleeping row shows the saved title (ErrorPageTitle).
+            rt.errorPageTitle = ErrorPageTitle()
+            self.store.endErrorPage(id)
+            // Its page is gone, as a closed one's is: the card would play nothing (#275).
+            self.nowPlaying?.remove(id)
+            if rt.freezeVoted { self.setFreezingVote(rt, false) }
+            self.delegate?.browserManagerDidUpdate(id)
+        })
     }
 
     /// A hidden page whose process ran away (PerfCEF, past PerfRunawaySleep.bytes) sleeps at once,
@@ -1131,13 +1136,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.freezeVoted = vote
         log(rt.tabID, vote ? "votes to freeze its page" : "drops its freezing vote")
         rt.browser.sendDevToolsMethod("Cra.setFreezingVote", params: vote ? #"{"vote":true}"# : #"{"vote":false}"#) { _, error in
-            guard let error, vote, !Self.loggedFreezingError else { return }
-            Self.loggedFreezingError = true
-            DispatchQueue.main.async { CraLog.note("tab freezing unavailable: \(error)") }
+            guard let error, vote else { return }
+            DispatchQueue.main.async {
+                guard !Self.loggedFreezingError else { return }
+                Self.loggedFreezingError = true
+                CraLog.note("tab freezing unavailable: \(error)")
+            }
         }
     }
 
-    private static var loggedFreezingError = false
+    private(set) static var loggedFreezingError = false
 
     /// cra://debug?freezingState=1: each page's freezing state as Chromium has it, for scenarios.
     /// The title comes from the browser side, which a frozen page doesn't hold up.
@@ -1258,7 +1266,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// The page's own view fills its container again (CraCore PageViewFit). On the Chromium engine it follows the
-    /// container by autoresizing, which keeps any offset Chromium gave it, so a page left higher than its card's page
+    /// container as it resizes, keeping any offset Chromium gave it, so a page left higher than its card's page
     /// area stayed under the toolbar through resizes and tab switches until Cra quit (GitHub #1037). Said in cra.log,
     /// with where it was, when it had to move.
     func fitPageView(_ rt: TabRuntime) {
@@ -1325,13 +1333,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         """
         let params: [String: Any] = ["expression": js, "returnByValue": true, "awaitPromise": true]
         let json = String(data: try! JSONSerialization.data(withJSONObject: params), encoding: .utf8)!
-        browser.sendDevToolsMethod("Runtime.evaluate", params: json) { [weak self, weak browser] result, _ in
-            DispatchQueue.main.async {
-                guard let self, let browser, let message = Self.stringResult(result) else { return }
-                if let range = BrowsingDataClear.historyRange(messageJSON: message, now: self.clock.now) { self.store.clearHistory(range) }
-                if browser.currentURL.hasPrefix("chrome://settings") { self.watchClearBrowsingData(browser) }
-            }
-        }
+        browser.sendDevToolsMethod("Runtime.evaluate", params: json, completion: Self.replyOnMain { [weak self, weak browser] result, _ in
+            guard let self, let browser, let message = Self.stringResult(result) else { return }
+            if let range = BrowsingDataClear.historyRange(messageJSON: message, now: self.clock.now) { self.store.clearHistory(range) }
+            if browser.currentURL.hasPrefix("chrome://settings") { self.watchClearBrowsingData(browser) }
+        })
     }
 
     // MARK: Picture in Picture
@@ -1561,7 +1567,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             }
         }
         // After the switch that brought the tab back: it is in front once `show` has finished.
-        DispatchQueue.main.async { [weak rt] in
+        DispatchQueue.main.async { [weak self, weak rt] in
             guard let rt else { return }
             rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: Self.evaluateParams(js, userGesture: false),
                                 ifCurrent: inFront) { [weak self, weak rt] result, _ in
@@ -2388,7 +2394,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 let needs = answer == "yes"
                 rt.boostCanvasNeedsFallback = needs
                 if needs {
-                    self.adopt("html { background-color: Canvas !important; }", as: "__craBoostCanvas", in: browser)
+                    self.adopt("html { background-color: Canvas !important; }", as: "__craBoostCanvas", in: rt.browser)
                     rt.boostCanvasFallbackOn = true
                 }
             }
@@ -2797,7 +2803,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let source = tabID(of: browser)
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
-        if let source, runtimes[source]?.blockedPopups.markOpened(url: url) == true { delegate?.browserManagerDidUpdate(source) }
+        let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
+        if reopened, let source { delegate?.browserManagerDidUpdate(source) }
+        // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
+        // pop-up, so it keeps its opener (#1371).
+        if !background, let source,
+           let host = delegate?.browserManagerPeekPopupHost(url: url, fromTab: source, pageURL: browser.currentURL,
+                                                            reopenedFromBlocked: reopened, opener: browser) {
+            return host
+        }
         // A middle click in a split's pane with Split View's switch on: the page Chromium made is a new pane
         // beside it, the opened page keeping its opener as a tab's does (#498).
         if background, let source, middleClickMakesPane(url, in: browser, tab: source),
@@ -2928,15 +2942,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.protectedVideoWatch &+= 1
         let watch = rt.protectedVideoWatch
         let params = Self.jsonObjectString(["expression": PageScript.protectedVideoRequest, "returnByValue": true, "awaitPromise": true])
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params, completion: Self.replyOnMain { [weak self, weak browser] result, _ in
             let asked = Self.stringResult(result) ?? ""
-            DispatchQueue.main.async {
-                guard let self, let browser, let rt = self.runtimes[id], rt.browser === browser, rt.protectedVideoWatch == watch,
-                      !asked.isEmpty else { return }
-                self.protectedVideoRequested(id, browser, at: asked)
-                self.watchProtectedVideo(id, browser)
-            }
-        }
+            guard let self, let browser, let rt = self.runtimes[id], rt.browser === browser, rt.protectedVideoWatch == watch,
+                  !asked.isEmpty else { return }
+            self.protectedVideoRequested(id, browser, at: asked)
+            self.watchProtectedVideo(id, browser)
+        })
     }
 
     /// The page asked for Widevine while at `asked`: the prompt, or with Always the move.
@@ -3055,14 +3067,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         rt.widevineFailureWatch &+= 1
         let watch = rt.widevineFailureWatch
         let params = Self.jsonObjectString(["expression": PageScript.widevineFailure, "returnByValue": true, "awaitPromise": true])
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params, completion: Self.replyOnMain { [weak self, weak browser] result, _ in
             let failedAt = Self.stringResult(result) ?? ""
-            DispatchQueue.main.async {
-                guard let self, let browser, let rt = self.runtimes[id], rt.browser === browser, rt.widevineFailureWatch == watch,
-                      !failedAt.isEmpty else { return }
-                self.widevineFailed(id, browser, at: failedAt)
-            }
-        }
+            guard let self, let browser, let rt = self.runtimes[id], rt.browser === browser, rt.widevineFailureWatch == watch,
+                  !failedAt.isEmpty else { return }
+            self.widevineFailed(id, browser, at: failedAt)
+        })
     }
 
     /// Widevine failed on the page while it was at `failedAt`: the site plays in Safari's engine
@@ -3097,7 +3107,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             self.reopenInItsEngine(id)
         }
         copyCookies(named: site(url, id, browser), from: browser, tab: id, then: move) { ProtectedVideoHandoff.cookies(fromProtocolAnswer: $0, forPageAt: url) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: move)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { move() }
     }
 
     /// The tab's page closes and opens again at `url`, in the engine the address gets, on screen

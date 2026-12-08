@@ -1,0 +1,48 @@
+# promise: #1379
+# Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" (requested by email; an opt-in deviation from Arc that
+# Victor approved): an extension's popup shows as a popover with an arrow at its toolbar button, not in Arc's titled
+# window. The arrow's tip is under the pinned button, the page fills the body under it with its corners rounded (12 pt),
+# and there is no title bar, light or drag. Off again, the popup is Arc's window. On a WebKit page, where the popup's page
+# opens in a window of Cra's own, that window is a popover on the button too.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "extensionPopupsAttachedToIcon": true, "autoPictureInPictureSites": {"localhost": false}}
+cra://debug?installExtension=${FIXTURES}/Extension
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=popover
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?pinExtension=${EXTENSION_ID}
+cra://debug?pinExtension=${POPUP_LAYOUT_EXTENSION_ID}
+wait 2
+# Chrome's popup, as a popover on its button.
+cra://debug?extensionAction=${EXTENSION_ID}
+wait 3
+cra://debug?extensionPopup=popover
+expect-log extension popup popover geometry: popover tip=0,0 left=0 right=0 bottom=0 top=0 corners=12 lights=0 movable=0$
+expect-log extension popup popover tip: over ${EXTENSION_ID}
+cra://dismiss
+wait 1
+# Switched off: Arc's titled window again, hanging from the button.
+cra://debug?extensionPopupsAttachedOn=0
+cra://debug?extensionAction=${EXTENSION_ID}
+wait 3
+cra://debug?extensionPopup=window
+expect-log extension popup window geometry: left=1 right=1 bottom=1 top=34
+expect-log extension popup window frame: dx=0 dy=0
+cra://dismiss
+wait 1
+# On a WebKit page the popup's page opens in Cra's own window: a popover on the button with the switch on.
+cra://debug?extensionPopupsAttachedOn=1
+cra://open?url=${WEBKIT}/page.html?n=webkit
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension popup page in its own window
+expect-log extension page window: 320x
+wait 1
+cra://debug?extensionPageWindow=webkit
+expect-log extension page window webkit: popover, tip over ${POPUP_LAYOUT_EXTENSION_ID}, top=0 movable=0
+cra://dismiss
+wait 1
+reject-log fault:

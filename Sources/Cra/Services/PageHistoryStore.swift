@@ -30,6 +30,14 @@ final class PageHistoryStore {
     }
 
     func save(_ history: PageHistory, for id: UUID, now: Bool = false) {
+        // Any frame's load ends in a save, mostly of the list as it was (#1383): nothing new to write, but a save `now`
+        // (quit) still writes what waits out its delay.
+        var unchanged = latest[id]
+        unchanged?.savedAt = history.savedAt
+        if unchanged == history {
+            if now { file(id).flush() }
+            return
+        }
         latest[id] = history
         now ? file(id).saveNow(history) : file(id).save(history)
     }

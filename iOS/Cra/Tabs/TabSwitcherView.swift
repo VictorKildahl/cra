@@ -340,7 +340,14 @@ final class TabSwitcherView: UIView, UIGestureRecognizerDelegate {
                 draggedOffset = 0
                 if let target = heldTarget { startSettling(to: row.resumeIndex(heading: target, position: position), velocity: 0) }
                 heldTarget = nil
-                if closes, row.startThrow(card.tabID) { throwAway(card, travel: travel, velocity: velocity.y) } else { settleCards() }
+                if closes, row.startThrow(card.tabID) {
+                    throwAway(card, travel: travel, velocity: velocity.y)
+                } else {
+                    // For a UI test: a card taken up and let go short of closing says so, with how it was let go.
+                    accessibilityValue = String(format: "kept, let go at %.0f pt/s, %.0f pt up, %@", -velocity.y, -translation.y,
+                                                pan.state == .ended ? "ended" : "cancelled")
+                    settleCards()
+                }
             default: break
             }
             return

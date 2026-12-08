@@ -31,6 +31,10 @@ extension AppDelegate {
         // switched. sidePanelLook=<label>: "side panel look <label>: setting=<0|1> look=… panel=… header=… card=… page=…
         // round=… gap=…", the front window's panel as laid out (ShellView.sidePanelReadout).
         if let v = dict["sidePanelHeaderAboveOn"] { store.settings.sidePanelHeaderAbove = v == "1"; return true }
+        // extensionPopupsAttachedOn=1|0: Settings ▸ Extensions ▸ Popups ▸ "Attach popups to their icon" switched (#1379).
+        if let v = dict["extensionPopupsAttachedOn"] { store.settings.extensionPopupsAttachedToIcon = v == "1"; return true }
+        // extensionPageWindow=<label>: "extension page window <label>: closed", or "popover tip over <id>" / "window".
+        if let label = dict["extensionPageWindow"] { main.debugExtensionPageWindow(label); return true }
         if let label = dict["sidePanelLook"] {
             CraLog.note("side panel look \(label): setting=\(store.settings.sidePanelHeaderAbove ? 1 : 0) \(main.shell.sidePanelReadout)")
             return true

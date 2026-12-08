@@ -1,0 +1,13 @@
+# promise: #1336
+# The narrow sidebar header's ••• lists Reload and Toggle Sidebar; on a Developer Mode page Arc's also has Force Reload
+# ⇧⌘R and Clear Cookies between them (gdHabits, Discussion #1336, from Arc's own menu).
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=more
+wait 3
+cra://debug?sidebarMore=plain
+expect-log sidebar more plain: Reload ⌘ R;Toggle Sidebar ⌘ S$
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?sidebarMore=developer
+expect-log sidebar more developer: Reload ⌘ R;Force Reload ⇧ ⌘ R;Clear Cookies;Toggle Sidebar ⌘ S$

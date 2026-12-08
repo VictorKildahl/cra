@@ -3831,6 +3831,9 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (NSString*)debugFreeWhileDefaultZoneMoves {
   return @"CEF";
 }
++ (NSString*)debugFileStreamCloseDropped {
+  return @"CEF";
+}
 + (NSInteger)pageHostTabAnimations {
   return 0;  // CEF has no Chrome tab strip
 }

@@ -515,9 +515,28 @@ extension MainWindowController {
         CraLog.note("extension popup \(step): shown, hangs from \(inSidebar ? "sidebar" : "page")")
         CraLog.note("extension popup \(step) modal: \(NSApp.modalWindow.map { NSStringFromClass(type(of: $0)) } ?? "none")")
         CraLog.note("extension popup \(step) geometry: " + ExtensionPopupWindow.debugGeometry)
+        if let tip = ExtensionPopupWindow.shownTip { CraLog.note("extension popup \(step) tip: \(debugButton(under: tip))") }
         CraLog.note("extension popup \(step) frame: dx=\(Int((frame.maxX - anchor.x).rounded())) dy=\(Int((frame.maxY - anchor.y).rounded())) "
                     + "minX=\(Int(frame.minX - (window?.screen?.frame.minX ?? 0))) fullscreen=\(window?.styleMask.contains(.fullScreen) == true ? 1 : 0) "
                     + "titleBar=\(Int(frame.midX)),\(Int((NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY + 10))")
+    }
+
+    /// Scenario hook (#1379): the pinned extension whose toolbar button is over `tip` (a popover's arrow), "over <id>",
+    /// or "over no button".
+    private func debugButton(under tip: NSPoint) -> String {
+        guard let bar = shell.focusedCard?.toolbarHost as? PaneToolbarView else { return "no bar" }
+        let id = bar.debugPinnedExtensionIDs.first { id in
+            bar.extensionButtonFrameOnScreen(id).map { abs($0.midX - tip.x) <= 4 && abs($0.minY - tip.y) <= 16 } ?? false
+        }
+        return id.map { "over \($0)" } ?? "over no button"
+    }
+
+    /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>".
+    func debugExtensionPageWindow(_ label: String) {
+        guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
+        guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
+        CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
+                    + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")
     }
 
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".

@@ -52,7 +52,6 @@ final class BarColourTests: BrowserTestCase {
         let duo = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4"
         guard window.width > window.height || duo else { return nil }
         then?()
-        sleep(1)
         keep("bar over a dark page")
         return slabColour()
     }

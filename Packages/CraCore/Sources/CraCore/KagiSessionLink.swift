@@ -59,6 +59,14 @@ public enum KagiSessionLink {
     /// What the file holds for `token`.
     public static func fileContents(_ token: String) -> Data { Data(token.utf8) }
 
+    /// A Kagi search address carrying `token` (the iPhone's Kagi engine, GitHub #1284): `https://kagi.com/search?q=…`
+    /// becomes `https://kagi.com/search?token=…&q=…`. Anything else, or no valid token, stays as it is.
+    public static func address(_ searchURL: String, token: String?) -> String {
+        guard let token, valid(token), searchURL.hasPrefix(searchBase),
+              !searchURL.dropFirst(searchBase.count).hasPrefix("token=") else { return searchURL }
+        return searchBase + "token=\(token)&" + searchURL.dropFirst(searchBase.count)
+    }
+
     /// What the card shows of a token: its last four characters.
     public static func masked(_ token: String) -> String { "••••" + token.suffix(4) }
 
