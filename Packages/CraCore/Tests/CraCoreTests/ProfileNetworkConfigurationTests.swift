@@ -56,4 +56,29 @@ struct ProfileNetworkConfigurationTests {
         #expect(config.logSummary == "https proxy.example.com:8443")
         #expect(!config.logSummary.contains("secret-user"))
     }
+
+    @Test func decodingValidatesAndDefaultsNewFields() throws {
+        let json = #"{"scheme":"http","host":"proxy.example.com","port":8080}"#
+        let config = try JSONDecoder().decode(ProfileNetworkConfiguration.self, from: Data(json.utf8))
+
+        #expect(config.username == nil)
+        #expect(config.bypassList == [])
+
+        let badPort = #"{"scheme":"http","host":"proxy.example.com","port":0}"#
+        #expect(throws: ProxyValidationError.invalidPort) {
+            try JSONDecoder().decode(ProfileNetworkConfiguration.self, from: Data(badPort.utf8))
+        }
+    }
+
+    @Test func rejectsEmptyAndControlUsernames() {
+        #expect(throws: ProxyValidationError.invalidUsername) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, username: "")
+        }
+        #expect(throws: ProxyValidationError.invalidUsername) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, username: "bad:name")
+        }
+        #expect(throws: ProxyValidationError.invalidUsername) {
+            try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, username: "bad\nname")
+        }
+    }
 }

@@ -17,6 +17,7 @@ public enum ProxyValidationError: Error, Equatable, Sendable {
     case invalidHost
     case invalidPort
     case credentialsUnsupported
+    case invalidUsername
     case invalidBypassEntry
 }
 
@@ -31,6 +32,11 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         guard port >= 1 && port <= 65_535 else { throw ProxyValidationError.invalidPort }
         guard !host.isEmpty else { throw ProxyValidationError.emptyHost }
         guard username == nil || scheme.supportsCredentials else { throw ProxyValidationError.credentialsUnsupported }
+        if let username {
+            guard !username.isEmpty, !username.contains(where: { $0 == ":" || $0.isNewline || $0.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) }) else {
+                throw ProxyValidationError.invalidUsername
+            }
+        }
         guard let canonicalHost = Self.canonicalHost(host) else { throw ProxyValidationError.invalidHost }
         guard bypassList.allSatisfy(Self.isValidBypassEntry) else { throw ProxyValidationError.invalidBypassEntry }
 
@@ -39,6 +45,25 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         self.port = port
         self.username = username
         self.bypassList = bypassList
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case scheme
+        case host
+        case port
+        case username
+        case bypassList
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            scheme: container.decode(ProxyScheme.self, forKey: .scheme),
+            host: container.decode(String.self, forKey: .host),
+            port: container.decode(Int.self, forKey: .port),
+            username: container.decodeIfPresent(String.self, forKey: .username),
+            bypassList: container.decodeIfPresent([String].self, forKey: .bypassList) ?? []
+        )
     }
 
     public var chromiumServer: String {
