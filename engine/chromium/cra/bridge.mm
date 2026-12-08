@@ -27,6 +27,7 @@
 #include "cra/page_protocol.h"
 #include "cra/permission_prompt.h"
 #include "cra/profile_prefs.h"
+#include "cra/proxy_auth.h"
 
 #include <fcntl.h>
 #include <objc/message.h>
@@ -5263,6 +5264,12 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (BOOL)resetPreference:(NSString*)name forProfile:(NSString*)profilePath {
   return cra::ResetPreference([self loadedProfile:profilePath], name);
+}
++ (void)setTemporaryProxyCredential:(NSString*)account password:(NSString*)password {
+  cra::SetEphemeralProxyCredential(base::SysNSStringToUTF8(account), base::SysNSStringToUTF8(password));
+}
++ (void)clearTemporaryProxyCredential:(NSString*)account {
+  cra::ClearEphemeralProxyCredential(base::SysNSStringToUTF8(account));
 }
 + (NSArray<NSDictionary<NSString*, id>*>*)linkHandlersForProfile:(NSString*)profilePath {
   NSMutableArray* rows = [NSMutableArray array];

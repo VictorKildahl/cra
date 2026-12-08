@@ -129,7 +129,7 @@ struct ProfileNetworkEditor: View {
             Button("Run Test") { runConnectionTest() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Cra will contact api.ipify.org once through this proxy configuration in a dedicated, isolated test profile. The endpoint can see the proxy’s public exit IP. No browsing history, cookies or credentials are sent.")
+            Text("Cra will contact api.ipify.org once through this proxy configuration in a dedicated, isolated test profile. The endpoint can see the proxy’s public exit IP. No browsing history or cookies are sent. Proxy credentials are sent only to the proxy if it asks for them.")
         }
     }
 
@@ -184,7 +184,7 @@ struct ProfileNetworkEditor: View {
             testing = true
             errorText = nil
             testText = "Testing once in an isolated Chromium profile…"
-            try ProxyConnectionTester.test(config) { result in
+            try ProxyConnectionTester.test(config, profileKey: ProfileNetworkStore.key(for: profileID), password: password.isEmpty ? nil : password) { result in
                 testing = false
                 testText = resultText(result)
             }

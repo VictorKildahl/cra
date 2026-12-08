@@ -13,16 +13,26 @@ enum ProxyConnectionTestError: Error {
 enum ProxyConnectionTester {
     static let endpoint = "https://api.ipify.org?format=json"
     private static var active: UUID?
+    private static var temporaryAccount: String?
 
-    static func test(_ configuration: ProfileNetworkConfiguration, completion: @escaping @MainActor (ProxyConnectionResult) -> Void) throws {
+    static func test(_ configuration: ProfileNetworkConfiguration, profileKey: String, password: String?, completion: @escaping @MainActor (ProxyConnectionResult) -> Void) throws {
         guard active == nil else { throw ProxyConnectionTestError.alreadyRunning }
-        let path = try prepare(configuration)
+        let path = try prepare(configuration, profileKey: profileKey)
+        if let password, !password.isEmpty,
+           let account = ProxyCredentialKey.account(profileKey: profileKey, configuration: configuration) {
+            CraCEFRuntime.setTemporaryProxyCredential(account, password: password)
+            temporaryAccount = account
+        }
         let token = UUID()
         active = token
 
         func finish(_ result: ProxyConnectionResult) {
             guard active == token else { return }
             active = nil
+            if let account = temporaryAccount {
+                temporaryAccount = nil
+                CraCEFRuntime.clearTemporaryProxyCredential(account)
+            }
             completion(result)
         }
 
@@ -37,12 +47,12 @@ enum ProxyConnectionTester {
         }
     }
 
-    private static var testProfile: URL {
-        AppPaths.supportDir.appendingPathComponent(".proxy-connection-test", isDirectory: true)
+    private static func testProfile(profileKey: String) -> URL {
+        AppPaths.supportDir.appendingPathComponent(".proxy-connection-test-\(profileKey)", isDirectory: true)
     }
 
-    private static func prepare(_ configuration: ProfileNetworkConfiguration) throws -> String {
-        let url = testProfile
+    private static func prepare(_ configuration: ProfileNetworkConfiguration, profileKey: String) throws -> String {
+        let url = testProfile(profileKey: profileKey)
         let path = url.path
         if CraCEFRuntime.loadState(ofProfile: path) == 2 {
             let desired = configuration.chromiumPreferenceJSON

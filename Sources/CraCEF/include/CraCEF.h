@@ -797,6 +797,11 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Holds a proxy password in Chromium memory for one exact account, for a one-shot connection test
+/// whose password has not been saved. Never written to disk; clear it when the test finishes. Does
+/// nothing on CEF.
++ (void)setTemporaryProxyCredential:(NSString *)account password:(NSString *)password;
++ (void)clearTemporaryProxyCredential:(NSString *)account;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;
