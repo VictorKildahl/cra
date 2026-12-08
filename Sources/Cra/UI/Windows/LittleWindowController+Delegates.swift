@@ -221,7 +221,6 @@ extension LittleWindowController {
         return true
     }
 
-
     func browserDidAdoptContents(_ browser: CraBrowser) {
         guard !browser.isIncognito, !browser.isAgent else { return }
         let profileID = state.profileID ?? store.profileID(path: browser.profilePath)

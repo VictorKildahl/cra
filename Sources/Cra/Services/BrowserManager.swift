@@ -890,7 +890,6 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return true
     }
 
-
     /// A popup's contents can start before Cra adopts them; put the profile's emulation on that target
     /// as soon as adoption makes a DevTools session possible.
     func browserDidAdoptContents(_ browser: CraBrowser) {
