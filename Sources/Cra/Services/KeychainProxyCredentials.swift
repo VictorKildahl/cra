@@ -16,7 +16,7 @@ enum KeychainProxyCredentials {
         let data = Data(password.utf8)
         let query = baseQuery(account: account)
         let status: OSStatus
-        if try self.password(account: account) != nil {
+        if try has(account: account) {
             status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         } else {
             var item = query
