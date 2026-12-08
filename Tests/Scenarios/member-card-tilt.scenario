@@ -4,9 +4,10 @@
 # cra://debug?memberCardHover= puts the pointer on the card without a mouse. With Reduce Motion on, the card stays flat.
 # A pointer move draws no share picture: it redraws the card alone, not the column under it, whose body draws the
 # 480 × 720 picture. pictures= counts the ones drawn since the last readout.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout member card top-right, 7 Dec 2026)
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+# GitHub's virtual Mac has Reduce Motion on, under which the card stays flat.
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=card
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
@@ -44,3 +45,14 @@ cra://debug?memberCardHover=244,180
 wait 0.5
 cra://debug?memberCard=band-flat
 expect-log member card band-flat: yaw=0\.00 pitch=0\.00 scale=1\.00 light=1\.00,0\.50 strength=0\.00 pictures=0$
+# cra://debug?reduceMotion= reaches the card as Reduce Motion in System Settings does: the card it reads through
+# SwiftUI's accessibilityReduceMotion fell back to macOS's switch, so on GitHub's virtual Mac, where it is on, the
+# card stood flat after reduceMotion=off and every readout here failed (8 Dec 2026).
+cra://debug?reduceMotion=on
+cra://debug?memberCardHover=240,0
+wait 0.5
+cra://debug?memberCard=app-reduce-on
+expect-log member card app-reduce-on: yaw=0\.00 pitch=0\.00 scale=1\.00 light=0\.50,0\.50 strength=1\.00 pictures=0$
+cra://debug?reduceMotion=off
+cra://debug?memberCardHover=off
+wait 1
