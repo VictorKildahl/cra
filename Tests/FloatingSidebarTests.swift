@@ -10,7 +10,13 @@ enum FloatingSidebarTests {
         revealsOverAFullscreenPage()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        // The ground is for macOS with transparency on (SidebarBackdrop.floatingGround), and the harness reads the
+        // Mac's own Reduce transparency: on GitHub's macOS runner it is on, so the check failed there on every run
+        // (8 Dec 2026) while passing here. Run it with the switch off, as the readout's scenario does, then hand
+        // the switch back to the Mac.
+        ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
+        ReduceTransparency.shared.force(nil)
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
