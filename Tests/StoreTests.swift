@@ -47,6 +47,7 @@ enum StoreTests {
             { try diaImport() },
             { try diaIconsFromItsDatabase() },
             { try importBringsTypedAddresses() },
+            { try zenAndFirefoxBringTypedAddresses() },
             { try ardiaImport() },
             { try phiImport() },
             { try crestImport() },
@@ -116,6 +117,7 @@ enum StoreTests {
             { historyFromBeforeProfilesTakesThemFromChromium() },
             { persistenceFaults() },
             { incognitoStaysOffDisk() },
+            { incognitoReopensItsClosedTabs() },
             { chromePagesLeaveIncognito() },
             { incognitoKeepsItsSpacesProfile() },
             { blankWindowKeepsItsSpacesProfile() },
@@ -598,6 +600,56 @@ enum StoreTests {
         let dia = try DiaImporter.plan(secret: "cra-test-secret")
         expect(!dia.spaces.isEmpty && dia.spaces.allSatisfy { $0.historySource == "Profile 1" && $0.profile == nil },
                "Dia's spaces bring Profile 1's typing: \(dia.spaces.map(\.historySource))")
+    }
+
+    // promise: #1341
+    /// A Zen or Firefox import brings what was typed in its address bar, as a Chromium browser's import does (#809):
+    /// before, Zen's history stayed behind and ⌘T completed nothing it knew there.
+    @MainActor
+    private static func zenAndFirefoxBringTypedAddresses() throws {
+        let root = try firefoxRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // 1 November 2026 in Firefox's microseconds since 1970.
+        let visited: Int64 = 1_793_491_200 * 1_000_000
+        var db: OpaquePointer?
+        sqlite3_open(root.appendingPathComponent("abc.default-release/places.sqlite").path, &db)
+        sqlite3_exec(db, """
+            ALTER TABLE moz_places ADD COLUMN visit_count INTEGER DEFAULT 0;
+            ALTER TABLE moz_places ADD COLUMN hidden INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN typed INTEGER DEFAULT 0 NOT NULL;
+            ALTER TABLE moz_places ADD COLUMN last_visit_date INTEGER;
+            CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, from_visit INTEGER, place_id INTEGER, visit_date INTEGER, visit_type INTEGER);
+            INSERT INTO moz_places(id, url, title, visit_count, typed, last_visit_date) VALUES (20, 'https://www.youtube.com/', 'YouTube', 40, 1, \(visited));
+            UPDATE moz_places SET visit_count = 3, last_visit_date = \(visited) WHERE id = 1;
+            INSERT INTO moz_historyvisits(place_id, visit_date, visit_type) VALUES (20, \(visited), 2), (20, \(visited), 2), (20, \(visited), 1),
+              (1, \(visited), 1);
+            """, nil, nil, nil)
+        sqlite3_close(db)
+        for kind in [ImportSource.Kind.zen, .firefox] {
+            JSONStore<[HistoryEntry]>("history.json").saveNow([])
+            expect(kind.keepsTypedHistory, "\(kind) brings typed addresses")
+            let plan = kind == .zen ? try ZenImporter.plan(root: root) : try FirefoxImporter.plan(browser: "Firefox", root: root)
+            let store = AppComposition(clock: ManualScheduler()).store
+            let result = store.apply(plan, includeArchive: false, includeSettings: false)
+            func importTyped() -> Int {
+                var changed: Int?
+                store.importTypedHistory(userData: root, sources: result.historySources, kind: kind) { changed = $0 }
+                let deadline = Date().addingTimeInterval(10)
+                while changed == nil && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                expect(changed != nil, "\(kind): the typed addresses are read")
+                return changed ?? -1
+            }
+            expect(importTyped() == 1, "\(kind): the homepage typed twice comes over")
+            let home = store.history["https://www.youtube.com/"]
+            expect(home?.typedCount == 2 && home?.visitCount == 40 && home?.title == "YouTube"
+                   && home?.lastVisit == Date(timeIntervalSince1970: 1_793_491_200), "\(kind): with its typed visits, visits, title and last visit")
+            expect(store.history["https://example.com/news"] == nil, "\(kind): a page only clicked to stays behind")
+            let pages = store.history.values.compactMap { e in e.typedCount.flatMap { TypedCompletion.Page(url: e.url, typedCount: $0) } }
+            expect(TypedCompletion.lead(for: "youtube", pages: pages)?.completion == "youtube.com", "\(kind): ⌘T completes the site's name")
+            expect(importTyped() == 0, "\(kind): importing the same browser again changes nothing")
+        }
+        // The tests after this one share history.json.
+        JSONStore<[HistoryEntry]>("history.json").saveNow([])
     }
 
     /// Dia's plan brings each tab's icon from its profiles' Favicons databases, here a copy of the
@@ -2876,6 +2928,42 @@ enum StoreTests {
         expect(!store.allTabs().contains { $0.tab?.url == "https://example.com/left-behind" }, "rather than landing in a space")
         expect(store.item(secret.id) != nil, "an open incognito window keeps its tabs")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1369
+    /// ⇧⌘T in an Incognito window brings back the tab closed there last, at its place and selected, as Arc and Chrome do.
+    /// Nothing of it reaches the Archive or the disk, another window's ⇧⌘T doesn't see it, and closing the window forgets it.
+    @MainActor
+    private static func incognitoReopensItsClosedTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let normal = store.createTab(url: "https://example.com/normal-1369")
+        let mainWindow = store.activeWindowID
+        let window = store.addIncognitoWindow(frame: nil)
+        guard let sid = window.focusedSpaceID, let today = store.space(sid)?.todayContainerID else {
+            return expect(false, "set up: an incognito window with its Today")
+        }
+        func tab(_ name: String) -> UUID { store.createTab(url: "https://example.com/\(name)-1369", in: sid, select: false).id }
+        let c = tab("c"), b = tab("b"), a = tab("a")
+        store.selectTab(a, window: window.id)
+        let rows = store.children(of: today).map(\.id)
+        store.archiveTabClosedWithCommandW(b)
+        store.archiveTabClosedWithCommandW(c)
+        expect(!store.archive.contains { [b, c].contains($0.id) }, "an incognito tab closed with ⌘W stays out of the Archive")
+        expect(store.reopenLastClosed(in: mainWindow) == nil || store.item(c) == nil, "a normal window's ⇧⌘T doesn't bring it back")
+        expect(store.reopenLastClosed(in: window.id) == .archived(c) && store.item(c) != nil
+               && store.selectedTabID(window: window.id) == c, "⇧⌘T brings back the tab closed last, selected")
+        store.reopenLastClosed(in: window.id)
+        expect(store.children(of: today).map(\.id) == rows, "and the one before it, each at its place: \(store.children(of: today).map(\.id)) \(rows)")
+        expect(store.spaceID(ofItem: b) == sid && store.isIncognito(item: b), "back in the incognito window")
+        store.flushSaves()
+        let saved = (((try? String(contentsOf: AppPaths.file("sidebar.json"), encoding: .utf8)) ?? "")
+            + ((try? String(contentsOf: AppPaths.file("archive.json"), encoding: .utf8)) ?? "")).replacingOccurrences(of: "\\/", with: "/")
+        expect(saved.contains("normal-1369") && !["a-1369", "b-1369", "c-1369"].contains(where: saved.contains),
+               "the normal tab is saved, nothing of the incognito tabs is")
+        store.archiveTabClosedWithCommandW(b)
+        store.removeWindow(window.id)
+        expect(store.closedIncognitoTabs == 0, "closing the window forgets what was closed in it")
+        expect(store.item(normal.id) != nil && store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     /// An Arc sidebar that lists an item's id twice imports as if it were listed once, the later
@@ -5594,9 +5682,11 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #1288
     /// Open folders on cards: Duplicate in a group's menu puts a copy of the group right below it, holding a copy of each
-    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. A
-    /// ⌘-click group's copy stays with one tab, and a Tidy Tabs group's copy is a plain group.
+    /// tab and group in it, in order, each group open or closed as its original, and leaves the group as it was. The icon
+    /// picked for the group goes with the copy as a picture of its own. A ⌘-click group's copy stays with one tab, and a
+    /// Tidy Tabs group's copy is a plain group.
     @MainActor
     private static func duplicateCopiesAGroupBelowIt() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -5614,11 +5704,15 @@ enum StoreTests {
         guard let inner = store.newGroup(with: c.id) else { return expect(false, "set up: a group inside the group") }
         store.rename(b.id, to: "Bee")
         store.setExpanded(inner, false)
+        store.setGroupIcon("custom-emoji-trip", for: group)
         let original = store.item(group)?.children
 
-        guard let copy = store.duplicateGroup(group), let copied = store.item(copy)?.children else {
+        var pictures: [String: String] = [:]
+        guard let copy = store.duplicateGroup(group, copyIcon: { pictures[$1] = $0 }), let copied = store.item(copy)?.children else {
             return expect(false, "Duplicate makes a copy of the group")
         }
+        expect(store.item(copy)?.groupIconKey.map { $0 != "custom-emoji-trip" && pictures == [$0: "custom-emoji-trip"] } == true,
+               "the copy's picked icon is a picture of its own, copied from the group's, so a later pick on one keeps the other's")
         let rows = store.children(of: today).map(\.id)
         expect(rows.firstIndex(of: copy).map { $0 > 0 && rows[$0 - 1] == group } == true, "right below the group")
         expect(store.item(copy)?.title == store.item(group)?.title && store.item(group)?.children == original,

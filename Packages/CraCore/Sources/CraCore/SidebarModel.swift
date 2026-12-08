@@ -959,6 +959,9 @@ public struct AppSettings: Codable, Equatable {
     /// Ideas #366, not in Arc: the room round the page card in a window, 1 to 10 pt (PageMargin). Arc's 10 by
     /// default; edge to edge (`edgeToEdgeContent`) is its zero and wins while on.
     public var pageMargin: Double = PageMargin.arc
+    /// Discussion #751, not in Arc: while websites are dark, a page with no dark look of its own is drawn dark too
+    /// (DarkWebsites). Off by default.
+    public var darkenWebsites: Bool = false
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
@@ -1422,6 +1425,7 @@ extension AppSettings {
         edgeToEdgeContent = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeContent) ?? false
         edgeToEdgeRoundedCorners = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeRoundedCorners) ?? false
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
+        darkenWebsites = try c.decodeIfPresent(Bool.self, forKey: .darkenWebsites) ?? false
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc

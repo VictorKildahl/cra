@@ -17,25 +17,28 @@ public enum LinkGroupFolder {
         case none
         /// Into the link group `source` is in, at `index` (its end).
         case append(folder: UUID, index: Int)
-        /// A new folder named `name` at `index` among `parent`'s children (where `source` is now), `source` moved into it.
+        /// A new folder named `name` at `index` among `parent`'s children (where `source`'s row is now), that row moved
+        /// into it: `source`, or the split it is a pane of (`row(of:)`).
         case group(parent: UUID, index: Int, name: String)
         /// A pinned tab's or a favorite's second link: a new folder named `name` at `index` among `parent`'s (Today's)
         /// children, where `first` (its first link's tab, loose in Today) is now, `first` moved into it.
         case gather(parent: UUID, index: Int, name: String, first: UUID)
     }
 
-    /// Where a link ⌘-clicked in `source` goes. A tab in Today or in a link group is grouped with its links. A pinned tab
-    /// or a favorite joins its link group in `today` (the folder's `linkGroupSource`), or gathers `pending`, the tab its
-    /// last link opened while that's still loose in Today; with neither, its link opens loose (`.none`) and becomes the
-    /// pending one. A pane of a split and a tab in a folder of its own in Today open as they always have.
+    /// Where a link ⌘-clicked in `source` goes. A tab in Today or in a link group is grouped with its links, and so is a
+    /// pane of a split there, whose whole split takes the tab's place, as one row (#1339). A pinned tab or a favorite
+    /// joins its link group in `today` (the folder's `linkGroupSource`), or gathers `pending`, the tab its last link opened
+    /// while that's still loose in Today; with neither, its link opens loose (`.none`) and becomes the pending one. A pane
+    /// of a pinned split and a tab in a folder of its own in Today open as they always have.
     public static func plan(source: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>, today: UUID?,
                             pending: UUID?) -> Plan {
-        guard let tab = item(source), tab.isTab, let parentID = tab.parentID, let parent = item(parentID) else { return .none }
+        let row = row(of: source, item: item)
+        guard let it = item(row), it.isTab || it.isSplit, let parentID = it.parentID, let parent = item(parentID) else { return .none }
         if parent.isLinkGroup { return .append(folder: parentID, index: parent.children.count) }
-        if case .today? = parent.container, let at = parent.children.firstIndex(of: source) {
+        if case .today? = parent.container, let at = parent.children.firstIndex(of: row) {
             return .group(parent: parentID, index: at, name: name(taken: folderTitles))
         }
-        guard !parent.isSplit, isPinnedOrFavorite(parent, item: item), let today, let todayItem = item(today) else { return .none }
+        guard it.isTab, isPinnedOrFavorite(parent, item: item), let today, let todayItem = item(today) else { return .none }
         for id in todayItem.children {
             if let group = item(id), group.isLinkGroup, group.linkGroupSource == source {
                 return .append(folder: id, index: group.children.count)
@@ -50,6 +53,13 @@ public enum LinkGroupFolder {
     public static func waitsForASecondLink(source: UUID, item: (UUID) -> SidebarItem?) -> Bool {
         guard let tab = item(source), tab.isTab, let parent = tab.parentID.flatMap(item), !parent.isSplit else { return false }
         return isPinnedOrFavorite(parent, item: item)
+    }
+
+    /// The row a group takes in its place for the tab `tab`: the split it is a pane of, which goes into the group whole,
+    /// as one row, else `tab` itself. A ⌘-click group (#1339) and New Group with Tab (#1338) both take it.
+    public static func row(of tab: UUID, item: (UUID) -> SidebarItem?) -> UUID {
+        guard let split = item(tab)?.parentID.flatMap(item), split.isSplit else { return tab }
+        return split.id
     }
 
     /// Whether `start` is the pinned or favorites container or a folder in one.

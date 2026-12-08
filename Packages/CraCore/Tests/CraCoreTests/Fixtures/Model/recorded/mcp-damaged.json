@@ -1,0 +1,22 @@
+{
+  "agentCard" : false,
+  "agents" : [
+    {
+      "allowed" : true,
+      "decided" : "2026-11-21T14:56:36Z",
+      "id" : "a|team:X",
+      "name" : "A",
+      "via" : ""
+    }
+  ],
+  "allowsHistory" : true,
+  "allowsScripts" : false,
+  "approvesAgents" : false,
+  "lingerSeconds" : 30,
+  "pageGlow" : false,
+  "pillPerPage" : false,
+  "profiles" : [
+    "default"
+  ],
+  "sidebarMark" : "none"
+}

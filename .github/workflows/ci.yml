@@ -329,9 +329,13 @@ jobs:
 
       # One short journey on every pull request (thirty tabs put to sleep); the full set and the
       # component snapshots run nightly (nightly.yml). Not blocking until steady on these runners.
+      # Budgets only as notes: they are a release build's numbers, and on this debug build the recorder's alone
+      # failed every run (Tests/test_ci_workflow.py).
       - name: Scenario
         continue-on-error: true
         timeout-minutes: 5
+        env:
+          CRA_BUDGETS: report
         run: scripts/scenario.sh sleep-tabs
 
       - name: Keep scenario logs

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Tests scripts/slim-app-module.sh and scripts/slim-app-module-frontend: only the Cra executable's own emit-module job
-# changes, every other job runs as it came, the toolchain links the real one, and scripts/check-load-paths.sh --strip
+# Tests scripts/slim-app-module.sh and scripts/slim-app-module-frontend: only the emit-module jobs of the Cra executable
+# and of CraCore's tests change, every other job runs as it came, the toolchain links the real one, and scripts/check-load-paths.sh --strip
 # drops the rpath the link step gives its folder.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +34,12 @@ check "and the driver's own body-skipping flag" "! has $SKIP"
 check "and skips all bodies, lazily, without internal declarations" \
   'has -experimental-skip-all-function-bodies && has -experimental-lazy-typecheck && has -experimental-skip-non-exportable-decls'
 check "and keeps everything else, in order" '[ "$(grep -v -- -experimental "$TMP/frontend-args" | tr "\n" " ")" = "-frontend -emit-module -module-name Cra a.swift b.swift -o Cra.swiftmodule " ]'
+
+# Nothing imports CraCore's test module either: its emit-module job was 24 of the 35 s CraCore's tests took to build on a
+# fresh clone with the last run's .build (CI, 8 Dec 2026). The tests are found in the objects, not the module.
+run -frontend -emit-module $SKIP -module-name CraCoreTests -enable-testing t.swift -o CraCoreTests.swiftmodule
+check "CraCoreTests' emit-module job is slim too" \
+  '! has -enable-testing && ! has $SKIP && has -experimental-skip-all-function-bodies && has -experimental-skip-non-exportable-decls'
 
 run -frontend -emit-module $SKIP -module-name CraCore -enable-testing a.swift -o CraCore.swiftmodule
 check "CraCore's module, which Cra imports, is written whole" 'has -enable-testing && has $SKIP && ! has -experimental-skip-all-function-bodies'

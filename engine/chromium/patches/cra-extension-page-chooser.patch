@@ -1,0 +1,35 @@
+Cra: an extension's own page shown as a Cra tab gets a page's device chooser
+(WebUSB, WebHID, Web Serial, Bluetooth) over Cra's window. Chrome hangs an
+extension page's chooser from the extension's button in the toolbar of the
+page's Browser window, which is never shown in Cra (cra_hosted_page.h): the
+chooser was made and stayed off screen, so a wallet extension's USB pairing
+page (Trezor Connect's trezor-usb-permissions.html) could pick no device
+(GitHub #1354). A page Cra hosts carries CraHostedPageKey; one in a window
+Chrome shows (an extension's popup window) keeps Chrome's toolbar chooser.
+
+diff --git a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
+index d3672a73a2..d6a34a3e2e 100644
+--- a/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
++++ b/chrome/browser/ui/views/permissions/chooser_bubble_ui.cc
+@@ -31,6 +31,7 @@
+ #include "ui/views/bubble/bubble_dialog_delegate_view.h"
+ #include "ui/views/bubble/bubble_frame_view.h"
+ #include "ui/views/controls/button/md_text_button.h"
++#include "ui/views/controls/webview/cra_hosted_page.h"
+ #include "ui/views/controls/table/table_view_observer.h"
+ #include "ui/views/layout/fill_layout.h"
+ #include "ui/views/widget/widget.h"
+@@ -370,7 +371,12 @@ base::OnceClosure ShowDeviceChooserDialog(
+   }
+ 
+   auto origin = owner->GetMainFrame()->GetLastCommittedOrigin();
+-  if (origin.scheme() == extensions::kExtensionScheme) {
++  // Cra: an extension's own page that Cra shows as one of its tabs (cra_hosted_page.h) gets a page's chooser, over
++  // Cra's window. Chrome hangs an extension page's chooser from the extension's button in its toolbar, which sits in
++  // Chrome's never-shown window here: the chooser was made and never showed, so Trezor Connect's USB pairing page
++  // (an extension tab) could pick no device (GitHub #1354).
++  if (origin.scheme() == extensions::kExtensionScheme &&
++      !(contents && contents->GetUserData(views::CraHostedPageKey()))) {
+     const auto* extension =
+         extensions::ExtensionRegistry::Get(browser_context)
+             ->GetExtensionById(origin.host(),

@@ -848,14 +848,15 @@ extension SidebarStore {
     }
 
     /// After an import (#809): what was typed in the source browser's profiles (Chromium History's typed
-    /// counts) goes into history.json on the Cra profiles their spaces landed on, so ⌘T completes a site's
-    /// name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
-    func importTypedHistory(userData: URL, sources: [ImportHistorySource], done: (@MainActor (Int) -> Void)? = nil) {
+    /// counts, Firefox's and Zen's typed visits, #1341) goes into history.json on the Cra profiles their
+    /// spaces landed on, so ⌘T completes a site's name as it did there. The Histories are read off the main thread; `done` hears how many entries changed.
+    func importTypedHistory(userData: URL, sources: [ImportHistorySource], kind: ImportSource.Kind = .chromium,
+                            done: (@MainActor (Int) -> Void)? = nil) {
         // A folder name read from the other browser's files is only ever one folder under `userData`.
         let sources = sources.filter { !$0.folder.isEmpty && !$0.folder.contains("/") && $0.folder != "." && $0.folder != ".." }
         guard !sources.isEmpty else { done?(0); return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let rows = sources.map { (source: $0, rows: ChromiumImporter.typedHistory(profile: userData.appendingPathComponent($0.folder, isDirectory: true))) }
+            let rows = sources.map { (source: $0, rows: kind.typedHistory(dataDir: userData, folder: $0.folder)) }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 var changed = 0

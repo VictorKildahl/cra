@@ -14,4 +14,10 @@ public enum TabCustomIcon {
     /// Whether a custom icon turns light on a dark space, as a site's dark glyph does: only a picked
     /// symbol, which is drawn in black. An emoji and a picture keep their own colours.
     public static func followsTheme(key: String) -> Bool { key.hasPrefix(symbolPrefix) }
+
+    /// A new key of the same kind as `key`, for a copy of its picture: a group's Duplicate gives its copy a picture of
+    /// its own (TabGroupEdits.Duplicate.icons), so a later pick on either one throws away only its own.
+    public static func copyKey(of key: String) -> String {
+        ([emojiPrefix, symbolPrefix].first { key.hasPrefix($0) } ?? imagePrefix) + UUID().uuidString.lowercased()
+    }
 }

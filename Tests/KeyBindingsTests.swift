@@ -13,6 +13,7 @@ enum KeyBindingsTests {
 
     @MainActor
     static func main() {
+        recordedDeleteShortcuts()
         recordedShortcuts()
         let registry = KeyBindingRegistry.shared
         let builtIn = registry.actions.count
@@ -158,6 +159,35 @@ enum KeyBindingsTests {
         registry.setPriority(.preferWebsites, for: "find")
         expect(!registry.isOverridden("find"), "picking the default again leaves nothing to reset")
         registry.resetOverrides()
+    }
+
+    // promise: #1360
+    @MainActor
+    static func recordedDeleteShortcuts() {
+        let shifted: NSEvent.ModifierFlags = [.command, .shift]
+        let cases: [(UInt16, String, String, String)] = [
+            (51, "\u{7F}", Shortcut.delete, "⇧⌘⌫"),
+            (117, "\u{F728}", Shortcut.forwardDelete, "⇧⌘⌦"),
+        ]
+        for (code, chars, key, display) in cases {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shifted,
+                                        timestamp: 0, windowNumber: 0, context: nil, characters: chars,
+                                        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+            expect(Shortcut.recordingStep(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) == .record,
+                   "\(display) records instead of clearing")
+            let shortcut = Shortcut.from(event: event)
+            expect(shortcut == KeyChord(key: key, modifiers: shifted.rawValue), "record \(display)")
+            guard let shortcut else { continue }
+            expect(shortcut.matches(event), "\(display) matches its original press")
+            let saved = try! JSONEncoder().encode(shortcut)
+            expect(try! JSONDecoder().decode(Shortcut.self, from: saved) == shortcut, "\(display) survives saving")
+            expect(shortcut.display == display, "show \(display)")
+        }
+        let plain = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                    timestamp: 0, windowNumber: 0, context: nil, characters: "\u{7F}",
+                                    charactersIgnoringModifiers: "\u{7F}", isARepeat: false, keyCode: 51)!
+        expect(Shortcut.recordingStep(keyCode: plain.keyCode, modifiers: plain.modifierFlags.rawValue) == .clear,
+               "plain ⌫ still clears")
     }
 
     @MainActor

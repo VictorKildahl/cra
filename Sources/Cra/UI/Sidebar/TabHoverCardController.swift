@@ -150,7 +150,7 @@ final class TabHoverCardController {
         let id = m.id, slots = TabHoverCard.buttons(for: tab), url = list.store.item(id)?.tab?.url ?? ""
         let p = TabHoverCardPanel(title: m.title, url: url, slots: slots, dark: SystemAppearance.shared.isDark,
                                   growsFromRight: side == .right) {
-            [weak self] kind in self?.press(kind, on: id, tab)
+            [weak self] kind in self?.press(kind, on: id)
         }
         // Right of the sidebar (left of one on the right, #464), centred on the row, kept inside the window, as a folder's
         // preview is. A floating sidebar's rows are in its own panel: the browser window under it bounds the card.
@@ -171,17 +171,30 @@ final class TabHoverCardController {
     /// A button on the card: the card goes, then the button acts, as a Previews card's link does. Pin is ⌘D's, Split the
     /// tab menu's, and Ask on Page opens ⌘F's bar on the tab, which asks while the setting is on. Split and Ask on Page act
     /// in the row's own window, as Open in Split View does, also when that window is behind the one in use: its rows
-    /// still take the pointer, and the app's Add Split View and Find act on the window in use.
-    private func press(_ kind: TabHoverCard.Slot.Kind, on id: UUID, _ tab: TabHoverCard.Tab) {
-        guard let list = anchor?.list else { return }
-        let store = list.store, actions = list.actions
+    /// still take the pointer, and the app's Add Split View and Find act on the window in use. Split reads the open tab
+    /// as it is pressed, not as the card showed: a tab opened from the keyboard since, under a pointer that stayed on its
+    /// row, gets Add Split View, where Open in Split View would do nothing.
+    private func press(_ kind: TabHoverCard.Slot.Kind, on id: UUID) {
+        guard let row = anchor, let list = row.list else { return }
+        let store = list.store, actions = list.actions, open = list.tabHoverCardTab(row)?.open == true
         dismiss()
         switch kind {
         case .pin: store.togglePinned(id)
         case .favorite: store.addToFavorites(id)
-        case .split: actions.performAction((tab.open ? "addSplitView:" : "openInSplit:") + id.uuidString)
+        case .split: actions.performAction((open ? "addSplitView:" : "openInSplit:") + id.uuidString)
         case .ask: actions.performAction("find:\(id.uuidString)")
         }
+    }
+
+    /// The list's rows were synced, as a change of the open tab does: the card's buttons follow what its tab's menu would
+    /// offer now, so Split View says Add Split View on a tab opened from the keyboard while the card was up, and Open in
+    /// Split View on the tab that was open. A button that comes or goes (Ask on Page turned on) leaves the card as it is.
+    func refresh(in list: SpaceListView) {
+        guard let panel, let row = anchor, row.list === list, let tab = list.tabHoverCardTab(row) else { return }
+        let now = TabHoverCard.buttons(for: tab)
+        guard now != slots, now.map(\.kind) == slots.map(\.kind) else { return }
+        slots = now
+        panel.update(now)
     }
 
     /// cra://debug?tabHoverCardPress=<kind>: the shown card's button pressed, as a click on it acts. False when the card
@@ -210,6 +223,7 @@ private final class TabHoverCardPanel: NSPanel {
     static let margin: CGFloat = 24
     private let card = NSView()
     private let growsFromRight: Bool
+    private let tones: TabHoverCardTones
     private var buttons: [TabHoverCard.Slot.Kind: SidebarGlyphButton] = [:]
     /// Each button with its centre's distance from the card's left edge, placed on whole pixels by `place`.
     private var buttonCenters: [(SidebarGlyphButton, CGFloat)] = []
@@ -219,7 +233,7 @@ private final class TabHoverCardPanel: NSPanel {
     init(title text: String, url: String, slots: [TabHoverCard.Slot], dark: Bool, growsFromRight: Bool,
          press: @escaping (TabHoverCard.Slot.Kind) -> Void) {
         self.growsFromRight = growsFromRight
-        let tones = TabHoverCardTones(dark: dark)
+        tones = TabHoverCardTones(dark: dark)
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         backgroundColor = .clear
         isOpaque = false
@@ -295,6 +309,16 @@ private final class TabHoverCardPanel: NSPanel {
             card.addSubview(b)
             buttons[slot.kind] = b
             buttonCenters.append((b, x))
+        }
+    }
+
+    /// The buttons as `slots` read now: each one's glyph, tip and whether it can act, in the place it has.
+    func update(_ slots: [TabHoverCard.Slot]) {
+        for slot in slots {
+            guard let b = buttons[slot.kind] else { continue }
+            b.setSymbol(slot.symbol, iconSize: TabHoverCardMetrics.glyphSize, weight: .regular, help: slot.help)
+            b.enabled = slot.enabled
+            b.tint = Self.color(slot.enabled ? tones.glyph : tones.glyphOff)
         }
     }
 

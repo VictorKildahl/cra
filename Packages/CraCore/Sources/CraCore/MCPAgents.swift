@@ -228,10 +228,16 @@ public struct MCPSettings: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        allowsScripts = try c.decodeIfPresent(Bool.self, forKey: .allowsScripts) ?? false
-        allowsHistory = try c.decodeIfPresent(Bool.self, forKey: .allowsHistory) ?? false
-        approvesAgents = try c.decodeIfPresent(Bool.self, forKey: .approvesAgents) ?? false
-        agents = try c.decodeIfPresent([MCPAgent].self, forKey: .agents) ?? []
+        // Each value falls back on its own (#1361): one damaged by hand or by another app threw the whole file away,
+        // which reopened limited profiles to agents and forgot every agent. A switch that isn't true or false is off.
+        allowsScripts = (try? c.decodeIfPresent(Bool.self, forKey: .allowsScripts)) ?? false
+        allowsHistory = (try? c.decodeIfPresent(Bool.self, forKey: .allowsHistory)) ?? false
+        let approves = (try? c.decodeIfPresent(Bool.self, forKey: .approvesAgents)) ?? false
+        // A damaged agent entry is dropped, the rest kept. It may have been a refusal, so approving unknown agents
+        // without asking goes off and that agent is asked again; so does a list that isn't one (Cra always writes one).
+        let listed = c.contains(.agents) ? try? c.decode([LenientAgent].self, forKey: .agents) : []
+        agents = listed?.compactMap(\.agent) ?? []
+        approvesAgents = approves && listed != nil && listed?.contains { $0.agent == nil } == false
         // A file from before the setting, or a number that isn't one of the choices: the standard.
         linger = MCPAgentPresence.Linger(saved: try? c.decodeIfPresent(Int.self, forKey: .lingerSeconds))
         // A file from before the switch, or a value that isn't true or false: off, as it was.
@@ -258,6 +264,12 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     }
 
     /// Missing or unreadable: nothing allowed, so every agent is asked again.
+    /// One entry of mcp.json's `agents`, nil when it can't be read.
+    private struct LenientAgent: Decodable {
+        let agent: MCPAgent?
+        init(from decoder: Decoder) throws { agent = try? MCPAgent(from: decoder) }
+    }
+
     public static func decode(_ data: Data?) -> MCPSettings {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

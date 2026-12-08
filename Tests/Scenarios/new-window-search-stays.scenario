@@ -1,0 +1,39 @@
+# promise: #1343
+# ⌘N, a search typed in the new window's bar, Return: the tab opens in the new window, and that window stays in front.
+# The window before came back in front of it (GitHub #1343, reported on Discord). Each profile's pages are held by one
+# hidden window of Chrome's that rides with the Cra window in use; the new window's first page took it from the first
+# window, and it joined the new one from where it was on screen, among the first window's children: AppKit's regrouping
+# put the new window's group behind the first one. It now goes off screen before it joins (PageHostMove).
+# A typed address takes the same way as a search (handleCommit's open), on a page this run serves.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?mainFrame=0,0,900,700
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/newWindow
+wait 2
+cra://debug?frontWindow=bar
+expect-log front window bar: main1 of 2
+cra://commandbar?query=${PAGE}?n=second
+wait 1
+cra://debug?key=%0D,36,0
+expect-log GET \S*\?n=second
+wait 2
+cra://debug?frontWindow=after
+expect-log front window after: main1 of 2
+expect-log page host window \d+ joins window \d+ from off screen
+cra://debug?browserWindows=after
+expect-log Cra browser windows after: kind=normal .*open=\S*n=second .*active=1
+
+# A third window does the same, its page taking the host from the second.
+cra://action/newWindow
+wait 2
+cra://commandbar?query=${PAGE}?n=third
+wait 1
+cra://debug?key=%0D,36,0
+expect-log GET \S*\?n=third
+wait 2
+cra://debug?frontWindow=third
+expect-log front window third: main2 of 3

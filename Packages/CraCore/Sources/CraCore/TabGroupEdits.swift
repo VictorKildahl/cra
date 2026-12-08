@@ -43,12 +43,14 @@ public enum TabGroupEdits {
 
     /// New Group with Tab on `tab`: a group in its place named "Group N", the lowest N no folder of the space has
     /// (`folderTitles`), as Dia names a new group. In Today or Pinned, loose or in a folder, which then holds the new group.
-    /// None for a favorite, a pane of a split, or a tab in a live folder or a Tidy Tabs group: a live folder fills itself,
-    /// and a Tidy Tabs group holds only tabs and splits. The walk up to the tab's section stops after 64 steps, as each
-    /// walk of the sidebar does.
+    /// A pane of a split gives the split's place, and the whole split goes into the group, as one row
+    /// (`LinkGroupFolder.row(of:)`, #1338); the split's own id does the same. None for a favorite, or a tab or a split in a
+    /// live folder or a Tidy Tabs group: a live folder fills itself, and a Tidy Tabs group holds only tabs and splits. The
+    /// walk up to the tab's section stops after 64 steps, as each walk of the sidebar does.
     public static func newGroup(with tab: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>) -> NewGroup? {
-        guard let t = item(tab), t.isTab, let parentID = t.parentID, let parent = item(parentID), !parent.isSplit,
-              !parent.isTabGroup, let index = parent.children.firstIndex(of: tab) else { return nil }
+        let row = LinkGroupFolder.row(of: tab, item: item)
+        guard let t = item(row), t.isTab || t.isSplit, let parentID = t.parentID, let parent = item(parentID),
+              !parent.isTabGroup, let index = parent.children.firstIndex(of: row) else { return nil }
         var around: SidebarItem? = parent
         for _ in 0..<64 {
             guard let a = around, !a.isLiveFolder else { return nil }
@@ -212,11 +214,15 @@ public enum TabGroupEdits {
 
     /// What New Group with Tab or New Group with N Tabs on `tabs` changes, read before it does: each tab and every row
     /// around it up to its section. That takes in the list the group goes into, each list a tab leaves, and a split or a
-    /// group that goes with the rows it loses, a ⌘-click group's mark too. The walk up stops after 64 steps, as each walk
+    /// group that goes with the rows it loses, a ⌘-click group's mark too. A split that goes into the group whole (#1338)
+    /// brings its panes, whose pages a move within Pinned makes their homes. The walk up stops after 64 steps, as each walk
     /// of the sidebar does.
     public static func beforeGroup(of tabs: [UUID], item: (UUID) -> SidebarItem?, isOpen: (UUID) -> Bool) -> GroupBefore {
         var items: [SidebarItem] = [], seen: Set<UUID> = []
         for tab in tabs {
+            for pane in item(tab).map({ $0.isSplit ? $0.children : [] }) ?? [] {
+                if let p = item(pane), seen.insert(pane).inserted { items.append(p) }
+            }
             var next = item(tab)
             for _ in 0..<64 {
                 guard let it = next, seen.insert(it.id).inserted else { break }
@@ -256,7 +262,8 @@ public enum TabGroupEdits {
 
     /// ⌘Z right after New Group with Tab or New Group with N Tabs (Dia): the group goes, and every list it took a tab from
     /// is as it was, each tab back in its place there. A split, a Tidy Tabs group or a ⌘-click group that went with the rows
-    /// it lost comes back in its place with them, a ⌘-click group with its mark. A tab keeps the page it is on: one that
+    /// it lost comes back in its place with them, a ⌘-click group with its mark, and a split the group took whole (#1338)
+    /// comes back in its place with its panes. A tab keeps the page it is on: one that
     /// was above the line gets back the page it is pinned to, and one from a live folder its item there. None once
     /// anything changed since but the group's name, color, icon or whether it is open: the group's rows, a list's rows, or
     /// a list that went and is back. Each row of the result goes in as it is, and the group goes.
@@ -271,6 +278,7 @@ public enum TabGroupEdits {
                 out[list.id] = list
                 continue
             }
+            now.parentID = list.parentID
             now.children = list.children
             now.linkGroup = list.linkGroup
             now.linkGroupSource = list.linkGroupSource
@@ -365,18 +373,21 @@ public enum TabGroupEdits {
         public var items: [SidebarItem]
         /// Each copy's original, by the copy's id.
         public var originals: [UUID: UUID]
+        /// The key of each picture a group's copy shows, with the key of its original's picture to copy it from.
+        public var icons: [String: String] = [:]
     }
 
     /// Duplicate on `group`: a copy of the group and of everything in it, in order, each made at `now`. A tab's copy is a
     /// new tab on the same page, with the tab's name and site icon, read and never visited, as Duplicate leaves a tab's
     /// copy, and back to `opener` when it closes; a split's copy holds a copy of each pane, in the split's orientation and
-    /// sizes; a group's copy has the group's name, icon and color. Every group's copy is one a person made, so it stays
+    /// sizes; a group's copy has the group's name, icon and color, an icon picked with Change Icon… as a picture of its own
+    /// (`icons`), so a later pick on one group leaves the other's. Every group's copy is one a person made, so it stays
     /// until removed: a ⌘-click group's copy does not go at one tab, and a Tidy Tabs group's copy is a plain group, which
     /// Tidy never takes for its own. A live folder fills itself from its service, and is left out. Nil for anything but a
     /// group. The copy stops 64 levels down, as each walk of the sidebar does.
     public static func duplicate(_ group: UUID, item: (UUID) -> SidebarItem?, opener: UUID?, now: Date) -> Duplicate? {
         guard let root = item(group), root.isFolder, !root.isLiveFolder else { return nil }
-        var items: [SidebarItem] = [], originals: [UUID: UUID] = [:]
+        var items: [SidebarItem] = [], originals: [UUID: UUID] = [:], icons: [String: String] = [:]
         func copy(_ original: SidebarItem, parent: UUID?, depth: Int) -> UUID? {
             guard depth < 64 else { return nil }
             var c: SidebarItem
@@ -396,7 +407,11 @@ public enum TabGroupEdits {
                 c.folderSymbol = original.folderSymbol
                 c.folderSystemSymbol = original.folderSystemSymbol
                 c.groupColor = original.groupColor
-                c.groupIconKey = original.groupIconKey
+                if let key = original.groupIconKey {
+                    let own = TabCustomIcon.copyKey(of: key)
+                    c.groupIconKey = own
+                    icons[own] = key
+                }
             case .container:
                 return nil
             }
@@ -424,7 +439,7 @@ public enum TabGroupEdits {
             return c.id
         }
         guard let copied = copy(root, parent: root.parentID, depth: 0) else { return nil }
-        return Duplicate(group: copied, items: items, originals: originals)
+        return Duplicate(group: copied, items: items, originals: originals, icons: icons)
     }
 
     /// The group New Tab in Group (⌥⌘T) opens its tab at the end of, for the open `tab`: the group around it, a split's

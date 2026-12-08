@@ -23,6 +23,8 @@ extension AppDelegate {
         }
         // What the side panel's close button does (scripts/scenario.sh).
         if dict["sidePanel"] == "close" { main.sidePanel.hide(); return true }
+        // A click in the side panel's page: it takes the focus (sidePanel=focus).
+        if dict["sidePanel"] == "focus" { main.sidePanel.debugFocus(); return true }
         // An expression's value in the side panel's page, to cra.log (a relaunched Cra's stdout isn't kept).
         if let js = dict["sidePanelJS"] { main.sidePanel.debugEvaluate(js); return true }
         // sidePanelHeaderAboveOn=1|0: Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page"
@@ -90,6 +92,11 @@ extension AppDelegate {
             if f == "1" || f == "hold" { target.floatingSidebar?.show(why: "a scenario") } else { target.floatingSidebar?.hide(animated: true) }
             return true
         }
+        // floatingSidebarColour=<label> (#1304): the floating sidebar's colour as composited, and the ground under it.
+        if let label = dict["floatingSidebarColour"] {
+            CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
+            return true
+        }
         // frontWindow=<label> (#1081): which browser window (oldest first) is in front of the others.
         if let label = dict["frontWindow"] {
             let front = NSApp.orderedWindows.lazy.compactMap { w in self.mainWindows.firstIndex { $0.window === w } }.first
@@ -120,7 +127,7 @@ extension AppDelegate {
         // DevTools capture, logged as sRGB r/g/b (boost-tint, #602).
         if let label = dict["pagePixel"], let x = dict["x"].flatMap(Double.init), let y = dict["y"].flatMap(Double.init) {
             let params = "{\"format\":\"png\",\"clip\":{\"x\":\(x),\"y\":\(y),\"width\":1,\"height\":1,\"scale\":1}}"
-            main.currentBrowser?.sendDevToolsMethod("Page.captureScreenshot", params: params) { result, error in
+            main.currentBrowser?.captureScreenshot(params: params) { result, error in
                 guard let json = result?.data(using: .utf8),
                       let object = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
                       let base64 = object["data"] as? String, let png = Data(base64Encoded: base64),
@@ -572,6 +579,16 @@ extension AppDelegate {
         // favoriteMenu=<n>[&label=][&run=<row>]: the n-th favorite tile's menu, see testFavoriteMenu (#387); run=- reads the lists only.
         if let n = dict["favoriteMenu"].flatMap(Int.init) {
             main.testFavoriteMenu(tile: n, label: dict["label"] ?? "\(n)", run: dict["run"])
+            return true
+        }
+        // favoriteName=<n>[&label=]: the n-th favorite of the front space, its own name ("-" for none) and the name it
+        // shows, the one Rename Tab… opens on (#1372).
+        if let n = dict["favoriteName"].flatMap(Int.init) {
+            let label = dict["label"] ?? "\(n)"
+            let favorites = store.children(of: store.focusedSpace(window: main.windowID).favoritesContainerID)
+            guard favorites.indices.contains(n - 1) else { CraLog.note("favorite name \(label): no favorite \(n)"); return true }
+            let item = favorites[n - 1]
+            CraLog.note("favorite name \(label): own=\(item.title ?? "-") shown=\(item.displayTitle)")
             return true
         }
         // liveTabs=<label>: each live folder's tabs, the address each shows and its item's, so a scenario sees

@@ -1,0 +1,24 @@
+# promise: #1347
+# Rapid presses on the first Today row's X each close the tab now under the pointer.
+requires screen
+budget rss=1000 stalls50=60
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+seed windows.json {"sidebarWidth":328}
+cra://debug?windowSize=1400x880
+cra://open?url=${PAGE}?n=keep
+expect-log n=keep HTTP
+wait 1
+helpers baseline
+repeat 4 cra://open?url=${PAGE}?n=rapid${i}
+expect-log n=rapid4 HTTP
+wait 1
+cra://debug?activate=1
+click row open move
+cra://debug?rowControls=ready&row=n=rapid4
+expect-log row controls ready: .*close@
+# Window coordinates at the centre of the first row's close button in this layout.
+cra://debug?clickAt=302,312&clicks=4&gap=140
+wait 1
+cra://debug?todayOrder=closed
+expect-log today order closed: \S+n=keep$
+helpers settle 2

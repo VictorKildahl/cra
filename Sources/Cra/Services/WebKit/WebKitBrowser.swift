@@ -30,6 +30,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var closed = false
     private var pageClosedItself = false
     private var committed = false
+    /// Main-frame navigations started, as the engine's bridge counts them (BrowserManager reads a page again on a new one).
+    private var starts = 0
     /// The page's own navigation to another app's address asks once per load (decidePolicyFor).
     private var appRedirects = AppLinks.RedirectGuard()
     private var lastStatus = 0
@@ -292,6 +294,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     override var currentTitle: String { MainActor.assumeIsolated { webView?.title ?? "" } }
     override var isLoading: Bool { MainActor.assumeIsolated { webView?.isLoading ?? false } }
     override var hasCommittedLoad: Bool { committed }
+    override var navigationStarts: Int { starts }
     override var canGoBack: Bool { MainActor.assumeIsolated { webView?.canGoBack ?? false } }
     override var canGoForward: Bool { MainActor.assumeIsolated { webView?.canGoForward ?? false } }
     override var isCreated: Bool { created && !closed }
@@ -452,6 +455,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        starts += 1
         failedURL = nil
         setCommitted(false)
     }

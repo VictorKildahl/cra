@@ -1,0 +1,39 @@
+# Settings ▸ General ▸ Pages ▸ Dark websites (Discussion #751, not in Arc): while websites are dark, a page with only a
+# light look is drawn dark (Chromium's force dark), a page with a dark look of its own keeps it, and light websites
+# (View ▸ Appearance ▸ Light, or the switch off) leave every page as it is, live and without a reload.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-own.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+# Its own navy, not darkened again.
+cra://debug?pagePixel=own&x=20&y=20
+expect-log Cra page pixel own: (29|3[0-2])/5[6-9]/9[3-7]$
+cra://open?url=${ORIGIN}/dark-websites-light.html
+wait 2
+# The white page drawn dark.
+cra://debug?pagePixel=light-darkened&x=20&y=20
+expect-log Cra page pixel light-darkened: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# Light websites: the pref goes off and the page is white again, without a reload.
+cra://action/appearanceLight
+wait 2
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=false$
+cra://debug?pagePixel=light-in-light&x=20&y=20
+expect-log Cra page pixel light-in-light: 255/255/255$
+cra://action/appearanceDark
+wait 2
+cra://debug?pagePixel=light-dark-again&x=20&y=20
+expect-log Cra page pixel light-dark-again: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# The switch off: white in dark websites too.
+cra://debug?darkWebsites=off
+expect-log dark websites setting: off pref=false$
+wait 2
+cra://debug?pagePixel=switch-off&x=20&y=20
+expect-log Cra page pixel switch-off: 255/255/255$
+# The switch is in Settings ▸ General ▸ Pages, found by Settings search.
+cra://debug?settingsSearch=dark websites&pick=1
+expect-log settings search: "dark websites" found [1-9][0-9]*, first general / Dark websites
+expect-log settings search: showed general, lit Dark websites

@@ -34,10 +34,16 @@ final class CommandBarView: NSView {
     private var rows: [CommandBarRowView] = []
     /// The rows' clip: five in view (four over the banner), the rest scroll behind them (#805).
     private let list = CommandBarList()
-    /// The first row in view (CraCore CommandBarRowWindow).
-    private var firstRow = 0
-    /// Scrolled points not yet a whole row (#1333).
+    /// Where the list is scrolled to, in points (CraCore CommandBarRowWindow.Offset, #1333).
+    private var offset: CGFloat = 0
+    /// The first row in view, cut or whole.
+    private var firstRow: Int { Int((offset / Self.pitch).rounded(.down)) }
+    /// The selection and list the offset was last lined up for: a later pass (a favicon arriving) leaves a
+    /// row cut by the trackpad alone, and so does a hover on it.
+    private var alignedFor: (selected: Int, listed: Int, query: String)?
+    /// A wheel's notches not yet a whole row (#1333).
     private var wheel = CommandBarRowWindow.Wheel()
+    static let pitch = rowHeight + 4
     private var shownRows = 0
     /// cra://debug?commandBarIcon (#755): the n-th row's favicon as it is drawn.
     func debugRowIcon(_ i: Int) -> String { rows.indices.contains(i) && !rows[i].isHidden ? rows[i].debugIcon : "none" }
@@ -49,8 +55,13 @@ final class CommandBarView: NSView {
     var debugShown: String {
         let inView = rows.indices.filter { !rows[$0].isHidden && rows[$0].frame.intersects(list.bounds) }
             .sorted { rows[$0].frame.minY < rows[$1].frame.minY }
-        let sliding = rows.filter { !$0.isHidden && (!list.bounds.contains($0.frame) || $0.layer?.animationKeys()?.isEmpty == false) }.count
-        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding)"
+        // A row the trackpad left cut at either end is in its place, not on its way.
+        let placed = rowsInView
+        let sliding = rows.indices.filter { i in
+            let r = rows[i]
+            return !r.isHidden && ((!list.bounds.contains(r.frame) && !placed.contains(i)) || r.layer?.animationKeys()?.isEmpty == false)
+        }.count
+        return "listed=\(controller.result.items.count) first=\(firstRow) inView=\(inView.map(String.init).joined(separator: ",")) selected=\(controller.selectedIndex) height=\(Int(list.frame.height)) sliding=\(sliding) offset=\(Int(offset.rounded()))"
     }
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the rows as the step leaves them, on the turn it
     /// was taken: the controller's change applied and laid out now, not on the next pass of the run loop.
@@ -183,39 +194,55 @@ final class CommandBarView: NSView {
         sync()
     }
 
-    /// Two-finger scrolling and the mouse wheel move the list a row at a time, as Arc's list scrolls with the
-    /// trackpad (#1333); the row under the pointer takes the selection, as hovering it does.
-    override func scrollWheel(with event: NSEvent) {
-        scrollList(event, pointerRow: nil)
+    private var rowsInView: Range<Int> {
+        CommandBarRowWindow.Offset.rowsInView(Double(offset), count: controller.result.items.count, shown: shownRows,
+                                              pitch: Double(Self.pitch), rowHeight: Double(Self.rowHeight))
     }
 
-    /// `pointerRow` stands in for the row under the pointer (cra://debug?commandBarScroll); nil finds it.
-    func scrollList(_ event: NSEvent, pointerRow: Int??) {
+    /// Two-finger scrolling moves the list point by point, following the fingers as Arc's list does, and a mouse
+    /// wheel's notch a row (#1333). Only the list moves: the selected row stays selected and scrolls out of view
+    /// with the rest, as in Arc (shoeipikaia's 120 fps recording), and Return still opens it.
+    override func scrollWheel(with event: NSEvent) {
+        scrollList(event)
+    }
+
+    func scrollList(_ event: NSEvent) {
         let count = controller.result.items.count
         guard shownRows > 0, count > shownRows else { return }
-        let pitch = Self.rowHeight + 4
-        let n = wheel.rows(deltaY: Double(event.scrollingDeltaY), precise: event.hasPreciseScrollingDeltas, pitch: Double(pitch))
-        let first = CommandBarRowWindow.scrolled(first: firstRow, by: n, count: count, shown: shownRows)
-        guard first != firstRow else { return }
-        firstRow = first
-        let under: Int? = pointerRow ?? {
-            let p = convert(event.locationInWindow, from: nil)
-            guard list.frame.contains(p) else { return nil }
-            return first + Int((p.y - list.frame.minY) / pitch)
-        }()
+        let pitch = Double(Self.pitch)
+        let before = offset
+        if event.hasPreciseScrollingDeltas {
+            offset = CGFloat(CommandBarRowWindow.Offset.scrolled(Double(offset), deltaY: Double(event.scrollingDeltaY),
+                                                                 count: count, shown: shownRows, pitch: pitch))
+        } else {
+            let n = wheel.rows(deltaY: Double(event.scrollingDeltaY), precise: false, pitch: pitch)
+            offset = CGFloat(CommandBarRowWindow.Offset.scrolled(Double(offset), rows: n, count: count, shown: shownRows, pitch: pitch))
+        }
+        guard offset != before else { return }
         controller.listScrolled()
-        controller.selectedIndex = CommandBarRowWindow.selection(scrolledTo: first, shown: shownRows, count: count,
-                                                                 selected: controller.selectedIndex, pointerRow: under)
-        scheduleSync()
+        // The offset is the scroll's: the next pass doesn't bring the selected row back into view.
+        alignedFor = (controller.selectedIndex, count, controller.query)
+        // The rows move on this event, not on the next pass of the run loop: they follow the fingers, and a row
+        // coming into view is filled in on the same event.
+        sync()
+        layoutRows()
+    }
+
+    /// Each row at its place in the whole list, less the offset (#1333); the clip shows the ones in view.
+    private func layoutRows() {
+        let w = list.bounds.width
+        for (i, r) in rows.enumerated() {
+            r.frame = NSRect(x: 10, y: CGFloat(i) * Self.pitch - offset, width: w - 20, height: Self.rowHeight)
+        }
     }
 
     /// cra://debug?commandBarScroll (#1333): a scroll event over the list as the trackpad (`precise`, in points)
     /// or a wheel (in lines) sends it, laid out on its own turn.
-    func debugScroll(deltaY: Int32, precise: Bool, pointerRow: Int?) -> String {
+    func debugScroll(deltaY: Int32, precise: Bool) -> String {
         guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: precise ? .pixel : .line, wheelCount: 1,
                                wheel1: deltaY, wheel2: 0, wheel3: 0),
               let event = NSEvent(cgEvent: cg) else { return "no event" }
-        scrollList(event, pointerRow: .some(pointerRow))
+        scrollList(event)
         return debugShownNow
     }
 
@@ -347,6 +374,8 @@ final class CommandBarView: NSView {
             r.onHover = { [weak self, weak r] in
                 guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }) else { return }
                 self.controller.hover(row: i)
+                // A hover selects the row where it is, a cut one included: the list doesn't move under the pointer.
+                self.alignedFor = (self.controller.selectedIndex, self.controller.result.items.count, self.controller.query)
             }
             r.onClick = { [weak self, weak r] in
                 guard let self, let r, let i = self.rows.firstIndex(where: { $0 === r }), self.controller.result.items.indices.contains(i) else { return }
@@ -361,12 +390,24 @@ final class CommandBarView: NSView {
         }
         // The rows in view: the selected one always is, the list moving a row at a time (#805).
         shownRows = CommandBarRowWindow.shown(count: items.count, banner: c.showsNoticeBanner)
-        let first = CommandBarRowWindow.first(selected: c.selectedIndex, count: items.count, shown: shownRows, previous: firstRow)
-        if first != firstRow { c.listScrolled() }
-        firstRow = first
+        // A new selection or list lines the list up on the selected row; otherwise it stays where it was, a row the
+        // trackpad cut included (#1333). It never stays past the end of a shorter list.
+        let pitch = Double(Self.pitch)
+        let key = (selected: c.selectedIndex, listed: items.count, query: c.query)
+        let target: Double
+        if let a = alignedFor, a == key {
+            target = min(Double(offset), CommandBarRowWindow.Offset.maximum(count: items.count, shown: shownRows, pitch: pitch))
+        } else {
+            target = CommandBarRowWindow.Offset.keeping(selected: c.selectedIndex, count: items.count, shown: shownRows,
+                                                        previous: Double(offset), pitch: pitch, rowHeight: Double(Self.rowHeight))
+        }
+        alignedFor = key
+        if CGFloat(target) != offset { c.listScrolled() }
+        offset = CGFloat(target)
+        let inView = rowsInView
         for (i, r) in rows.enumerated() {
             // Out of view: hidden, so its hover area can't sit over the field.
-            guard i < items.count, (firstRow..<firstRow + shownRows).contains(i) else { r.isHidden = true; continue }
+            guard i < items.count, inView.contains(i) else { r.isHidden = true; continue }
             r.isHidden = false
             let s = items[i]
             let icon = s.faviconKey.flatMap { favicons.image(forKey: $0) }
@@ -460,11 +501,8 @@ final class CommandBarView: NSView {
         // The rows' clip spans the rows in view; each row sits at its place in the whole list, offset by the
         // first one in view. A step that scrolls moves them a whole row at once, as Arc's list does (#1236): a
         // slide left the selected row below the clip while it ran, and ↓ held kept it there.
-        let pitch = Self.rowHeight + 4
-        list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * pitch)
-        for (i, r) in rows.enumerated() {
-            r.frame = NSRect(x: 10, y: CGFloat(i - firstRow) * pitch, width: b.width - 20, height: Self.rowHeight)
-        }
+        list.frame = NSRect(x: 0, y: fh + 6, width: b.width, height: CGFloat(shownRows) * Self.pitch)
+        layoutRows()
         // Arc: 60 pt at the bottom, edge to edge under the outline, in the last row's place.
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
         notice.frame = NSRect(x: 0, y: b.height - nh, width: b.width, height: nh)

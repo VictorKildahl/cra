@@ -80,7 +80,8 @@ bundle's manifest names the bundles its Mac had written or applied, newest first
 Mac that has one of them (`sync-history.json`, the last eight written or applied, plus the last one applied from each
 other Mac and the newest of its own that each other Mac's manifest names, `SyncHistory`)
 merges the bundle with what changed here since the newest it has (`SidebarMerge` in CraCore: a tab closed on either Mac stays
-closed, a tab opened on either is on both, an item both changed takes the other Mac's) and writes
+closed, a tab opened on either is on both, an item both changed takes the other Mac's, a profile made on either Mac is kept,
+and a field changed only here, such as a renamed link group or the Default profile's name, stays this Mac's) and writes
 the merge back. A bundle with no bundle in common, from an older Cra or from one too far back, is put
 together with this Mac's and nothing is deleted (`SidebarMerge.mergeWithoutBase`, `SettingsMerge.mergeWithoutBase`, #1199). Easels go in
 the bundle's `Easels/` as in the data folder: `<id>.json` and the pictures its cards show in `<id>/`,
@@ -147,7 +148,8 @@ A harness that needs CraCore sources `scripts/harness-cracore.sh` and puts `"${C
 its `swiftc` line instead of CraCore's files. CraCore is then built once as a library, with the
 harness's `CRA_TEST_SWIFTC_FLAGS`, and kept in `build/harness-cracore/` until its sources, those
 flags or the compiler change. Compiling CraCore's 370 files inside each harness took most of CI's
-time, on one core.
+time, on one core. A harness that finds another build of the library under way waits for it (`CRA_CRACORE_WAIT`,
+600 s) instead of compiling all of it beside: the on-screen lane starts at the same time as the library's own build.
 
 `scripts/test.sh` lists the suites and `scripts/suites.py` runs them, `CRA_TEST_JOBS` at once (one per core, at most
 8): a free job takes the next suite as soon as any ends, the longest first by their times on this Mac's last run
@@ -175,7 +177,9 @@ function bodies (`scripts/slim-app-module.sh`). Its emit-module job type-checked
 every build, about 10 s on an idle M2 Max and longer than the compile job of almost any one changed file, yet nothing
 imports the executable's module. The binary is the same: only that one job changes, through the swift-frontend of
 `build/slim-module.xctoolchain` (Xcode's toolchain, linked file by file), which `SWIFT_EXEC` points SwiftPM at. A one-file
-change in a typical file builds in about half the time. A big file's own compile job is then the long pole, so
+change in a typical file builds in about half the time. CraCore's tests build with the same toolchain (`scripts/test.sh`,
+`scripts/coverage.py`): nothing imports their module either, and its emit-module job was 24 of the 35 s their build took
+on CI's fresh clone. A big file's own compile job is then the long pole, so
 cra://debug's commands, 4,000 lines that once sat in `AppDelegate.handleInternalURL`, live in
 `App/AppDelegate+DebugURL1.swift` to `…6.swift`, which the case runs in order (lint's `debug-url-part-not-called` keeps
 each one called): an edit there compiles about a quarter of what it did, and one elsewhere in `AppDelegate.swift` less

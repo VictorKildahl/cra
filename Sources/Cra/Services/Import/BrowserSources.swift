@@ -25,6 +25,16 @@ struct ImportSource: Identifiable, Hashable {
 
         /// Its profiles keep a Chromium History under `dataDir`, whose typed addresses an import brings (#809).
         var keepsChromiumHistory: Bool { [.arc, .dia, .yab, .ardia, .phi, .crest, .chromium].contains(self) }
+
+        /// An import brings the addresses typed in it: a Chromium History's (#809), Firefox's and Zen's places.sqlite (#1341).
+        var keepsTypedHistory: Bool { keepsChromiumHistory || self == .firefox || self == .zen }
+
+        /// The addresses typed in the source profile `folder` under `dataDir`, most typed first. Firefox and Zen
+        /// import their default profile alone, whatever the folder.
+        func typedHistory(dataDir: URL, folder: String) -> [ImportedTypedHistory.Row] {
+            if self == .firefox || self == .zen { return FirefoxImporter.typedHistory(root: dataDir) }
+            return keepsChromiumHistory ? ChromiumImporter.typedHistory(profile: dataDir.appendingPathComponent(folder, isDirectory: true)) : []
+        }
     }
 
     let id: String

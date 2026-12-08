@@ -30,13 +30,15 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     answers.push('tab-' + tab);
     answers.push('query-' + (await chrome.tabs.query({ windowId: blank.id })).length);
     answers.push('remove-' + await chrome.windows.remove(blank.id).then(() => 'ok', () => 'error'));
-    await settle(500);
+    for (let i = 0; i < 30 && !removed; i++) await settle(100);
     answers.push('removed-' + removed);
 
     // GitHub #1269: the window stays, unseen, and lists the tab its page runs in, which Cra shows as one of its own
     // tabs. An extension that finds its tab by the window's id (Trezor Connect's) looks it up there; the page's own
     // tab id (from its content script) has to be the one tabs.query gives. Closing that tab closes the window.
-    const page = await chrome.windows.create({ type: 'normal', focused: false, url: `${origin}/page.html?n=adopted` });
+    // Focused, as Trezor Connect's: Chrome shows the window and attaches its page to it before Cra takes the page, which
+    // switched the page's own drawing off for good (white tab on 0.1.67).
+    const page = await chrome.windows.create({ type: 'normal', url: `${origin}/page.html?n=adopted` });
     chrome.windows.onRemoved.addListener((id) => {
       if (id === page.id) fetch(`${origin}/page.html?n=adopted-window-removed`).catch(console.error);
     });

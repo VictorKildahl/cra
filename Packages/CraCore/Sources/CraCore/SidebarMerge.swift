@@ -4,7 +4,7 @@ import Foundation
 /// were written from, `local` this Mac's sidebar now, `remote` the bundle the other Mac wrote.
 /// What changed on one Mac since `base` is kept. Where both changed one item, each of its fields
 /// is the other Mac's (the later bundle's) unless only this Mac changed it, with the children of a
-/// folder put together. An item gone
+/// folder put together. Profiles made on either Mac and the Default name changed only here stay. An item gone
 /// on either Mac stays gone: a tab closed on one Mac came back because the other Mac wrote its
 /// whole sidebar first (reported by a user, 13 Nov 2026).
 public enum SidebarMerge {
@@ -17,7 +17,12 @@ public enum SidebarMerge {
         var order = mergeList(base: base.spaceOrder, local: local.spaceOrder, remote: remote.spaceOrder).filter { spaceIDs.contains($0) }
         order += result.spaces.map(\.id).filter { !order.contains($0) }
         result.spaceOrder = order
-        if local.profiles != base.profiles, remote.profiles == base.profiles { result.profiles = local.profiles }
+        if local.profiles != nil || remote.profiles != nil {
+            result.profiles = mergeByID(base: base.profiles ?? [], local: local.profiles ?? [], remote: remote.profiles ?? [])
+        }
+        if local.defaultProfileName != base.defaultProfileName, remote.defaultProfileName == base.defaultProfileName {
+            result.defaultProfileName = local.defaultProfileName
+        }
         if local.profileFavorites != base.profileFavorites, remote.profileFavorites == base.profileFavorites {
             result.profileFavorites = local.profileFavorites
         }
@@ -34,6 +39,7 @@ public enum SidebarMerge {
         base.items = []
         base.spaces = []
         base.spaceOrder = []
+        base.defaultProfileName = local.defaultProfileName
         base.profiles = local.profiles
         base.profileFavorites = local.profileFavorites
         var result = merge(base: base, local: local, remote: remote)
@@ -117,6 +123,9 @@ public enum SidebarMerge {
             keepLocal(\.folderIconReplaces)
             keepLocal(\.liveFolder)
             keepLocal(\.tabGroup)
+            // A link group renamed here is a plain folder for good (SidebarStore.rename).
+            keepLocal(\.linkGroup)
+            keepLocal(\.linkGroupSource)
             keepLocal(\.groupColor)
             keepLocal(\.groupIconKey)
             m.children = mergeList(base: b.children, local: l.children, remote: r.children)

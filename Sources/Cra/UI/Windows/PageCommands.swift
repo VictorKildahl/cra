@@ -89,7 +89,7 @@ enum PageCommands {
                 return
             }
             let params = #"{"format":"png","captureBeyondViewport":true,"clip":{"x":0,"y":0,"width":\#(w),"height":\#(min(h, 16384)),"scale":1}}"#
-            b.sendDevToolsMethod("Page.captureScreenshot", params: params) { shot, error in
+            b.captureScreenshot(params: params) { shot, error in
                 MainActor.assumeIsolated { host.map { finishCapture($0, shot, error: error) } }
             }
         }
@@ -108,7 +108,7 @@ enum PageCommands {
         guard let b = host.commandBrowser, let window = host.commandWindow, let content = window.contentView else { return }
         if PortraitCapturePopover.shared.isShown { PortraitCapturePopover.shared.close(); return }
         let siteColor = PortraitCapture.parseColor(host.commandPageColor)
-        b.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png"}"#) { [weak host, weak window] shot, error in
+        b.captureScreenshot(params: #"{"format":"png"}"#) { [weak host, weak window] shot, error in
             MainActor.assumeIsolated {
                 guard let host, let window, window.isVisible else { return }
                 guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],

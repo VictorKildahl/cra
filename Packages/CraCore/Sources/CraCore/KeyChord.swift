@@ -119,6 +119,8 @@ public struct KeyChord: Codable, Hashable {
     /// The Delete key as a menu's key equivalent wants it (NSBackspaceCharacter), shown ⌫.
     /// Its key events carry U+007F, which the app reads as this.
     public static let delete = "\u{8}"
+    /// The forward Delete key (NSDeleteFunctionKey), shown ⌦ in menus and key caps.
+    public static let forwardDelete = "\u{F728}"
     /// F12 (NSF12FunctionKey): Arc's second Developer Tools key.
     public static let f12 = "\u{F70F}"
     /// The space bar: Arc's Reveal Current Tab is ⌃Space, shown ⌃⎵.
@@ -126,14 +128,17 @@ public struct KeyChord: Codable, Hashable {
     /// The Escape key (NSEvent's U+001B), shown ⎋: with a modifier it can be a shortcut, ⇧⎋ for the Task Manager (#855).
     public static let escape = "\u{1B}"
 
-    /// What a key press does while Settings ▸ Shortcuts records one. Plain Esc stops recording and ⌫ or ⌦ clear the
-    /// shortcut, as before; Esc with a modifier is recorded, so Open Task Manager can have Chrome's ⇧⎋ (#855).
+    /// What a key press does while Settings ▸ Shortcuts records one. Plain Esc stops recording;
+    /// Esc with a modifier records. Plain ⌫/⌦ or ⇧ alone clear; with ⌘, ⌃ or ⌥ they record.
     public enum RecordingStep: Equatable { case cancel, clear, record }
 
+    /// ⌫/⌦ clear unless ⌘, ⌃ or ⌥ is held; ⇧ alone still clears.
     public static func recordingStep(keyCode: UInt16, modifiers: UInt) -> RecordingStep {
         let held = Modifiers(rawValue: modifiers).intersection([.shift, .control, .option, .command])
         if keyCode == 53 { return held.isEmpty ? .cancel : .record }
-        if keyCode == 51 || keyCode == 117 { return .clear }
+        if keyCode == 51 || keyCode == 117 {
+            return held.intersection([.command, .control, .option]).isEmpty ? .clear : .record
+        }
         return .record
     }
 
@@ -163,6 +168,7 @@ public struct KeyChord: Codable, Hashable {
         case Self.up: s.append("↑")
         case Self.down: s.append("↓")
         case Self.delete: s.append("⌫")
+        case Self.forwardDelete: s.append("⌦")
         case Self.f12: s.append("F12")
         case Self.space: s.append("⎵")
         case Self.escape: s.append("⎋")

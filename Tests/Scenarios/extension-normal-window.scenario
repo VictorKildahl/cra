@@ -9,7 +9,7 @@
 # closes it. A normal window on a page becomes a Cra tab (`back` reads it as the selected tab). Its window used to
 # close (adopted-closed), so an extension that found its tab by the window's id (Trezor Connect's) found none (#1269).
 # Now the window stays, unseen, and lists that tab, whose id is the page's own, until the tab closes. The page leaves
-# that window's view before Cra shows it, so its tab draws.
+# that window's view before Cra shows it, and draws on screen in its tab again.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 extension ${FIXTURES}/NormalWindowExtension
@@ -24,6 +24,11 @@ expect-log back adopted: selected=.*page\.html\?n=adopted
 wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(r=>{let n=0;const t0=performance.now();const f=()=>{n++;if(performance.now()-t0<1000)requestAnimationFrame(f);else r('adopted draws '+document.visibilityState+' frames:'+n)};requestAnimationFrame(f);setTimeout(()=>r('adopted draws '+document.visibilityState+' frames:0'),3000)})","awaitPromise":true}
 expect-log adopted draws visible frames:[1-9]
+# And its frames reach the tab: they come in through Chromium's CALayerHost under the page's view. On 0.1.67 the page
+# drew and ticked (above), but the tab stayed white: Chrome had switched the view's own drawing off when its window
+# showed the page, and the page leaving that window didn't switch it back, so there was no CALayerHost (0xJeu, 7 Dec).
+cra://debug?pageDrawn=adopted
+expect-log page drawn adopted: inCard=1 drawn=1
 cra://action/closeTab
 expect-log GET /page\.html\?n=adopted-window-removed
 reject-log fault:

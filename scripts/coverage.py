@@ -165,9 +165,10 @@ def all_coverage(work, failures):
     # FIRST, then the longest by the last run's times (build/test-times.tsv), then those with none, in order.
     times = read_times()
     tasks.sort(key=lambda t: (FIRST.index(t[0]), 0) if t[0] in FIRST else (len(FIRST), -times.get(t[0], 0.0)))
-    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026).
-    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in harnesses if h in SERIAL],
-                            daemon=True)
+    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026), those that link CraCore's
+    # library last: the lane starts beside LIBRARY's build, which they wait for (scripts/harness-cracore.sh).
+    serial = sorted((h for h in harnesses if h in SERIAL), key=links_cracore)
+    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in serial], daemon=True)
     lane.start()
     try:
         core = run_all(tasks, JOBS)["CraCore"]
@@ -184,6 +185,15 @@ def all_coverage(work, failures):
     return lcov_lines(run(["xcrun", "llvm-cov", "export", "-format=lcov", "-instr-profile", merged] + objects)), core
 
 
+def slim_swift_exec():
+    """build/slim-module.xctoolchain's swiftc (scripts/slim-app-module.sh), made if needed, for CraCore's `swift test`:
+    its frontend writes CraCoreTests' module without bodies, which nothing imports. That job was 24 of the 35 s the
+    tests took to build on a fresh clone with the last run's .build (CI, 8 Dec 2026). None with CRA_FULL_MODULE=1."""
+    script = 'ROOT="$1"; source "$1/scripts/slim-app-module.sh"; unset SWIFT_EXEC; slim_app_module; printf %s "${SWIFT_EXEC:-}"'
+    out = subprocess.run(["bash", "-c", script, "bash", ROOT], capture_output=True, text=True).stdout.strip()
+    return out or None
+
+
 def core_coverage(failures, build_jobs="4"):
     pkg = os.path.join(ROOT, "Packages/CraCore")
     if not os.path.isdir(pkg):
@@ -191,9 +201,11 @@ def core_coverage(failures, build_jobs="4"):
     # File hashing: CI restores the last run's .build onto a fresh checkout, where every source is newer than its
     # object; with hashes only the files whose bytes changed compile again (all touched: 86 s -> 37 s here). Only
     # here, not in test.sh: a plain `swift test` with other flags would build everything again after this one.
+    slim = slim_swift_exec()
     suite("CraCore", ["swift", "test", "-j", build_jobs, "--disable-index-store",
                       "--package-path", pkg, "--enable-code-coverage",
-                      "-Xswiftc", "-enable-incremental-file-hashing"], failures)
+                      "-Xswiftc", "-enable-incremental-file-hashing"], failures,
+          env=dict(os.environ, SWIFT_EXEC=slim) if slim else None)
     if "CraCore" in failures:
         return {}
     # Per line, as the harnesses are: the JSON's segments only mark where regions start, so the

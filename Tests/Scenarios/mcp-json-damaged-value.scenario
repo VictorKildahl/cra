@@ -1,0 +1,11 @@
+# promise: #1361
+# One damaged value in mcp.json falls back on its own: Profiles agents can access stays limited to Default, the
+# history switch stays on, the good agent is kept, and the damaged one (no "decided") is dropped, which turns
+# "Approve local agents without asking" off so that agent is asked again. Before, the whole file was thrown away:
+# All profiles, every switch off, every agent forgotten. The rules are CraCore MCPSettings (MCPAgentsTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true}
+seed mcp.json {"profiles": ["default"], "allowsScripts": "yes", "allowsHistory": true, "approvesAgents": true, "agents": [{"id": "a|team:A", "name": "A", "via": "", "allowed": true, "decided": "2026-12-01T10:00:00Z"}, {"id": "b|team:B", "name": "B", "via": "", "allowed": false}]}
+wait 2
+cra://debug?mcpSettings=loaded
+expect-log mcp settings loaded: profiles=default scripts=0 history=1 approves=0 agents=a\|team:A$

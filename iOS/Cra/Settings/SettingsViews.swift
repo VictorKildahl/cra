@@ -585,6 +585,9 @@ struct ClearDataView: View {
                 Spacer(minLength: 0)
             }
             .background(Color(.systemGroupedBackground))
+            // Green like the settings list's switches (settingsListStyle), not the text colour App Settings gives its
+            // bar: in dark mode that was white, so an on switch was a white pill and Clear white on white (#1340).
+            .tint(Color(.systemGreen))
             .navigationTitle("Clear Data")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

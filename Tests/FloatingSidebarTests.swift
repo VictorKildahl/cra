@@ -10,6 +10,13 @@ enum FloatingSidebarTests {
         revealsOverAFullscreenPage()
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        // The ground is for macOS with transparency on (SidebarBackdrop.floatingGround), and the harness reads the
+        // Mac's own Reduce transparency: on GitHub's macOS runner it is on, so the check failed there on every run
+        // (8 Dec 2026) while passing here. Run it with the switch off, as the readout's scenario does, then hand
+        // the switch back to the Mac.
+        ReduceTransparency.shared.force(false)
+        groundFollowsTheWindow()
+        ReduceTransparency.shared.force(nil)
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -1055,6 +1062,40 @@ enum FloatingSidebarTests {
     }
 }
 
+extension FloatingSidebarTests {
+    // promise: #1304
+    /// #1304: a one-colour space on macOS Dark lies on the docked sidebar's ground in the floating panel, flat while the
+    /// window is inactive and through the capture while it is active, instead of the panel's material under 15 % white.
+    /// Other themes keep the material.
+    @MainActor
+    static func groundFollowsTheWindow() {
+        let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        window.contentView = shell
+        var palette = SpacePalette(vibrant: true, isDark: true, solid: true, oneColour: true, macOSDark: true)
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { palette }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        sidebar.show()
+        func last() -> String { CraLog.notes.last { $0.hasPrefix("floating sidebar backdrop:") } ?? "none" }
+        shell.windowActive = false
+        sidebar.refreshBackdrop()
+        expect(last().hasSuffix("ground flat, inactive, dim 1.00"), "inactive, the panel lies on the docked flat ground (\(last()))")
+        expect(sidebar.colourReadout.hasSuffix("ground=flat 26"), "the readout names the flat 25.5 grey (\(sidebar.colourReadout))")
+        shell.windowActive = true
+        sidebar.refreshBackdrop()
+        expect(last().hasSuffix("ground blur, active, dim 0.60"), "active, it blurs through the docked material (\(last()))")
+        palette.macOSDark = false
+        sidebar.refreshBackdrop()
+        expect(!last().contains("ground"), "on macOS Light it keeps the panel's material (\(last()))")
+        expect(sidebar.colourReadout.hasSuffix("ground=material"), "and the readout says so (\(sidebar.colourReadout))")
+        sidebar.hide(animated: false)
+        window.close()
+    }
+}
+
 // Lightweight dependencies for compiling the production controller without CEF.
 // They provide layout/theme data only; lifecycle and animation code is not copied.
 /// cra.log, kept for the checks.
@@ -1069,6 +1110,9 @@ struct SpacePalette {
     var glass = false
     var solid = false
     var lightMaterial = false
+    var darkGradient = false
+    var oneColour = false
+    var macOSDark = false
 }
 
 enum LittleWindow {
@@ -1097,6 +1141,9 @@ final class ResizeHandleView: NSView {
 }
 
 final class ShellView: NSView {
+    /// A stand-in for the behind-window capture, so the floating ground can draw its active look (#1304).
+    static func makeBehindWindowCapture() -> CALayer? { CALayer() }
+    var windowActive = true
     let sidebarHost = NSView()
     let resizeHandle = ResizeHandleView()
     var sidebarWidth: CGFloat = 328

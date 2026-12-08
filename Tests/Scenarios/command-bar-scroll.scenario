@@ -1,33 +1,38 @@
 # promise: #1333
 # Two-finger scrolling and the mouse wheel move the ⌘T list, as Arc's scrolls with the trackpad (shoeipikaia on GitHub
-# #1333): 0.1.67 reached the rows past the five in view only with the arrows. The list moves whole rows, as for the
-# arrows (#1236): a trackpad's points add up to rows (50 pt each), a wheel's notch is a row, and it stops at both
-# ends without wrapping. The selection stays in view, on the row under the pointer when there is one, and the list
-# stays where the scroll left it.
+# #1333): 0.1.67 reached the rows past the five in view only with the arrows. The trackpad moves the list point by
+# point, following the fingers as Arc's does (shoeipikaia recorded Arc at 120 fps; main had moved whole rows), so a
+# row can show cut at either end. A wheel's notch moves a whole row, as the arrows do (#1236), and it stops at both
+# ends without wrapping. A scroll leaves the selection alone, as Arc's does: the selected row scrolls out of view,
+# and the list stays where the scroll left it until the selection moves.
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false}
 seed history.json [{"url":"https://zephyr01.example.com/","title":"Zephyr page 01","lastVisit":"2026-11-21T01:00:00Z","visitCount":3},{"url":"https://zephyr02.example.com/","title":"Zephyr page 02","lastVisit":"2026-11-22T02:00:00Z","visitCount":3},{"url":"https://zephyr03.example.com/","title":"Zephyr page 03","lastVisit":"2026-11-23T03:00:00Z","visitCount":3},{"url":"https://zephyr04.example.com/","title":"Zephyr page 04","lastVisit":"2026-11-24T04:00:00Z","visitCount":3},{"url":"https://zephyr05.example.com/","title":"Zephyr page 05","lastVisit":"2026-11-20T05:00:00Z","visitCount":3},{"url":"https://zephyr06.example.com/","title":"Zephyr page 06","lastVisit":"2026-11-21T06:00:00Z","visitCount":3},{"url":"https://zephyr07.example.com/","title":"Zephyr page 07","lastVisit":"2026-11-22T07:00:00Z","visitCount":3},{"url":"https://zephyr08.example.com/","title":"Zephyr page 08","lastVisit":"2026-11-23T08:00:00Z","visitCount":3},{"url":"https://zephyr09.example.com/","title":"Zephyr page 09","lastVisit":"2026-11-24T09:00:00Z","visitCount":3},{"url":"https://zephyr10.example.com/","title":"Zephyr page 10","lastVisit":"2026-11-20T00:00:00Z","visitCount":3},{"url":"https://zephyr11.example.com/","title":"Zephyr page 11","lastVisit":"2026-11-21T01:00:00Z","visitCount":3},{"url":"https://zephyr12.example.com/","title":"Zephyr page 12","lastVisit":"2026-11-22T02:00:00Z","visitCount":3},{"url":"https://zephyr13.example.com/","title":"Zephyr page 13","lastVisit":"2026-11-23T03:00:00Z","visitCount":3},{"url":"https://zephyr14.example.com/","title":"Zephyr page 14","lastVisit":"2026-11-24T04:00:00Z","visitCount":3},{"url":"https://zephyr15.example.com/","title":"Zephyr page 15","lastVisit":"2026-11-20T05:00:00Z","visitCount":3},{"url":"https://zephyr16.example.com/","title":"Zephyr page 16","lastVisit":"2026-11-21T06:00:00Z","visitCount":3},{"url":"https://zephyr17.example.com/","title":"Zephyr page 17","lastVisit":"2026-11-22T07:00:00Z","visitCount":3},{"url":"https://zephyr18.example.com/","title":"Zephyr page 18","lastVisit":"2026-11-23T08:00:00Z","visitCount":3},{"url":"https://zephyr19.example.com/","title":"Zephyr page 19","lastVisit":"2026-11-24T09:00:00Z","visitCount":3},{"url":"https://zephyr20.example.com/","title":"Zephyr page 20","lastVisit":"2026-11-20T00:00:00Z","visitCount":3}]
 wait 2
 cra://commandbar?query=zephyr
 wait 2
 cra://debug?commandBarShown=opened
-expect-log command bar shown opened: listed=15 first=0 inView=0,1,2,3,4 selected=0 height=250 sliding=0
-# 120 points down on the trackpad: two rows, the top one selected; 60 more makes the third.
+expect-log command bar shown opened: listed=15 first=0 inView=0,1,2,3,4 selected=0 height=250 sliding=0 offset=0
+# 120 points down on the trackpad: the list moves 120 points, rows 2 and 7 cut at the ends, row 0 still selected.
 cra://debug?commandBarScroll=-120&precise=1
-expect-log command bar scrolled: listed=15 first=2 inView=2,3,4,5,6 selected=2 height=250 sliding=0
+expect-log command bar scrolled: listed=15 first=2 inView=2,3,4,5,6,7 selected=0 height=250 sliding=0 offset=120
+# A later pass leaves the cut list where the fingers left it, the selected row out of view.
+wait 1
+cra://debug?commandBarShown=cut
+expect-log command bar shown cut: listed=15 first=2 inView=2,3,4,5,6,7 selected=0 height=250 sliding=0 offset=120
 cra://debug?commandBarScroll=-60&precise=1
-expect-log command bar scrolled: listed=15 first=3 inView=3,4,5,6,7 selected=3 height=250 sliding=0
-# A wheel's notch, the pointer over row 6: that row is selected.
-cra://debug?commandBarScroll=-1&pointerRow=6
-expect-log command bar scrolled: listed=15 first=4 inView=4,5,6,7,8 selected=6 height=250 sliding=0
+expect-log command bar scrolled: listed=15 first=3 inView=3,4,5,6,7,8 selected=0 height=250 sliding=0 offset=180
+# A wheel's notch lines the list up on the next row.
+cra://debug?commandBarScroll=-1
+expect-log command bar scrolled: listed=15 first=4 inView=4,5,6,7,8 selected=0 height=250 sliding=0 offset=200
 # Far past the end: the last five rows, no wrap.
 cra://debug?commandBarScroll=-20
-expect-log command bar scrolled: listed=15 first=10 inView=10,11,12,13,14 selected=10 height=250 sliding=0
+expect-log command bar scrolled: listed=15 first=10 inView=10,11,12,13,14 selected=0 height=250 sliding=0 offset=500
 wait 1
 cra://debug?commandBarShown=stays
-expect-log command bar shown stays: listed=15 first=10 inView=10,11,12,13,14 selected=10 height=250 sliding=0
-# Back up three notches: the selected row is still in view and keeps the selection.
+expect-log command bar shown stays: listed=15 first=10 inView=10,11,12,13,14 selected=0 height=250 sliding=0 offset=500
+# Back up three notches.
 cra://debug?commandBarScroll=3
-expect-log command bar scrolled: listed=15 first=7 inView=7,8,9,10,11 selected=10 height=250 sliding=0
-# ↓ goes on from the selected row.
+expect-log command bar scrolled: listed=15 first=7 inView=7,8,9,10,11 selected=0 height=250 sliding=0 offset=350
+# ↓ moves the selection on from row 0, and the list brings row 1 into view.
 cra://debug?commandBarMove=1&commandBarShown=arrow
-expect-log command bar shown arrow: listed=15 first=7 inView=7,8,9,10,11 selected=11 height=250 sliding=0
+expect-log command bar shown arrow: listed=15 first=1 inView=1,2,3,4,5 selected=1 height=250 sliding=0 offset=50

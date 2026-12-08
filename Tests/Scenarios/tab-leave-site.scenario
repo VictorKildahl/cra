@@ -36,6 +36,7 @@ wait 0.5
 cra://action/closeTab
 wait 1.5
 cra://debug?pageDialogs=ask
+expect-log page dialogs ask: n=1$
 expect-log page dialog ask: alert .*text=Leave site\?.*buttons=Cancel\|Leave
 cra://debug?selectedTab=asking
 expect-log selected tab asking: .*n=cart
@@ -44,6 +45,8 @@ cra://debug?pageDialogs=stay&press=Cancel
 expect-log page dialogs stay: pressed Cancel
 expect-log close tab: the page asked, Cancel keeps the tab
 wait 1
+cra://debug?pageDialogs=cancelled
+expect-log page dialogs cancelled: n=0$
 cra://debug?selectedTab=stayed
 expect-log selected tab stayed: .*n=cart
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'cart page ' + window.marker + ' ' + localStorage.getItem('cart')"}

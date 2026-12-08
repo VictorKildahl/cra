@@ -217,6 +217,15 @@ try:
     check("a limited profile's notes go in its own folder", (data / "Notes" / work).is_dir()
           and value(agent.tool("site_notes", action="get", tabId=office))["notes"] == "work notes"
           and value(agent.tool("page_snapshot", tabId=office))["notes"]["text"] == "work notes")
+    # GitHub #1362: a clean windowless tab holds nothing of the user's, so it has no site notes. Read as Default's,
+    # its notes reached Default's folder (Default unchecked here) or the shared notes.
+    clean = value(agent.tool("tab_open", url=url + "/agent.html?clean", windowless=True, clean=True))["tabId"]
+    eventually(lambda: ready(clean), timeout=30)
+    refused = [failure(agent.tool("site_notes", tabId=clean, **args)) for args in (
+        {"action": "get"}, {"action": "set", "text": "clean notes"}, {"action": "append", "text": "more"}, {"action": "delete"})]
+    check("a clean tab's site notes are refused, Default closed", all(r and "clean" in r for r in refused), refused)
+    check("and nothing is written for Default", not (data / "Notes" / "default").exists())
+    check("a clean tab's snapshot carries no notes", "notes" not in value(agent.tool("page_snapshot", tabId=clean)))
     check("Claude in Chrome pauses while profiles are limited", eventually(lambda: not (claude_host.exists() or claude_host.is_symlink())))
 
     waiting.start()
@@ -237,6 +246,11 @@ try:
     command("cra://debug?mcpProfile=on&profile=all")
     eventually(lambda: home in listed())
     check("All profiles gives every profile back", "profiles" not in saved() and saved()["rememberedProfiles"] == [work])
+    spotless = value(agent.tool("tab_open", url=url + "/agent.html?clean-all", windowless=True, clean=True))["tabId"]
+    eventually(lambda: ready(spotless), timeout=30)
+    error = failure(agent.tool("site_notes", action="get", tabId=spotless))
+    check("under All profiles a clean tab doesn't read the shared notes", error and "clean" in error, error)
+    check("nor does its snapshot", "notes" not in value(agent.tool("page_snapshot", tabId=spotless)))
     check("under All profiles a profile's own notes still win, others read the shared ones",
           value(agent.tool("site_notes", action="get", tabId=office))["notes"] == "work notes"
           and value(agent.tool("site_notes", action="get", tabId=home))["notes"] == "shared notes")

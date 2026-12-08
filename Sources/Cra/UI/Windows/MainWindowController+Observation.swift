@@ -34,6 +34,7 @@ extension MainWindowController {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
         let space = focusedSpace
+        shell.syncEmptyCardAfterSwipe(to: space.theme)
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
         // The panel's edge follows its switch where it is out (#1277).
@@ -69,7 +70,7 @@ extension MainWindowController {
             // A swipe in the floating sidebar changes space under it (issue #12).
             floatingSidebar?.refreshBackdrop()
             shell.isDarkTheme = palette.isDark
-            shell.cardGround = (space.theme.appearance, CardVeil.lightness(of: space.theme.shown.colors))
+            shell.cardGround = space.theme.emptyCardGround
             // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
             // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
             // alert and popover it presents, and those follow macOS as Arc's do, whatever the

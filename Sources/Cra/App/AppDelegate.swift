@@ -418,6 +418,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             SystemAppearance.shared.setForced(appearance.forcesDark)
             self?.mainWindows.forEach { $0.refresh() }
         }
+        // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
+        observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
+            DarkWebsitesSetting.apply(store: store)
+        }
         // Chromium's Mode in chrome://settings/appearance is the same setting, saved as Cra's so the
         // next launch keeps it (#630).
         CraCEFRuntime.setWebsiteAppearanceChangeHandler { [store] mode in
@@ -553,6 +557,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromeKeepActiveSites.apply(store: store)
         // …and its name, as Cra shows it (#666).
         ChromiumProfileNames.apply(store: store)
+        // …and Dark websites (Discussion #751).
+        DarkWebsitesSetting.apply(store: store)
+        // …and no "Sync history" card on chrome://history (#1344).
+        ChromeSyncPromoSetting.apply(store: store)
         for w in mainWindows {
             w.browsers.freezeIdleTabs(hiddenLongerThan: freezeAfter)
             w.releaseHiddenFrames(now: composition.clock.now)
@@ -602,6 +610,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         CraCEFRuntime.setSecureDNSChangeHandler { [store] in
             // Called first once Chromium is ready: Default has loaded, so it takes its name now (#666).
             ChromiumProfileNames.apply(store: store)
+            // …and loses Chrome's "Sync history" card, which opens a Google 404 page in Cra (#1344).
+            ChromeSyncPromoSetting.apply(store: store)
             let setting = SecureDNSSetting.shared
             setting.refresh()
             guard let line = setting.inEffect?.line else { return }
@@ -1655,8 +1665,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 NSLog("Cra: imported %d spaces, %d tabs, %d folders, %d archived, %d of %d tabs copied", r.spaces, r.tabs, r.folders, r.archived,
                       r.report[.tabs].copied, r.report[.tabs].total)
                 // What was typed in the browser comes with its spaces, as in the import window (#809).
-                if let source, source.kind.keepsChromiumHistory {
-                    store.importTypedHistory(userData: source.dataDir, sources: r.historySources) { NSLog("Cra: imported %d typed addresses", $0) }
+                if let source, source.kind.keepsTypedHistory {
+                    store.importTypedHistory(userData: source.dataDir, sources: r.historySources, kind: source.kind) {
+                        NSLog("Cra: imported %d typed addresses", $0)
+                    }
                 }
             }
         case "debug":
@@ -2195,9 +2207,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
     /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
-    /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once.
+    /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once. In an
+    /// Incognito window it brings back the tab closed there last, kept in memory only (#1369).
     func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
-        guard !main.isIncognito else { return }  // incognito tabs leave nothing to restore
         let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
         let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
         if case .peek(let url, let tabID)? = outcome {
@@ -2487,7 +2499,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "joinNextMeeting":
             if let url = LiveCalendarClient.shared.nextCall()?.meetingURL { main.sidebarActions.openURL(url) } else { NSSound.beep() }
         // A pane has no row of its own: its split's name is edited.
-        case "renameTab": main.sidebarUI.renamingID = current.map { store.splitContaining($0)?.id ?? $0 }
+        // A favorite has no row to rename in: Arc's Rename Tab… dialog (#1372).
+        case "renameTab":
+            let target = current.map { store.splitContaining($0)?.id ?? $0 }
+            if let target, TabRenameDialog.asks(isFavorite: store.isFavorite(target)) {
+                main.showRenameTabDialog(target)
+            } else {
+                main.sidebarUI.renamingID = target
+            }
         // Arc's Duplicate Current Tab (command bar) leaves the copy in the background too (#600).
         case "duplicateTab": if let c = current { store.duplicateTab(c, window: main.windowID) }
         // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).

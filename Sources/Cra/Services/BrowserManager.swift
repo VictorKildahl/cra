@@ -1,6 +1,28 @@
 import AppKit
 import CraCEF
 
+/// MCP stays attached to the live page when another window adopts it into a new TabRuntime.
+@MainActor
+extension CraBrowser {
+    private static let agentFocusByBrowser = NSMapTable<CraBrowser, MCPPageFocus>(
+        keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+
+    var agentFocus: MCPPageFocus {
+        if let focus = Self.agentFocusByBrowser.object(forKey: self) { return focus }
+        let focus = MCPPageFocus()
+        Self.agentFocusByBrowser.setObject(focus, forKey: self)
+        return focus
+    }
+
+    func setCallLeftForPictureInPicture(_ left: Bool) {
+        let wasEmulated = agentFocus.emulated
+        agentFocus.callLeftForPictureInPicture = left
+        guard agentFocus.emulated != wasEmulated, !isClosed else { return }
+        sendDevToolsMethod("Emulation.setFocusEmulationEnabled",
+                           params: agentFocus.emulated ? #"{"enabled":true}"# : #"{"enabled":false}"#) { _, _ in }
+    }
+}
+
 /// One live Chromium browser for a tab. Tabs that have not been opened since
 /// launch have no runtime; archiving a tab destroys its runtime.
 @MainActor
@@ -24,10 +46,12 @@ final class TabRuntime {
     /// The page finished a load that hasn't been read for the toolbar yet: it loaded behind,
     /// where it paints nothing, so it is read when it comes on screen (#629).
     var toolbarSamplePending = false
-    /// The page's loads so far, and the one whose reading stored `themeColor`: until a reading of the load the page is
-    /// on comes back, that color can be a site the tab has left (GroupAutoColor.swatch). Both 0 before the first load,
+    /// The main-frame navigation (CraBrowser.navigationStarts) whose toolbar reading was started last: a load that ends on
+    /// it was a frame's (an ad, a widget), and isn't read or captured again. Cleared when that reading is dropped.
+    var readNavigation: Int?
+    /// The main-frame navigation whose reading stored `themeColor`: until a reading of the page the tab is on comes back,
+    /// that color can be a site the tab has left (GroupAutoColor.swatch). 0 before the first, as navigationStarts is,
     /// while the color is the one the tab saved with its page.
-    var loads = 0
     var toolbarReadLoad = 0
     /// Chrome's bars over the page (the Chromium engine's; CEF draws its own): Cra's card draws them.
     var infoBars: [PageInfoBar] = []
@@ -609,6 +633,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if !wasVisible.contains(id) {
                 wake(id, rt)
                 callsWaitingForPictureInPicture.remove(id)
+                rt.browser.setCallLeftForPictureInPicture(false)
                 returnToTab(rt)
                 // A page can change its colours while hidden. One still loading reports them as it
                 // paints; asked now, before its styles arrive, it would answer white.
@@ -784,7 +809,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let rt = runtimes[id], visibleTabIDs.contains(id) else { completion?(); return }
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
-        rt.browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"jpeg","quality":80,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
+        rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":80,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
             DispatchQueue.global(qos: .utility).async {
                 let image = shot.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }.flatMap { Self.thumbnail(fromViewport: $0, aspect: aspect) }
@@ -892,6 +917,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if let error { CraLog.note("memory reclaim: \(error)") }
             }
         }
+    }
+
+    /// Delivers DevTools results on the next main-queue turn, where the tab and its runtime are owned.
+    private static func replyOnMain(_ handle: @escaping @MainActor @Sendable (String?, String?) -> Void) -> @Sendable (String?, String?) -> Void {
+        { result, error in DispatchQueue.main.async { handle(result, error) } }
     }
 
     // MARK: Tab sleeping
@@ -1323,7 +1353,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// automatic picture-in-picture applies. Any other page gets the video request; `video: false`
     /// skips that (a silent page when the window goes out of sight). The Site Control Center turns
     /// it off or on for one site (#326).
-    private func leaveTab(_ tabID: UUID, video: Bool = true) {
+    private func leaveTab(_ tabID: UUID, video: Bool = true, switchingTabs: Bool = true) {
         guard let rt = runtimes[tabID], store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
               !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
@@ -1331,41 +1361,50 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if video { requestPictureInPicture(tabID, automatic: true) }
             return
         }
+        let browser = rt.browser
+        let request = UUID()
+        browser.agentFocus.latestCallRequest = request
+        if switchingTabs { browser.setCallLeftForPictureInPicture(true) }
         let asked = clock.now
-        rt.browser.sendDevToolsMethod("Cra.autoPictureInPicture", params: #"{"tab":"hidden"}"#) { [weak self, weak rt] result, _ in
-            DispatchQueue.main.async {
-                guard let self, let rt, self.runtimes[tabID] === rt else { return }
-                let answer = Self.jsonObject(result) ?? [:]
-                if answer["asked"] as? Bool == true {
-                    // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
-                    self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
-                    rt.sessionPictureInPictureAt = asked
-                    // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
-                    // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
-                    // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
-                    var watch = CallWindowWatch()
-                    for step in 1...19 {
-                        self.clock.after(Double(step) * 0.05) {
-                            watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
-                        }
+        browser.sendDevToolsMethod("Cra.autoPictureInPicture", params: #"{"tab":"hidden"}"#, completion: Self.replyOnMain { [weak self, weak rt, weak browser] result, _ in
+            guard let browser else { return }
+            let isLatestRequest = browser.agentFocus.latestCallRequest == request
+            let answer = Self.jsonObject(result) ?? [:]
+            let askedForCall = answer["asked"] as? Bool == true
+            // A window opened by an older request still comes home when its tab is shown.
+            guard askedForCall || isLatestRequest else { return }
+            let alreadyInPictureInPicture = answer["pictureInPicture"] as? Bool == true
+            if switchingTabs, !askedForCall, !alreadyInPictureInPicture { browser.setCallLeftForPictureInPicture(false) }
+            guard let self, let rt, self.runtimes[tabID] === rt else { return }
+            if askedForCall {
+                // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
+                self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
+                rt.sessionPictureInPictureAt = max(rt.sessionPictureInPictureAt ?? asked, asked)
+                // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
+                // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
+                // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
+                var watch = CallWindowWatch()
+                for step in 1...19 {
+                    self.clock.after(Double(step) * 0.05) {
+                        watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
                     }
-                    self.clock.after(1) { [weak self, weak rt] in
-                        guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
-                        watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
-                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
-                    }
-                    // Back on the tab before Chromium answered.
-                    if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
-                    rt.pendingAutoPictureInPicture = false
-                } else if answer["pictureInPicture"] as? Bool == true {
-                    rt.pendingAutoPictureInPicture = false
-                } else if video, rt.pendingAutoPictureInPicture {
-                    self.requestPictureInPicture(tabID, automatic: true)
-                } else {
-                    rt.pendingAutoPictureInPicture = false
                 }
+                self.clock.after(1) { [weak self, weak rt] in
+                    guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
+                    watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
+                    self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
+                }
+                // Back on the tab before Chromium answered.
+                if self.visibleTabIDs.contains(tabID), !self.windowCovered { self.returnToTab(rt) }
+                if isLatestRequest { rt.pendingAutoPictureInPicture = false }
+            } else if alreadyInPictureInPicture {
+                rt.pendingAutoPictureInPicture = false
+            } else if video, rt.pendingAutoPictureInPicture {
+                self.requestPictureInPicture(tabID, automatic: true)
+            } else {
+                rt.pendingAutoPictureInPicture = false
             }
-        }
+        })
     }
 
     /// Calls left while a video coming on screen still had the Picture in Picture window (#1044).
@@ -1442,7 +1481,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 // screen, not out of sight. Asked then, WebKit's Picture in Picture got stuck in its
                 // transition and never opened for that video again.
                 if rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
-                    leaveTab(id, video: rt.isAudible)
+                    leaveTab(id, video: rt.isAudible, switchingTabs: false)
                 }
             } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.askedPictureInPictureOnLeave
                         || rt.sessionPictureInPictureAt != nil {
@@ -1641,6 +1680,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeMediaCapture capturing: Bool) {
         guard let id = tabID(of: browser) else { return }
         log(id, capturing ? "uses the camera or microphone" : "stopped using the camera and microphone")
+        if !capturing { browser.setCallLeftForPictureInPicture(false) }
         followCall(id, capturing: capturing)
         delegate?.browserManagerDidUpdate(id)
     }
@@ -2118,7 +2158,6 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
             runtimes[id]?.navigationRevision &+= 1
-            runtimes[id]?.loads += 1
             invalidateAskOnPageDocument(for: id)
         }
         HitchMonitor.mark(loading ? "load-start" : "load-end")
@@ -2135,9 +2174,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
         }
         if !loading { scheduleHistorySave(id) }
+        // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
+        // the whole page off the GPU: only a new main-frame page is captured again.
+        let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
         // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if !loading { scheduleSnapshot(id, after: 2) }
-        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading }
+        if !loading, newPage { scheduleSnapshot(id, after: 2) }
+        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading && newPage }
         if !loading { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
@@ -2456,10 +2498,20 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func sampleToolbarColor(_ id: UUID) {
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded, visibleTabIDs.contains(id) else { return }
         rt.toolbarSamplePending = false
-        let revision = rt.navigationRevision
+        let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
+        rt.readNavigation = navigation
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
-            // A reading that lands after the page moved on isn't the new page's colour.
-            guard let self, let rt, self.runtimes[id] === rt, rt.navigationRevision == revision, !rt.browser.isLoading else { return }
+            guard let self, let rt, self.runtimes[id] === rt else { return }
+            // A reading that failed reads nothing, and one that lands after the page moved on isn't its colour. Frame
+            // loads don't read a page whose reading started, so it is read again: now if it has settled, else at its
+            // load's end, or when it next comes on screen.
+            guard let hex, rt.navigationRevision == revision, !rt.browser.isLoading else {
+                guard rt.readNavigation == navigation else { return }
+                rt.readNavigation = nil
+                rt.toolbarSamplePending = true
+                if hex != nil, !rt.browser.isLoading { self.sampleToolbarColor(id) }
+                return
+            }
             self.browser(rt.browser, didReportThemeColor: hex)
         }
     }
@@ -2470,8 +2522,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // The blank document a discard leaves answers the load end's probe with white (#237).
         guard let id = tabID(of: browser), runtimes[id]?.discarded != true else { return }
         runtimes[id]?.themeColor = hex
-        // A reading lands only on the load it started on (sampleToolbarColor), so the color is now that load's.
-        if let rt = runtimes[id] { rt.toolbarReadLoad = rt.loads }
+        // A reading lands only on the page it started on (sampleToolbarColor), so the color is now that page's.
+        if let rt = runtimes[id] { rt.toolbarReadLoad = rt.browser.navigationStarts }
         store.setThemeColor(id, hex)
         delegate?.browserManagerDidUpdate(id)
     }

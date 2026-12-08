@@ -820,6 +820,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            v.isLeaving = true
             gone.append(v)
         }
         let moved = rows[near].contains { row in oldFrames[row.key].map { $0 != row.frame } ?? false }
@@ -833,6 +834,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         synced = true
         if let h = hovered, h.superview == nil || gone.contains(h) { hovered = nil }
         refreshHover()
+        TabHoverCardController.shared.refresh(in: self)
         scrollToRenaming()
         if wasSynced { revealActiveRow() } else { lastActive = activeRowKey() }
         updateJumpPill(animated: synced)

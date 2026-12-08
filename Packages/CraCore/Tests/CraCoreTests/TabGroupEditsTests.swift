@@ -77,24 +77,50 @@ struct TabGroupEditsTests {
             == .init(parent: link.id, index: 0, name: "Group 2"))
     }
 
-    /// A favorite, a pane of a split, a tab in a live folder or in a Tidy Tabs group, and anything but a tab: no group.
+    /// A pane of a split (#1338): the group goes in the split's place and takes the whole split, as one row, in Today, in
+    /// Pinned and inside a group. The split's own id does the same.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1338"))
+    func aPaneOfASplitGetsAGroupInTheSplitsPlace() {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), today = SidebarItem.container(.today(spaceID: space))
+        var split = SidebarItem.split(parent: today.id), pinnedSplit = SidebarItem.split(parent: pinned.id)
+        var work = SidebarItem.folder("Work", parent: today.id)
+        var inner = SidebarItem.split(parent: work.id)
+        let a = SidebarItem.tab("https://a.example", parent: today.id)
+        let left = SidebarItem.tab("https://left.example", parent: split.id), right = SidebarItem.tab("https://right.example", parent: split.id)
+        let pp = SidebarItem.tab("https://pp.example", parent: pinnedSplit.id), w = SidebarItem.tab("https://w.example", parent: inner.id)
+        split.children = [left.id, right.id]
+        pinnedSplit.children = [pp.id]
+        inner.children = [w.id]
+        work.children = [inner.id]
+        pinned.children = [pinnedSplit.id]
+        today.children = [a.id, split.id, work.id]
+        let all = lookup([pinned, today, split, pinnedSplit, work, inner, a, left, right, pp, w])
+        for id in [left.id, right.id, split.id] {
+            #expect(TabGroupEdits.newGroup(with: id, item: all, folderTitles: ["Work"]) == .init(parent: today.id, index: 1, name: "Group 1"))
+        }
+        #expect(TabGroupEdits.newGroup(with: pp.id, item: all, folderTitles: []) == .init(parent: pinned.id, index: 0, name: "Group 1"))
+        #expect(TabGroupEdits.newGroup(with: w.id, item: all, folderTitles: ["Work"]) == .init(parent: work.id, index: 0, name: "Group 1"))
+    }
+
+    /// A favorite, a tab in a live folder or in a Tidy Tabs group, a split there and its panes, and anything but a tab or a
+    /// split: no group.
     @Test func noGroupWhereNoneCanGo() {
         var favorites = SidebarItem.container(.favorites(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
         var today = SidebarItem.container(.today(spaceID: space))
         let favorite = SidebarItem.tab("https://f.example", parent: favorites.id)
-        var split = SidebarItem.split(parent: today.id)
-        let pane = SidebarItem.tab("https://pane.example", parent: split.id)
         var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
         live.liveFolder = LiveFolderData()
         let pr = SidebarItem.tab("https://github.com/a/b/pull/1", parent: live.id)
         var tidy = SidebarItem.tabGroup("Reading", parent: today.id)
         let read = SidebarItem.tab("https://read.example", parent: tidy.id)
+        var split = SidebarItem.split(parent: tidy.id)
+        let pane = SidebarItem.tab("https://pane.example", parent: split.id)
         favorites.children = [favorite.id]
         split.children = [pane.id]
         live.children = [pr.id]
-        tidy.children = [read.id]
+        tidy.children = [read.id, split.id]
         pinned.children = [live.id]
-        today.children = [split.id, tidy.id]
+        today.children = [tidy.id]
         let all = lookup([favorites, pinned, today, favorite, split, pane, live, pr, tidy, read])
         for id in [favorite.id, pane.id, pr.id, read.id, live.id, tidy.id, split.id, UUID()] {
             #expect(TabGroupEdits.newGroup(with: id, item: all, folderTitles: []) == nil)
@@ -517,6 +543,40 @@ struct TabGroupEditsTests {
         #expect(sidebar.items == was.items, "Group 1 as it was, a ⌘-click group holding l1 and l2")
     }
 
+    /// ⌘Z right after New Group with Tab on a pane of a split (#1338): the group goes, and the split is back in its place,
+    /// whole, with its sizes. A pinned split's panes get back the pages they are pinned to, which the move into the group
+    /// made their current pages.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1338"))
+    func commandZTakesBackANewGroupWithTheWholeSplit() throws {
+        var pinned = SidebarItem.container(.pinned(spaceID: space)), split = SidebarItem.split(parent: pinned.id)
+        let p = SidebarItem.tab("https://p.example", parent: pinned.id)
+        let x = SidebarItem.tab("https://x.example", parent: split.id)
+        let y = Self.editing(SidebarItem.tab("https://y.example/next", parent: split.id)) {
+            $0.savedURL = "https://y.example"
+            $0.homeTitle = "Y"
+        }
+        var panes = SplitData()
+        panes.widthFactors = [x.id: 0.4, y.id: 0.6]
+        panes.focusTabID = y.id
+        split.data = .split(panes)
+        pinned.children = [p.id, split.id]
+        split.children = [x.id, y.id]
+        let was = Sidebar([pinned, split, p, x, y])
+
+        var sidebar = was
+        let place = try #require(TabGroupEdits.newGroup(with: y.id, item: sidebar.item, folderTitles: []))
+        let before = TabGroupEdits.beforeGroup(of: [split.id], item: sidebar.item, isOpen: { _ in false })
+        let group = sidebar.makeGroup(place, holding: [split.id])
+        sidebar.editTab(y.id) { $0.makeCurrentPageHome() }
+        #expect(sidebar.items[pinned.id]?.children == [p.id, group] && sidebar.items[group]?.children == [split.id]
+                && sidebar.items[split.id]?.children == [x.id, y.id], "set up: Group 1 in the split's place, holding the whole split")
+        let made = try #require(TabGroupEdits.made(group, before: before, item: sidebar.item))
+        let back = try #require(TabGroupEdits.unmade(made, item: sidebar.item))
+        sidebar.put(back, removing: group)
+        #expect(sidebar.items[split.id]?.parentID == pinned.id, "the split's row back in Pinned")
+        #expect(sidebar.items == was.items, "the split back in its place, whole, with its sizes, y pinned to its page")
+    }
+
     /// ⌘Z takes a new group back only right after: not once Today got a tab, the group's tabs changed, or the group went;
     /// the group's name and color may change meanwhile. A group that took no tab keeps no record.
     @Test func commandZTakesBackNoNewGroupOnceItsListsChanged() throws {
@@ -639,7 +699,7 @@ struct TabGroupEditsTests {
         let group = try #require(byID[copy.group])
         #expect(group.parentID == today.id && group.title == "Trip" && group.isFolder && !group.isTabGroup && !group.isLinkGroup)
         #expect(group.folderSymbol == trip.folderSymbol && group.folderSystemSymbol == "airplane" && group.folderIcon == .white
-                && group.groupColor == .rose && group.groupIconKey == "emoji:🧳", "the copy has the group's icon and color")
+                && group.groupColor == .rose && copy.icons[group.groupIconKey ?? ""] == "emoji:🧳", "the copy has the group's icon and color")
         #expect(group.children.map { copy.originals[$0] } == [tab.id, split.id, inner.id], "in order")
         #expect(group.children.allSatisfy { byID[$0]?.parentID == group.id })
 
@@ -662,18 +722,27 @@ struct TabGroupEditsTests {
     }
 
     /// The icon picked with a group's Change Icon… on cards (`groupIconKey`) goes with its copy, as its color does, so the
-    /// copy shows the same icon (GroupIcon.shown), not its first tab's.
-    @Test func duplicateKeepsTheIconPickedWithChangeIcon() throws {
+    /// copy shows the same icon (GroupIcon.shown), not its first tab's. The copy gets a picture of its own under a new key
+    /// of the same kind: a later pick on either group throws away only that group's picture (TabIconPicker.apply), not the
+    /// one the other group shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1288"))
+    func duplicateKeepsTheIconPickedWithChangeIcon() throws {
         var today = SidebarItem.container(.today(spaceID: space))
         var trip = SidebarItem.folder("Trip", parent: today.id)
-        trip.groupIconKey = "emoji:🧳"
+        trip.groupIconKey = "custom-emoji-trip"
         let tab = SidebarItem.tab("https://a.example", parent: trip.id)
         trip.children = [tab.id]
         today.children = [trip.id]
         let copy = try #require(TabGroupEdits.duplicate(trip.id, item: lookup([today, trip, tab]), opener: nil,
                                                         now: Date(timeIntervalSince1970: 0)))
         let group = try #require(copy.items.first { $0.id == copy.group })
-        #expect(group.groupIconKey == "emoji:🧳")
+        let key = try #require(group.groupIconKey)
+        #expect(key != "custom-emoji-trip" && key.hasPrefix(TabCustomIcon.emojiPrefix), "a picture of its own, an emoji's")
+        #expect(copy.icons == [key: "custom-emoji-trip"], "copied from the group's")
+        let symbol = TabCustomIcon.copyKey(of: "custom-symbol-1"), picture = TabCustomIcon.copyKey(of: "custom-1")
+        #expect(symbol.hasPrefix(TabCustomIcon.symbolPrefix) && symbol != "custom-symbol-1", "a symbol's too")
+        #expect(picture.hasPrefix(TabCustomIcon.imagePrefix) && picture != "custom-1"
+                && ![TabCustomIcon.emojiPrefix, TabCustomIcon.symbolPrefix].contains { picture.hasPrefix($0) }, "and a picture's")
     }
 
     /// A grid split's column and row sizes (`SplitData.grid`) go with its copy, as its orientation and widths do, so the

@@ -82,9 +82,9 @@ final class GroupAutoColorService {
     private func look(_ id: UUID, store: SidebarStore, favicons: FaviconCache, runtime: (UUID) -> TabRuntime?) {
         guard let group = store.item(id), writes(group, store: store) else { return }
         let colors = GroupAutoColor.tabs(in: group, item: store.item).map { t in
-            // The load a live page is on, and the load whose toolbar reading stored its color (BrowserManager).
+            // The page a live tab is on, and the page whose toolbar reading stored its color (BrowserManager).
             let rt = runtime(t.id)
-            return GroupAutoColor.swatch(toolbar: t.tab?.themeColor, toolbarLoad: rt?.toolbarReadLoad, load: rt?.loads,
+            return GroupAutoColor.swatch(toolbar: t.tab?.themeColor, toolbarLoad: rt?.toolbarReadLoad, load: rt?.browser.navigationStarts,
                                          icon: favicons.mainColor(forKey: t.tab?.faviconKey))
         }
         let candidates = GroupAutoColor.candidates(colors)

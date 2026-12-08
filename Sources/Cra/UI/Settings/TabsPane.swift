@@ -176,6 +176,11 @@ struct TabsPane: View {
                                   detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.",
                                   isOn: $store.settings.autoHideToolbar,
                                   enabled: store.settings.addressBarPlacement == .toolbar) { SettingsArt.autoHideToolbar }
+                SettingsCardDivider()
+                // Discussion #751, not in Arc: Chromium darkens pages with no dark look of their own (DarkWebsites).
+                SettingsSwitchRow("Dark websites",
+                                  detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.",
+                                  isOn: $store.settings.darkenWebsites) { SettingsArt.darkWebsites }
             }
 
             SettingsHeader("Tabs and Favorites").padding(.top, 20)

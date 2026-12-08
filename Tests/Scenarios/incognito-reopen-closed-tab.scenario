@@ -1,0 +1,41 @@
+# promise: #1369
+# ⇧⌘T in an Incognito window brings back the tab closed there last, as Arc and Chrome do. Cra did nothing there: an
+# incognito tab never reaches the Archive. Two pages open in a new incognito window, ⌘W closes the front one, and
+# ⇧⌘T brings it back at its place, in front, its page loading again on the off-the-record session. Nothing of it is
+# kept: the store's half (no Archive entry, nothing on disk, forgotten with the window) is
+# StoreTests.incognitoReopensItsClosedTabs and CraCore's IncognitoClosedTabsTests. Cra's log names an incognito page
+# "(incognito)", so no "loaded 127.0.0.1" may appear.
+budget rss=1200 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://action/newIncognitoWindow
+wait 3
+cra://commandbar?query=${PAGE}%3Fn%3Done
+wait 1
+cra://debug?commandBarReturn=one
+expect-log command bar return one: pressed
+expect-log GET /page\.html\?n=one
+wait 1
+cra://action/newTab
+wait 1
+cra://commandbar?query=${PAGE}%3Fn%3Dtwo
+wait 1
+cra://debug?commandBarReturn=two
+expect-log command bar return two: pressed
+expect-log GET /page\.html\?n=two
+wait 2
+cra://debug?todayOrder=before
+expect-log today order before: \S+n=two \| \S+n=one$
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed
+expect-log today order closed: \S+n=one$
+cra://action/reopenClosedTab
+wait 1
+cra://debug?todayOrder=reopened
+expect-log today order reopened: \S+n=two \| \S+n=one$
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=two in an incognito window$
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'reopened page at '+location.search"}
+expect-log reopened page at \?n=two
+reject-log loaded 127\.0\.0\.1

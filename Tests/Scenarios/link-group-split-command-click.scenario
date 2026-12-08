@@ -1,0 +1,63 @@
+# promise: #1339
+# Settings ▸ Links ▸ "Group links you ⌘-click", with real ⌘-clicks on the engine, from a pane of a split in Today: the
+# whole split takes the tab's place, as one row. The first link makes "Group 1" in the split's place, the split and then
+# the link's tab in it, and the pane stays in front; it put the link's tab below the split with no group. The second
+# link goes to the group's end. Closing the two link tabs leaves the split alone in the group, so the group goes and
+# the split is back in Today, whole. The decision is CraCore's (LinkGroupFolderTests.aSplitsPaneGroupsTheWholeSplit).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": false, "groupCommandClickedLinks": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=left
+expect-log n=left HTTP
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page.html\?n=right
+wait 1
+# Add Split View opens the command bar for the new pane; closed, so that ⌘W below closes a tab and not the bar.
+cra://dismiss
+wait 0.5
+cra://action/previousSplitPane
+wait 1
+cra://debug?split=focused
+expect-log split focused: panes=\S+n=left \| \S+n=right selected=\S+n=left
+cra://debug?todayOrder=before
+expect-log today order before: \S+n=other \| \[\S+n=left \+ \S+n=right\]$
+
+# A link over the whole left page, so a ⌘-click anywhere on it lands on the link.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=450,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=other \| Group 1\{\[\S+n=left \+ \S+n=right\] , \S+n=l1\}$
+cra://debug?split=still
+expect-log split still: panes=\S+n=left \| \S+n=right selected=\S+n=left
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=450,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?todayOrder=two
+expect-log today order two: \S+n=other \| Group 1\{\[\S+n=left \+ \S+n=right\] , \S+n=l1 , \S+n=l2\}$
+
+# The link tabs closed one by one: with one left beside the split the group stays, with the split alone it goes.
+cra://debug?selectTab=n=l2
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed1
+expect-log today order closed1: \S+n=other \| Group 1\{\[\S+n=left \+ \S+n=right\] , \S+n=l1\}$
+cra://debug?selectTab=n=l1
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?todayOrder=closed2
+expect-log today order closed2: \S+n=other \| \[\S+n=left \+ \S+n=right\]$
+reject-log fault:

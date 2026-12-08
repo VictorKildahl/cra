@@ -53,6 +53,21 @@ extension MainWindowController {
         }
     }
 
+    /// Rename… on a favorite, from its tile's menu or Rename Tab: Arc's Rename Tab… dialog (TabRenameDialog, #1372), the
+    /// name selected in its field. A favorite's tile has no name to edit in place; the name shows once it is a row again.
+    func showRenameTabDialog(_ id: UUID) {
+        guard let window, let item = store.item(id) else { return }
+        let store = self.store, shown = item.displayTitle
+        let dialog = AppDialog(title: TabRenameDialog.title, actions: TabRenameDialog.actions,
+                               input: shown, icon: .none, buttonSpacing: 21.5, top: 54.5, inputSpacing: 24)
+        dialog.present(over: window) { response in
+            guard response == .alertFirstButtonReturn, let now = store.item(id),
+                  case .rename(let name) = TabRenameDialog.outcome(dialog.input ?? "", shown: shown, hasOwnName: now.title != nil)
+            else { return }
+            store.rename(id, to: name)
+        }
+    }
+
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
         showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())

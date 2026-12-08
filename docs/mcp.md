@@ -160,6 +160,10 @@ or minimised windows and with Cra in the background:
   sites that open in Safari's engine).
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
+  If you switch away from a call using the camera or microphone and automatic Picture in Picture
+  is allowed for that switch and site, the call sees its actual visibility so it can open its PiP
+  window. Focus emulation resumes when you return to the tab, the call stops capturing, or
+  Chromium declines the request.
   When the last client disconnects and no `cra` session is kept (or MCP is turned off) those pages go back to normal.
 - A sleeping tab wakes in the background when a tool needs it, and a tab an agent works in
   counts as used, so tab sleeping and freezing wait as they would after you looked at it.
@@ -342,7 +346,8 @@ lists its controls, and the site's notes when it's another site. `changes=false`
   While only some profiles are open to agents, each profile keeps its own in `Notes/<profile>/`
   and the shared ones are hidden (they can't say which profile wrote them); a profile's own notes,
   once there, are the ones used under All profiles too. Without a `tabId`, notes are the profile's
-  of the space the agent would work in.
+  of the space the agent would work in. A clean windowless tab (`clean=true`) has none: it holds
+  nothing of the user's, so `site_notes` on it is refused and its snapshots carry no notes (#1362).
   They count as page content: a page could have talked an agent into writing them. Cra never
   reads them itself.
 - `history_search` reads Cra's history (web pages only, newest first), only while **Let agents

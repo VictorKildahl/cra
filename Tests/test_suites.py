@@ -118,12 +118,48 @@ class SuitesTests(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(d, "waited")), "the on-screen suites waited for the others to end")
         self.assertFalse(os.path.exists(os.path.join(d, "overlap")), "two on-screen suites ran at once")
 
+    def test_the_on_screen_suites_that_link_cracore_run_last_in_their_lane(self):
+        # The lane starts beside the library's build: test-dialogs, first in it, compiled all of CraCore on one core
+        # while that build ran (473 s on CI, 8 Dec 2026). Now it waits for it, and the ones that don't need it go first.
+        d = self.dir
+        links, plain = os.path.join(d, "links.sh"), os.path.join(d, "plain.sh")
+        with open(links, "w") as f:
+            f.write("#!/bin/bash\nsource scripts/harness-cracore.sh\n")
+        with open(plain, "w") as f:
+            f.write("#!/bin/bash\ntrue\n")
+        listed = [("Links", [links]), ("Other", ["bash", "-c", "true"]), ("Plain", [plain])]
+        old = suites.coverage.SERIAL
+        suites.coverage.SERIAL = [links, plain]
+        try:
+            self.assertEqual([n for n, _ in suites.serial_lane(listed, True)], ["Plain", "Links"])
+            self.assertEqual([n for n, _ in suites.serial_lane(listed, False)], ["Links", "Plain"])
+        finally:
+            suites.coverage.SERIAL = old
+
     def test_harnesses_compile_through_the_cache(self):
         argv, env = suites.command("a harness", ["scripts/test-floating-sidebar.sh"], 4)
         self.assertEqual(env["PATH"].split(os.pathsep)[0], str(ROOT / "scripts/harness-cache"))
         self.assertEqual(env["CRA_SWIFTC_JOBS"], "1")
         argv, _ = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 6)
         self.assertEqual(argv[:4], ["swift", "test", "-j", "6"])
+
+    def test_cracore_tests_build_with_the_slim_toolchain(self):
+        # Its frontend writes CraCoreTests' module without bodies (scripts/slim-app-module-frontend): 35 -> 11 s for
+        # the tests' build on CI's fresh clone. CRA_FULL_MODULE=1 builds as before.
+        _, env = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 4)
+        self.assertEqual(env.get("SWIFT_EXEC"), str(ROOT / "build/slim-module.xctoolchain/usr/bin/swiftc"))
+        self.assertTrue(os.access(env["SWIFT_EXEC"], os.X_OK))
+        old = os.environ.get("CRA_FULL_MODULE")
+        os.environ["CRA_FULL_MODULE"] = "1"
+        try:
+            os.environ.pop("SWIFT_EXEC", None)
+            _, env = suites.command("CraCore", ["swift", "test", "--package-path", "Packages/CraCore"], 4)
+            self.assertNotIn("SWIFT_EXEC", env)
+        finally:
+            if old is None:
+                os.environ.pop("CRA_FULL_MODULE")
+            else:
+                os.environ["CRA_FULL_MODULE"] = old
 
     def test_ctrl_c_stops_every_running_suite(self):
         # test.sh's runner waits in threads; SIGINT must still end it and the suites it started, at once.

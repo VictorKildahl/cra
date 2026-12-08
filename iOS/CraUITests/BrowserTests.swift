@@ -1610,6 +1610,31 @@ final class ReadingTests: BrowserTestCase {
         keep("summary-declined")
     }
 
+    // promise: #1353
+    /// On a phone without Apple Intelligence the page menu's top row had an empty slot where Summarize
+    /// goes. Arc Search puts Reader Mode there: the tile opens Reader, and reads "Exit Reader Mode" to close it.
+    func testReaderModeTileTakesSummarizesSlot() {
+        // A phone that can't run Apple Intelligence, as the reporter's iPhone 14 Pro (the simulator can).
+        launch(["-CraOpenURL", Self.article, "-CraSearch", "NO", "-CraAIState", "unsupported"])
+        waitForPage("About Pizza")
+        app.buttons["bar-menu"].tap()
+        let tile = app.buttons["menu-tile-readerMode"]
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["menu-tile-summarize"].exists)
+        let find = app.buttons["menu-tile-findOnPage"], pin = app.buttons["menu-tile-pin"]
+        XCTAssertLessThan(find.frame.midX, tile.frame.midX, "Reader Mode follows Find on Page")
+        XCTAssertLessThan(tile.frame.midX, pin.frame.midX, "and comes before Pin")
+        XCTAssertEqual(tile.label, "Reader Mode")
+        keep("reader-tile")
+        tile.tap()
+        XCTAssertTrue(app.webViews["reader"].waitForExistence(timeout: 10))
+        app.buttons["bar-menu"].tap()
+        XCTAssertTrue(tile.waitForExistence(timeout: 5))
+        XCTAssertEqual(tile.label, "Exit Reader Mode")
+        tile.tap()
+        XCTAssertFalse(app.webViews["reader"].waitForExistence(timeout: 2))
+    }
+
     /// Reader shows the article without the page's navigation and footer, and the tile closes it again.
     func testReaderShowsTheArticleAlone() {
         launch(["-CraOpenURL", Self.article, "-CraSearch", "NO"])

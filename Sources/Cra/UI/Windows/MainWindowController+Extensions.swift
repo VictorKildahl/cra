@@ -253,8 +253,8 @@ extension MainWindowController {
     /// cra://debug?commandBarMove=<n>&commandBarShown (#1236): the same, laid out on the turn of the step.
     var debugCommandBarShownNow: String { commandHost?.debugShownNow ?? "none" }
     /// cra://debug?commandBarScroll (#1333): a scroll over the open bar's list, then its rows as drawn.
-    func debugCommandBarScroll(_ deltaY: Int32, precise: Bool, pointerRow: Int?) -> String {
-        commandPanel.isVisible ? commandHost?.debugScroll(deltaY: deltaY, precise: precise, pointerRow: pointerRow) ?? "none" : "none"
+    func debugCommandBarScroll(_ deltaY: Int32, precise: Bool) -> String {
+        commandPanel.isVisible ? commandHost?.debugScroll(deltaY: deltaY, precise: precise) ?? "none" : "none"
     }
     /// cra://debug?commandBarDelete (#779): the open bar's n-th row's ✕, in screen points; nil when it shows none.
     func debugCommandBarDeletePoint(_ i: Int) -> NSPoint? { commandPanel.isVisible ? commandHost?.debugDeletePoint(i) : nil }
@@ -646,6 +646,7 @@ extension MainWindowController {
         case "click": CraLog.note("toolbar address click: " + (bar?.debugAddressClick() ?? "none") + place)
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
         case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
+        case "centre": CraLog.note("toolbar address centre: " + (bar?.debugAddressCentre ?? "none"))
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())

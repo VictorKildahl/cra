@@ -185,6 +185,45 @@ struct SidebarBackdropTests {
         #expect(resolve(solid: false, active: false) == SidebarBackdrop(source: .none, dim: 1, liftTop: 0.28, liftBottom: 0.28))
     }
 
+    /// The floating sidebar lays a one-colour space and a dark gradient on macOS Dark on the docked sidebar's ground, as
+    /// Arc's does: #1A1A1A at full intensity reads Arc's 28 with the window inactive, where Cra's panel read 38 over its
+    /// own material and 15 % white (ikoshura, macOS 27.2.1, Arc 1.176.1; #1304).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1304"))
+    func floatingSidebarTakesTheDockedGroundOnMacOSDark() {
+        func ground(active: Bool, oneColour: Bool = true, darkGradient: Bool = false, macOSDark: Bool = true,
+                    lightMaterial: Bool = false, glass: Bool = false, reduce: Bool = false, solid: Bool = true) -> SidebarBackdrop? {
+            SidebarBackdrop.floatingGround(solid: solid, glass: glass, active: active, reduceTransparency: reduce,
+                                           lightMaterial: lightMaterial, darkGradient: darkGradient, oneColour: oneColour,
+                                           macOSDark: macOSDark)
+        }
+        func docked(active: Bool, oneColour: Bool = true, darkGradient: Bool = false) -> SidebarBackdrop {
+            SidebarBackdrop.resolve(solid: true, active: active, fullscreen: false, reduceTransparency: false, tintAvailable: false,
+                                    vibrant: vibrant, darkGradient: darkGradient, oneColour: oneColour, macOSDark: true)
+        }
+        for active in [false, true] {
+            #expect(ground(active: active) == docked(active: active))
+            #expect(ground(active: active, oneColour: false, darkGradient: true) == docked(active: active, oneColour: false, darkGradient: true))
+        }
+        // What the reporter sampled: #1A1A1A at full intensity, the window behind another app.
+        let alpha = SpaceTheme.solidAlpha(intensity: 1)
+        let inactive = try! #require(ground(active: false))
+        #expect(inactive.source == .none)
+        #expect(abs(alpha * 0x1A + (1 - alpha) * material(inactive, over: 0) - 28) < 2.5)
+        // In front, over the reporter's dark page (about 55 under the panel): Arc's 29–33, where Cra read 39.
+        let active = try! #require(ground(active: true))
+        #expect(active.source == .blur)
+        let seen = alpha * 0x1A + (1 - alpha) * material(active, over: 55)
+        #expect(seen > 27 && seen < 34)
+        // Unchanged: macOS Light, the light material, a light gradient, Reduce transparency, the translucent sidebar
+        // and themes not drawn over the material.
+        #expect(ground(active: false, macOSDark: false) == nil)
+        #expect(ground(active: false, lightMaterial: true) == nil)
+        #expect(ground(active: false, oneColour: false) == nil)
+        #expect(ground(active: false, reduce: true) == nil)
+        #expect(ground(active: false, glass: true) == nil)
+        #expect(ground(active: false, solid: false) == nil)
+    }
+
     /// The hidden sidebar's panel drops its lift under Reduce transparency: Arc's darker panel (#156).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/156"))
     func floatingSidebarDropsItsLiftUnderReduceTransparency() {

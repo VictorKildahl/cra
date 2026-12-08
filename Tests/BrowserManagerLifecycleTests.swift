@@ -311,11 +311,16 @@ enum BrowserManagerLifecycleTests {
         pictureInPictureMinimizeCase()
         pictureInPictureMinimizeSilentCase()
         pictureInPictureBackToTabSpaceCase()
+        await agentCallFocusCase()
+        agentFocusAcrossWindowsCase()
         await callPictureInPictureCase()
         await playerMediaSessionCase()
         await playerCallCase()
         await playerPausesOutsideDocumentCase()
         await islandHidesOutsideDocumentTimeCase()
+        frameLoadKeepsReadingCase()
+        captureAfterAGonePageCase()
+        failedReadingReadsAgainCase()
         pageColoursCase()
         await toolbarSampleCase()
         syncedDocumentKeepsLivePagesCase()
@@ -3032,6 +3037,91 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1044
+    @MainActor
+    private static func agentCallFocusCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: ManualScheduler())
+        defer { manager.closeAll() }
+        let call = store.createTab(url: "https://meet.example.test/call").id
+        let other = store.createTab(url: "https://example.test/other").id
+        manager.show(call, focus: false)
+        let page = manager.runtime(for: call)!.browser
+        let focus = "Emulation.setFocusEmulationEnabled", automatic = "Cra.autoPictureInPicture"
+        let off = #"{"enabled":false}"#, on = #"{"enabled":true}"#
+        let focusCommands = { page.replies.filter { $0.method == focus }.map(\.params) }
+        page.agentFocus.attached = true
+        page.isCapturingMedia = true
+        store.settings.autoPictureInPicture = true
+        store.settings.autoPictureInPictureOff = ["meet.example.test"]
+        manager.show(other, focus: false)
+        expect(focusCommands().isEmpty && !page.hasPending(automatic), "a site with automatic PiP off keeps agent focus")
+        store.settings.autoPictureInPictureOff = []
+        manager.show(call, focus: false)
+        manager.show(other, focus: false)
+        manager.show(call, focus: false)
+        manager.show(other, focus: false)
+        expect(focusCommands() == [off, on, off], "each eligible tab switch releases focus before the call opens; returning restores it")
+        let refused = #"{"asked":false,"pictureInPicture":false,"chromeSetting":"block"}"#
+        page.reply(to: automatic, with: refused)
+        await drainMainQueue()
+        expect(focusCommands() == [off, on, off] && !page.hasPending("Runtime.evaluate"),
+               "the first refusal cannot refocus the next hidden call or request its fallback video")
+        page.reply(to: automatic, with: refused)
+        await drainMainQueue()
+        expect(focusCommands() == [off, on, off, on] && page.hasPending("Runtime.evaluate"),
+               "when Chrome declines the current call window, agent focus returns and the normal video fallback runs")
+
+        page.reply(to: "Runtime.evaluate", with: #"{"result":{"type":"string","value":"none"}}"#)
+        await drainMainQueue()
+        manager.show(call, focus: false)
+        let alreadyOpen = #"{"asked":false,"pictureInPicture":true}"#
+        let opened = #"{"asked":true,"pictureInPicture":false}"#
+        let shown = #"{"tab":"shown"}"#
+        for (firstOpened, latestAnswersFirst) in [(false, false), (true, false), (true, true)] {
+            manager.show(other, focus: false)
+            let firstReply = page.replies.remove(at: page.replies.firstIndex { $0.method == automatic }!).completion
+            manager.show(call, focus: false)
+            manager.show(other, focus: false)
+            if !latestAnswersFirst { firstReply(firstOpened ? opened : alreadyOpen, nil) }
+            page.reply(to: automatic, with: alreadyOpen)
+            if latestAnswersFirst { firstReply(opened, nil) }
+            await drainMainQueue()
+            expect(!page.hasPending(automatic), "while the user is away, the call keeps its open window")
+            manager.show(call, focus: false)
+            let commands = page.replies.filter { $0.method == automatic }.map(\.params)
+            expect(commands == (firstOpened ? [shown] : []),
+                   "returning closes the window an earlier leave opened, and leaves a manual window alone")
+            if firstOpened { page.reply(to: automatic, with: "{}") }
+        }
+    }
+
+    // promise: #1044
+    @MainActor
+    private static func agentFocusAcrossWindowsCase() {
+        let store = SidebarStore()
+        let from = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let to = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { from.closeAll(); to.closeAll() }
+        let call = store.createTab(url: "https://meet.example.test/call").id
+        let other = store.createTab(url: "https://example.test/other").id
+        from.show(call, focus: false)
+        let page = from.runtime(for: call)!.browser
+        let attachment = page.agentFocus
+        attachment.attached = true
+        page.isCapturingMedia = true
+        store.settings.autoPictureInPicture = true
+        _ = from.release(call)
+        to.adopt(page, for: call)
+        to.show(call, focus: false)
+        to.show(other, focus: false)
+        let focusCommands = { page.replies.filter { $0.method == "Emulation.setFocusEmulationEnabled" }.map(\.params) }
+        expect(focusCommands() == [#"{"enabled":false}"#], "the same attached page releases agent focus in its new window")
+        attachment.attached = false
+        to.show(call, focus: false)
+        expect(focusCommands() == [#"{"enabled":false}"#], "a client detached during the transfer cannot re-enable focus")
+    }
+
     /// A call (Google Meet with "Automatic picture-in-picture" on) registers its own
     /// `enterpictureinpicture` media session handler, which opens a Document Picture in Picture
     /// window of the call. Leaving its tab while it uses the camera or microphone, or its window
@@ -3629,6 +3719,84 @@ enum BrowserManagerLifecycleTests {
         rb.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0xFF, 0x00, 0x00), below: (0xFF, 0x00, 0x00)))
         await settle(rb, to: "#FF0000")
         expect(rb.themeColor == "#203040", "a reading of the page before a new load doesn't colour the new one")
+        manager.closeAll()
+    }
+
+    // promise: #1366
+    /// A frame's load (an ad, a widget) ends the page's loading too, every second or two on some sites, and each
+    /// reading copied the whole page off the GPU: the battery drained while the page sat there. Only a new page is
+    /// read again, and a frame's load leaves the page's colour standing for its group (GroupAutoColor.swatch).
+    @MainActor
+    private static func frameLoadKeepsReadingCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/docs").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        expect(captures() == 1, "the page is read when its load ends")
+        manager.browser(rt.browser, didReportThemeColor: "#203040")
+        for _ in 0..<3 {
+            rt.browser.setFrameLoading(true)
+            rt.browser.setFrameLoading(false)
+        }
+        expect(rt.toolbarReadLoad == rt.browser.navigationStarts, "the colour read on the page is still the page's")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(captures() == 0, "a frame's load doesn't read the page again (\(captures()) more)")
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        expect(captures() == 1, "a new page is read")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(rt.toolbarReadLoad != rt.browser.navigationStarts, "the last page's colour isn't the new page's")
+        manager.closeAll()
+    }
+
+    // promise: crash-capture-queue-reused-page
+    /// A page's captures wait for its last one (PageCaptures, #1180), up to a minute when Chromium never answers. A page
+    /// closed with one unanswered left its place in the queue to the next page made where it lay in memory, which then
+    /// captured nothing for that minute: no thumbnail, no toolbar colour.
+    @MainActor
+    private static func captureAfterAGonePageCase() {
+        func page() -> CraBrowser {
+            CraBrowser(frame: .zero, url: nil, delegate: nil, incognito: false, profilePath: nil)
+        }
+        var stuck = 0
+        for _ in 0..<50 {
+            do {
+                let gone = page()
+                gone.captureScreenshot(params: "{}") { _, _ in }
+                gone.close()
+            }
+            let next = page()
+            next.captureScreenshot(params: "{}") { _, _ in }
+            if next.replies.filter({ $0.method == "Page.captureScreenshot" }).count != 1 { stuck += 1 }
+        }
+        expect(stuck == 0, "a new page captures at once, whatever page was closed before it (\(stuck) of 50 waited)")
+    }
+
+    // promise: #1366
+    /// A frame's load doesn't read a page whose reading has started (frameLoadKeepsReadingCase), so a reading that
+    /// failed has to say so: the next load end reads again, or the bar kept the last page's colour.
+    @MainActor
+    private static func failedReadingReadsAgainCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let id = store.createTab(url: "https://example.test/docs").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        expect(captures() == 1, "the page is read when its load ends")
+        rt.browser.fail("Page.captureScreenshot", with: "No page")
+        rt.browser.setFrameLoading(true)
+        rt.browser.setFrameLoading(false)
+        expect(captures() == 1, "a failed reading is taken again at the next load end")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
         manager.closeAll()
     }
 

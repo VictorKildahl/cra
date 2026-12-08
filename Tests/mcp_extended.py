@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import uuid
+import typing
 from urllib.parse import quote
 import zlib
 
@@ -40,13 +41,14 @@ process = None
 clients = []
 checks = []
 seen_paths = set()
+PollResult = typing.TypeVar("PollResult")
 
 def check(name, condition, detail=None):
     assert condition, name if detail is None else f"{name}: {detail}"
     checks.append(name)
     print("PASS " + name, flush=True)
 
-def eventually(predicate, timeout=15):
+def eventually(predicate: typing.Callable[[], typing.Optional[PollResult]], timeout: float = 15) -> PollResult:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         result = predicate()
@@ -168,7 +170,8 @@ def command(value):
 def launch(enabled):
     global process
     environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
-    process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
+    media_args = ["--use-fake-device-for-media-stream"] if options.with_pip else []
+    process = subprocess.Popen([str(executable), *media_args, "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
     eventually(lambda: marker in (folder / "browser.log").read_bytes())
@@ -254,13 +257,56 @@ def terminal(client, tab, identifier):
         return state if state['status']!='in_progress' else None
     return eventually(result)
 
-def live_count():
-    offset=(folder/'browser.log').stat().st_size
-    command('cra://debug?windows=1')
-    def count():
-        entries=re.findall(r'Cra windows: liveBrowsers=(\d+)',(folder/'browser.log').read_text(errors='replace')[offset:])
-        return int(entries[-1]) if entries else None
-    return eventually(count)
+def debug_count(query: str, pattern: str) -> int:
+    with (folder / "browser.log").open(errors="replace") as browser_log:
+        offset = browser_log.seek(0, os.SEEK_END)
+        command(f"cra://debug?{query}")
+
+        def find_count() -> typing.Optional[re.Match[str]]:
+            browser_log.seek(offset)
+            return re.search(pattern, browser_log.read())
+
+        entry = eventually(find_count)
+    return int(entry[1])
+
+def live_count() -> int:
+    return debug_count("windows=1", r"Cra windows: liveBrowsers=(\d+)")
+
+def doc_pip_count() -> int:
+    return debug_count("docPip=mcp", r"Cra docPip mcp: windows=(\d+)")
+
+def auto_pip_after_snapshot(session: Client, *, inspected: bool) -> None:
+    # Chromium allows automatic PiP on file and HTTPS pages. Inspect the same tab
+    # on loopback before it joins the local file call, with the MCP client still connected.
+    fixture = (Path(__file__).parent / "Fixtures/MCP/auto-pip-call.html").resolve().as_uri()
+    browser_log = profile / "cra.log"
+    address = f"{url}/before-call?inspected={inspected}"
+    command(f"cra://open?url={quote(address, safe='')}")
+    tab = eventually(lambda: next((t["id"] for t in tabs(session) if t["url"] == address and t["loaded"]), None))
+    if inspected:
+        value(session.tool("page_snapshot", {"tabId": tab}))
+    offset = browser_log.stat().st_size
+
+    def since(pattern: str) -> typing.Optional[re.Match[str]]:
+        with browser_log.open() as log_file:
+            log_file.seek(offset)
+            entries = log_file.read()
+        return re.search(pattern, entries)
+
+    command("cra://debug?cdp=Page.navigate&params=" + quote(json.dumps({"url": fixture}), safe=""))
+    eventually(lambda: since("wants to use your microphone"))
+    command("cra://debug?permissionCard=Allow")
+    eventually(lambda: since("uses the camera or microphone"))
+    away = f"{url}/away"
+    command(f"cra://open?url={quote(away, safe='')}")
+    pip_entry = eventually(lambda: since(r"its Picture in Picture a second on: ([^\n]+)"))
+    check("automatic call PiP after page_snapshot" if inspected else "automatic call PiP without inspection",
+          "windows=1" in pip_entry[1] and "onScreen=1" in pip_entry[1], pip_entry[1])
+    away_tab = eventually(lambda: next((t["id"] for t in tabs(session) if t["url"] == away and t.get("active")), None))
+    value(session.tool("tab_show", {"tabId": tab}))
+    eventually(lambda: since("comes back from its Picture in Picture"))
+    value(session.tool("tab_close", {"tabId": tab}))
+    value(session.tool("tab_close", {"tabId": away_tab}))
 
 def settled(client,tab,identifier):
     return eventually(lambda: value(client.tool('download_status',{'tabId':tab,'downloadId':identifier})).get('canStartNext'))
@@ -668,25 +714,28 @@ try:
     # Document PiP intentionally has no CraBrowser owner. Keep it alive, while the
     # immediate-close tests below must still reclaim tabs whose weak owner vanished.
     # PiP floats over every app, so it runs only when asked (--with-pip).
-    def pip_checks(baseline):
+    def pip_checks(browser_count: int) -> None:
+        def open_document_pip() -> None:
+            value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
+            eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
+            eventually(lambda: doc_pip_count() == 1)
+
         value(client.tool('tab_show',{'tabId':normal}))
         tab_ids={t['id'] for t in tabs(client)}
-        value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
-        eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
-        eventually(lambda:live_count()==baseline+1)
+        open_document_pip()
         check('Document PiP stays alive without a sidebar tab',
               {t['id'] for t in tabs(client)}==tab_ids and
               js(client,normal,'testPiP.document.body.textContent')=='Cra Document PiP fixture')
         js(client,normal,'testPiP.close()')
-        eventually(lambda:live_count()==baseline)
+        eventually(lambda: doc_pip_count() == 0)
+        eventually(lambda:live_count()==browser_count)
         check('closing Document PiP releases its browser',js(client,normal,'testPiP.closed'))
         value(client.tool('tab_show',{'tabId':normal}))
-        value(client.tool('page_click',{'tabId':normal,'selector':'#document-pip'}))
-        eventually(lambda:js(client,normal,'!!window.testPiP && !testPiP.closed'))
-        eventually(lambda:live_count()==baseline+1)
+        open_document_pip()
         value(client.tool('page_navigate',{'tabId':normal,'url':url+'/normal?pip-cleanup'}))
         ready(client,normal)
-        eventually(lambda:live_count()==baseline)
+        eventually(lambda: doc_pip_count() == 0)
+        eventually(lambda:live_count()==browser_count)
         check('navigating the opener closes Document PiP',js(client,normal,'!window.testPiP'))
     if options.with_pip: pip_checks(baseline)
     # Immediate close races asynchronous CEF creation; no orphan agent pages may remain.
@@ -745,6 +794,11 @@ try:
     check('new agent can download after a stalled request',terminal(timeout_client,replacement,retry['downloadId'])['status']=='completed')
     timeout_client.close()
     eventually(lambda:live_count()==baseline)
+    if options.with_pip:
+        call_client = Client()
+        auto_pip_after_snapshot(call_client, inspected=False)
+        auto_pip_after_snapshot(call_client, inspected=True)
+        call_client.close()
     quit_browser()
     saved=json.loads(preferences.read_text())['profile']['content_settings']['exceptions']['permission_autoblocking_data'][url+',*']['setting']
     check('agent prompts preserve existing user permission history on disk',saved==permission_history)

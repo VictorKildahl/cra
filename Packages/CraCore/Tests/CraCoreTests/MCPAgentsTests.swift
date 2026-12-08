@@ -3,6 +3,34 @@ import Foundation
 import Testing
 
 struct MCPAgentsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDamagedAgentKeepsTheOtherAnswers() {
+        let json = #"{"allowsHistory":true,"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"},{"id":"b|team:Y","name":"B","via":"","allowed":false}]}"#
+        let settings = MCPSettings.decode(Data(json.utf8))
+        #expect(settings.agents.map(\.id) == ["a|team:X"])
+        #expect(settings.allowsHistory)
+        #expect(MCPAgents.decision(for: "a|team:X", in: settings.agents) == true)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDroppedRefusalIsAskedAgain() {
+        let good = #"{"id":"a|team:X","name":"A","via":"","allowed":true,"decided":"2026-11-21T14:56:36Z"}"#
+        let bad = #"{"id":"b|team:Y","name":"B","via":"","allowed":false}"#
+        let settings = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good),\(bad)]}".utf8))
+        #expect(settings.agents.map(\.id) == ["a|team:X"])
+        #expect(!settings.approvesAgents)
+        #expect(MCPAgents.access(for: "b|team:Y", in: settings.agents, approvesAgents: settings.approvesAgents) == .ask)
+        let control = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good)]}".utf8))
+        #expect(control.approvesAgents)
+        for value in ["{}", "null", "1", #""wrong""#] {
+            let damaged = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":\(value)}".utf8))
+            #expect(!damaged.approvesAgents && damaged.agents.isEmpty)
+        }
+        let wrongType = MCPSettings.decode(Data("{\"approvesAgents\":true,\"agents\":[\(good),1,\(good)]}".utf8))
+        #expect(wrongType.agents.map(\.id) == ["a|team:X", "a|team:X"])
+        #expect(!wrongType.approvesAgents)
+    }
+
     @Test func oneIdentityPerClientAndLauncher() {
         let team = MCPAgents.identity(clientName: "Claude-Code", signer: "team:Q6L2SF6YDW")
         #expect(team == MCPAgents.identity(clientName: "claude-code", signer: "team:Q6L2SF6YDW"))
@@ -55,6 +83,42 @@ struct MCPAgentsTests {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         let settings = MCPSettings(allowsScripts: true, agents: [MCPAgent(id: "a|team:T", name: "A", via: "", allowed: true, decided: date)])
         #expect(MCPSettings.decode(settings.encoded()) == settings)
+    }
+
+    /// One damaged value in mcp.json threw the whole file away, so limited profiles came back as All profiles, the
+    /// switches went off and every remembered agent was forgotten. Each value now falls back alone (#1361).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func oneDamagedValueKeepsTheRestOfMCPJSON() {
+        let damaged = [
+            #"{"profiles":["default"],"allowsScripts":"yes"}"#,
+            #"{"profiles":["default"],"approvesAgents":1}"#,
+            #"{"profiles":["default"],"agents":{}}"#,
+            #"{"profiles":["default"],"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true}]}"#,
+        ]
+        for json in damaged {
+            #expect(MCPSettings.decode(Data(json.utf8)).profileAccess.allowed == ["default"], "\(json)")
+        }
+        // A bad switch reads as off; the others keep their answers.
+        let switches = MCPSettings.decode(Data(#"{"allowsScripts":"yes","allowsHistory":true,"approvesAgents":true}"#.utf8))
+        #expect(!switches.allowsScripts && switches.allowsHistory && switches.approvesAgents)
+    }
+
+    /// A damaged agent entry is dropped, and the others kept. "Approve local agents without asking" then goes off: the
+    /// dropped entry may have been a refusal, which approving unknown agents would quietly undo (#1361).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDamagedAgentIsAskedAgain() {
+        let json = #"{"approvesAgents":true,"agents":[{"id":"a|team:A","name":"A","via":"","allowed":true,"decided":"2026-12-01T10:00:00Z"},"#
+            + #"{"id":"b|team:B","name":"B","via":"","allowed":false}]}"#
+        let loaded = MCPSettings.decode(Data(json.utf8))
+        #expect(loaded.agents.map(\.id) == ["a|team:A"])
+        #expect(!loaded.approvesAgents)
+        #expect(MCPAgents.access(for: "b|team:B", in: loaded.agents, approvesAgents: loaded.approvesAgents) == .ask)
+        // A list that isn't one, or null where Cra always writes a list, is damage too.
+        #expect(!MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":null}"#.utf8)).approvesAgents)
+        #expect(!MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":{}}"#.utf8)).approvesAgents)
+        // Undamaged, the switch stays: with an empty list, or none (a file from before agents were listed).
+        #expect(MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":[]}"#.utf8)).approvesAgents)
+        #expect(MCPSettings.decode(Data(#"{"approvesAgents":true}"#.utf8)).approvesAgents)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))

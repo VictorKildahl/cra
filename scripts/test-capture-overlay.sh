@@ -13,7 +13,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$
   Sources/Cra/App/KeyBindings.swift Sources/Cra/Services/KeyboardLayoutCharacters.swift \
   Sources/Cra/Services/Persistence.swift Sources/Cra/Services/CraLog.swift Sources/Cra/Services/PageScript.swift \
   Sources/Cra/UI/Windows/CaptureOverlay.swift Sources/Cra/UI/Windows/CaptureEditing.swift Sources/Cra/UI/Windows/MainWindowController+Capture.swift \
-  Sources/Cra/UI/Windows/LittleWindowController+Capture.swift \
+  Sources/Cra/UI/Windows/LittleWindowController+Capture.swift Sources/Cra/Services/PageCapture.swift \
   Tests/CaptureOverlaySupport/AppServices.swift Tests/CaptureOverlayTests.swift -o "$TEST_DIR/capture-tests"
 CRA_DATA_DIR="$TEST_DIR/data" "$TEST_DIR/capture-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/capture-tests" "$CRA_TEST_KEEP/"

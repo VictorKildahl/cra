@@ -24,3 +24,17 @@ public enum AutoPictureInPictureMoment {
         isCall && videoComesHome
     }
 }
+
+/// Whether a regular tab the agent is working in should appear focused to the page.
+@MainActor
+public final class MCPPageFocus {
+    /// Only the current request may restore focus or start a fallback after Chromium replies.
+    public var latestCallRequest: UUID?
+    public var attached = false
+    public var callLeftForPictureInPicture = false
+
+    public init() {}
+
+    /// A call uses its real visibility while away so it can open and keep its automatic PiP window.
+    public var emulated: Bool { attached && !callLeftForPictureInPicture }
+}

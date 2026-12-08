@@ -491,7 +491,7 @@ final class CaptureView: NSView {
         guard let browser, browser.isCreated, !browser.isClosed, case .selecting = mode else { return }
         if refreshing { refreshAgain = true; return }
         refreshing = true
-        browser.sendDevToolsMethod("Page.captureScreenshot", params: #"{"format":"png","captureBeyondViewport":false,"optimizeForSpeed":true}"#) { [weak self] shot, _ in
+        browser.captureScreenshot(params: #"{"format":"png","captureBeyondViewport":false,"optimizeForSpeed":true}"#) { [weak self] shot, _ in
             CapturePixels.prepare(shot) { [weak self] pixels in
                 guard let self else { return }
                 self.refreshing = false

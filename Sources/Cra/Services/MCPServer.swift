@@ -833,8 +833,9 @@ extension MCPServer {
                 && self.allowsTab(id, owner: owner, app: app)
         }
         let notesProfile = agentTabs[id] != nil ? app.store.profileID(path: browser.profilePath) : app.store.profileID(item: id)
+        let notesPath = agentTabs[id] != nil ? browser.profilePath : nil
         cdp.notesPlace = { [weak self] site in
-            MCPPage.notesLocation(for: site, profile: notesProfile, limited: self?.profileAccess.isLimited ?? true)
+            MCPPage.notesLocation(for: site, profilePath: notesPath, profile: notesProfile, limited: self?.profileAccess.isLimited ?? true)
         }
         return cdp
     }
@@ -1394,12 +1395,14 @@ extension MCPServer {
         // Notes are the profile's the tab is in, else the profile of the space the agent would work in (Discussion #1183).
         var site = (arguments["site"] as? String).flatMap(MCPSiteNotes.site)
         var profile: UUID?
+        var profilePath: String?
         if let text = arguments["tabId"] as? String {
             guard let id = UUID(uuidString: text), allowsTab(id, owner: owner, app: app) else {
                 completion(MCPProtocol.content(MCPProtocol.unknownTab, failed: true)); return
             }
             if let agent = agentTabs[id] {
                 profile = app.store.profileID(path: agent.browser.profilePath)
+                profilePath = agent.browser.profilePath
                 if site == nil { site = MCPSiteNotes.site(agent.browser.currentURL) }
             } else {
                 profile = app.store.profileID(item: id)
@@ -1416,7 +1419,10 @@ extension MCPServer {
             completion((try? MCPCDP.content(["sites": MCPPage.allNotes(profiles: keys)])) ?? MCPProtocol.content("[]")); return
         }
         guard let site else { completion(MCPProtocol.content("site_notes needs a site (a host like mail.google.com) or the tabId of a web page.", failed: true)); return }
-        let place = MCPPage.notesLocation(for: site, profile: profile, limited: limited)
+        // A clean tab holds nothing of the user's, notes included (#1362).
+        guard let place = MCPPage.notesLocation(for: site, profilePath: profilePath, profile: profile, limited: limited) else {
+            completion(MCPProtocol.content(MCPNotesLocation.cleanTabRefusal, failed: true)); return
+        }
         do {
             let current = MCPPage.notes(for: site, at: place) ?? ""
             switch action {

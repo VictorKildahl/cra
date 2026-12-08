@@ -16,8 +16,9 @@ mkdir -p "$T/src"
 
 # harness-cracore.sh builds CraCore incrementally, in a repo of its own here: after a change in one file, only that file
 # compiles again, and a file whose date changed but not its bytes doesn't. While another build holds the folder, one
-# compiles all of it, beside, and leaves the folder alone. The driver says what it compiles (-driver-show-incremental:
-# an unchanged object isn't written again, so its date tells nothing).
+# waits for it and links what it made; only past CRA_CRACORE_WAIT seconds does it compile all of it, beside, leaving the
+# folder alone. The driver says what it compiles (-driver-show-incremental: an unchanged object isn't written again, so
+# its date tells nothing).
 R="$T/repo"; C="$R/Packages/CraCore/Sources/CraCore"
 mkdir -p "$R/scripts" "$C/Perf" "$C/Mobile"
 cp scripts/harness-cracore.sh "$R/scripts/"
@@ -44,9 +45,28 @@ compiled Two && skipped One || fail "a file with only a new date was compiled ag
 built() { ls "$R/build/harness-cracore" | grep -v -e '^inc-' -e '^live-'; }
 before="$(built)"
 inc="$(ls -d "$R"/build/harness-cracore/inc-*)"
+# The serial lane's first suite started beside the library's own build, found the folder held and compiled all of
+# CraCore on one core: 473 s on CI (8 Dec 2026). Now it waits for the build and compiles nothing. Here the "build" is a
+# process that holds the folder for 2 s, then puts the library in place.
+echo 'public func one() -> Int { 12 }' > "$C/One.swift"
+cracore
+made="$(built | grep -vx "$before")"
+mv "$R/build/harness-cracore/$made" "$T/made"
+mkdir "$inc.lock"
+( sleep 2; mv "$T/made" "$R/build/harness-cracore/$made"; rm -rf "$inc.lock" ) &
+echo $! > "$inc.lock/pid"
+start=$SECONDS
+cracore
+wait
+! grep -q "Building CraCore" "$T/cracore.log" || fail "a build compiled CraCore while another was building it: $(cat "$T/cracore.log")"
+[ $((SECONDS - start)) -ge 1 ] || fail "a build didn't wait for the one holding the folder"
+cmp -s "$R/build/harness-cracore/$made/libCraCore.dylib" "$(ls -d "$R"/build/harness-cracore/live-*)/libCraCore.dylib" ||
+  fail "a build that waited didn't link the library the other one made"
+# One that holds the folder past CRA_CRACORE_WAIT (a build that hangs) doesn't hold the harness up: it compiles beside.
+before="$(built)"
 mkdir "$inc.lock"; echo $$ > "$inc.lock/pid"
 echo 'public func one() -> Int { 11 }' > "$C/One.swift"
-cracore
+CRA_CRACORE_WAIT=1 cracore
 ! grep -q "Incremental compilation" "$T/cracore.log" || fail "a build used the incremental folder while another held it"
 [ "$(built)" != "$before" ] && [ -s "$R/build/harness-cracore/$(built)/libCraCore.dylib" ] || fail "the build beside made no library"
 rm -rf "$inc.lock"
@@ -95,4 +115,4 @@ mkdir -p "$T/i6"; echo 'func a() -> Int { "no" }' > "$T/i6/a.swift"; echo 'func 
 echo 'print(a() + b())' > "$T/i6/main.swift"
 ! "$SHIM" swiftc "$T/i6/main.swift" "$T/i6/a.swift" "$T/i6/b.swift" -o "$T/i6/p" > /dev/null 2>&1 && [ ! -e "$T/i6/p" ] ||
   fail "a failing incremental compile passed or left a binary"
-echo "harness incremental: CraCore's library and the misses build incrementally: only a changed file compiles, by its bytes, beside a held folder whole"
+echo "harness incremental: CraCore's library and the misses build incrementally: only a changed file compiles, by its bytes; a held folder is waited for, and past the wait built beside whole"

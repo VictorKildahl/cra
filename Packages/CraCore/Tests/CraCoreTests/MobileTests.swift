@@ -1461,8 +1461,26 @@ struct MobilePageMenuTests {
         #expect(wide.allSatisfy { $0.width == $0.height }, "every sheet width keeps the buttons square")
         let three = MobilePageMenu.tileFrames(count: 3, width: 440)
         #expect(abs(three[1].midX - 220) < 0.01)
-        #expect(MobilePageMenu.tiles(canSummarize: false) == [.findOnPage, .pin, .share])
+        #expect(MobilePageMenu.tiles(canSummarize: true) == [.findOnPage, .summarize, .pin, .share])
         #expect(MobilePageMenu.displayOptions.map(\.label) == ["Translate", "Reader Mode", "Page Zoom", "Request Desktop Site"])
+    }
+
+    /// Without Apple Intelligence the top row kept an empty slot where Summarize goes; Arc Search
+    /// puts Reader Mode there (#1353), and it closes Reader again as "Exit Reader Mode".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    func readerModeTakesSummarizesSlotWithoutTheModel() {
+        #expect(MobilePageMenu.tiles(canSummarize: false) == [.findOnPage, .readerMode, .pin, .share])
+        #expect(MobilePageMenu.tiles(canSummarize: false).map(\.label) == ["Find on Page", "Reader Mode", "Pin", "Share"])
+        #expect(MobilePageMenu.readerLabel(isReader: false) == "Reader Mode")
+        #expect(MobilePageMenu.readerLabel(isReader: true) == "Exit Reader Mode")
+        #expect(MobilePageMenu.displayOptions.contains(.readerMode))
+    }
+
+    /// The Reader Mode tile closes the menu at once, so it ticks as the finger comes down only (#1353).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1353"))
+    func theReaderModeTileTicksOnPressOnly() {
+        #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .down) == .press)
+        #expect(MobilePressHaptics.tick(for: "menu-tile-readerMode", edge: .up) == nil)
     }
 
     @Test func zoomStepsByTenthsWithinLimits() {

@@ -7,8 +7,9 @@ if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { Chrom
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 
 // A staged update run once before it is installed, so macOS has checked the new bundle by the
-// time the user starts it (UpdatePrewarm). Nothing else of Cra runs.
-if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { exit(0) }
+// time the user starts it (UpdatePrewarm). Nothing else of Cra runs; the exit status says whether
+// macOS let this copy load Cra Framework (crash-update-relaunch-library-denied).
+if ProcessInfo.processInfo.environment[UpdatePrewarm.environmentKey] == "1" { exit(StagedUpdateFiles.prewarmStatus()) }
 
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
     MCPConnection.bridge(path: CommandLine.arguments[2])

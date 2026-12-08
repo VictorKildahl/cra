@@ -133,6 +133,8 @@ makes an open folder "Group N" in that tab's place with the tab and then the lin
 it go to its end. Down to one tab it goes away and that tab is back in its place; renamed, or given a folder inside it
 by New Folder Inside or a drag (`LinkGroupFolder.taking`), it stays. Unlike other folders it lives in Today, as Dia's do
 (`LinkGroupFolder`, `SidebarItem.linkGroup`, scenario link-group-command-click).
+From a pane of a split in Today the whole split takes the tab's place, as one row, and the link's tab goes below it in
+the group (#1339, `LinkGroupFolder.row(of:)`, scenario link-group-split-command-click).
 Links ⌘-clicked in a pinned tab or a favorite (brady-sewall on #999, Dia 1.58.2 measured 30 Nov 2026, the same for both):
 the pinned tab or favorite stays where it is. Its first link opens loose where new tabs go; the second makes "Group N" in
 that tab's place with both; later ones go to the group's end. The group goes at one tab like the others, and the tab
@@ -308,7 +310,9 @@ group still says Move to Folder. Off, every folder is Arc's again, and the icon 
 Cra's own, not in Arc (after Dia 1.58): on Open folders on cards a person makes groups as in Dia. A tab's menu has New
 Group with Tab after Duplicate, which puts a group named Group N, the lowest N the space has free, in the tab's place,
 open and holding the tab, its name ready to type; it has no key, as Dia's ⌃⌘N is Blank Window in Cra, and Settings ▸
-Shortcuts can give it one. Move to Group ▸ follows, in place of Move to Folder ▸: the space's groups, Pinned's then
+Shortcuts can give it one. On a pane of a split, from the command bar or a key, the group takes the split's place and holds
+the whole split, as one row, and ⌘Z puts the split back whole (#1338, scenario tab-group-new-group-split). Move to
+Group ▸ follows, in place of Move to Folder ▸: the space's groups, Pinned's then
 Today's, a nested one after its parent, and the tab goes to the end of the one picked (`TabGroupEdits.newGroup(with:)`,
 `TabGroupEdits.moveTargets`, scenario tab-group-new-group). A group a person makes is a plain folder, so it stays with
 one tab and in Today; a ⌘-click group still goes at one tab unless it was renamed, and a name from Tidy Group Names is

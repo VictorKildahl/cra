@@ -384,6 +384,13 @@ final class ExtensionSidePanelController: NSObject, @preconcurrency CraBrowserDe
         pages[slot]?.target = (info?["targetInfo"] as? [String: Any])?["targetId"] as? String
     }
 
+    /// Focuses the panel's page as a click in it does (scripts/scenario.sh, sidePanel=focus).
+    func debugFocus() {
+        guard let browser else { CraLog.note("side panel focus: no panel"); return }
+        browser.setFocused(true)
+        CraLog.note("side panel focus: focused")
+    }
+
     /// cra://debug?sidePanelJS=: the expression's value in the panel page on screen, to cra.log.
     func debugEvaluate(_ expression: String) {
         guard let browser,

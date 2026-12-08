@@ -1017,7 +1017,7 @@ extension MainWindowController {
 
     /// A space swipe of `steps` trackpad samples `dx` apart, 8 ms apart (cra://debug?swipe=).
     /// `stall` holds the main thread that many milliseconds right after the release, as a busy space switch does (#613).
-    func debugSpaceSwipe(dx: CGFloat, steps: Int, stall: Int = 0) {
+    func debugSpaceSwipe(dx: CGFloat, steps: Int, stall: Int = 0, dockRelease: String? = nil, interruptVeil: Int? = nil) {
         beginSpaceSwipe()
         for i in 1...max(1, steps) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(i)) { [weak self] in
@@ -1026,6 +1026,19 @@ extension MainWindowController {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(steps + 1)) { [weak self] in
             self?.endSpaceSwipe()
+            if let dockRelease, let self {
+                // Before the store observer's queued dock sync: the frame the render server can see during a stall.
+                CraLog.note("space dock ink release \(dockRelease): \(SpaceDockView.debugInk(ui: self.sidebarUI) ?? "none")")
+                if let veil = self.shell.debugEmptyCardVeilSettle {
+                    CraLog.note("empty card veil settle \(dockRelease): \(veil)")
+                }
+            }
+            if let self, let interruptVeil {
+                // Pick another Space before a frame of the release spring has a chance to finish.
+                self.store.focusSpace(offset: interruptVeil, window: self.windowID)
+                self.refresh()
+                CraLog.note("empty card veil interrupted: \(self.shell.debugEmptyCardVeilSettle ?? "none")")
+            }
             if let settle = self?.shell.debugMaterialSettle { CraLog.note("space material settle: \(settle)") }
             if stall > 0 {
                 self?.shell.layoutSubtreeIfNeeded()
@@ -1040,10 +1053,15 @@ extension MainWindowController {
         let swipe = sidebarUI.spaceSwipe
         let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
         let progress = other == index ? 0 : min(1, abs(Double(swipe)))
-        let palette = spaces[index].theme.palette
-        shell.followSpaceBackdrop(from: palette, to: progress == 0 ? palette : spaces[other].theme.palette,
-                                  progress: progress, settling: swipe == 0 && !sidebarUI.spaceSwipeTracking,
-                                  velocity: sidebarUI.spaceSettleVelocity)
+        let theme = spaces[index].theme
+        let target = progress == 0 ? theme : spaces[other].theme
+        let tracking = sidebarUI.spaceSwipeTracking
+        let settling = swipe == 0 && !tracking
+        let velocity = sidebarUI.spaceSettleVelocity
+        shell.followSpaceBackdrop(from: theme.palette, to: target.palette,
+                                  progress: progress, settling: settling, velocity: velocity)
+        shell.followEmptyCard(from: theme, to: target, progress: progress,
+                              tracking: tracking, settling: settling, velocity: velocity)
     }
 
     private func trackSpaceSwipe(by dx: CGFloat, at time: TimeInterval) {

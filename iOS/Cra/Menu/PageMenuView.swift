@@ -186,6 +186,9 @@ final class PageMenuView: UIView {
             view.setPinned(state.isFavorite || state.pinMenu?.isPinned == true)
             view.menuProvider = state.pinMenu == nil ? nil : { [weak self] in self?.pinMenuProvider?() }
         }
+        for (tile, view) in tiles where tile == .readerMode {
+            view.setTitle(MobilePageMenu.readerLabel(isReader: state.isReader))
+        }
         for (row, view) in options {
             switch row {
             case .pageZoom: view.setZoomLabel(MobilePageMenu.zoomLabel(state.zoom))
@@ -388,6 +391,12 @@ final class PageMenuTile: UIControl {
         return configuration
     }
 
+    /// Reader Mode reads "Exit Reader Mode" while the page is in Reader (#1353).
+    func setTitle(_ title: String) {
+        label.text = title
+        accessibilityLabel = title
+    }
+
     /// Pin shows whether the page is a favorite or pinned in a Space ("Pinned").
     func setPinned(_ pinned: Bool) {
         icon.image = Self.image(for: tile, pinned: pinned)
@@ -429,6 +438,7 @@ final class PageMenuTile: UIControl {
         case .pin: return UIImage(systemName: pinned ? "pin.fill" : "pin", withConfiguration: configuration)
         case .share: return UIImage(systemName: "square.and.arrow.up", withConfiguration: configuration)
         case .summarize: return foldedPage()
+        case .readerMode: return UIImage(systemName: "doc.plaintext", withConfiguration: configuration)
         }
     }
 

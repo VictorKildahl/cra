@@ -30,25 +30,26 @@ fail() {
 }
 
 # Seeds an off-centre frame on the secondary display when present, or quits like
-# ⌘Q: an Apple event to this pid only, never to the installed Cra.
-cat > "$TEST_DIR/quit.swift" <<'EOF'
-import AppKit
-if CommandLine.arguments[1] == "frame" {
-    let _ = NSApplication.shared
-    let screen = NSScreen.screens.last!.visibleFrame
-    let size = NSSize(width: min(1000, max(640, screen.width - 160)),
-                      height: min(700, max(420, screen.height - 180)))
-    let frame = NSRect(x: screen.minX + floor((screen.width - size.width) / 3),
-                       y: screen.minY + floor((screen.height - size.height) / 3),
-                       width: size.width, height: size.height)
-    let json = try! JSONSerialization.data(withJSONObject: ["windows": [["frame": NSStringFromRect(frame)]]])
-    print(String(decoding: json, as: UTF8.self))
-    exit(0)
+# ⌘Q: an Apple event to this pid only, never to the installed Cra. JavaScript for Automation, which needs no compile:
+# the Swift helper this was took 15 s to compile on CI's fresh runner (8 Dec 2026), longer than a launch.
+cat > "$TEST_DIR/helper.js" <<'EOF'
+ObjC.import("AppKit");
+function run(argv) {
+  if (argv[0] === "frame") {
+    var screens = $.NSScreen.screens;
+    var screen = screens.objectAtIndex(screens.count - 1).visibleFrame;
+    var width = Math.min(1000, Math.max(640, screen.size.width - 160));
+    var height = Math.min(700, Math.max(420, screen.size.height - 180));
+    var x = screen.origin.x + Math.floor((screen.size.width - width) / 3);
+    var y = screen.origin.y + Math.floor((screen.size.height - height) / 3);
+    return JSON.stringify({windows: [{frame: "{{" + x + ", " + y + "}, {" + width + ", " + height + "}}"}]});
+  }
+  var app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(parseInt(argv[0], 10));
+  if (app.isNil() || !app.terminate) { throw new Error("no app took the quit event"); }
+  return "";
 }
-let pid = pid_t(CommandLine.arguments[1])!
-exit(NSRunningApplication(processIdentifier: pid)?.terminate() == true ? 0 : 1)
 EOF
-xcrun swiftc "$TEST_DIR/quit.swift" -o "$TEST_DIR/quit"
+helper() { osascript -l JavaScript "$TEST_DIR/helper.js" "$@"; }
 
 # A new data folder: past onboarding, no quit warning, and not reading Arc's preferences on this machine.
 fresh_data() {
@@ -57,7 +58,7 @@ fresh_data() {
   cat > "$DATA/settings.json" <<'EOF'
 {"hasSeenImportPrompt": true, "warnBeforeQuitting": false, "toolbarDefaultMigrated": true, "showToolbar": false}
 EOF
-  "$TEST_DIR/quit" frame > "$DATA/windows.json"
+  helper frame > "$DATA/windows.json"
 }
 cat > "$TEST_DIR/page.html" <<'EOF'
 <!doctype html><title>Smoke</title><p>Cra smoke test</p>
@@ -69,6 +70,7 @@ run() {
   CRA_DATA_DIR="$DATA" CRA_COMMAND_FILE="$TEST_DIR/commands" CRA_TEST_BACKGROUND=1 \
     "$APP/Contents/MacOS/$EXE" > "$TEST_DIR/run-$n.log" 2>&1 &
   PID=$!
+  local launched=$SECONDS
   # The command file appears once the app has finished launching.
   for _ in $(seq 120); do
     [ -e "$TEST_DIR/commands" ] && break
@@ -76,6 +78,7 @@ run() {
     sleep 0.5
   done
   [ -e "$TEST_DIR/commands" ] || fail "launch $n ($what): not ready after 60 s"
+  echo "Smoke: launch $n ready after $((SECONDS - launched)) s"
   [ "$what" = "opens a page" ] && echo "cra://open?url=file://$TEST_DIR/page.html" >> "$TEST_DIR/commands"
   sleep 8
   kill -0 "$PID" 2>/dev/null || fail "launch $n ($what): the app died before quitting"
@@ -108,7 +111,7 @@ PY
 )
     printf '%s\n' "cra://debug?windowSize=$resized" 'cra://debug?quit=1' >> "$TEST_DIR/commands"
   else
-    "$TEST_DIR/quit" "$PID" || fail "launch $n ($what): the app did not take the quit event"
+    helper "$PID" > /dev/null || fail "launch $n ($what): the app did not take the quit event"
   fi
   for _ in $(seq 60); do
     kill -0 "$PID" 2>/dev/null || break

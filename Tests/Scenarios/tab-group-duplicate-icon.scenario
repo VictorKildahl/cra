@@ -1,0 +1,42 @@
+# promise: #1288
+# Settings ▸ Tabs ▸ "Open folders on cards" and Duplicate in a group's menu (Dia's Duplicate): the copy shows the icon
+# picked with the group's Change Icon…, as a picture of its own (TabGroupEdits.Duplicate.icons). A star picked for the
+# group later leaves the copy's 🍝, and so does none picked, also after a relaunch. Both groups are named Trip, and
+# groupIcon= picks for the first, the group itself. The fixture's tab never loads, so the group's logo is the globe.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+wait 1
+
+# 🍝 picked for Trip, then Duplicate: the copy right below it shows 🍝 too.
+cra://debug?groupIcon=Trip&pick=emoji:%F0%9F%8D%9D
+expect-log group icon Trip emoji:🍝: key=custom-emoji- image=1$
+cra://debug?folderMenu=1&label=dup&run=Duplicate
+expect-log folder menu dup ran Duplicate: pinned: +today: - - open: \S+$
+wait 1
+cra://debug?groupIcons=copied
+expect-log group icons copied: Trip=picked:emoji, Trip=picked:emoji$
+
+# A star picked for Trip throws away Trip's 🍝, not the copy's.
+cra://debug?groupIcon=Trip&pick=symbol:star.fill
+expect-log group icon Trip symbol:star.fill: key=custom-symbol- image=1$
+wait 1
+cra://debug?groupIcons=changed
+expect-log group icons changed: Trip=picked:symbol, Trip=picked:emoji$
+
+# None picked for Trip: its logo again, and the copy keeps its 🍝, also after a relaunch.
+cra://debug?groupIcon=Trip&pick=none
+expect-log group icon Trip none: key=none image=0$
+wait 1
+cra://debug?groupIcons=removed
+expect-log group icons removed: Trip=globe, Trip=picked:emoji$
+relaunch
+wait 3
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?groupIcons=relaunched
+expect-log group icons relaunched: Trip=globe, Trip=picked:emoji$
+cra://debug?checkStore=1

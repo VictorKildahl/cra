@@ -260,6 +260,10 @@ final class SidebarStore {
     /// Pinned tabs (or favorites) closed while open, kept in the sidebar and unloaded.
     /// ⇧⌘T and ⌘Z reopen them, in reverse chronological order with archived tabs and Peek.
     private(set) var closedPinnedTabs: [ReopenClosedTab.ClosedPinnedTab] = []
+    /// The tabs closed in incognito windows, in memory only, for ⇧⌘T there (#1369).
+    @ObservationIgnored private var closedIncognito = IncognitoClosedTabs()
+    /// How many tabs closed in incognito windows ⇧⌘T can still bring back.
+    var closedIncognitoTabs: Int { closedIncognito.total }
 
     @ObservationIgnored private var lastRemovedFavorite: RemovedFavorite?
 
@@ -516,6 +520,7 @@ extension SidebarStore {
             for i in ids { items[i] = nil }
             spaces[sid] = nil
             incognitoSpaceIDs.remove(sid)
+            closedIncognito.forget(sid)
             blankSpaceIDs.remove(sid)
             touch()
         }
@@ -1500,17 +1505,19 @@ extension SidebarStore {
             linkGroupChanged(folder)
             return LinkTabPlacement.Slot(parent: folder, index: index)
         case .group(let parentID, let index, let name):
-            // Named after the site the links come from (#999), "Group N" for a page that isn't one.
+            // Named after the site the links come from (#999), "Group N" for a page that isn't one. A pane's whole split
+            // goes in, as one row (#1339).
             let name = LinkGroupNames.newGroupName(sourceURL: items[source]?.tab?.url, otherwise: name)
+            let row = LinkGroupFolder.row(of: source, item: { self.items[$0] })
             var group = SidebarItem.folder(name, parent: parentID)
             group.linkGroup = true
-            group.children = [source]
+            group.children = [row]
             items[group.id] = group
             guard var parent = items[parentID] else { return nil }
-            parent.children.removeAll { $0 == source }
+            parent.children.removeAll { $0 == row }
             parent.children.insert(group.id, at: min(index, parent.children.count))
             items[parentID] = parent
-            items[source]?.parentID = group.id
+            items[row]?.parentID = group.id
             prefs.expandedFolders.insert(group.id)
             // Should the link's tab never come, the next change takes the group away again.
             linkGroupsToCheck.insert(group.id)
@@ -2432,13 +2439,13 @@ extension SidebarStore {
         return TabGroupEdits.newGroup(with: tab, item: { self.items[$0] }, folderTitles: titles)
     }
 
-    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab. It is a plain folder,
-    /// not a ⌘-click group, so it stays with one tab. A closed group around it opens, so its row is there for the name to
-    /// be typed. Returns the new group.
+    /// Dia's New Group with Tab: a group named Group N in the tab's place, open, holding the tab, or for a pane its whole
+    /// split, as one row (#1338). It is a plain folder, not a ⌘-click group, so it stays with one tab. A closed group around
+    /// it opens, so its row is there for the name to be typed. Returns the new group.
     @discardableResult
     func newGroup(with tab: UUID) -> UUID? {
         guard let place = newGroupPlace(with: tab) else { return nil }
-        return makeGroup(at: place, holding: [tab])
+        return makeGroup(at: place, holding: [LinkGroupFolder.row(of: tab, item: { self.items[$0] })])
     }
 
     /// New Group with Tab's and New Group with N Tabs' group at `place`, open, holding `tabs` in their order; a closed group
@@ -2574,12 +2581,14 @@ extension SidebarStore {
     }
 
     /// Dia's Duplicate in a group's menu: a copy of the group and of what it holds right below it (TabGroupEdits.duplicate),
-    /// each group in it open or closed as its original, in one save. Returns the copy.
+    /// each group in it open or closed as its original, in one save. `copyIcon` copies the picture of a group's icon to
+    /// its copy's key (FaviconCache.copyCustomIcon) before the copy shows. Returns the copy.
     @discardableResult
-    func duplicateGroup(_ id: UUID, window: UUID? = nil) -> UUID? {
+    func duplicateGroup(_ id: UUID, window: UUID? = nil, copyIcon: (_ key: String, _ copy: String) -> Void = { _, _ in }) -> UUID? {
         guard let parent = items[id]?.parentID, let at = items[parent]?.children.firstIndex(of: id),
               let copy = TabGroupEdits.duplicate(id, item: { self.items[$0] }, opener: selectedTabID(window: window), now: clock.now)
         else { return nil }
+        for (own, original) in copy.icons { copyIcon(original, own) }
         for c in copy.items { items[c.id] = c }
         items[parent]?.children.insert(copy.group, at: at + 1)
         var after = prefs
@@ -3070,8 +3079,12 @@ extension SidebarStore {
         detach(id)
         items[id] = nil
         forgetClosedPinnedTab(id)
-        // Empty panes never had a page and incognito pages leave no trace: nothing for the Library.
-        if !it.isEmptyTab, !isIncognito(space: sid) {
+        // Empty panes never had a page and incognito pages leave no trace: nothing for the Library. An incognito tab is
+        // kept in memory for its window's ⇧⌘T only, as Arc and Chrome do (#1369).
+        if !it.isEmptyTab, isIncognito(space: sid) {
+            closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
+                                                sourceFolderID: folder, sourceIndex: index))
+        } else if !it.isEmptyTab {
             archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
                                         sourceFolderID: folder, sourceIndex: index), at: 0)
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
@@ -3160,6 +3173,14 @@ extension SidebarStore {
         }
         let entry = archive.remove(at: idx)
         closedWhileUnselected.remove(id)
+        return putBackClosed(entry, in: sid, select: select, inPlace: inPlace)
+    }
+
+    /// Puts a closed tab back in space `sid`: restoreArchived's for the Archive, reopenLastClosed's for an incognito
+    /// window (#1369). `window` is the one it is selected in, the active one when nil.
+    @discardableResult
+    private func putBackClosed(_ entry: ArchivedItem, in sid: UUID, select: Bool, inPlace: Bool, window: UUID? = nil) -> SidebarItem {
+        let space = spaces[sid]!
         var it = entry.item
         // Back into the folder it was closed from, if that's still in the space.
         let folder = entry.sourceFolderID.flatMap { items[$0]?.isFolder == true && spaceID(ofItem: $0) == sid ? $0 : nil }
@@ -3187,7 +3208,7 @@ extension SidebarStore {
         let index = place.map { min(max(0, $0), p.children.count) } ?? (entry.wasPinned ? p.children.count : 0)
         p.children.insert(it.id, at: index)
         items[parent] = p
-        if select { selectTab(it.id) } else { touch() }
+        if select { selectTab(it.id, window: window) } else { touch() }
         return it
     }
 
@@ -3364,6 +3385,13 @@ extension SidebarStore {
     func reopenLastClosed(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil,
                           undo: Bool = false) -> ReopenClosedTab.Restoration? {
         let w = self.window(windowID).id
+        // An incognito window brings back what was closed in it, and only that (#1369).
+        let here = focusedSpaceID(window: w)
+        if isIncognito(space: here) {
+            guard let entry = closedIncognito.reopen(in: here) else { return nil }
+            let it = putBackClosed(entry, in: here, select: true, inPlace: true, window: w)
+            return .archived(it.id)
+        }
         let currentSelected = selectedTabID(window: w)
         // #601, not in Arc: only what was closed in the window's space, which ⇧⌘T then stays in.
         // An archived tab counts by the space it was closed from; a pinned tab or a Peek's tab by
