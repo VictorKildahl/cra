@@ -117,11 +117,13 @@ extension MainWindowController {
     // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
     func windowWillEnterFullScreen(_ notification: Notification) {
         CraLog.note("full screen: entering")
+        fullScreenTransitioning = true
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
     func windowWillExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: leaving")
+        fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         (window as? CraWindow)?.fullScreenWillExit()
     }
@@ -140,9 +142,17 @@ extension MainWindowController {
         floatingSidebar?.windowFullScreenChanged()
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
+        fullScreenTransitioning = false
+        windowFullscreenEscape.reset()
+        let restored = restoringFullScreen
+        restoringFullScreen = false
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
+        } else if let toast = WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) {
+            // The user's own full screen (#1398): Arc says how to leave it, as for a page's.
+            CraLog.note("window notice: \(toast.text)")
+            showToast(toast.text)
         }
         runAfterFullScreen()
     }
@@ -151,6 +161,8 @@ extension MainWindowController {
     // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to enter")
+        fullScreenTransitioning = false
+        restoringFullScreen = false
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
         floatingSidebar?.windowFullScreenChanged()
@@ -161,6 +173,7 @@ extension MainWindowController {
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to leave")
+        fullScreenTransitioning = false
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
         // Asked to close (#1238): it closes all the same.
@@ -168,6 +181,7 @@ extension MainWindowController {
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
+        fullScreenTransitioning = false
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
@@ -181,6 +195,7 @@ extension MainWindowController {
         floatingSidebar?.sidebarVisibilityChanged()
         floatingSidebar?.windowFullScreenChanged()
         pageFullscreenWindow.windowLeftFullScreen()
+        windowFullscreenEscape.reset()
         shell.needsLayout = true
         // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
         if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
@@ -648,6 +663,7 @@ extension MainWindowController {
                     self.windowDidFailToEnterFullScreen(window)
                     return
                 }
+                self.restoringFullScreen = true
                 window.toggleFullScreen(nil)
             }
         }
