@@ -5,6 +5,7 @@
 
 #include "cra/proxy_auth.h"
 
+#import <Foundation/Foundation.h>
 #import <Security/Security.h>
 
 #include <map>
