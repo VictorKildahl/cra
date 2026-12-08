@@ -2915,6 +2915,7 @@
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theSettingIsOffByDefault  feb820703ee4
 #1379  Tests/ExtensionPopupWindowTests.swift::showsAsAPopoverWhenAttachedToItsIcon  32337b21fbb4
 #1379  Tests/Scenarios/extension-popup-popover.scenario  ad6a22ee74f1
+#1383  Tests/BrowserManagerLifecycleTests.swift::pageHistoryUnchangedCase  84483470ca35
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

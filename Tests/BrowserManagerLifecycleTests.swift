@@ -276,6 +276,7 @@ enum BrowserManagerLifecycleTests {
         await pressureSweepCase()
         await discardCase()
         await failedPageSleepsWithoutItsErrorTitleCase()
+        pageHistoryUnchangedCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -1893,6 +1894,29 @@ enum BrowserManagerLifecycleTests {
         manager.unload(closed)
         expect(store.errorPageTitles[closed] == nil, "a closed page's row shows its saved title again")
         manager.closeAll()
+    }
+
+    // promise: #1383
+    /// Any frame's load ending asks for the back and forward list again (#1383): the same list, saved later, writes no
+    /// file, and one that changed is written.
+    @MainActor
+    private static func pageHistoryUnchangedCase() {
+        let id = UUID()
+        var writes = 0
+        Perf.attach { fact in if case .count(.fileSaved, let key, _, _) = fact, key == "\(id.uuidString).json" { writes += 1 } }
+        defer {
+            Perf.attach(nil)
+            try? FileManager.default.removeItem(at: AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json"))
+        }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/", state: Data("list".utf8), savedAt: Date())
+        pages.save(history, for: id, now: true)
+        history.savedAt += 5
+        pages.save(history, for: id, now: true)
+        expect(writes == 1, "the same list saved again writes nothing (\(writes) writes)")
+        history.index = 1
+        pages.save(history, for: id, now: true)
+        expect(writes == 2, "a list that changed is written")
     }
 
     // promise: #214
