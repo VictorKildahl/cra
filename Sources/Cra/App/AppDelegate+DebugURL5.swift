@@ -82,6 +82,13 @@ extension AppDelegate {
             if let icon = readout.range(of: " sets=") { CraLog.note("dock tile \(label): \(readout[..<icon.lowerBound])") }
             return true
         }
+        // dockTileArt=<label>: whether the Dock was given the pick as macOS draws it in the icon style (#1399);
+        // dockTileKept=<label>: whether its drawing is kept for the Dock tile plug-in and whether Cra's defaults, which the
+        // plug-in reads, name it ("1 record=leave" for a pick that isn't remembered); iconStyleChanged=1: what a change
+        // of the icon style in System Settings does.
+        if let label = dict["dockTileArt"] { CraLog.note("dock tile art \(label): \(AppIconManager.shared.dockTileArtReadout())"); return true }
+        if let label = dict["dockTileKept"] { CraLog.note("dock tile kept \(label): \(AppIconManager.shared.keptDrawingReadout())"); return true }
+        if dict["iconStyleChanged"] != nil { AppIconManager.shared.iconStyleChanged(); return true }
         // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
         if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }
         if let label = dict["bundleIcon"] { AppIconManager.shared.logBundleIcon(label); return true }
@@ -802,7 +809,8 @@ extension AppDelegate {
             // &releaseStall=<ms>: the main thread held that long after the release, as a busy space switch holds it (#613).
             main.debugSpaceSwipe(dx: g[0], steps: Int(g[1]), stall: Int(dict["releaseStall"] ?? "") ?? 0,
                                  dockRelease: dict["dockRelease"],
-                                 interruptVeil: Int(dict["interruptVeil"] ?? ""))
+                                 interruptVeil: Int(dict["interruptVeil"] ?? ""),
+                                 hold: min(2000, max(0, Int(dict["holdSwipe"] ?? "") ?? 0)))
             return true
         }
         // libraryReveal=<reveal>: the Library held that far in from a docked sidebar, and where it, the space's

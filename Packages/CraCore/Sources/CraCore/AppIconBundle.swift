@@ -58,4 +58,42 @@ public enum AppIconBundle {
     public static func previewName(for id: String, defaultID: String, macOSMajor: Int) -> String {
         id == defaultID && macOSMajor >= 26 ? "segments-glass" : id
     }
+
+    /// The picks that ship as an Icon Composer bundle of their own, Contents/Resources/app-icons/<id>.prefPane, besides
+    /// Cra.app's own icon: Original, from resources/AppIcon-Original.icon (scripts/compile-original-app-icon.sh).
+    /// The rest are flat pictures. GitHub #1399.
+    ///
+    /// The Dock tile plug-in doesn't link CraCore and names "original" itself (CraDockTilePlugIn.layeredImage); if these ids
+    /// change, AppIconLayeredTests.originalIsDrawnByMacOSFrom26 fails and the plug-in has to change with them.
+    public static let layeredIDs = ["original"]
+
+    /// The extension of the bundle a layered pick ships in: its catalog and an Info.plist naming it, nothing else.
+    /// macOS reads the icon of a .prefPane from its catalog without an executable; a .bundle gets a generic one.
+    public static let layeredBundleExtension = "prefPane"
+
+    /// Whether the Dock is given `picked` as macOS draws its bundle's icon (NSWorkspace.icon(forFile:)), in the icon
+    /// style picked in System Settings ▸ Appearance (Default, Dark, Clear, Tinted), glass included, rather than its
+    /// picture (resources/app-icons/<id>.png), which the Dock draws as it is: Original sat in the Dock opaque and flat
+    /// (GitHub #1399). macOS 14 and 15 can't draw an Icon Composer icon and keep the picture. It is still a picture the
+    /// app hands the Dock (dockImage, and #884 stays true): the Dock only draws the bundle's own icon by itself.
+    public static func drawsLayered(_ picked: String, macOSMajor: Int) -> Bool {
+        macOSMajor >= 26 && layeredIDs.contains(picked)
+    }
+
+    public enum KeptDrawingRecord: Equatable, Sendable {
+        /// Name the drawing and its file in Cra's defaults, for the plug-in.
+        case write
+        /// The file the defaults name holds this launch's drawing: take the name off it.
+        case forget
+        case leave
+    }
+
+    /// What happens to Cra's defaults when Cra has just kept a drawing in its data folder. The plug-in reads those
+    /// defaults, and a test copy shares them with the installed Cra, so only a remembered pick is recorded. A pick that
+    /// isn't (cra://debug?appIcon=, a launch with -appIcon) would point the installed Cra's plug-in at a drawing in a
+    /// folder that may be gone by the time that Cra quits.
+    public static func keptDrawingRecord(remembered: Bool, recordedPath: String?, path: String) -> KeptDrawingRecord {
+        if remembered { return .write }
+        return recordedPath == path ? .forget : .leave
+    }
 }

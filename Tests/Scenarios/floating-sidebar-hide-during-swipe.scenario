@@ -1,0 +1,27 @@
+# promise: #1420
+# Hiding a floating panel mid-swipe must not leave the previous Space ground in its reused panel.
+requires layer-backdrop this scenario checks the calibrated ground
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Grey","emoji":"\ud83c\udf19","theme":{"colors":["#1A1A1A","#1A1A1A"],"intensity":1,"noise":0,"appearance":"dark","accent":"#1A1A1A","solid":true,"key":["#1A1A1A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Dusk","emoji":"\ud83c\udf19","theme":{"colors":["#666789","#7F6589"],"intensity":0.8,"noise":0,"appearance":"dark","accent":"#666789","vibrant":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=dark
+cra://debug?reduceTransparency=off
+cra://action/space2
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColour=initial
+expect-log floating sidebar colour initial: .* ground=blur 73 active=
+cra://debug?spaceGradient=held&backdropProgress=-0.5&hold=1
+cra://debug?floatingSidebarGround=held
+expect-log floating sidebar ground held: mixing$
+cra://debug?floatingSidebar=0
+cra://debug?spaceGradient=release&backdropState=1&release=1
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarGround=reopened
+expect-log floating sidebar ground reopened: resting$
+cra://debug?floatingSidebarColour=reopened
+expect-log floating sidebar colour reopened: [0-9A-F]{6} ground=blur 73 active=

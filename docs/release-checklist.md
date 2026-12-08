@@ -13,7 +13,7 @@ built release app with a test profile. Note anything that fails in the release's
 ### Themes and window chrome
 
 - **#739:** with Settings ▸ General ▸ App Icon on Segments (check `defaults read dk.kildahl.cra appIcon`: a pick is
-  drawn as it is, by design), System Settings ▸ Appearance ▸ Icon & widget style set to Dark, then Clear and Tinted,
+  drawn as it is, by design, except Original, #1399), System Settings ▸ Appearance ▸ Icon & widget style set to Dark, then Clear and Tinted,
   turns Cra's Dock icon dark, glassy and tinted like the other apps' (the Icon Composer icon, resources/AppIcon.icon,
   compiled into Assets.car; AppIconCatalogTests). Default is Gilad's white glass tile, with the white border round the
   C in every style (PR #935). On macOS 14 or 15 the .icns rendered from the same icon shows. Built on Xcode 27, check it on macOS 26 too, not only 27.
@@ -369,6 +369,13 @@ built release app with a test profile. Note anything that fails in the release's
   window leaves its Space first. ⌥⌘N from another app opens a Little Window at once, with the
   Dock icon. Closing it takes the icon away again. New Window in the item's menu brings the
   windows back, and Quit Cra there quits.
+- **#1399, Original in the Dock:** with Settings ▸ Icon on Original, System Settings ▸ Appearance ▸ Icon & widget style
+  set to Default, Dark, Clear and Tinted in turn shows the Dock's Cra tile in each style with glass, as Segments does,
+  and it follows a change while Cra runs (resources/AppIcon-Original.icon, compiled by scripts/compile-original-app-icon.sh
+  into app-icons/original.prefPane; scripts/test-original-app-icon.sh). After ⌘Q the tile keeps Original as it was last
+  drawn, never an empty black tile (the Dock's plug-in host can't draw the bundle; Cra keeps its drawing for it), also after
+  the next launch; changing the style while Cra is quit leaves the kept drawing until the next launch. On macOS 14 or 15
+  Original is the flat picture in the Dock and in Settings ▸ Icon. The other icons stay flat pictures.
 - **#319:** with a custom app icon and Keep Cra in the menu bar on, ⌘Q, then New Window from the
   item's menu: ⌘-Tab and the Dock show the custom icon, not Segments
   (app-icon-dock-return.scenario only sees that Cra set it again). Then download a file: during

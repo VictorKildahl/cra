@@ -26,6 +26,7 @@ final class FloatingSidebarGround: NSView {
     func canDraw(_ backdrop: SidebarBackdrop) -> Bool { backdrop.source == .none || capture != nil }
 
     func draw(_ backdrop: SidebarBackdrop?) {
+        guard drawn != backdrop else { return }
         drawn = backdrop
         isHidden = backdrop == nil
         CATransaction.begin()
@@ -41,6 +42,33 @@ final class FloatingSidebarGround: NSView {
             capture?.removeFromSuperlayer()
         }
         CATransaction.commit()
+    }
+
+    private static let shadeKey = "spaceShade"
+
+    func cancelShadeAnimation() {
+        for layer in [dim, lift] { layer.removeAnimation(forKey: Self.shadeKey) }
+    }
+
+    /// The material is already the destination in the layer model. Settle only
+    /// the black and white shades, without swapping the live blur source.
+    func settleShade(from: SidebarBackdrop, velocity: Double) {
+        cancelShadeAnimation()
+        guard let to = drawn, from.source == to.source, from != to else { return }
+        func add(_ layer: CALayer, key: String, from: Any, to: Any) {
+            let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+            spring.initialVelocity = velocity
+            spring.duration = spring.settlingDuration
+            spring.keyPath = key
+            spring.fromValue = from
+            spring.toValue = to
+            layer.add(spring, forKey: Self.shadeKey)
+        }
+        if from.dim != to.dim { add(dim, key: "opacity", from: from.dim, to: to.dim) }
+        if from.liftTop != to.liftTop {
+            add(lift, key: "backgroundColor", from: NSColor(white: 1, alpha: from.liftTop).cgColor,
+                to: NSColor(white: 1, alpha: to.liftTop).cgColor)
+        }
     }
 
     override func layout() {

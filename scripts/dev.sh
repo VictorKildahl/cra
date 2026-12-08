@@ -162,6 +162,12 @@ build() {
       rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
     fi
   done
+  # Original's layered bundle (#1399), after the copy above, whose --delete would take it out. Not for made-up binaries
+  # (scripts/test-dev-app.sh), and a Mac that can't compile it still gets its CraDev, with Original's picture.
+  if [ -z "${CRA_DEV_BIN:-}" ] && [ -d resources/app-icons ]; then
+    scripts/compile-original-app-icon.sh "$APP/Contents/Resources/app-icons" > /dev/null ||
+      echo "dev.sh: Original's layered icon wasn't built; Settings > Icon has its picture" >&2
+  fi
   codesign --force --sign - --entitlements resources/Cra.entitlements "$APP"
 }
 

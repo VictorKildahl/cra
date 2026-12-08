@@ -16,6 +16,8 @@ protocol SearchSheetDelegate: AnyObject {
     func searchSheet(_ sheet: SearchSheet, didMoveFavoriteFrom source: Int, to destination: Int)
     /// A favorite swiped left and its Remove tapped: it is unpinned.
     func searchSheet(_ sheet: SearchSheet, didUnpinFavorite site: MobileFavorites.Site)
+    /// A recent tab under the empty field was swiped away (#1407): it leaves the list until its page is used again.
+    func searchSheet(_ sheet: SearchSheet, didDismissRecentTab row: MobileRecentTabs.Row)
 }
 
 /// The sheet that rises with the keyboard: the search field and four suggestions under it.
@@ -331,7 +333,8 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
                 continue
             }
             view.emphasizesChip = false
-            view.swipeDeletes = showsFavorites && index < favoriteCount
+            // Favorites unpin; the recent tabs under them are swiped away from the list (#1407), as in Arc Search.
+            view.swipeDeletes = showsFavorites && index < favoriteCount + recentTabs.count
             if showsFavorites, index < favoriteCount {
                 view.configure(favorite: favorites[index].0, icon: favorites[index].1)
                 view.isHidden = false
@@ -368,9 +371,20 @@ final class SearchSheet: UIView, UITextFieldDelegate, UIScrollViewDelegate {
         delegate?.searchSheet(self, didPick: rows[index])
     }
 
-    /// A favorite's Remove, swiped out: it leaves the list at once, and the store.
+    /// A row's Remove, swiped out: a favorite leaves the list at once, and the store; a recent tab leaves the list
+    /// until its page is used again (#1407), and the next one moves up.
     private func unpin(_ index: Int) {
-        guard showsFavorites, favorites.indices.contains(index) else { return }
+        guard showsFavorites, !showsStarters else { return }
+        if index >= favorites.count {
+            let recentIndex = index - favorites.count
+            guard recentTabs.indices.contains(recentIndex) else { return }
+            let row = recentTabs.remove(at: recentIndex).0
+            rowViews.forEach { $0.closeSwipe(animated: false) }
+            showRows()
+            delegate?.searchSheet(self, didDismissRecentTab: row)
+            return
+        }
+        guard favorites.indices.contains(index) else { return }
         let site = favorites.remove(at: index).0
         rowViews.forEach { $0.closeSwipe(animated: false) }
         showRows()

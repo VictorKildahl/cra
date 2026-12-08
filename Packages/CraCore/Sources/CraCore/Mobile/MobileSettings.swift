@@ -160,6 +160,9 @@ public struct MobileSettings: Codable, Equatable {
     /// App Settings ▸ Dark Websites (Discussion #751, not in Arc Search): while the iPhone is dark, pages with only a
     /// light look are drawn dark (`MobileDarkWebsites`). Off until switched on.
     public var darkWebsites = false
+    /// The pages swiped away from under the empty search field, by `MobileSuggestions.pageKey`, and when (#1407,
+    /// `MobileRecentTabs.dismissing`).
+    public var dismissedRecentTabs: [String: Date] = [:]
     /// App Settings ▸ Kagi Session Link (GitHub #1284, not in Arc Search): the token from Kagi's private session link.
     /// Never in settings.json (it isn't among the coding keys): the app keeps it in a file of its own
     /// (`KagiSessionLink.fileName`), as the Mac keeps it in the profile's folder.
@@ -185,7 +188,7 @@ public struct MobileSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case searchEngine, archiveAfter, opensKeyboardOnLaunch, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence, darkWebsites
+        case searchEngine, archiveAfter, opensKeyboardOnLaunch, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence, darkWebsites, dismissedRecentTabs
     }
 
     public init(from decoder: Decoder) throws {
@@ -207,7 +210,14 @@ public struct MobileSettings: Codable, Equatable {
         customBlocklists = (try? c.decodeIfPresent([String].self, forKey: .customBlocklists)) ?? []
         appleIntelligence = (try? c.decodeIfPresent(Bool.self, forKey: .appleIntelligence)) ?? true
         darkWebsites = (try? c.decodeIfPresent(Bool.self, forKey: .darkWebsites)) ?? false
+        dismissedRecentTabs = (try? c.decodeIfPresent([String: Date].self, forKey: .dismissedRecentTabs)) ?? [:]
         answerLanguage = (try? c.decodeIfPresent(String.self, forKey: .answerLanguage)).flatMap { MobileLanguages.codes.contains($0) ? $0 : nil }
+    }
+
+    /// Clear Browsing Data ▸ Clear History: what the settings keep of the pages visited goes with the archive, the
+    /// pages swiped away from under the empty field (#1407) among them.
+    public mutating func forgetHistory() {
+        dismissedRecentTabs = [:]
     }
 
     /// What applies on `host`: the site's own choices over the global ones.

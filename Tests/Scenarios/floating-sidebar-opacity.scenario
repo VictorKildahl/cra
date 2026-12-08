@@ -29,6 +29,17 @@ cra://action/previousSpace
 wait 1
 cra://debug?floatingSidebarOpacity=arrived
 expect-log floating sidebar opacity arrived: swipe 0\.00, cover 1\.00, page blur off$
+# Repeat the held gesture from the left-hand Space over its own open page.
+cra://open?url=${PAGE}?n=opacity-left
+expect-log GET \S*\?n=opacity-left
+cra://debug?spaceGradient=opaqueSwipeRight&backdropProgress=0.5&hold=1
+cra://debug?floatingSidebarOpacity=held-right
+expect-log floating sidebar opacity held-right: swipe 0\.50, cover 1\.00, page blur off$
+cra://debug?spaceGradient=opaqueReleaseRight&backdropState=1&release=1
+cra://action/nextSpace
+wait 1
+cra://debug?floatingSidebarOpacity=arrived-right
+expect-log floating sidebar opacity arrived-right: swipe 0\.00, cover 1\.00, page blur off$
 cra://debug?translucentSidebar=on
 cra://debug?reduceTransparency=on
 wait 0.3
