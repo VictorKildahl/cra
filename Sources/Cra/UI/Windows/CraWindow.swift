@@ -358,7 +358,8 @@ final class CraWindow: NSWindow {
     }
 }
 
-/// A sidebar swipe's detent tick (performSwipeHaptic). It counts for scenarios, as `SidebarReorderTick` does (#942).
+/// A sidebar swipe's ticks (performSwipeHaptic: page detents and the new-space ring, none with Settings' "Haptic feedback
+/// when switching spaces" off, #1392). It counts for scenarios, as `SidebarReorderTick` does (#942).
 @MainActor
 enum SidebarSwipeTick {
     static var count = 0

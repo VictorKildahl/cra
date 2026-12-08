@@ -591,9 +591,12 @@ extension MainWindowController {
     /// The page an asked-for Library page is in this window: an incognito window's Library has three (#942).
     private func offeredLibraryPage(_ page: LibraryPage) -> LibraryPage { LibraryPage.shown(page, incognito: isIncognito) }
 
-    private func performSwipeHaptic() {
+    /// A sidebar swipe's tick: a page detent (`.alignment`) or the new-space ring filling or emptying (`.generic`).
+    /// Settings' "Haptic feedback when switching spaces" off, none (#1392).
+    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
+        guard store.settings.hapticFeedbackOnSpaceSwipe else { return }
         SidebarSwipeTick.count += 1
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     // MARK: Swiping into the Library (LibrarySwipe)
@@ -1142,7 +1145,7 @@ extension MainWindowController {
         let was = NewSpaceSwipe.isActivated(overscroll: sidebarUI.newSpacePull)
         let full = NewSpaceSwipe.isActivated(overscroll: overscroll)
         sidebarUI.newSpacePull = overscroll
-        if full != was { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
+        if full != was { performSwipeHaptic(.generic) }
         if !full { newSpaceFullSince = nil } else if newSpaceFullSince == nil { newSpaceFullSince = CACurrentMediaTime() }
     }
 

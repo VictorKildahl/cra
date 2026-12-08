@@ -160,6 +160,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .icon, section: "Your own", title: "Choose Image…", detail: "", marked: false),
         SettingsEntry(tab: .advanced, section: "", title: "Play Cra sound effects", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Haptic feedback when reordering tabs", detail: "", marked: true),
+        SettingsEntry(tab: .advanced, section: "", title: "Haptic feedback when switching spaces", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Swipe between spaces in the sidebar", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "When opening Cra, restore windows from previous session", detail: "", marked: true),
         SettingsEntry(tab: .advanced, section: "", title: "Allow window dragging from the top of webpages", detail: "", marked: true),

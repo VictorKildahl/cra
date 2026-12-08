@@ -817,6 +817,10 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Dia's Tabs ▸ "Haptic feedback when reordering tabs" (tabReorderingHapticsEnabled).
     public var hapticFeedbackOnReorder: Bool = true
+    /// GitHub #1392, not in Arc: the trackpad's ticks while a sideways swipe over the sidebar pages between spaces
+    /// (PageDetentHaptics) and as the new-space ring fills. A Force Touch trackpad only plays a tick while a finger
+    /// touches it, so a flick lifted before the space changes stays silent; off, no swipe ticks.
+    public var hapticFeedbackOnSpaceSwipe: Bool = true
     /// GitHub #1003, not in Arc: a sideways swipe over the sidebar (a trackpad's two fingers, a Magic Mouse's one) pages
     /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
     /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
@@ -1397,6 +1401,7 @@ extension AppSettings {
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
+        hapticFeedbackOnSpaceSwipe = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnSpaceSwipe) ?? true
         swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
         warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
         powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? false

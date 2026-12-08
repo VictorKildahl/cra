@@ -368,4 +368,20 @@ struct LibrarySwipeContentTests {
         let old = try! JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
         #expect(old.swipeBetweenSpaces, "a settings file from before the switch swipes as it did")
     }
+
+    /// Settings' "Haptic feedback when switching spaces" (#1392, not in Arc): a Force Touch trackpad can't tick once
+    /// the fingers are off it, so a flick's tick comes and goes; the reporter turns them off. On by default, as Cra
+    /// and Arc tick; a file from before the switch ticks as it did, one with it off stays off, and its use is reported.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func spaceSwipeHapticsSwitch() throws {
+        #expect(AppSettings().hapticFeedbackOnSpaceSwipe, "on by default")
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(old.hapticFeedbackOnSpaceSwipe, "a settings file from before the switch ticks as it did")
+        let off = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"hapticFeedbackOnSpaceSwipe":false}"#.utf8))
+        #expect(!off.hapticFeedbackOnSpaceSwipe)
+        let again = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!again.hapticFeedbackOnSpaceSwipe, "saved and loaded, it stays off")
+        #expect(again.hapticFeedbackOnReorder, "the reorder ticks keep their own switch")
+        #expect(UsageStats.changedSettings(off)["hapticFeedbackOnSpaceSwipe"] == "false")
+    }
 }
