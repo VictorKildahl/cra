@@ -304,6 +304,12 @@ struct AppSettingsList: View {
                     SettingLabel(title: "Auto-Open Keyboard", symbol: "keyboard.fill", color: .yellow)
                 }
                 .accessibilityIdentifier("setting-keyboard-on-launch")
+                // Discussion #751, not in Arc Search: light-only pages drawn dark while the iPhone is dark.
+                Toggle(isOn: model.binding(\.darkWebsites)) {
+                    SettingLabel(title: "Dark Websites", symbol: "moon.fill", color: .indigo,
+                                 subtitle: "Light-only sites turn dark in Dark Mode")
+                }
+                .accessibilityIdentifier("setting-dark-websites")
                 ValueRow(label: SettingLabel(title: "Archive Inactive Tabs", symbol: "archivebox.fill", color: .purple),
                          selection: model.binding(\.archiveAfter), options: MobileArchiveAfter.allCases, title: \.settingValue)
                     .accessibilityIdentifier("setting-archive-after")
