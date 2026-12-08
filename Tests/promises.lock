@@ -449,7 +449,7 @@
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::pausedRow  0f88d238b375
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::quitAsksAboutDownloads  45f0307fd85b
 #272   Packages/CraCore/Tests/CraCoreTests/DownloadMenuTests.swift::ringProgress  568bb7e6e5d7
-#272   Tests/Scenarios/download-actions.scenario  56c6a11f9c24
+#272   Tests/Scenarios/download-actions.scenario  2e9d450b3fa1
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backOnTheFirstPageReturnsToTheTabTheLinkCameFrom  481ce44dc954
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::backStaysOffWithNothingToReturnTo  42f2d768be03
 #273   Packages/CraCore/Tests/CraCoreTests/BackToReferrerTests.swift::theTabsOwnHistoryComesFirst  0bc72847a0fa
@@ -1594,7 +1594,7 @@
 #680   Tests/Scenarios/easel-undo.scenario  d3b84fe62a39
 #682   Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::aCloseGoesToTheAreaOnlyWhenTheLinkIsGone  57bb6b052275
 #682   Packages/CraCore/Tests/CraCoreTests/PeekLayoutTests.swift::aRecycledLinkIsFoundAgainByItsAddress  ac3da1d9abc1
-#682   Tests/Scenarios/peek-close-recycled-link.scenario  15df8e2b8f99
+#682   Tests/Scenarios/peek-close-recycled-link.scenario  fa7b74db0c2d
 #683   Tests/Scenarios/session-restore-no-duplicates.scenario  ebae4800601d
 #684   Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aBlankRequesterCloses  6b589226122b
 #684   Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::mailGetsOneGoWithoutAClick  faa41f81221c

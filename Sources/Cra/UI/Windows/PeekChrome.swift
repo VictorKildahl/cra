@@ -445,7 +445,10 @@ struct PeekSource {
     let image: CGImage?
     let fromLink: Bool
     /// How long a Peek waits for Chromium's answers before it opens or closes without them.
-    static let wait: TimeInterval = 0.09
+    static var wait: TimeInterval { forcedWait ?? 0.09 }
+    /// `cra://debug?peekWait=<seconds>` (off: the 90 ms): a scenario on GitHub's slower virtual Mac, where the page's
+    /// answer took longer and the Peek grew from the whole area, checks which link it uses, not how fast it answers.
+    nonisolated(unsafe) static var forcedWait: TimeInterval?
 
     /// A Runtime.evaluate result's value (returnByValue), when it is an object.
     static func value(_ result: String?) -> [String: Any]? {

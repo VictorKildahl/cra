@@ -122,6 +122,16 @@ extension AppDelegate {
             return true
         }
         if let label = dict["downloadState"] {
+            // until=progress: once a download has bytes in (10 s at most), as GitHub's virtual Mac took the readout
+            // before the first 64 KB had come.
+            if dict["until"] == "progress", (DownloadHistory.shared.progress() ?? 0) == 0, (Int(dict["tries"] ?? "50") ?? 0) > 0 {
+                var next = dict
+                next["tries"] = String((Int(dict["tries"] ?? "50") ?? 0) - 1)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    MainActor.assumeIsolated { _ = self.debugURL5(u, next) }
+                }
+                return true
+            }
             let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date()) }
             let progress = DownloadHistory.shared.progress().map { String(format: "%.3f", $0) } ?? "none"
             // finished: downloads reported finished in this launch, across windows (an old one from the
