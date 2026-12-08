@@ -107,6 +107,9 @@ struct ProfileNetworkEditor: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Text("While a proxy is active, Cra stops WebRTC from using a non-proxied UDP path that would expose this Mac’s direct public address. Some calling services may need their own TURN server.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if let errorText {
                 Text(errorText).font(.system(size: 11)).foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -194,7 +197,8 @@ struct ProfileNetworkEditor: View {
             testStarted = Date()
             errorText = nil
             testText = "Testing once in an isolated Chromium profile…"
-            try ProxyConnectionTester.test(config, profileKey: ProfileNetworkStore.key(for: profileID), password: password.isEmpty ? nil : password) { result in
+            let testPassword = password.isEmpty ? networks.password(profileID: profileID, configuration: config) : password
+            try ProxyConnectionTester.test(config, profileKey: ProfileNetworkStore.key(for: profileID), password: testPassword) { result in
                 testing = false
                 lastTestDate = Date()
                 testText = resultText(result) + diagnosticsSuffix
