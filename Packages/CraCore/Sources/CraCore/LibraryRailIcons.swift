@@ -173,6 +173,7 @@ public enum LibraryRailIcons {
     public struct Player: Equatable, Sendable {
         public let icon: LibraryRailIcon
         private var start = -Double.infinity
+        private var finished = false
 
         public init(_ icon: LibraryRailIcon) { self.icon = icon }
 
@@ -181,16 +182,23 @@ public enum LibraryRailIcons {
 
         public func frame(at time: Double) -> Double {
             guard start.isFinite else { return LibraryRailIcons.hoverStart }
+            if finished { return icon.selectionEnd }
             return min(icon.selectionEnd, LibraryRailIcons.hoverStart + max(0, time - start) * LibraryRailIcons.frameRate)
         }
 
-        public func isSettled(at time: Double) -> Bool { !start.isFinite || time - start >= duration }
+        public func isSettled(at time: Double) -> Bool { finished || !start.isFinite || time - start >= duration }
 
         /// The page was picked.
-        public mutating func selected(at time: Double) { start = time }
+        public mutating func selected(at time: Double) { start = time; finished = false }
+
+        /// The selection played to its end (the display link's last frame was due at or after it): it stays on
+        /// selection-end from here, whatever the clock says. The view draws that last frame a moment before
+        /// the time the link gave it, which put the icon to rest one frame short (34 of 35 on GitHub's
+        /// virtual Mac, Nightly 48131039272).
+        public mutating func finish() { if start.isFinite { finished = true } }
 
         /// Takes its rest at once: with Reduce Motion, and when the icon leaves its window.
-        public mutating func settle() { start = -.infinity }
+        public mutating func settle() { start = -.infinity; finished = false }
     }
 
     // MARK: Drawing

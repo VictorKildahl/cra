@@ -8,17 +8,19 @@ chrome.action.onClicked.addListener(async (tab) => {
   let created = 0;
   const count = () => { created += 1; };
   chrome.tabs.onCreated.addListener(count);
+  // Listening before tabs.create: on a slow Mac the page can finish loading before the worker runs again
+  // after the await, and a listener added then never hears it (GitHub's virtual Mac, Nightly 48131039272).
+  const complete = new Set();
+  let heard = () => {};
+  const update = (id, info) => { if (info.status === 'complete') { complete.add(id); heard(); } };
+  chrome.tabs.onUpdated.addListener(update);
   const opened = await chrome.tabs.create({ url: origin + '/page.html?n=opened' });
   const loaded = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve(false), 5000);
-    const done = (id, info) => {
-      if (id !== opened.id || info.status !== 'complete') return;
-      clearTimeout(timer);
-      chrome.tabs.onUpdated.removeListener(done);
-      resolve(true);
-    };
-    chrome.tabs.onUpdated.addListener(done);
+    heard = () => { if (complete.has(opened.id)) { clearTimeout(timer); resolve(true); } };
+    heard();
   });
+  chrome.tabs.onUpdated.removeListener(update);
   chrome.tabs.onCreated.removeListener(count);
   const found = await chrome.tabs.get(opened.id).then(() => 'found', () => 'missing');
   await chrome.tabs.create({ url: `${origin}/page.html?n=answer-loaded-${loaded}-get-${found}-created-${created}` });

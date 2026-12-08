@@ -51,6 +51,8 @@ final class LibraryRailIconView: NSView {
     @objc private func step(_ link: CADisplayLink) {
         needsDisplay = true
         if player.isSettled(at: link.targetTimestamp) {
+            // Its last frame draws after this, a moment before targetTimestamp: it rests on selection-end all the same.
+            player.finish()
             link.invalidate()
             self.link = nil
         }
