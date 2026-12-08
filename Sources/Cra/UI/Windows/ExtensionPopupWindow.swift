@@ -655,7 +655,11 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         alphaValue = 0   // shown once the page has a size
         setFrame(frame(for: start), display: false)
 
-        let b = CraBrowser(frame: pageRect, url: url, delegate: self, incognito: false, profilePath: profilePath)
+        // No tab to the extension, as Chrome's popup has none: `tabs.getCurrent()` gives undefined and its messages carry no
+        // tab. Chromium counts every page Cra hosts as a tab, and Bitwarden, which takes its own width only outside a tab,
+        // filled the window instead, which then shrank to the page's natural width: a sliver (#1378). The side panel's way
+        // of making a page no tab (#265) does it; Chrome's active tab stays the page beside it too (#1182).
+        let b = CraBrowser(frame: pageRect, extensionSidePanelURL: url, delegate: self, profilePath: profilePath)
         browser = b
         let v = b.containerView
         v.frame = pageRect
@@ -701,6 +705,8 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         guard !closing else { return }
         if let old = pageSize, abs(old.width - size.width) < 1, abs(old.height - size.height) < 1 { return }
         pageSize = size
+        // For scenarios (#1378): the page's size as the window takes it.
+        CraLog.note("extension page window: \(Int(size.width))x\(Int(size.height))")
         setFrame(frame(for: size), display: true)
         positionHost()
         alphaValue = 1
@@ -811,7 +817,8 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     func browser(_ browser: CraBrowser, requestsPermissionForOrigin origin: String, kinds: UInt, completion: @escaping (Bool) -> Void) { completion(false) }
     func browserDidReceiveFocus(_ browser: CraBrowser) {}
     func browserDidClose(_ browser: CraBrowser) {
-        // window.close() from the popup page.
+        // window.close() from the popup page (Bitwarden's, once it has filled a login).
+        CraLog.note("extension page window: its page closed it")
         browser.containerView.removeFromSuperview()
         if !closing { close() }
     }

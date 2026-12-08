@@ -539,6 +539,12 @@ enum HitchMonitor {
     static func mark(_ message: String) {}
 }
 
+/// cra.log, kept for the checks.
+enum CraLog {
+    static var notes: [String] = []
+    static func note(_ s: String) { notes.append(s) }
+}
+
 enum ChromiumWindowCorners {
     static func setSquare(_ square: Bool, for window: NSWindow) {}
 }
