@@ -644,4 +644,70 @@ struct SidebarMergeTests {
         let settings = SettingsMerge.mergeWithoutBase(local: here, remote: theirs)
         #expect(settings.fadeUnloadedPinnedTabs && settings.showToolbar)
     }
+
+    /// Both Macs changed the profile list: each profile made, renamed or removed on either is kept so. The other Mac's
+    /// list replaced this one's, and repair then put the spaces of a profile made here on Default, with Default's
+    /// cookies and sign-ins (#1359).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func profilesChangedOnBothMacsKeepBoth() {
+        let f = Fixture()
+        var base = f.doc
+        let shared = BrowserProfile(id: UUID(), name: "Shared")
+        base.profiles = [shared]
+        let work = BrowserProfile(id: UUID(), name: "Work"), home = BrowserProfile(id: UUID(), name: "Home")
+        var local = base
+        local.profiles = [BrowserProfile(id: shared.id, name: "Shared Here"), work]
+        local.spaces[0].profileID = work.id
+        var remote = base
+        remote.profiles = [shared, home]
+        let merged = SidebarMerge.merge(base: base, local: local, remote: remote)
+        #expect(Set(merged.profiles?.map(\.name) ?? []) == ["Shared Here", "Work", "Home"])
+        #expect(merged.spaces[0].profileID == work.id)
+        // A profile removed on one Mac stays removed.
+        var removed = base
+        removed.profiles = [home]
+        #expect(SidebarMerge.merge(base: base, local: removed, remote: remote).profiles?.map(\.name) == ["Home"])
+        // From before profiles (none in any of the three), there are still none.
+        #expect(SidebarMerge.merge(base: f.doc, local: retitled(f.first.id, "A", f.doc), remote: retitled(f.second.id, "B", f.doc)).profiles == nil)
+    }
+
+    /// A ⌘-click link group renamed here becomes a folder of the user's own (rename clears linkGroup); the other Mac
+    /// opening a link into it made it a link group again under the new name, one that could dissolve (#1359).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func aLinkGroupRenamedHereStaysAFolder() {
+        let f = Fixture()
+        var base = f.doc
+        base.items = base.items.map { it in
+            var it = it
+            if it.id == f.folder.id { it.linkGroup = true; it.linkGroupSource = f.today.id }
+            return it
+        }
+        var local = base
+        local.items = local.items.map { it in
+            var it = it
+            if it.id == f.folder.id { it.title = "Reading"; it.linkGroup = nil; it.linkGroupSource = nil }
+            return it
+        }
+        let link = SidebarItem.tab("https://example.com/link", title: "Link", parent: f.folder.id)
+        let remote = added(link, under: f.folder.id, base)
+        let merged = SidebarMerge.merge(base: base, local: local, remote: remote)
+        let group = item(f.folder.id, in: merged)
+        #expect(group?.title == "Reading")
+        #expect(group?.linkGroup == nil && group?.linkGroupSource == nil)
+        #expect(group?.children.contains(link.id) == true)
+    }
+
+    /// Default renamed here (#666) is kept when the other Mac's bundle never touched it, and the other Mac's rename wins
+    /// when only it changed the name (#1359).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1359"))
+    func theDefaultProfilesNameRenamedHereIsKept() {
+        let f = Fixture()
+        var local = retitled(f.first.id, "Mine", f.doc)
+        local.defaultProfileName = "Personal"
+        let remote = retitled(f.second.id, "Theirs", f.doc)
+        #expect(SidebarMerge.merge(base: f.doc, local: local, remote: remote).defaultProfileName == "Personal")
+        var renamedThere = remote
+        renamedThere.defaultProfileName = "Home"
+        #expect(SidebarMerge.merge(base: f.doc, local: retitled(f.first.id, "Mine", f.doc), remote: renamedThere).defaultProfileName == "Home")
+    }
 }
