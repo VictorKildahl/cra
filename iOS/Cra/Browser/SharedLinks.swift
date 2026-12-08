@@ -11,7 +11,13 @@ extension BrowserViewController {
     /// `-CraFakeShare <url>`: a test puts a link in the inbox as the extension would, in the real
     /// App Group, before the browser looks.
     /// `-CraFakeShareTo` is `tabs`, `favorites` or `space:<id>`.
+    /// `-CraDataDir fresh` is a fresh install, whose App Group holds no inbox either: the inbox outlived the data
+    /// folder, so a UI test's share picker opened on the place the test before it saved to (a Mac Space, "Work"),
+    /// and its link went there instead of to Tabs (ShareExtensionTests, #829).
     static func saveFakeShareForTest() {
+        if LaunchOptions.value("CraDataDir") == "fresh", let folder = shareInboxFolder {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(MobileShareInbox.fileName))
+        }
         guard let url = LaunchOptions.value("CraFakeShare"), let folder = shareInboxFolder else { return }
         let to = LaunchOptions.value("CraFakeShareTo") ?? ""
         var place = MobileShareInbox.Place.phone(MobileShareInbox.Destination(rawValue: to) ?? .tabs)
