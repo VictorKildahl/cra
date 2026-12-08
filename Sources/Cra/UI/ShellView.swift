@@ -313,19 +313,22 @@ final class ShellView: NSView {
     /// Dark imported themes use the under-window material calibration.
     private(set) var vibrantDark = false
 
-    /// A space's theme in one refresh: set one flag at a time, a switch from a vibrant to a solid
-    /// space drew a frame with the vibrant calibration (two cra.log lines, dim 0.36 then 0.30).
-    func setTheme(vibrantDark: Bool, vibrantLight: Bool, solid: Bool, lightMaterial: Bool = false, darkGradient: Bool = false,
-                  glass: Bool = false, oneColour: Bool = false, macOSDark: Bool = false) {
-        self.vibrantDark = vibrantDark
-        self.vibrantLight = vibrantLight
-        solidBackdrop = solid
-        solidLightMaterial = lightMaterial
-        solidDarkGradient = darkGradient
-        self.glass = glass
-        solidOneColour = oneColour
-        self.macOSDark = macOSDark
-        refreshLift()
+    /// Update the material flags and window backing together. A Space swipe can stage the new
+    /// theme before resolving its last frame, without drawing either theme in the wrong window.
+    func setSpaceTheme(_ palette: SpacePalette, redraw: Bool = true) {
+        vibrantDark = palette.vibrant && palette.isDark
+        vibrantLight = palette.vibrant && !palette.isDark
+        solidBackdrop = palette.solid
+        solidLightMaterial = palette.lightMaterial
+        solidDarkGradient = palette.darkGradient
+        glass = palette.glass
+        solidOneColour = palette.oneColour
+        macOSDark = palette.macOSDark
+        spaceWindowBackground = palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray)
+        if redraw {
+            refreshSpaceWindowBackground()
+            refreshLift()
+        }
     }
 
     /// Core Animation's gaussian blur (the filter NSVisualEffectView uses), built
@@ -437,11 +440,6 @@ final class ShellView: NSView {
         return String(format: "%.3f to %.3f", from.doubleValue, to.doubleValue)
     }
 
-    func setSpaceWindowBackground(_ color: NSColor?) {
-        spaceWindowBackground = color
-        refreshSpaceWindowBackground()
-    }
-
     private func refreshSpaceWindowBackground() {
         let color = swipedBackdrop == nil ? spaceWindowBackground : nil
         if window?.isOpaque != (color != nil) { window?.isOpaque = color != nil }
@@ -456,18 +454,23 @@ final class ShellView: NSView {
     func followSpaceBackdrop(from: SpacePalette, to: SpacePalette, progress: Double, settling: Bool, velocity: Double) {
         let previous = swipedBackdrop
         let dim = dimLayer.opacity
-        let lift = liftLayer.colors
+        let lift = liftLayer.colors as? [CGColor]
         backdropSettle?.cancel()
         backdropSettle = nil
         swipedBackdrop = nil
         guard backdropLayer != nil else { return }
+        // On lift, the focus already points at the winning Space, but the store's window
+        // refresh is queued. Retiring the swipe layer with the old theme here briefly made
+        // an opaque window (and dropped the capture) even when landing on a material Space.
+        let handingOff = progress == 0 && settling && previous != nil
+        if handingOff { setSpaceTheme(from, redraw: false) }
         let start = spaceBackdrop(for: from), end = spaceBackdrop(for: to)
         if progress != 0, let a = start ?? end, let b = end ?? start, a.source == b.source {
             // An opaque gradient hides the material entirely. Keep the translucent Space's
             // material below the two gradients so it is uncovered at the pace of the swipe.
             if a != b || start == nil || end == nil {
                 func mix(_ start: Double, _ end: Double) -> Double { start + (end - start) * progress }
-                swipedBackdrop = .init(source: a.source, dim: mix(a.dim, b.dim),
+                swipedBackdrop = progress == 1 ? b : .init(source: a.source, dim: mix(a.dim, b.dim),
                                         liftTop: mix(a.liftTop, b.liftTop), liftBottom: mix(a.liftBottom, b.liftBottom))
             }
         }
@@ -484,7 +487,7 @@ final class ShellView: NSView {
             backdropSettle = work
             DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: work)
         }
-        if previous?.source != swipedBackdrop?.source {
+        if handingOff || previous?.source != swipedBackdrop?.source {
             refreshSpaceWindowBackground()
             refreshLift()
         }
@@ -502,8 +505,12 @@ final class ShellView: NSView {
                 spring.toValue = to
                 layer.add(spring, forKey: Self.backdropSettleKey)
             }
-            animate(dimLayer, key: "opacity", from: dim, to: dimLayer.opacity)
-            animate(liftLayer, key: "colors", from: lift, to: liftLayer.colors ?? [])
+            // At the detent the shade may already be the destination's. Replacing it with
+            // an identical animation still hands the live material to the render server.
+            if dim != dimLayer.opacity { animate(dimLayer, key: "opacity", from: dim, to: dimLayer.opacity) }
+            if let target = liftLayer.colors as? [CGColor], lift != target {
+                animate(liftLayer, key: "colors", from: lift, to: target)
+            }
         }
         CATransaction.commit()
     }
