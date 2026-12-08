@@ -68,6 +68,14 @@ struct SplitLayoutPresetTests {
         #expect(SplitLayoutPreset.current(ids: [a, b, c, d, e], orientation: .horizontal, stacks: SplitStacks(lines: [[a, b, c], [d], [e]])) == nil)
     }
 
+    /// The menu's rows name the layouts with the others counted (design 2 of five Victor picked, 8 Dec).
+    @Test func rowNames() {
+        #expect(SplitLayoutPreset.presets(panes: 3).map { $0.title(panes: 3) } ==
+                ["Side by Side", "One Left, Two Stacked", "Two Stacked, One Right", "Stacked", "One on Top, Two Below", "Two on Top, One Below"])
+        #expect(SplitLayoutPreset.mainLeft.title(panes: 4) == "One Left, Three Stacked")
+        #expect(SplitLayoutPreset.grid.title(panes: 4) == "Grid")
+    }
+
     /// The drop region says where the page goes, as the split Joyce sent does.
     @Test func dropLabels() {
         typealias P = SplitDropProposal

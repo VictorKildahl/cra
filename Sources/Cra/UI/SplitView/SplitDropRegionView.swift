@@ -38,15 +38,27 @@ final class SplitDropRegionView: NSView {
 
     override func layout() {
         super.layout()
-        let size = text.intrinsicContentSize
-        let w = min(bounds.width - 16, ceil(size.width) + 24), h = ceil(size.height) + 10
+        // The whole label, as wide as the field needs to draw it (its cell's size, a few points past the text's own
+        // width; sized to the text it cut "Add Bottom Split" short, 8 Dec): it truncates only when the region is narrower.
+        let textSize = text.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 10_000, height: 100)) ?? text.intrinsicContentSize
+        let textWidth = ceil(textSize.width) + 2, h = ceil(textSize.height) + 12
+        let w = min(bounds.width - 16, textWidth + 24)
         // Hidden while the region is still opening and too small to hold it.
         pill.alphaValue = w < 60 || bounds.height < h + 8 ? 0 : 1
         pill.frame = NSRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: max(0, w), height: h).integral
         pill.layer?.cornerRadius = h / 2
-        text.frame = pill.bounds.insetBy(dx: 12, dy: 5)
+        let textHeight = ceil(text.intrinsicContentSize.height)
+        text.frame = NSRect(x: 12, y: (pill.bounds.height - textHeight) / 2, width: max(0, pill.bounds.width - 24), height: textHeight)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// For `cra://debug?dropSplit`: "none", or the label and whether it shows whole or is cut short.
+    var labelReadout: String {
+        guard let label, !pill.isHidden else { return "none" }
+        layoutSubtreeIfNeeded()
+        let needs = text.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 10_000, height: 100)).width ?? 0
+        return "\(label) \(needs <= text.frame.width + 0.5 ? "whole" : "cut") in \(Int(bounds.width))x\(Int(bounds.height))"
+    }
 
     /// It never takes a click or a drop itself: the drag stays with the panes under it.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

@@ -1,8 +1,8 @@
 import Foundation
 
 /// The layouts a split's menu offers with Links ▸ "Stack panes in a split" on (not in Arc, whose split menu has
-/// Flip Split View Orientation only): a row of pictures at the top of a pane's split menu, one per way the panes
-/// can sit, and a click puts them that way. The pane whose menu it is becomes the big one in a "main" layout.
+/// Flip Split View Orientation only): a Layout section at the top of a pane's split menu, a row per way the panes
+/// can sit (a picture and its name, the split's own checked), and a click puts them that way. The pane whose menu it is becomes the big one in a "main" layout.
 public enum SplitLayoutPreset: String, CaseIterable, Sendable {
     /// Side by side, as Arc's split: one column per pane.
     case columns
@@ -30,17 +30,23 @@ public enum SplitLayoutPreset: String, CaseIterable, Sendable {
         return out
     }
 
-    /// What the menu's picture is called (its tooltip and accessibility label).
-    public var title: String {
+    /// The menu row's name for a split of `panes`, the others counted: "One Left, Two Stacked" for three.
+    public func title(panes: Int) -> String {
+        let others = Self.number(max(1, panes - 1))
         switch self {
-        case .columns: "Side by Side"
-        case .mainLeft: "One Left, Others Stacked"
-        case .mainRight: "Others Stacked, One Right"
-        case .grid: "Grid"
-        case .rows: "Stacked"
-        case .mainTop: "One on Top, Others Below"
-        case .mainBottom: "Others on Top, One Below"
+        case .columns: return "Side by Side"
+        case .mainLeft: return "One Left, \(others) Stacked"
+        case .mainRight: return "\(others) Stacked, One Right"
+        case .grid: return "Grid"
+        case .rows: return "Stacked"
+        case .mainTop: return "One on Top, \(others) Below"
+        case .mainBottom: return "\(others) on Top, One Below"
         }
+    }
+
+    private static func number(_ n: Int) -> String {
+        ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"].indices.contains(n - 1)
+            ? ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"][n - 1] : "\(n)"
     }
 
     /// The split's orientation in this layout: its lines are columns (horizontal) or rows (vertical).

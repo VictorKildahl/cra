@@ -608,10 +608,16 @@ extension AppDelegate {
         if let name = dict["splitLayout"] {
             let panes = main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []
             let pane = dict["pane"].flatMap { t in panes.first { store.item($0)?.tab?.url.contains(t) == true } } ?? main.selectedTab?.id
-            guard let pane, let item = SplitLayoutPickerView.menuItem(store: store, pane: pane, choose: { [weak main] in main?.applySplitLayout($0, main: pane) }),
-                  let picker = item.view as? SplitLayoutPickerView else { CraLog.note("split menu: no layouts"); return true }
-            CraLog.note("split menu: \(picker.presets.map(\.rawValue).joined(separator: " ")) current=\(picker.current?.rawValue ?? "-")")
-            if let preset = SplitLayoutPreset(rawValue: name) { picker.pick(preset) }
+            guard let pane, let section = SplitLayoutMenu.section(store: store, pane: pane, choose: { [weak main] in main?.applySplitLayout($0, main: pane) })
+            else { CraLog.note("split menu: no layouts"); return true }
+            CraLog.note("split menu: \(section.presets.map(\.rawValue).joined(separator: " ")) current=\(section.current?.rawValue ?? "-")")
+            let rows = section.items.map { ($0.isSectionHeader ? "[\($0.title)]" : $0.title) + ($0.state == .on ? " ✓" : "") }
+            CraLog.note("split menu rows: \(rows.joined(separator: " | "))")
+            // A click on the row: its own action, as the menu sends it.
+            if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
+                let item = section.items[i + 1]
+                if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+            }
             return true
         }
         // paneFrames=<label>: each pane card in pane order as x,y,wxh from the panes' top left, whether

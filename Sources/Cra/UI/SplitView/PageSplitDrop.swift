@@ -283,6 +283,7 @@ final class PageSplitDrop: PageDropTarget {
                                                                     lines: shell.shownStackLines)
         guard let proposal else { CraLog.note("dropSplit: none"); return }
         if let label = Self.label(proposal, store: store, shell: shell) { CraLog.note("dropSplit: label \(label)") }
+        shell.dropRegion.label = Self.label(proposal, store: store, shell: shell)
         switch proposal {
         case .insert(let insert):
             shell.setDropPreview(proposal, animated: false)
@@ -293,6 +294,7 @@ final class PageSplitDrop: PageDropTarget {
                 let side = insert.orientation == .horizontal ? (r.minX <= area.minX ? "left" : r.maxX >= area.maxX ? "right" : "middle")
                                                              : (r.maxY >= area.maxY ? "top" : r.minY <= area.minY ? "bottom" : "middle")
                 CraLog.note("dropSplit: proposed \(insert.orientation.rawValue) \(insert.index), region \(side) \(String(format: "%.2f", share))")
+                CraLog.note("dropSplit: region label \(shell.dropRegion.labelReadout)")
             }
             shell.setDropPreview(nil, animated: false)
         case .replace(let index):
@@ -308,6 +310,7 @@ final class PageSplitDrop: PageDropTarget {
                 let side = vertical ? (s.after ? "below" : "above") : (s.after ? "right of" : "left of")
                 let share = vertical ? (r.height + SplitPaneLayout.Constants.gap) / f.height : (r.width + SplitPaneLayout.Constants.gap) / f.width
                 CraLog.note("dropSplit: proposed stack \(side) \(s.index) (\(url)), region \(String(format: "%.2f", share))")
+                CraLog.note("dropSplit: region label \(shell.dropRegion.labelReadout)")
             }
             shell.setDropPreview(nil, animated: false)
         }

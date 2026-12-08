@@ -828,8 +828,8 @@ final class PaneToolbarView: NSView {
         actions.focusPane(id)
         let menu = NSMenu()
         // Links ▸ "Stack panes in a split" (not in Arc): the layouts first, this pane the big one in a main layout.
-        if let item = SplitLayoutPickerView.menuItem(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
-            menu.addItem(item)
+        if let layouts = SplitLayoutMenu.section(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
+            layouts.items.forEach(menu.addItem)
             menu.addItem(.separator())
         }
         let items: [(String, String, () -> Void)?] = [

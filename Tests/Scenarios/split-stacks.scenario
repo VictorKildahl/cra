@@ -26,6 +26,8 @@ wait 1
 cra://debug?dropSplit=n=third&x=0.25&y=0.95
 expect-log dropSplit: label Add Bottom Split$
 expect-log dropSplit: proposed stack below 0 \(n=shown\), region 0\.(49|50|51)$
+# The whole label, with room to spare (it was cut to "Add Bottom S…" in a half-window region, 8 Dec).
+expect-log dropSplit: region label Add Bottom Split whole in
 expect-log dropSplit: split horizontal n=shown \| n=third \| n=other open=n=third .* stacks=n=shown\+n=third \| n=other$
 wait 1
 cra://debug?paneFrames=stacked
@@ -63,18 +65,21 @@ expect-log dropSplit: proposed replace 0 \(n=shown\)$
 # The new page keeps the replaced pane's place in its stack, for when the switch is on again.
 expect-log dropSplit: split horizontal n=spare \| n=third \| n=fourth \| n=other open=n=spare .* stacks=n=spare\+n=third \| n=fourth \| n=other$
 
-# The split menu's layouts (Victor, 8 Dec: "show some kind of layouts to choose from when clicking that button"):
+# The split menu's Layout section (Victor, 8 Dec: "show some kind of layouts to choose from when clicking that button";
+# design 2 of five, named rows with pictures):
 # a drag-made shape marks none, and the pane whose menu it is takes the left at full height, the others stacked.
 cra://debug?splitStacks=on
 wait 1
 cra://debug?splitLayout=mainLeft&pane=n=other
 expect-log split menu: columns mainLeft mainRight grid rows mainTop mainBottom current=-$
+expect-log split menu rows: \[Layout\] \| Side by Side \| One Left, Three Stacked \| Three Stacked, One Right \| Grid \| Stacked \| One on Top, Three Below \| Three on Top, One Below$
 expect-log splitLayout: mainLeft$
 wait 1
 cra://debug?paneFrames=mainLeft
 expect-log pane frames mainLeft: stacks 0,0,\d+x(\d+) \| (\d+),0,\d+x\d+ \| \2,\d+,\d+x\d+ \| \2,\d+,\d+x\d+ columns=- rows=-$
 cra://debug?splitLayout=grid
 expect-log split menu: .* current=mainLeft$
+expect-log split menu rows: .*\| One Left, Three Stacked ✓ \|
 wait 1
 cra://debug?paneFrames=grid
 expect-log pane frames grid: stacks 0,0,(\d+)x(\d+) \| 0,(\d+),\1x\d+ \| (\d+),0,\d+x\2 \| \4,\3,\d+x\d+ columns=- rows=-$
