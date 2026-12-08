@@ -21,6 +21,7 @@ struct ProfileNetworkConfigurationTests {
         #expect(try ProfileNetworkConfiguration(scheme: .http, host: "192.0.2.10", port: 65535).host == "192.0.2.10")
         #expect(try ProfileNetworkConfiguration(scheme: .http, host: "[2001:db8::1]", port: 8080).host == "[2001:db8::1]")
         #expect(try ProfileNetworkConfiguration(scheme: .http, host: "2001:db8::1", port: 8080).host == "[2001:db8::1]")
+        #expect(try ProfileNetworkConfiguration(scheme: .http, host: "2001:0DB8:0000:0000:0000:0000:0000:0001", port: 8080).host == "[2001:db8::1]")
     }
 
     @Test func rejectsMalformedHostPortAndCredentials() {

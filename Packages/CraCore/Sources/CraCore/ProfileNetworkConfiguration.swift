@@ -112,10 +112,12 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         if host.hasPrefix("[") {
             guard host.hasSuffix("]") else { return nil }
             let inside = String(host.dropFirst().dropLast())
-            return isIPv6(inside) ? "[\(inside)]" : nil
+            guard let ipv6 = canonicalIPv6(inside) else { return nil }
+            return "[\(ipv6)]"
         }
         if host.contains(":") {
-            return isIPv6(host) ? "[\(host)]" : nil
+            guard let ipv6 = canonicalIPv6(host) else { return nil }
+            return "[\(ipv6)]"
         }
         if isIPv4(host) || isHostname(host) {
             return host.lowercased()
@@ -132,9 +134,12 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
         }
     }
 
-    private static func isIPv6(_ host: String) -> Bool {
+    private static func canonicalIPv6(_ host: String) -> String? {
         var address = in6_addr()
-        return host.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
+        guard host.withCString({ inet_pton(AF_INET6, $0, &address) == 1 }) else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        guard inet_ntop(AF_INET6, &address, &buffer, socklen_t(INET6_ADDRSTRLEN)) != nil else { return nil }
+        return String(cString: buffer)
     }
 
     private static func isHostname(_ host: String) -> Bool {
