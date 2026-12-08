@@ -17,9 +17,10 @@ cra://debug?dockTileArt=original
 expect-log dock tile art original: macos$
 cra://debug?dockTile=original
 expect-log dock tile original: .* draws=picked .* given=original$
-# The Dock tile plug-in can't have macOS draw the pick (an empty tile), so Cra keeps its drawing for it.
+# The Dock tile plug-in can't have macOS draw the pick (an empty tile), so Cra keeps its drawing for it. This pick
+# isn't remembered, so the defaults the installed Cra's plug-in reads don't name the drawing (record=leave).
 cra://debug?dockTileKept=original
-expect-log dock tile kept original: 1$
+expect-log dock tile kept original: 1 record=leave$
 
 cra://debug?appIcon=midnight
 cra://debug?dockTileArt=midnight
@@ -38,7 +39,7 @@ cra://debug?appIcon=candy
 cra://debug?dockTileArt=candy
 expect-log dock tile art candy: picture$
 cra://debug?dockTileKept=candy
-expect-log dock tile kept candy: 0$
+expect-log dock tile kept candy: 0 record=none$
 
 cra://debug?appIcon=segments
 cra://debug?dockTileArt=segments

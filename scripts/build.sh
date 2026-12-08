@@ -151,19 +151,8 @@ cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
 cp "$ICON_OUT/segments-glass.png" "$APP/Contents/Resources/app-icons/segments-glass.png"
 # The icons Settings ▸ Icon composes from a mark and a background, every pair but Segments on sand: a bundle each that
 # macOS 26 draws in the icon style, glass included, as it draws Segments, and for the pairs without a committed
-# picture, the picture macOS 14 and 15 show (GitHub #1399). All are made from the two hand-made icons, so the stamp
-# reads those, every script involved, and which pictures are committed.
-LAYERED_OUT="build/layered-app-icons"
-LAYERED_STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
-  find resources/AppIcon.icon resources/AppIcon-Original.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
-  ls resources/app-icons; \
-  cat scripts/make-layered-app-icons.py scripts/compile-layered-app-icons.sh scripts/render-icon-as-macos.sh \
-    scripts/icon-without-macos27-features.py; } | shasum | cut -c1-16)"
-if [ "$(cat "$LAYERED_OUT/.stamp" 2>/dev/null)" != "$LAYERED_STAMP" ]; then
-  rm -rf "$LAYERED_OUT"
-  scripts/compile-layered-app-icons.sh "$LAYERED_OUT" > /dev/null
-  printf '%s\n' "$LAYERED_STAMP" > "$LAYERED_OUT/.stamp"
-fi
+# picture, the picture macOS 14 and 15 show (GitHub #1399). Compiled when what they are made from changed.
+LAYERED_OUT="$(scripts/layered-app-icons.sh)"
 cp -R "$LAYERED_OUT/"*.prefPane "$LAYERED_OUT/"*.png "$APP/Contents/Resources/app-icons/"
 [ -d resources/licenses ] && cp -R resources/licenses "$APP/Contents/Resources/licenses"
 [ -d resources/fonts ] && cp -R resources/fonts "$APP/Contents/Resources/fonts"

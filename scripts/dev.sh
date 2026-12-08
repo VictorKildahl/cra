@@ -158,7 +158,15 @@ build() {
   codesign --force --sign - "$dock" || return 1
   [ -f resources/Cra.sdef ] && cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
   # The composed icons' bundles in app-icons, and the pictures of those without a committed one, are built by
-  # scripts/compile-layered-app-icons.sh, not kept in resources (#1399).
+  # scripts/compile-layered-app-icons.sh, not kept in resources (#1399): the copy from resources leaves them be, and
+  # they are copied in after it, compiled the first time and when the icons change. Without them most of
+  # Settings ▸ Icon's pairs have no picture in CraDev. Skipped on made-up binaries (scripts/test-dev-app.sh), and a
+  # Mac that can't compile them still gets its CraDev.
+  local layered=""
+  if [ -z "${CRA_DEV_BIN:-}" ] && [ -d resources/app-icons ]; then
+    layered="$(scripts/layered-app-icons.sh)" ||
+      { echo "dev.sh: the composed icons weren't built; Settings ▸ Icon has the committed ones only" >&2; layered=""; }
+  fi
   local built=(--exclude '*.prefPane') id
   for id in $(python3 scripts/make-layered-app-icons.py --list); do
     if [ -e "resources/app-icons/$id.png" ]; then built+=(--exclude "/$id-glass.png"); else built+=(--exclude "/$id.png"); fi
@@ -167,6 +175,9 @@ build() {
     if [ -d "resources/$d" ]; then
       if [ "$d" = app-icons ]; then
         rsync -a --delete "${built[@]}" "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
+        if [ -n "$layered" ]; then
+          rsync -a --exclude .stamp "$layered/" "$APP/Contents/Resources/$d/" || return 1
+        fi
       else
         rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
       fi

@@ -123,6 +123,46 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.plugInPictureNames(for: "midnight", macOSMajor: 15) == ["midnight"])
     }
 
+    /// An Auto pick has no picture or bundle of its own, so the plug-in showed Segments for Mono on Auto once Cra had
+    /// quit on macOS 14 and 15, where nothing is kept for it. It shows the icon the pick stands for in the Mac's
+    /// appearance, and leaves Segments on sand, Cra.app's own icon, to the Dock.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func thePlugInShowsAnAutoPickAsTheIconItStandsFor() {
+        #expect(AppIconBundle.plugInIcon(picked: "mono-auto", defaultID: "segments", systemIsDark: false) == "mono-sand")
+        #expect(AppIconBundle.plugInIcon(picked: "mono-auto", defaultID: "segments", systemIsDark: true) == "mono-midnight")
+        #expect(AppIconBundle.plugInIcon(picked: "segments-auto", defaultID: "segments", systemIsDark: false) == nil)
+        #expect(AppIconBundle.plugInIcon(picked: "segments-auto", defaultID: "segments", systemIsDark: true) == "midnight")
+        #expect(AppIconBundle.plugInIcon(picked: "segments", defaultID: "segments", systemIsDark: true) == nil)
+        #expect(AppIconBundle.plugInIcon(picked: "violet-forest", defaultID: "segments", systemIsDark: true) == "violet-forest")
+        #expect(AppIconBundle.plugInIcon(picked: "candy", defaultID: "segments", systemIsDark: false) == "candy")
+        // The drawing Cra kept is named by the icon shown, so the one from Dark isn't shown for the pick in Light.
+        #expect(AppIconBundle.plugInShowsKeptDrawing(picked: "mono-sand", keptID: "mono-sand"))
+        #expect(!AppIconBundle.plugInShowsKeptDrawing(picked: "mono-sand", keptID: "mono-midnight"))
+    }
+
+    /// CraDockTile doesn't link CraCore, so it takes an Auto pick's id apart itself (CraDockTilePlugIn.shown):
+    /// "<mark>-auto" is "<mark>-sand" or "<mark>-midnight", and Segments is "segments" or "midnight". If this fails, the
+    /// ids or what Auto stands for changed, and the plug-in has to change with them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func anAutoPicksIconCanBeReadFromItsID() {
+        for mark in AppIconComposition.marks.map(\.id) {
+            for dark in [false, true] {
+                let fromID = mark == "segments" ? (dark ? "midnight" : "segments") : "\(mark)-\(dark ? "midnight" : "sand")"
+                #expect(AppIconComposition.shown("\(mark)-auto", systemIsDark: dark) == fromID)
+            }
+        }
+        #expect(AppIconComposition.ids.filter { $0.hasSuffix("-auto") }.count == AppIconComposition.marks.count)
+    }
+
+    /// A pick that isn't remembered (cra://debug?appIcon=, a test copy on another data folder) wrote the drawing's id
+    /// and path to the defaults the installed Cra's plug-in reads. Only a remembered pick is recorded there; a drawing
+    /// that replaced the recorded file is no longer the recorded pick's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func onlyARememberedPicksDrawingIsRecordedForThePlugIn() {
+        #expect(AppIconBundle.keptDrawingRecord(remembered: true, recordedPath: nil, path: "/data/AppIconDrawn.png") == .write)
+        #expect(AppIconBundle.keptDrawingRecord(remembered: true, recordedPath: "/other/AppIconDrawn.png", path: "/data/AppIconDrawn.png") == .write)
+        #expect(AppIconBundle.keptDrawingRecord(remembered: false, recordedPath: nil, path: "/tmp/test/AppIconDrawn.png") == .leave)
+        #expect(AppIconBundle.keptDrawingRecord(remembered: false, recordedPath: "/data/AppIconDrawn.png", path: "/tmp/test/AppIconDrawn.png") == .leave)
+        #expect(AppIconBundle.keptDrawingRecord(remembered: false, recordedPath: "/data/AppIconDrawn.png", path: "/data/AppIconDrawn.png") == .forget)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func aTileShowsTheIconAsThisMacOSDrawsIt() {
         for id in ["original", "midnight", "mono", "violet"] {
             #expect(AppIconBundle.tilePictureName(for: id, defaultID: "segments", macOSMajor: 26) == "\(id)-glass")

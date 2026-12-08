@@ -74,9 +74,38 @@ public enum AppIconBundle {
 
     /// The Dock tile plug-in shows the pick while Cra isn't running, and can't have macOS draw a layered pick: in the
     /// Dock's plug-in host NSWorkspace draws nothing for the pick's bundle, an empty black tile (GitHub #1399). So it
-    /// shows the drawing Cra kept when it last gave the Dock this pick, in the icon style of then.
+    /// shows the drawing Cra kept when it last gave the Dock this icon, in the icon style of then. `picked` is the icon
+    /// shown (plugInIcon), which is what the drawing is kept under: an Auto pick's drawing from Dark isn't its icon in
+    /// Light.
     public static func plugInShowsKeptDrawing(picked: String, keptID: String?) -> Bool {
         keptID == picked && layeredIDs.contains(picked)
+    }
+
+    /// The icon the plug-in shows for the pick in Cra's defaults, nil to leave the tile to the Dock (dockImage). An Auto
+    /// pick has no picture or bundle under its own id, so the plug-in shows the icon it stands for in the Mac's
+    /// appearance. That matters most on macOS 14 and 15, where Cra keeps no drawing and the plug-in looked for
+    /// "mono-auto.png", found nothing and showed Segments. CraDockTile doesn't link CraCore and gets the same answer
+    /// from the id (CraDockTilePlugIn.shown).
+    public static func plugInIcon(picked: String, defaultID: String, systemIsDark: Bool) -> String? {
+        let shown = AppIconComposition.shown(picked, systemIsDark: systemIsDark)
+        return shown == defaultID ? nil : shown
+    }
+
+    public enum KeptDrawingRecord: Equatable, Sendable {
+        /// Name the drawing and its file in Cra's defaults, for the plug-in.
+        case write
+        /// The file the defaults name holds another pick's drawing now: take the name off it.
+        case forget
+        case leave
+    }
+
+    /// What happens to Cra's defaults when it has just kept a drawing in its data folder. The plug-in reads them, and a
+    /// test copy shares them with the installed Cra, so only a remembered pick, the one in those defaults, is recorded.
+    /// A pick that isn't remembered (cra://debug?appIcon=, a launch with -appIcon) would point the installed Cra's
+    /// plug-in at its own drawing, in a folder that may be gone by the time the installed Cra quits.
+    public static func keptDrawingRecord(remembered: Bool, recordedPath: String?, path: String) -> KeptDrawingRecord {
+        if remembered { return .write }
+        return recordedPath == path ? .forget : .leave
     }
 
     /// Without a kept drawing, the pictures in app-icons the plug-in shows, the first there is: on macOS 26 the build's

@@ -14,6 +14,9 @@ cra://debug?appIconSelected=launch
 expect-log app icon launch: midnight$
 cra://debug?dockTileArt=launch
 expect-log dock tile art launch: macos$
+# A pick given as a launch argument isn't in the defaults either, so they don't name its drawing.
+cra://debug?dockTileKept=launch
+expect-log dock tile kept launch: 1 record=leave$
 
 # The picks below happen with Settings ▸ Icon open, which draws a tile for every mark and background each time.
 cra://debug?settingsPane=icon

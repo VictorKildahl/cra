@@ -24,6 +24,7 @@ final class AppIconManager {
         let known = Self.isPreset(stored) || (stored == Self.customID && custom != nil)
         selectedID = known ? stored : Self.defaultID
         customImage = custom
+        remembered = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)[Keys.selected] == nil
     }
 
     /// The picked icon as the Dock tile gets it, nil while the Dock draws the bundle's own (Segments, in the
@@ -46,6 +47,10 @@ final class AppIconManager {
     /// Whether the drawing the plug-in shows after Cra quits is the pick as it is drawn now, for
     /// cra://debug?dockTileKept.
     @ObservationIgnored private(set) var keptDrawing = false
+    @ObservationIgnored private var keptDrawingRecord: AppIconBundle.KeptDrawingRecord?
+    /// Whether the pick is the one in Cra's defaults, which the plug-in reads: not one picked without remembering, and
+    /// not one a launch was given as an argument (-appIcon, as the scenarios pass it), which the defaults don't hold.
+    @ObservationIgnored private var remembered: Bool
     /// cra://debug?appIconSystemDark=1|0: macOS's Light or Dark as an Auto pick sees it, for a scenario.
     @ObservationIgnored var systemDarkForTest: Bool?
 
@@ -269,6 +274,7 @@ extension AppIconManager {
         guard id == Self.customID || Self.isPreset(id) else { return }
         guard id != Self.customID || customImage != nil else { return }
         selectedID = id
+        remembered = remember
         if remember { UserDefaults.standard.set(id, forKey: Keys.selected) }
         apply()
     }
@@ -399,18 +405,35 @@ extension AppIconManager {
         }
     }
 
+    /// The drawing goes into this copy's data folder. The defaults, which a test copy shares with the installed Cra,
+    /// only name it for a remembered pick (AppIconBundle.keptDrawingRecord). It is kept under the icon shown, so the
+    /// plug-in doesn't take an Auto pick's drawing from Dark for its icon in Light.
     private func keepDrawing() {
         keptDrawing = false
-        // An Auto pick left to the Dock in Light must not leave the plug-in its drawing from Dark.
-        if !dockImageDrawnByMacOS, UserDefaults.standard.string(forKey: Keys.drawnID) == selectedID {
-            UserDefaults.standard.removeObject(forKey: Keys.drawnID)
-        }
+        keptDrawingRecord = nil
         guard dockImageDrawnByMacOS, let tiff = dockImage?.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]),
               (try? png.write(to: Self.drawnURL, options: .atomic)) != nil else { return }
-        UserDefaults.standard.set(selectedID, forKey: Keys.drawnID)
-        UserDefaults.standard.set(Self.drawnURL.path, forKey: Keys.drawnPath)
         keptDrawing = true
+        let defaults = UserDefaults.standard
+        let record = AppIconBundle.keptDrawingRecord(remembered: remembered, recordedPath: defaults.string(forKey: Keys.drawnPath),
+                                                     path: Self.drawnURL.path)
+        keptDrawingRecord = record
+        switch record {
+        case .write:
+            defaults.set(shownID, forKey: Keys.drawnID)
+            defaults.set(Self.drawnURL.path, forKey: Keys.drawnPath)
+        case .forget:
+            defaults.removeObject(forKey: Keys.drawnID)
+        case .leave:
+            break
+        }
+    }
+
+    /// For cra://debug?dockTileKept: whether the pick's drawing is kept for the plug-in, and what was done to the
+    /// defaults (write, forget, leave; none when nothing was kept).
+    func keptDrawingReadout() -> String {
+        "\(keptDrawing ? 1 : 0) record=\(keptDrawingRecord.map { "\($0)" } ?? "none")"
     }
 
     private func notifyDockTile() {

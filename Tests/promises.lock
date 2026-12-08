@@ -2938,9 +2938,12 @@
 #1379  Tests/Scenarios/extension-popup-popover.scenario  ad6a22ee74f1
 #1383  Tests/BrowserManagerLifecycleTests.swift::pageHistoryUnchangedCase  84483470ca35
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aTileShowsTheIconAsThisMacOSDrawsIt  8658535880d0
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anAutoPicksIconCanBeReadFromItsID  52f16da4c15f
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::everyComposedIconButSegmentsShipsLayered  7d72eeedb0cc
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::layeredPicksAreDrawnByMacOSInTheIconStyle  e4b035c13122
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::onlyARememberedPicksDrawingIsRecordedForThePlugIn  0ef363f84ff9
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::thePlugInShowsAKeptDrawingOrAPicture  9bcc836624d5
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::thePlugInShowsAnAutoPickAsTheIconItStandsFor  666beef8219b
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::aGeneratedPickKeepsItsLookInTheDarkStyle  ac19e909a1d8
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::everyGeneratedIconIsOneMacOSDraws  f906620b8bad
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::originalIsGiladsIconUnchanged  ad776b387488
@@ -2962,8 +2965,8 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::theIconsThatShippedKeepTheirIDs  08f349f893e6
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::tilesForAReadyMadeIconSelectNothing  d88592320ad1
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::tilesShowEachPartWithTheOtherInUse  bf19c6518f03
-#1399  Tests/Scenarios/app-icon-composer.scenario  8446c321397f
-#1399  Tests/Scenarios/app-icon-layered.scenario  9870e6c9c679
+#1399  Tests/Scenarios/app-icon-composer.scenario  ce19506df634
+#1399  Tests/Scenarios/app-icon-layered.scenario  8ee031720800
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

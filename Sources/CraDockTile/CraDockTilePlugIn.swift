@@ -13,6 +13,9 @@ final class CraDockTilePlugIn: NSObject, NSDockTilePlugIn {
     /// The global default that holds the icon style (System Settings ▸ Appearance ▸ Icon & widget style). Nothing is
     /// posted when it changes, but a key-value observer of the standard defaults hears it (#1399).
     private static let iconStyleKey = "AppleIconAppearanceTheme"
+    /// The global default that is "Dark" in Dark and absent in Light, observed the same way: a pick on the Auto
+    /// background shows its other icon when it changes.
+    private static let appearanceKey = "AppleInterfaceStyle"
     /// Cra.app, three levels up from Contents/PlugIns/CraDockTile.docktileplugin.
     private let app: Bundle? = Bundle(url: Bundle(for: CraDockTilePlugIn.self).bundleURL
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent())
@@ -21,17 +24,22 @@ final class CraDockTilePlugIn: NSObject, NSDockTilePlugIn {
         tile = dockTile
         if let observer { DistributedNotificationCenter.default().removeObserver(observer) }
         observer = nil
-        if observingIconStyle { UserDefaults.standard.removeObserver(self, forKeyPath: Self.iconStyleKey) }
+        if observingIconStyle {
+            UserDefaults.standard.removeObserver(self, forKeyPath: Self.iconStyleKey)
+            UserDefaults.standard.removeObserver(self, forKeyPath: Self.appearanceKey)
+        }
         observingIconStyle = false
         guard dockTile != nil, let id = app?.bundleIdentifier else { return }
         observer = DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(id + ".appIconChanged"), object: nil, queue: .main) { [weak self] _ in self?.update() }
         UserDefaults.standard.addObserver(self, forKeyPath: Self.iconStyleKey, options: [], context: nil)
+        UserDefaults.standard.addObserver(self, forKeyPath: Self.appearanceKey, options: [], context: nil)
         observingIconStyle = true
         update()
     }
 
-    /// The icon style changed: Cra, when it runs, has drawn the pick again and kept it (layeredImage).
+    /// The icon style changed: Cra, when it runs, has drawn the pick again and kept it (layeredImage). Or the Mac went
+    /// to Light or Dark, and an Auto pick shows its other icon.
     override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
                                context: UnsafeMutableRawPointer?) {
         DispatchQueue.main.async { [weak self] in self?.update() }
@@ -56,15 +64,28 @@ final class CraDockTilePlugIn: NSObject, NSDockTilePlugIn {
     private func selectedImage() -> NSImage? {
         guard let app, let id = app.bundleIdentifier as CFString? else { return nil }
         CFPreferencesAppSynchronize(id)
-        guard let selected = CFPreferencesCopyAppValue("appIcon" as CFString, id) as? String, selected != "segments" else { return nil }
+        guard let selected = CFPreferencesCopyAppValue("appIcon" as CFString, id) as? String else { return nil }
         if selected == "custom" {
             return (CFPreferencesCopyAppValue("appIconCustomPath" as CFString, id) as? String).flatMap(NSImage.init(contentsOfFile:))
         }
-        return layeredImage(selected, id: id)
+        let shown = Self.shown(selected, systemIsDark: UserDefaults.standard.string(forKey: Self.appearanceKey) == "Dark")
+        guard shown != "segments" else { return nil }
+        return layeredImage(shown, id: id)
             // AppIconBundle.plugInPictureNames in CraCore, which this plug-in doesn't link.
-            ?? (ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? ["\(selected)-glass", selected] : [selected])
+            ?? (ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 ? ["\(shown)-glass", shown] : [shown])
                 .lazy.compactMap { app.url(forResource: $0, withExtension: "png", subdirectory: "app-icons") }
                 .compactMap(NSImage.init(contentsOf:)).first
+    }
+
+    /// AppIconComposition.shown in CraCore, which this plug-in doesn't link, so the id is taken apart here. A pick on
+    /// the Auto background ("<mark>-auto") has no picture or drawing of its own: it shows the mark on sand in Light and
+    /// on midnight in Dark. Segments on sand and on midnight kept the ids they shipped with. If the ids change,
+    /// AppIconBundleTests.anAutoPicksIconCanBeReadFromItsID fails and this has to change with them.
+    static func shown(_ selected: String, systemIsDark: Bool) -> String {
+        guard selected.hasSuffix("-auto") else { return selected }
+        let mark = String(selected.dropLast("-auto".count))
+        if mark == "segments" { return systemIsDark ? "midnight" : "segments" }
+        return mark + (systemIsDark ? "-midnight" : "-sand")
     }
 
     /// A mark on a background (every composed icon but Segments) as macOS drew it for Cra in the icon style, glass
