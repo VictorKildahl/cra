@@ -445,6 +445,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
                 // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
                 let load = { spare.takeSpare(withURL: loadInitialURL ? tab.url : "about:blank", history: loadInitialURL ? fill.history : nil) }
+                _ = ProfileProxySettings.applyBeforeInitialLoad(profileID: store.profileID(item: tabID), path: spare.profilePath)
                 if !incognito,
                    let emulation = ProfileNetworkStore.shared.emulation(for: store.profileID(item: tabID)), emulation.hasOverrides {
                     ProfileEmulationSettings.apply(emulation, to: spare) { _ in load() }
