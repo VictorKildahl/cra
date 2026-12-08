@@ -21,6 +21,8 @@ expect-log dock tile original: .* draws=picked .* given=original$
 # remembered, so the defaults the installed Cra's plug-in reads don't name the drawing (record=leave).
 cra://debug?dockTileKept=original
 expect-log dock tile kept original: 1 record=leave$
+# The plug-in is told again once the drawing is saved: at the pick it read the defaults before the drawing was in them.
+expect-log app icon: original drawing kept, Dock tile told$
 
 cra://debug?iconStyleChanged=1
 expect-log app icon: original drawn again in the icon style

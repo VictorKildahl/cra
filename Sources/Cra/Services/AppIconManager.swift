@@ -354,6 +354,10 @@ extension AppIconManager {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     let manager = AppIconManager.shared
+                    // The plug-in read the defaults at the pick, before this drawing was in them, and keeps what it
+                    // showed then until it is told again.
+                    manager.notifyDockTile()
+                    CraLog.note("app icon: \(id) drawing kept, Dock tile told")
                     guard manager.drawingsKept == kept else { return }
                     manager.keptDrawing = true
                     manager.keptDrawingRecord = record
