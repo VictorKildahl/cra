@@ -146,6 +146,7 @@ enum StoreTests {
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
             { pinnedLinkGroupsGather() },
+            { aCommandClickGroupThatGetsAFolderStays() },
             { try arcSplitViewsImportAsSplits() },
             { try arcSpaceWithoutAnIconImportsAsADot() },
             { try arcSpaceIconTabGlyphImports() },
@@ -3174,6 +3175,50 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 
+    /// Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group that gets a folder inside it, by New Folder Inside or
+    /// by a drag, is the person's from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go,
+    /// holding the folder, where a ⌘-click group would go at one row and leave the folder in its place.
+    @MainActor
+    private static func aCommandClickGroupThatGetsAFolderStays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let grouping = store.settings.groupCommandClickedLinks
+        store.settings.groupCommandClickedLinks = true
+        defer { store.settings.groupCommandClickedLinks = grouping }
+        let sid = store.createSpace(title: "Links with a folder", emoji: "🔗", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Links with a folder") }
+        func click(from source: UUID, _ url: String) -> (group: UUID, tab: UUID)? {
+            guard let slot = store.linkGroupSlot(for: source) else { return nil }
+            return (slot.parent, store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: source).id)
+        }
+
+        // New Folder Inside, as the folder menu does it.
+        let first = store.createTab(url: "https://first.example/links-folder", in: sid, select: false)
+        guard let made = click(from: first.id, "https://one.example/links-folder") else { return expect(false, "set up: a ⌘-click group of two tabs") }
+        let inner = store.createFolder(named: "New Folder", in: made.group, index: 0).id
+        expect(store.item(made.group)?.isLinkGroup == false && store.item(made.group)?.linkGroupSource == nil,
+               "New Folder Inside makes a ⌘-click group the person's folder")
+        store.archiveTab(made.tab, reason: .manual)
+        store.moveItem(first.id, to: today, index: 0)
+        expect(store.item(made.group)?.children == [inner] && store.item(inner)?.parentID == made.group,
+               "it stays when its tabs go, holding the folder made inside it")
+
+        // A drag: a ⌘-click group let go on another's row goes in, as a plain folder unpacks there.
+        let second = store.createTab(url: "https://second.example/links-folder", in: sid, select: false)
+        let third = store.createTab(url: "https://third.example/links-folder", in: sid, select: false)
+        guard let target = click(from: second.id, "https://two.example/links-folder"),
+              let dragged = click(from: third.id, "https://three.example/links-folder") else {
+            return expect(false, "set up: two more ⌘-click groups")
+        }
+        store.dropIntoFolder([dragged.group], folder: target.group)
+        expect(store.item(dragged.group)?.parentID == target.group && store.item(target.group)?.isLinkGroup == false,
+               "a ⌘-click group let go on another makes that one the person's folder too")
+        store.archiveTab(target.tab, reason: .manual)
+        store.moveItem(second.id, to: today, index: 0)
+        expect(store.item(target.group)?.children == [dragged.group] && store.item(dragged.group)?.children == [third.id, dragged.tab],
+               "and it stays when its tabs go, holding the group let go on it")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
     // promise: #215
     /// Arc's GitHub live folder (a `list` with `automaticLiveFolderData`, Arc 1.170's shape) imports
     /// as a Cra live folder with its filter, hidden repositories and closed pull requests, so it
@@ -4892,8 +4937,8 @@ enum StoreTests {
 
     /// Open folders on cards: a ⌘-click group that gets a group inside it, by New Group or by a drag, is the person's
     /// from then on, as a renamed one is (LinkGroupFolder.taking). It stays when its tabs go, holding the group inside
-    /// it, where a ⌘-click group would go at one row and leave that group in its place. With cards off the rule does not
-    /// act: New Folder Inside leaves a ⌘-click group as it is, as on main.
+    /// it, where a ⌘-click group would go at one row and leave that group in its place. With cards off New Folder Inside
+    /// does the same (aCommandClickGroupThatGetsAFolderStays).
     @MainActor
     private static func aCommandClickGroupThatGetsAGroupStays() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -4937,8 +4982,8 @@ enum StoreTests {
             return expect(false, "set up: a ⌘-click group with cards off")
         }
         _ = store.createFolder(named: "New Folder", in: off.group, index: 0)
-        expect(store.item(off.group)?.isLinkGroup == true,
-               "with cards off New Folder Inside leaves it a ⌘-click group, as on main")
+        expect(store.item(off.group)?.isLinkGroup == false,
+               "with cards off New Folder Inside makes it the person's too")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

@@ -5,7 +5,7 @@ import Foundation
 /// "Group N" in that tab's place, open, holding the tab and then the link's tab; the tab stays the one shown. Every
 /// further ⌘-click from a tab in that folder adds its link's tab at the folder's end. When the folder is down to one tab
 /// (the others closed or moved out) it goes away and that tab takes its place, so the folder is only there while the
-/// links are. Renaming it keeps it as a plain folder.
+/// links are. Renaming it keeps it as a plain folder, and so does a folder put inside it (`taking`).
 ///
 /// A pinned tab's or a favorite's links (#999, brady-sewall), measured on Dia 1.58.2 the same evening: the tab stays where
 /// it is. Its first ⌘-clicked link opens as a loose tab where new tabs go; the second makes "Group N" in that tab's place,
@@ -87,13 +87,13 @@ public enum LinkGroupFolder {
     /// A link group with one tab or none left goes away.
     public static func dissolves(_ folder: SidebarItem) -> Bool { folder.isLinkGroup && folder.children.count <= 1 }
 
-    /// `group` once `child` is in it. On Open folders on cards (`cards`) a link group that gets a group inside it, by New
-    /// Group or by a drag, is the person's from then on, as a renamed one is: it is no link group any more, so it stays.
-    /// Left one, `dissolves` would count the inner group as a row, so the link group would stay at one tab beside it, or
-    /// go while it still held it. With cards off the rule does not act, so a ⌘-click group is as on main. Any other
-    /// child, or any other group, leaves `group` as it is.
-    public static func taking(_ child: SidebarItem, into group: SidebarItem, cards: Bool) -> SidebarItem {
-        guard cards, group.isLinkGroup, child.isFolder else { return group }
+    /// `group` once `child` is in it. A link group that gets a folder inside it, by New Folder Inside, by New Group on
+    /// Open folders on cards, or by a drag, is the person's from then on, as a renamed one is: it is no link group any
+    /// more, so it stays. Left one, `dissolves` would count the folder as a row, so the link group would stay at one tab
+    /// beside it, or go while it still held it and leave the folder in its place. Any other child, or any other folder,
+    /// leaves `group` as it is.
+    public static func taking(_ child: SidebarItem, into group: SidebarItem) -> SidebarItem {
+        guard group.isLinkGroup, child.isFolder else { return group }
         var kept = group
         kept.linkGroup = nil
         kept.linkGroupSource = nil
