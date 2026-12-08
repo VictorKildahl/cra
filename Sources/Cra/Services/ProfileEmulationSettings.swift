@@ -64,6 +64,8 @@ enum ProfileEmulationSettings {
             completion?(succeeded)
         }
 
+        var rendererAcceptedCommand = false
+
         func step(_ index: Int) {
             guard activeRuns[id] == generation else { return }
             guard index < commands.count else {
@@ -88,6 +90,13 @@ enum ProfileEmulationSettings {
                         CraLog.note("profile emulation: \(command.method) failed: \(error)")
                         finish(false)
                     } else {
+                        // Overrides always begin by clearing the emulation groups. Once Chromium has
+                        // accepted any command, a later interruption can still leave state behind, so a
+                        // subsequent removal must send the reset sequence instead of assuming nothing ran.
+                        if markApplied && !rendererAcceptedCommand {
+                            rendererAcceptedCommand = true
+                            appliedBrowsers.insert(id)
+                        }
                         step(index + 1)
                     }
                 }
