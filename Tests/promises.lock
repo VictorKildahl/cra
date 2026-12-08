@@ -2946,9 +2946,9 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::thePlugInShowsAnAutoPickAsTheIconItStandsFor  666beef8219b
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::aGeneratedPickKeepsItsLookInTheDarkStyle  ac19e909a1d8
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::everyGeneratedIconIsOneMacOSDraws  f906620b8bad
+#1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::onlyThePicksPicturedBeforeHaveACommittedPicture  c8c6655794f4
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::originalIsGiladsIconUnchanged  ad776b387488
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theGeneratorWritesEveryLayeredPick  97e18776f360
-#1399  Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theLayeredPicksCompileIntoBundlesMacOSDraws  b62a3ed6f138
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::aTileIsTheIconItsClickPicks  f55e4225f034
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::composedIconsHaveNames  db332ecf32fd
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::eachMarkHasAHomeBackground  e6ce1359ab80
@@ -2965,6 +2965,7 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::theIconsThatShippedKeepTheirIDs  08f349f893e6
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::tilesForAReadyMadeIconSelectNothing  d88592320ad1
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconCompositionTests.swift::tilesShowEachPartWithTheOtherInUse  bf19c6518f03
+#1399  Tests/DockTilePlugInTests.swift::anAutoPickInTheDefaultsShowsTheIconItStandsFor  78fb38bdc99a
 #1399  Tests/Scenarios/app-icon-composer.scenario  ce19506df634
 #1399  Tests/Scenarios/app-icon-layered.scenario  8ee031720800
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae

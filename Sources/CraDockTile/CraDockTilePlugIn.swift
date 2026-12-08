@@ -80,7 +80,8 @@ final class CraDockTilePlugIn: NSObject, NSDockTilePlugIn {
     /// AppIconComposition.shown in CraCore, which this plug-in doesn't link, so the id is taken apart here. A pick on
     /// the Auto background ("<mark>-auto") has no picture or drawing of its own: it shows the mark on sand in Light and
     /// on midnight in Dark. Segments on sand and on midnight kept the ids they shipped with. If the ids change,
-    /// AppIconBundleTests.anAutoPicksIconCanBeReadFromItsID fails and this has to change with them.
+    /// scripts/test-dock-tile-plugin.sh, which compiles this beside AppIconBundle.plugInIcon, fails and this has to
+    /// change with them.
     static func shown(_ selected: String, systemIsDark: Bool) -> String {
         guard selected.hasSuffix("-auto") else { return selected }
         let mark = String(selected.dropLast("-auto".count))

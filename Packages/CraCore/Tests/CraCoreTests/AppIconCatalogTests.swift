@@ -207,34 +207,14 @@ struct AppIconCatalogTests {
         }
     }
 
-    /// Each layered pick is built into app-icons/<id>.prefPane, a bundle macOS reads the icon of from its catalog
-    /// (named by CFBundleIconName) with a light, a dark and a tinted look, and with no executable to run; a pick without
-    /// a committed picture for macOS 14 and 15 (resources/app-icons/<id>.png) gets one drawn beside it, and one with a
-    /// committed picture gets <id>-glass.png, the drawing Settings ▸ Icon's tiles show on macOS 26 (#1399).
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theLayeredPicksCompileIntoBundlesMacOSDraws() throws {
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-layered-icons-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: out) }
-        let compiled = try Self.run(Self.root.appendingPathComponent("scripts/compile-layered-app-icons.sh").path, out.path)
-        #expect(compiled.status == 0, "compile-layered-app-icons.sh: \(compiled.output)")
+    /// The picks with a committed picture for macOS 14 and 15 (resources/app-icons/<id>.png) are the ones that shipped as
+    /// pictures before they were Icon Composer icons; the build draws one for every other pick, and <id>-glass.png for
+    /// these (scripts/compile-layered-app-icons.sh, which scripts/test-layered-app-icons.sh runs in full, #1399).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func onlyThePicksPicturedBeforeHaveACommittedPicture() {
         for id in AppIconBundle.layeredIDs {
-            let bundle = out.appendingPathComponent("\(id).\(AppIconBundle.layeredBundleExtension)")
-            let plist = try #require(NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")), "\(id)")
-            let name = "AppIcon-\(id)"
-            #expect(plist["CFBundleIconName"] as? String == name)
-            #expect(plist["CFBundleExecutable"] == nil, "\(id)")
-            let info = try Self.run("/usr/bin/xcrun", "--sdk", "macosx", "assetutil", "--info",
-                                    bundle.appendingPathComponent("Contents/Resources/Assets.car").path)
-            let entries = try #require(try JSONSerialization.jsonObject(with: Data(info.output.utf8)) as? [[String: Any]], "\(id)")
-            let looks = Set(entries.filter { $0["AssetType"] as? String == "IconImageStack" && $0["Name"] as? String == name }
-                .compactMap { $0["Appearance"] as? String })
-            #expect(looks.isSuperset(of: ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua", "ISAppearanceTintable"]), "\(id): \(looks)")
             let committed = FileManager.default.fileExists(
                 atPath: Self.root.appendingPathComponent("resources/app-icons/\(id).png").path)
             #expect(committed == AppIconBundle.picturedBeforeLayered.contains(id), "\(id)")
-            // A PNG's width is the big-endian word at byte 16, in its IHDR chunk.
-            let png = (try? Data(contentsOf: out.appendingPathComponent(committed ? "\(id)-glass.png" : "\(id).png"))) ?? Data()
-            let width = png.count > 20 ? png[16..<20].reduce(0) { $0 << 8 | Int($1) } : 0
-            #expect(width == 512, "\(id) has no 512 px picture drawn at build time")
         }
     }
 

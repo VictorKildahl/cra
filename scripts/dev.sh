@@ -176,7 +176,7 @@ build() {
       if [ "$d" = app-icons ]; then
         rsync -a --delete "${built[@]}" "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
         if [ -n "$layered" ]; then
-          rsync -a --exclude .stamp "$layered/" "$APP/Contents/Resources/$d/" || return 1
+          rsync -a "$layered/" "$APP/Contents/Resources/$d/" || return 1
         fi
       else
         rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
