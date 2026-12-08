@@ -3847,6 +3847,11 @@ Reported on #233: in Arc a mouse's back and forward buttons over the sidebar swi
   2, `otherMouseUp` with button 3 and with button 4.
 - [O live] (contributor, 12 Nov 2026) Back on the first space brings the Library in and forward takes it out,
   as a swipe does, and the ends don't wrap. [U] What the Bool gate is.
+- [O live] Spaces ▸ Previous Space / Next Space (⌥⌘← / ⌥⌘→; MainMenu.nib commands `focusPreviousSpace` /
+  `focusNextSpace`), Arc 1.176.1, Victor's Arc with two spaces and the sidebar docked (`sidebarMode` anchored), the
+  menu items pressed over AX, 8 Dec 2026 (GitHub #1408): Previous Space on the first space goes to the last space,
+  and Next Space on the last space to the first. No Library. Cra's keys wrap the same way (`WheelSpaceSwitch.menuTarget`);
+  the wheel, a swipe and the mouse's back button keep the Library before the first space.
 - Cra: `MouseButtonSpaceSwitch` (CraCore) maps 3 → −1 and 4 → +1. The window's `otherMouseUp` monitor, over the
   sidebar (docked or floating, not a Little Window), turns the sidebar's page like the wheel (`stepSidebarPage`: the
   Library before the first space, no wrap) and swallows the event; anywhere else the event goes on. Scenarios
