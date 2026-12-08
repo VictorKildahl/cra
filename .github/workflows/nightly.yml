@@ -164,6 +164,8 @@ jobs:
         run: |
           for t in scripts/test-*.sh Tests/test-*.sh; do
             case "$t" in scripts/test-update.sh|scripts/test.sh) continue ;; esac
+            # One that never reads the flags runs here exactly as on CI (Tests/test_harnesses.py).
+            grep -qE 'CRA_TEST_SWIFTC_FLAGS|harness-cracore.sh' "$t" || continue
             echo "== $t"; bash "$t"
           done
 
