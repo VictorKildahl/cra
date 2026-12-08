@@ -1476,13 +1476,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             keyboardLockEscape.reset()
             pendingNoticeToast = nil
         }
-        // Arc's "To exit full screen, press ⎋." Cra takes a page full screen itself (cra-fullscreen-status.patch),
+        let step = pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
+                                             closing: isTornDown || isPutAway)
+        // Arc's "To exit full screen, press ⎋.", only when the page takes the window full screen with it: none in a
+        // window the user had made full screen (#1373). Cra takes a page full screen itself (cra-fullscreen-status.patch),
         // so Chrome's own notice for it never comes; it shows once the window is full screen.
-        if fullscreen, let toast = ExclusiveAccessNotice.fullscreen.toast(inLittleWindow: false) {
-            if window.styleMask.contains(.fullScreen) { showNoticeToast(toast) } else { pendingNoticeToast = toast }
-        }
-        switch pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
-                                         closing: isTornDown || isPutAway) {
+        if let toast = ExclusiveAccessNotice.pageFullscreenToast(step) { pendingNoticeToast = toast }
+        switch step {
         case .enter, .leave: window.toggleFullScreen(nil)
         case .stay: break
         }

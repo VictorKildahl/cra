@@ -2902,6 +2902,9 @@
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::aFavoriteIsRenamedInArcsDialog  2c1b8f7f2ad6
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::renameSavesOnlyANewName  65908c65ad38
 #1372  Tests/Scenarios/favorite-rename.scenario  ca6e1532c014
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::aWindowAlreadyFullScreenSaysNothing  43197be8df17
+#1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::thePageTakingTheWindowSaysHowToLeave  c666e46275bb
+#1373  Tests/Scenarios/page-fullscreen-in-fullscreen-window.scenario  59c0775c821a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
