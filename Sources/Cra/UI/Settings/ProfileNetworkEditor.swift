@@ -59,7 +59,7 @@ struct ProfileNetworkEditor: View {
     private var summary: String {
         let status = networks.proxyStatus(for: profileID)
         if status != .unmanaged { return status.text }
-        return "Browser default. Optional proxy and developer emulation are Chromium-only."
+        return "Not configured by Cra. Chromium defaults, extensions or policies apply."
     }
 
     private var editor: some View {

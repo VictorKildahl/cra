@@ -11,6 +11,7 @@ enum ProfileProxySettingsTests {
     @MainActor
     static func main() throws {
         try clearingAfterACustomProxyResetsChromiumCase()
+        unmanagedExtensionControlIsVisibleCase()
         print("Profile proxy settings: \(checks) checks passed")
     }
 
@@ -40,6 +41,25 @@ enum ProfileProxySettingsTests {
                "clearing the proxy after one was active resets the profile preference again")
         expect(CraCEFRuntime.preference("webrtc.ip_handling_policy", forProfile: nil) == nil,
                "clearing it also restores the WebRTC routing default")
+    }
+
+    /// A profile Cra does not manage must not look like a guaranteed direct/browser-default
+    /// connection when one of its extensions controls Chromium's proxy preference.
+    @MainActor
+    private static func unmanagedExtensionControlIsVisibleCase() {
+        let profileID = UUID()
+        let directory = BrowserProfile(id: profileID, name: "Work").directoryName
+        let path = AppPaths.chromiumCache.appendingPathComponent(directory, isDirectory: true).path
+        CraCEFRuntime.profileLoadStates[path] = 2
+        ExtensionStore.shared.proxyControllers[directory] = [ExtensionStore.Entry(extensionID: "proxy-extension")]
+        let sidebar = SidebarStore()
+        sidebar.profiles = [BrowserProfile(id: profileID, name: "Work")]
+
+        ProfileProxySettings.apply(store: sidebar)
+
+        expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .controlledByExtension("proxy-extension"),
+               "extension control is visible even when Cra has no user-entered proxy")
+        ExtensionStore.shared.proxyControllers.removeAll()
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

@@ -42,8 +42,15 @@ enum ProfileProxySettings {
 
     private static func applyOne(profileID: UUID?, path: String?, directoryName: String, networks: ProfileNetworkStore) {
         let profileKey = ProfileNetworkStore.key(for: profileID)
+        let controllers = ExtensionStore.shared.proxyControllers[directoryName] ?? []
         guard networks.managesProxy(for: profileID) else {
-            networks.noteProxyStatus(.unmanaged, profileKey: profileKey)
+            // Cra must not present an unmanaged profile as guaranteed direct/browser-default when
+            // one of its extensions already owns Chromium's effective proxy preference.
+            if let controller = controllers.first {
+                networks.noteProxyStatus(.controlledByExtension(controller.extensionID), profileKey: profileKey)
+            } else {
+                networks.noteProxyStatus(.unmanaged, profileKey: profileKey)
+            }
             return
         }
         guard CraCEFRuntime.loadState(ofProfile: path) == 2 else {
@@ -51,7 +58,6 @@ enum ProfileProxySettings {
             return
         }
 
-        let controllers = ExtensionStore.shared.proxyControllers[directoryName] ?? []
         if let proxy = networks.proxy(for: profileID) {
             // A browser-default reset only stays done while the profile remains in that state;
             // once a fixed proxy is configured, clearing it later must reset Chromium again.
