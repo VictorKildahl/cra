@@ -12,6 +12,9 @@ final class FaviconCache {
 
     private var attemptedDiskLoad: Set<String> = []
 
+    /// Keys whose icon is held in memory only (`persist` false): an equal icon that should be saved is still written.
+    private var unsaved: Set<String> = []
+
     private var dominant: [String: String] = [:]
 
     private var selectionPalettes: [String: [String]] = [:]
@@ -201,6 +204,11 @@ extension FaviconCache {
 
     /// `persist` false keeps the icon in memory only (incognito pages).
     func store(_ image: NSImage, forKey key: String, persist: Bool = true) {
+        // Chromium reports a page's icon on every load and for each icon candidate (#1374): the same pixels again would
+        // still rebuild every list that reads `images` and write the file again.
+        if let old = images[key], !(persist && unsaved.contains(key)),
+           old === image || old.tiffRepresentation == image.tiffRepresentation { return }
+        if persist { unsaved.remove(key) } else { unsaved.insert(key) }
         dominant[key] = nil
         glyphTone[key] = nil
         images[key] = image
