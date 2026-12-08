@@ -2904,6 +2904,9 @@
 #1369  Packages/CraCore/Tests/CraCoreTests/IncognitoClosedTabsTests.swift::theListKeepsTheNewestAndOnlyTabsOfAWindow  5d45f119914b
 #1369  Tests/Scenarios/incognito-reopen-closed-tab.scenario  ccfcd9a417be
 #1369  Tests/StoreTests.swift::incognitoReopensItsClosedTabs  fed6d31de3c1
+#1371  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aPinnedTabsPopUpPeeks  96e3296d1425
+#1371  Tests/BrowserManagerLifecycleTests.swift::popUpPeekAskCase  e2117df3895e
+#1371  Tests/Scenarios/pinned-popup-peek.scenario  7f5dfc25f25b
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::aFavoriteIsRenamedInArcsDialog  2c1b8f7f2ad6
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::renameSavesOnlyANewName  65908c65ad38
 #1372  Tests/Scenarios/favorite-rename.scenario  ca6e1532c014

@@ -45,6 +45,29 @@ struct PeekTriggerTests {
         #expect(!Self.opens("cra://settings", shift: true))
     }
 
+    /// A pinned tab's or favorite's pop-up, a sign-in window window.open made with features (Colab's Mount Drive asks
+    /// Google so, GitHub #1371), peeks as the tab's new-tab links do. Not one behind the page (a middle click) or one
+    /// the blocked pop-ups button opens (Open All goes to tabs, #357), and not an about:blank a script fills in later.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1371"))
+    func aPinnedTabsPopUpPeeks() {
+        func peeks(_ url: String = Self.other, background: Bool = false, reopened: Bool = false, pinned: Bool = true,
+                   _ change: (inout AppSettings) -> Void = { _ in }) -> Bool {
+            var s = AppSettings()
+            change(&s)
+            return PeekTrigger.popUpPeeks(url, from: Self.page, inBackground: background, reopenedFromBlocked: reopened,
+                                          fromPinned: pinned, settings: s)
+        }
+        #expect(peeks())
+        #expect(peeks(Self.same))
+        #expect(!peeks(pinned: false))
+        #expect(peeks(pinned: false) { $0.peekInEveryTab = true })
+        #expect(!peeks(background: true))
+        #expect(!peeks(reopened: true))
+        #expect(!peeks { $0.peekLinksToOtherSites = false })
+        #expect(!peeks("about:blank"))
+        #expect(!peeks(""))
+    }
+
     /// Inside the Peek (GitHub #202).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/202")) func aNewTabLinkInsideThePeekLeavesIt() {
         #expect(PeekTrigger.leavesPeek(Self.other, shiftClick: false, newTab: true))

@@ -349,6 +349,7 @@ enum BrowserManagerLifecycleTests {
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
+        popUpPeekAskCase()
         print("Browser manager lifecycle: \(checks) checks passed")
     }
 
@@ -4493,6 +4494,35 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1371
+    /// A page's pop-up in front of it asks the window whether it peeks (a pinned tab's sign-in window, #1371), with the
+    /// page it came from, and says when the blocked pop-ups button opened it; a page opened behind never asks. Here the
+    /// window says no, so each still becomes a tab.
+    @MainActor
+    private static func popUpPeekAskCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let source = store.createTab(url: "https://example.test/source").id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+
+        _ = manager.browser(page, popupHostForURL: "https://accounts.example/signin", inBackground: false)
+        expect(observer.peekPopups.map(\.url) == ["https://accounts.example/signin"] && observer.peekPopups[0].tab == source
+               && !observer.peekPopups[0].reopened, "a pop-up in front asks the window for a Peek, from its tab")
+        expect(store.items.values.contains { $0.tab?.url == "https://accounts.example/signin" }, "refused, it is a tab")
+
+        _ = manager.browser(page, popupHostForURL: "https://example.test/behind", inBackground: true)
+        expect(observer.peekPopups.count == 1, "a page opened behind never asks")
+
+        manager.browser(page, didChangeBlockedPopups: [NSNumber(value: 7)], urls: ["https://example.test/blocked"])
+        _ = manager.browser(page, popupHostForURL: "https://example.test/blocked", inBackground: false)
+        expect(observer.peekPopups.count == 2 && observer.peekPopups[1].reopened,
+               "a pop-up the blocked pop-ups button opens says so")
+        manager.closeAll()
+    }
+
     @MainActor
     private static func drainMainQueue() async {
         await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
@@ -4549,6 +4579,13 @@ private final class Observer: BrowserManagerDelegate {
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
         peekLinks.append((url, tabID))
         return true
+    }
+    /// The pop-ups asked about for a Peek (#1371), in order; none peeks here, so each still becomes a tab.
+    var peekPopups: [(url: String, tab: UUID, reopened: Bool)] = []
+    func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
+                                     opener: CraBrowser) -> CraBrowser? {
+        peekPopups.append((url, tabID, reopenedFromBlocked))
+        return nil
     }
     var littleWindowLinks: [(url: String, tab: UUID)] = []
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {

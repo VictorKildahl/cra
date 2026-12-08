@@ -4370,6 +4370,13 @@ event with `shiftClickModalEntryPointEnabled` set for the run, AX frames and 60 
   ⌘-click opened a background Today tab. A Shift-click peeked, same host or not, also from a Today tab.
   With `modalEnabled` unset (Victor's defaults) the pinned tab's link to localhost opened a new tab.
   Cra: PeekTrigger (CraCore).
+- [O live, 8 Dec 2026, Arc 1.176.1, GitHub #1371] A pop-up with features from a pinned tab: offline Arc (fake home,
+  `modalEnabled` set, network denied but loopback), a pinned tab on `pin.lvh.me` whose click ran
+  `window.open('http://away.lvh.me/…', 'signin', 'popup,width=480,height=560')`, HID click. It opened in a Peek
+  (✕, Expand and Add To Split beside the card), not a 480 × 560 window and not a Today tab: the page reported
+  1171 × 994, `window.toolbar.visible` false, `window.opener` set, and its postMessage reached the pinned page.
+  Cra (#1371): PeekTrigger.popUpPeeks; BrowserManager asks the window (browserManagerPeekPopupHost), which hosts
+  Chromium's pop-up page in the Peek, so the opener stays. Cra had made it a Today tab.
 - [O] Inside the Peek, links to either host loaded in the Peek. A click on another sidebar row closed the
   Peek and opened that tab. ⌘W closed it, and ⇧⌘T right after brought the Peek back over the pinned tab.
   ⌘O and Expand made it a tab at the top of Today. Add To Split from the pinned tab left the pinned tab

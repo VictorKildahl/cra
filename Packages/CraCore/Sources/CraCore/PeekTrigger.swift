@@ -19,6 +19,17 @@ public enum PeekTrigger {
             && (newTab || PinnedNavigation.linkLeavesHost(url, from: page))
     }
 
+    /// A page's pop-up from its tab: a sign-in window window.open made with features (Colab's Mount Drive asks Google
+    /// so, GitHub #1371), which comes to Cra as a new page that keeps its opener. From a pinned tab or favorite it
+    /// peeks as the tab's new-tab links do, the Peek's page being that pop-up, so the sign-in still answers the page
+    /// that asked. Not a page opened behind (a middle click), not one the blocked pop-ups button opens (Open All
+    /// lines them up as tabs, #357), and not an about:blank a script fills in later (`opens` wants a site).
+    public static func popUpPeeks(_ url: String, from page: String, inBackground: Bool, reopenedFromBlocked: Bool,
+                                  fromPinned: Bool, settings: AppSettings) -> Bool {
+        guard !inBackground, !reopenedFromBlocked else { return false }
+        return opens(url, from: page, shiftClick: false, newTab: true, fromPinned: fromPinned, settings: settings)
+    }
+
     /// A link clicked inside the Peek that asks for a new tab (target=_blank, window.open without
     /// features) leaves the Peek: Arc 1.171 (6 Nov 2026, GitHub #202) took the Peek away and opened
     /// the page as a selected Today tab in the space, below the tab the Peek came from, with no

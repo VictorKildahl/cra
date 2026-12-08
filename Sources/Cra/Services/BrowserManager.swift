@@ -213,6 +213,10 @@ protocol BrowserManagerDelegate: AnyObject {
     /// Arc's Peek: a link the user clicked (or Shift-clicked) in `tabID`, whose page is at
     /// `pageURL`. Return true when it opens in a Peek instead.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool
+    /// Arc's Peek for a page's pop-up (a sign-in window, #1371) from `tabID`, whose page is at `pageURL`: the Peek's
+    /// browser, which `opener` fills with the pop-up's page, or nil when it goes to a tab (PeekTrigger.popUpPeeks).
+    func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
+                                     opener: CraBrowser) -> CraBrowser?
     /// Arc's ⌥⌘-click: a link clicked in `tabID` with both keys down, the switch on. Return true when it opens
     /// in a Little Window (after Chromium's call returns).
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool
@@ -2797,7 +2801,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let source = tabID(of: browser)
         // The page opened a pop-up Chromium blocked before (a shared folder's next click): the
         // blocked pop-ups button no longer offers it (#357).
-        if let source, runtimes[source]?.blockedPopups.markOpened(url: url) == true { delegate?.browserManagerDidUpdate(source) }
+        let reopened = source.map { runtimes[$0]?.blockedPopups.markOpened(url: url) == true } ?? false
+        if reopened, let source { delegate?.browserManagerDidUpdate(source) }
+        // A pinned tab's or favorite's pop-up (a sign-in window) opens in a Peek, as its links do; the Peek's page is the
+        // pop-up, so it keeps its opener (#1371).
+        if !background, let source,
+           let host = delegate?.browserManagerPeekPopupHost(url: url, fromTab: source, pageURL: browser.currentURL,
+                                                            reopenedFromBlocked: reopened, opener: browser) {
+            return host
+        }
         // A middle click in a split's pane with Split View's switch on: the page Chromium made is a new pane
         // beside it, the opened page keeping its opener as a tab's does (#498).
         if background, let source, middleClickMakesPane(url, in: browser, tab: source),

@@ -1054,6 +1054,15 @@ extension MainWindowController {
         return true
     }
 
+    /// A pinned tab's pop-up in a Peek (PeekTrigger.popUpPeeks, #1371): the Peek hosts the page Chromium made for it.
+    func browserManagerPeekPopupHost(url: String, fromTab tabID: UUID, pageURL: String, reopenedFromBlocked: Bool,
+                                     opener: CraBrowser) -> CraBrowser? {
+        guard PeekTrigger.popUpPeeks(url, from: pageURL, inBackground: false, reopenedFromBlocked: reopenedFromBlocked,
+                                     fromPinned: store.isPinned(tabID), settings: store.settings) else { return nil }
+        CraLog.note("peek: a page's pop-up")
+        return app.openPeek(url: url, over: self, fromTab: tabID, opener: opener)
+    }
+
     /// Arc's ⌥⌘-click (LittleWindowTrigger, decided by BrowserManager): the link opens in a Little Window and the
     /// tab stays put. After Chromium's call returns, as a split pane opens: the window makes a page of its own.
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {
