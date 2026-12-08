@@ -1132,7 +1132,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    private static var loggedFreezingError = false
+    private(set) static var loggedFreezingError = false
 
     /// cra://debug?freezingState=1: each page's freezing state as Chromium has it, for scenarios.
     /// The title comes from the browser side, which a frozen page doesn't hold up.
