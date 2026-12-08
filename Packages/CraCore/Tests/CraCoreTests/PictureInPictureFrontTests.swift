@@ -77,4 +77,62 @@ struct PictureInPictureFrontTests {
         #expect(front.raisesBrowserWindowComingForward(videoOut: true, pointerDown: false, craWindowOnScreen: false,
                                                        browserWindowElsewhere: true))
     }
+
+    /// Settings open and another app in front: the press brought Cra forward with only its browser windows put behind
+    /// that app, and Settings came up over it. Every window of Cra's that app covers stays behind, and goes back in the
+    /// backmost first, so they keep their order among themselves.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    func everyCoveredWindowStaysBehindNotOnlyTheBrowsers() {
+        let browser = own(1), settings = own(2)
+        let stack = [onScreen(100, app: 9), onScreen(2), onScreen(1)]
+        #expect(PictureInPictureFront.putBehind([browser, settings], stack: stack, pid: 7)
+            == [.init(window: 1, anchor: 100), .init(window: 2, anchor: 100)])
+        // Another app's window between the two: each goes back behind the one that was over it.
+        let apart = [onScreen(100, app: 9), onScreen(2), onScreen(101, app: 8), onScreen(1)]
+        #expect(PictureInPictureFront.putBehind([settings, browser], stack: apart, pid: 7)
+            == [.init(window: 1, anchor: 101), .init(window: 2, anchor: 100)])
+    }
+
+    /// Nothing over them, a child or a sheet (it goes with its window), a window that takes neither the keys nor main
+    /// (AppKit doesn't raise it), one not shown, one on another Space (not in the stack): left alone.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    func onlyCoveredWindowsAppKitCanRaiseGoBehind() {
+        let stack = [onScreen(100, app: 9), onScreen(1), onScreen(2), onScreen(3), onScreen(4)]
+        let windows = [own(1, attached: true), own(2, takesKeys: false), own(3, shown: false), own(5)]
+        #expect(PictureInPictureFront.putBehind(windows, stack: stack, pid: 7).isEmpty)
+        #expect(PictureInPictureFront.putBehind([own(1)], stack: [onScreen(1), onScreen(100, app: 9)], pid: 7).isEmpty)
+        // The other app's window beside it, not over it.
+        let beside = [onScreen(100, app: 9, at: 2000), onScreen(1)]
+        #expect(PictureInPictureFront.putBehind([own(1)], stack: beside, pid: 7).isEmpty)
+    }
+
+    /// Settings over the browser window, clear of the other app's window, which covers the browser window only: Settings
+    /// goes along, or the browser window would go back over it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    func aWindowOverACoveredOneKeepsItsPlaceOverIt() {
+        let stack = [onScreen(100, app: 9, at: 600), onScreen(2), onScreen(1, width: 900)]
+        #expect(PictureInPictureFront.putBehind([own(1), own(2)], stack: stack, pid: 7)
+            == [.init(window: 1, anchor: 100), .init(window: 2, anchor: 100)])
+        // In front of the other app's window it stays: it was never behind that app.
+        let above = [onScreen(2), onScreen(100, app: 9, at: 600), onScreen(1, width: 900)]
+        #expect(PictureInPictureFront.putBehind([own(1), own(2)], stack: above, pid: 7) == [.init(window: 1, anchor: 100)])
+    }
+
+    /// One app's window covers the browser window only, and another behind it only the part of Settings that sticks out
+    /// past the browser window: each behind its own, the browser window would go back over Settings.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1411"))
+    func aLowerWindowNeverGoesBackOverTheOneAboveIt() {
+        let stack = [onScreen(100, app: 9, at: -400), onScreen(101, app: 8, at: 600), onScreen(2, at: 200), onScreen(1)]
+        #expect(PictureInPictureFront.putBehind([own(1), own(2)], stack: stack, pid: 7)
+            == [.init(window: 1, anchor: 101), .init(window: 2, anchor: 101)])
+    }
+
+    private func own(_ number: Int, shown: Bool = true, attached: Bool = false, takesKeys: Bool = true) -> PictureInPictureFront.OwnWindow {
+        .init(number: number, shown: shown, attached: attached, takesKeys: takesKeys)
+    }
+
+    /// A window in the window server's list: Cra's (pid 7) unless `app` says another's.
+    private func onScreen(_ number: Int, app: Int32 = 7, at x: CGFloat = 0, width: CGFloat = 500) -> StackedWindow {
+        StackedWindow(number: number, pid: app, bounds: CGRect(x: x, y: 0, width: width, height: 500))
+    }
 }

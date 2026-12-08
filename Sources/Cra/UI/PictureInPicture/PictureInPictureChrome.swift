@@ -56,7 +56,7 @@ final class PictureInPictureChrome {
     // MARK: In front for the window (#741)
 
     /// macOS gives a trackpad pinch only to the app in front, and Arc's window resizes on a pinch once a click on it has
-    /// brought Arc forward: a press on Cra's brings Cra forward too (PictureInPictureFront), its browser windows left
+    /// brought Arc forward: a press on Cra's brings Cra forward too (PictureInPictureFront), its other windows left
     /// where they were.
     private var front = PictureInPictureFront()
     /// A click or a key in another of Cra's windows while it is in front for the window: the user is using Cra.
@@ -66,10 +66,10 @@ final class PictureInPictureChrome {
     /// Cra comes forward) isn't in use, and an automatic Picture in Picture's video stays out.
     var isInFrontForWindow: Bool { front.inFrontForWindow }
 
-    /// The browser windows' part as Cra comes forward for the window, set by AppDelegate (scripts/test-pip-overlay.sh
+    /// The other windows' part as Cra comes forward for the window, set by AppDelegate (scripts/test-pip-overlay.sh
     /// has none): called just before the activation, it returns what to call as the activation lands, `last` on the
     /// final call.
-    var browserWindowsComingForward: (() -> (_ last: Bool) -> Void)?
+    var windowsComingForward: (() -> (_ last: Bool) -> Void)?
 
     /// Whether one of Cra's browser windows is open on another Space, set by AppDelegate: coming forward then takes the
     /// user there (#1275).
@@ -96,11 +96,15 @@ final class PictureInPictureChrome {
             break
         }
         CraLog.note("pip: a press on the window brings Cra forward (#741)")
-        // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would.
-        guard !HitchMonitor.background else { return front.craLeft() }
         // The overlay is made key only after the activation: a panel made key before made AppKit count Cra as active
         // while the window server didn't, and the activation did nothing.
-        let landed = browserWindowsComingForward?()
+        let landed = windowsComingForward?()
+        // A test copy behind the user's apps never takes the front (HitchMonitor.background): it says it would, and
+        // the windows it put out of sight for that come straight back.
+        guard !HitchMonitor.background else {
+            landed?(true)
+            return front.craLeft()
+        }
         NSApp.activate(ignoringOtherApps: true)
         for delay in [0.15, 0.4] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak overlay] in
@@ -456,9 +460,18 @@ final class PictureInPictureChrome {
         for o in overlays.values { o.controls.debugScrub(CGFloat(fraction)) }
     }
 
+    /// `cra://debug?pipPoint=1`: where scenario.sh's `click pip` presses, in the window's lower left quarter (clear of
+    /// the buttons), top-left screen points.
+    func debugPoint() -> String {
+        guard let o = overlays.values.first, let top = NSScreen.screens.first?.frame.maxY else { return "none" }
+        return "\(Int(o.frame.minX + o.frame.width / 4)) \(Int(top - o.frame.minY - o.frame.height / 4))"
+    }
+
     /// `cra://debug?pipClick=<n>`: the overlay pressed and let go in its lower left quarter (clear
-    /// of the buttons) as the last click of `n` quick ones, the way AppKit sends a double click.
-    func debugClick(_ count: Int) {
+    /// of the buttons) as the last click of `n` quick ones, the way AppKit sends a double click. With `&behind=1` the press
+    /// is taken as one with Cra behind another app: a test copy on a Mac in use can count itself active for AppKit
+    /// while another app is in front (#1411).
+    func debugClick(_ count: Int, behind: Bool = false) {
         for o in overlays.values {
             guard let view = o.contentView as? PictureInPictureOverlayView else { continue }
             let at = NSPoint(x: o.frame.width / 4, y: o.frame.height / 4)
@@ -466,7 +479,7 @@ final class PictureInPictureChrome {
                 guard let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: o.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1) else { continue }
                 // As a real click does on its way through the overlay (`PictureInPictureOverlay.sendEvent`, #741).
-                if type == .leftMouseDown { pressed(on: o); view.mouseDown(with: e) } else { view.mouseUp(with: e) }
+                if type == .leftMouseDown { pressed(on: o, craActive: behind ? false : nil); view.mouseDown(with: e) } else { view.mouseUp(with: e) }
             }
         }
     }
