@@ -701,6 +701,9 @@ extension AppDelegate {
         // closeLeavesFullScreenFirst=1 (#1238): a window closed in full screen leaves it first and closes once out, as on
         // macOS 27, where closing it on its Space left the Space behind ("full screen close: …" lines).
         if let v = dict["closeLeavesFullScreenFirst"] { MainWindowController.closeLeavesFullScreenFirstForTests = v == "1"; return true }
+        // failFullScreenEntry=<n> (#1289): AppKit fails the next n of Cra's own full-screen entries, as macOS 27 failed
+        // ⌘N's window from a window in full screen ("full screen: failed to enter, trying once more").
+        if let v = dict["failFullScreenEntry"], let n = Int(v) { MainWindowController.failFullScreenEntryForTests = max(0, n); return true }
         if let spec = dict["snapshot"], let out = dict["out"] { ViewSnapshot.write(spec, in: main.window, to: out); return true }
         // newTabRow=<label> (#788): "new tab row <label>: fill=… ink=… lifted=… hovered=…", how the sidebar's New Tab
         // row draws now (NewTabRowView.debugLook).

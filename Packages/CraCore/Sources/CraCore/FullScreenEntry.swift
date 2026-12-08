@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// One window's way into full screen when Cra asks for it: a new window from one in full screen (#528), or one that
@@ -7,11 +8,26 @@ import Foundation
 /// mid-move: the window stayed window-sized in a black full-screen Space, with no window buttons, and the command bar
 /// never came (GitHub #1289). An ask while an entry is under way is left alone, and what it wanted done once there
 /// joins what the first one wanted.
+///
+/// 0.1.67 on macOS 27.2.1 still left ⌘N's window windowed in a black "Fullscreen" Space, now with its buttons: Cra asked
+/// in the same turn that showed the window, AppKit made the Space and failed the entry 0.07 s in, and the green button
+/// then made a second Space (#1289, #1318). The ask now waits until the window is on the active Space, and Cra toggles on a
+/// later turn, as Chromium posts its own toggle. An entry AppKit fails anyway is tried once more.
 public struct FullScreenEntry {
     /// When Cra toggled full screen, while AppKit hasn't said yet that the window got there or failed to.
     public private(set) var since: Date?
     /// AppKit answers within a second or two; an entry it never answers stops holding later asks after this.
     public static let answerWithin: TimeInterval = 5
+    /// A window that never reaches the active Space (it stays on another desktop) goes in from where it is after this.
+    public static let spaceWithin: TimeInterval = 1
+    /// How often an ask that got `.notYet` comes back.
+    public static let askAgainAfter: TimeInterval = 0.05
+    /// A failed entry is tried again once the move it started has settled.
+    public static let retryAfter: TimeInterval = 0.5
+    /// When the window was first asked while not on the active Space.
+    private var notOnSpaceSince: Date?
+    /// The entry under way is already the second try.
+    private var retrying = false
 
     public var entering: Bool { since != nil }
 
@@ -22,19 +38,58 @@ public struct FullScreenEntry {
         case toggle
         /// An entry is under way: wait for it.
         case wait
+        /// The window isn't on the active Space yet: ask again after `askAgainAfter`.
+        case notYet
         /// Nothing to do (already there, not visible, or not meant to be in full screen): go on at once.
         case skip
     }
 
-    /// An ask to bring the window into full screen. `inFullScreen` is AppKit's style mask.
-    public mutating func ask(visible: Bool, wantsFullScreen: Bool, inFullScreen: Bool, now: Date = Date()) -> Answer {
+    /// An ask to bring the window into full screen. `inFullScreen` is AppKit's style mask, `onActiveSpace` the window's
+    /// `isOnActiveSpace`.
+    public mutating func ask(visible: Bool, wantsFullScreen: Bool, inFullScreen: Bool, onActiveSpace: Bool = true,
+                             now: Date = Date()) -> Answer {
         if let since, now.timeIntervalSince(since) < Self.answerWithin { return .wait }
         since = nil
-        guard visible, wantsFullScreen, !inFullScreen else { return .skip }
+        guard visible, wantsFullScreen, !inFullScreen else { notOnSpaceSince = nil; return .skip }
+        if !onActiveSpace {
+            let first = notOnSpaceSince ?? now
+            notOnSpaceSince = first
+            if now.timeIntervalSince(first) < Self.spaceWithin { return .notYet }
+        }
+        notOnSpaceSince = nil
         since = now
         return .toggle
     }
 
-    /// AppKit said the window got to full screen, or failed to.
-    public mutating func ended() { since = nil }
+    /// AppKit said the window got to full screen.
+    public mutating func ended() {
+        since = nil
+        retrying = false
+    }
+
+    public enum Failure: Equatable, Sendable {
+        /// Ask again after `retryAfter`; what was to happen once there waits for that try.
+        case retry
+        /// Go on in the window as it is.
+        case giveUp
+    }
+
+    /// AppKit said the window failed to get to full screen. Behind a locked screen it fails every time, and the unlock asks
+    /// again (#426).
+    public mutating func failed(screenLocked: Bool) -> Failure {
+        since = nil
+        guard !retrying, !screenLocked else { retrying = false; return .giveUp }
+        retrying = true
+        return .retry
+    }
+
+    /// Whether a window in full screen took its screen, for cra.log's "full screen: in" line (#1318). On a screen with a
+    /// camera housing the window ends below it, at the menu bar's height: 33 pt on a 16" MacBook Pro whose safe-area
+    /// inset (`topInset`) says 32. A window that fills the rest fills it too.
+    public static func fills(window: CGRect, screen: CGRect, topInset: CGFloat) -> Bool {
+        let close = { (a: CGFloat, b: CGFloat) in abs(a - b) < 0.5 }
+        guard close(window.minX, screen.minX), close(window.width, screen.width), close(window.minY, screen.minY) else { return false }
+        let gap = screen.maxY - window.maxY
+        return abs(gap) < 0.5 || (topInset > 0 && gap > 0 && gap <= topInset + 1.5)
+    }
 }
