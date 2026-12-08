@@ -2724,6 +2724,11 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 // Chrome's active tab follows the page Cra focuses, so extensions see the tab the user is on. A page Cra hosts
 // is never attached to Chrome's window (cra_hosted_page.h), so this moves nothing.
 - (void)makeChromeActiveTab {
+  // An extension's side panel is no tab in Chrome: a click in it leaves the page beside it active, which is the tab
+  // the panel's extension acts on (Muse from Meta's "Let Muse control this tab", GitHub #1182).
+  if (_sidePanel) {
+    return;
+  }
   PageHost* host = _contents ? HostOf(_contents) : nullptr;
   if (!host) {
     return;

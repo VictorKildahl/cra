@@ -23,6 +23,8 @@ extension AppDelegate {
         }
         // What the side panel's close button does (scripts/scenario.sh).
         if dict["sidePanel"] == "close" { main.sidePanel.hide(); return true }
+        // A click in the side panel's page: it takes the focus (sidePanel=focus).
+        if dict["sidePanel"] == "focus" { main.sidePanel.debugFocus(); return true }
         // An expression's value in the side panel's page, to cra.log (a relaunched Cra's stdout isn't kept).
         if let js = dict["sidePanelJS"] { main.sidePanel.debugEvaluate(js); return true }
         // sidePanelHeaderAboveOn=1|0: Settings ▸ Extensions ▸ Side panels ▸ "Show the side panel's name above its page"
