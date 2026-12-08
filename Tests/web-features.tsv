@@ -133,7 +133,7 @@ delegate	RequestImmersivePlaybackConfirmation	n/a: XR headsets only	immersive pl
 delegate	OnAttached	n/a: Chrome's own tab strip bookkeeping	a page joining a Browser
 delegate	OnDetaching	n/a: Chrome's own tab strip bookkeeping	a page leaving a Browser
 feature	notification permission	scenarios page-permission-prompts	Notification.requestPermission
-feature	page notification after Allow	scenarios page-notification-center	new Notification(), shown through Cra's own notification center
+feature	page notification after Allow	scenarios page-notification-center,page-notification-delivered	new Notification(), shown through Cra's own notification center and kept by macOS
 feature	location permission	scenarios page-permission-prompts	navigator.geolocation
 feature	camera and microphone permission	scenarios permission-doubled-request,permission-element-system-denied	getUserMedia, <permission> element
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess

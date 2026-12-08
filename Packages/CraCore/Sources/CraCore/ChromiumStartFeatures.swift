@@ -28,6 +28,18 @@ public enum ChromiumStartFeatures {
         enabled(macOSMajor: macOSMajor) + (macOSMajor >= 15 ? [nativeSharePicker] : [])
     }
 
+    /// Cra's engine switch (cra-notifications-modern-client.patch) that posts page banners from Cra's process through
+    /// UNUserNotificationCenter, as Notify Me does. macOS keeps an app on one kind of notification client, and once
+    /// 0.1.65–0.1.67 had used UNUserNotificationCenter it refused Chromium's NSUserNotificationCenter banners on that
+    /// Mac for good, so no page could notify (GitHub #1310).
+    public static let modernNotifications = "CraModernNotifications"
+
+    /// What Cra hands the engine at start: `all(macOSMajor:)`, then page banners on UNUserNotificationCenter on every
+    /// Mac, so Cra's process is one modern notification client everywhere.
+    public static func atStart(macOSMajor: Int) -> [String] {
+        all(macOSMajor: macOSMajor) + [modernNotifications]
+    }
+
     /// The macOS major version a scenario says it is (`CRA_MACOS_MAJOR`), else the Mac's own.
     public static func macOSMajor(environment: [String: String], actual: Int) -> Int {
         environment["CRA_MACOS_MAJOR"].flatMap { Int($0) } ?? actual

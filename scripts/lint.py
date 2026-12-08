@@ -45,11 +45,12 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       Packages/CraCore importing AppKit, Cocoa, SwiftUI, UIKit or CraCEF. The core is models and
       decisions that build and test without a window or Chromium (#51); what needs one stays in
       the app, with the pure part in CraCore (Shortcut over KeyChord, FaviconCache over FaviconKey).
-  user-notifications-in-app
-      UserNotifications (UNUserNotificationCenter) anywhere in Sources/Cra. Chromium posts every page banner from Cra's
-      own process through NSUserNotificationCenter, and macOS serves an app one kind of client: once Notify Me had used
-      UNUserNotificationCenter (0.1.65), macOS dropped every page notification ("You can't mix modern clients with
-      legacy clients", GitHub #1310). Cra's own notices go through SystemPageWatchNotificationCenter, on that center.
+  legacy-notifications-in-app
+      NSUserNotificationCenter or NSUserNotification anywhere in Sources/Cra. macOS keeps an app on one kind of
+      notification client and remembers it: once 0.1.65-0.1.67 had used UNUserNotificationCenter, it refused every
+      NSUserNotificationCenter banner from Cra for good ("You can't mix modern clients with legacy clients", GitHub
+      #1310). Notify Me and Chromium's page banners (CraModernNotifications) both go through UNUserNotificationCenter;
+      Cra's own notices through SystemPageWatchNotificationCenter.
   page-capture-one-at-a-time
       Page.captureScreenshot sent straight to a page (sendDevToolsMethod) anywhere but Services/PageCapture.swift.
       Chromium takes a clipped or full-page capture by emulating a size on the live page, and a capture started inside
@@ -114,7 +115,7 @@ PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift", *(f"App/AppDelegate+D
                 "Services/HitchMonitor.swift", "Services/Diagnostics.swift", "Services/ExtensionActions.swift",
                 "UI/Settings/SettingsWindowController.swift"}
 PERF_NAME = re.compile(r"\b(?:Perf(?:[A-Z]\w*)?|PerformancePane)\b")
-USER_NOTIFICATIONS = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:\w+\s+)?UserNotifications\b|\bUN\w*Notification\w*\b")
+LEGACY_NOTIFICATIONS = re.compile(r"\bNSUserNotification\w*\b")
 NETWORK = re.compile(r"\bURLSession\b|\bCFNetwork\b|\bNWConnection\b|\bNWPathMonitor\b|^\s*import\s+Network\b|\bCFSocket\w*|\bCFStream\w*|\bsocket\(")
 CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift", "Services/LiveFolderManager.swift",
                "Services/SidebarIntegrity.swift", "App/AppComposition.swift"}
@@ -273,8 +274,8 @@ def findings():
                 hit("wait-until-exit", rel, i)
             if noescape_block_in_c_type(raw):
                 hit("noescape-block-in-c-type", rel, i)
-            if USER_NOTIFICATIONS.search(line):
-                hit("user-notifications-in-app", rel, i)
+            if LEGACY_NOTIFICATIONS.search(line):
+                hit("legacy-notifications-in-app", rel, i)
             if 'sendDevToolsMethod("Page.captureScreenshot"' in line and rel != "Services/PageCapture.swift":
                 hit("page-capture-one-at-a-time", rel, i)
             if rel.startswith(PERF_DIRS):

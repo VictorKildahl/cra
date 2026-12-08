@@ -1,4 +1,5 @@
 import Foundation
+@preconcurrency import UserNotifications
 
 /// Max ▸ Notify Me with the production service and notifier, a manual clock, a scripted site and a scripted model: what
 /// each check leaves in page-watches.json and which notifications go out, never the wall clock or a real page.
@@ -51,14 +52,15 @@ enum PageWatchServiceTests {
     }
 
     // promise: #1310
-    /// Notify Me posts on Cra's NSUserNotificationCenter, the one Chromium posts page banners through from Cra's process:
-    /// UNUserNotificationCenter beside it made macOS drop every page notification (#1310). The relay stays that center's
-    /// delegate whoever sets one, hands Chromium its notifications, and keeps Notify Me's to itself.
+    /// Notify Me posts on Cra's UNUserNotificationCenter, the one Chromium's page banners go through from Cra's process
+    /// (CraModernNotifications): macOS refuses an app's NSUserNotificationCenter banners for good once it has used the
+    /// newer center (#1310). The relay stays that center's delegate whoever sets one, hands Chromium its notifications,
+    /// and keeps Notify Me's to itself.
     @MainActor
     static func notifyMeAndPageBannersShareOneCenter() async {
-        let made = (NSUserNotificationCenter.self as AnyObject).perform(NSSelectorFromString("_centerForBundleIdentifier:"),
-                                                                        with: "dk.kildahl.cra.harness")
-        guard let center = made?.takeUnretainedValue() as? NSUserNotificationCenter else {
+        let alloc = (UNUserNotificationCenter.self as AnyObject).perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject
+        let made = alloc?.perform(NSSelectorFromString("initWithBundleIdentifier:"), with: "dk.kildahl.cra.harness")
+        guard let center = made?.takeUnretainedValue() as? UNUserNotificationCenter else {
             return expect(false, "a notification center for the harness")
         }
         let first = ChromiumDelegate()
@@ -76,54 +78,67 @@ enum PageWatchServiceTests {
         var active = true
         relay.own = { opened.append($0) }
         relay.ownBanner = { !active }
-        let page = NSUserNotification()
-        page.userInfo = ["notificationId": "slack-1"]
-        let own = NSUserNotification()
-        own.userInfo = [PageWatchNotifier.urlKey: kettle, PageWatchNotifier.watchKey: "w"]
-        for note in [page, own] { note.setValue(NSUserNotification.ActivationType.contentsClicked.rawValue, forKey: "activationType") }
+        guard let page = notification(["notificationId": "slack-1"]),
+              let own = notification([PageWatchNotifier.urlKey: kettle, PageWatchNotifier.watchKey: "w"]),
+              let pageClick = response(page), let ownClick = response(own) else {
+            return expect(false, "notifications and clicks for the harness")
+        }
 
-        relay.userNotificationCenter(center, didActivate: page)
-        relay.userNotificationCenter(center, didActivate: own)
+        relay.userNotificationCenter(center, didReceive: pageClick) {}
+        relay.userNotificationCenter(center, didReceive: ownClick) {}
         try? await Task.sleep(nanoseconds: 20_000_000)
-        expect(chromium.activated == ["slack-1"], "a page's click goes to Chromium, not Notify Me's: \(chromium.activated)")
+        expect(chromium.clicked == ["slack-1"], "a page's click goes to Chromium, not Notify Me's: \(chromium.clicked)")
         expect(opened.map { $0[PageWatchNotifier.urlKey] } == [kettle], "Notify Me's click opens its page: \(opened)")
 
-        expect(relay.userNotificationCenter(center, shouldPresent: page), "a page's banner shows as Chromium says, Cra in front or not")
-        expect(!relay.userNotificationCenter(center, shouldPresent: own), "no Notify Me banner while Cra is in front (the toast says it)")
+        func presented(_ note: UNNotification) async -> UNNotificationPresentationOptions {
+            await withCheckedContinuation { done in relay.userNotificationCenter(center, willPresent: note) { done.resume(returning: $0) } }
+        }
+        expect(await presented(page) == ChromiumDelegate.options, "a page's banner shows as Chromium says, Cra in front or not")
+        expect(chromium.presented == ["slack-1"], "Chromium is asked about its own banner only: \(chromium.presented)")
+        expect(await presented(own) == [.list], "no Notify Me banner while Cra is in front (the toast says it)")
         active = false
-        expect(relay.userNotificationCenter(center, shouldPresent: own), "a Notify Me banner while Cra is behind")
+        expect(await presented(own).contains(.banner), "a Notify Me banner while Cra is behind")
+        expect(relay.debugState.hasSuffix("page banners presented 1"), "macOS presenting a page's banner is counted: \(relay.debugState)")
 
-        relay.userNotificationCenter(center, didRemoveDeliveredNotifications: [page, own] as NSArray)
-        relay.userNotificationCenter(center, didDismissAlert: own)
-        expect(chromium.removed == [["slack-1"]] && chromium.dismissed.isEmpty, "Chromium hears only of its own going: \(chromium.removed)")
-
-        relay.userNotificationCenter(center, didDeliver: page)
-        expect(relay.debugState.hasSuffix("page notifications delivered 1"), "macOS taking a page's notification is counted: \(relay.debugState)")
-
-        // Its service stops: nothing to hand on to, and the relay still answers.
+        // Its service goes: nothing to hand on to, and the relay still answers.
         center.delegate = nil
         expect(center.delegate === relay && relay.chromium == nil, "Chromium clearing its delegate leaves the relay")
-        relay.userNotificationCenter(center, didActivate: page)
-        expect(chromium.activated.count == 1, "nothing goes to a delegate Chromium let go of")
+        relay.userNotificationCenter(center, didReceive: pageClick) {}
+        expect(chromium.clicked.count == 1, "nothing goes to a delegate Chromium let go of")
+        expect(await presented(page).contains(.banner), "a page's banner still shows with no Chromium delegate")
     }
 
-    /// Chromium's AlertNSNotificationCenterDelegate as the relay sees it, private methods included.
-    final class ChromiumDelegate: NSObject, NSUserNotificationCenterDelegate {
-        var activated: [String] = []
-        var dismissed: [String] = []
-        var removed: [[String]] = []
-        private func id(_ note: NSUserNotification) -> String { note.userInfo?["notificationId"] as? String ?? "?" }
-        func userNotificationCenter(_ center: NSUserNotificationCenter, didActivate notification: NSUserNotification) {
-            activated.append(id(notification))
+    /// A delivered notification with `userInfo`, as the center hands its delegate one.
+    private static func notification(_ userInfo: [String: String]) -> UNNotification? {
+        let content = UNMutableNotificationContent()
+        content.userInfo = userInfo
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        return (UNNotification.self as AnyObject).perform(NSSelectorFromString("notificationWithRequest:date:"), with: request, with: Date())?
+            .takeUnretainedValue() as? UNNotification
+    }
+
+    /// A click on `note` itself.
+    private static func response(_ note: UNNotification) -> UNNotificationResponse? {
+        (UNNotificationResponse.self as AnyObject).perform(NSSelectorFromString("responseWithNotification:actionIdentifier:"),
+                                                          with: note, with: UNNotificationDefaultActionIdentifier)?
+            .takeUnretainedValue() as? UNNotificationResponse
+    }
+
+    /// Chromium's AlertUNNotificationCenterDelegate as the relay sees it.
+    final class ChromiumDelegate: NSObject, UNUserNotificationCenterDelegate {
+        static let options: UNNotificationPresentationOptions = [.banner, .list]
+        var clicked: [String] = []
+        var presented: [String] = []
+        private func id(_ note: UNNotification) -> String { note.request.content.userInfo["notificationId"] as? String ?? "?" }
+        func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+            presented.append(id(notification))
+            completionHandler(Self.options)
         }
-        func userNotificationCenter(_ center: NSUserNotificationCenter, shouldPresent notification: NSUserNotification) -> Bool { true }
-        @objc(userNotificationCenter:didDismissAlert:)
-        func userNotificationCenter(_ center: NSUserNotificationCenter, didDismissAlert notification: NSUserNotification) {
-            dismissed.append(id(notification))
-        }
-        @objc(userNotificationCenter:didRemoveDeliveredNotifications:)
-        func userNotificationCenter(_ center: NSUserNotificationCenter, didRemoveDeliveredNotifications notifications: NSArray) {
-            removed.append(notifications.compactMap { ($0 as? NSUserNotification).map(id) })
+        func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                    withCompletionHandler completionHandler: @escaping () -> Void) {
+            clicked.append(id(response.notification))
+            completionHandler()
         }
     }
 

@@ -686,7 +686,7 @@ extension AppDelegate {
         // notifications=<label>: Cra's notification center, which Notify Me and Chromium's page banners share, and the
         // relay that keeps both on it (GitHub #1310; Tests/Scenarios/page-notification-center.scenario).
         if let label = dict["notifications"] {
-            CraLog.note("notifications \(label): \(PageWatchNotifier.debugSystemCenter)")
+            Task { @MainActor in CraLog.note("notifications \(label): \(await PageWatchNotifier.debugSystemCenter())") }
             return true
         }
         // The n-th space icon's tip, without a pointer.
