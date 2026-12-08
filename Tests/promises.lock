@@ -2960,6 +2960,9 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theLastPickDecidesWhetherItIsRemembered  fc5aac18cdde
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theOtherPicksStayPictures  dfac5afa988d
 #1399  Tests/Scenarios/app-icon-layered.scenario  e564d411cb15
+#1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
+#1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
+#1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayPageComesBackWhenUsedAgain  a399b42147bf
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSwipedAwayRowLeavesTheList  9bd2fdc76f13
 #1407  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::clearHistoryForgetsTheSwipedAwayPages  b9efaf0bfe05
