@@ -2643,6 +2643,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).
+    /// Settings ▸ Profiles with `profileID` selected, used when profile creation asks to continue
+    /// into its optional advanced network settings.
+    func showProfileSettings(profileID: UUID?) {
+        showSettingsWindow()
+        settingsController?.showProfile(profileID)
+    }
+
     func showShortcutSettings(_ action: String) {
         showSettingsWindow()
         settingsController?.showShortcut(action)

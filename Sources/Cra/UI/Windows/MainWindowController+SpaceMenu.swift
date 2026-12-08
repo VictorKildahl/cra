@@ -156,9 +156,10 @@ extension MainWindowController {
     /// Settings ▸ Profiles ▸ Create Profile…: the same dialog over Settings, no space ticked.
     func showNewProfileDialog(over window: NSWindow, ticked: Set<UUID> = []) {
         DialogPanel.present(over: window) { close in
-            NewProfileDialog(spaces: profileSpaces, ticked: ticked, onCreate: { [weak self] name, ids in
-                self?.createProfile(name: name, forSpaces: ids)
+            NewProfileDialog(spaces: profileSpaces, ticked: ticked, onCreate: { [weak self] name, ids, configureNetwork in
+                guard let profile = self?.createProfile(name: name, forSpaces: ids) else { return }
                 close()
+                if configureNetwork { self?.app.showProfileSettings(profileID: profile.id) }
             }, onCancel: close)
         }
     }
@@ -172,7 +173,7 @@ extension MainWindowController {
                 store.setProfile(p, forSpace: id)
                 close()
             }, onCreate: { [weak self] name, ids in
-                self?.createProfile(name: name, forSpaces: ids)
+                _ = self?.createProfile(name: name, forSpaces: ids)
                 close()
             }, onCancel: close)
         }
@@ -181,9 +182,10 @@ extension MainWindowController {
     /// The spaces a profile can be given to: every space but incognito ones, in sidebar order.
     private var profileSpaces: [Space] { store.orderedSpaces.filter { !store.isIncognito(space: $0.id) } }
 
-    private func createProfile(name: String, forSpaces ids: Set<UUID>) {
+    private func createProfile(name: String, forSpaces ids: Set<UUID>) -> BrowserProfile {
         let p = store.createProfile(name: name)
         for s in profileSpaces where ids.contains(s.id) { store.setProfile(p.id, forSpace: s.id) }
+        return p
     }
     /// Manage Spaces…: the Library on its Spaces page, every space side by side.
     func showManageSpaces() { showLibrary(.spaces) }

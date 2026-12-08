@@ -59,6 +59,9 @@ final class SettingsNavigation {
 
     func show(_ t: SettingsTab) { if t != tab { tab = t } }
 
+    /// The profile the Profiles pane selects when shown (a newly created profile whose optional
+    /// advanced network configuration the user asked for).
+    var requestedProfile: UUID?
     /// The action Shortcuts opens on: Use Both's toast's "Edit the shortcut" (#374).
     var shortcut: String?
     /// The first tab's Share Cra with a Friend sheet is up.
@@ -112,6 +115,10 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show(_ tab: SettingsTab) { nav.show(tab) }
+    func showProfile(_ profileID: UUID?) {
+        nav.requestedProfile = profileID
+        nav.show(.profiles)
+    }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action

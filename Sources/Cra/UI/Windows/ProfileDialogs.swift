@@ -122,7 +122,7 @@ struct ChangeProfileDialog: View {
 
     var body: some View {
         if creating {
-            NewProfileDialog(spaces: others, ticked: [space.id], onCreate: onCreate, onCancel: onCancel)
+            NewProfileDialog(spaces: others, ticked: [space.id], onCreate: { name, ids, _ in onCreate(name, ids) }, onCancel: onCancel)
         } else {
             picker
         }
