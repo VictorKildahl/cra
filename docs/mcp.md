@@ -346,7 +346,8 @@ lists its controls, and the site's notes when it's another site. `changes=false`
   While only some profiles are open to agents, each profile keeps its own in `Notes/<profile>/`
   and the shared ones are hidden (they can't say which profile wrote them); a profile's own notes,
   once there, are the ones used under All profiles too. Without a `tabId`, notes are the profile's
-  of the space the agent would work in.
+  of the space the agent would work in. A clean windowless tab (`clean=true`) has none: it holds
+  nothing of the user's, so `site_notes` on it is refused and its snapshots carry no notes (#1362).
   They count as page content: a page could have talked an agent into writing them. Cra never
   reads them itself.
 - `history_search` reads Cra's history (web pages only, newest first), only while **Let agents

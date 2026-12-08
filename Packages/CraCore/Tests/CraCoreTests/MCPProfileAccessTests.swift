@@ -113,6 +113,23 @@ struct MCPProfileAccessTests {
         #expect(MCPNotesLocation.shared.folder == nil && MCPNotesLocation.profile("default").folder == "default")
     }
 
+    /// A clean windowless tab (tab_open clean=true) has no site notes: its folder isn't one of the user's
+    /// profiles, and read as Default it reached Default's notes (or the shared ones) with Default closed to agents.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1362"))
+    func aCleanTabHasNoSiteNotes() {
+        let chromium = "/Users/me/Library/Application Support/Cra/Chromium"
+        let clean = chromium + "/" + MCPCleanProfile.folderName(connection: UUID())
+        for limited in [false, true] {
+            #expect(MCPNotesLocation.forTab(profilePath: clean, profile: nil, profileFileExists: false, limited: limited) == nil)
+            #expect(MCPNotesLocation.forTab(profilePath: clean + "/", profile: nil, profileFileExists: true, limited: limited) == nil)
+        }
+        // The user's own profiles keep their notes as before.
+        #expect(MCPNotesLocation.forTab(profilePath: chromium + "/Default", profile: nil, profileFileExists: false, limited: true) == .profile("default"))
+        #expect(MCPNotesLocation.forTab(profilePath: chromium + "/Profile 1", profile: work, profileFileExists: false, limited: false) == .shared)
+        #expect(MCPNotesLocation.forTab(profilePath: nil, profile: work, profileFileExists: true, limited: false) == .profile(work.uuidString))
+        #expect(MCPNotesLocation.forTab(profilePath: chromium + "/Agent Clean not-a-uuid", profile: nil, profileFileExists: false, limited: true) == .profile("default"))
+    }
+
     /// mcp.json keys profiles as history does, so a visit's profiles and the checked ones compare.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"))
     func profilesAreKeyedAsHistoryKeysThem() {

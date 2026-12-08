@@ -13,8 +13,9 @@ final class MCPCDP {
     }
     let browser: CraBrowser
     let canContinue: () -> Bool
-    /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer.
-    var notesPlace: (String) -> MCPNotesLocation = { _ in .shared }
+    /// Where the page's site notes are for the agent (MCPNotesLocation): the tab's profile decides, given by MCPServer;
+    /// nil for a clean tab, which has none (#1362).
+    var notesPlace: (String) -> MCPNotesLocation? = { _ in .shared }
     init(_ browser: CraBrowser, canContinue: @escaping () -> Bool) {
         self.browser = browser; self.canContinue = canContinue
     }
@@ -1053,7 +1054,7 @@ final class MCPPage {
 
     private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil) async throws -> [String: Any] {
         var result = try await collect(cdp, interactive: interactive, query: query)
-        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty {
+        if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
         }
@@ -1214,7 +1215,7 @@ final class MCPPage {
         if !writes.isEmpty { out["network"] = writes }
         if unsettled { out["unsettled"] = "The page was still busy 1.5 s after the action; read it again to be sure." }
         if let site = MCPSiteNotes.site(url), url != before.url, MCPSiteNotes.site(before.url) != site,
-           let notes = MCPPage.notes(for: site, at: cdp.notesPlace(site)), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
+           let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty { out["notes"] = String(notes.prefix(1000)) }
         return out
     }
 
@@ -1340,11 +1341,12 @@ final class MCPPage {
     }
 
     /// Where `site`'s notes are for an agent in `profile`: the profile's own file once it has one, else the shared one
-    /// under All profiles (MCPNotesLocation).
-    static func notesLocation(for site: String, profile: UUID?, limited: Bool) -> MCPNotesLocation {
+    /// under All profiles (MCPNotesLocation); none for a tab in a clean profile at `profilePath` (#1362).
+    static func notesLocation(for site: String, profilePath: String? = nil, profile: UUID?, limited: Bool) -> MCPNotesLocation? {
         let own = folder(.profile(MCPProfileAccess.key(profile)))
-        return .of(profile: profile, profileFileExists: isOwn(own, folder: true) && isOwn(own.appendingPathComponent(MCPSiteNotes.fileName(site)), folder: false),
-                   limited: limited)
+        return .forTab(profilePath: profilePath, profile: profile,
+                       profileFileExists: isOwn(own, folder: true) && isOwn(own.appendingPathComponent(MCPSiteNotes.fileName(site)), folder: false),
+                       limited: limited)
     }
 
     static func notes(for site: String, at place: MCPNotesLocation) -> String? {
