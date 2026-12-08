@@ -74,7 +74,10 @@ into `chrome/browser` and hooks `ChromeContentBrowserClient::CreateLoginDelegate
 to Chromium's normal prompt. The same network feature uses the layer's first-load hold
 (`browserShouldDelayInitialLoad`/`resumeInitialLoad`) so a managed profile's proxy preference and
 documented emulation overrides are written before a first navigation, and `CancelFetches` to stop
-an isolated proxy connection test's unanswered request without touching other profiles. See
+an isolated proxy connection test's unanswered request without touching other profiles. The layer's
+profile migration also preserves a deliberate `webrtc.ip_handling_policy` of
+`disable_non_proxied_udp` instead of clearing it as a pre-feature value, so creating an
+off-the-record profile cannot silently remove a proxied profile's direct-IP protection. See
 [profile-network.md](profile-network.md).
 
 ## Waiting on the bridge

@@ -221,9 +221,11 @@ Native Chromium pages are the target of this contribution. WebKit-backed protect
 WebKit's networking and do not implement Chromium's per-profile proxy preference or DevTools
 emulation surface; Cra must not claim that those pages honor the configuration. The compatibility
 CEF bridge can apply profile preferences that existed before this feature, but it does not implement
-the new first-load emulation hold, proxy-auth hook or general fetch cancellation. The interface is
-therefore accurate about Chromium-only emulation, and secondary-engine behavior requires a separate
-upstream enhancement before it can be claimed.
+the new first-load emulation hold, proxy-auth hook or general fetch cancellation. The Chromium
+layer must also preserve the deliberate `disable_non_proxied_udp` value when off-the-record
+profiles are created; the prebuilt engine predates that adjustment. The interface is therefore
+accurate about Chromium-only emulation, and secondary-engine behavior requires a separate upstream
+enhancement before it can be claimed.
 
 Incognito pages are deliberately excluded from persistent emulation. They do not have a separate
 network configuration either. Chromium's off-the-record profile shares the original profile's

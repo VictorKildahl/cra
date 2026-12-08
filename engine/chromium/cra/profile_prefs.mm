@@ -117,8 +117,13 @@ void ApplySettings(Profile* profile) {
   // an address to connect to. macOS asks for Local Network access the first time a page does that, as it does for
   // Chrome and Arc. Cra used to offer no local address at all (default_public_interface_only, mDNS off), which
   // kept that question away but left such calls nothing to offer. The pref it stored is cleared back to Chrome's
-  // default.
-  prefs->ClearPref("webrtc.ip_handling_policy");
+  // default. A profile proxy's direct-IP protection uses the same preference deliberately now, so that value is
+  // left alone; clearing it here would remove the protection again whenever an off-the-record profile is created.
+  const PrefService::Preference* webrtc_policy = prefs->FindPreference("webrtc.ip_handling_policy");
+  if (!webrtc_policy || !webrtc_policy->GetValue()->is_string() ||
+      webrtc_policy->GetValue()->GetString() != "disable_non_proxied_udp") {
+    prefs->ClearPref("webrtc.ip_handling_policy");
+  }
   // Cra shows downloads in its own sidebar.
   prefs->SetBoolean("download_bubble.partial_view_enabled", false);
   // Every download asks where to go, and Cra's app answers (its save panel or its Downloads folder;
