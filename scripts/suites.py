@@ -194,6 +194,12 @@ def run_serial(serial, jobs, failures, times):
         run_captured(name, cmd, jobs, failures, times)
 
 
+def serial_lane(suites, library):
+    """coverage.py's SERIAL among suites, in order, those that link CraCore's library last when it is built first: the
+    lane starts beside that build, which they wait for (scripts/harness-cracore.sh), so the others run meanwhile."""
+    return sorted((s for s in suites if s[1][0] in coverage.SERIAL), key=lambda s: library and links_cracore(s[1]))
+
+
 def main(argv):
     if len(argv) < 3:
         print(__doc__.strip(), file=sys.stderr)
@@ -218,7 +224,7 @@ def main(argv):
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
 
-    serial = [s for s in suites if s[1][0] in coverage.SERIAL]
+    serial = serial_lane(suites, library)
     rest = [s for s in suites if s[1][0] not in coverage.SERIAL]
     tasks = [(LIBRARY, ["bash", "-c", "source scripts/harness-cracore.sh"], None)] if library else []
     tasks += [(name, cmd, LIBRARY if library and links_cracore(cmd) else None) for name, cmd in rest]

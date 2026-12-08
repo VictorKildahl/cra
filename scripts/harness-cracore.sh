@@ -23,6 +23,22 @@ cracore_build() {
   key="$({ printf '%s\n' "${sources[@]#"$root"/}"; cat "${sources[@]}"; } | shasum | cut -c1-12)"
   cache="$root/build/harness-cracore"
   dir="$cache/$tag-$key"
+  # Another build of it holds inc-<flags> (scripts/suites.py and coverage.py build it first while their on-screen lane
+  # starts beside): wait for that one and link what it made. Compiling all of CraCore beside it took one CI core 473 s
+  # (8 Dec 2026). Past CRA_CRACORE_WAIT seconds (600) or once that build is gone without one, it builds here as below.
+  local holder waited=0 nopid=0 limit=$(( ${CRA_CRACORE_WAIT:-600} * 5 ))
+  while [ ! -f "$dir/libCraCore.dylib" ] && [ -d "$cache/inc-$tag.lock" ] && [ "$waited" -lt "$limit" ]; do
+    holder="$(cat "$cache/inc-$tag.lock/pid" 2>/dev/null || true)"
+    if [ -n "$holder" ]; then
+      kill -0 "$holder" 2>/dev/null || break
+    else
+      # Taken a moment ago and its pid not written yet, or left by a build that died right after taking it.
+      nopid=$((nopid + 1))
+      [ "$nopid" -lt 10 ] || break
+    fi
+    sleep 0.2
+    waited=$((waited + 1))
+  done
   if [ ! -f "$dir/libCraCore.dylib" ]; then
     mkdir -p "$cache"
     tmp="$(mktemp -d "$cache/.building.XXXXXX")"

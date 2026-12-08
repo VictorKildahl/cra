@@ -165,9 +165,10 @@ def all_coverage(work, failures):
     # FIRST, then the longest by the last run's times (build/test-times.tsv), then those with none, in order.
     times = read_times()
     tasks.sort(key=lambda t: (FIRST.index(t[0]), 0) if t[0] in FIRST else (len(FIRST), -times.get(t[0], 0.0)))
-    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026).
-    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in harnesses if h in SERIAL],
-                            daemon=True)
+    # SERIAL one after another, beside the rest (they waited for all of it before, 7 Dec 2026), those that link CraCore's
+    # library last: the lane starts beside LIBRARY's build, which they wait for (scripts/harness-cracore.sh).
+    serial = sorted((h for h in harnesses if h in SERIAL), key=links_cracore)
+    lane = threading.Thread(target=lambda: [suite(h, ["bash", h], failures, env=env) for h in serial], daemon=True)
     lane.start()
     try:
         core = run_all(tasks, JOBS)["CraCore"]

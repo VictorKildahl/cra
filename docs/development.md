@@ -148,7 +148,8 @@ A harness that needs CraCore sources `scripts/harness-cracore.sh` and puts `"${C
 its `swiftc` line instead of CraCore's files. CraCore is then built once as a library, with the
 harness's `CRA_TEST_SWIFTC_FLAGS`, and kept in `build/harness-cracore/` until its sources, those
 flags or the compiler change. Compiling CraCore's 370 files inside each harness took most of CI's
-time, on one core.
+time, on one core. A harness that finds another build of the library under way waits for it (`CRA_CRACORE_WAIT`,
+600 s) instead of compiling all of it beside: the on-screen lane starts at the same time as the library's own build.
 
 `scripts/test.sh` lists the suites and `scripts/suites.py` runs them, `CRA_TEST_JOBS` at once (one per core, at most
 8): a free job takes the next suite as soon as any ends, the longest first by their times on this Mac's last run
