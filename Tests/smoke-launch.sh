@@ -49,6 +49,7 @@ let pid = pid_t(CommandLine.arguments[1])!
 exit(NSRunningApplication(processIdentifier: pid)?.terminate() == true ? 0 : 1)
 EOF
 xcrun swiftc "$TEST_DIR/quit.swift" -o "$TEST_DIR/quit"
+echo "Smoke: helper compiled in $SECONDS s"
 
 # A new data folder: past onboarding, no quit warning, and not reading Arc's preferences on this machine.
 fresh_data() {
@@ -69,6 +70,7 @@ run() {
   CRA_DATA_DIR="$DATA" CRA_COMMAND_FILE="$TEST_DIR/commands" CRA_TEST_BACKGROUND=1 \
     "$APP/Contents/MacOS/$EXE" > "$TEST_DIR/run-$n.log" 2>&1 &
   PID=$!
+  local launched=$SECONDS
   # The command file appears once the app has finished launching.
   for _ in $(seq 120); do
     [ -e "$TEST_DIR/commands" ] && break
@@ -76,6 +78,7 @@ run() {
     sleep 0.5
   done
   [ -e "$TEST_DIR/commands" ] || fail "launch $n ($what): not ready after 60 s"
+  echo "Smoke: launch $n ready after $((SECONDS - launched)) s"
   [ "$what" = "opens a page" ] && echo "cra://open?url=file://$TEST_DIR/page.html" >> "$TEST_DIR/commands"
   sleep 8
   kill -0 "$PID" 2>/dev/null || fail "launch $n ($what): the app died before quitting"
