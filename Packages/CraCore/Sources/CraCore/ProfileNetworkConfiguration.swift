@@ -128,6 +128,9 @@ public struct ProfileNetworkConfiguration: Codable, Equatable, Sendable {
             guard let ipv6 = canonicalIPv6(host) else { return nil }
             return "[\(ipv6)]"
         }
+        if host.hasSuffix("."), isIPv4(String(host.dropLast())) {
+            return nil
+        }
         if isIPv4(host) || isHostname(host) {
             return host.lowercased()
         }

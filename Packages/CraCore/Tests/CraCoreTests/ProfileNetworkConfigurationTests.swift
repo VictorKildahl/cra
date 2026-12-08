@@ -29,6 +29,9 @@ struct ProfileNetworkConfigurationTests {
         #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: " proxy.example.com", port: 8080) }
         #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy/example.com", port: 8080) }
         #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: "user@proxy.example.com", port: 8080) }
+        // Chromium canonicalizes an IPv4-looking host's trailing dot away; accepting Cra's spelling
+        // unchanged would make its exact credential authority differ from the proxy challenge's.
+        #expect(throws: ProxyValidationError.invalidHost) { try ProfileNetworkConfiguration(scheme: .http, host: "192.0.2.10.", port: 8080) }
         #expect(throws: ProxyValidationError.invalidPort) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 0) }
         #expect(throws: ProxyValidationError.invalidPort) { try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 65536) }
         #expect(throws: ProxyValidationError.credentialsUnsupported) { try ProfileNetworkConfiguration(scheme: .socks5, host: "proxy.example.com", port: 1080, username: "u") }
