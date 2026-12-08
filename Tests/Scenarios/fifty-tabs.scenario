@@ -1,7 +1,9 @@
 # Fifty pages opened, switched through and closed: leaks, helper processes never reaped,
 # and the layout cost of a long Today list.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (helper processes: 14, baseline 8 (+2) after 5 s, 7 Dec 2026)
 budget rss=900 stalls50=90   # each new tab stalls ~100 ms today (Nov 2026)
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=first
 wait 3
 helpers baseline

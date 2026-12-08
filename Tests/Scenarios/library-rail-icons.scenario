@@ -5,8 +5,10 @@
 # from frame 1 to its selection's end (35; Boosts 45), over a run of frames, and the page left behind
 # shows nothing playing. The ink is white on a dark theme and black on a light one. A short window
 # shrinks the tiles and then drops their labels.
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout library rail picked, 7 Dec 2026)
 
+# GitHub's virtual Mac has Reduce Transparency and Reduce Motion on; the readouts here are of Cra with both off.
+cra://debug?reduceTransparency=off
+cra://debug?reduceMotion=off
 cra://action/viewMedia
 wait 1
 cra://debug?libraryRail=media&as=shown
