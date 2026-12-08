@@ -97,6 +97,17 @@ NSString* EphemeralPassword(NSString* account) {
   return base::SysUTF8ToNSString(found->second);
 }
 
+NSString* EphemeralAccount(NSString* wanted) {
+  base::AutoLock lock(EphemeralLock());
+  for (const auto& entry : EphemeralCredentials()) {
+    NSString* candidate = base::SysUTF8ToNSString(entry.first);
+    if ([candidate hasPrefix:wanted]) {
+      return candidate;
+    }
+  }
+  return nil;
+}
+
 NSString* Password(NSString* account) {
   NSDictionary* query = @{
     (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
@@ -174,13 +185,13 @@ std::unique_ptr<content::LoginDelegate> CreateProxyLoginDelegate(
   NSString* scheme = base::SysUTF8ToNSString(auth_info.challenger.scheme());
   NSString* host = base::SysUTF8ToNSString(auth_info.challenger.host());
   NSString* authority = [NSString stringWithFormat:@"%@:%u", host, auth_info.challenger.port()];
-  NSString* account = Account(profile_key, scheme, authority);
+  NSString* wanted = [NSString stringWithFormat:@"%@/%@/%@/", profile_key, scheme, authority];
+  // A one-shot connection test's account exists only in memory; it is not in the Keychain scan.
+  NSString* account = EphemeralAccount(wanted);
+  NSString* password = account ? EphemeralPassword(account) : nil;
   if (!account) {
-    return nullptr;
-  }
-  NSString* password = EphemeralPassword(account);
-  if (!password) {
-    password = Password(account);
+    account = Account(profile_key, scheme, authority);
+    password = account ? Password(account) : nil;
   }
   NSArray<NSString*>* parts = [account componentsSeparatedByString:@"/"];
   if (!password || parts.count < 4) {
