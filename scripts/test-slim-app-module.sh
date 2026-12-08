@@ -73,6 +73,21 @@ touch "$TMP/root/build/slim-module.xctoolchain/kept"
 slim_app_module
 check "and is made once, not on every build" '[ -f "$TMP/root/build/slim-module.xctoolchain/kept" ]'
 
+# test.sh runs CraCore's suite, the test runner and dev.sh side by side, and on a fresh checkout each made the toolchain:
+# one took away the folder another's swift test was compiling with (8 Dec: CraCore failed with "unableToFind(tool:
+# swift)", and the test runner found no SWIFT_EXEC). Callers at once each get it, and it stays while they use it.
+rm -rf "$TMP/root/build"
+SLIM="$TMP/root/build/slim-module.xctoolchain"
+for i in 1 2 3 4 5 6 7 8; do
+  (unset SWIFT_EXEC; slim_app_module 2>/dev/null; printf '%s\n' "${SWIFT_EXEC:-none}" > "$TMP/race-$i"
+   for _ in $(seq 40); do [ -e "$SLIM/usr/bin/swift-driver" ] || echo gone >> "$TMP/race-$i"; done) &
+done
+wait
+check "callers at once each get the toolchain" '! grep -qx none "$TMP"/race-*'
+check "none loses it while the others make theirs" '! grep -qx gone "$TMP"/race-*'
+check "and it is whole, with nothing left beside it" \
+  '[ -x "$SLIM/usr/bin/swiftc" ] && [ -L "$SLIM/usr/bin/swift-driver" ] && [ -s "$SLIM/.stamp" ] && [ -z "$(ls -d "$SLIM".?* 2>/dev/null)" ]'
+
 # On the real compiler: Cra's module comes out without its internal declarations and still compiles.
 printf 'struct Inner { var a = 1; func f() -> Int { a + 1 } }\nlet x = Inner().f()\n' > "$TMP/main.swift"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
