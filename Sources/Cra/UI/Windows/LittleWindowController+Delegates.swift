@@ -235,8 +235,8 @@ extension LittleWindowController {
         // A loaded page can be asked about (Ask on Page in a Peek, #1097).
         if !loading, browser === self.browser { finder.pageUpdated() }
         peekParent?.syncPeekAddress()
-        // Peek's bar takes the page's colour as the main window's does (#629): its top-right corner.
-        if !loading, browser === self.browser {
+        // Peek's bar takes the page's colour as the main window's does (#629): its top-right corner, once per page.
+        if !loading, browser === self.browser, !stripColor.isRead {
             ToolbarSampler.sample(browser, background: { [weak self] in self?.pageBackground }) { [weak self, weak browser] hex in
                 guard let self, let browser, browser === self.browser, !browser.isLoading else { return }
                 self.stripColor.sampled(hex)
