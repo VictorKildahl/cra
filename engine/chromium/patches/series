@@ -106,3 +106,4 @@ cra-find-bar-hosted-page.patch
 cra-web-app-folder.patch
 cra-adopted-page-draws.patch
 cra-extension-page-chooser.patch
+cra-file-stream-unguard-on-delete.patch

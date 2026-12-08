@@ -45,6 +45,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
+#include "base/files/file.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/scoped_observation.h"
@@ -53,6 +54,7 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/task_runner.h"
 #include "base/version_info/version_info.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/browser_process.h"
@@ -163,6 +165,7 @@
 #include "ui/gfx/image/image.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
+#include "net/base/file_stream.h"
 #include "net/base/net_errors.h"
 #include "ui/base/base_window.h"
 #include "extensions/browser/view_type_utils.h"
@@ -4503,6 +4506,26 @@ class RendererReuseOnExit : public content::RenderProcessHostObserver {
   int step_ = 0;
 };
 
+// crash-quit-file-guard: a task runner that keeps what's posted to it and never runs it, as the thread pool's
+// sequences do once shutdown has begun. Drop() deletes the tasks unrun, as Sequence::Clear() does at quit.
+class HeldTaskRunner : public base::TaskRunner {
+ public:
+  bool PostDelayedTask(const base::Location& from_here, base::OnceClosure task, base::TimeDelta delay) override {
+    tasks_.push_back(std::move(task));
+    return true;
+  }
+  size_t Drop() {
+    size_t count = tasks_.size();
+    std::vector<base::OnceClosure> tasks;
+    tasks.swap(tasks_);
+    return count;  // `tasks` goes here, unrun.
+  }
+
+ private:
+  ~HeldTaskRunner() override = default;
+  std::vector<base::OnceClosure> tasks_;
+};
+
 }  // namespace
 
 #pragma mark - CraCEFRuntime
@@ -5134,6 +5157,23 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 #else
   return @"not PartitionAlloc";
 #endif
+}
+// crash-quit-file-guard: a file stream let go with its file open posts a task that closes the file and deletes the
+// stream's context; at quit the thread pool deletes that task unrun. On a Mac the context guards its descriptor, so
+// base::File then closed a guarded descriptor and macOS killed Cra (EXC_GUARD). Says what became of the descriptor.
++ (NSString*)debugFileStreamCloseDropped {
+  char path[] = "/tmp/cra-file-stream-XXXXXX";
+  int fd = mkstemp(path);
+  if (fd < 0) {
+    return @"no temporary file";
+  }
+  unlink(path);
+  auto runner = base::MakeRefCounted<HeldTaskRunner>();
+  auto stream = std::make_unique<net::FileStream>(base::File(fd), runner);
+  stream.reset();
+  size_t dropped = runner->Drop();
+  bool closed = fcntl(fd, F_GETFD) == -1 && errno == EBADF;
+  return [NSString stringWithFormat:@"dropped %zu, %@", dropped, closed ? @"closed" : @"left open"];
 }
 + (NSInteger)pageHostTabAnimations {
   return cra::PageHostTabAnimations();

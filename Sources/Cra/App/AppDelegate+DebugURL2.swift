@@ -477,6 +477,12 @@ extension AppDelegate {
             CraLog.note("free while zone moves: \(result)")
             return true
         }
+        // fileStreamCloseDropped=1: a file stream's close task deleted unrun, as at quit (crash-quit-file-guard).
+        if dict["fileStreamCloseDropped"] != nil {
+            let result = CraCEFRuntime.responds(to: #selector(CraCEFRuntime.debugFileStreamCloseDropped)) ? CraCEFRuntime.debugFileStreamCloseDropped() : "unknown"
+            CraLog.note("file stream close dropped: \(result)")
+            return true
+        }
         // pageHostTabAnimations=<label>: tab animations started in Chrome's (never shown) page-host windows since launch
         // (crash-tab-close-animation).
         if let label = dict["pageHostTabAnimations"] {

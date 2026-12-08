@@ -1,0 +1,54 @@
+Cra (crash-quit-file-guard): a file stream's context takes the guard off its
+descriptor when it's deleted with the file still open. On a Mac the context
+guards the descriptor (crbug.com/330771755) and only CloseFileImpl() unguards
+it. When a stream is let go, CloseAndDelete() posts CloseFileImpl() owning the
+context; at quit the thread pool deletes such a task unrun (Sequence::Clear()),
+the context goes, and base::File closed a guarded descriptor: EXC_GUARD, Cra
+killed at quit. Tested by Tests/Scenarios/quit-file-stream-guard.scenario.
+
+--- a/net/base/file_stream_context_posix.cc
++++ b/net/base/file_stream_context_posix.cc
+@@ -7,6 +7,7 @@
+ #include <errno.h>
+ 
+ #include <optional>
++#include <tuple>
+ #include <utility>
+ 
+ #include "base/check.h"
+@@ -15,6 +16,7 @@
+ #include "base/functional/callback.h"
+ #include "base/functional/callback_helpers.h"
+ #include "base/location.h"
++#include "base/logging.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/posix/eintr_wrapper.h"
+ #include "base/task/task_runner.h"
+@@ -46,7 +48,26 @@
+ #endif
+ }
+ 
+-FileStream::Context::~Context() = default;
++FileStream::Context::~Context() {
++#if BUILDFLAG(IS_MAC)
++  // Cra (crash-quit-file-guard): CloseFileImpl() takes the guard off before it
++  // closes the file, but a Context can be deleted with its file still open: the
++  // close task CloseAndDelete() posts owns the Context, and a task the thread
++  // pool won't run any more (Sequence::Clear() at shutdown, or a post refused
++  // after it) is deleted without running. base::File then closed a descriptor
++  // this Context still guarded, and macOS killed Cra with EXC_GUARD at quit.
++  if (file_.IsValid()) {
++    guardid_t guardid = reinterpret_cast<guardid_t>(this);
++    if (change_fdguard_np(file_.GetPlatformFile(), &guardid,
++                          GUARD_CLOSE | GUARD_DUP, /*nguard=*/nullptr,
++                          /*nguardflags=*/0, /*fdflagsp=*/nullptr) != 0) {
++      // Still guarded by someone: closing it would be killed, so leave it.
++      PLOG(ERROR) << "FileStream: can't unguard its file";
++      std::ignore = file_.TakePlatformFile();
++    }
++  }
++#endif
++}
+ 
+ int FileStream::Context::Read(IOBuffer* in_buf,
+                               int buf_len,

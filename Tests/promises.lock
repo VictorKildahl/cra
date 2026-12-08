@@ -2955,6 +2955,7 @@ crash-pip-attach-exception Packages/CraCore/Tests/CraCoreTests/PictureInPictureA
 crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachThatKeepsThrowingGivesChromiumItsWindowBack  a705da73d19b
 crash-pip-attach-exception Tests/PictureInPictureOverlayTests.swift::anAttachThatThrowsIsTriedAgain  de34fea8ff20
 crash-pip-attach-exception Tests/Scenarios/pip-attach-throws.scenario  b6af58f1abbb
+crash-quit-file-guard Tests/Scenarios/quit-file-stream-guard.scenario  bf220ed2fc9b
 crash-quit-file-promise Tests/Scenarios/quit-stale-file-promise.scenario  02349637f8af
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aFoldersNamesComeBackWhole  f48519809fa1
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b
