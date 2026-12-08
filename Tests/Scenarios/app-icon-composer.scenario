@@ -1,0 +1,89 @@
+# promise: #1399
+# Settings ▸ Icon picks a mark and a background on their own, and every mark goes with every background. Picking one
+# keeps the other part of the icon in use; from a ready-made icon, a mark lands on its own background and a background
+# gets the Segments mark (AppIconComposition.picking). A new pair is an Icon Composer icon like the five that shipped,
+# so the Dock is given it as macOS draws it in the icon style (art=macos) and it is drawn again when that style changes.
+# appIconMark= and appIconBackground= pick without remembering, as appIcon= does, so the run never writes the defaults
+# the installed Cra reads. macOS 14 and 15 can't draw an Icon Composer icon; this runs on 26 and later.
+# Midnight stopped being an entry of its own (it is Segments on Midnight), and someone who picked it keeps it.
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+arg -appIcon
+arg midnight
+cra://debug?appIconSelected=launch
+expect-log app icon launch: midnight$
+cra://debug?dockTileArt=launch
+expect-log dock tile art launch: macos$
+
+# The picks below happen with Settings ▸ Icon open, which draws a tile for every mark and background each time.
+cra://debug?settingsPane=icon
+wait 1
+cra://debug?windowState=icon
+expect-log window state icon: settings visible=1 .*tab=icon
+cra://debug?settingsSearch=ready-made
+expect-log settings search: "ready-made" found [1-9][0-9]*, first icon / Ready-made$
+cra://debug?settingsPane=icon
+
+cra://debug?appIcon=segments
+cra://debug?appIconSelected=segments
+expect-log app icon segments: segments$
+
+cra://debug?appIconMark=original
+cra://debug?appIconSelected=original-mark
+expect-log app icon original-mark: original-sand$
+cra://debug?dockTileArt=original-sand
+expect-log dock tile art original-sand: macos$
+cra://debug?dockTile=original-sand
+expect-log dock tile original-sand: .* draws=picked .* given=original-sand$
+
+cra://debug?appIconBackground=midnight
+cra://debug?appIconSelected=midnight-background
+expect-log app icon midnight-background: original-midnight$
+cra://debug?dockTileArt=original-midnight
+expect-log dock tile art original-midnight: macos$
+
+cra://debug?appIconMark=segments
+cra://debug?appIconSelected=segments-mark
+expect-log app icon segments-mark: midnight$
+
+cra://debug?appIcon=candy
+cra://debug?appIconMark=mono
+cra://debug?appIconSelected=mono-from-candy
+expect-log app icon mono-from-candy: mono$
+
+cra://debug?appIcon=candy
+cra://debug?appIconBackground=blue
+cra://debug?appIconSelected=blue-from-candy
+expect-log app icon blue-from-candy: segments-blue$
+cra://debug?dockTileArt=segments-blue
+expect-log dock tile art segments-blue: macos$
+
+cra://debug?iconStyleChanged=1
+expect-log app icon: segments-blue drawn again in the icon style
+
+cra://debug?appIconMark=nope
+cra://debug?appIconSelected=unknown-mark
+expect-log app icon unknown-mark: segments-blue$
+
+cra://debug?appIcon=segments
+cra://debug?dockTileArt=segments
+expect-log dock tile art segments: none$
+
+# The Auto background follows the Mac's appearance: the mark on sand in Light and on midnight in Dark. Segments on
+# sand is Cra.app's own icon, left to the Dock.
+cra://debug?appIconSystemDark=0
+cra://debug?appIcon=segments
+cra://debug?appIconBackground=auto
+cra://debug?appIconSelected=auto
+expect-log app icon auto: segments-auto$
+cra://debug?dockTileArt=auto-light
+expect-log dock tile art auto-light: none$
+cra://debug?appIconSystemDark=1
+expect-log app icon: segments-auto shown as midnight$
+cra://debug?dockTileArt=auto-dark
+expect-log dock tile art auto-dark: macos$
+cra://debug?appIconMark=mono
+cra://debug?appIconSystemDark=0
+expect-log app icon: mono-auto shown as mono-sand$
+cra://debug?dockTileArt=mono-auto-light
+expect-log dock tile art mono-auto-light: macos$

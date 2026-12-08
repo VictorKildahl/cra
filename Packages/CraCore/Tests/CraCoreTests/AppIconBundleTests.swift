@@ -47,14 +47,37 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.dockImage(picked: "custom", defaultID: "segments", bundleIconStale: false) == "custom")
     }
 
-    /// GitHub #884: the icon switches with macOS's light and dark (Icon & widget style Auto, or Dark) only when it is
-    /// the bundle's own, Segments, which macOS draws from its Icon Composer icon with a light and a dark look
-    /// (AppIconCatalogTests). The other picks, Original among them, are pictures the Dock draws as given, as Arc's
-    /// are: Arc 1.174.3's AppIcon has no dark appearance in its Assets.car.
+    /// GitHub #884: the icon switches with macOS's light and dark (Icon & widget style Auto, or Dark) when macOS draws
+    /// it from an Icon Composer icon with a light and a dark look (AppIconCatalogTests): Segments, the bundle's own, and
+    /// since #1399 the picks that are Icon Composer icons too (every composed icon, AppIconComposition), which the app draws
+    /// through macOS on 26 and later. The other picks are pictures the Dock draws as given, as Arc's are: Arc 1.174.3's
+    /// AppIcon has no dark appearance in its Assets.car.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/884")) func onlyTheBundlesOwnIconSwitchesWithLightAndDark() {
-        for picked in ["segments", "original", "midnight", "custom"] {
-            let switches = AppIconBundle.dockImage(picked: picked, defaultID: "segments", bundleIconStale: false) == nil
-            #expect(switches == (picked == "segments"), "\(picked)")
+        let composed = AppIconComposition.ids
+        for picked in composed + ["candy", "custom"] {
+            // A pick on the Auto background is drawn as the icon it stands for, which the app swaps itself.
+            let shown = AppIconComposition.shown(picked, systemIsDark: true)
+            let switches = AppIconBundle.dockImage(picked: shown, defaultID: "segments", bundleIconStale: false) == nil
+                || AppIconBundle.drawsLayered(shown, macOSMajor: 26)
+            #expect(switches == composed.contains(picked), "\(picked)")
+        }
+    }
+
+    /// GitHub #1399: Original sat in the Dock opaque and flat beside Arc's glass icon, since the Dock draws a picture as
+    /// given. The picks that are Icon Composer icons are drawn by macOS in the icon style on 26 and later; the rest stay
+    /// pictures, and macOS 14 and 15, which can't draw an Icon Composer icon, keep every pick's picture.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func layeredPicksAreDrawnByMacOSInTheIconStyle() {
+        for picked in ["original", "midnight", "mono", "violet", "original-sand", "mono-midnight", "violet-silver"] {
+            #expect(AppIconBundle.drawsLayered(picked, macOSMajor: 26), "\(picked)")
+            #expect(AppIconBundle.drawsLayered(picked, macOSMajor: 27), "\(picked)")
+            #expect(!AppIconBundle.drawsLayered(picked, macOSMajor: 15), "\(picked)")
+            #expect(!AppIconBundle.drawsLayered(picked, macOSMajor: 14), "\(picked)")
+            // Still given to the Dock: only the bundle's own icon is drawn by the Dock itself.
+            #expect(AppIconBundle.dockImage(picked: picked, defaultID: "segments", bundleIconStale: false) == picked)
+        }
+        for picked in ["segments", "candy", "hologram", "neon", "fluted-glass", "schoolbook", "colorful", "canary",
+                       "early-birds", "custom"] {
+            #expect(!AppIconBundle.drawsLayered(picked, macOSMajor: 27), "\(picked)")
         }
     }
 
@@ -83,5 +106,40 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.previewName(for: "segments", defaultID: "segments", macOSMajor: 15) == "segments")
         #expect(AppIconBundle.previewName(for: "segments", defaultID: "segments", macOSMajor: 14) == "segments")
         #expect(AppIconBundle.previewName(for: "original", defaultID: "segments", macOSMajor: 26) == "original")
+    }
+
+    /// GitHub #1399: Settings ▸ Icon's tiles show each icon as the Dock of this macOS draws it in the default style. On
+    /// macOS 26 the picks that kept an older picture (a flat Midnight, Mono and Violet) show their glass drawing, like
+    /// the tiles beside them; macOS 14 and 15 show the picture the Dock gets there. Ready-made icons are pictures anyway.
+    /// The plug-in never asks macOS to draw a layered pick (an empty tile in the Dock's plug-in host): it shows the
+    /// drawing Cra kept of this pick, and otherwise a picture.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func thePlugInShowsAKeptDrawingOrAPicture() {
+        #expect(AppIconBundle.plugInShowsKeptDrawing(picked: "midnight", keptID: "midnight"))
+        #expect(!AppIconBundle.plugInShowsKeptDrawing(picked: "midnight", keptID: "mono-coral"))
+        #expect(!AppIconBundle.plugInShowsKeptDrawing(picked: "midnight", keptID: nil))
+        #expect(!AppIconBundle.plugInShowsKeptDrawing(picked: "candy", keptID: "candy"))
+        #expect(AppIconBundle.plugInPictureNames(for: "midnight", macOSMajor: 26) == ["midnight-glass", "midnight"])
+        #expect(AppIconBundle.plugInPictureNames(for: "mono-coral", macOSMajor: 27) == ["mono-coral-glass", "mono-coral"])
+        #expect(AppIconBundle.plugInPictureNames(for: "midnight", macOSMajor: 15) == ["midnight"])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func aTileShowsTheIconAsThisMacOSDrawsIt() {
+        for id in ["original", "midnight", "mono", "violet"] {
+            #expect(AppIconBundle.tilePictureName(for: id, defaultID: "segments", macOSMajor: 26) == "\(id)-glass")
+            #expect(AppIconBundle.tilePictureName(for: id, defaultID: "segments", macOSMajor: 15) == id)
+        }
+        #expect(AppIconBundle.tilePictureName(for: "segments", defaultID: "segments", macOSMajor: 26) == "segments-glass")
+        #expect(AppIconBundle.tilePictureName(for: "segments", defaultID: "segments", macOSMajor: 15) == "segments")
+        for id in ["mono-midnight", "original-sand", "candy", "custom"] {
+            #expect(AppIconBundle.tilePictureName(for: id, defaultID: "segments", macOSMajor: 26) == id)
+        }
+    }
+
+    /// GitHub #1399: every composed icon but Segments ships as a bundle of its own, derived from the composition so a
+    /// new mark or background can't be left without one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func everyComposedIconButSegmentsShipsLayered() {
+        #expect(AppIconBundle.layeredIDs.count == 31)
+        #expect(AppIconBundle.layeredIDs == AppIconComposition.ids.filter { $0 != "segments" && !$0.hasSuffix("-auto") })
+        #expect(AppIconBundle.layeredIDs.starts(with: ["segments-silver", "midnight", "segments-blue"]))
     }
 }

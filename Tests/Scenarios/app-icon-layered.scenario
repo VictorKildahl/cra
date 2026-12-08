@@ -1,0 +1,45 @@
+# Original, Midnight, Mono and Violet are Icon Composer icons: Cra.app carries each in a bundle of its own
+# (app-icons/<id>.prefPane), and the Dock is given the pick as macOS draws that bundle's icon in the icon style picked
+# in System Settings ▸ Appearance, glass included (art=macos), not its flat picture. Arc's set stays pictures
+# (art=picture), and Segments is left to the Dock (art=none). When the icon style changes, the pick is drawn and given
+# again (GitHub #1399). macOS 14 and 15 can't draw an Icon Composer icon; this runs on 26 and later.
+# appIcon= picks without remembering, so the run never writes the defaults the installed Cra reads.
+# promise: #1399
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+arg -appIcon
+arg segments
+cra://debug?dockTileArt=launch
+expect-log dock tile art launch: none$
+
+cra://debug?appIcon=original
+cra://debug?dockTileArt=original
+expect-log dock tile art original: macos$
+cra://debug?dockTile=original
+expect-log dock tile original: .* draws=picked .* given=original$
+# The Dock tile plug-in can't have macOS draw the pick (an empty tile), so Cra keeps its drawing for it.
+cra://debug?dockTileKept=original
+expect-log dock tile kept original: 1$
+
+cra://debug?appIcon=midnight
+cra://debug?dockTileArt=midnight
+expect-log dock tile art midnight: macos$
+cra://debug?appIcon=mono
+cra://debug?dockTileArt=mono
+expect-log dock tile art mono: macos$
+cra://debug?appIcon=violet
+cra://debug?dockTileArt=violet
+expect-log dock tile art violet: macos$
+
+cra://debug?iconStyleChanged=1
+expect-log app icon: violet drawn again in the icon style
+
+cra://debug?appIcon=candy
+cra://debug?dockTileArt=candy
+expect-log dock tile art candy: picture$
+cra://debug?dockTileKept=candy
+expect-log dock tile kept candy: 0$
+
+cra://debug?appIcon=segments
+cra://debug?dockTileArt=segments
+expect-log dock tile art segments: none$

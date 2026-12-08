@@ -3,8 +3,9 @@ import Security
 import Observation
 import UniformTypeIdentifiers
 
-/// The app icon picked in Settings ▸ General: the bundled Segments icon, one of the
-/// alternates in resources/app-icons, or an image of the user's own. Arc does the same
+/// The app icon picked in Settings ▸ Icon: a mark on a background (AppIconComposition; Segments on
+/// Sand is the bundle's own), one of the ready-made pictures in resources/app-icons, or an image of
+/// the user's own. Arc does the same
 /// (AppIconClient + a Dock tile plug-in): the running app swaps
 /// `NSApp.applicationIconImage`, and CraDockTile keeps the choice in the Dock after Cra
 /// quits. The plug-in runs in the Dock's process, so the choice lives in Cra's defaults
@@ -20,7 +21,7 @@ final class AppIconManager {
     private init() {
         let stored = UserDefaults.standard.string(forKey: Keys.selected) ?? Self.defaultID
         let custom = NSImage(contentsOf: Self.customURL)
-        let known = Self.presets.contains { $0.id == stored } || (stored == Self.customID && custom != nil)
+        let known = Self.isPreset(stored) || (stored == Self.customID && custom != nil)
         selectedID = known ? stored : Self.defaultID
         customImage = custom
     }
@@ -38,6 +39,28 @@ final class AppIconManager {
 
     /// How often applicationIconImage was set this launch, for cra://debug?dockTile (sets=, #739).
     @ObservationIgnored private var applicationIconSets = 0
+
+    /// The Dock was given the pick as macOS draws it in the icon style, not its picture (#1399), for
+    /// cra://debug?dockTileArt.
+    @ObservationIgnored private var dockImageDrawnByMacOS = false
+    /// Whether the drawing the plug-in shows after Cra quits is the pick as it is drawn now, for
+    /// cra://debug?dockTileKept.
+    @ObservationIgnored private(set) var keptDrawing = false
+    /// cra://debug?appIconSystemDark=1|0: macOS's Light or Dark as an Auto pick sees it, for a scenario.
+    @ObservationIgnored var systemDarkForTest: Bool?
+
+    /// Counts the icon style changes (System Settings ▸ Appearance), so Settings ▸ Icon draws the layered picks again:
+    /// image(for:) reads it.
+    private var iconStyleChanges = 0
+
+    /// The icons image(for:) has drawn or read, until the icon style changes: Settings ▸ Icon shows ten at once and
+    /// asks again at every pick, and a layered one is a 512 px drawing by macOS each time.
+    @ObservationIgnored private var images: [String: NSImage] = [:]
+
+    /// The pictures picture(for:) has read; they ship with the app and don't change.
+    @ObservationIgnored private var pictures: [String: NSImage] = [:]
+
+    @ObservationIgnored private var iconStyleObserver: IconStyleObserver?
 }
 
 extension AppIconManager {
@@ -52,13 +75,11 @@ extension AppIconManager {
 
     static let customID = "custom"
 
-    /// Segments, then Arc's own icon set in Arc's order (its AppIcon cases: original, candy, hologram, neon,
-    /// flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around Cra's C
-    /// by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons), then Cra's earlier alternates.
-    /// Original is Gilad's, with the white border round the C like Segments (resources/AppIcon-Original.icon, PR #935).
-    static let presets = [
-        Option(id: defaultID, name: "Segments"),
-        Option(id: "original", name: "Original"),
+    /// The pictures that aren't a mark on a background: Arc's own icon set in Arc's order (its AppIcon cases candy,
+    /// hologram, neon, flutedGlass, schoolbook, colorful, and the canary and Early Birds channel icons), redrawn around
+    /// Cra's C by Provok (github.com/mat-up/cra-icons, MIT; sources in brand/arc-icons). Arc's Original is a composed
+    /// icon now, Gilad's C on Silver (resources/AppIcon-Original.icon, PR #935), as Midnight, Mono and Violet are.
+    static let readyMade = [
         Option(id: "candy", name: "Candy"),
         Option(id: "hologram", name: "Hologram"),
         Option(id: "neon", name: "Neon"),
@@ -67,15 +88,26 @@ extension AppIconManager {
         Option(id: "colorful", name: "Colorful"),
         Option(id: "canary", name: "Canary"),
         Option(id: "early-birds", name: "Early Birds"),
-        Option(id: "midnight", name: "Midnight"),
-        Option(id: "mono", name: "Mono"),
-        Option(id: "violet", name: "Violet"),
     ]
+
+    /// Every mark on every background (AppIconComposition, #1399), whose ids include the five that shipped before,
+    /// so a stored Midnight, Mono or Violet is still known; then the ready-made pictures.
+    static func isPreset(_ id: String) -> Bool {
+        AppIconComposition.ids.contains(id) || readyMade.contains { $0.id == id }
+    }
+
+    /// What Settings ▸ Icon calls an icon, nil for an id it doesn't know.
+    static func name(of id: String) -> String? {
+        if id == customID { return "Your own icon" }
+        return AppIconComposition.name(of: id) ?? readyMade.first { $0.id == id }?.name
+    }
 
     // Shared with Sources/CraDockTile.
     private enum Keys {
         static let selected = "appIcon"
         static let customPath = "appIconCustomPath"
+        static let drawnID = "appIconDrawnID"
+        static let drawnPath = "appIconDrawnPath"
     }
 
     private static var changedNotification: Notification.Name {
@@ -84,12 +116,32 @@ extension AppIconManager {
 
     private static var customURL: URL { AppPaths.file("AppIcon.png") }
 
+    /// The layered pick as macOS last drew it for the Dock, kept for the Dock tile plug-in: in the Dock's plug-in host
+    /// NSWorkspace draws nothing for the pick's bundle, which left an empty tile whenever the plug-in drew it.
+    private static var drawnURL: URL { AppPaths.file("AppIconDrawn.png") }
+
     /// At start-up, before the Dock first draws the running app's tile. A Finder icon 0.1.54 or 0.1.55 put on
     /// Cra.app comes off (#724).
     func applyAtLaunch() {
         bundleIconStale = Self.hasFinderIcon(Bundle.main.bundleURL)
         setDockImage()
         applyToBundle()
+        iconStyleObserver = IconStyleObserver { [weak self] in self?.iconStyleChanged() }
+        // Posted before the global default says the new appearance, so read a moment later.
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { MainActor.assumeIsolated { AppIconManager.shared.systemAppearanceChanged() } }
+            }
+    }
+
+    /// The icon style changed. The Dock redraws the bundle's own icon by itself, but a pick macOS drew for the app is a
+    /// picture of the style it was drawn in, so it is drawn and given again (#1399).
+    func iconStyleChanged() {
+        images = [:]
+        iconStyleChanges += 1
+        guard AppIconBundle.drawsLayered(shownID, macOSMajor: Self.macOSMajor) else { return }
+        setDockImage()
+        CraLog.note("app icon: \(selectedID) drawn again in the icon style")
     }
 
     /// Cra just came back to the Dock (Keep Cra in the menu bar, #231). macOS registers the app
@@ -100,10 +152,108 @@ extension AppIconManager {
         CraLog.note("app icon: \(selectedID) set again, back in the Dock")
     }
 
+    /// macOS's own Light or Dark, whatever View ▸ Appearance makes of Cra's windows: the Dock is the system's. macOS
+    /// writes AppleInterfaceStyle "Dark" in Dark and none in Light.
+    private var systemIsDark: Bool {
+        systemDarkForTest ?? (UserDefaults.standard.string(forKey: "AppleInterfaceStyle") == "Dark")
+    }
+
+    /// The icon the Dock and the preview show for the pick: the pick, or for one on the Auto background the same mark
+    /// on sand or midnight (AppIconComposition.shown).
+    var shownID: String { AppIconComposition.shown(selectedID, systemIsDark: systemIsDark) }
+
+    /// macOS went to Light or Dark: an Auto pick is the other of its two icons now.
+    func systemAppearanceChanged() {
+        guard AppIconComposition.halves(of: selectedID) != nil else { return }
+        iconStyleChanges += 1
+        setDockImage()
+        notifyDockTile()
+        CraLog.note("app icon: \(selectedID) shown as \(shownID)")
+    }
+
     func image(for id: String) -> NSImage? {
         // app-icons/segments.png (macOS 14, 15) and segments-glass.png (macOS 26, the Icon Composer icon) are the bundled
         // icon on the grid, for the picker; the Dock draws the bundle's own icon itself (apply(), #865).
-        id == Self.customID ? customImage : imageURL(for: id).flatMap(NSImage.init(contentsOf:))
+        if id == Self.customID { return customImage }
+        _ = iconStyleChanges
+        let id = AppIconComposition.shown(id, systemIsDark: systemIsDark)
+        if let image = images[id] { return image }
+        let image = Self.layeredBundle(for: id).flatMap(Self.drawnByMacOS) ?? imageURL(for: id).flatMap(NSImage.init(contentsOf:))
+        images[id] = image
+        return image
+    }
+
+    /// The icon as the Dock shows it now, for Settings ▸ Icon's preview: Segments is Cra.app's own icon, which the Dock
+    /// draws itself in the icon style on macOS 26, so the preview draws the app's icon the same way (#739, #1399).
+    func dockLook(for id: String) -> NSImage? {
+        _ = iconStyleChanges
+        let id = AppIconComposition.shown(id, systemIsDark: systemIsDark)
+        guard id == Self.defaultID, Self.macOSMajor >= 26 else { return image(for: id) }
+        _ = iconStyleChanges
+        let key = Bundle.main.bundlePath
+        if let image = images[key] { return image }
+        let image = Self.drawnByMacOS(Bundle.main.bundleURL) ?? image(for: id)
+        images[key] = image
+        return image
+    }
+
+    /// The icon's picture (app-icons/<id>.png, Segments in the default style on macOS 26), whatever the icon style:
+    /// Settings ▸ Icon's tiles. In the Clear and Tinted styles macOS draws every background its own way, so tiles
+    /// drawn by it couldn't show the backgrounds there is to pick from.
+    func picture(for id: String) -> NSImage? {
+        if id == Self.customID { return customImage }
+        if let image = pictures[id] { return image }
+        if let halves = AppIconComposition.halves(of: id) {
+            pictures[id] = Self.splitPicture(light: picture(for: halves.light), dark: picture(for: halves.dark))
+            return pictures[id] ?? nil
+        }
+        // A build without the drawings scripts/build.sh makes (`swift build` alone) has the committed pictures only.
+        let name = AppIconBundle.tilePictureName(for: id, defaultID: Self.defaultID, macOSMajor: Self.macOSMajor)
+        let image = (Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "app-icons") ?? imageURL(for: id))
+            .flatMap(NSImage.init(contentsOf:))
+        pictures[id] = image
+        return image
+    }
+
+    /// An Auto pick's tile: the left half of the icon it is in Light and the right half of the one in Dark.
+    private static func splitPicture(light: NSImage?, dark: NSImage?) -> NSImage? {
+        guard let light, let dark else { return light ?? dark }
+        let size = light.size
+        return NSImage(size: size, flipped: false) { rect in
+            for (image, half) in [(light, rect.divided(atDistance: rect.width / 2, from: .minXEdge).slice),
+                                  (dark, rect.divided(atDistance: rect.width / 2, from: .minXEdge).remainder)] {
+                NSGraphicsContext.saveGraphicsState()
+                half.clip()
+                image.draw(in: rect)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            return true
+        }
+    }
+
+    private static var macOSMajor: Int { ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
+
+    /// app-icons/<id>.prefPane when macOS draws the pick from its Icon Composer icon (AppIconBundle.drawsLayered). A
+    /// build without it (`swift build` alone; scripts/build.sh makes it) gets the picture.
+    private static func layeredBundle(for id: String) -> URL? {
+        guard AppIconBundle.drawsLayered(id, macOSMajor: macOSMajor) else { return nil }
+        return Bundle.main.url(forResource: id, withExtension: AppIconBundle.layeredBundleExtension, subdirectory: "app-icons")
+    }
+
+    /// The bundle's icon as macOS draws it now, in the icon style, on Apple's grid like the pictures, at their 512 px.
+    /// Drawn into a bitmap here: the image NSWorkspace gives draws in whatever style is current each time it's drawn,
+    /// and what the Dock got should change only when it is given again (iconStyleChanged).
+    private static func drawnByMacOS(_ bundle: URL) -> NSImage? {
+        let px = 512
+        guard let rep = bitmap(px), let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        ctx.imageInterpolation = .high
+        NSWorkspace.shared.icon(forFile: bundle.path).draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+        NSGraphicsContext.restoreGraphicsState()
+        let image = NSImage(size: NSSize(width: px, height: px))
+        image.addRepresentation(rep)
+        return image
     }
 
     private func imageURL(for id: String) -> URL? {
@@ -116,11 +266,21 @@ extension AppIconManager {
     /// `remember` false (cra://debug?appIcon=) shows the icon without writing the defaults, which a test
     /// copy shares with the installed Cra.
     func select(_ id: String, remember: Bool = true) {
-        guard id == Self.defaultID || id == Self.customID || Self.presets.contains(where: { $0.id == id }) else { return }
+        guard id == Self.customID || Self.isPreset(id) else { return }
         guard id != Self.customID || customImage != nil else { return }
         selectedID = id
         if remember { UserDefaults.standard.set(id, forKey: Keys.selected) }
         apply()
+    }
+
+    /// Settings ▸ Icon's mark row: the mark on the background in use (AppIconComposition.picking).
+    func pick(mark: String, remember: Bool = true) {
+        AppIconComposition.picking(mark: mark, from: selectedID).map { select($0, remember: remember) }
+    }
+
+    /// Settings ▸ Icon's background row: the mark in use on that background.
+    func pick(background: String, remember: Bool = true) {
+        AppIconComposition.picking(background: background, from: selectedID).map { select($0, remember: remember) }
     }
 
     /// Makes an icon of any image file and selects it. Throws when it isn't an image.
@@ -219,8 +379,10 @@ extension AppIconManager {
     }
 
     private func setDockImage() {
-        dockImage = AppIconBundle.dockImage(picked: selectedID, defaultID: Self.defaultID, bundleIconStale: bundleIconStale)
+        dockImage = AppIconBundle.dockImage(picked: shownID, defaultID: Self.defaultID, bundleIconStale: bundleIconStale)
             .flatMap(image(for:))
+        dockImageDrawnByMacOS = dockImage != nil && Self.layeredBundle(for: shownID) != nil
+        keepDrawing()
         // Setting applicationIconImage puts AppKit's image view on the tile in place of
         // Chromium's download view, whose badge would then be gone until Cra quits; it goes
         // back, drawing the new icon. nil puts the bundle's icon back.
@@ -235,6 +397,20 @@ extension AppIconManager {
             NSApp.dockTile.contentView = chromiumView
             NSApp.dockTile.display()
         }
+    }
+
+    private func keepDrawing() {
+        keptDrawing = false
+        // An Auto pick left to the Dock in Light must not leave the plug-in its drawing from Dark.
+        if !dockImageDrawnByMacOS, UserDefaults.standard.string(forKey: Keys.drawnID) == selectedID {
+            UserDefaults.standard.removeObject(forKey: Keys.drawnID)
+        }
+        guard dockImageDrawnByMacOS, let tiff = dockImage?.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]),
+              (try? png.write(to: Self.drawnURL, options: .atomic)) != nil else { return }
+        UserDefaults.standard.set(selectedID, forKey: Keys.drawnID)
+        UserDefaults.standard.set(Self.drawnURL.path, forKey: Keys.drawnPath)
+        keptDrawing = true
     }
 
     private func notifyDockTile() {
@@ -327,6 +503,12 @@ extension AppIconManager {
         return "view=\(type(of: view)) draws=\(toPicked < toBundle ? "picked" : "bundle") (\(toPicked) vs \(toBundle)) downloads=\(downloads) sets=\(applicationIconSets) given=\(dockImage == nil ? "none" : selectedID)"
     }
 
+    /// For cra://debug?dockTileArt (#1399): "macos" when the Dock was given the pick as macOS draws it in the icon
+    /// style, "picture" when it was given the pick's picture, "none" when it was given nothing.
+    func dockTileArtReadout() -> String {
+        dockImage == nil ? "none" : dockImageDrawnByMacOS ? "macos" : "picture"
+    }
+
     private static func pixels(_ px: Int, _ draw: (NSRect) -> Void) -> [UInt8] {
         guard let rep = bitmap(px), let ctx = NSGraphicsContext(bitmapImageRep: rep), let data = rep.bitmapData else { return [] }
         NSGraphicsContext.saveGraphicsState()
@@ -345,5 +527,27 @@ extension AppIconManager {
         let scale = fill ? max(rect.width / size.width, rect.height / size.height) : min(rect.width / size.width, rect.height / size.height)
         let w = size.width * scale, h = size.height * scale
         return NSRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h)
+    }
+}
+
+/// Calls back on the main thread when the icon style (System Settings ▸ Appearance ▸ Icon & widget style: Default,
+/// Dark, Clear, Tinted) changes. Nothing is posted for it; the global default that holds it changes, and macOS tells a
+/// key-value observer of the standard defaults, which read the global domain (#1399). CraDockTile does the same.
+private final class IconStyleObserver: NSObject {
+    private static let key = "AppleIconAppearanceTheme"
+    private let changed: @MainActor () -> Void
+
+    init(_ changed: @escaping @MainActor () -> Void) {
+        self.changed = changed
+        super.init()
+        UserDefaults.standard.addObserver(self, forKeyPath: Self.key, options: [], context: nil)
+    }
+
+    deinit { UserDefaults.standard.removeObserver(self, forKeyPath: Self.key) }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
+                               context: UnsafeMutableRawPointer?) {
+        let changed = changed
+        DispatchQueue.main.async { MainActor.assumeIsolated { changed() } }
     }
 }

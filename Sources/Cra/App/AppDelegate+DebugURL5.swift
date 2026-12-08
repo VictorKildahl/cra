@@ -82,8 +82,25 @@ extension AppDelegate {
             if let icon = readout.range(of: " sets=") { CraLog.note("dock tile \(label): \(readout[..<icon.lowerBound])") }
             return true
         }
+        // dockTileArt=<label>: whether the Dock was given the pick as macOS draws it in the icon style (#1399);
+        // iconStyleChanged=1: what a change of the icon style in System Settings does.
+        if let label = dict["dockTileArt"] { CraLog.note("dock tile art \(label): \(AppIconManager.shared.dockTileArtReadout())"); return true }
+        // appIconSystemDark=1|0: macOS's Light or Dark as a pick on the Auto background sees it (#1399).
+        if let v = dict["appIconSystemDark"] {
+            AppIconManager.shared.systemDarkForTest = v == "1"
+            AppIconManager.shared.systemAppearanceChanged()
+            return true
+        }
+        // dockTileKept=<label>: whether the drawing the Dock tile plug-in shows after Cra quits is the pick (#1399).
+        if let label = dict["dockTileKept"] { CraLog.note("dock tile kept \(label): \(AppIconManager.shared.keptDrawing ? 1 : 0)"); return true }
+        if dict["iconStyleChanged"] != nil { AppIconManager.shared.iconStyleChanged(); return true }
         // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
         if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }
+        // appIconMark=<mark>, appIconBackground=<background>: Settings ▸ Icon's two rows, also without remembering;
+        // appIconSelected=<label>: "app icon <label>: <id>", the icon in use (#1399).
+        if let mark = dict["appIconMark"] { AppIconManager.shared.pick(mark: mark, remember: false); return true }
+        if let background = dict["appIconBackground"] { AppIconManager.shared.pick(background: background, remember: false); return true }
+        if let label = dict["appIconSelected"] { CraLog.note("app icon \(label): \(AppIconManager.shared.selectedID)"); return true }
         if let label = dict["bundleIcon"] { AppIconManager.shared.logBundleIcon(label); return true }
         // bundleIconPut=<id>: that icon on Cra.app as 0.1.54 put it, for a launch to take off (#724).
         if let id = dict["bundleIconPut"] { AppIconManager.shared.putBundleIconForTest(id); return true }

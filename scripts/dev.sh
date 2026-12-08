@@ -157,9 +157,19 @@ build() {
   sed -e "s/__VERSION__/0.0.0-dev/" -e "s/__BUILD__/0/" resources/DockTile-Info.plist > "$dock/Contents/Info.plist"
   codesign --force --sign - "$dock" || return 1
   [ -f resources/Cra.sdef ] && cp resources/Cra.sdef "$APP/Contents/Resources/Cra.sdef"
+  # The composed icons' bundles in app-icons, and the pictures of those without a committed one, are built by
+  # scripts/compile-layered-app-icons.sh, not kept in resources (#1399).
+  local built=(--exclude '*.prefPane') id
+  for id in $(python3 scripts/make-layered-app-icons.py --list); do
+    if [ -e "resources/app-icons/$id.png" ]; then built+=(--exclude "/$id-glass.png"); else built+=(--exclude "/$id.png"); fi
+  done
   for d in web brand blocklist browsers app-icons licenses fonts live-folder-plugins; do
     if [ -d "resources/$d" ]; then
-      rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
+      if [ "$d" = app-icons ]; then
+        rsync -a --delete "${built[@]}" "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
+      else
+        rsync -a --delete "resources/$d/" "$APP/Contents/Resources/$d/" || return 1
+      fi
     fi
   done
   codesign --force --sign - --entitlements resources/Cra.entitlements "$APP"

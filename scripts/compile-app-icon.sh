@@ -22,7 +22,7 @@ ICON="$PWD/resources/AppIcon.icon"
 # icon tests then compile it once a change, not each time.
 STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -productVersion; printf '%s\n' "${CRA_RELEASE:-}"; \
   find resources/AppIcon.icon -type f | sort | while IFS= read -r f; do printf '%s\n' "$f"; cat "$f"; done; \
-  cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh; } | shasum | cut -c1-16)"
+  cat scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh scripts/icon-without-macos27-features.py; } | shasum | cut -c1-16)"
 CACHE="$PWD/build/app-icon-cache/$STAMP"
 FILES=(Assets.car partial.plist AppIcon.icns segments-glass.png)
 cached() { local f; for f in "${FILES[@]}"; do [ -s "$CACHE/$f" ] || return 1; done; }
@@ -43,16 +43,7 @@ if [ "${XCODE%%.*}" -lt 27 ] 2>/dev/null; then
   fi
   echo "compile-app-icon.sh: Xcode $XCODE can't read the icon's macOS 27 features; this build's icon goes without them" >&2
   cp -R "$ICON" "$TMP/AppIcon.icon"
-  python3 - "$TMP/AppIcon.icon/icon.json" <<'EOF'
-import json, sys
-path = sys.argv[1]
-icon = json.load(open(path))
-icon.pop("features", None)
-for group in icon.get("groups", []):
-    if isinstance(group.get("specular"), str):
-        group["specular"] = True
-json.dump(icon, open(path, "w"), indent=2)
-EOF
+  scripts/icon-without-macos27-features.py "$TMP/AppIcon.icon/icon.json"
   ICON="$TMP/AppIcon.icon"
 fi
 

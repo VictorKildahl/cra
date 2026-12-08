@@ -8,7 +8,7 @@ trap 'rm -rf "$T"' EXIT
 fail() { echo "app icon cache: $*" >&2; exit 1; }
 R="$T/repo"
 mkdir -p "$R/scripts" "$R/resources"
-cp scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh "$R/scripts/"
+cp scripts/compile-app-icon.sh scripts/render-icon-as-macos.sh scripts/icon-without-macos27-features.py "$R/scripts/"
 cp -R resources/AppIcon.icon "$R/resources/"
 # What this checks is the cache, not the icon (CraCore's AppIconCatalogTests and AppIconGridTests compile the real one,
 # and every build does), so the copy compiles with stand-ins: an actool that writes a catalog made from the icon's files,

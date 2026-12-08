@@ -1,3 +1,4 @@
+import CraCore
 import Foundation
 import Testing
 
@@ -115,13 +116,15 @@ struct AppIconCatalogTests {
     }
 
     /// In the Dock, Gilad's glass made Segments' C hard to spot (Victor, 30 Nov 2026): each segment was 30 % see-through
-    /// over a frosted blur with a glow of its own colour, so the colours went pale, the edges soft and the overlaps faint.
-    /// Victor picked "J": solid segments with no glow or blur, and the original logo's overlaps, each the exact shape
-    /// where two segments cross, in their colours multiplied (#3b254c, #4a4127, #4c9125) with a glass edge, on top of
-    /// the front segment's group (so the icon keeps four groups). Clear and Tinted draw them clear, so those looks keep
-    /// the plain glass.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
-        let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
+    /// over a frosted blur with a glow of its own colour, so the colours went pale and the edges soft. Victor picked "J":
+    /// solid segments with no glow or blur. "J" also had the original logo's overlaps, the shapes where two segments
+    /// cross in their colours multiplied (#3b254c, #4a4127, #4c9125); under glass those were three near-black blobs on
+    /// the C, and Victor had them taken out (8 Dec 2026, with #1399), so each segment covers the one below it. It
+    /// covers it whole: each segment's shape was a picture at 92 % opacity clipped to its outline, which let the
+    /// segment under it through as a darker patch, and is now the outline itself, filled.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithoutOverlapBlobs() throws {
+        let folder = Self.root.appendingPathComponent("resources/AppIcon.icon")
+        let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
         let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
         let groups = (icon["groups"] as? [[String: Any]] ?? []).filter { $0["name"] as? String != "bubble" }
         #expect(groups.count == 3)
@@ -130,20 +133,117 @@ struct AppIconCatalogTests {
             #expect((group["shadow"] as? [String: Any])?["opacity"] as? Double == 0, "group \(group["name"] ?? "") glows")
             #expect(group["blur-material"] as? Double == 0, "group \(group["name"] ?? "") is frosted")
         }
-        let expected = ["overlap-12": ("1", "3b254c"), "overlap-23": ("2", "4a4127"), "overlap-34": ("3", "4c9125")]
-        for (layerName, (groupName, colour)) in expected {
-            let group = try #require(groups.first { $0["name"] as? String == groupName })
-            let layers = group["layers"] as? [[String: Any]] ?? []
-            #expect(layers.first?["name"] as? String == layerName, "\(layerName) isn't on top of group \(groupName)")
-            let layer = try #require(layers.first { $0["name"] as? String == layerName })
-            let fills = layer["fill-specializations"] as? [[String: Any]] ?? []
-            let light = fills.first { $0["appearance"] == nil }?["value"] as? [String: Any]
-            #expect((light?["solid"] as? String).map(Self.hex) == colour, "\(layerName) is \(String(describing: light))")
-            let tinted = fills.first { $0["appearance"] as? String == "tinted" }?["value"] as? [String: Any]
-            #expect((tinted?["solid"] as? String)?.hasSuffix(",0.00000") == true, "\(layerName) shows in Clear and Tinted")
-            let svg = try String(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/Assets/\(layer["image-name"] as? String ?? "")"), encoding: .utf8)
-            #expect(svg.contains("<path d=\"M"), "\(layerName) has no shape")
+        let layers = groups.flatMap { $0["layers"] as? [[String: Any]] ?? [] }.compactMap { $0["name"] as? String }
+        #expect(layers.sorted() == ["cra-1", "cra-2", "cra-3", "cra-4"], "\(layers)")
+        let shapes = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Assets").path)
+        #expect(!shapes.contains { $0.contains("overlap") }, "\(shapes)")
+        for shape in ["cra-1.svg", "cra-2.svg", "cra-3.svg", "cra-4.svg"] {
+            let svg = try String(contentsOf: folder.appendingPathComponent("Assets/\(shape)"), encoding: .utf8)
+            #expect(svg.contains("<path d=\"M") && !svg.contains("<image"), "\(shape) is a picture, which can be see-through")
         }
+    }
+
+    /// GitHub #1399: Settings ▸ Icon composes the icon from a mark and a background, and every pair but Segments on
+    /// sand (Cra.app's own icon) is an Icon Composer icon scripts/make-layered-app-icons.py writes at build time. Its
+    /// ids are the picks the app looks for a bundle of (AppIconBundle.layeredIDs), in the same order.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theGeneratorWritesEveryLayeredPick() throws {
+        let listed = try Self.run("/usr/bin/python3", Self.root.appendingPathComponent("scripts/make-layered-app-icons.py").path, "--list")
+        #expect(listed.status == 0)
+        #expect(listed.output.split(separator: "\n").map(String.init) == AppIconBundle.layeredIDs)
+    }
+
+    /// Each generated icon is one macOS draws: at most four groups (actool fails on more), and it ships exactly the
+    /// layers it names, so none is missing from the catalog and none is carried for nothing (#1399).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func everyGeneratedIconIsOneMacOSDraws() throws {
+        let out = try Self.generate()
+        defer { try? FileManager.default.removeItem(at: out) }
+        let written = try FileManager.default.contentsOfDirectory(atPath: out.path)
+        #expect(Set(written) == Set(AppIconBundle.layeredIDs.map { "AppIcon-\($0).icon" }), "\(written.sorted())")
+        for id in AppIconBundle.layeredIDs {
+            let folder = out.appendingPathComponent("AppIcon-\(id).icon")
+            let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(id)")
+            let groups = icon["groups"] as? [[String: Any]] ?? []
+            #expect(!groups.isEmpty && groups.count <= 4, "\(id) has \(groups.count) groups; macOS draws one to four")
+            let named = Set(groups.flatMap { $0["layers"] as? [[String: Any]] ?? [] }.compactMap { $0["image-name"] as? String })
+            let shipped = Set(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Assets").path))
+            #expect(named == shipped, "\(id) names \(named.sorted()) and ships \(shipped.sorted())")
+        }
+    }
+
+    /// A generated pick looks in the Dark icon style as in the default one: the tile keeps the picked background and
+    /// every layer its colour. Left to macOS, every background became its black tile, the same icon for all eight, and
+    /// the preview in Settings showed Original on Forest without the forest (#1399). Original on silver is Gilad's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func aGeneratedPickKeepsItsLookInTheDarkStyle() throws {
+        let out = try Self.generate()
+        defer { try? FileManager.default.removeItem(at: out) }
+        func looks(_ specs: Any?) -> (light: NSDictionary?, dark: NSDictionary?) {
+            let specs = specs as? [[String: Any]] ?? []
+            return (specs.first { $0["appearance"] == nil }?["value"] as? NSDictionary,
+                    specs.first { $0["appearance"] as? String == "dark" }?["value"] as? NSDictionary)
+        }
+        for id in AppIconBundle.layeredIDs where id != "original" {
+            let json = try Data(contentsOf: out.appendingPathComponent("AppIcon-\(id).icon/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(id)")
+            let tile = looks(icon["fill-specializations"])
+            #expect(icon["fill"] == nil && tile.light != nil && tile.dark == tile.light, "\(id)'s tile")
+            for layer in (icon["groups"] as? [[String: Any]] ?? []).flatMap({ $0["layers"] as? [[String: Any]] ?? [] }) {
+                let fill = looks(layer["fill-specializations"])
+                #expect(fill.light != nil && fill.dark == fill.light, "\(id) \(layer["name"] ?? "")")
+            }
+        }
+    }
+
+    /// Original on silver is Gilad's Original as he made it, not a copy put together again (#1399).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func originalIsGiladsIconUnchanged() throws {
+        let out = try Self.generate()
+        defer { try? FileManager.default.removeItem(at: out) }
+        let made = out.appendingPathComponent("AppIcon-original.icon")
+        let source = Self.root.appendingPathComponent("resources/AppIcon-Original.icon")
+        let files = try #require(FileManager.default.subpaths(atPath: source.path)).filter { $0.contains(".") }
+        #expect(Set(try #require(FileManager.default.subpaths(atPath: made.path))) == Set(try #require(FileManager.default.subpaths(atPath: source.path))))
+        for file in files {
+            #expect(try Data(contentsOf: made.appendingPathComponent(file)) == Data(contentsOf: source.appendingPathComponent(file)), "\(file)")
+        }
+    }
+
+    /// Each layered pick is built into app-icons/<id>.prefPane, a bundle macOS reads the icon of from its catalog
+    /// (named by CFBundleIconName) with a light, a dark and a tinted look, and with no executable to run; a pick without
+    /// a committed picture for macOS 14 and 15 (resources/app-icons/<id>.png) gets one drawn beside it, and one with a
+    /// committed picture gets <id>-glass.png, the drawing Settings ▸ Icon's tiles show on macOS 26 (#1399).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399")) func theLayeredPicksCompileIntoBundlesMacOSDraws() throws {
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-layered-icons-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let compiled = try Self.run(Self.root.appendingPathComponent("scripts/compile-layered-app-icons.sh").path, out.path)
+        #expect(compiled.status == 0, "compile-layered-app-icons.sh: \(compiled.output)")
+        for id in AppIconBundle.layeredIDs {
+            let bundle = out.appendingPathComponent("\(id).\(AppIconBundle.layeredBundleExtension)")
+            let plist = try #require(NSDictionary(contentsOf: bundle.appendingPathComponent("Contents/Info.plist")), "\(id)")
+            let name = "AppIcon-\(id)"
+            #expect(plist["CFBundleIconName"] as? String == name)
+            #expect(plist["CFBundleExecutable"] == nil, "\(id)")
+            let info = try Self.run("/usr/bin/xcrun", "--sdk", "macosx", "assetutil", "--info",
+                                    bundle.appendingPathComponent("Contents/Resources/Assets.car").path)
+            let entries = try #require(try JSONSerialization.jsonObject(with: Data(info.output.utf8)) as? [[String: Any]], "\(id)")
+            let looks = Set(entries.filter { $0["AssetType"] as? String == "IconImageStack" && $0["Name"] as? String == name }
+                .compactMap { $0["Appearance"] as? String })
+            #expect(looks.isSuperset(of: ["NSAppearanceNameAqua", "NSAppearanceNameDarkAqua", "ISAppearanceTintable"]), "\(id): \(looks)")
+            let committed = FileManager.default.fileExists(
+                atPath: Self.root.appendingPathComponent("resources/app-icons/\(id).png").path)
+            #expect(committed == AppIconBundle.picturedBeforeLayered.contains(id), "\(id)")
+            // A PNG's width is the big-endian word at byte 16, in its IHDR chunk.
+            let png = (try? Data(contentsOf: out.appendingPathComponent(committed ? "\(id)-glass.png" : "\(id).png"))) ?? Data()
+            let width = png.count > 20 ? png[16..<20].reduce(0) { $0 << 8 | Int($1) } : 0
+            #expect(width == 512, "\(id) has no 512 px picture drawn at build time")
+        }
+    }
+
+    /// scripts/make-layered-app-icons.py's icons in a folder of their own.
+    private static func generate() throws -> URL {
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-composed-icons-\(UUID().uuidString)")
+        let made = try run("/usr/bin/python3", root.appendingPathComponent("scripts/make-layered-app-icons.py").path, out.path)
+        #expect(made.status == 0, "make-layered-app-icons.py: \(made.output)")
+        return out
     }
 
     /// "srgb:0.94902,0.89020,0.76863,1.00000" as "f2e3c4".

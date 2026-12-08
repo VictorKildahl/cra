@@ -58,4 +58,54 @@ public enum AppIconBundle {
     public static func previewName(for id: String, defaultID: String, macOSMajor: Int) -> String {
         id == defaultID && macOSMajor >= 26 ? "segments-glass" : id
     }
+
+    /// The layered picks with a committed picture (resources/app-icons/<id>.png): what the Dock shows on macOS 14 and
+    /// 15, and for Midnight, Mono and Violet a flat drawing from before they were Icon Composer icons. The build draws
+    /// each as macOS 26 shows it beside it, <id>-glass.png (scripts/compile-layered-app-icons.sh).
+    public static let picturedBeforeLayered = ["original", "midnight", "mono", "violet"]
+
+    /// The picture Settings ▸ Icon's tiles show for an icon, in the default icon style whatever style is picked: the
+    /// icon as the Dock of this macOS draws it. On macOS 26 that is the glass drawing for every layered pick, so a row
+    /// of backgrounds doesn't mix a flat Mono in among glass tiles (GitHub #1399); elsewhere it is previewName's.
+    public static func tilePictureName(for id: String, defaultID: String, macOSMajor: Int) -> String {
+        macOSMajor >= 26 && picturedBeforeLayered.contains(id)
+            ? "\(id)-glass" : previewName(for: id, defaultID: defaultID, macOSMajor: macOSMajor)
+    }
+
+    /// The Dock tile plug-in shows the pick while Cra isn't running, and can't have macOS draw a layered pick: in the
+    /// Dock's plug-in host NSWorkspace draws nothing for the pick's bundle, an empty black tile (GitHub #1399). So it
+    /// shows the drawing Cra kept when it last gave the Dock this pick, in the icon style of then.
+    public static func plugInShowsKeptDrawing(picked: String, keptID: String?) -> Bool {
+        keptID == picked && layeredIDs.contains(picked)
+    }
+
+    /// Without a kept drawing, the pictures in app-icons the plug-in shows, the first there is: on macOS 26 the build's
+    /// drawing of the pick as macOS shows it, where a flat picture from before has the plain name.
+    public static func plugInPictureNames(for id: String, macOSMajor: Int) -> [String] {
+        macOSMajor >= 26 ? ["\(id)-glass", id] : [id]
+    }
+
+    /// The picks that ship as an Icon Composer bundle of their own, Contents/Resources/app-icons/<id>.prefPane: every
+    /// composed icon (AppIconComposition) but Segments, which is Cra.app's own icon and needs none, and those on the
+    /// Auto background, which show as the icon on sand or on midnight. They are generated
+    /// by scripts/make-layered-app-icons.py from the two hand-made icons, resources/AppIcon.icon and
+    /// resources/AppIcon-Original.icon. GitHub #1399.
+    public static let layeredIDs = AppIconComposition.ids.filter {
+        $0 != "segments" && AppIconComposition.halves(of: $0) == nil
+    }
+
+    /// The extension of the bundle each layered pick ships in, Contents/Resources/app-icons/<id>.prefPane: its catalog
+    /// and an Info.plist naming it, nothing else (scripts/compile-layered-app-icons.sh). macOS reads the icon of a
+    /// .prefPane from its catalog without an executable; a .bundle gets a generic one.
+    public static let layeredBundleExtension = "prefPane"
+
+    /// Whether the Dock is given `picked` as macOS draws its bundle's icon (NSWorkspace.icon(forFile:)), in the icon
+    /// style picked in System Settings ▸ Appearance (Default, Dark, Clear, Tinted), glass included, and drawn again when
+    /// that style changes, rather than its picture (resources/app-icons/<id>.png). A picture is drawn as it is, so
+    /// Original sat in the Dock opaque and flat next to Arc's glass icon (GitHub #1399). macOS 14 and 15 can't draw an
+    /// Icon Composer icon and keep the pictures. Still a picture the app hands the Dock (dockImage): the Dock draws only
+    /// the bundle's own icon itself.
+    public static func drawsLayered(_ picked: String, macOSMajor: Int) -> Bool {
+        macOSMajor >= 26 && layeredIDs.contains(picked)
+    }
 }
