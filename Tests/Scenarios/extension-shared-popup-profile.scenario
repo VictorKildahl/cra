@@ -1,0 +1,30 @@
+# promise: #1430
+# An extension shared across Profiles, its data shared (iCloud Passwords in #1430: one personal space and work spaces,
+# each in its own profile): its toolbar popup opens from the profile of the space whose button was clicked, over that
+# space's page, in each space. The fixture popup loads page.html?n=popup-context-current-<n>-last-<n>, naming the
+# active tab of the window it opened in; a popup run by another profile's copy names that profile's page instead.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Personal","emoji":"🏠","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Random","emoji":"🎲","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Hobbies"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+extension ${FIXTURES}/PopupContextExtension
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=personal&space=A0000000-0000-0000-0000-000000000001
+wait 3
+cra://debug?shareExtension=${POPUP_CONTEXT_EXTENSION_ID}&home=Default&with=Default,Profile%20B0000000-0000-0000-0000-000000000001
+expect-log shared extension ${POPUP_CONTEXT_EXTENSION_ID}: shared from Default with Default, Profile B0000000-0000-0000-0000-000000000001
+# Random (profile Hobbies), the profile the share didn't start in.
+cra://open?url=${PAGE}?n=random&space=A0000000-0000-0000-0000-000000000002
+wait 3
+cra://debug?extensionAction=${POPUP_CONTEXT_EXTENSION_ID}
+expect-log "GET /page\.html\?n=popup-context-current-random-last-random HTTP
+cra://dismiss
+wait 1
+# Personal (Default), the share's home, right after: its own page, not Random's.
+cra://open?url=${PAGE}?n=personal-again&space=A0000000-0000-0000-0000-000000000001
+wait 3
+cra://debug?extensionAction=${POPUP_CONTEXT_EXTENSION_ID}
+expect-log "GET /page\.html\?n=popup-context-current-personal-again-last-personal-again HTTP
+cra://dismiss
+reject-log popup-context-current-random-last-personal
+reject-log popup-context-current-personal-again-last-random
+reject-log fault:

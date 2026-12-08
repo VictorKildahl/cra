@@ -3020,6 +3020,7 @@
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatMovesToAnotherTabClosesTheBar  df06e28272ac
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatWorksInTheBarKeepsIt  e98688d453b3
 #1428  Tests/Scenarios/command-bar-shortcut-closes.scenario  4b9c51c40175
+#1430  Tests/Scenarios/extension-shared-popup-profile.scenario  580a2a7f925d
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
