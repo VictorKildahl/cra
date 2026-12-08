@@ -90,6 +90,37 @@ struct LinkGroupFolderTests {
         }
     }
 
+    /// A pane's new title tells the ⌘-click group its split is in, as one row (#1339), as the link's tab's does: a pane
+    /// whose page is slow to load gets its title after the link's, and the group is named only once two tabs have theirs.
+    /// A tab or a pane in no link group tells none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1339"))
+    func aPanesTitleTellsItsSplitsGroup() {
+        var today = SidebarItem.container(.today(spaceID: space))
+        let loose = tab(today.id)
+        var split = SidebarItem.split(parent: today.id)
+        let left = tab(split.id)
+        split.children = [left.id]
+        var group = SidebarItem.folder("Group 1", parent: today.id)
+        group.linkGroup = true
+        var inner = SidebarItem.split(parent: group.id)
+        let q0 = tab(inner.id), q1 = tab(inner.id)
+        inner.children = [q0.id, q1.id]
+        let linked = tab(group.id)
+        group.children = [inner.id, linked.id]
+        var folder = SidebarItem.folder("Reading", parent: today.id)
+        let inFolder = tab(folder.id)
+        folder.children = [inFolder.id]
+        today.children = [loose.id, split.id, group.id, folder.id]
+        let item = lookup([today, loose, split, left, group, inner, q0, q1, linked, folder, inFolder])
+        for pane in [q0.id, q1.id] {
+            #expect(LinkGroupFolder.group(of: pane, item: item) == group.id, "a pane of the split in the group")
+        }
+        #expect(LinkGroupFolder.group(of: linked.id, item: item) == group.id, "the link's tab")
+        for id in [loose.id, left.id, inFolder.id] {
+            #expect(LinkGroupFolder.group(of: id, item: item) == nil, "a tab or a pane in no link group")
+        }
+    }
+
     /// A pinned tab's or a favorite's links (#999, brady-sewall; Dia 1.58.2): the first opens loose and waits, the second
     /// makes "Group N" in the first's place in Today with both; the pinned tab or favorite stays where it is.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/999"))
