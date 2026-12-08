@@ -2910,7 +2910,12 @@
 #1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::aWindowAlreadyFullScreenSaysNothing  43197be8df17
 #1373  Packages/CraCore/Tests/CraCoreTests/ExclusiveAccessNoticeTests.swift::thePageTakingTheWindowSaysHowToLeave  c666e46275bb
 #1373  Tests/Scenarios/page-fullscreen-in-fullscreen-window.scenario  59c0775c821a
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::aForgottenKeyStoresAgain  3add0c1d0c74
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::memoryOnlyPixelsReachTheDiskOnceAsked  55db361cd345
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::newPixelsAreStored  22e2c7d27a7d
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::theSamePixelsAgainChangeNothing  aebcdfa88e3c
 #1374  Tests/BrowserManagerLifecycleTests.swift::sameFaviconStoresNothingCase  717549752c99
+#1374  Tests/BrowserManagerLifecycleTests.swift::unchangedFaviconCase  0a75e279f735
 #1378  Tests/Scenarios/webkit-extension-popup-layout.scenario  69884dc4acb0
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::atTheScreensEdgeTheArrowStaysOnTheButton  b83891a8b67d
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theArrowPointsAtTheButton  a8bfb09544a9

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import ImageIO
 import Observation
 
@@ -12,9 +13,6 @@ final class FaviconCache {
 
     private var attemptedDiskLoad: Set<String> = []
 
-    /// Keys whose icon is held in memory only (`persist` false): an equal icon that is to be saved is still written.
-    private var unsaved: Set<String> = []
-
     private var dominant: [String: String] = [:]
 
     private var selectionPalettes: [String: [String]] = [:]
@@ -22,6 +20,10 @@ final class FaviconCache {
     private var mainColors: [String: String] = [:]
 
     private var glyphTone: [String: Bool?] = [:]
+
+    /// A fingerprint of what each key holds, so the same icon reported again changes nothing (#1374). Bookkeeping, not
+    /// state anything draws from, so Observation ignores it.
+    @ObservationIgnored fileprivate var storeCheck = FaviconStoreCheck()
 }
 
 extension FaviconCache {
@@ -156,6 +158,7 @@ extension FaviconCache {
         selectionPalettes = [:]
         mainColors = [:]
         glyphTone = [:]
+        storeCheck.forgetAll()
     }
 
     static func isCustom(_ key: String) -> Bool { key.hasPrefix("custom-") }
@@ -199,34 +202,45 @@ extension FaviconCache {
     func removeCustomIcon(_ key: String) {
         guard Self.isCustom(key) else { return }
         images[key] = nil
+        storeCheck.forget(key)
         try? FileManager.default.removeItem(at: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
     }
 
-    /// `persist` false keeps the icon in memory only (incognito pages).
+    /// `persist` false keeps the icon in memory only (incognito pages). The same pixels again, which Chromium reports on
+    /// every load and for each icon candidate, change nothing: no sidebar list rebuilds and no file is written (#1374).
     func store(_ image: NSImage, forKey key: String, persist: Bool = true) {
-        // Chromium reports a page's icon on every load and for each icon candidate (#1374): the same pixels again change
-        // nothing on screen, so no list that reads `images` rebuilds. The file is still written when it isn't there: an
-        // icon held in memory only that is now to be saved, or a write that failed (a full disk) and was never retried.
-        if let old = images[key], old === image || old.tiffRepresentation == image.tiffRepresentation {
-            guard persist else { return }
-            let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
-            if unsaved.remove(key) != nil || !FileManager.default.fileExists(atPath: file.path) { Self.write(image, to: file) }
+        // Chromium hands the same icon over in more than one bitmap layout (premultiplied alpha first, then unpremultiplied
+        // alpha last, by turns on GitHub), so the pixels are compared drawn into one layout, not as encoded.
+        let change: FaviconStoreCheck.Change
+        if let fingerprint = Self.fingerprint(of: image) {
+            change = storeCheck.report(fingerprint, forKey: key, persist: persist)
+        } else {
+            // Pixels that can't be compared are stored as before, and the key's next icon is too.
+            storeCheck.forget(key)
+            change = .store
+        }
+        let file = AppPaths.favicons.appendingPathComponent(Self.fileName(key))
+        switch change {
+        case .none:
+            // Nothing on screen changes. The file is still written when it isn't there: a write that failed (a full
+            // disk) is tried again, where each report used to rewrite it (Greptile on #1375).
+            guard persist, !FileManager.default.fileExists(atPath: file.path) else { return }
+        case .writeOnly:
+            break
+        case .store:
+            dominant[key] = nil
+            glyphTone[key] = nil
+            images[key] = image
+            selectionPalettes[key] = nil
+            mainColors[key] = nil
+        }
+        guard persist else { return }
+        guard let tiff = image.tiffRepresentation else {
+            storeCheck.forget(key)
             return
         }
-        if persist { unsaved.remove(key) } else { unsaved.insert(key) }
-        dominant[key] = nil
-        glyphTone[key] = nil
-        images[key] = image
-        selectionPalettes[key] = nil
-        mainColors[key] = nil
-        guard persist else { return }
-        Self.write(image, to: AppPaths.favicons.appendingPathComponent(Self.fileName(key)))
-    }
-
-    private static func write(_ image: NSImage, to file: URL) {
-        persistenceQueue.async {
-            guard let tiff = image.tiffRepresentation,
-                  let rep = NSBitmapImageRep(data: tiff),
+        Self.persistenceQueue.async {
+            guard let rep = NSBitmapImageRep(data: tiff),
                   let png = rep.representation(using: .png, properties: [:]) else { return }
             try? png.write(to: file, options: .atomic)
         }
@@ -234,6 +248,29 @@ extension FaviconCache {
 
     /// Returns once the icon files asked for so far are written (tests).
     static func waitForWrites() { persistenceQueue.sync {} }
+
+    /// A SHA-256 of every bitmap of the image, smallest first, drawn as 8-bit sRGB with premultiplied alpha last: the same
+    /// picture gives the same fingerprint whichever layout it arrived in. Nil when a representation can't be drawn (no
+    /// pixel size, as a PDF's, or a side over `largestSource`).
+    static func fingerprint(of image: NSImage) -> Data? {
+        let reps = image.representations.sorted { ($0.pixelsWide, $0.pixelsHigh) < ($1.pixelsWide, $1.pixelsHigh) }
+        guard !reps.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var hash = SHA256()
+        for rep in reps {
+            let width = rep.pixelsWide, height = rep.pixelsHigh
+            guard width > 0, height > 0, width <= largestSource, height <= largestSource,
+                  let cg = rep.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            var bytes = [UInt8](repeating: 0, count: width * height * 4)
+            guard let context = CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: space,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
+            else { return nil }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+            withUnsafeBytes(of: (Int32(width), Int32(height))) { hash.update(bufferPointer: $0) }
+            hash.update(data: bytes)
+        }
+        return Data(hash.finalize())
+    }
 
     static func fileName(_ key: String) -> String {
         let safe = key.map { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" ? String($0) : "_" }.joined()
