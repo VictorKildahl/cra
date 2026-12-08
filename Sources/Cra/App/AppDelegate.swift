@@ -605,6 +605,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { ProfileNetworkStore.shared.records.mapValues(\.emulation) }) { [weak self] _ in
             guard let self else { return }
             for window in mainWindows { window.browsers.applyProfileEmulation() }
+            for window in littleWindows {
+                guard let browser = window.browser, !browser.isIncognito, !browser.isAgent, !browser.isClosed else { continue }
+                ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: window.state.profileID), to: browser)
+            }
         }
         ProfileProxySettings.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).

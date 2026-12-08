@@ -82,6 +82,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .profiles, section: "", title: "Search Settings…", detail: "", marked: false),
         SettingsEntry(tab: .profiles, section: "", title: "Include search engine suggestions", detail: "", marked: false),
         SettingsEntry(tab: .profiles, section: "", title: "Archive tabs after", detail: "", marked: false),
+        SettingsEntry(tab: .profiles, section: "", title: "Network", detail: "", marked: true),
         SettingsEntry(tab: .profiles, section: "", title: "Your Data and Settings", detail: "", marked: true),
         SettingsEntry(tab: .profiles, section: "Your Data and Settings", title: "Rebuild from Arc…", detail: "", marked: false),
         SettingsEntry(tab: .profiles, section: "Your Data and Settings", title: "Download location", detail: "", marked: false),

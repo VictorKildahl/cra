@@ -13,10 +13,19 @@ struct ProfileNetworkSettingsTests {
 
     @Test func persistedSettingsRoundTripWithoutSecrets() throws {
         let proxy = try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080, username: "alice")
-        let settings = ProfileNetworkSettings(proxy: proxy)
+        let emulation = try ProfileEmulationConfiguration(timezoneID: "Europe/Paris")
+        let settings = ProfileNetworkSettings(proxy: proxy, emulation: emulation)
         let data = try JSONEncoder().encode(settings)
 
         #expect(!String(data: data, encoding: .utf8)!.contains("password"))
         #expect(try JSONDecoder().decode(ProfileNetworkSettings.self, from: data) == settings)
+    }
+
+    @Test func decodingRejectsInvalidPersistedEmulation() {
+        let json = #"{"version":1,"emulation":{"timezoneID":"Mars/Olympus"}}"#
+
+        #expect(throws: ProfileEmulationValidationError.invalidTimezone) {
+            try JSONDecoder().decode(ProfileNetworkSettings.self, from: Data(json.utf8))
+        }
     }
 }

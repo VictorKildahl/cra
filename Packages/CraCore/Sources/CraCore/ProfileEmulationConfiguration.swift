@@ -194,7 +194,7 @@ public struct ProfileEmulationConfiguration: Codable, Equatable, Sendable {
     private static func isValidAcceptLanguage(_ value: String) -> Bool {
         guard !value.isEmpty, value.count <= 255,
               !value.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else { return false }
-        let pattern = #"^\*(?:;q=(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$|^[A-Za-z0-9-]+(?:;q=(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?$"#
+        let pattern = #"^\*(?:;q=(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?))?$|^[A-Za-z0-9-]+(?:;q=(?:0(?:\.\d{1,3})?|1(?:\.0{1,3})?))?$"#
         guard let expression = try? NSRegularExpression(pattern: pattern) else { return false }
         return value.split(separator: ",", omittingEmptySubsequences: false).allSatisfy { part in
             let token = part.trimmingCharacters(in: .whitespaces)

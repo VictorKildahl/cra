@@ -73,6 +73,7 @@ struct ProfileEmulationConfigurationTests {
         #expect(throws: ProfileEmulationValidationError.invalidUserAgent) { try ProfileEmulationConfiguration(userAgent: "") }
         #expect(throws: ProfileEmulationValidationError.invalidUserAgent) { try ProfileEmulationConfiguration(userAgent: "bad\nagent") }
         #expect(throws: ProfileEmulationValidationError.invalidAcceptLanguage) { try ProfileEmulationConfiguration(acceptLanguage: "not a language") }
+        #expect(throws: ProfileEmulationValidationError.invalidAcceptLanguage) { try ProfileEmulationConfiguration(userAgent: "Agent", acceptLanguage: "en;q=0.") }
         #expect(throws: ProfileEmulationValidationError.invalidAcceptLanguage) { try ProfileEmulationConfiguration(acceptLanguage: "en-US") }
         #expect(throws: ProfileEmulationValidationError.invalidViewport) { try ProfileEmulationConfiguration(viewportWidth: 800) }
         #expect(throws: ProfileEmulationValidationError.invalidViewport) { try ProfileEmulationConfiguration(viewportWidth: 0, viewportHeight: 600) }
