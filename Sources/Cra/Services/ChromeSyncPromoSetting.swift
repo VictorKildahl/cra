@@ -25,6 +25,7 @@ enum ChromeSyncPromoSetting {
         guard let json = ChromeSyncPromos.historyPageCountJSON(current: CraCEFRuntime.preference(pref, forProfile: profilePath))
         else { return }
         let ok = CraCEFRuntime.setPreference(pref, json: json, forProfile: profilePath)
-        CraLog.note("history sync card hidden in \(profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default"): \(ok ? "set" : "refused")")
+        // No "<profile>: …" here: "Default:" holds "fault:", which every scenario's reject-log fault: refuses.
+        CraLog.note("history sync card in \(profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default") hidden: \(ok ? "set" : "refused")")
     }
 }
