@@ -64,6 +64,19 @@ framework `ChromeMain` owns the whole run, start to quit. So:
 - The bridge's Objective-C classes live in the framework (`//cra`), exported in `framework.exports`; the SwiftPM
   `CraCEF` target keeps `include/CraCEF.h` and, for this engine, only links Chrome's framework.
 
+
+## Cra additions in the layer
+
+Per-profile fixed-proxy authentication is part of the layer, not a process flag: `//cra/proxy_auth.mm`
+answers Chromium's first HTTP/HTTPS proxy-auth challenge only for an exact profile/scheme/host/port/
+username match in the local macOS Keychain. `engine/chromium/patches/cra-proxy-auth.patch` compiles it
+into `chrome/browser` and hooks `ChromeContentBrowserClient::CreateLoginDelegate`; a miss falls through
+to Chromium's normal prompt. The same network feature uses the layer's first-load hold
+(`browserShouldDelayInitialLoad`/`resumeInitialLoad`) so a managed profile's proxy preference and
+documented emulation overrides are written before a first navigation, and `CancelFetches` to stop
+an isolated proxy connection test's unanswered request without touching other profiles. See
+[profile-network.md](profile-network.md).
+
 ## Waiting on the bridge
 
 Fixes that need a signal CEF doesn't give Cra. Each is part of switching over, with its test.
