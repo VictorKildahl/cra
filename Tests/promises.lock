@@ -2902,6 +2902,11 @@
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::aFavoriteIsRenamedInArcsDialog  2c1b8f7f2ad6
 #1372  Packages/CraCore/Tests/CraCoreTests/TabRenameDialogTests.swift::renameSavesOnlyANewName  65908c65ad38
 #1372  Tests/Scenarios/favorite-rename.scenario  ca6e1532c014
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::aForgottenKeyStoresAgain  3add0c1d0c74
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::memoryOnlyPixelsReachTheDiskOnceAsked  55db361cd345
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::newPixelsAreStored  22e2c7d27a7d
+#1374  Packages/CraCore/Tests/CraCoreTests/FaviconStoreCheckTests.swift::theSamePixelsAgainChangeNothing  aebcdfa88e3c
+#1374  Tests/BrowserManagerLifecycleTests.swift::unchangedFaviconCase  0d95c23c4e60
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

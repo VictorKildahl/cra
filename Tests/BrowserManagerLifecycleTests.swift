@@ -167,6 +167,7 @@ enum BrowserManagerLifecycleTests {
         fullscreenTabLeftCase()
         await sparePagesCase()
         await tabFaviconsCase()
+        await unchangedFaviconCase()
         let store = SidebarStore()
         let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
         let observer = Observer()
@@ -650,6 +651,117 @@ enum BrowserManagerLifecycleTests {
         manager.unload(first)
         manager.browser(firstBrowser, didLoadFavicon: orange, forURL: iconURL)
         expect(cache.image(forKey: firstKey) === blue, "a retired browser cannot replace a tab's favicon")
+    }
+
+    // promise: #1374
+    /// Chromium reports a page's icon on every load and for each candidate it tries, mostly the same pixels again. Those
+    /// keep the icon already held, so no sidebar list is told of a change, and its file isn't written again. New pixels
+    /// still replace it, and pixels first kept only in memory for an incognito page reach the disk once a normal page
+    /// reports them.
+    @MainActor
+    private static func unchangedFaviconCase() async {
+        let store = SidebarStore()
+        let cache = FaviconCache()
+        let manager = BrowserManager(store: store, favicons: cache, container: NSView())
+        defer { manager.closeAll() }
+        func file(_ key: String) -> String { AppPaths.favicons.appendingPathComponent(FaviconCache.fileName(key)).path }
+        func exists(_ key: String) -> Bool { FileManager.default.fileExists(atPath: file(key)) }
+        func settle(_ done: () -> Bool) async {
+            for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        }
+        let orangePath = "Tests/Fixtures/Pages/icon-orange.png", bluePath = "Tests/Fixtures/Pages/icon-blue.png"
+        let iconURL = "https://unchanged-icon.test/favicon.ico"
+
+        // An incognito page first: its icon is kept in memory only, under the host's key too.
+        let privateTab = store.createTab(url: "https://unchanged-icon.test/private").id
+        store.incognitoItems.insert(privateTab)
+        manager.browser(manager.ensureRuntime(for: privateTab)!.browser, didLoadFavicon: NSImage(contentsOfFile: orangePath)!,
+                        forURL: iconURL)
+
+        let id = store.createTab(url: "https://unchanged-icon.test/inbox").id
+        let browser = manager.ensureRuntime(for: id)!.browser
+        let first = NSImage(contentsOfFile: orangePath)!
+        manager.browser(browser, didLoadFavicon: first, forURL: iconURL)
+        let keys = FaviconKey.chain(of: store.item(id)!.tab!.faviconKey!)
+        await settle { keys.allSatisfy(exists) }
+        expect(keys.allSatisfy(exists), "a normal page's icon is written under its own, its section's and its host's keys, "
+               + "the host's too although an incognito page showed the same pixels first")
+        let held = keys.map { cache.storedImage($0) }
+        for k in keys { try? FileManager.default.removeItem(atPath: file(k)) }
+
+        // The same pixels again, in a new image as the bridge hands over each report.
+        for _ in 0..<3 { manager.browser(browser, didLoadFavicon: NSImage(contentsOfFile: orangePath)!, forURL: iconURL) }
+        expect(zip(keys, held).allSatisfy { cache.storedImage($0) === $1 },
+               "the same pixels again keep the icon already held, so its readers aren't told of a change")
+        // Chromium hands the same icon over in another bitmap layout by turns (GitHub's: alpha first, then last).
+        let relaid = alphaFirst(NSImage(contentsOfFile: orangePath)!)
+        expect(relaid.tiffRepresentation != first.tiffRepresentation, "the icon in another layout encodes differently")
+        manager.browser(browser, didLoadFavicon: relaid, forURL: iconURL)
+        expect(zip(keys, held).allSatisfy { cache.storedImage($0) === $1 },
+               "the same pixels in another bitmap layout keep the icon already held")
+        // Files are written in order: once a later icon's file is there, a write of the repeats would be too.
+        let marker = store.createTab(url: "https://marker-icon.test/").id
+        manager.browser(manager.ensureRuntime(for: marker)!.browser, didLoadFavicon: NSImage(contentsOfFile: bluePath)!,
+                        forURL: "https://marker-icon.test/favicon.ico")
+        let markerKey = store.item(marker)!.tab!.faviconKey!
+        await settle { exists(markerKey) }
+        expect(exists(markerKey) && !keys.contains(where: exists), "the same pixels again aren't written again")
+
+        // New pixels replace the icon and are written.
+        let blue = NSImage(contentsOfFile: bluePath)!
+        manager.browser(browser, didLoadFavicon: blue, forURL: iconURL)
+        expect(keys.allSatisfy { cache.storedImage($0) === blue }, "new pixels replace the icon")
+        await settle { keys.allSatisfy(exists) }
+        expect(keys.allSatisfy(exists), "new pixels are written")
+
+        // Soft edges (partial alpha): unpremultiplied alpha last, as Chromium decodes a PNG, then the same picture
+        // premultiplied alpha first.
+        let soft = softIcon()
+        let softTab = store.createTab(url: "https://soft-icon.test/").id
+        let softBrowser = manager.ensureRuntime(for: softTab)!.browser
+        manager.browser(softBrowser, didLoadFavicon: soft, forURL: "https://soft-icon.test/favicon.ico")
+        let softKeys = FaviconKey.chain(of: store.item(softTab)!.tab!.faviconKey!)
+        let softHeld = softKeys.map { cache.storedImage($0) }
+        expect(softHeld.allSatisfy { $0 === soft }, "an icon with soft edges is stored")
+        let softRelaid = alphaFirst(soft)
+        expect(softRelaid.tiffRepresentation != soft.tiffRepresentation, "the soft icon in another layout encodes differently")
+        manager.browser(softBrowser, didLoadFavicon: softRelaid, forURL: "https://soft-icon.test/favicon.ico")
+        expect(zip(softKeys, softHeld).allSatisfy { cache.storedImage($0) === $1 },
+               "an icon with soft edges in another bitmap layout keeps the icon already held")
+    }
+
+    /// A 32 px icon whose alpha runs from clear to opaque, in an unpremultiplied alpha-last bitmap.
+    private static func softIcon() -> NSImage {
+        let side = 32
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: side, pixelsHigh: side, bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bitmapFormat: [.alphaNonpremultiplied], bytesPerRow: side * 4, bitsPerPixel: 32)!
+        let data = rep.bitmapData!
+        for y in 0..<side {
+            for x in 0..<side {
+                let i = (y * side + x) * 4
+                data[i] = UInt8(40 + x * 6); data[i + 1] = UInt8(200 - y * 5); data[i + 2] = 90
+                data[i + 3] = UInt8(min(255, (x + y) * 4))
+            }
+        }
+        let image = NSImage(size: NSSize(width: side, height: side))
+        image.addRepresentation(rep)
+        return image
+    }
+
+    /// The image's pixels in an alpha-first bitmap: the same picture, encoded differently.
+    private static func alphaFirst(_ image: NSImage) -> NSImage {
+        let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: cg.width, pixelsHigh: cg.height, bitsPerSample: 8,
+                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                   bitmapFormat: [.alphaFirst], bytesPerRow: cg.width * 4, bitsPerPixel: 32)!
+        let context = CGContext(data: rep.bitmapData, width: cg.width, height: cg.height, bitsPerComponent: 8,
+                                bytesPerRow: cg.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)!
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        let out = NSImage(size: image.size)
+        out.addRepresentation(rep)
+        return out
     }
 
     // promise: #80
