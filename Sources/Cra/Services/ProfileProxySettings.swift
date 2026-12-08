@@ -53,6 +53,9 @@ enum ProfileProxySettings {
 
         let controllers = ExtensionStore.shared.proxyControllers[directoryName] ?? []
         if let proxy = networks.proxy(for: profileID) {
+            // A browser-default reset only stays done while the profile remains in that state;
+            // once a fixed proxy is configured, clearing it later must reset Chromium again.
+            resetDone.remove(path ?? "Default")
             let desired = proxy.chromiumPreferenceJSON
             var writeRefused = false
             if !same(CraCEFRuntime.preference(pref, forProfile: path), desired) {

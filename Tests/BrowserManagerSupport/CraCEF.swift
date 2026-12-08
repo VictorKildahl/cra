@@ -28,6 +28,22 @@ public enum CraCEFRuntime {
     public static var hosting = true
     public static func chromeHosting() -> Bool { hosting }
     public static func supportsSparePages() -> Bool { hosting }
+
+    private static func profileKey(_ path: String?) -> String { path ?? "Default" }
+    public static var profileLoadStates: [String: Int] = [:]
+    public static func loadState(ofProfile path: String?) -> Int { profileLoadStates[profileKey(path)] ?? 0 }
+    public static var preferences: [String: [String: String]] = [:]
+    public static func preference(_ name: String, forProfile path: String?) -> String? { preferences[profileKey(path)]?[name] }
+    public static func setPreference(_ name: String, json: String, forProfile path: String?) -> Bool {
+        preferences[profileKey(path), default: [:]][name] = json
+        return true
+    }
+    public static func resetPreference(_ name: String, forProfile path: String?) -> Bool {
+        preferences[profileKey(path)]?.removeValue(forKey: name)
+        return true
+    }
+    public static var profileLoadedHandler: ((String) -> Void)?
+    public static func setProfileLoadedHandler(_ handler: @escaping (String) -> Void) { profileLoadedHandler = handler }
 }
 
 @objc public enum CraLinkWindow: Int { case new, incognito, little }
