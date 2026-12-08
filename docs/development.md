@@ -276,6 +276,9 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-folder-glyph.sh`: the standalone folder component's real AppKit layers and image
   pixels: emblems follow the front panel's perspective, keep their colors and proportions, and
   update at 1x/Retina. No CEF or visible window; coverage uses the same harness as `scripts/test.sh`.
+- `scripts/test-original-app-icon.sh`: Original's Icon Composer bundle (`scripts/compile-original-app-icon.sh`, #1399),
+  compiled for real: its catalog has the light, dark and tinted looks, macOS draws an icon of its own for it, the same
+  inputs come back from the cache without actool, and two builds at once don't take each other's cache.
 - `scripts/test-window-content-grabber.sh`: the page-top grabber on AppKit windows:
   clicks reach the page immediately, non-arrow cursors keep the gesture, native resize edges and rounded corners stay free,
   a child page's drag starts in its browser window's coordinates, and the page stays outside WindowServer's native drag region.
