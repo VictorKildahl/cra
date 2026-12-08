@@ -46,11 +46,16 @@ public struct TabSize: Equatable, Sendable {
     /// favorites per row, pinned extensions closer together and every space's icon in the dock
     /// (`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`).
     public let narrow: Bool
+    /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): the most favorites side by
+    /// side, Arc's 4 to 8 (`FavoritesLayout`).
+    public let favoritesPerRow: Int
 
-    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false) {
+    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false,
+                favoritesPerRow: Int = FavoritesLayout.arcPerRow) {
         rowHeight = CGFloat(Self.clampedHeight(height))
         textSize = CGFloat(Self.clampedText(text))
         self.narrow = narrow
+        self.favoritesPerRow = FavoritesLayout.clampedPerRow(favoritesPerRow)
     }
 
     /// A stored height as the sidebar draws it: whole points within `heightRange`; anything unreadable is Arc's.

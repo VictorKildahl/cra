@@ -503,6 +503,8 @@ extension AppDelegate {
         // narrowSidebarOn=1|0: Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" switched (Discussions #988).
         // spaceDock=<label>: "space dock <label>: <mark>@<width> … buttons=<library><plus>", the window's dock.
         if let v = dict["narrowSidebarOn"] { store.settings.narrowSidebar = v == "1"; return true }
+        // favoritesPerRow=<n>: Settings ▸ Tabs ▸ Favorites per row moved there, as the slider does (Discord #help, Abid).
+        if let v = dict["favoritesPerRow"].flatMap(Int.init) { store.settings.favoritesPerRow = FavoritesLayout.clampedPerRow(v); return true }
         // favoritesGrid=<label>: "favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>", the shown favorites.
         if let label = dict["favoritesGrid"] {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")

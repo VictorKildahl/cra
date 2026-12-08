@@ -118,6 +118,38 @@ extension SettingsArt {
         }
     }
 
+    /// Favorites per row (Discord #help, Abid; not in Arc): two rows of favorites, `perRow` to a row, over two tabs.
+    /// Arc's four are its 47 pt tiles; past four they are the narrow sidebar's small squares.
+    static func favoritesPerRow(_ perRow: Int) -> some View {
+        let t = ArtTint.sky
+        let logos = [blue, red, yellow, green, purple, blue, red, green]
+        let n = FavoritesLayout.clampedPerRow(perRow), gap: CGFloat = n > 4 ? 1.2 : 1.6
+        let w = (34 - CGFloat(n - 1) * gap) / CGFloat(n), h = n > 4 ? w : 7.5
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                VStack(spacing: gap) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: gap) {
+                            ForEach(0..<n, id: \.self) { c in
+                                RoundedRectangle(cornerRadius: min(2.5, w / 3), style: .continuous)
+                                    .fill(Color.white.opacity(r == 0 && c == 0 ? 1 : 0.55))
+                                    .frame(width: w, height: h)
+                                    .overlay(RoundedRectangle(cornerRadius: 0.8, style: .continuous)
+                                        .fill(logos[(r * n + c) % logos.count]).frame(width: min(5, w * 0.55), height: min(5, w * 0.55)))
+                            }
+                        }
+                    }
+                }
+                .frame(width: 34)
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+                ArtTabRow(favicon: purple, width: 34, title: 0.7, height: 6)
+            }
+            .at(24, 3)
+        }
+    }
+
     /// Discussions #988 (tronic1983): a narrow sidebar that still holds seven pinned extensions in one row, four
     /// square favorites per row and every space's icon in the dock.
     static var narrowSidebar: some View {
