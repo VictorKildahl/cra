@@ -39,4 +39,11 @@ public enum SidebarTones {
     public static func todayClear(dark: Bool) -> Tone {
         Tone(white: dark, alpha: dark ? 0.30 : 0.38)
     }
+
+    /// The sidebar URL field's "Search..." (#1400). On a dark space Arc's is dimmer than its magnifier, about white
+    /// 0.3 against the tertiary text's 0.38 (the reporter's capture, both apps side by side); a light one wasn't
+    /// captured and keeps the tertiary text.
+    public static func addressPlaceholder(dark: Bool) -> Tone {
+        Tone(white: dark, alpha: dark ? 0.30 : 0.38)
+    }
 }
