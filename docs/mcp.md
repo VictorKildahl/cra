@@ -160,6 +160,10 @@ or minimised windows and with Cra in the background:
   sites that open in Safari's engine).
 - The first time a client works in a page, Cra turns on DevTools focus emulation for it, so the
   page runs as a focused, visible page: input lands, animations run, and screenshots work.
+  If you switch away from a call using the camera or microphone and automatic Picture in Picture
+  is allowed for that switch and site, the call sees its actual visibility so it can open its PiP
+  window. Focus emulation resumes when you return to the tab, the call stops capturing, or
+  Chromium declines the request.
   When the last client disconnects and no `cra` session is kept (or MCP is turned off) those pages go back to normal.
 - A sleeping tab wakes in the background when a tool needs it, and a tab an agent works in
   counts as used, so tab sleeping and freezing wait as they would after you looked at it.

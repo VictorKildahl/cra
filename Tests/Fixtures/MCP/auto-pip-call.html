@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Call with automatic Picture in Picture</title>
+<h1>Call</h1>
+<script>
+navigator.mediaSession.setActionHandler("enterpictureinpicture", async () => {
+    if (document.hidden && !window.documentPictureInPicture.window) {
+        await window.documentPictureInPicture.requestWindow({ width: 320, height: 240 });
+    }
+});
+const microphone = new Audio();
+navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => { microphone.srcObject = stream; });
+</script>

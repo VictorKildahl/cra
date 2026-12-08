@@ -1,6 +1,28 @@
 import AppKit
 import CraCEF
 
+/// MCP stays attached to the live page when another window adopts it into a new TabRuntime.
+@MainActor
+extension CraBrowser {
+    private static let agentFocusByBrowser = NSMapTable<CraBrowser, MCPPageFocus>(
+        keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+
+    var agentFocus: MCPPageFocus {
+        if let focus = Self.agentFocusByBrowser.object(forKey: self) { return focus }
+        let focus = MCPPageFocus()
+        Self.agentFocusByBrowser.setObject(focus, forKey: self)
+        return focus
+    }
+
+    func setCallLeftForPictureInPicture(_ left: Bool) {
+        let wasEmulated = agentFocus.emulated
+        agentFocus.callLeftForPictureInPicture = left
+        guard agentFocus.emulated != wasEmulated, !isClosed else { return }
+        sendDevToolsMethod("Emulation.setFocusEmulationEnabled",
+                           params: agentFocus.emulated ? #"{"enabled":true}"# : #"{"enabled":false}"#) { _, _ in }
+    }
+}
+
 /// One live Chromium browser for a tab. Tabs that have not been opened since
 /// launch have no runtime; archiving a tab destroys its runtime.
 @MainActor
@@ -609,6 +631,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if !wasVisible.contains(id) {
                 wake(id, rt)
                 callsWaitingForPictureInPicture.remove(id)
+                rt.browser.setCallLeftForPictureInPicture(false)
                 returnToTab(rt)
                 // A page can change its colours while hidden. One still loading reports them as it
                 // paints; asked now, before its styles arrive, it would answer white.
@@ -892,6 +915,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 if let error { CraLog.note("memory reclaim: \(error)") }
             }
         }
+    }
+
+    /// Delivers DevTools results on the next main-queue turn, where the tab and its runtime are owned.
+    private static func replyOnMain(_ handle: @escaping @MainActor @Sendable (String?, String?) -> Void) -> @Sendable (String?, String?) -> Void {
+        { result, error in DispatchQueue.main.async { handle(result, error) } }
     }
 
     // MARK: Tab sleeping
@@ -1323,7 +1351,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// automatic picture-in-picture applies. Any other page gets the video request; `video: false`
     /// skips that (a silent page when the window goes out of sight). The Site Control Center turns
     /// it off or on for one site (#326).
-    private func leaveTab(_ tabID: UUID, video: Bool = true) {
+    private func leaveTab(_ tabID: UUID, video: Bool = true, switchingTabs: Bool = true) {
         guard let rt = runtimes[tabID], store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL),
               !rt.browser.isInPictureInPicture else { return }
         rt.pendingAutoPictureInPicture = true
@@ -1331,41 +1359,50 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             if video { requestPictureInPicture(tabID, automatic: true) }
             return
         }
+        let browser = rt.browser
+        let request = UUID()
+        browser.agentFocus.latestCallRequest = request
+        if switchingTabs { browser.setCallLeftForPictureInPicture(true) }
         let asked = clock.now
-        rt.browser.sendDevToolsMethod("Cra.autoPictureInPicture", params: #"{"tab":"hidden"}"#) { [weak self, weak rt] result, _ in
-            DispatchQueue.main.async {
-                guard let self, let rt, self.runtimes[tabID] === rt else { return }
-                let answer = Self.jsonObject(result) ?? [:]
-                if answer["asked"] as? Bool == true {
-                    // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
-                    self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
-                    rt.sessionPictureInPictureAt = asked
-                    // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
-                    // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
-                    // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
-                    var watch = CallWindowWatch()
-                    for step in 1...19 {
-                        self.clock.after(Double(step) * 0.05) {
-                            watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
-                        }
+        browser.sendDevToolsMethod("Cra.autoPictureInPicture", params: #"{"tab":"hidden"}"#, completion: Self.replyOnMain { [weak self, weak rt, weak browser] result, _ in
+            guard let browser else { return }
+            let isLatestRequest = browser.agentFocus.latestCallRequest == request
+            let answer = Self.jsonObject(result) ?? [:]
+            let askedForCall = answer["asked"] as? Bool == true
+            // A window opened by an older request still comes home when its tab is shown.
+            guard askedForCall || isLatestRequest else { return }
+            let alreadyInPictureInPicture = answer["pictureInPicture"] as? Bool == true
+            if switchingTabs, !askedForCall, !alreadyInPictureInPicture { browser.setCallLeftForPictureInPicture(false) }
+            guard let self, let rt, self.runtimes[tabID] === rt else { return }
+            if askedForCall {
+                // Chrome's own setting for the site: allow, so its overlay doesn't ask again over the window (#943).
+                self.log(tabID, "asks the page for Picture in Picture (Chrome's setting: \(answer["chromeSetting"] as? String ?? "-"))")
+                rt.sessionPictureInPictureAt = max(rt.sessionPictureInPictureAt ?? asked, asked)
+                // What became of the call's window, for Export Diagnostics: Chrome doesn't say, and a window that
+                // never opened, closed again or opened out of sight all read the same to the user (#1044). Looked
+                // at every 50 ms, so a window Chrome closed within the second reads apart from one never opened.
+                var watch = CallWindowWatch()
+                for step in 1...19 {
+                    self.clock.after(Double(step) * 0.05) {
+                        watch.look(at: step * 50, windows: DocumentPictureInPictureSpring.windows().count)
                     }
-                    self.clock.after(1) { [weak self, weak rt] in
-                        guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
-                        watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
-                        self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
-                    }
-                    // Back on the tab before Chromium answered.
-                    if !rt.pendingAutoPictureInPicture { self.returnToTab(rt) }
-                    rt.pendingAutoPictureInPicture = false
-                } else if answer["pictureInPicture"] as? Bool == true {
-                    rt.pendingAutoPictureInPicture = false
-                } else if video, rt.pendingAutoPictureInPicture {
-                    self.requestPictureInPicture(tabID, automatic: true)
-                } else {
-                    rt.pendingAutoPictureInPicture = false
                 }
+                self.clock.after(1) { [weak self, weak rt] in
+                    guard let self, let rt, self.runtimes[tabID] === rt, rt.sessionPictureInPictureAt == asked else { return }
+                    watch.look(at: 1000, windows: DocumentPictureInPictureSpring.windows().count)
+                    self.log(tabID, "its Picture in Picture a second on: \(DocumentPictureInPictureSpring.shared.readout()); \(watch.summary)")
+                }
+                // Back on the tab before Chromium answered.
+                if self.visibleTabIDs.contains(tabID), !self.windowCovered { self.returnToTab(rt) }
+                if isLatestRequest { rt.pendingAutoPictureInPicture = false }
+            } else if alreadyInPictureInPicture {
+                rt.pendingAutoPictureInPicture = false
+            } else if video, rt.pendingAutoPictureInPicture {
+                self.requestPictureInPicture(tabID, automatic: true)
+            } else {
+                rt.pendingAutoPictureInPicture = false
             }
-        }
+        })
     }
 
     /// Calls left while a video coming on screen still had the Picture in Picture window (#1044).
@@ -1442,7 +1479,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 // screen, not out of sight. Asked then, WebKit's Picture in Picture got stuck in its
                 // transition and never opened for that video again.
                 if rt.isAudible || rt.browser.isCapturingMedia, !PageEngines.isInOwnFullscreen(rt.browser) {
-                    leaveTab(id, video: rt.isAudible)
+                    leaveTab(id, video: rt.isAudible, switchingTabs: false)
                 }
             } else if rt.autoPictureInPicture || rt.pendingAutoPictureInPicture || rt.askedPictureInPictureOnLeave
                         || rt.sessionPictureInPictureAt != nil {
@@ -1641,6 +1678,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeMediaCapture capturing: Bool) {
         guard let id = tabID(of: browser) else { return }
         log(id, capturing ? "uses the camera or microphone" : "stopped using the camera and microphone")
+        if !capturing { browser.setCallLeftForPictureInPicture(false) }
         followCall(id, capturing: capturing)
         delegate?.browserManagerDidUpdate(id)
     }
