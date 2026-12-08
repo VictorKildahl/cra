@@ -2865,6 +2865,9 @@
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::anAddressFillingTheRoomTakesAllOfIt  fc7016c738b4
 #1357  Packages/CraCore/Tests/CraCoreTests/ToolbarAddressPlacementTests.swift::theAddressIsCentredOnTheBarNotBetweenTheButtons  f40a67857c29
 #1357  Tests/Scenarios/toolbar-address-centre.scenario  cfee345bb259
+#1361  Packages/CraCore/Tests/CraCoreTests/MCPAgentsTests.swift::aDamagedAgentIsAskedAgain  08f60124e7cf
+#1361  Packages/CraCore/Tests/CraCoreTests/MCPAgentsTests.swift::oneDamagedValueKeepsTheRestOfMCPJSON  31327cf553b1
+#1361  Tests/Scenarios/mcp-json-damaged-value.scenario  fcc646e2363b
 #1362  Packages/CraCore/Tests/CraCoreTests/MCPProfileAccessTests.swift::aCleanTabHasNoSiteNotes  d1bf19c9edb9
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

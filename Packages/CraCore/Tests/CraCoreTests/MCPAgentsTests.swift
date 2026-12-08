@@ -57,6 +57,42 @@ struct MCPAgentsTests {
         #expect(MCPSettings.decode(settings.encoded()) == settings)
     }
 
+    /// One damaged value in mcp.json threw the whole file away, so limited profiles came back as All profiles, the
+    /// switches went off and every remembered agent was forgotten. Each value now falls back alone (#1361).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func oneDamagedValueKeepsTheRestOfMCPJSON() {
+        let damaged = [
+            #"{"profiles":["default"],"allowsScripts":"yes"}"#,
+            #"{"profiles":["default"],"approvesAgents":1}"#,
+            #"{"profiles":["default"],"agents":{}}"#,
+            #"{"profiles":["default"],"agents":[{"id":"a|team:X","name":"A","via":"","allowed":true}]}"#,
+        ]
+        for json in damaged {
+            #expect(MCPSettings.decode(Data(json.utf8)).profileAccess.allowed == ["default"], "\(json)")
+        }
+        // A bad switch reads as off; the others keep their answers.
+        let switches = MCPSettings.decode(Data(#"{"allowsScripts":"yes","allowsHistory":true,"approvesAgents":true}"#.utf8))
+        #expect(!switches.allowsScripts && switches.allowsHistory && switches.approvesAgents)
+    }
+
+    /// A damaged agent entry is dropped, and the others kept. "Approve local agents without asking" then goes off: the
+    /// dropped entry may have been a refusal, which approving unknown agents would quietly undo (#1361).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
+    func aDamagedAgentIsAskedAgain() {
+        let json = #"{"approvesAgents":true,"agents":[{"id":"a|team:A","name":"A","via":"","allowed":true,"decided":"2026-12-01T10:00:00Z"},"#
+            + #"{"id":"b|team:B","name":"B","via":"","allowed":false}]}"#
+        let loaded = MCPSettings.decode(Data(json.utf8))
+        #expect(loaded.agents.map(\.id) == ["a|team:A"])
+        #expect(!loaded.approvesAgents)
+        #expect(MCPAgents.access(for: "b|team:B", in: loaded.agents, approvesAgents: loaded.approvesAgents) == .ask)
+        // A list that isn't one, or null where Cra always writes a list, is damage too.
+        #expect(!MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":null}"#.utf8)).approvesAgents)
+        #expect(!MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":{}}"#.utf8)).approvesAgents)
+        // Undamaged, the switch stays: with an empty list, or none (a file from before agents were listed).
+        #expect(MCPSettings.decode(Data(#"{"approvesAgents":true,"agents":[]}"#.utf8)).approvesAgents)
+        #expect(MCPSettings.decode(Data(#"{"approvesAgents":true}"#.utf8)).approvesAgents)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/862"))
     func howLongTheAgentStaysIsKeptInMCPJSON() throws {
         // mcp.json from before the setting keeps its answers and gets the standard.

@@ -249,6 +249,16 @@ extension AppDelegate {
             else if let id = UUID(uuidString: profile) { MCPServer.shared.setProfile(id, allowed: on == "on") }
             return true
         }
+        // mcpSettings=<label>: what mcp.json loaded as, "mcp settings <label>: profiles=all|<keys> scripts=0|1 history=0|1
+        // approves=0|1 agents=<ids>" (#1361: one damaged value no longer throws the rest away).
+        if let label = dict["mcpSettings"] {
+            let s = MCPServer.shared
+            let profiles = s.profileAccess.allowed.map { $0.sorted().joined(separator: ",") } ?? "all"
+            let agents = s.agents.map(\.id).joined(separator: ",")
+            CraLog.note("mcp settings \(label): profiles=\(profiles) scripts=\(s.allowsScripts ? 1 : 0) history=\(s.allowsHistory ? 1 : 0) "
+                        + "approves=\(s.approvesAgents ? 1 : 0) agents=\(agents.isEmpty ? "none" : agents)")
+            return true
+        }
         // mcpPageGlow=on|off: Settings ▸ Agents ▸ Glow on the page an agent controls.
         if let glow = dict["mcpPageGlow"] { MCPServer.shared.pageGlow = glow == "on"; return true }
         // agentCards=<label>: the agent cards at the bottom of the sidebar, front first, "agent cards <label>: 'words', …" or
