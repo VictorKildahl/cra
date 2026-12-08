@@ -389,6 +389,11 @@ extension AppDelegate {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["appearance": parts[1]])
                 return true
             }
+            // themeEditor=glyphs: which of Auto, the sun and the moon moves on its own, and how (#1220).
+            if parts == ["glyphs"] {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["glyphs": true])
+                return true
+            }
             // themeEditor=hoverToggle:light|dark|auto|none: the pointer on the sun, the moon or Auto, or off them (#1220).
             if parts.count == 2, parts[0] == "hoverToggle" {
                 NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: ["hoverToggle": parts[1]])

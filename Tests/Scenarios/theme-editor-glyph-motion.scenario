@@ -1,0 +1,28 @@
+# promise: #1220
+# Arc's theme editor moves its chosen appearance glyph on its own: Auto's sparkles and the moon's stars shrink and
+# spring back in turn every 1.5 s, and the sun turns (measured on a recording of Arc 1.175; AppearanceGlyphMotion has
+# the numbers). Cra's glyphs stood still. Only the chosen glyph moves, and none with Reduce Motion.
+budget rss=700 stalls50=10
+cra://debug?reduceMotion=off
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=appearance:auto
+wait 0.5
+cra://debug?themeEditor=glyphs
+expect-log theme editor glyphs: auto=twinkling light=still dark=still
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=glyphs
+expect-log theme editor glyphs: auto=still light=turning dark=still
+cra://debug?themeEditor=appearance:dark
+wait 0.5
+cra://debug?themeEditor=glyphs
+expect-log theme editor glyphs: auto=still light=still dark=twinkling
+cra://debug?reduceMotion=on
+wait 0.5
+cra://debug?themeEditor=glyphs
+expect-log theme editor glyphs: auto=still light=still dark=still
+cra://debug?reduceMotion=system
+cra://dismiss

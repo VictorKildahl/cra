@@ -2681,8 +2681,14 @@
 #1218  iOS/CraUITests/TabSwitcherIconTests.swift::testAFastFlickCarriesSeveralCards  ba12dc0bd775
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
 #1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f05ac05062bc
+#1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::aStarSpringsBackALittlePastItsSize  39641082d89c
+#1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesFaceAsArcs  e437ae11d7f3
+#1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesTwinkleInTurnEveryCycleAndAHalf  dd7f81c3a450
+#1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::darksMoonStaysAndItsStarsTwinkle  fa22b33f59da
+#1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::theSunTurnsARayASecond  0b1fdaecbd72
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::thePointerOnOneDotGrowsEveryDot  746fd5a51247
 #1220  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::theSunAndMoonGetATileAndGrowUnderThePointer  e3a824e0d4d5
+#1220  Tests/Scenarios/theme-editor-glyph-motion.scenario  1c5c4b3441ef
 #1220  Tests/Scenarios/theme-editor-hover.scenario  d081161d9a63
 #1221  Packages/CraCore/Tests/CraCoreTests/AppLinksTests.swift::aNewTabWhoseFirstLoadWentToAnAppCloses  4450a045d312
 #1221  Tests/Scenarios/app-link-first-load-redirect.scenario  359e29171c2f
