@@ -309,6 +309,12 @@ extension AppDelegate {
             if lw.indices.contains(n) { lw[n].debugOnOtherDesktop = true }
             return true
         }
+        // mainOtherSpace=1 (#1459): the front browser window counts as on a Space that isn't in front (full screen while
+        // a Little Window is used on another desktop); a test copy can't switch Spaces.
+        if let off = dict["mainOtherSpace"] {
+            main.debugOffActiveSpace = off == "1"
+            return true
+        }
         if let label = dict["littleFocus"] {
             var key = NSApp.keyWindow
             while let parent = key?.parent { key = parent }

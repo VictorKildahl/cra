@@ -491,6 +491,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var debugCover: NSWindow?
 
+    /// Scenarios (cra://debug?mainOtherSpace=1): this window counts as on a Space that isn't in front, as a full-screen
+    /// window is from another desktop; a test copy can't switch Spaces (#1459).
+    var debugOffActiveSpace = false
+
     /// Where `cra://debug?coverWindow=park` took the window from.
     var debugParkedFrame: NSRect?
 
@@ -1472,12 +1476,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarUI.recentDownload = RecentDownload(id: download.identifier, path: download.fullPath,
                                                   image: NSWorkspace.shared.icon(for: type))
         var flight: TimeInterval = 0
-        if let window, window.isVisible, let anchor = sidebarUI.libraryAnchor, let host = anchor.window,
-           host.isVisible, !anchor.isHiddenOrHasHiddenAncestor {
+        let anchor = sidebarUI.libraryAnchor, host = anchor?.window
+        let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
+        let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
+        // Never at a window on a Space that isn't in front: the flight's panel brought it into view (#1459).
+        if let window, let anchor, let host,
+           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, libraryShown: shown) {
             // Aim at the bin's centre (screen coordinates are y-up, the offset is SwiftUI's y-down).
             let glyph = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
             let bin = NSPoint(x: glyph.midX + LibraryButtonView.binOffset.width, y: glyph.midY - LibraryButtonView.binOffset.height)
             flight = DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: bin)
+            CraLog.note("Download \(download.identifier) flight: thrown")
+        } else {
+            CraLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) library=\(shown ? 1 : 0))")
         }
         putAwayBin(download.identifier, after: flight + 30)
     }

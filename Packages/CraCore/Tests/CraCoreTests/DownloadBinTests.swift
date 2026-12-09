@@ -50,4 +50,17 @@ struct DownloadBinTests {
         #expect(!DownloadBin.hidingTakesBin(.finished(file), binID: 3, binPath: "/d/b.pdf"))
         #expect(!DownloadBin.hidingTakesBin(.finished(DownloadList.Entry(id: UUID(), path: "", date: now)), binID: 3, binPath: ""))
     }
+
+    /// A Little Window's download lands on the main window's Library button. With that window full screen on another
+    /// Space, Cra still threw the glyph at it: the flight's panel, a child window, brought the window into view for a
+    /// moment. The glyph only flies at a window on the Space in front with its Library button shown.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1459"))
+    func theGlyphFliesOnlyAtAWindowOnTheSpaceInFront() {
+        #expect(DownloadBin.flies(windowVisible: true, onActiveSpace: true, libraryShown: true))
+        // Full screen on another Space: visible to AppKit, but not in front.
+        #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: false, libraryShown: true))
+        // Minimised or hidden, or the sidebar (and its Library button) out of sight.
+        #expect(!DownloadBin.flies(windowVisible: false, onActiveSpace: false, libraryShown: true))
+        #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: true, libraryShown: false))
+    }
 }

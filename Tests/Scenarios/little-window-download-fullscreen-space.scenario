@@ -1,0 +1,35 @@
+# promise: #1459
+# As reported: the browser window full screen on its own Space, a Little Window on the desktop beside it, and a
+# download from the Little Window. Cra threw its download glyph at the browser window's Library button in a panel it
+# added to that window, and the panel brought the full-screen Space forward for a moment. The desktop stays in front.
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=file://${FIXTURES}/Pages/downloads.html
+wait 3
+cra://debug?fullscreen=1
+wait 4
+space previous
+wait 3
+cra://debug?windowState=desktop
+expect-log window state desktop: main0 fullscreen=1 visible=1 onSpace=0
+expect-log window state desktop: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+
+# A click on a link that downloads, as the page's user would.
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+wait 0.3
+cra://debug?windowState=flying
+wait 3
+cra://debug?windowState=after
+expect-log Download \d+ flight: none \(visible=1 onSpace=0 library=1\)$
+expect-log window state flying: main0 fullscreen=1 visible=1 onSpace=0
+expect-log window state after: main0 fullscreen=1 visible=1 onSpace=0
+expect-log window state after: little0 fullscreen=0 primary=0 visible=1 onSpace=1

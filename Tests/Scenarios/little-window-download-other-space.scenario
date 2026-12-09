@@ -1,0 +1,31 @@
+# promise: #1459
+# A download from a Little Window lands on the browser window's Library button, and Cra throws its download glyph
+# at that button (DownloadFlight, Arc's animation) in a panel it adds to the browser window. With the browser window
+# full screen on its own Space and the Little Window on another desktop, the panel brought the browser window into
+# view for a moment. The glyph now flies only at a window on the Space in front; the file still lands on the button.
+# A test copy can't switch Spaces, so mainOtherSpace marks the browser window as on a Space that isn't in front.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?externalURL=${PAGE}?n=little
+wait 3
+
+# The browser window on another Space: no glyph thrown at it.
+cra://debug?mainOtherSpace=1
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"(a=>(a.href='data:application/octet-stream,away',a.download='away.bin',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"clicked"
+wait 2
+expect-log Download \d+ flight: none \(visible=1 onSpace=0 library=1\)$
+reject-log Download \d+ flight: thrown
+
+# Back on the Space in front, a Little Window's download throws the glyph at it as before. From a second Little
+# Window: Chromium holds back a page's second download that no click of the user's started.
+cra://debug?mainOtherSpace=0
+cra://debug?externalURL=${PAGE}?n=little2
+wait 3
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"(a=>(a.href='data:application/octet-stream,here',a.download='here.bin',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+wait 2
+expect-log Download \d+ flight: thrown$
