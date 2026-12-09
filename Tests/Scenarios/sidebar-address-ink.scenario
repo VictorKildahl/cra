@@ -11,12 +11,12 @@ cra://open?url=${PAGE}?n=dark&space=A0000000-0000-0000-0000-000000000001
 expect-log GET /page.html\?n=dark
 wait 2
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=white 0\.65$
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 weight=regular ink=white 0\.65$
 cra://action/space2
 wait 1
 cra://open?url=${PAGE}?n=light&space=A0000000-0000-0000-0000-000000000002
 expect-log GET /page.html\?n=light
 wait 2
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=black 1\.00$
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 weight=regular ink=black 1\.00$
 reject-log fault:

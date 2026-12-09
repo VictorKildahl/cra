@@ -2996,7 +2996,7 @@
 #1396  Packages/CraCore/Tests/CraCoreTests/FavoriteFillTests.swift::anIconWithoutColourGetsALightGreyFill  fc9e4300c411
 #1396  Tests/Scenarios/favorite-dark-fill.scenario  2b8fa9e11fdc
 #1397  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressIsDimOnADarkSpace  1be23893da63
-#1397  Tests/Scenarios/sidebar-address-ink.scenario  3d00e95486cb
+#1397  Tests/Scenarios/sidebar-address-ink.scenario  8a36aee8798a
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aFieldBeingEditedKeepsIt  f707105a8cc6
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressAfterTheHintIsGoneOffersAgain  0aaeb3cb569d
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aPressThePageLeftOffersTheNextAndThatOneLeaves  5871f2d93eed
@@ -3050,7 +3050,7 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anEmptyFieldReadsSearchBehindAMagnifier  9a04de6581ce
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
-#1400  Tests/Scenarios/sidebar-empty-search-field.scenario  3eab2f1a2ece
+#1400  Tests/Scenarios/sidebar-empty-search-field.scenario  912296a6d862
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aPageCardsFillIsCutOutInsideItsRoundedCorners  911a34fff16a
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aSplitKeepsTheBlurInTheGapBetweenItsCards  326553dd74f4
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::movingCardsKeepTheWholeBlur  586af011b3f6
