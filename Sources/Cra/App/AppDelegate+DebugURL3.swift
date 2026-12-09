@@ -599,7 +599,7 @@ extension AppDelegate {
                     + "layout=\(flag(m.shell.windowFullscreen)) sidebarUI=\(flag(m.sidebarUI.windowFullscreen)) "
                     + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w)) "
                     + "movable=\(flag(w.isMovable)) backgroundMovable=\(flag(w.isMovableByWindowBackground)) "
-                    + "lightsIn=\(lightsPlace(w)) card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
+                    + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
                     + "floating=\(m.floatingSidebar?.edgeReadout ?? "-") shadow=\(m.floatingSidebar?.shadowReadout ?? "-") "
                     + "onTop=\(flag(m.staysOnTop)) sheet=\(flag(w.attachedSheet != nil)) \(m.shell.loadingReadout) \(m.pageCornerReadout) "
                     + "frameAdjust=\(CraWindow.frameAdjustment)")

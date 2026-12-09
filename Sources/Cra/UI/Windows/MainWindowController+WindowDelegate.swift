@@ -143,6 +143,12 @@ extension MainWindowController {
             let fills = FullScreenEntry.fills(window: w.frame, screen: screen, topInset: w.screen?.safeAreaInsets.top ?? 0)
             CraLog.note(String(format: "full screen: in, window %.0fx%.0f on a %.0fx%.0f screen (%@)", w.frame.width, w.frame.height,
                                screen.width, screen.height, fills ? "fills it" : "doesn't fill it"))
+            // Whether macOS still shows the title bar a moment later (#1394: on macOS 15 a launch into full screen left
+            // the lights over the sidebar's toggle until the pointer went to the top). Only the pointer up there shows it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let w = self.window, w.styleMask.contains(.fullScreen) else { return }
+                CraLog.note("full screen: title bar \(Self.fullScreenTitleBarReadout(w)) 2 s in")
+            }
         }
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
@@ -211,6 +217,16 @@ extension MainWindowController {
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
     /// at every call but the two that start a transition.
+    /// In full screen the lights live in a title bar window of their own that macOS slides down while the pointer is at the
+    /// top: "hidden", "shown, pointer at the top" (as it should) or "shown, pointer below" (#1394).
+    static func fullScreenTitleBarReadout(_ window: NSWindow) -> String {
+        guard let bar = window.standardWindowButton(.closeButton)?.window, bar !== window else { return "none" }
+        guard bar.isVisible, bar.alphaValue > 0.01 else { return "hidden" }
+        let top = (window.screen ?? NSScreen.main)?.frame.maxY ?? .greatestFiniteMagnitude
+        let pointerAtTop = NSEvent.mouseLocation.y >= top - bar.frame.height - 40
+        return pointerAtTop ? "shown, pointer at the top" : "shown, pointer below"
+    }
+
     private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
         fullscreenLayout.window(event, styleMaskFullscreen: window?.styleMask.contains(.fullScreen) ?? false)
         let fullscreen = fullscreenLayout.fullscreen
