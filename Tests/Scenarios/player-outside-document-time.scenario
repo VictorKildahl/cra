@@ -30,9 +30,24 @@ cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outs
 expect-log "value":"outside time 2\d\d 
 
 # Paused from the card, it keeps the track's time: the clip has played too, and WebKit paused it out of sight, so
-# "the first that played" was the clip again.
+# "the first that played" was the clip again. The card is read from the other tab, as the island reads only the
+# cards it shows, after the tab has gone quiet: read while it still sounds, a paused element hides the time
+# (#1188). Paused, the bar moves the track: before, it moved the clip and the track stayed where it was.
 cra://debug?nowPlaying=toggle
 wait 2
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideState()"}
+expect-log "value":"outside:paused"
+wait 3
+cra://debug?selectTab=n=other
+wait 4
 cra://debug?nowPlaying=state&label=paused
 expect-log Cra nowPlaying\[paused\] localhost playing=0
 expect-log Cra nowPlaying\[paused\] media localhost .* pos=2\d\d dur=300
+cra://debug?nowPlaying=seek&seconds=100
+wait 3
+cra://debug?nowPlaying=state&label=pausedSeek
+expect-log Cra nowPlaying\[pausedSeek\] media localhost .* pos=1\d\d dur=300
+cra://debug?selectTab=n=looping
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideTime() + ' ' + outsideState()"}
+expect-log "value":"outside time 1\d\d clip paused hidden [1-9]\d* outside:paused"

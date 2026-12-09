@@ -236,8 +236,9 @@ import Testing
         return Int(try #require(context.evaluateScript("(\(NowPlayingMedia.choose))(\(json))")).toInt32())
     }
 
-    private func element(paused: Bool = false, muted: Bool = false, volume: Double = 1, at time: Double = 0) -> [String: Any] {
-        ["paused": paused, "ended": false, "muted": muted, "volume": volume, "currentTime": time]
+    private func element(paused: Bool = false, ended: Bool = false, muted: Bool = false, volume: Double = 1,
+                         at time: Double = 0) -> [String: Any] {
+        ["paused": paused || ended, "ended": ended, "muted": muted, "volume": volume, "currentTime": time]
     }
 
     /// Spotify in Safari's engine: the page holds a muted 7 s clip that loops and plays, and the track plays from an
@@ -259,6 +260,14 @@ import Testing
         #expect(try chosen([element(muted: true, at: 3), track]) == 1, "the clip loops on in sight")
         #expect(try chosen([element(paused: true, muted: true, at: 3), track]) == 1, "WebKit paused the clip out of sight")
         #expect(try chosen([element(muted: true, at: 3), element(paused: true)]) == 0, "a track never played is no track heard")
+    }
+
+    /// One video ended and another plays, muted: the one that plays is read, as before, not the ended one, whose
+    /// clock is over and whose seeks would move it (Greptile, on #1450).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func anEndedElementYouHeardIsNotATrackHeard() throws {
+        #expect(try chosen([element(ended: true, at: 120), element(muted: true, at: 4)]) == 1)
+        #expect(try chosen([element(ended: true, at: 120), element(paused: true, at: 61)]) == 1, "a paused one still comes first")
     }
 
     /// With nothing to hear, the first that plays, else the first that played, else the first: as before.

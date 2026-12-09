@@ -3147,11 +3147,12 @@
 #1447  Packages/CraCore/Tests/CraCoreTests/WidevineFailureTests.swift::aSessionClosedBeforeAnyLicenceWorkedIsAFailure  3c42c061bcfb
 #1447  Tests/Scenarios/widevine-fails.scenario  e3050da39bb2
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::aPausedTrackYouHeardComesBeforeAMutedClip  587c0b5fdf8b
+#1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::anEndedElementYouHeardIsNotATrackHeard  0860890d6a5c
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theElementYouHearComesBeforeAMutedOneThatPlays  f4027f3f3bfd
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theScriptReadsTheTrackPlayingOutsideTheDocument  7b3fcccb37b8
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::withNothingToHearTheRuleIsAsBefore  544ed75ae18c
 #1448  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPageThatPlaysOutsideTheDocumentShowsTheTracksTime  ee88d0380a75
-#1448  Tests/Scenarios/player-outside-document-time.scenario  9b7f66280cbc
+#1448  Tests/Scenarios/player-outside-document-time.scenario  5c61b4a1f786
 #1448  Tests/Scenarios/player-pauses-outside-document.scenario  fc655d7d9ebb
 #1449  Packages/CraCore/Tests/CraCoreTests/DarkWebsitesTests.swift::pagesSeeTheWebsitesAppearance  65141897db3a
 #1449  Tests/Scenarios/webkit-page-appearance.scenario  747454dcf842
