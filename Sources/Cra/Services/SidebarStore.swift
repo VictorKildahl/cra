@@ -91,13 +91,11 @@ final class SidebarStore {
     /// Spaces of Blank Windows (BlankWindow, #220): saved with the window, in no space list.
     private(set) var blankSpaceIDs: Set<UUID> = []
 
-    /// Per window, the tab shown before the selected one: a close goes back to it (CloseSuccessor).
-    /// Not saved: after a relaunch it has no page, so Arc wouldn't go back to it either.
-    @ObservationIgnored private var previousTab: [UUID: UUID] = [:]
     /// Told once when a window that shows no tab comes to show one (window, tab): set while Cra has just started on a
     /// new tab, so the log says what opened a tab then (#1298).
     @ObservationIgnored var onShowsATabAgain: ((UUID, UUID) -> Void)?
-    /// Per window, every tab it showed before, newest first: a Favorite's ⌘W walks back through them (#870).
+    /// Per window, every tab it showed before, newest first: a close walks back through them to one still loaded
+    /// (CloseSuccessor, #1443), as a Favorite's ⌘W does (#870). Not saved: after a relaunch none of them has a page.
     @ObservationIgnored private var shownTabs: [UUID: ShownTabs<UUID>] = [:]
 
     /// Per window and space, the pinned row a collapsed pinned section keeps in sight (PinnedPeek).
@@ -455,11 +453,10 @@ extension SidebarStore {
         change(&w)
         guard w != prefs.windows[i] else { return }
         // Whatever changes what the window shows (a pick, a close, a space switch), the tab it
-        // showed is the one a close goes back to (CloseSuccessor; Arc counts space switches too).
+        // showed is the newest one a close goes back to (CloseSuccessor; Arc counts space switches too).
         let shown = { (s: WindowSession) in s.focusedSpaceID.flatMap { s.selectedTabPerSpace[$0] } }
         if shown(w) != shown(prefs.windows[i]) {
             if shown(prefs.windows[i]) == nil, let tab = shown(w) { onShowsATabAgain?(w.id, tab) }
-            previousTab[w.id] = shown(prefs.windows[i])
             if let left = shown(prefs.windows[i]) { shownTabs[w.id, default: ShownTabs()].left(left) }
         }
         // A pinned tab coming on screen is the one its collapsed section keeps in sight; a
@@ -1377,7 +1374,6 @@ extension SidebarStore {
         for id in items.all.keys where !kept.contains(id) { items[id] = nil }
         for (id, _) in spaces where !isStandalone(space: id) { invalidateTidySpace(id); spaces[id] = nil }
         storedThemes = [:]
-        previousTab = [:]
         shownTabs = [:]
         for s in doc.spaces { spaces[s.id] = s }
         profiles = doc.profiles ?? []
@@ -2162,7 +2158,6 @@ extension SidebarStore {
                 for (sid, tid) in windows[i].selectedTabPerSpace { if let r = replaced[tid] { windows[i].selectedTabPerSpace[sid] = r } }
             }
             prefs.windows = windows
-            for (w, tid) in previousTab { if let r = replaced[tid] { previousTab[w] = r } }
             for w in shownTabs.keys { for (old, new) in replaced { shownTabs[w]?.replace(old, with: new) } }
         }
         if changed { touch() }
@@ -3135,13 +3130,11 @@ extension SidebarStore {
         if !selectedIn.isEmpty {
             for (w, sid) in selectedIn {
                 // Closing a pane keeps the split on screen: focus a neighbour pane. The split
-                // still goes back to the tab shown before it (Arc).
-                let kept = previousTab[w]
+                // still goes back to the tab shown before it (Arc): the closed pane is skipped.
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
                     ?? closeSuccessor(of: id, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
-                if split != nil { previousTab[w] = kept }
                 if let next { noteShown(next) }
             }
         }
@@ -3149,11 +3142,17 @@ extension SidebarStore {
         return true
     }
 
-    /// The tab shown once the selected `id` closes in window `w`: `list` is the space's Today
-    /// tabs while `id` is still among them, empty for a pinned tab.
+    /// The tab shown once the selected `id` closes in window `w`: the newest tab the window showed before that is
+    /// still open with its page in `sid` (#1443), else for a Today tab a neighbour from `list`, the space's Today tabs
+    /// while `id` is still among them (empty for a pinned tab).
     private func closeSuccessor(of id: UUID, in sid: UUID, window w: UUID, list: [UUID]) -> UUID? {
-        let back = previousTab[w].flatMap { isInSpace($0, sid) ? $0 : nil }
-        return CloseSuccessor.next(closing: id, previous: back, hasPage: isOpenToGoBackTo, list: list)
+        CloseSuccessor.next(closing: id, shownBefore: shownTabs[w]?.newestFirst ?? [], counts: { canGoBack(to: $0, in: sid) },
+                            list: list)
+    }
+
+    /// A tab a close in space `sid` can go back to: still a tab there, loaded, and not a Favorite closed with ⌘W.
+    private func canGoBack(to id: UUID, in sid: UUID) -> Bool {
+        items[id]?.isTab == true && isInSpace(id, sid) && isOpenToGoBackTo(id)
     }
 
     /// A tab a close can go back to: loaded, and not a Favorite closed with ⌘W, whose page runs on (#740, #870).
@@ -3167,9 +3166,7 @@ extension SidebarStore {
     func closeSuccessor(ofDeselectedFavorite id: UUID, window w: UUID) -> UUID? {
         guard let sid = spaceID(ofItem: id, window: w) else { return nil }
         return CloseSuccessor.afterDeselectedFavorite(closing: id, isSplit: splitContaining(id) != nil,
-                                                      shownBefore: shownTabs[w]?.newestFirst ?? []) {
-            items[$0]?.isTab == true && isInSpace($0, sid) && isOpenToGoBackTo($0)
-        }
+                                                      shownBefore: shownTabs[w]?.newestFirst ?? []) { canGoBack(to: $0, in: sid) }
     }
 
     /// The open tab unloaded with Unload Tab (TabUnload): the tab to show instead, walking back through the tabs the window
@@ -3177,16 +3174,17 @@ extension SidebarStore {
     func unloadSuccessor(of id: UUID, window w: UUID) -> UUID? {
         guard let sid = spaceID(ofItem: id, window: w) else { return nil }
         return TabUnload.successor(unloading: paneTabIDs(for: id), shownBefore: shownTabs[w]?.newestFirst ?? []) {
-            items[$0]?.isTab == true && isInSpace($0, sid) && isOpenToGoBackTo($0)
+            canGoBack(to: $0, in: sid)
         }
     }
 
     /// A pinned tab, favorite or pinned split closed (unloaded) while selected: the tab to show
-    /// instead, if any.
+    /// instead, walking back through the tabs the window showed before (#1443), if any.
     func closeSuccessor(ofPinned id: UUID, window w: UUID) -> UUID? {
         guard let sid = spaceID(ofItem: id, window: w) else { return nil }
-        let back = previousTab[w].flatMap { isInSpace($0, sid) ? $0 : nil }
-        return CloseSuccessor.afterPinned(closing: id, isSplit: splitContaining(id) != nil, previous: back, hasPage: isOpenToGoBackTo)
+        return CloseSuccessor.afterPinned(closing: id, isSplit: splitContaining(id) != nil, shownBefore: shownTabs[w]?.newestFirst ?? []) {
+            canGoBack(to: $0, in: sid)
+        }
     }
 
     /// `inPlace` is ⇧⌘T's: a tab closed right in Today goes back at its place there, as Arc 1.176.0's Restore Last

@@ -3967,8 +3967,8 @@ doesn't pick a tab, and the selection saved in StorableWindows.json wasn't alway
   Favorites visited before, one further each time (F1, F2, F3 in turn: ⌘W → F2, ⌘W → F1), as reported on Discord
   (26 Nov 2026, #870), not measured here. Cra: a Favorite closed with ⌘W never counts as a tab to go back to
   (`CloseSuccessor.counts`, as ⌃Tab leaves it out, #784), and a Favorite's ⌘W walks the window's `ShownTabs`, newest
-  first, to the first tab still loaded in the space (`CloseSuccessor.afterDeselectedFavorite`). Today and pinned-tab
-  closes keep the one-step rule above.
+  first, to the first tab still loaded in the space (`CloseSuccessor.afterDeselectedFavorite`). Since #1443 (Victor,
+  9 Dec 2026) Today and pinned-tab closes walk back the same way instead of Arc's one step, Cra's own.
 - [O] The tab a close hands over to loses its unread mark, as when it is picked.
 - [O] Splits (a `splitView` item needs `layoutOrientation`, `focusItemID` and `itemWidthFactors`, as Arc saves it;
   without them Arc moves the split into a pinned "Recently recovered" folder): a split row as the neighbour opens the
@@ -3981,8 +3981,12 @@ doesn't pick a tab, and the selection saved in StorableWindows.json wasn't alway
 - [O] Command bar "Move to Today in <space>" on the open tab: the window follows, and the space it left has nothing
   selected when you come back (C → B, move B, Previous Space → nothing; not C, not the neighbour A).
 - [?] Not measured: Move to ▸ on a tab open in another window.
-- Cra: CloseSuccessor (CraCore) with SidebarStore's per-window `previousTab` (not saved; set in `updateWindow`
+- Cra: CloseSuccessor (CraCore) with SidebarStore's per-window `ShownTabs` (not saved; added to in `updateWindow`
   whenever what the window shows changes) and `hasPage` (a window's browser manager has the page). A tab put to sleep has no page, like Arc's unloaded tabs.
+  Cra's own, not Arc (#1443, Victor 9 Dec 2026): a close walks back through every tab the window showed, newest first,
+  past closed, unloaded and other-space ones, to the first still loaded in the space, as a Favorite's ⌘W does, before
+  falling back to the Today neighbour. So pinned P1 → P2 → new tab, ⌘W, ⌘W shows P1 (Arc: nothing), D → A → B, close
+  B, close A shows D (Arc: C), and the space round trip above shows Y (Arc: W).
   `activeTabBeforeCreationID` is still saved and imported but no longer picks the next tab.
 
 ## The loading bar above the card (Arc 1.171, 2 Nov 2026, PR #130, Kevin McKelvin's 60 fps recordings)
