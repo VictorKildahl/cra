@@ -77,11 +77,16 @@ private struct SpaceChoice: View {
                     }
                 }
                 .frame(width: 16, height: 16)
-                Text(space.title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(hex: "#C8CAD2"))
-                    .lineLimit(1)
-                    .frame(width: 76)
+                HStack(spacing: 3) {
+                    if let icon = SpaceMenuIcon.image(for: space, size: 10) {
+                        Image(nsImage: icon).accessibilityHidden(true)
+                    }
+                    Text(space.title)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(Color(hex: "#C8CAD2"))
+                .lineLimit(1)
+                .frame(width: 76)
             }
             .frame(width: 63)
             .contentShape(Rectangle())

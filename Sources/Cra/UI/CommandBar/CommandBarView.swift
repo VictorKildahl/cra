@@ -432,8 +432,15 @@ final class CommandBarView: NSView {
                 let incognito = c.store.window().isIncognito || s.tabID.map(c.store.isIncognito(item:)) == true
                 SiteIconLoader.shared.want(.init(url: url, iconKey: s.faviconKey, preset: s.isPresetSite, incognito: incognito), into: favicons)
             }
+            let space: Space?
+            switch s.kind {
+            case .switchSpace(let id), .moveToSpace(let id): space = c.store.space(id)
+            case .switchToTab where s.spaceID != c.focusedSpaceID, .moveToFolder, .archived where !compact:
+                space = s.spaceID.flatMap(c.store.space)
+            default: space = nil
+            }
             r.show(s, icon: icon, selected: i == c.selectedIndex, highlight: highlight,
-                   otherSpace: s.spaceID.flatMap { $0 != c.focusedSpaceID && s.tabID != nil ? c.spaceName($0) : nil },
+                   space: space,
                    dark: dark, compact: compact, deletable: c.canDelete(row: i))
         }
         needsLayout = true
@@ -840,11 +847,11 @@ final class CommandBarRowView: NSView {
     private let arrow = NSImageView()
     /// Arc's Delete Suggestion (#779): a 24 pt ✕ tile where the arrow goes, on the row the pointer is on.
     private let deleteTile = CommandBarDeleteTile()
-    /// A space's row: the space in a pill after "Focus on", its emoji then its name (CommandBarSpaceRow).
+    /// A space's row: the space in a pill after "Focus on", its icon then its name (CommandBarSpaceRow).
     private let pill = NSView()
-    private let pillEmoji = NSTextField.sidebarLabel(size: 11)
+    private let spaceIcon = NSImageView()
     private let pillName = NSTextField.sidebarLabel(size: 14, weight: .semibold)
-    private var shown: (Suggestion, NSImage?, Bool, NSColor, String?, Bool, Bool, Bool)?
+    private var shown: (Suggestion, NSImage?, Bool, NSColor, Space?, Bool, Bool, Bool)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -874,7 +881,7 @@ final class CommandBarRowView: NSView {
         pill.layer?.cornerRadius = CommandBarSpaceRow.pillCorner
         pill.layer?.cornerCurve = .continuous
         pillName.lineBreakMode = .byTruncatingTail
-        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, pillEmoji, pillName] as [NSView] { addSubview(v) }
+        for v in [iconBox, icon, emoji, label, trailing, arrowBox, arrow, deleteTile, pill, spaceIcon, pillName] as [NSView] { addSubview(v) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -888,18 +895,22 @@ final class CommandBarRowView: NSView {
         let tile = iconBox.isHidden || icon.isHidden ? 0 : 1
         guard !pill.isHidden else { return "lead=\(label.stringValue) tile=\(tile) pill=-" }
         let titleEnd = label.frame.minX + SidebarText.inset + ceil(label.attributedStringValue.size().width)
-        return "lead=\(label.stringValue) tile=\(tile) pill=\(pillEmoji.stringValue) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
+        let glyph: String
+        if spaceIcon.isHidden { glyph = "" }
+        else if case .emoji(let emoji) = shown?.4?.icon { glyph = emoji }
+        else { glyph = "[icon]" }
+        return "lead=\(label.stringValue) tile=\(tile) pill=\(glyph) \(pillName.stringValue) gap=\(pill.frame.minX - titleEnd) height=\(pill.frame.height)"
     }
 
     var debugIcon: String { "tile=\(iconBox.isHidden || icon.isHidden ? 0 : 1) tinted=\(icon.contentTintColor != nil && icon.image?.isTemplate == true ? 1 : 0)" }
 
     /// `compact`: Arc's address panel from the sidebar (#663), 13 pt titles without their address.
     /// `deletable`: a visited page's row, which shows Arc's ✕ while selected (#779).
-    func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, otherSpace: String?, dark: Bool, compact: Bool = false,
+    func show(_ s: Suggestion, icon image: NSImage?, selected: Bool, highlight: NSColor, space: Space?, dark: Bool, compact: Bool = false,
               deletable: Bool = false) {
-        if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == otherSpace, o.5 == dark, o.6 == compact,
+        if let o = shown, o.0 == s, o.1 === image, o.2 == selected, o.3 == highlight, o.4 == space, o.5 == dark, o.6 == compact,
            o.7 == deletable { return }
-        shown = (s, image, selected, highlight, otherSpace, dark, compact, deletable)
+        shown = (s, image, selected, highlight, space, dark, compact, deletable)
         layer?.backgroundColor = (selected ? highlight : .clear).cgColor
         // Selection changes all foregrounds too, including when reusable rows keep their content.
         // Arc 1.172.1 live (dark): titles (214,214,214), "Switch to Tab" and URLs (117,117,117), white when selected.
@@ -940,28 +951,49 @@ final class CommandBarRowView: NSView {
         }
         let size: CGFloat = compact ? CGFloat(SidebarAddressPanel.fontSize) : 14
         let spaceName = s.pillName
+        spaceIcon.image = space.flatMap { SpaceMenuIcon.image(for: $0, size: spaceName == nil ? 13 : 11) }
+        spaceIcon.contentTintColor = spaceIcon.image?.isTemplate == true ? ink : nil
         if let spaceName {
             // White at 13 % on the selected row (measured); unselected, the tiles' faint fill (not measured).
             pill.layer?.backgroundColor = (selected ? NSColor.white.withAlphaComponent(CommandBarSpaceRow.selectedPillWhite)
                                                     : NSColor.labelColor.withAlphaComponent(0.07)).cgColor
-            pillEmoji.stringValue = s.trailing ?? ""
             pillName.font = .systemFont(ofSize: size, weight: .semibold)
             pillName.textColor = ink
             pillName.stringValue = spaceName
         }
         let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
                                           attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
-        if !compact {
-            t.append(NSAttributedString(string: Self.detail(s), attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
+        let detail = compact ? "" : Self.detail(s)
+        t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
+        // These rows embed the Space name in a path or in the archive details. Keep its icon with
+        // that text when the label truncates; the trailing "Restore" command has its own meaning.
+        if let image = spaceIcon.image {
+            let offset: Int?
+            switch s.kind {
+            case .moveToFolder: offset = FolderMoveTarget.titlePrefix.utf16.count
+            case .archived:
+                offset = detail.range(of: " · ").map { s.title.utf16.count + detail[..<$0.upperBound].utf16.count }
+            default: offset = nil
+            }
+            if let offset {
+                let attachment = NSTextAttachment()
+                attachment.image = image
+                attachment.bounds = NSRect(origin: NSPoint(x: 0, y: -2), size: image.size)
+                let attributes = t.attributes(at: offset, effectiveRange: nil)
+                let glyph = NSMutableAttributedString(attachment: attachment)
+                glyph.addAttributes(attributes, range: NSRange(location: 0, length: glyph.length))
+                glyph.append(NSAttributedString(string: " ", attributes: attributes))
+                t.insert(glyph, at: offset)
+                spaceIcon.image = nil
+            }
         }
         label.attributedStringValue = t
         let isTab = s.tabID != nil
         if isTab {
             trailing.font = .systemFont(ofSize: size, weight: .semibold)
-            trailing.stringValue = otherSpace ?? "Switch to Tab"
+            trailing.stringValue = space?.title ?? "Switch to Tab"
         } else {
             trailing.font = .systemFont(ofSize: 13, weight: .medium)
-            // A space's emoji goes in its pill.
             trailing.stringValue = spaceName == nil ? s.trailing ?? "" : ""
         }
         // Arc's "Ask ChatGPT" row has the arrow tile too (#828).
@@ -1020,10 +1052,15 @@ final class CommandBarRowView: NSView {
             let tw = ceil(trailing.attributedStringValue.size().width)
             let th = trailing.intrinsicContentSize.height
             trailing.frame = NSRect(x: right - tw - SidebarText.inset, y: (h - th) / 2, width: tw + 2 * SidebarText.inset, height: th)
-            right -= tw + 14
+            right -= tw + (spaceIcon.image == nil ? 14 : 4)
         } else if !arrowBox.isHidden {
             // The empty label still takes its spacing in the HStack.
             right -= 14
+        }
+        if shown?.0.pillName == nil, let image = spaceIcon.image {
+            let size = image.size
+            spaceIcon.frame = NSRect(x: right - size.width, y: (h - size.height) / 2, width: size.width, height: size.height)
+            right -= size.width + 14
         }
         let x: CGFloat = 10 + 24 + 8
         let ls = label.intrinsicContentSize
@@ -1033,17 +1070,18 @@ final class CommandBarRowView: NSView {
         if shown?.0.pillName != nil {
             let lead = ceil(label.attributedStringValue.size().width)
             // Drawn widths, as the trailing label is measured; the labels' own height.
-            let iconSize = CGSize(width: ceil(pillEmoji.attributedStringValue.size().width), height: pillEmoji.intrinsicContentSize.height)
+            let iconSize = spaceIcon.image?.size ?? .zero
             let nameSize = CGSize(width: ceil(pillName.attributedStringValue.size().width), height: pillName.intrinsicContentSize.height)
             frames = CommandBarSpaceRow.frames(titleEnd: x + lead, iconSize: iconSize, nameSize: nameSize, height: h, maxX: right - 8)
             if let f = frames {
                 label.frame.size.width = lead + 2 * SidebarText.inset
                 pill.frame = f.pill
-                pillEmoji.frame = f.icon.insetBy(dx: -SidebarText.inset, dy: 0)
+                spaceIcon.frame = f.icon
                 pillName.frame = f.name.insetBy(dx: -SidebarText.inset, dy: 0)
             }
         }
-        for v in [pill, pillEmoji, pillName] as [NSView] { v.isHidden = frames == nil }
+        spaceIcon.isHidden = spaceIcon.image == nil || (shown?.0.pillName != nil && frames == nil)
+        for v in [pill, pillName] as [NSView] { v.isHidden = frames == nil }
     }
 
     override func updateTrackingAreas() {

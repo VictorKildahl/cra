@@ -829,7 +829,7 @@ private final class LibraryListView: NSView, NSTextFieldDelegate, NSTableViewDat
             var places = [Chip(id: "little", label: "Little Window", on: f.places.contains(.littleWindow))]
             for id in store.spaceOrder {
                 guard let sp = store.space(id) else { continue }
-                places.append(Chip(id: "space:" + id.uuidString, label: sp.title, icon: sp.emoji.isEmpty ? nil : sp.emoji,
+                places.append(Chip(id: "space:" + id.uuidString, label: sp.title, icon: SpaceMenuIcon.image(for: sp),
                                    on: f.places.contains(.space(id))))
             }
             sections.append(.init(title: "Where was the tab?", chips: places))

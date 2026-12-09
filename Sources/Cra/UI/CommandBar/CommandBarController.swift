@@ -60,8 +60,6 @@ final class CommandBarController {
     /// to load in it, not tabs to switch to in the browser window (CraCore LittleBarRows, #599).
     var window: CommandBarOpening.Window = .browser
 
-    var spaceName: (UUID) -> String = { _ in "" }
-
     /// Arc's scoped search: Tab on "youtube" scopes the bar to YouTube, on "%" to the space's open
     /// tabs, on the empty field to the browser's actions (a pill before the field) until Backspace
     /// on an empty field or Escape.

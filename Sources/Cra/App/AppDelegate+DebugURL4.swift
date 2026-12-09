@@ -334,7 +334,7 @@ extension AppDelegate {
         if let change = dict["spacesMenuChange"] {
             switch change {
             case "add":
-                store.createSpace(title: dict["title"] ?? "Added", emoji: dict["emoji"] ?? "", focus: false)
+                store.createSpace(title: dict["title"] ?? "Added", emoji: dict["emoji"] ?? "", symbol: dict["symbol"], focus: false)
             case "moveLastFirst":
                 if let id = store.spaceOrder.last { store.moveSpace(id, to: 0) }
             case "renameFirst":
@@ -379,12 +379,14 @@ extension AppDelegate {
             }
             let marks = dict["marks"] == "1"
             let icons = dict["icons"] == "1"
+            let visibleIcons = dict["icons"] == "visible"
             let tips = dict["tips"] == "1"
             let withHidden = dict["hidden"] == "1"
             let rows: [String] = menu?.items.filter { withHidden || !$0.isHidden }.map { item -> String in
                 if item.isSeparatorItem { return "──" }
                 let mark = marks && item.state == .on ? "✓" : ""
-                let icon = icons && item.image != nil ? "[icon]" : ""
+                let hasIcon = (icons && item.image != nil) || (visibleIcons && item.requestsVisibleImage)
+                let icon = hasIcon ? "[icon]" : ""
                 let tip = tips && item.toolTip != nil ? "[tip]" : ""
                 let disabled = marks && !item.isEnabled ? " (off)" : ""
                 let hidden = item.isHidden ? (item.allowsKeyEquivalentWhenHidden ? " (hidden, keys)" : " (hidden)") : ""
@@ -651,7 +653,7 @@ extension AppDelegate {
             let rows = section.items.map { ($0.isSectionHeader ? "[\($0.title)]" : $0.title) + ($0.state == .on ? " ✓" : "") }
             CraLog.note("split menu rows: \(rows.joined(separator: " | "))")
             let layoutRows = section.items.filter { !$0.isSectionHeader }
-            CraLog.note("split menu pictures: \(layoutRows.filter(SplitLayoutMenu.showsPicture).count) of \(layoutRows.count) rows")
+            CraLog.note("split menu pictures: \(layoutRows.filter(\.requestsVisibleImage).count) of \(layoutRows.count) rows")
             // A click on the row: its own action, as the menu sends it.
             if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
                 let item = section.items[i + 1]

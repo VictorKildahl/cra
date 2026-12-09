@@ -424,7 +424,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 self?.commandBarCraCameBack()
             }
         }
-        commandBar.spaceName = { [weak self] id in self?.store.space(id)?.title ?? "" }
         commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: .profiles) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }
 

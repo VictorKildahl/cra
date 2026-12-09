@@ -498,14 +498,10 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     private func moveToMenu() -> NSMenu {
         let m = NSMenu()
         for space in store.orderedSpaces {
-            let title = SpaceMenuTitle.plain(space.emoji.isEmpty ? space.title : "\(space.emoji)  \(space.title)")
-            let item = BlockMenuItem(title: title.title) { [store, actions, spaceID] in
+            MenuItems.add(m, space: space) { [store, actions, spaceID] in
                 guard store.isBlank(space: spaceID) else { return }
                 actions.moveBlankWindow(space.id)
             }
-            SpaceMenuTitle.apply(title, to: item)
-            item.image = SpaceIconImage.glyph(for: space, points: 13)
-            m.addItem(item)
         }
         return m
     }
@@ -648,7 +644,7 @@ enum SpaceMenu {
             let title = SpaceMenuTitle.named(space.title, prefix: "Export “", suffix: "” into \(into)")
             let export = MenuItems.submenu(m, title)
             for s in store.orderedSpaces {
-                MenuItems.add(export, SpaceMenuTitle.plain(s.title), enabled: s.id != id) {
+                MenuItems.add(export, space: s, enabled: s.id != id) {
                     store.exportSpace(id, intoFolderIn: s.id)
                 }
             }
@@ -704,9 +700,11 @@ enum MenuItems {
     }
 
     @discardableResult
-    static func add(_ menu: NSMenu, _ title: SpaceMenuTitle.Value, enabled: Bool = true, on: Bool? = nil,
-                    image: NSImage? = nil, _ run: @escaping () -> Void) -> NSMenuItem {
-        let item = add(menu, title.title, enabled: enabled, on: on, image: image, run)
+    static func add(_ menu: NSMenu, space: Space, enabled: Bool = true, on: Bool? = nil,
+                    _ run: @escaping () -> Void) -> NSMenuItem {
+        let title = SpaceMenuTitle.plain(space.title)
+        let item = add(menu, title.title, enabled: enabled, on: on, run)
+        item.setVisibleImage(SpaceMenuIcon.image(for: space))
         SpaceMenuTitle.apply(title, to: item)
         return item
     }
