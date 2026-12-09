@@ -705,13 +705,28 @@ final class PagedGradientView: NSView {
             let target = (amounts[key] ?? 0) * NoiseTexture.strength(key.texture, isDark: key.isDark)
             let from = releasedSwipe ? layer.opacity : layer.presentation()?.opacity ?? layer.opacity
             if view.alphaValue != target { view.alphaValue = target }
+            // A screen or multiply layer too faint to change a pixel still costs a blend pass every frame (#1068):
+            // hidden once its opacity settles there, after any fade down to it.
+            let visible = ThemeOverlay.isVisible(opacity: target)
+            if visible { view.isHidden = false }
             if let spring {
                 layer.removeAnimation(forKey: Self.settleKey)
                 if from != Float(target) {
+                    CATransaction.begin()
+                    if !visible {
+                        CATransaction.setCompletionBlock { [weak view] in
+                            guard let view, !ThemeOverlay.isVisible(opacity: view.alphaValue) else { return }
+                            view.isHidden = true
+                        }
+                    }
                     addSettle(spring, to: layer, keyPath: "opacity", from: from, toValue: Float(target))
+                    CATransaction.commit()
+                } else if !visible {
+                    view.isHidden = true
                 }
-            } else if dragging {
-                layer.removeAnimation(forKey: Self.settleKey)
+            } else {
+                if dragging { layer.removeAnimation(forKey: Self.settleKey) }
+                if !visible { view.isHidden = true }
             }
         }
     }
