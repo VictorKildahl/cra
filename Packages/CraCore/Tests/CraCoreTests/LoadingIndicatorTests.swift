@@ -34,4 +34,13 @@ struct LoadingIndicatorTests {
         // A widening pill joins the sweep lit end to end.
         #expect(ends(at: LoadingIndicator.sweepTailStart * LoadingIndicator.sweepPeriod) == [0, 1])
     }
+
+    /// The pulse and sweep repeat forever; a window in the background shows the bar still instead (#1068).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func onlyTheKeyOrMainWindowAnimates() {
+        #expect(LoadingIndicator.animates(isKey: true, isMain: true))
+        #expect(LoadingIndicator.animates(isKey: false, isMain: true))
+        #expect(LoadingIndicator.animates(isKey: true, isMain: false))
+        #expect(!LoadingIndicator.animates(isKey: false, isMain: false))
+    }
 }

@@ -37,6 +37,43 @@ final class LoadingIndicatorView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+    /// Whether the pulse and sweep run: only in the key or main window (LoadingIndicator.animates, #1068).
+    private var moves = false
+    private var windowObservers: [NSObjectProtocol] = []
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers = []
+        if let window {
+            windowObservers = [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
+                               NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification].map {
+                NotificationCenter.default.addObserver(forName: $0, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.updateMotion() }
+                }
+            }
+        }
+        updateMotion()
+    }
+
+    private func updateMotion() {
+        let now = window.map { LoadingIndicator.animates(isKey: $0.isKeyWindow, isMain: $0.isMainWindow) } ?? false
+        guard now != moves else { return }
+        moves = now
+        guard phase != .hidden else { return }
+        generation &+= 1
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        phase == .waiting ? pulse() : sweep(from: 0, fadeIn: false)
+        CATransaction.commit()
+    }
+
+    /// The bar still, in a window that isn't moving it: the pill, or the track lit end to end.
+    private func holdStill() {
+        stop()
+        setLit(true)
+        track.opacity = 1
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -80,6 +117,7 @@ final class LoadingIndicatorView: NSView {
         stop()
         setWidth(CGFloat(LoadingIndicator.pillWidth))
         setLit(true)
+        guard moves else { return holdStill() }
         let a = CAKeyframeAnimation(keyPath: "opacity")
         let k = LoadingIndicator.pulseKeyframes
         a.values = k.map { Float($0.opacity) }
@@ -121,6 +159,7 @@ final class LoadingIndicatorView: NSView {
     private func sweep(from start: Double, fadeIn: Bool) {
         stop()
         setWidth(Self.trackWidth)
+        guard moves else { return holdStill() }
         track.opacity = 1
         setLit(false)
         segment.isHidden = false
