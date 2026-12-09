@@ -41,7 +41,12 @@ jobs:
       # CraCore, the last run's copy comes back too: its objects (inc-*) make the build incremental.
       - name: Compiler version
         id: swift
-        run: echo "hash=$(xcrun swiftc --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        # Printed: on 9 Dec 2026 GitHub's runners were half on image 20261123 (macOS 27.0.1) and half on 20261207 (macOS
+        # 27.2.1), both with Xcode 27.1 (27A9275), yet the hash differed, so a run on the newer image found no cache and
+        # took 18 min instead of 5. The log shows which line of the version differs.
+        run: |
+          xcrun swiftc --version 2>&1
+          echo "hash=$(xcrun swiftc --version 2>&1 | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Restore CraCore for the harnesses
         id: cracore
