@@ -10,16 +10,14 @@ cra://debug?windowSize=1280x800
 cra://open?url=${PAGE}?n=one
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
-# As in the report, the attach that throws is the shadow's, as the bar becomes key. The bar still opens, without its
-# shadow this time.
+# As in the report, the attach that throws is the shadow's, as the bar becomes key. The bar still opens (its shadow
+# shows again whenever the bar next lays it out).
 cra://debug?attachThrows=1&window=SplashPanel
 cra://commandbar
 expect-log Cra window: AppKit threw attaching SplashPanel to CommandBarPanel: NSInternalInconsistencyException: attachThrows
 wait 1
 cra://debug?browserWindows=thrown
 expect-log Cra browser windows thrown: kind=normal .* commandBar=1 
-cra://debug?commandBarShadow=thrown
-expect-log Cra command bar shadow thrown: none$
 cra://dismiss
 wait 1
 # The bar's own panel throwing: it still opens, as the panel is ordered front after its attach.

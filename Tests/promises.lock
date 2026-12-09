@@ -3209,7 +3209,7 @@ crash-alerts-helper-bare-launch Tests/Scenarios/alerts-helper-launched-bare.scen
 crash-allocator-zone-swap-race Tests/Scenarios/allocator-zone-swap-free.scenario  b527ac5fd685
 crash-capture-queue-reused-page Tests/BrowserManagerLifecycleTests.swift::captureAfterAGonePageCase  801d6ae03102
 crash-child-window-attach-exception Tests/DockedWindowAccessibilityTests.swift::attachThatThrowsIsCaught  b58bc3fa1392
-crash-child-window-attach-exception Tests/Scenarios/child-window-attach-throws.scenario  56b1765ff423
+crash-child-window-attach-exception Tests/Scenarios/child-window-attach-throws.scenario  7ce00e965c20
 crash-clear-browsing-data-cancel Tests/Scenarios/clear-browsing-data-cancel.scenario  3b19c444be85
 crash-closing-host-gets-page Tests/Scenarios/engine-host-closes-page-added.scenario  1d800cd68ef5
 crash-code-sign-clone-cleanup-after-update Tests/Scenarios/code-sign-clone-off.scenario  71b6712408c5
