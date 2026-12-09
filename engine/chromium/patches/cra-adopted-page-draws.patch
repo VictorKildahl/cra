@@ -26,7 +26,7 @@ diff --git a/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.h b
 diff --git a/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm b/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm
 --- a/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm
 +++ b/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm
-@@ -118,6 +118,14 @@
+@@ -118,6 +118,21 @@
    SetBackgroundColor(SK_ColorTRANSPARENT);
    display_ca_layer_tree_.reset();
    display_disabled_ = true;
@@ -38,6 +38,13 @@ diff --git a/content/app_shim_remote_cocoa/render_widget_host_ns_view_bridge.mm 
 +  display_disabled_ = false;
 +  display_ca_layer_tree_ =
 +      std::make_unique<ui::DisplayCALayerTree>(background_layer_);
++  // The tree's flipped layer starts at 0x0 and follows the view's layer by
++  // autoresizing, which adds each change in size. Made for a new view, that
++  // comes to the view's size; made here, for a view that has one already, it
++  // stayed off by that size, and every frame sat shifted by how much the page
++  // grew from Chrome's window to its tab (GitHub #1431). It takes the view's
++  // size now, and follows it from there.
++  background_layer_.sublayers.lastObject.frame = background_layer_.bounds;
  }
  
  void RenderWidgetHostNSViewBridge::SetBounds(const gfx::Rect& rect) {

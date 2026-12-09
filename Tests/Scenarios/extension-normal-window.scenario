@@ -1,5 +1,6 @@
 # promise: #578
 # promise: #1269
+# promise: #1431
 # An extension makes a normal window on about:blank and goes on using the id windows.create gave it back, as
 # BrowserSkill's Agent Window does (#578). Cra never shows Chrome's normal windows: their pages become Cra tabs
 # and the window closes. It closed a window with nothing in it too, so the extension's id named no window:
@@ -29,6 +30,19 @@ expect-log adopted draws visible frames:[1-9]
 # showed the page, and the page leaving that window didn't switch it back, so there was no CALayerHost (0xJeu, 7 Dec).
 cra://debug?pageDrawn=adopted
 expect-log page drawn adopted: inCard=1 drawn=1
+# Where they reach it: at the page view's top left, as every tab's (host=0,0). On engine -24 the whole frame sat
+# shifted by how much the page's size changed from Chrome's window to its tab, here host=-338,288 (0xJeu's Trezor
+# Connect on 0.1.69, #1431): the drawing that let it draw again sized its layer from nothing, and the page went on
+# growing it by each change only.
+expect-log page drawn adopted: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+# And a click lands where it's aimed: a press and release on the page's view at 100,100 reaches the page there.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__c=[];addEventListener('click',e=>__c.push(e.clientX+','+e.clientY));'listening'"}
+expect-log listening
+cra://debug?pageClick=adopted&x=100&y=100
+expect-log page click adopted: sent at 100,100
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'adopted clicks: '+__c.join(' ')"}
+expect-log adopted clicks: 100,100"
 cra://action/closeTab
 expect-log GET /page\.html\?n=adopted-window-removed
 reject-log fault:
