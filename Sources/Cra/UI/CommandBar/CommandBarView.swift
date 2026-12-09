@@ -979,8 +979,10 @@ final class CommandBarRowView: NSView {
                 let attachment = NSTextAttachment()
                 attachment.image = image
                 attachment.bounds = NSRect(origin: NSPoint(x: 0, y: -2), size: image.size)
+                let attributes = t.attributes(at: offset, effectiveRange: nil)
                 let glyph = NSMutableAttributedString(attachment: attachment)
-                glyph.append(NSAttributedString(string: " ", attributes: t.attributes(at: offset, effectiveRange: nil)))
+                glyph.addAttributes(attributes, range: NSRange(location: 0, length: glyph.length))
+                glyph.append(NSAttributedString(string: " ", attributes: attributes))
                 t.insert(glyph, at: offset)
                 spaceIcon.image = nil
             }
