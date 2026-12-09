@@ -326,13 +326,17 @@ without a warning.
 
 The key lives in the Google Cloud project `cra-browser`, restricted to the Safe Browsing
 API. Every install shares its quota: 10,000 list updates and 10,000 lookups a day. A
-running Cra fetches list updates 1–5 minutes after launch and then once a day
+running Cra fetches list updates once a day
 (`engine/chromium/patches/safe-browsing-update-interval.patch`; Chrome uses Google's ~30
-minutes), plus a full-hash lookup when a URL matches a list: about 1–3 updates per
-install per day. An alert policy in the project emails at 7,000 a day; ask for more on
-the API's Quotas page in the Cloud console (the Cloud Quotas API can't). Once the quota
-allows it, shorten the interval in the patch. A client over quota backs off (up to 24
-hours) and its lists go stale until an update succeeds.
+minutes), plus a full-hash lookup when a URL matches a list. A launch fetches 1–5 minutes
+in only when the lists are a day old; otherwise its first update waits until a day after
+the last one (`safe-browsing-launch-update.patch`, #1444: the time is kept as the
+modification time of `CraListsUpdated` in the Chromium folder's `Safe Browsing`), so an
+install costs about one update a day however often Cra restarts. An alert policy in the
+project emails at 7,000 a day; ask for more on the API's Quotas page in the Cloud console
+(the Cloud Quotas API can't). Once the quota allows it, shorten the interval in the
+patches. A client over quota backs off (up to 24 hours) and its lists go stale until an
+update succeeds.
 
 The Safe Browsing API is for non-commercial use. Google's commercial service, Web Risk,
 is not a drop-in: it has its own endpoints and request format, so Chromium would need

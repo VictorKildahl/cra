@@ -3110,6 +3110,11 @@
 #1428  Tests/Scenarios/command-bar-shortcut-closes.scenario  4b9c51c40175
 #1430  Tests/Scenarios/extension-shared-popup-profile.scenario  580a2a7f925d
 #1431  Tests/Scenarios/extension-normal-window.scenario  ec1963ef66d7
+#1444  Tests/SafeBrowsingUpdateTests.swift::aLastUpdateInTheFutureUpdatesAtLaunch  5c26c4ddfe9e
+#1444  Tests/SafeBrowsingUpdateTests.swift::aLaunchWithinADayWaitsForTheRestOfIt  b7d11ad00f43
+#1444  Tests/SafeBrowsingUpdateTests.swift::aMissingListUpdatesAtLaunch  b7f9a3314bd1
+#1444  Tests/SafeBrowsingUpdateTests.swift::staleOrUnknownListsUpdateAtLaunch  a74babd204f8
+#1444  Tests/Scenarios/safe-browsing-launch-update.scenario  32baa132ce57
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

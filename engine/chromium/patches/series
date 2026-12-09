@@ -11,6 +11,7 @@ extensions-manifest-v2.patch
 keychain-service-name.patch
 page-live-connections.patch
 safe-browsing-update-interval.patch
+safe-browsing-launch-update.patch
 settings-no-on-startup.patch
 speech-on-device.patch
 webauthn-keychain-access-group.patch

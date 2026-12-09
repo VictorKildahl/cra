@@ -1,0 +1,161 @@
+Cra: a launch fetches Safe Browsing list updates only when the lists are a
+day old (#1444). Chrome updates 1-5 minutes after every launch; every Cra
+shares one Google API key's daily quota of list updates, so a quit, a crash
+or a Sparkle update relaunch each cost one more update even when the lists
+updated an hour before. SBLocalDatabaseManager keeps the time of the last
+successful update as the modification time of "CraListsUpdated" in the Safe
+Browsing folder, and the first update after a launch waits until a day after
+it (Sources/CraCEF/CraSafeBrowsingUpdate.h decides, copied to cra/ by
+apply.sh). An unknown time, one in the future (the clock went back), a store
+just reset or never updated each mean Chrome's own 1-5 minutes. Updates while
+Cra runs stay a day apart (safe-browsing-update-interval.patch); errors back
+off as in Chrome. The engine logs "Cra: Safe Browsing lists updated ..., first
+update in N min" (scenario safe-browsing-launch-update).
+
+diff --git a/components/safe_browsing/core/browser/db/sb_local_database_manager.cc b/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
+--- a/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
++++ b/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
+@@ -5,6 +5,7 @@
+ #include "components/safe_browsing/core/browser/db/sb_local_database_manager.h"
+ 
+ #include <algorithm>
++#include <optional>
+ #include <utility>
+ #include <vector>
+ 
+@@ -16,6 +17,7 @@
+ #include "base/feature_list.h"
+ #include "base/files/file.h"
+ #include "base/files/file_enumerator.h"
++#include "base/files/file_util.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
+ #include "base/functional/callback_helpers.h"
+@@ -45,6 +47,27 @@
+ namespace safe_browsing {
+ 
+ namespace {
++
++// Cra: when the lists last updated, kept as this file's modification time in
++// the Safe Browsing folder, so a launch soon after an update doesn't update
++// again (#1444). Not a "*.store*" name, so the unused stores cleanup leaves it.
++constexpr base::FilePath::CharType kCraListsUpdatedFile[] =
++    FILE_PATH_LITERAL("CraListsUpdated");
++
++std::optional<base::Time> CraReadListsUpdated(const base::FilePath& dir) {
++  base::File::Info info;
++  if (!base::GetFileInfo(dir.Append(kCraListsUpdatedFile), &info)) {
++    return std::nullopt;
++  }
++  return info.last_modified;
++}
++
++void CraWriteListsUpdated(const base::FilePath& dir, base::Time when) {
++  const base::FilePath path = dir.Append(kCraListsUpdatedFile);
++  if (base::WriteFile(path, "")) {
++    base::TouchFile(path, when, when);
++  }
++}
+ 
+ // The expiration time of the full hash stored in the artificial database.
+ const int64_t kFullHashExpiryTimeInMinutes = 60;
+@@ -803,13 +826,38 @@
+     sb_database_->ResetStores(stores_to_reset);
+     UpdateListClientStates(GetStoreStateMap());
+ 
+-    // The database is ready to process updates. Schedule them now.
+-    update_protocol_manager_->ScheduleNextUpdate(GetStoreStateMap());
++    // The database is ready to process updates. Schedule them now, once Cra
++    // has read when the lists last updated (#1444): a launch within a day of
++    // that waits for the rest of the day. A store that was just reset or has
++    // never updated can't wait (CraSafeBrowsingUpdate.h).
++    bool cra_list_missing = !stores_to_reset.empty();
++    for (const auto& [store, state] : *GetStoreStateMap()) {
++      cra_list_missing |= state.empty();
++    }
++    task_runner_->PostTaskAndReplyWithResult(
++        FROM_HERE, base::BindOnce(&CraReadListsUpdated, base_path_),
++        base::BindOnce(
++            [](base::WeakPtr<SBLocalDatabaseManager> self, bool list_missing,
++               std::optional<base::Time> last_update) {
++              if (!self || !self->IsDatabaseReady() ||
++                  !self->update_protocol_manager_) {
++                return;
++              }
++              self->update_protocol_manager_->CraDelayFirstUpdate(
++                  last_update, list_missing);
++              self->update_protocol_manager_->ScheduleNextUpdate(
++                  self->GetStoreStateMap());
++            },
++            weak_factory_.GetWeakPtr(), cra_list_missing));
+   }
+ }
+ 
+ void SBLocalDatabaseManager::DatabaseUpdated() {
+   if (IsDatabaseReady()) {
++    // Cra: the lists are fresh as of now, for the next launch (#1444).
++    task_runner_->PostTask(
++        FROM_HERE,
++        base::BindOnce(&CraWriteListsUpdated, base_path_, base::Time::Now()));
+     update_protocol_manager_->ScheduleNextUpdate(GetStoreStateMap());
+ 
+     sb_database_->RecordFileSizeHistograms();
+diff --git a/components/safe_browsing/core/browser/db/sb_update_protocol_manager.cc b/components/safe_browsing/core/browser/db/sb_update_protocol_manager.cc
+--- a/components/safe_browsing/core/browser/db/sb_update_protocol_manager.cc
++++ b/components/safe_browsing/core/browser/db/sb_update_protocol_manager.cc
+@@ -18,6 +18,10 @@
+ #include "components/safe_browsing/core/common/safebrowsing_switches.h"
+ #include "components/safe_browsing/core/common/utils.h"
+ #include "services/network/public/cpp/shared_url_loader_factory.h"
++// Cra: when the first update after a launch goes out (#1444).
++#include "base/logging.h"
++#include "base/strings/string_number_conversions.h"
++#include "cra/CraSafeBrowsingUpdate.h"
+ 
+ using base::Time;
+ 
+@@ -133,4 +137,25 @@
+   return last_response_time_;
+ }
+ 
++void SBUpdateProtocolManager::CraDelayFirstUpdate(
++    std::optional<base::Time> last_update,
++    bool list_missing) {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  const Time now = Time::Now();
++  next_update_interval_ =
++      base::Milliseconds(CraSafeBrowsingFirstUpdateDelayMs(
++          next_update_interval_.InMilliseconds(),
++          now.InMillisecondsSinceUnixEpoch(),
++          last_update ? last_update->InMillisecondsSinceUnixEpoch() : 0,
++          list_missing ? 1 : 0));
++  LOG(WARNING) << "Cra: Safe Browsing lists updated "
++               << (last_update ? base::NumberToString(
++                                     (now - *last_update).InMinutes()) +
++                                     " min ago"
++                               : std::string("at no known time"))
++               << (list_missing ? ", a list missing" : "")
++               << ", first update in " << next_update_interval_.InMinutes()
++               << " min";
++}
++
+ }  // namespace safe_browsing
+diff --git a/components/safe_browsing/core/browser/db/sb_update_protocol_manager.h b/components/safe_browsing/core/browser/db/sb_update_protocol_manager.h
+--- a/components/safe_browsing/core/browser/db/sb_update_protocol_manager.h
++++ b/components/safe_browsing/core/browser/db/sb_update_protocol_manager.h
+@@ -74,6 +74,15 @@
+   // have a null value if no response has been received.
+   const base::Time& last_response_time() const;
+ 
++  // Cra: the first update after a launch waits until a day after the last
++  // successful one, `last_update` (kept across launches by
++  // SBLocalDatabaseManager), or Chrome's own 1-5 minutes when that is unknown,
++  // in the future or a day old, or when a list is missing
++  // (CraSafeBrowsingUpdate.h, #1444). Call it before the first
++  // ScheduleNextUpdate().
++  void CraDelayFirstUpdate(std::optional<base::Time> last_update,
++                           bool list_missing);
++
+  protected:
+   friend class V5LocalDatabaseBrowserTest;
+   friend class V5UpdateProtocolManagerTest;

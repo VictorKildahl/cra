@@ -1,0 +1,11 @@
+# promise: #1444
+# A launch fetches Safe Browsing list updates only when the lists are a day old: every Cra shares one Google API key's
+# daily quota, and Chrome's update 1-5 minutes after every launch cost one more per relaunch. The engine keeps the time
+# of the last successful update as the modification time of CraListsUpdated in Chromium's Safe Browsing folder
+# (safe-browsing-launch-update.patch). The fixture's copy is made as the scenario starts, so the lists "updated" a
+# minute or less ago; this data folder has no list in it, so a list is missing and the launch still updates in Chrome's
+# 1-5 minutes. That the engine read the time is what this checks; how long a launch waits for every case is
+# scripts/test-safe-browsing-update.sh (Sources/CraCEF/CraSafeBrowsingUpdate.h). Without the patch nothing is logged.
+budget rss=700 stalls50=10
+profile ${FIXTURES}/SafeBrowsingListsUpdated
+expect-log Cra: Safe Browsing lists updated [0-9] min ago, a list missing, first update in [1-5] min

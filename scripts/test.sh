@@ -93,6 +93,7 @@ if [ "${1:-}" != core ]; then
   suite "Import skipped list" scripts/test-skipped-list.sh
   suite "Import lists" scripts/test-import-list.sh
   suite "Content blocker" scripts/test-content-blocker.sh
+  suite "Safe Browsing launch update (#1444)" scripts/test-safe-browsing-update.sh
   suite "WebKit stores" scripts/test-webkit-stores.sh
   suite "WebKit media presentations" scripts/test-webkit-media.sh
   suite "Update channels" scripts/test-update-channels.sh
