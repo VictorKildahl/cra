@@ -22,6 +22,31 @@ extension AppDelegate {
             NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
             return true
         }
+        // favoriteBadgeHost=<host>:<gmail|x|whatsApp>: the test server's host counts as one of Arc's badged apps
+        // (FavoriteBadge); set before the page's favorite is made.
+        if let spec = dict["favoriteBadgeHost"] {
+            let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
+            if parts.count == 2, let app = FavoriteBadge.App(rawValue: parts[1]) {
+                FavoriteTileView.badgeHostsForScenarios[parts[0]] = app
+                CraLog.note("favorite badge host \(parts[0]) counts as \(app.rawValue)")
+            }
+            return true
+        }
+        // favoriteBadgeDots=<label>: the favorite tiles wearing Arc's Top App badge, in grid order, with its frame in the
+        // tile, how far in from the bottom right, and its colour.
+        if let label = dict["favoriteBadgeDots"] {
+            var tiles: [FavoriteTileView] = []
+            func collect(_ v: NSView) {
+                if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                v.subviews.forEach(collect)
+            }
+            main.window?.contentView?.layoutSubtreeIfNeeded()
+            main.window?.contentView.map(collect)
+            tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            let dots = tiles.enumerated().compactMap { i, t in t.badgeDotReadout.map { "tile\(i + 1) \($0)" } }
+            NSLog("Cra favorite badge dots %@: %@", label, dots.isEmpty ? "none" : dots.joined(separator: ", "))
+            return true
+        }
         // favoriteAgentFaces=<label>: the favorite tiles wearing an agent's face, in grid order, with the face's frame in
         // the tile, how far in from its bottom right, whether it keeps clear of the icons, and what a click on it reaches.
         if let label = dict["favoriteAgentFaces"] {

@@ -1,0 +1,59 @@
+# Arc's Top App badging (Arc 1.176.1, read 9 Dec 2026): a Gmail, X or WhatsApp favorite wears a small dot in its
+# tile's bottom right corner while the site counts something unread in its title, Gmail's in Google red, 5 pt across,
+# its centre 10.5 pt in from the corner (FavoriteBadge). Show Unread Badge in the favorite's menu turns it off for the
+# site. The test server's host stands in for Gmail (cra://debug?favoriteBadgeHost).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://debug?favoriteBadgeHost=127.0.0.1:gmail
+expect-log favorite badge host 127\.0\.0\.1 counts as gmail$
+
+# A favorite whose title counts nothing: no dot.
+cra://open?url=${PAGE}?n=mail
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteBadgeDots=quiet
+expect-log Cra favorite badge dots quiet: none$
+
+# Three unread in the title: the dot, open or behind another tab.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox (3) - me@example.com - Gmail';'counted'"}
+expect-log counted
+wait 0.5
+cra://debug?favoriteBadgeDots=open
+expect-log Cra favorite badge dots open: tile1 app=gmail frame=[0-9.]+,[0-9.]+,5x5 inset=8\.0,8\.0 color=#EA4335$
+cra://open?url=${PAGE}?n=other
+wait 1
+cra://debug?favoriteBadgeDots=behind
+expect-log Cra favorite badge dots behind: tile1 app=gmail frame=[0-9.]+,[0-9.]+,5x5 inset=8\.0,8\.0 color=#EA4335$
+
+# The menu's Show Unread Badge turns it off for the site, and on again.
+cra://debug?favoriteMenu=1&label=badge
+expect-log favorite menu badge: Show Unread Badge\|──\|Copy Link
+cra://debug?favoriteMenu=1&label=off&run=Show Unread Badge
+wait 0.5
+cra://debug?favoriteBadgeDots=off
+expect-log Cra favorite badge dots off: none$
+cra://debug?favoriteMenu=1&label=on&run=Show Unread Badge
+wait 0.5
+cra://debug?favoriteBadgeDots=on
+expect-log Cra favorite badge dots on: tile1 app=gmail
+# An agent at work in it: its face takes the corner.
+cra://debug?agentWorking=n=mail
+expect-log agent working n=mail: marked$
+wait 0.5
+cra://debug?favoriteBadgeDots=agent
+expect-log Cra favorite badge dots agent: none$
+cra://debug?agentWorking=none
+wait 0.5
+
+# Everything read: the count leaves the title and the dot goes.
+cra://debug?selectTab=n=mail
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox - me@example.com - Gmail';'read'"}
+expect-log read
+wait 0.5
+cra://debug?favoriteBadgeDots=read
+expect-log Cra favorite badge dots read: none$

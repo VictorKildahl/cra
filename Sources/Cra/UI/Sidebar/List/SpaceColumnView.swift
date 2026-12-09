@@ -1115,7 +1115,11 @@ final class FavoritesGridView: NSView {
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
-                                                          agentMark: agentMark, keyRing: ui.keyRing == .item(item.id))))
+                                                          agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
+                                                          badge: FavoriteBadge.badge(
+                                                            pages: panes.compactMap { p in p.tab.map { (url: $0.url, title: $0.savedTitle) } },
+                                                            offHosts: store.settings.favoriteBadgeOffHosts ?? [],
+                                                            alsoHosts: FavoriteTileView.badgeHostsForScenarios))))
             }
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -1801,6 +1805,8 @@ struct FavoriteTileModel: Equatable {
     var agentMark: MCPAgentPresence.SidebarMark = .none
     /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
     var keyRing = false
+    /// Arc's Top App badging: Gmail, X or WhatsApp counts something unread in its title (FavoriteBadge).
+    var badge: FavoriteBadge.App?
 }
 
 /// The Peek's favicon on a favorite's tile (GitHub #381), Arc 1.172.2's AppTrayItemBadgeView as its
@@ -1931,6 +1937,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// clipping on, macOS 26), put back once the badge has gone.
     private var clipsWithoutBadge: Bool?
     private let unreadDot = CALayer()
+    /// Arc's Top App badge in the bottom right corner (FavoriteBadge).
+    private let badgeDot = CALayer()
+    private var badgeHex = ""
+    /// Scenarios (cra://debug?favoriteBadgeHost=127.0.0.1:gmail): a test page's host counted as one of Arc's apps.
+    static var badgeHostsForScenarios: [String: FavoriteBadge.App] = [:]
     /// The face of an agent at work in the favorite's tab, made the first time one is.
     private var agentFace: AgentFaceView?
     /// Mark in the sidebar ▸ Glow around the row: a glow round the tile while an agent works there (Discussion #1227).
@@ -2035,6 +2046,15 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                       bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached) + agentMarkReadout
     }
 
+    /// Scenarios (cra://debug?favoriteBadgeDots=): the Top App badge on the tile, its frame, how far in from the bottom
+    /// right and its colour; nil while the tile wears none.
+    var badgeDotReadout: String? {
+        guard !badgeDot.isHidden, let app = model?.badge else { return nil }
+        let r = badgeDot.frame
+        return String(format: "app=%@ frame=%.1f,%.1f,%.0fx%.0f inset=%.1f,%.1f color=%@", app.rawValue, r.minX, r.minY, r.width, r.height,
+                      bounds.maxX - r.maxX, bounds.maxY - r.maxY, badgeHex)
+    }
+
     init(itemID: UUID, spaceID: UUID, grid: FavoritesGridView) {
         self.itemID = itemID
         self.spaceID = spaceID
@@ -2065,6 +2085,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         tileMask.addSublayer(badgeRoom)
         unreadDot.cornerRadius = 3
         layer?.addSublayer(unreadDot)
+        badgeDot.cornerRadius = FavoriteBadge.side / 2
+        badgeDot.isHidden = true
+        layer?.addSublayer(badgeDot)
         countdown.fontSize = 9
         countdown.font = NSFont.systemFont(ofSize: 9, weight: .semibold)
         countdown.alignmentMode = .right
@@ -2178,6 +2201,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             agentFace = face
         }
         agentFace?.isHidden = !m.agent
+        // The agent's face takes the same corner while an agent works in the favorite.
+        badgeDot.isHidden = m.badge == nil || m.agent
+        badgeHex = m.badge.map { FavoriteBadge.color($0, dark: dark) } ?? ""
+        if !badgeHex.isEmpty { badgeDot.backgroundColor = NSColor(hex: badgeHex).cgColor }
         if m.agent { agentFace?.show(fill: m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)) }
         showPeekBadge(m.peek, dark: palette.isDark, colors: colors)
         if m.focus != (focusRing != nil) {
@@ -2250,6 +2277,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         badgeRoom.isHidden = peekBadge == nil
         unreadDot.frame = CGRect(x: bounds.width - 5 - 6, y: 5, width: 6, height: 6)
+        badgeDot.frame = FavoriteBadge.frame(tile: bounds.size)
         // Clear of every pane's icon on a split favorite (MCPAgentPresence.tileFaceFrame).
         agentFace?.frame = MCPAgentPresence.tileFaceFrame(tile: bounds.size, icons: favicons.map(\.frame))
         agentGlow?.place(around: bounds, radius: FavoriteTileMetrics.corner)
@@ -2527,6 +2555,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         m.autoenablesItems = false
         if let url = item.tab?.url, CalendarPreview.isCalendar(url) {
             Self.liveCalendarMenu(m, url: url, profilePath: store.profilePath(item: id), store: store)
+            m.addItem(.separator())
+        }
+        // Arc's ✓Show Unread Badge on a Gmail, X or WhatsApp favorite, kept per host (FavoriteBadge).
+        if let url = item.tab?.url, FavoriteBadge.app(for: url, alsoHosts: FavoriteTileView.badgeHostsForScenarios) != nil,
+           let host = FavoriteBadge.host(of: url) {
+            MenuItems.add(m, "Show Unread Badge", on: store.settings.showsFavoriteBadge(host: host)) {
+                store.settings.toggleFavoriteBadge(host: host)
+            }
             m.addItem(.separator())
         }
         // Arc 1.173.1's favorite menu, read live 19 Nov 2026 (#600): Copy Link, Share ▸ | Change Icon…,

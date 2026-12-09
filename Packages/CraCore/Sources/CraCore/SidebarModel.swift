@@ -810,6 +810,16 @@ public struct AppSettings: Codable, Equatable {
         pausedFilterHosts = hosts.isEmpty ? nil : hosts
     }
 
+    /// Hosts whose favorites have Show Unread Badge off (Arc's badgingDisabledHosts, FavoriteBadge); nil while none,
+    /// so settings saved with every badge on stay as they were.
+    public var favoriteBadgeOffHosts: Set<String>?
+    public func showsFavoriteBadge(host: String) -> Bool { !(favoriteBadgeOffHosts ?? []).contains(host) }
+    public mutating func toggleFavoriteBadge(host: String) {
+        var hosts = favoriteBadgeOffHosts ?? []
+        if !hosts.insert(host).inserted { hosts.remove(host) }
+        favoriteBadgeOffHosts = hosts.isEmpty ? nil : hosts
+    }
+
     public var personalFiltersEnabled = true
     public var activePersonalFilters: String? { personalFiltersEnabled ? personalBlockFilters : nil }
     public var hasActiveBlockFilters: Bool {
@@ -1358,6 +1368,7 @@ extension AppSettings {
         personalBlockFilters = try c.decodeIfPresent(String.self, forKey: .personalBlockFilters)
         let addresses = (try? c.decodeIfPresent([String].self, forKey: .customBlocklists)) ?? []
         pausedFilterHosts = try c.decodeIfPresent(Set<String>.self, forKey: .pausedFilterHosts)
+        favoriteBadgeOffHosts = try c.decodeIfPresent(Set<String>.self, forKey: .favoriteBadgeOffHosts)
         let previousPersonalSetting = try c.decodeIfPresent(Bool.self, forKey: .personalFiltersEnabled)
         let legacyMasterOff = !c.contains(.adAwayEnabled) && !c.contains(.anudeepEnabled) && !oldMaster
         personalFiltersEnabled = previousPersonalSetting ?? !legacyMasterOff
