@@ -584,6 +584,18 @@ extension AppDelegate {
             CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
             return true
         }
+        // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
+        // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
+        // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header
+        // and the rows above it in place, and only the rows below move up.
+        if let to = dict["listScroll"] {
+            if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
+            return true
+        }
+        if let r = dict["listRow"], let id = UUID(uuidString: r) {
+            CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
+            return true
+        }
         // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before
         // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
         // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876). Then whether the buttons
