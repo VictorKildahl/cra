@@ -816,6 +816,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
+        sidebarActions.dropPeeks = { [weak self] id in self?.dropPeeks(from: id) }
         sidebarActions.shareTabInstead = { [weak self] id in self?.shareTabInstead(id) }
         sidebarActions.separatePinnedTab = { [weak self] id in self?.separatePinnedTab(id) }
         sidebarActions.separateFavorite = { [weak self] id in self?.separateFavorite(id) }

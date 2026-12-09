@@ -368,6 +368,8 @@ final class SidebarActions {
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
+    /// Close the Peeks a tab opened (a favorite going back to its pinned page, #1460).
+    var dropPeeks: (UUID) -> Void = { _ in }
     /// Arc's "Share this tab instead" on a row (TabSharing): the call shares that tab, which shows.
     var shareTabInstead: (UUID) -> Void = { _ in }
     var separatePinnedTab: (UUID) -> Void = { _ in }

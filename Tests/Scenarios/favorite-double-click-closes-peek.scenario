@@ -1,0 +1,35 @@
+# promise: #1460
+# A favorite's site sends it to its sign-in page, and the sign-in pop-up opens in a Peek over it (#1371). A double-click
+# on the tile takes the favorite back to its pinned page (#264) and closes the Peek, as Arc 1.176.1 does (measured 9 Dec
+# 2026): the person who signed in in the pop-up sees the favorite signed in. Cra took it home behind the Peek, which
+# stayed, so the double-click seemed to do nothing (GitHub #1460).
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=app
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+
+# The site sends it to its sign-in page, and the sign-in opens as a pop-up from a click: a Peek.
+cra://debug?cdp=Page.navigate&params={"url":"${ORIGIN}/redirect?to=%2Fpage.html%3Fn%3Dlogin"}
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'at=' + location.search"}
+expect-log "value":"at=\?n=login"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=signin','signin','popup,width=480,height=560'))","userGesture":true}
+expect-log n=signin HTTP
+wait 1.5
+cra://debug?peeks=popup
+expect-log Cra peeks popup: shown \S+n=signin$
+
+# A double-click on the tile: the favorite is home and the Peek is gone.
+cra://debug?clickAt=40,105&clicks=2
+expect-log favorite double-click: back to pinned page
+wait 1.5
+cra://debug?peeks=after
+expect-log Cra peeks after: none$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'after=' + location.search"}
+expect-log "value":"after=\?n=app"
+cra://debug?checkStore=1
+reject-log fault:

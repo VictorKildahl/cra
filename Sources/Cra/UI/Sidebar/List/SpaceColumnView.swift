@@ -2509,11 +2509,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let cells = model?.cells ?? []
         let i = cellIndex(at: convert(p.locationInWindow, from: nil))
         let id = cells.indices.contains(i) ? cells[i].id : itemID
-        // A double-click on a favorite away from its pinned page goes back there (#264); a ⌘-click
+        // A double-click on a favorite away from its pinned page goes back there (#264) and closes its Peeks, a sign-in
+        // pop-up's (#1460); a ⌘-click
         // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2). In a
         // split, both act on the pressed pane.
         let away = grid.store.item(id)?.tab.map { $0.url != $0.savedURL } ?? false
-        switch FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue) {
+        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue)
+        switch action {
         case .separateFromFavorite:
             grid.ui.clearPicks(anchor: id)
             grid.actions.separateFavorite(id)
@@ -2523,6 +2525,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             grid.store.selectTab(id, window: grid.ui.windowID)
             CraLog.note("favorite double-click: back to pinned page")
             grid.actions.resetPinnedTab(id)
+            if action.closesPeeks { grid.actions.dropPeeks(id) }
         }
     }
 
