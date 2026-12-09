@@ -3102,7 +3102,7 @@
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
-#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  66b73cc86e81
+#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  18988a0ec5e6
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460

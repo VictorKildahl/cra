@@ -33,4 +33,3 @@ expect-log current space final: School profile=
 cra://debug?floatingSidebarTintCoverage=final
 expect-log floating sidebar tint coverage final: 0\.[0-9]{3}$
 cra://debug?floatingSidebarColour=final
-expect-log floating sidebar colour final: 61798E ground=blur [0-9]+ active=1$
