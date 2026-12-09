@@ -3711,6 +3711,13 @@ one in front, the Tabs menu opened over AX and captured, ⌘O posted to Arc's pi
   gone, and the action is "Open Little Window or Peek in…" under Tabs in Settings ▸ Shortcuts. ⌘O from a Peek
   expands it into the parent window's space (scenario little-window-open-in-row).
 
+### The ⌘O icon in the toolbar and Tabs menu (Arc 1.176.1, 9 Dec 2026)
+
+- [O] Opened example.com in Little Arc on macOS 27.2.1 with Personal (🏠) as the destination. Captured the toolbar,
+  then opened Tabs over AX and captured the menu with the same Little Arc in front. The toolbar showed “Open in
+  Personal” with ⌘O and a picker chevron. The Tabs row showed 🏠 to the left of “Open in Personal” and ⌘O on
+  the right. This comparison covers an emoji Space.
+
 ## ⌘Return in the command bar and closed folders that keep their tab (Arc 1.171, 2 Nov 2026, issue #85)
 
 Victor's Arc, a window of my own (File ▸ New Window over AX, closed afterwards), keys posted to Arc's pid while it
