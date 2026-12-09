@@ -75,15 +75,18 @@ struct SidebarGlassTests {
         #expect(!saved.translucentSidebar)
     }
 
-    @Test func glassOpacityLoadsAtFullStrengthAndRemembersItsValue() throws {
+    @Test func glassOpacityDefaultsTo65AndRemembersItsValue() throws {
         let decoder = JSONDecoder()
         func load(_ json: String) throws -> AppSettings {
             try decoder.decode(AppSettings.self, from: Data(json.utf8))
         }
-        #expect(try load("{}").sidebarGlassOpacity == 100)
+        #expect(AppSettings().sidebarGlassOpacity == 65)
+        #expect(try load("{}").sidebarGlassOpacity == 65)
+        #expect(AppSettings.clampedSidebarGlassOpacity(.nan) == 65)
+        #expect(try load(#"{"sidebarGlassOpacity":100}"#).sidebarGlassOpacity == 100)
         #expect(try load(#"{"sidebarGlassOpacity":-5}"#).sidebarGlassOpacity == 0)
         #expect(try load(#"{"sidebarGlassOpacity":125}"#).sidebarGlassOpacity == 100)
-        #expect(try load(#"{"sidebarGlassOpacity":"unknown"}"#).sidebarGlassOpacity == 100)
+        #expect(try load(#"{"sidebarGlassOpacity":"unknown"}"#).sidebarGlassOpacity == 65)
         var settings = AppSettings()
         settings.sidebarGlassOpacity = 35
         let restored = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
