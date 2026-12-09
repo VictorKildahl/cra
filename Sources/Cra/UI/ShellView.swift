@@ -54,6 +54,8 @@ final class ShellView: NSView {
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
+    /// The split's dividers, for scenarios.
+    var dividerHandles: [SplitDraggerHandleView] { handles }
     /// Keeps Alloy-hosted Chromium views that no pane shows right now.
     let parkingView = NSView()
     /// DevTools dock on the right of the focused page, like Chrome's default.
@@ -91,6 +93,8 @@ final class ShellView: NSView {
     /// The same for a stacked split: its stacks with their new sizes.
     var onStacksResizeEnded: ((SplitStacks) -> Void)?
     var onPaneResizeBegan: (() -> Void)?
+    /// A divider drag just snapped its two sides equal (#1417): the window plays the haptic tick.
+    var onDividerSnap: (() -> Void)?
     /// Builds a pane's toolbar (the window controller owns the environment).
     var makeToolbar: ((UUID?) -> NSView)?
     /// Where the status bubble and find bar live (the content container, or an
@@ -619,8 +623,13 @@ final class ShellView: NSView {
         // window-server aware in AppKit's capture group (NSVisualEffectView's own settings);
         // without them the blur showed only while the window was redrawing (GitHub #37).
         if let b = ShellView.makeBehindWindowCapture() {
-            backdropHost.layer?.addSublayer(b)
-            backdropLayer = b
+            // The captures sit in a container, which comes and goes as the capture did: one capture over the whole
+            // window, or one per strip the page cards leave uncovered (#1402).
+            let host = CALayer()
+            host.addSublayer(b)
+            captures = [b]
+            backdropHost.layer?.addSublayer(host)
+            backdropLayer = host
             // AppKit's tint carries the material's colour filters, not the blur (hudWindow). Bare,
             // it skipped the SDR normalize and the saturate: the fullscreen sidebar came out greyer
             // than Arc's, and dark on the display in GitHub #132.
@@ -752,6 +761,7 @@ final class ShellView: NSView {
                 card.reader = readers[id]
                 card.showToolbar = barsShown(panes: shownIDs.count, fullscreen: contentFullscreen)
                 card.onToolbarHeightChange = { [weak self] in self?.needsLayout = true }
+                card.onBackdropCoverChange = { [weak self] in self?.refreshBackdropCutout() }
                 contentContainer.addSubview(card, positioned: .below, relativeTo: sidePanel)
                 cards.append(card)
             }
@@ -1025,37 +1035,52 @@ final class ShellView: NSView {
     private var dragStartGrid = SplitGridFactors()
     private var dragStartStacks: SplitStacks?
 
+    private var snapTick = SplitSnapTick(startsSnapped: false)
+    /// Snaps the drag gave, for scenarios (`debug?dividerCursor`).
+    private(set) var dividerSnapTicks = 0
+
     private func beginPaneDrag(_ index: Int) {
         dragStartFactors = paneFactors
         dragStartGrid = gridFactors
         dragStartStacks = showsStacks ? splitStacks : nil
         for c in paneCards { c.frozenWebBounds = nil }
+        // Panes already equal tick only once the drag has left the snap and come back.
+        snapTick = SplitSnapTick(startsSnapped: paneDrag(index, delta: 0)?.snapped ?? false)
         onPaneResizeBegan?()
     }
 
     private func dragPane(_ index: Int, delta: CGFloat) {
+        guard let step = paneDrag(index, delta: delta) else { return }
+        step.apply()
+        layoutContentChildren()
+        if snapTick.offer(snapped: step.snapped) {
+            dividerSnapTicks += 1
+            onDividerSnap?()
+        }
+    }
+
+    /// What dragging divider `index` by `delta` from where the drag began gives: whether it snaps, and the change.
+    private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
             let layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
             let dividers = layout.compute().dividers
-            guard dividers.indices.contains(index) else { return }
-            splitStacks = layout.dragging(dividers[index], by: delta)
-            layoutContentChildren()
-            return
+            guard dividers.indices.contains(index) else { return nil }
+            let moved = layout.draggingSnap(dividers[index], by: delta)
+            return (moved.snapped, { [weak self] in self?.splitStacks = moved.stacks })
         }
         if showsGrid {
             let area = paneArea(in: contentContainer.bounds).size
             let start = gridLayout(ids, orientation: splitOrientation, size: area, factors: dragStartGrid)
             let dividers = start.compute().dividers
-            guard dividers.indices.contains(index) else { return }
-            gridFactors = start.dragging(dividers[index], by: delta)
-            layoutContentChildren()
-            return
+            guard dividers.indices.contains(index) else { return nil }
+            let moved = start.draggingSnap(dividers[index], by: delta)
+            return (moved.snapped, { [weak self] in self?.gridFactors = moved.factors })
         }
         let panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: dragStartFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
         let layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
-        paneFactors = layout.dragging(dividerAfter: index, by: delta).factors
-        layoutContentChildren()
+        let moved = layout.dragging(dividerAfter: index, by: delta)
+        return (moved.snapped, { [weak self] in self?.paneFactors = moved.factors })
     }
 
     private func endPaneDrag() {
@@ -1420,9 +1445,83 @@ final class ShellView: NSView {
         CATransaction.commit()
         vibrancyLift.frame = bounds
         backgroundHost.frame = bounds
-        if animatingFrames { layoutContentChildren(); return }
+        if animatingFrames { layoutContentChildren(); refreshBackdropCutout(); return }
         let f = frames(sidebarVisible: sidebarVisible, floating: floatingSidebar, fullscreen: contentFullscreen, width: sidebarWidth)
         apply(f)
+        refreshBackdropCutout()
+    }
+
+    /// How the window's blur leaves out the page cards (#1402): not at all, through a mask, or as strips around them.
+    /// cra://debug?backdropCutoutMode= switches it, to compare what each costs the window server.
+    enum CutoutMode: String { case off, mask, strips }
+    var cutoutMode = CutoutMode.strips { didSet { refreshBackdropCutout() } }
+    /// The behind-window captures in `backdropLayer`: the first is made with the window, the rest as strips need them.
+    private var captures: [CALayer] = []
+    private(set) var backdropHoles: [CGRect] = []
+    private var cutoutRecheck: DispatchWorkItem?
+
+    /// While a card moves its hole would trail it, so the blur covers the window again until the next layout.
+    private var cardsMoving: Bool {
+        animatingFrames || contentContainer.layer?.animationKeys()?.isEmpty == false
+            || paneCards.contains { $0.layer?.animationKeys()?.isEmpty == false }
+    }
+
+    /// Lays the captures out around the opaque page fills, so a page that redraws every frame (a video) no longer
+    /// makes the window server rebuild the blur under it (#1402).
+    func refreshBackdropCutout() {
+        guard let host = backdropLayer, let first = captures.first else { return }
+        let bounds = backdropHost.bounds
+        let shown = !contentContainer.isHidden && contentContainer.alphaValue == 1
+        let fills: [BackdropCutout.Fill] = cutoutMode == .off || !shown ? [] : paneCards.compactMap { card in
+            guard card.superview === contentContainer, !card.isHidden else { return nil }
+            var fill = card.backdropCover
+            fill.frame = backdropHost.convert(fill.frame, from: card)
+            return fill
+        }
+        let moving = cardsMoving
+        let holes = BackdropCutout.holes(fills: fills, bounds: bounds, moving: moving)
+        backdropHoles = holes
+        // A card's own animation ends with no layout after it: look again once it has settled, so the holes come back.
+        cutoutRecheck?.cancel()
+        cutoutRecheck = nil
+        if moving {
+            let recheck = DispatchWorkItem { [weak self] in self?.refreshBackdropCutout() }
+            cutoutRecheck = recheck
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: recheck)
+        }
+        let rects = cutoutMode == .strips ? BackdropCutout.strips(bounds: bounds, holes: holes) : [bounds]
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        // A capture inserted fresh draws its substitute colour until the window server has resolved it (GitHub #156),
+        // so the ones a split needed stay, hidden, for the next.
+        while captures.count < rects.count, let c = Self.makeBehindWindowCapture() {
+            host.insertSublayer(c, above: captures.last ?? first)
+            captures.append(c)
+        }
+        for (i, c) in captures.enumerated() {
+            c.isHidden = i >= rects.count
+            if i < rects.count, c.frame != rects[i] { c.frame = rects[i] }
+        }
+        if cutoutMode == .mask, !holes.isEmpty {
+            let mask = (host.mask as? CAShapeLayer) ?? CAShapeLayer()
+            let path = CGMutablePath()
+            path.addRect(bounds)
+            for h in holes { path.addRect(h) }
+            mask.fillRule = .evenOdd
+            mask.frame = bounds
+            mask.path = path
+            host.mask = mask
+        } else if host.mask != nil {
+            host.mask = nil
+        }
+        CATransaction.commit()
+    }
+
+    var backdropCutoutReadout: String {
+        func r(_ rect: CGRect) -> String { String(format: "%.0f,%.0f,%.0fx%.0f", rect.minX, rect.minY, rect.width, rect.height) }
+        let live = captures.filter { !$0.isHidden }
+        return "mode=\(cutoutMode.rawValue) window=\(r(backdropHost.bounds)) holes=\(backdropHoles.count)[\(backdropHoles.map(r).joined(separator: ";"))]"
+            + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
     }
 
     func apply(_ f: Frames) {

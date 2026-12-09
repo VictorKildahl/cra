@@ -108,6 +108,8 @@ final class PaneToolbarView: NSView {
     /// Arc lifts the whole developer bar ~9% toward white while its address field is edited.
     private let editVeil = NSView()
     private var press = WindowDragGesture(source: "toolbar")
+    /// A pane's bar dragged in a split moves the pane (Arc reorders panes by their toolbar), not the window (#1417).
+    fileprivate var paneMove = PaneMoveGesture()
     /// Not store state: the tracking area sets it and syncs.
     private var hovered = false {
         didSet { if hovered != oldValue { sync() } }
@@ -826,14 +828,53 @@ final class PaneToolbarView: NSView {
         guard let id = paneTabID, let view else { return }
         // A hovered pane's options act on that pane: Copy Link and Flip read the focused one.
         actions.focusPane(id)
+        splitMenu(for: id).popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    /// A drag on the bar in a split of two or more: the pane follows the pointer, trading places with the pane it
+    /// crosses. True when it took the drag (the window must not move).
+    fileprivate func dragPane(_ event: NSEvent) -> Bool {
+        guard let id = paneTabID, (store.splitContaining(id)?.children.count ?? 0) >= 2 else { return false }
+        return paneMove.drag(event, began: { [weak self] in
+            self?.actions.focusPane(id)
+            NSCursor.closedHand.push()
+            CraLog.note("pane drag from toolbar")
+        }, move: { [weak self] point in self?.actions.movePane(id, point) })
+    }
+
+    /// The press that ends was a pane drag: true, and the hand cursor goes.
+    fileprivate func endPaneMove() -> Bool {
+        guard paneMove.finish() else { return false }
+        NSCursor.pop()
+        return true
+    }
+
+    /// The pane's Split View Options menu (scenarios read it through `debug?paneSplitMenu`).
+    func splitMenu(for id: UUID) -> NSMenu {
         let menu = NSMenu()
         // Links ▸ "Stack panes in a split" (not in Arc): the layouts first, this pane the big one in a main layout.
         if let layouts = SplitLayoutMenu.section(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
             layouts.items.forEach(menu.addItem)
             menu.addItem(.separator())
         }
+        menu.addItem(ToolbarMenuAction.item("Separate Tab from Split", shortcut: "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }))
+        // Two panes trade places (#1417): the old layout picker did it for a split of two, by making this pane the big one.
+        switch SplitPaneSwap.menuEntry(pane: id, children: store.splitContaining(id)?.children ?? []) {
+        case .swap(let other)?:
+            menu.addItem(ToolbarMenuAction.item(SplitPaneSwap.swapTitle, { [weak self] in self?.actions.swapPanes(id, other) }))
+        case .swapWith(let others)?:
+            let item = NSMenuItem(title: SplitPaneSwap.swapWithTitle, action: nil, keyEquivalent: "")
+            let sub = NSMenu(title: SplitPaneSwap.swapWithTitle)
+            for other in others {
+                let title = store.item(other)?.displayTitle ?? "Untitled"
+                sub.addItem(ToolbarMenuAction.item(title.isEmpty ? "Untitled" : title, { [weak self] in self?.actions.swapPanes(id, other) }))
+            }
+            item.submenu = sub
+            menu.addItem(item)
+        case nil:
+            break
+        }
         let items: [(String, String, () -> Void)?] = [
-            ("Separate Tab from Split", "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }),
             ("Flip Split View Orientation", "flipSplitOrientation", { [weak self] in self?.actions.performAction("flipSplitOrientation") }),
             nil,
             ("Copy Link", "copyURL", { [weak self] in self?.actions.performAction("copyURL") }),
@@ -844,7 +885,7 @@ final class PaneToolbarView: NSView {
             guard let (title, shortcut, run) = entry else { menu.addItem(.separator()); continue }
             menu.addItem(ToolbarMenuAction.item(title, shortcut: shortcut, run))
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+        return menu
     }
 
     // Arc 1.170 opens the command bar from the address only (ToolbarURLButton) or the no-tab
@@ -852,9 +893,10 @@ final class PaneToolbarView: NSView {
     // drag moves the window.
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesClickFromChildWindow }
-    override func mouseDown(with event: NSEvent) { press.begin(event) }
-    override func mouseDragged(with event: NSEvent) { press.drag(event) }
+    override func mouseDown(with event: NSEvent) { press.begin(event); paneMove.begin(event) }
+    override func mouseDragged(with event: NSEvent) { if !dragPane(event) { press.drag(event) } }
     override func mouseUp(with event: NSEvent) {
+        if endPaneMove() { _ = press.finish(); return }
         guard press.finish() else { return }
         if !placeholderLabel.isHidden, placeholderLabel.frame.contains(convert(event.locationInWindow, from: nil)) {
             editURL()
@@ -1095,6 +1137,12 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     private var url = ""
     private var ink = NSColor.white
     private var press = WindowDragGesture(source: "toolbar address")
+    /// The pane's bar: a drag on the address moves the pane in a split as the bar's does (#1417).
+    private var bar: PaneToolbarView? {
+        var v = superview
+        while let view = v, !(view is PaneToolbarView) { v = view.superview }
+        return v as? PaneToolbarView
+    }
     private var contextClick = false
     private let content = NSView()
     private let icon = NSImageView()
@@ -1390,9 +1438,11 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         contextClick = event.modifierFlags.contains(.control)
         if contextClick { if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }; return }
         press.begin(event)
+        bar?.paneMove.begin(event)
     }
-    override func mouseDragged(with event: NSEvent) { if !contextClick { press.drag(event) } }
+    override func mouseDragged(with event: NSEvent) { if !contextClick, bar?.dragPane(event) != true { press.drag(event) } }
     override func mouseUp(with event: NSEvent) {
+        if bar?.endPaneMove() == true { _ = press.finish(); return }
         guard !contextClick, press.finish() else { return }
         switch region(at: event) {
         case .copy: copyFromGlyph()
@@ -1438,5 +1488,37 @@ final class DeveloperStripesView: NSView {
         }
         NSColor.white.withAlphaComponent(0.02).setFill()
         path.fill()
+    }
+}
+
+/// A press on a split pane's bar that may become a pane drag: past `SplitPaneSwap.dragThreshold`, each drag step
+/// reports the pointer in screen coordinates (#1417).
+@MainActor
+struct PaneMoveGesture {
+    private var start: NSPoint?
+    private(set) var moving = false
+
+    static func screenPoint(_ event: NSEvent) -> NSPoint? { event.window?.convertPoint(toScreen: event.locationInWindow) }
+
+    mutating func begin(_ event: NSEvent) {
+        start = Self.screenPoint(event)
+        moving = false
+    }
+
+    mutating func drag(_ event: NSEvent, began: () -> Void, move: (NSPoint) -> Void) -> Bool {
+        guard let start, let p = Self.screenPoint(event) else { return false }
+        if !moving {
+            guard hypot(p.x - start.x, p.y - start.y) > SplitPaneSwap.dragThreshold else { return true }
+            moving = true
+            began()
+        }
+        move(p)
+        return true
+    }
+
+    /// True when the press was a pane drag.
+    mutating func finish() -> Bool {
+        defer { start = nil; moving = false }
+        return moving
     }
 }

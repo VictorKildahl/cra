@@ -224,19 +224,24 @@ public struct SplitStackLayout {
     /// The stacks after `divider` moved `delta` points, with Arc's minimum and centre snap: a divider
     /// between lines changes the lines' shares, one in a line that line's panes'.
     public func dragging(_ divider: SplitPaneLayout.Divider, by delta: CGFloat) -> SplitStacks {
+        draggingSnap(divider, by: delta).stacks
+    }
+
+    /// `dragging`, and whether the divider snapped its two sides equal (`SplitSnapTick`).
+    public func draggingSnap(_ divider: SplitPaneLayout.Divider, by delta: CGFloat) -> (stacks: SplitStacks, snapped: Bool) {
         var out = stacks
         if let l = divider.line {
             let frames = lineFrames()
-            guard frames.indices.contains(l) else { return out }
+            guard frames.indices.contains(l) else { return (out, false) }
             let layout = innerLayout(l, size: frames[l].size)
-            let moved = layout.dragging(dividerAfter: divider.index, by: delta).factors
-            for p in layout.panes { out.paneFactors[p.id] = Double(moved[p.id] ?? p.factor) }
-        } else {
-            let layout = lineLayout()
-            let moved = layout.dragging(dividerAfter: divider.index, by: delta).factors
-            out.lineFactors = layout.panes.map { Double(moved[$0.id] ?? $0.factor) }
+            let moved = layout.dragging(dividerAfter: divider.index, by: delta)
+            for p in layout.panes { out.paneFactors[p.id] = Double(moved.factors[p.id] ?? p.factor) }
+            return (out, moved.snapped)
         }
-        return out
+        let layout = lineLayout()
+        let moved = layout.dragging(dividerAfter: divider.index, by: delta)
+        out.lineFactors = layout.panes.map { Double(moved.factors[$0.id] ?? $0.factor) }
+        return (out, moved.snapped)
     }
 
     /// Equal shares everywhere (a divider's double-click).

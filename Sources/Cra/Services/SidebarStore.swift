@@ -1930,6 +1930,19 @@ extension SidebarStore {
         rename(splitID, to: nil)
     }
 
+    /// Two panes of one split trade places, each place keeping its size (`SplitPaneSwap`, #1417): the pane menu's
+    /// Swap Panes and a pane dragged by its toolbar onto another.
+    @discardableResult
+    func swapSplitPanes(_ a: UUID, _ b: UUID) -> Bool {
+        guard let split = splitContaining(a), splitContaining(b)?.id == split.id, var item = items[split.id], let data = item.split,
+              let out = SplitPaneSwap.swapped(data, children: item.children, a, b) else { return false }
+        item.children = out.children
+        item.data = .split(out.data)
+        items[split.id] = item
+        touch()
+        return true
+    }
+
     func setSplitWidthFactors(_ splitID: UUID, _ factors: [UUID: Double]) {
         guard var split = items[splitID], var s = split.split else { return }
         s.widthFactors = factors

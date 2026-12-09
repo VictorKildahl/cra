@@ -188,6 +188,9 @@ final class CraWindow: NSWindow {
         // Esc or a click outside a sidebar ⌃Space slid out sends it back (#1094); a click goes on to what it hit.
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.endKeyRevealIfAsked(by: event) == true { return }
+        // ⌃Space's ring with the address in the sidebar has the keys; a press ends it and goes on (#1387).
+        if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
+           (windowController as? MainWindowController)?.keyRingTakes(event) == true { return }
         if stripTakesPress {
             if event.clickCount == 2 { performTitleDoubleClickAction() } else { performDrag(with: event) }
             return

@@ -24,8 +24,9 @@ public struct SidebarAddressField: Equatable, Sendable {
     public static let glassStroke = 1.4
     public static let glassHandleEnd = 11.15
 
-    public static func reads(address: String, hasPage: Bool) -> SidebarAddressField {
-        hasPage ? SidebarAddressField(text: address, showsGlass: false, textLeading: 12)
+    /// `searching`: ⌃Space gave the field the keys (SidebarKeyRing, #1387); Arc's reads its placeholder then, with a page open.
+    public static func reads(address: String, hasPage: Bool, searching: Bool = false) -> SidebarAddressField {
+        hasPage && !searching ? SidebarAddressField(text: address, showsGlass: false, textLeading: 12)
             : SidebarAddressField(text: placeholder, showsGlass: true, textLeading: 34)
     }
 }

@@ -288,6 +288,12 @@ public enum MCPAgentPresence {
         case "page_viewport":
             what = (arguments["reset"] as? Bool == true ? "is resetting the viewport" : "is adjusting the viewport") + on
         case "page_evaluate": what = site.map { "is running a script on \($0)" } ?? "is running a script"
+        case "page_mock":
+            switch arguments["action"] as? String {
+            case "list": what = "is checking mocks\(on)"
+            case "clear": what = "is clearing mocks\(on)"
+            default: what = "is mocking requests\(on)"
+            }
         case "page_download": what = site.map { "is downloading from \($0)" } ?? "is downloading a file"
         case "download_cancel": what = "is cancelling a download"
         case "page_pdf": what = site.map { "is saving \($0) as a PDF" } ?? "is saving a PDF"

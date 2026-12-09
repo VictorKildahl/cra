@@ -109,4 +109,21 @@ struct SpaceStyleHoverTests {
             #expect([look.track, look.wave, look.dots, look.ring].allSatisfy { $0 > 0 && $0 < 0.3 })
         }
     }
+
+    /// Arc's dial at no grain is an empty ring in the unlit dots' tone, every dot unlit (#1293's Arc 1.175 captures: ring
+    /// and dots both 82 on the dark card's 42, white at 19 %); the grain disc only comes with some grain. Cra drew the disc
+    /// at 15 % grain even at none, so an imported space with no grain looked grainy in the editor (ikoshura, macOS 27).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1304"))
+    func noGrainLeavesTheDialEmptyAsArcs() {
+        #expect(SpaceStyleControls.dialCentre(noise: 0) == .emptyRing)
+        #expect(SpaceStyleControls.dialCentre(noise: -0.1) == .emptyRing)
+        for noise in [0.01, 0.15, 0.5, 1] { #expect(SpaceStyleControls.dialCentre(noise: noise) == .grain) }
+        #expect(SpaceStyleControls.unlitDotTone == 0.18)
+        // The ring takes the unlit dots' tone, as Arc's does.
+        #expect(SpaceStyleControls.emptyRingTone == SpaceStyleControls.unlitDotTone)
+        // Every dot is unlit at no grain, the one at twelve o'clock too.
+        #expect(SpaceStyleControls.dotLit(0, of: 24, noise: 0) == false)
+        #expect((0..<24).filter { SpaceStyleControls.dotLit($0, of: 24, noise: 0.5) }.count == 13)
+        #expect((0..<24).allSatisfy { SpaceStyleControls.dotLit($0, of: 24, noise: 1) })
+    }
 }

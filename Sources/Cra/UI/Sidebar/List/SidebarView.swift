@@ -907,7 +907,9 @@ final class SidebarTopBarView: NSView {
                       reader: (tab.map { ui.navState(for: $0.id).reader } ?? .none).shown(store.settings.showReaderButton),
                       tabID: tab?.id,
                       // An empty split pane has no address: the bar's "Search or Enter URL…" fills it.
-                      editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true)
+                      editInPlace: store.settings.editAddressInPlace && tab?.isEmptyTab != true,
+                      // ⌃Space gave the field the keys: it reads its search placeholder (SidebarKeyRing, #1387).
+                      searching: ui.keyRing != nil)
             let tabID = tab?.id
             pill.onTranslate = { [weak self] in
                 guard let self, let tabID else { return }
@@ -1234,7 +1236,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     func show(text: String, url: String, hasTab: Bool, colors: SidebarColors, active: Bool,
               pinned: [(String, String, NSImage?)], protectedMedia: String? = nil, translate: String? = nil,
               reader: ToolbarComposition.ReaderButton = .none,
-              tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false) {
+              tabID: UUID? = nil, editInPlace: Bool = false, peek: Bool = false, searching: Bool = false) {
         // Another tab, or the option turned off, ends the edit; the same tab loading keeps it. A Peek
         // passes its own id, so the field going over to it, or back to the tab, ends an edit too (#648).
         if field != nil, tabID != editingTab || !editInPlace { endEditing(commit: false) }
@@ -1252,7 +1254,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
-        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab)
+        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching)
         label.stringValue = reads.text
         textLeading = CGFloat(reads.textLeading)
         CATransaction.begin()
@@ -1265,7 +1267,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         // A page's address is dim on a dark space, as Arc's (#1397); with the translate line it takes the field's
         // secondary ink (Arc, #942).
         let address = SidebarTones.address(dark: colors.isDark).map { (($0.white ? NSColor.white : NSColor.black)).withAlphaComponent($0.alpha) }
-        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
+        label.textColor = !hasTab || searching ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()

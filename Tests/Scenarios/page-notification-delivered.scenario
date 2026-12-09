@@ -1,5 +1,5 @@
 # promise: #1310
-# requires real-mac macOS keeps a notification only once a person has allowed Cra's in System Settings, which GitHub's virtual Mac never has (8 Dec 2026)
+requires real-mac macOS keeps a notification only once a person has allowed Cra's in System Settings, which GitHub's virtual Mac never has (8 Dec 2026)
 # web-features: a page's notification reaches Notification Center. 0.1.68 passed page-notification-center (the relay and
 # Chromium's delegate in place) while macOS refused every banner on a Mac where 0.1.65-0.1.67 had run: usernoted logged
 # "Legacy client dk.kildahl.cra connecting to modern client" and "Denying message" (#1310). Here the page posts and

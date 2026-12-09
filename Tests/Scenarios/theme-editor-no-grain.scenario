@@ -1,0 +1,29 @@
+# promise: #1304
+# Arc's grain dial at no grain is an empty ring in the unlit dots' tone, every dot unlit, the knob at twelve o'clock; the
+# grain disc only comes with some grain (#1293's Arc 1.175 captures). Cra drew the disc at 15 % grain even at none, so a
+# space imported from Arc with grain at zero looked grainy in the editor (ikoshura, GitHub #1304). The dial turned to
+# none and back as a drag would, on both cards.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=appearance:dark
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=noise:0
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor dial: no grain: empty ring 0\.18, dots one tone 0\.18, knob
+cra://debug?themeEditor=noise:0.4
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor dial: grain disc, dots lit to the knob
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=noise:0
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor dial: no grain: empty ring 0\.18, dots one tone 0\.18, knob
+cra://dismiss

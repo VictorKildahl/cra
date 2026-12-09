@@ -1,0 +1,38 @@
+# promise: #1417
+# Two panes trade places from a pane's Split View Options menu (Swap Panes; Swap With ▸ for more than two) or when one
+# pane's bar is dragged onto another (Arc reorders panes by their toolbar). Each place keeps its size: an expanded
+# split (220 | the rest) swapped is still 220 | the rest, with the pages the other way round. The old layout picker
+# swapped a split of two by making the pane the big one, and the named layout rows lost that (Discord, 8 Dec 2026).
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://action/expandSplitPane
+cra://debug?paneLengths=expanded
+expect-log pane lengths expanded: 220\.0 \| \d{3}\.\d factors=0\.00,1\.00 focused=1 horizontal$
+
+# The menu of two panes: Swap Panes, between Separate and Flip.
+cra://debug?paneSplitMenu=two&pane=n=right&run=Swap Panes
+expect-log pane split menu two: .*Separate Tab from Split \| Swap Panes \| Flip Split View Orientation \| ── \| Copy Link \| ── \| Close this Split Pane$
+expect-log pane order two: n=right,n=left focused=n=right$
+cra://debug?paneLengths=swapped
+expect-log pane lengths swapped: 220\.0 \| \d{3}\.\d factors=0\.00,1\.00 focused=0 horizontal$
+
+# The right pane's bar dragged onto the left pane: back again, the places still 220 | the rest.
+cra://debug?paneDrag=back&pane=n=left&to=n=right
+expect-log pane drag back: n=left,n=right focused=n=left widths=220\|\d{3}$
+expect-log pane drag from toolbar
+
+# Three panes: Swap With ▸ lists the other two, in order.
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=third
+wait 2
+cra://debug?paneSplitMenu=three&pane=n=third&run=Swap With&sub=Fixture left
+expect-log pane split menu three: .*Separate Tab from Split \| Swap With ▸ \(Fixture left \| Fixture right\) \| Flip Split View Orientation
+expect-log pane order three: n=third,n=right,n=left focused=n=third$

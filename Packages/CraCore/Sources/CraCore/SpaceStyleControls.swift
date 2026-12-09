@@ -27,6 +27,24 @@ public enum SpaceStyleControls {
         return false
     }
 
+    // MARK: The dial (#1304)
+
+    /// What the dial's 41 pt centre shows. Arc's dial at no grain is an empty ring; its grain disc only comes with
+    /// some grain (#1293's Arc 1.175 captures, 6 Dec 2026). Cra drew the disc at 15 % grain even at none (#1304).
+    public enum DialCentre: Equatable, Sendable { case grain, emptyRing }
+    public static func dialCentre(noise: Double) -> DialCentre { noise > 0 ? .grain : .emptyRing }
+
+    /// The ink opacities round the dial (white on the dark card, black on the light one). In the same captures a lit
+    /// dot is white at 59 % on the dark card's 42 and an unlit one 19 %; the empty ring is the unlit dots' tone.
+    public static let litDotTone = 0.55
+    public static let unlitDotTone = 0.18
+    public static let emptyRingTone = unlitDotTone
+
+    /// Whether dot `i` of `count`, from twelve o'clock clockwise, is lit: the dots up to the knob are, and none at no grain.
+    public static func dotLit(_ i: Int, of count: Int, noise: Double) -> Bool {
+        noise > 0 && count > 0 && Double(i) / Double(count) <= noise
+    }
+
     // MARK: No colour
 
     /// Whether the slider and the dial take a drag. With no colour on the pad, Arc's colourless theme (#300), Arc
