@@ -467,6 +467,18 @@ extension AppDelegate {
         if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return true }
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
+        if let v = dict["liquidGlassSidebarControls"] { store.settings.liquidGlassSidebarControls = v == "on"; return true }
+        if let label = dict["sidebarControlMaterials"] {
+            func material(_ view: String) -> String {
+                guard let host = ViewSnapshot.find(view, in: main.window) else { return "hidden" }
+                #if compiler(>=6.2)
+                if #available(macOS 26, *), host.subviews.contains(where: { $0 is NSGlassEffectView }) { return "glass" }
+                #endif
+                return "flat"
+            }
+            CraLog.note("sidebar control materials \(label): favorite=\(material("FavoriteTileView")) address=\(material("SidebarURLPill")) supported=\(SidebarControlGlass.isSupported)")
+            return true
+        }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.

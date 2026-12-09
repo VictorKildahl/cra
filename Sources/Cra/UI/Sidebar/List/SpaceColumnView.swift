@@ -1075,11 +1075,12 @@ final class FavoritesGridView: NSView {
             favoritesID = space.favoritesContainerID
             standalone = store.isStandalone(space: spaceID)
             closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
-            // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
+            let liquidGlass = SidebarControlGlass.isEnabled(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
             let agentMark = MCPServer.shared.sidebarMark
+            // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
             for item in store.children(of: space.favoritesContainerID) where item.isTab || item.isSplit {
                 let panes = item.isSplit ? store.children(of: item.id).filter(\.isTab) : [item]
                 guard !panes.isEmpty else { continue }
@@ -1113,6 +1114,7 @@ final class FavoritesGridView: NSView {
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
+                                                          liquidGlass: liquidGlass,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
                                                           agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
@@ -1787,6 +1789,7 @@ struct FavoriteTileModel: Equatable {
     var openCell: UUID?
     var unread: Bool
     var focus: Bool
+    var liquidGlass = false
     /// Settings ▸ Tabs "Outline the open favorite in its logo’s colors" (off: Arc's rim in the icon's main colour, #1048).
     var logoOutline = false
     /// A Peek open or waiting on one of the favorite's panes: the peeked page's favicon, worn as
@@ -1917,6 +1920,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     let itemID: UUID
     private let spaceID: UUID
     private weak var grid: FavoritesGridView?
+    private let glassBackground = SidebarControlGlass()
     private let shade = CALayer()
     /// The open tile's soft shadow (#1237), cast from the tile's shape on a layer of its own and masked to around the
     /// tile (FavoriteTileShadow.area): the tile's fill is translucent, so a shadow under it greyed the fill.
@@ -2184,7 +2188,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let colors = SidebarColors(palette)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let hex = m.tileColor {
+        if m.liquidGlass {
+            let selectedCell = m.cells.first { $0.id == m.openCell }
+            let tint = m.tileColor ?? (m.selected ? selectedCell?.rimColor : nil)
+            glassBackground.show(in: self, dark: dark,
+                                 tint: tint.map { NSColor(hex: $0).withAlphaComponent(m.tileColor == nil ? 0.20 : 0.65) })
+            layer?.backgroundColor = nil
+            shade.backgroundColor = hovering || m.selected ? colors.pillHoverFill.cgColor : nil
+        } else if let hex = m.tileColor {
             layer?.backgroundColor = NSColor(hex: hex).cgColor
             shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
         } else {
@@ -2196,6 +2207,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             layer?.backgroundColor = fill.cgColor
             shade.backgroundColor = NSColor.clear.cgColor
         }
+        if !m.liquidGlass { glassBackground.remove() }
         if m.logoOutline {
             let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
             rim.colors = FavoriteSelectionTint.colors(iconColors: selectedCell?.selectionColors, dark: dark)

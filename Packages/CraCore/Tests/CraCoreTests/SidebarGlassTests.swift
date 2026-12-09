@@ -63,6 +63,18 @@ struct SidebarGlassTests {
         #expect(UsageStats.reportedSettings.contains("translucentSidebar"))
     }
 
+    @Test func liquidGlassControlsAreAnIndependentOptIn() throws {
+        let decoder = JSONDecoder()
+        let legacy = try decoder.decode(AppSettings.self, from: Data(#"{"translucentSidebar":true}"#.utf8))
+        #expect(!legacy.liquidGlassSidebarControls)
+        var settings = AppSettings()
+        #expect(!settings.liquidGlassSidebarControls)
+        settings.liquidGlassSidebarControls = true
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.liquidGlassSidebarControls)
+        #expect(!saved.translucentSidebar)
+    }
+
     /// GitHub #1144: under the glass the theme editor's sun and moon changed nothing, because the glass and its text
     /// took light or dark from the space's colour. Now the space's Light or Dark picks the glass, Auto as macOS
     /// shows and View ▸ Appearance over both, the way Arc's appearance picks its material, and the text follows it.

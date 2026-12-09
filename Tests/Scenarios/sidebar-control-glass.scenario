@@ -1,0 +1,23 @@
+# Check the material installed in the live Favorites tile and URL pill through placement and accessibility changes.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=default default: favorite=flat address=flat
+cra://debug?liquidGlassSidebarControls=on
+until-log cra://debug?sidebarControlMaterials=enabled enabled: (favorite=glass address=glass supported=true|favorite=flat address=flat supported=false)
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing http://127\.0\.0\.1:.* command bar closed
+cra://debug?urlFieldEdit=escape:${PAGE}
+expect-log url field escape: done
+cra://action/toggleToolbar
+until-log cra://debug?sidebarControlMaterials=toolbar toolbar: (favorite=glass address=hidden supported=true|favorite=flat address=hidden supported=false)
+cra://action/toggleToolbar
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced reduced: favorite=flat address=flat
+cra://debug?reduceTransparency=off
+until-log cra://debug?sidebarControlMaterials=restored restored: (favorite=glass address=glass supported=true|favorite=flat address=flat supported=false)
+cra://debug?liquidGlassSidebarControls=off
+until-log cra://debug?sidebarControlMaterials=disabled disabled: favorite=flat address=flat
