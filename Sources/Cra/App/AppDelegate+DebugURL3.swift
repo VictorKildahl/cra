@@ -47,6 +47,19 @@ extension AppDelegate {
             NSLog("Cra favorite badge dots %@: %@", label, dots.isEmpty ? "none" : dots.joined(separator: ", "))
             return true
         }
+        // favoriteBadgeFade=<label>: the first favorite tile's dot sampled for a second as it fades (FavoriteBadge).
+        if let label = dict["favoriteBadgeFade"] {
+            var tiles: [FavoriteTileView] = []
+            func collect(_ v: NSView) {
+                if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
+                v.subviews.forEach(collect)
+            }
+            main.window?.contentView.map(collect)
+            tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            guard let tile = tiles.first else { CraLog.note("favorite badge fade \(label): no tile"); return true }
+            tile.sampleBadgeFade { CraLog.note("favorite badge fade \(label): \($0)") }
+            return true
+        }
         // favoriteAgentFaces=<label>: the favorite tiles wearing an agent's face, in grid order, with the face's frame in
         // the tile, how far in from its bottom right, whether it keeps clear of the icons, and what a click on it reaches.
         if let label = dict["favoriteAgentFaces"] {

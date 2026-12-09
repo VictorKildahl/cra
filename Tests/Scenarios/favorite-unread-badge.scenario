@@ -30,6 +30,30 @@ wait 1
 cra://debug?favoriteBadgeDots=behind
 expect-log Cra favorite badge dots behind: tile1 app=gmail frame=[0-9.]+,[0-9.]+,5x5 inset=8\.0,8\.0 color=#EA4335$
 
+# It fades in as Arc's does: opacity from where it is, 0.3 s, ease-out, under "badge_opacity". The samples start
+# before the count comes, so they see it at 0, part way and at 1.
+cra://debug?selectTab=n=mail
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox - me@example.com - Gmail';'cleared'"}
+expect-log cleared
+wait 1
+pace 0
+cra://debug?favoriteBadgeFade=in
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox (4) - me@example.com - Gmail';'recounted'"}
+pace 0.5
+expect-log favorite badge fade in: key=badge_opacity duration=0\.30 timing=0\.00,0\.00,0\.58,1\.00 opacity 0\.00,.*0\.[1-9][0-9],.*1\.00$
+# And out the same way when everything is read.
+pace 0
+cra://debug?favoriteBadgeFade=out
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox - me@example.com - Gmail';'emptied'"}
+pace 0.5
+expect-log favorite badge fade out: key=badge_opacity duration=0\.30 timing=0\.00,0\.00,0\.58,1\.00 opacity 1\.00,.*0\.[1-9][0-9],.*0\.00$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='Inbox (3) - me@example.com - Gmail';'back'"}
+expect-log back
+wait 1
+cra://debug?selectTab=n=other
+wait 1
+
 # The menu's Show Unread Badge turns it off for the site, and on again.
 cra://debug?favoriteMenu=1&label=badge
 expect-log favorite menu badge: Show Unread Badge\|──\|Copy Link

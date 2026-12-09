@@ -1940,6 +1940,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// Arc's Top App badge in the bottom right corner (FavoriteBadge).
     private let badgeDot = CALayer()
     private var badgeHex = ""
+    /// Whether the dot is on (or fading in), and whether the tile has been drawn once: a tile that appears with the dot
+    /// just shows it, later changes fade (FavoriteBadge.fadeDuration).
+    private var badgeShown = false
+    private var badgeConfigured = false
     /// Scenarios (cra://debug?favoriteBadgeHost=127.0.0.1:gmail): a test page's host counted as one of Arc's apps.
     static var badgeHostsForScenarios: [String: FavoriteBadge.App] = [:]
     /// The face of an agent at work in the favorite's tab, made the first time one is.
@@ -2046,10 +2050,50 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                       bounds.maxX - r.maxX, bounds.maxY - r.maxY, clear ? 1 : 0, reached) + agentMarkReadout
     }
 
+    /// Arc fades the dot from where it is now to on or off: opacity, 0.3 s, ease-out (FavoriteBadge.fadeDuration).
+    private func showBadge(_ shown: Bool, animated: Bool) {
+        guard shown != badgeShown else { return }
+        badgeShown = shown
+        let to: Float = shown ? 1 : 0
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if animated {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = (badgeDot.presentation() ?? badgeDot).opacity
+            fade.toValue = to
+            fade.duration = FavoriteBadge.fadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            badgeDot.add(fade, forKey: FavoriteBadge.fadeKey)
+        }
+        badgeDot.opacity = to
+        CATransaction.commit()
+    }
+
+    /// Scenarios (cra://debug?favoriteBadgeFade=): the dot's fade as it runs, sampled every 50 ms for a second: the
+    /// animation's key, duration and curve when one is seen, and the opacity on screen at each sample.
+    func sampleBadgeFade(_ done: @escaping (String) -> Void) {
+        var seen: String?
+        var samples: [String] = []
+        func sample(_ n: Int) {
+            if seen == nil, let a = badgeDot.animation(forKey: FavoriteBadge.fadeKey) as? CABasicAnimation {
+                // Ease-out is (0, 0) (0.58, 1).
+                var c1: [Float] = [0, 0], c2: [Float] = [0, 0]
+                a.timingFunction?.getControlPoint(at: 1, values: &c1)
+                a.timingFunction?.getControlPoint(at: 2, values: &c2)
+                let curve = String(format: "%.2f,%.2f,%.2f,%.2f", c1[0], c1[1], c2[0], c2[1])
+                seen = String(format: "key=%@ duration=%.2f timing=%@", FavoriteBadge.fadeKey, a.duration, curve)
+            }
+            samples.append(String(format: "%.2f", (badgeDot.presentation() ?? badgeDot).opacity))
+            if n == 0 { done("\(seen ?? "no fade") opacity \(samples.joined(separator: ","))"); return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { sample(n - 1) }
+        }
+        sample(20)
+    }
+
     /// Scenarios (cra://debug?favoriteBadgeDots=): the Top App badge on the tile, its frame, how far in from the bottom
     /// right and its colour; nil while the tile wears none.
     var badgeDotReadout: String? {
-        guard !badgeDot.isHidden, let app = model?.badge else { return nil }
+        guard badgeShown, let app = model?.badge else { return nil }
         let r = badgeDot.frame
         return String(format: "app=%@ frame=%.1f,%.1f,%.0fx%.0f inset=%.1f,%.1f color=%@", app.rawValue, r.minX, r.minY, r.width, r.height,
                       bounds.maxX - r.maxX, bounds.maxY - r.maxY, badgeHex)
@@ -2086,7 +2130,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         unreadDot.cornerRadius = 3
         layer?.addSublayer(unreadDot)
         badgeDot.cornerRadius = FavoriteBadge.side / 2
-        badgeDot.isHidden = true
+        badgeDot.opacity = 0
         layer?.addSublayer(badgeDot)
         countdown.fontSize = 9
         countdown.font = NSFont.systemFont(ofSize: 9, weight: .semibold)
@@ -2202,9 +2246,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         agentFace?.isHidden = !m.agent
         // The agent's face takes the same corner while an agent works in the favorite.
-        badgeDot.isHidden = m.badge == nil || m.agent
-        badgeHex = m.badge.map { FavoriteBadge.color($0, dark: dark) } ?? ""
-        if !badgeHex.isEmpty { badgeDot.backgroundColor = NSColor(hex: badgeHex).cgColor }
+        // A dot fading out keeps its colour.
+        if let app = m.badge {
+            badgeHex = FavoriteBadge.color(app, dark: dark)
+            badgeDot.backgroundColor = NSColor(hex: badgeHex).cgColor
+        }
+        showBadge(m.badge != nil && !m.agent, animated: badgeConfigured)
+        badgeConfigured = true
         if m.agent { agentFace?.show(fill: m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)) }
         showPeekBadge(m.peek, dark: palette.isDark, colors: colors)
         if m.focus != (focusRing != nil) {

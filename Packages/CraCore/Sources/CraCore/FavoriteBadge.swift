@@ -82,6 +82,12 @@ public enum FavoriteBadge {
         }
     }
 
+    /// Arc's AppTrayChildItemView fades the dot in and out: a CABasicAnimation on opacity from where the layer is
+    /// now, 0.3 s, ease-out, under the key "badge_opacity" (no scale, unlike a Peek's badge). A tile that appears
+    /// with the dot already on just shows it.
+    public static let fadeDuration: Double = 0.3
+    public static let fadeKey = "badge_opacity"
+
     public static let side: CGFloat = 5
     /// From the tile's right and bottom edges to the dot's centre.
     public static let centreInset: CGFloat = 10.5

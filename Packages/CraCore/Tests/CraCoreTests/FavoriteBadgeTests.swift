@@ -89,6 +89,12 @@ struct FavoriteBadgeTests {
         #expect(FavoriteBadge.frame(tile: CGSize(width: 47, height: 32)) == CGRect(x: 34, y: 19, width: 5, height: 5))
     }
 
+    /// Arc 1.176.1's AppTrayChildItemView: an opacity fade, 0.3 s, ease-out, key "badge_opacity".
+    @Test func dotFadesAsArcs() {
+        #expect(FavoriteBadge.fadeDuration == 0.3)
+        #expect(FavoriteBadge.fadeKey == "badge_opacity")
+    }
+
     @Test func showUnreadBadgeIsKeptPerHost() throws {
         var s = AppSettings()
         #expect(s.showsFavoriteBadge(host: "mail.google.com"))
