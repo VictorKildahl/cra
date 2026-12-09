@@ -6153,3 +6153,13 @@ Measured from the reporter's capture of Arc beside Cra (dark space, 164 pt sideb
 - [I] Tones on that dark space: the glass about white 0.38, the text dimmer, about 0.3. A light space wasn't captured.
 - Cra: `SidebarAddressField` and `SidebarTones.addressPlaceholder` (CraCore), `sidebar-empty-search-field` scenario.
 
+## A sign-in field that offers passkeys (Arc 1.176.1, offline, 9 Dec 2026, GitHub #1435)
+
+Offline Arc (fake home from `scripts/perf/xbench/prep.sh arc`, a fresh Chromium profile with no extensions, network
+only to localhost, defaults exported and imported back), a local page on localhost with an
+`autocomplete="username webauthn"` field and a conditional `navigator.credentials.get` (conditional mediation
+available), opened in a Little Arc window and the field clicked with the real pointer.
+- [O live] Arc shows Chrome's own autofill entry under the field: one dark row, the devices glyph and "Use Passkey
+  from another device", with the popup's arrow at the click. Arc does not hide it. On Victor's Arc, 1Password takes the
+  request over and shows its own bar instead, so that Arc shows no Chrome entry: the extension's doing, not Arc's.
+  Cra: keeps Chrome's entry (docs/release-checklist.md, #1435).
