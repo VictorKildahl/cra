@@ -28,7 +28,7 @@ cra://debug?pagePixel=content&x=20&y=20
 expect-log Cra page pixel content: 255/255/255$
 cra://debug?floatingSidebar=hold
 wait 1
-cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3&verifyTransition=1
+cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3&verifyTransition=1&onSwipe=1
 cra://debug?swipe=22,26&holdSwipe=450
 wait 2.5
 expect-log floating sidebar transition single-gesture: pass

@@ -3109,8 +3109,8 @@
 #1420  Tests/FloatingSidebarTests.swift::mixedGroundFinishesAndCancels  a12f33a93333
 #1420  Tests/FloatingSidebarTests.swift::sharedGroundFollowsAndSettles  4982caa7143b
 #1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  33a0b2e800af
-#1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  8276762dbbe7
-#1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  c8de3e3e0965
+#1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  923e1f2ced80
+#1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  d0ebbcc4e045
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a

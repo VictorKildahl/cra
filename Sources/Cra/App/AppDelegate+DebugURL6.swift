@@ -118,7 +118,24 @@ extension AppDelegate {
         }
         if let label = dict["floatingSidebarColourFrames"] {
             let time = min(4, max(0.25, dict["seconds"].flatMap(Double.init) ?? 2))
-            main.floatingSidebar?.recordColour(label, seconds: time, verifyTransition: dict["verifyTransition"] == "1")
+            let verify = dict["verifyTransition"] == "1"
+            // onSwipe=1: the recording starts when the next Space swipe does, not now, so a swipe that a busy Mac
+            // starts late is still recorded from its start to its settle (#1420: at a load of 240 the swipe began
+            // 1.3 s into a 2.3 s recording, which then ended before the panel had settled).
+            guard dict["onSwipe"] == "1", let controller = main else {
+                main.floatingSidebar?.recordColour(label, seconds: time, verifyTransition: verify)
+                return true
+            }
+            // Every 4 ms for up to 10 s.
+            func poll(_ tries: Int) {
+                guard tries > 0 else { CraLog.note("floating sidebar colour frames \(label): no swipe"); return }
+                if controller.sidebarUI.spaceSwipeTracking {
+                    controller.floatingSidebar?.recordColour(label, seconds: time, verifyTransition: verify)
+                    return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { poll(tries - 1) }
+            }
+            poll(2500)
             return true
         }
         if let label = dict["floatingSidebarTintCoverage"] {
