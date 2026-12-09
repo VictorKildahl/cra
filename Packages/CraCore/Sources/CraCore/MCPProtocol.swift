@@ -102,7 +102,8 @@ public enum MCPProtocol {
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
         tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"]),
-        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"])
+        tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
+        tool("page_mock", "Mock or fail matching HTTP(S) requests on a loopback tab (localhost, 127.0.0.1, ::1) without hitting the network (only when Settings ▸ Agents ▸ Let agents run JavaScript in pages is on). action set installs or replaces a mock for url (same-origin URL or /path, optional * wildcards in path/query) and optional method, fulfilling with status (200-599, default 200), inline text body (default Content-Type application/json; charset=utf-8), contentType, and headers, or failing with error. action list inspects active rules; action clear removes one (url, optional method) or all rules. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -142,7 +143,7 @@ public enum MCPProtocol {
         } else {
             fields["section"]?["enum"] = ["favorites", "pinned", "today"]
         }
-        fields["action"]?["enum"] = name == "page_dialog" ? ["accept", "dismiss"] : name == "site_notes" ? ["get", "set", "append", "delete", "list"] : ["back", "forward", "reload"]
+        fields["action"]?["enum"] = name == "page_dialog" ? ["accept", "dismiss"] : name == "site_notes" ? ["get", "set", "append", "delete", "list"] : name == "page_mock" ? ["set", "list", "clear"] : ["back", "forward", "reload"]
         fields["days"]?["minimum"] = 1; fields["days"]?["maximum"] = 90
         fields["limit"]?["minimum"] = 1; fields["limit"]?["maximum"] = 200
         fields["humanize"]?["description"] = "Paced, curved pointer paths and key timing, like a person; default instant."
@@ -180,6 +181,24 @@ public enum MCPProtocol {
             fields["limit"]?["maximum"] = MCPStyles.maxRuleLimit
             fields["limit"]?["description"] = "Maximum matched rules to return (default 30, max 100)."
             fields["offset"]?["description"] = "Zero-based offset into matched rules for pagination."
+        }
+        if name == "page_mock" {
+            fields["action"]?["description"] = "Mock action: set, list, or clear."
+            fields["url"]?["maxLength"] = MCPMock.maxURLPatternBytes
+            fields["url"]?["description"] = "Same-origin loopback URL or /path (optional * wildcards in path or query); required for set, optional for clear."
+            fields["method"]?["enum"] = MCPMock.allowedMethods.sorted()
+            fields["method"]?["description"] = "Optional HTTP method filter (default matches any method)."
+            fields["status"]?["minimum"] = 200
+            fields["status"]?["maximum"] = 599
+            fields["status"]?["description"] = "HTTP response status code (200-599, default 200)."
+            fields["body"]?["maxLength"] = MCPMock.maxBodyBytes
+            fields["body"]?["description"] = "Inline UTF-8 response body (up to 64 KiB; omitted for 204/304)."
+            fields["contentType"]?["maxLength"] = MCPMock.maxContentTypeBytes
+            fields["contentType"]?["description"] = "Response Content-Type (defaults to application/json; charset=utf-8 when body is given)."
+            fields["headers"]?["additionalProperties"] = ["type": "string"]
+            fields["headers"]?["description"] = "Up to 16 response header name/value pairs (no hop-by-hop headers, Content-Length, or Host; Location must stay same-origin or /path)."
+            fields["error"]?["enum"] = MCPMock.allowedErrorReasons
+            fields["error"]?["description"] = "Network error reason to simulate instead of fulfilling (mutually exclusive with status, body, contentType, headers)."
         }
         for key in ["width", "height"] {
             fields[key]?["minimum"] = MCPViewport.sizeRange.lowerBound; fields[key]?["maximum"] = MCPViewport.sizeRange.upperBound
@@ -244,6 +263,8 @@ public enum MCPProtocol {
                 }
             } else if type == "array" {
                 guard let paths = value as? [String], (1...8).contains(paths.count), paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") && $0.utf8.count <= 4096 }) else { return "paths must be 1–8 absolute file paths." }
+            } else if type == "object" && key == "headers" {
+                guard MCPMock.validHeadersObject(value) else { return MCPMock.headersTypeError }
             } else if type == "boolean" {
                 guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return "\(key) must be true or false." }
             } else {
@@ -279,6 +300,7 @@ public enum MCPProtocol {
         }
         if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if name == "page_styles", let issue = MCPStyles.problem(arguments: arguments) { return issue }
+        if name == "page_mock", let issue = MCPMock.problem(arguments: arguments) { return issue }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }

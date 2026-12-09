@@ -130,11 +130,19 @@ extension MCPServer {
     /// Agents the user answered, remembered by identity (MCPAgents). Settings lists and forgets them.
     var agents: [MCPAgent] { settings.agents }
 
-    /// page_evaluate: off unless the user turns it on, since a script can read anything a page
-    /// holds, passwords Chromium filled in included (an agent's click counts as the user's gesture).
+    /// page_evaluate and page_mock: off unless the user turns them on, since a script can read anything a page
+    /// holds, passwords Chromium filled in included (an agent's click counts as the user's gesture), and mocks
+    /// control responses/headers that drive page scripts.
     var allowsScripts: Bool {
         get { settings.allowsScripts }
-        set { settings.allowsScripts = newValue }
+        set {
+            settings.allowsScripts = newValue
+            if !newValue { clearAllMocks() }
+        }
+    }
+
+    private func clearAllMocks() {
+        for page in pages.values { page.clearMocks() }
     }
 
     /// history_search: off unless the user turns it on.
@@ -426,10 +434,16 @@ extension MCPServer {
         let session = generation
         let peer = MCPPeer.of(socket: client)
         let protocolSession = MCPSession()
-        protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "history_search"] }
+        protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "page_mock", "history_search"] }
         protocolSession.offReason = { name in
-            name == "history_search" ? "history_search is off. The user can turn on Settings ▸ Agents ▸ Let agents read your history."
-                : "page_evaluate is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
+            switch name {
+            case "history_search":
+                return "history_search is off. The user can turn on Settings ▸ Agents ▸ Let agents read your history."
+            case "page_mock":
+                return MCPMock.disabledReason
+            default:
+                return "page_evaluate is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
+            }
         }
         // The connection's session; a `cra` command's initialize may swap it for the one it names (adopt below).
         let owner = Owner(keeper.open())
@@ -572,6 +586,7 @@ extension MCPServer {
         agentNames.removeValue(forKey: owner)
         if lastPillSession == owner { lastPillSession = nil }
         ownedTabs.removeValue(forKey: owner)
+        for page in pages.values { page.clearMocks(for: owner) }
         for (id, tab) in agentTabs where tab.owner == owner {
             transfers.removeValue(forKey: id)?.close()
             tab.browser.close(); agentTabs.removeValue(forKey: id)
@@ -745,8 +760,7 @@ extension MCPServer {
             if !live { $0.value.detach() }
             return live
         }
-        if pages[id] == nil { pages[id] = MCPPage(browser, tabID: id) }
-        let page = pages[id]!
+        let page = page(for: id, browser: browser)
         if agentTabs[id] == nil { app.mainWindows.first { $0.browsers.runtime(for: id) != nil }?.browsers.touchedByAgent(id) }
         let lease = UUID()
         busyTabs[id] = lease
@@ -810,7 +824,7 @@ extension MCPServer {
                     let value = try await cdp.call("Runtime.evaluate", ["expression": expression, "returnByValue": true, "awaitPromise": true, "timeout": 10000], timeout: 15, cleanup: true)
                     result = try MCPCDP.content(value)
                 } else {
-                    result = try await page.run(name, arguments: arguments, cdp: cdp, allowsScripts: allowsScripts)
+                    result = try await page.run(name, arguments: arguments, cdp: cdp, allowsScripts: allowsScripts, owner: owner)
                 }
                 completion(result)
             } catch {
@@ -821,6 +835,14 @@ extension MCPServer {
                 completion(MCPProtocol.content(message, failed: true))
             }
         }
+    }
+
+    private func page(for id: UUID, browser: CraBrowser) -> MCPPage {
+        if let existing = pages[id] { return existing }
+        let created = MCPPage(browser, tabID: id)
+        created.allowsScriptsProvider = { [weak self] in self?.allowsScripts ?? false }
+        pages[id] = created
+        return created
     }
 
     private func makeCDP(id: UUID, browser: CraBrowser, owner: UUID, app: AppDelegate, canContinue: @escaping () -> Bool) -> MCPCDP {
@@ -925,10 +947,9 @@ extension MCPServer {
         // and the initial document and its redirects are never missed.
         let browser = CraBrowser(agentURL: "about:blank", profilePath: profile)
         agentTabs[id] = (owner, browser)
-        let page = MCPPage(browser, tabID: id)
+        let page = page(for: id, browser: browser)
         page.viewport = viewport
         page.colorScheme = colorScheme
-        pages[id] = page
         if let viewport { reply["viewport"] = viewport.summary }
         if let colorScheme { reply["colorScheme"] = colorScheme.rawValue }
         let lease = UUID()
@@ -1062,8 +1083,7 @@ extension MCPServer {
             completion(MCPProtocol.content("Could not start browser page for tab.", failed: true)); return
         }
         let browser = runtime.browser
-        let page = pages[tabID] ?? MCPPage(browser, tabID: tabID)
-        pages[tabID] = page
+        let page = page(for: tabID, browser: browser)
         let lease = UUID()
         busyTabs[tabID] = lease
         reply["captureNetwork"] = true

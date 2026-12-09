@@ -221,7 +221,10 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// The tools the user's answers leave off.
     public var disabledTools: Set<String> {
         var off: Set<String> = []
-        if !allowsScripts { off.insert("page_evaluate") }
+        if !allowsScripts {
+            off.insert("page_evaluate")
+            off.insert("page_mock")
+        }
         if !allowsHistory { off.insert("history_search") }
         return off
     }
