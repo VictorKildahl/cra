@@ -706,7 +706,7 @@ final class PagedGradientView: NSView {
             let from = releasedSwipe ? layer.opacity : layer.presentation()?.opacity ?? layer.opacity
             if view.alphaValue != target { view.alphaValue = target }
             // A screen or multiply layer too faint to change a pixel still costs a blend pass every frame (#1068):
-            // hidden once its opacity settles there, after any fade down to it.
+            // hidden once its opacity settles there, at the end of any fade down to it.
             let visible = ThemeOverlay.isVisible(opacity: target)
             if visible { view.isHidden = false }
             if let spring {
@@ -714,8 +714,10 @@ final class PagedGradientView: NSView {
                 if from != Float(target) {
                     CATransaction.begin()
                     if !visible {
+                        // Not when a later fade replaced this one, or the texture came back in sight.
                         CATransaction.setCompletionBlock { [weak view] in
-                            guard let view, !ThemeOverlay.isVisible(opacity: view.alphaValue) else { return }
+                            guard let view, view.layer?.animation(forKey: Self.settleKey) == nil,
+                                  !ThemeOverlay.isVisible(opacity: view.alphaValue) else { return }
                             view.isHidden = true
                         }
                     }
@@ -726,7 +728,8 @@ final class PagedGradientView: NSView {
                 }
             } else {
                 if dragging { layer.removeAnimation(forKey: Self.settleKey) }
-                if !visible { view.isHidden = true }
+                // A fade still running (layout's update right after a swipe's release) hides it as it ends.
+                if !visible, layer.animation(forKey: Self.settleKey) == nil { view.isHidden = true }
             }
         }
     }
@@ -747,7 +750,8 @@ final class PagedGradientView: NSView {
     var debugIsSettling: Bool { gradient.animation(forKey: Self.settleKey) != nil }
 
     /// `cra://debug?spaceGradient=<label>`: the layer's axis and colours, which run at Arc's 45° from
-    /// the top left, the last colour 0.76 of the way to the far corner (#669).
+    /// the top left, the last colour 0.76 of the way to the far corner (#669); then each grain layer and whether
+    /// it's hidden, as one too faint to change a pixel is (#1068).
     var debugReadout: String {
         let w = bounds.width, h = bounds.height
         let s = gradient.startPoint, e = gradient.endPoint
@@ -756,8 +760,10 @@ final class PagedGradientView: NSView {
             let ex = e.x - s.x, ey = (1 - e.y) - (1 - s.y), n = ex * ex + ey * ey
             return n > 0 ? max(0, min(1, (x / w * ex + y / h * ey) / n)) : 0
         }
+        let grain = grainViews.map { "\($0.key.texture.rawValue)=\($0.value.isHidden ? "hidden" : "shown")" }.sorted()
         return String(format: "size %dx%d start %.3f,%.3f end %.3f,%.3f topRight %.3f bottomLeft %.3f colours %d",
                       Int(w), Int(h), s.x, s.y, e.x, e.y, at(w, 0), at(0, h), gradient.colors?.count ?? 0)
+            + " grain " + (grain.isEmpty ? "none" : grain.joined(separator: ","))
     }
 
     private func setColors(_ colors: [CGColor]) {

@@ -2407,7 +2407,7 @@
 #1067  Tests/Scenarios/sidebar-option-drag-copy.scenario  235a2d5bda8b
 #1067  Tests/StoreTests.swift::optionDragCopiesTab  cf6bfa718b9c
 #1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
-#1068  Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorTests.swift::onlyTheKeyOrMainWindowAnimates  b460e2b739d2
+#1068  Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorTests.swift::powerSavingStillsTheBarInABackgroundWindow  3ead1e25c401
 #1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::onBatteryActsOnlyOnBattery  33c887513692
 #1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::theChoiceIsKeptInTwoSwitches  aa6a2b6265c3
 #1068  Packages/CraCore/Tests/CraCoreTests/ThemeOverlayTests.swift::grainUnderOneStepIsntDrawn  e5a514da7d09
@@ -2416,7 +2416,9 @@
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aSwipeIsNot  4f27b63b664b
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::everyOtherWindowKeepsItsShadow  1018dad8e5f7
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::powerSavingDropsASeeThroughWindowsShadow  c661240a08f9
+#1068  Tests/Scenarios/grain-too-faint-hidden.scenario  30e611e90df4
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
+#1068  Tests/Scenarios/loading-still-in-background-window.scenario  a30477f63ff7
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
 #1068  Tests/Scenarios/window-opaque-when-flat.scenario  5ee0e0d170ea
