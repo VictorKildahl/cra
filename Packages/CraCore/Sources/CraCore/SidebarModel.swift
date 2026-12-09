@@ -777,6 +777,9 @@ public struct AppSettings: Codable, Equatable {
     /// GitHub #1044, not in Arc: a playing video goes into its automatic Picture in Picture on a space switch too, not
     /// only on a tab switch (AutoPictureInPictureMoment). Off, as Arc (#703).
     public var autoPictureInPictureOnSpaceSwitch: Bool = false
+    /// Discord #ideas (9 Dec 2026), not in Arc: a page's own full screen (a video's) goes into a window of its own on its
+    /// own Space, and the browser window stays as it was (FullscreenVideoSpaces). Off, as in Arc.
+    public var fullscreenVideosOwnSpace: Bool = false
     /// The Site Control Center's Automatic Picture-In-Picture switch, per site like Arc's (#326):
     /// a site's own choice, which outlasts a change to `autoPictureInPicture`.
     public var autoPictureInPictureSites: [String: Bool] = [:]
@@ -1359,6 +1362,7 @@ extension AppSettings {
         extensionPopupsAttachedToIcon = try c.decodeIfPresent(Bool.self, forKey: .extensionPopupsAttachedToIcon) ?? false
         autoPictureInPicture = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPicture) ?? true
         autoPictureInPictureOnSpaceSwitch = try c.decodeIfPresent(Bool.self, forKey: .autoPictureInPictureOnSpaceSwitch) ?? false
+        fullscreenVideosOwnSpace = try c.decodeIfPresent(Bool.self, forKey: .fullscreenVideosOwnSpace) ?? false
         autoPictureInPictureSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .autoPictureInPictureSites)) ?? [:]
         let old = try decoder.container(keyedBy: LegacyKeys.self)
         let oldMaster = try old.decodeIfPresent(Bool.self, forKey: .blockAdsAndTrackers) ?? true

@@ -220,8 +220,19 @@ final class PaneCardView: NSView {
             elsewhereView.layer?.contents = elsewhereSnapshot.flatMap(Self.blurred)
         }
     }
-    var showsElsewhere = false { didSet { elsewhereView.isHidden = !showsElsewhere } }
+    var showsElsewhere = false { didSet { elsewhereView.isHidden = !showsElsewhere && videoAway == nil } }
     private let elsewhereView = PagePlace()
+    /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space": the tab's page is full screen on a Space of its
+    /// own. The card shows its blurred snapshot, as for a page in another window, and this over it (VideoSpaceStandIn).
+    var videoAway: NSView? {
+        didSet {
+            guard videoAway !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            if let videoAway { addSubview(videoAway, positioned: .above, relativeTo: webArea) }
+            elsewhereView.isHidden = !showsElsewhere && videoAway == nil
+            needsLayout = true
+        }
+    }
     /// Arc's ring around the focused split pane (its focusBorderLayer, GitHub #178): 2 pt in the
     /// space's shadedDark, along the card's rounded edge, over the bar and the page. nil = none.
     var focusRing: NSColor? {
@@ -277,6 +288,7 @@ final class PaneCardView: NSView {
         tabID = id
         (toolbarHost as? PaneToolbarView)?.paneTabID = id == ShellView.noTabID ? nil : id
         frozenWebBounds = nil
+        videoAway = nil
         showsElsewhere = false
         elsewhereSnapshot = nil
         needsLayout = true
@@ -415,6 +427,7 @@ final class PaneCardView: NSView {
         pageBackground.layer?.maskedCorners = th == 0 ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
                                                       : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         elsewhereView.frame = fill
+        videoAway?.frame = fill
         elsewhereView.layer?.cornerRadius = pageBackground.layer?.cornerRadius ?? 0
         elsewhereView.layer?.maskedCorners = pageBackground.layer?.maskedCorners ?? []
         onBackdropCoverChange?()

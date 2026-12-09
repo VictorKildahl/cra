@@ -135,8 +135,9 @@ extension MainWindowController {
         let liveFocus = selected.flatMap { elsewhere.contains($0) ? nil : $0 }
         for c in shell.paneCards {
             c.showsElsewhere = elsewhere.contains(c.tabID)
-            c.elsewhereSnapshot = c.showsElsewhere ? app.runtime(for: c.tabID)?.snapshot : nil
+            c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
         }
+        syncVideoSpaceStandIns()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
         // browsers.show, so the old page stops finding) and comes back when you return.

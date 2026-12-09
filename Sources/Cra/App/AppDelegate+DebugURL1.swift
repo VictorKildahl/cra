@@ -350,7 +350,8 @@ extension AppDelegate {
             if dict["page"] == "1" {
                 let little = dict["target"] == "little" ? littleWindows.last : nil
                 guard let page = little != nil ? little?.browser : main.currentBrowser else { NSLog("Cra TestGesture: no page"); return true }
-                let w = little?.window ?? w
+                // target=videoSpace: the page is full screen in its own Space (MainWindowController+VideoSpaces).
+                let w = little?.window ?? (dict["target"] == "videoSpace" ? main.videoSpaceWindows.values.first?.window : nil) ?? w
                 // devtools=1: the page's DevTools frontend has the keyboard (docked in the card, or its window).
                 let devTools = page.devToolsWindow
                 let roots: [NSView] = dict["devtools"] == "1"

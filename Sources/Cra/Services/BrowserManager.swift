@@ -188,6 +188,12 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
     func browserManager(fullscreen: Bool, tabID: UUID)
+    /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (FullscreenVideoSpaces): the tab's page went into its
+    /// own full screen, and its view goes into a window of its own on its own Space.
+    func browserManager(videoSpaceOpens tabID: UUID, page: NSView)
+    /// The page left its full screen (Esc, the player's button, its tab closing or moving to another window): its Space's
+    /// window closes. `pageStays`: the page is still this window's, and comes back into its tab (bringPageHome).
+    func browserManager(videoSpaceCloses tabID: UUID, pageStays: Bool)
     /// Arc's toast for what a page took (its full screen, the pointer): ExclusiveAccessNotice.
     func browserManager(exclusiveAccessToast toast: ExclusiveAccessNotice.Toast, tabID: UUID)
     func browserManagerDevToolsHost(for tabID: UUID) -> NSView?
@@ -548,7 +554,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // the tab is no longer this window's, so the window the video took full screen never came back.
         if fullscreenTabs.remove(tabID) != nil {
             rt.browser.exitFullscreen()
-            delegate?.browserManager(fullscreen: false, tabID: tabID)
+            pageLeftFullscreen(tabID, pageStays: false)
         }
         rt.snapshotWork?.cancel()
         rt.snapshotWork = nil
@@ -612,9 +618,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // Asked once their pages are out of sight, below (#1044).
         var leaving: [UUID] = []
         for previous in visibleTabIDs where !newSet.contains(previous) {
-            runtimes[previous]?.hiddenAt = clock.now
             // Where the page was scrolled to goes with its history.
             saveHistory(previous)
+            // A page full screen in its own Space stays there, on screen and playing (FullscreenVideoSpaces).
+            if videoSpaces.keepsPage(whenLeaving: previous) { continue }
+            runtimes[previous]?.hiddenAt = clock.now
             // A page in its own full screen leaves it as its tab goes out of sight, as in Arc and Chrome: ⌘T and Return
             // from a video in full screen opened the new page in the window the video took full screen, with the sidebar
             // hidden. The window comes back unless the user made it full screen first (PageFullscreenWindow), and the
@@ -653,6 +661,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             rt.hiddenAt = nil
             rt.sleepProbeAfter = nil
             if rt.freezeVoted { setFreezingVote(rt, false) }
+            // Its page is in its own Space: the tab's card stands in for it until it comes back (bringPageHome).
+            if videoSpaces.contains(id) {
+                shown.append(id)
+                continue
+            }
             let v = rt.browser.containerView
             // Alloy hosting only: the Chromium view moves into its pane. Chrome-style
             // pages live in their own windows; re-parenting their view makes Chrome
@@ -667,7 +680,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             v.isHidden = false
             shown.append(id)
         }
-        for (id, other) in runtimes where !newSet.contains(id) {
+        for (id, other) in runtimes where !newSet.contains(id) && !videoSpaces.contains(id) {
             other.browser.containerView.isHidden = true
             if other.browser.hostWindow == nil, other.browser.containerView.superview !== container {
                 other.browser.containerView.removeFromSuperview()
@@ -921,7 +934,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let pages = runtimes.values.map { rt in
             let b = rt.browser
             return RetainedPageBudget.Page(id: rt.tabID, discarded: rt.discarded, hiddenAt: rt.hiddenAt,
-                                           visible: visibleTabIDs.contains(rt.tabID),
+                                           visible: onScreenTabIDs.contains(rt.tabID),
                                            busy: rt.isAudible || b.isInPictureInPicture || b.isCapturingMedia || b.isLoading || b.hasDevTools)
         }
         let ids = RetainedPageBudget.unloads(pages, budget: budget, limit: limit)
@@ -972,7 +985,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         var asked = 0, waiting = 0
         var held: [TabSleepPolicy.Hold: Int] = [:]
         let pass = SleepPass(reason: policy.reason, done: sleepPassLogged)
-        for id in policy.candidates(sleepPages, visible: visibleTabIDs, protectedRecent: protectedRecentTabs, now: now) {
+        for id in policy.candidates(sleepPages, visible: onScreenTabIDs, protectedRecent: protectedRecentTabs, now: now) {
             guard let rt = runtimes[id] else { continue }
             if let hold = sleepHold(rt, before: cutoff) {
                 held[hold, default: 0] += 1
@@ -1013,7 +1026,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A pressure sweep that asks nothing says why (#237); the minute's timer pass, with
         // nothing old enough most of the time, stays quiet.
         if asked == 0, policy.reason == .memoryPressure {
-            let why = policy.nothingToClose(sleepPages, visible: visibleTabIDs, held: held, waiting: waiting, now: now)
+            let why = policy.nothingToClose(sleepPages, visible: onScreenTabIDs, held: held, waiting: waiting, now: now)
             CraLog.note("tab sleep for memory pressure closes nothing: \(why)")
         }
     }
@@ -1197,7 +1210,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The tabs on screen now, then the ones hidden most recently, up to `protectedRecentTabs`.
     private var recentlyShown: Set<UUID> {
-        TabSleepPolicy.recentlyShown(sleepPages, visible: visibleTabIDs, count: protectedRecentTabs)
+        TabSleepPolicy.recentlyShown(sleepPages, visible: onScreenTabIDs, count: protectedRecentTabs)
     }
 
     private func canSleep(_ rt: TabRuntime, before cutoff: Date) -> Bool { sleepHold(rt, before: cutoff) == nil }
@@ -1205,7 +1218,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private func sleepHold(_ rt: TabRuntime, before cutoff: Date) -> TabSleepPolicy.Hold? {
         let b = rt.browser
         return TabSleepPolicy.hold(.init(discarded: rt.discarded, hiddenAt: rt.hiddenAt, audibleAt: rt.audibleAt,
-                                         visible: visibleTabIDs.contains(rt.tabID), created: b.isCreated, closed: b.isClosed,
+                                         visible: onScreenTabIDs.contains(rt.tabID), created: b.isCreated, closed: b.isClosed,
                                          loading: b.isLoading, pictureInPicture: b.isInPictureInPicture,
                                          capturing: b.isCapturingMedia, audible: rt.isAudible, devTools: b.hasDevTools),
                                    before: cutoff)
@@ -1498,7 +1511,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func windowVisibilityChanged(covered: Bool) {
         guard covered != windowCovered else { return }
         windowCovered = covered
-        for id in visibleTabIDs {
+        // A page in its own Space is on screen there, whatever covers this window: its Space is often what does.
+        for id in visibleTabIDs where !videoSpaces.contains(id) {
             guard let rt = runtimes[id] else { continue }
             if covered {
                 // A WebKit page's own fullscreen window covers this one: that is the video on
@@ -2618,11 +2632,70 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// The tabs whose pages are in their own full screen (a video's): they leave it when they go (#636), and when
     /// they go out of sight (show).
     private var fullscreenTabs: Set<UUID> = []
+    /// The tabs whose page is full screen in a window of its own (FullscreenVideoSpaces): out of sight here, on screen
+    /// there.
+    private(set) var videoSpaces = FullscreenVideoSpaces()
+    /// The window is closing or going to the menu bar: a page going full screen then opens no Space of its own.
+    var windowCloses: () -> Bool = { false }
+
+    /// The tabs whose pages are on screen: this window's shown tabs, and pages full screen in a Space of their own.
+    private var onScreenTabIDs: [UUID] { visibleTabIDs + videoSpaces.tabs.filter { !visibleTabIDs.contains($0) }.sorted { $0.uuidString < $1.uuidString } }
+
+    /// The page left its full screen: its Space's window closes, or this window comes back from the page's full screen.
+    private func pageLeftFullscreen(_ id: UUID, pageStays: Bool) {
+        if videoSpaces.page(id, fullscreen: false, setting: store.settings.fullscreenVideosOwnSpace, movable: true, closing: false) == .close {
+            delegate?.browserManager(videoSpaceCloses: id, pageStays: pageStays)
+        } else {
+            delegate?.browserManager(fullscreen: false, tabID: id)
+        }
+    }
+
+    /// Its Space's window left full screen another way (its green button, ⌃⌘F, Mission Control): the page leaves its
+    /// full screen too, and comes home.
+    func videoSpaceLeft(_ id: UUID) {
+        guard videoSpaces.spaceLeft(id) else { return }
+        fullscreenTabs.remove(id)
+        runtimes[id]?.browser.exitFullscreen()
+        bringPageHome(id)
+    }
+
+    /// The page of a tab whose Space closed goes back into its tab: into its pane when the tab is shown, else hidden
+    /// with the window's other hidden pages, left as from a tab switch (Picture in Picture for a video playing aloud).
+    func bringPageHome(_ id: UUID) {
+        guard let rt = runtimes[id] else { return }
+        let v = rt.browser.containerView
+        v.removeFromSuperview()
+        if visibleTabIDs.contains(id), let host = paneHost?(id) {
+            host.addSubview(v)
+            v.frame = host.bounds
+            fitPageView(rt)
+            pageViewShown?(v)
+            v.isHidden = false
+            log(id, "page back in its tab from its own Space")
+        } else {
+            container.addSubview(v)
+            v.isHidden = true
+            rt.hiddenAt = clock.now
+            log(id, "page back in its hidden tab from its own Space")
+            leaveTab(id)
+        }
+        delegate?.browserManagerPageWindowsChanged(focus: false)
+    }
 
     func browser(_ browser: CraBrowser, didChangeFullscreen fullscreen: Bool) {
         guard let id = tabID(of: browser) else { return }
         if fullscreen { fullscreenTabs.insert(id) } else { fullscreenTabs.remove(id) }
-        delegate?.browserManager(fullscreen: fullscreen, tabID: id)
+        guard fullscreen else { return pageLeftFullscreen(id, pageStays: true) }
+        // Only a page whose view Cra holds can move: CEF's Chrome-style pages live in Chrome's windows, and a WebKit
+        // page's full screen is WebKit's own window.
+        let movable = browser.hostWindow == nil && !(browser is WebKitBrowser) && !(browser is NativePage)
+        switch videoSpaces.page(id, fullscreen: true, setting: store.settings.fullscreenVideosOwnSpace, movable: movable, closing: windowCloses()) {
+        case .open:
+            log(id, "page full screen in its own Space")
+            delegate?.browserManager(videoSpaceOpens: id, page: browser.containerView)
+        case .stay: break
+        case .window, .close: delegate?.browserManager(fullscreen: true, tabID: id)
+        }
     }
 
     /// Each tab's notices from Chrome (full screen, pointer and keyboard locks): ExclusiveAccessNotices.

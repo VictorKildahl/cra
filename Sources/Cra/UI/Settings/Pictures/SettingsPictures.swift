@@ -525,6 +525,42 @@ extension SettingsArt {
     }
 }
 
+// MARK: - Videos
+
+extension SettingsArt {
+    /// Advanced ▸ "Full-screen videos in their own Space": two Spaces side by side, the browser window on one with the
+    /// video's tab standing in for it, the video alone and black on the other.
+    static var fullscreenVideosOwnSpace: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, width: 38, height: 30, rows: 3) {
+                ZStack {
+                    t.theme.opacity(0.35)
+                    ArtSymbol(name: "play.rectangle.fill", size: 7, color: t.ink)
+                }
+            }
+            .at(4, 13)
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.black)
+                ArtSymbol(name: "play.fill", size: 9, color: .white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Capsule().fill(Color.white.opacity(0.35)).frame(width: 28, height: 1.4)
+                    .overlay(alignment: .leading) { Capsule().fill(t.theme).frame(width: 11, height: 1.4) }
+                    .padding(.leading, 5).padding(.bottom, 4)
+            }
+            .frame(width: 38, height: 30)
+            .artLift()
+            .at(46, 13)
+            // The two Spaces' dots, as Mission Control's strip.
+            HStack(spacing: 32) {
+                Circle().fill(t.ink.opacity(0.4)).frame(width: 3, height: 3)
+                Circle().fill(t.ink).frame(width: 3, height: 3)
+            }
+            .at(22, 47)
+        }
+    }
+}
+
 // MARK: - Extensions
 
 extension SettingsArt {

@@ -59,6 +59,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var listKnob = ListKnobGate()
     /// Whether the window is full screen for a page's own (a video's), and leaves it with the page (#636).
     var pageFullscreenWindow = PageFullscreenWindow()
+    /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space": the tabs whose page is full screen in a window of
+    /// its own (MainWindowController+VideoSpaces).
+    var videoSpaceWindows: [UUID: VideoSpaceWindow] = [:]
     /// Whether the sidebar and the shell lay out for full screen, from AppKit's calls and the window's style mask.
     var fullscreenLayout = WindowFullscreenLayout()
     /// The tab whose page (a video) is in element fullscreen.
@@ -266,6 +269,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // so the window's own flag is what keeps a row press for the row's drag.
         sidebarUI.onPointerOverDraggableChange = { [weak window] over in window?.isMovableByWindowBackground = !over }
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
+        browsers.windowCloses = { [weak self] in self.map { $0.isTornDown || $0.isPutAway } ?? true }
         // A drop on a page from another app leaves Cra behind (#1332).
         browsers.pageViewShown = { container in
             guard !PageDropActivation.patched, let page = EmbeddedPages.webContentsView(in: container) else { return }
@@ -1563,6 +1567,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's toast for what the page took: "To exit full screen, press ⎋." or "Your cursor is hidden…", over
     /// the page it is about (docs/web-features.md). In the middle of going full screen it waits for the window.
     func browserManager(exclusiveAccessToast toast: ExclusiveAccessNotice.Toast, tabID: UUID) {
+        // A page full screen in its own Space: the toast is over it there.
+        if let space = videoSpaceWindows[tabID] {
+            CraLog.note("page notice: \(toast.text)")
+            space.toast.show(toast.text, page: space.window.contentView?.bounds ?? .zero, in: space.window, theme: focusedSpace.theme)
+            return
+        }
         guard let window, browsers.visibleTabIDs.contains(tabID) || contentFullscreenTab == tabID else { return }
         if contentFullscreenTab == tabID, !window.styleMask.contains(.fullScreen) {
             pendingNoticeToast = toast

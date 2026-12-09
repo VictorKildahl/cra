@@ -1,0 +1,100 @@
+# Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (Discord #ideas, 9 Dec 2026, not in Arc, off by default):
+# a video's full screen takes the page alone into a window of its own, full screen on a Space of its own, and the
+# browser window stays as it was. Another tab shown there leaves the video full screen and playing in its Space (no
+# Picture in Picture); the video's tab shows a card over its blurred page with Go to Video. Esc in the video's Space
+# brings the page back into its tab, and the browser window comes forward on it. Leaving the Space's full screen with
+# its green button does the same, and ⌘W on the tab closes the Space with it. Off, the window goes full screen with
+# the page, as in Arc (page-fullscreen-close-tab). The decision is FullscreenVideoSpacesTests; the harness half is
+# BrowserManagerLifecycleTests.fullscreenVideoOwnSpaceCase.
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoPictureInPicture": true, "fullscreenVideosOwnSpace": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=behind
+expect-log GET /features.html\?n=behind
+cra://open?url=${ORIGIN}/sound-video.html?n=video
+expect-log GET /sound-video.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"unmute()","userGesture":true,"awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(Object.assign(document.getElementById('v').style,{width:'50vw',height:'50vh'}),'half')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"half"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+expect-log page full screen in its own Space
+expect-log video space: full screen
+wait 2
+# The video alone is full screen, in its window; the browser window is not, and its tab shows the card.
+cra://debug?videoSpace=entered
+expect-log video space entered: main0 spaces=1 standIns=1 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=1 page=1
+expect-log video space entered: key=video
+cra://debug?windowState=entered
+expect-log window state entered: main0 fullscreen=0 visible=1
+
+# Another tab shown in the browser window (⌃Tab): the video stays full screen in its Space, playing, with no Picture in
+# Picture.
+cra://action/recentTab
+wait 3
+cra://debug?videoSpace=other
+expect-log video space other: main0 spaces=1 standIns=0 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=[01] page=1
+cra://debug?pip=other
+expect-log Cra pip other: windows=0
+
+# Back on the video's tab: its card stands in; Go to Video takes the keys back to the video's Space.
+cra://action/recentTab
+wait 2
+cra://debug?videoSpace=back
+expect-log video space back: main0 spaces=1 standIns=1
+cra://debug?videoSpace=go&go=1
+wait 2
+cra://debug?videoSpace=went
+expect-log video space went: key=video
+
+# Esc in the video's Space: the page leaves its full screen and comes back into its tab; the browser window has the keys.
+cra://debug?key=%1B,53,0&page=1&target=videoSpace
+expect-log video space: closes, the page comes back into its tab
+expect-log page back in its tab from its own Space
+wait 3
+cra://debug?videoSpace=home
+expect-log video space home: main0 spaces=0 standIns=0 window fullscreen=0
+expect-log video space home: key=main
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'home:'+location.search+' '+!!document.fullscreenElement+' '+(document.getElementById('v').getBoundingClientRect().width>0)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"home:\?n=video false true"
+cra://debug?fullScreenSpaces=home
+expect-log full screen spaces home: extra=[-0-9]+ windows=0 browser=1
+
+# The page came home with the keys, as after a full screen in Chrome: with no click on it, it may go full screen again.
+# Without them Chromium refused ("not granted"), and Space or F reached nothing.
+# Its Space's green button (out of full screen another way): the page leaves its full screen too and comes home.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'again')","awaitPromise":true,"userGesture":true}
+expect-log "value":"again"
+wait 3
+cra://debug?videoSpace=again
+expect-log video space again: main0 spaces=1
+cra://debug?videoSpace=leave&leave=1
+expect-log video space: left by the user, the page comes back into its tab
+wait 3
+cra://debug?videoSpace=left
+expect-log video space left: main0 spaces=0 standIns=0 window fullscreen=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'left:'+!!document.fullscreenElement"}
+expect-log Cra cdp Runtime.evaluate .*"value":"left:false"
+
+# ⌘W on the video's tab while it is in its Space: the Space closes with it, and the browser window stays as it was.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'third')","awaitPromise":true,"userGesture":true}
+expect-log "value":"third"
+wait 3
+cra://debug?activate=1
+wait 1
+cra://action/closeTab
+expect-log video space: closes, the page went with its tab
+wait 3
+cra://debug?videoSpace=closed
+expect-log video space closed: main0 spaces=0 standIns=0 window fullscreen=0
+cra://debug?fullScreenSpaces=closed
+expect-log full screen spaces closed: extra=[-0-9]+ windows=0 browser=1
+reject-log fault:
