@@ -750,6 +750,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Settings ▸ Tabs ▸ "Site icons on folders", on by default, read only on Open folders on cards (Discord, Ady, 9 Dec
+    /// 2026): a folder shows its first tab's site icon there, as in Dia (`GroupIcon`). Off, every folder keeps Arc's
+    /// folder glyph, and only an icon picked for it in Change Icon…, or the emoji Max adds, shows instead.
+    public var siteIconsOnFolders: Bool = true
     /// Settings ▸ Tabs ▸ "More folder icons", Cra's own, not in Arc (Discussion #915), off by default: a folder's Change
     /// Icon… offers emoji, Inside Folder or Replace Folder, and with Apple Intelligence on a row of the symbols it
     /// suggests (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
@@ -1414,6 +1418,7 @@ extension AppSettings {
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
+        siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []

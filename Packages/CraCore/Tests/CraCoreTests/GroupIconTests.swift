@@ -146,6 +146,43 @@ struct GroupIconTests {
         }
     }
 
+    /// Site icons on folders off (Discord, Ady): on cards every folder and group keeps Arc's folder in place of its first
+    /// tab's logo, a ⌘-click group's tab and an empty group's slot, in Today as in Pinned; an icon picked for it still
+    /// shows, and only that one opens a tab's picker, whose Remove gives the folder back. The switch is on by default,
+    /// changes nothing with cards off, and the emoji Max adds still lands, as a pick of its own.
+    @Test func withSiteIconsOffAFolderOnCardsKeepsArcsFolderSaveAnIconPicked() throws {
+        let s = sidebar(), all = lookup(s.items)
+        func shown(_ g: SidebarItem, cards: Bool = true) -> GroupIcon {
+            GroupIcon.shown(g, item: all, cards: cards, siteIcons: false)
+        }
+        for g in [s.group1, s.group2, s.project, s.design, s.empty, s.inner, s.live, s.reading] {
+            #expect(shown(g) == .folder, "\(g.title ?? "")")
+            #expect(!GroupIcon.picksLikeATab(g, item: all, cards: true, siteIcons: false), "\(g.title ?? "")")
+        }
+        var plainWork = s.work
+        plainWork.groupIconKey = nil
+        #expect(shown(plainWork) == .folder)
+        #expect(shown(s.trip) == .picked("custom-emoji-trip"))
+        #expect(shown(s.work) == .picked("custom-emoji-work"))
+        #expect(GroupIcon.picksLikeATab(s.trip, item: all, cards: true, siteIcons: false))
+        var trip = s.trip
+        GroupIcon.choose(.logo, on: &trip)
+        #expect(shown(trip) == .folder, "Remove gives Arc's folder back")
+        #expect(shown(s.trip, cards: false) == .folder)
+        #expect(GroupIcon.shown(s.design, item: all, cards: true) == .tab(s.designTab.id, key: "figma.example"),
+                "the default is Dia's logo")
+
+        #expect(AppSettings().siteIconsOnFolders)
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"folderCards": true}"#.utf8))
+        #expect(old.siteIconsOnFolders, "a settings.json from before the switch keeps the logos")
+        var off = AppSettings()
+        off.siteIconsOnFolders = false
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off)).siteIconsOnFolders)
+        #expect(UsageStats.reportedSettings.contains("siteIconsOnFolders"))
+        #expect(SettingsIndex.entries.contains { $0.title == "Site icons on folders" })
+        #expect(GroupEmoji.takes(s.design, item: all, cards: true), "the emoji Max adds is a pick of its own")
+    }
+
     /// A picked icon wins over a ⌘-click group's tab; a ⌘-click group whose pinned tab is gone shows its first tab; one
     /// that is no longer a ⌘-click group, renamed or given a group inside it, shows its first tab as any group does.
     @Test func aCommandClickGroupShowsTheTabClickedFrom() {

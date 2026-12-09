@@ -16,7 +16,8 @@ enum TabIconPicker {
 
     static func show(for id: UUID, store: SidebarStore, favicons: FaviconCache, anchor: NSView, rect: NSRect) {
         guard let item = store.item(id), let content = anchor.window?.contentView,
-              item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards)
+              item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards,
+                                                                      siteIcons: store.settings.siteIconsOnFolders)
         else { return }
         let popover = NSPopover()
         popover.behavior = .transient

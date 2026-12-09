@@ -94,6 +94,13 @@ struct TabsPane: View {
                                   detail: "An open folder and its tabs sit on a rounded card, as in Dia, so you can see where the folder ends. A folder open inside it gets a card of its own. A Tidy Tabs group sits on a card too, and opens and closes as a folder does. A folder’s or group’s name has a chevron after it, and a closed one is a plain row. A folder or group takes one of eight colors, or a color of its own, from the top of its menu.",
                                   isOn: $store.settings.folderCards) { SettingsArt.folderCards }
                 SettingsCardDivider()
+                // Discord (Ady, 9 Dec 2026), on cards only: Dia's site icon on a folder, or Arc's folder (GroupIcon).
+                SettingsSwitchRow("Site icons on folders",
+                                  detail: "With Open folders on cards on, a folder shows the site icon of its first tab, as in Dia. Off, every folder keeps Arc’s folder icon. An icon you pick for a folder in Change Icon… shows either way.",
+                                  isOn: $store.settings.siteIconsOnFolders, enabled: store.settings.folderCards) {
+                    SettingsArt.siteIconsOnFolders(store.settings.siteIconsOnFolders)
+                }
+                SettingsCardDivider()
                 // Discussion #1031, not in Arc: Arc keeps only the open tab of a closed folder in sight (FolderPeek.shown).
                 SettingsSwitchRow("Show loaded tabs in closed folders",
                                   detail: "A closed folder or Tidy Tabs group keeps every tab whose page is loaded in sight under it, not only the tab you’re on. A tab put to sleep to free memory goes back inside. Off, as in Arc, a closed folder shows only the tab you’re on.",

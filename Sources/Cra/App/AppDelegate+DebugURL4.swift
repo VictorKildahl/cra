@@ -168,6 +168,8 @@ extension AppDelegate {
         }
         // moreFolderIconsOn=1|0: Settings ▸ Tabs ▸ "More folder icons" switched (FolderIconLook).
         if let v = dict["moreFolderIconsOn"] { store.settings.moreFolderIcons = v == "1"; return true }
+        // siteIconsOnFoldersOn=1|0: Settings ▸ Tabs ▸ "Site icons on folders" switched (GroupIcon).
+        if let v = dict["siteIconsOnFoldersOn"] { store.settings.siteIconsOnFolders = v == "1"; return true }
         // folderIconSet=<pick>&id=<uuid>[&replaces=1|0]: a pick in a folder's picker under More folder icons, as the
         // picker makes it: "folder:<name>", an SF Symbol's name, "emoji:<e>" or "none"; replaces= its Inside Folder |
         // Replace Folder. Logs "folder icon set <pick>: <saved pick|none> replaces=0|1".
