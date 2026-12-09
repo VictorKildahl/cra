@@ -1804,6 +1804,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.isHidden = !TabsMenu.showsOpenIn(littleWindowWithPage: little != nil)
             if let space = little?.openInSpace {
                 let title = SpaceMenuTitle.named(space.title, prefix: "Open in ")
+                item.setVisibleImage(SpaceMenuIcon.image(for: space))
                 SpaceMenuTitle.apply(title, to: item)
             }
             return little != nil
