@@ -2695,7 +2695,7 @@
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtArcSearchsSpeed  d4cfb1c6e5e1
 #1218  iOS/CraUITests/TabSwitcherIconTests.swift::testAFastFlickCarriesSeveralCards  ba12dc0bd775
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
-#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f05ac05062bc
+#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  421975432439
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::aStarSpringsBackALittlePastItsSize  39641082d89c
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesFaceAsArcs  e437ae11d7f3
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesTwinkleInTurnEveryCycleAndAHalf  dd7f81c3a450
@@ -2771,7 +2771,7 @@
 #1276  Tests/Scenarios/player-floating-card-ground.scenario  8c2bab3d24d9
 #1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theOutlineCanBeTurnedOff  695ffaaacfdc
 #1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theSwitchIsOnByDefaultAndOlderSettingsKeepTheLine  fb3cdaa811c0
-#1277  Tests/Scenarios/floating-sidebar-outline-off.scenario  c9378924109f
+#1277  Tests/Scenarios/floating-sidebar-outline-off.scenario  1599e6b8c413
 #1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
 #1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
 #1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2
