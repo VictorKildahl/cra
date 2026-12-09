@@ -5,12 +5,14 @@ import Foundation
 /// Decisions for `page_screenshot`: argument validation, capture-clip and scale planning, CDP
 /// parameter building, binary header parsing, and response payloads.
 ///
-/// Inline viewport captures stay capped at 1280 CSS pixels so vision models can read them quickly
-/// and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
+/// By default, inline viewport captures stay capped at 1280 CSS pixels so vision models can read them
+/// quickly and `page_click`/`page_hover`/`page_scroll` x/y coordinates keep a single predictable scale.
 /// Full-page and element captures are refused past a pixel ceiling (16,384 px per edge, 16 MP total)
 /// so Chromium's Skia/Metal backing surface cannot OOM on extreme pages, come back inline under the
-/// same 1280-pixel cap, and never overwrite the tab's viewport coordinate scale. Nothing is written to
-/// disk: an agent gets the image in the reply, as for a viewport capture.
+/// same 1280-pixel cap by default, and never overwrite the tab's viewport coordinate scale. Opt-in
+/// `nativeResolution` captures unscaled backing pixels (defaulting to PNG, subject to the same
+/// 16,384 px / 16 MP pixel cap and 750 KB inline base64 payload limit). Nothing is written to disk:
+/// an agent gets the image in the reply, as for a viewport capture.
 public enum MCPScreenshot {
     public enum Format: String, Equatable, Sendable {
         case jpeg
@@ -34,10 +36,12 @@ public enum MCPScreenshot {
     public struct Options: Equatable, Sendable {
         public let target: Target
         public let format: Format
+        public let nativeResolution: Bool
 
-        public init(target: Target = .viewport, format: Format = .jpeg) {
+        public init(target: Target = .viewport, format: Format = .jpeg, nativeResolution: Bool = false) {
             self.target = target
             self.format = format
+            self.nativeResolution = nativeResolution
         }
 
         /// Only viewport screenshots map image pixels back to viewport CSS pixels for
@@ -45,7 +49,7 @@ public enum MCPScreenshot {
         public var isInlineViewport: Bool { target == .viewport }
 
         /// True whenever any option beyond the default viewport JPEG is requested.
-        public var isExtended: Bool { target != .viewport || format != .jpeg }
+        public var isExtended: Bool { target != .viewport || format != .jpeg || nativeResolution }
 
         /// Only a clipped capture (the full page, an element) scales by the page's device pixel ratio. The
         /// viewport capture never clips, so it doesn't ask the page for it: reading it needs
@@ -130,6 +134,10 @@ public enum MCPScreenshot {
     public static let exportMaxEdge: Double = 16_384
     /// Maximum area (16 MP) of a full-page or element capture so GPU readback cannot OOM.
     public static let exportMaxPixels: Double = 16_777_216
+    /// Maximum edge length (backing pixels) for a native-resolution capture.
+    public static let nativeMaxEdge: Double = exportMaxEdge
+    /// Maximum area (16 MP, backing pixels) for a native-resolution capture.
+    public static let nativeMaxPixels: Double = exportMaxPixels
     /// JPEG encoding quality passed to Chromium's `Page.captureScreenshot`.
     public static let jpegQuality = 75
 
@@ -139,6 +147,9 @@ public enum MCPScreenshot {
         if let value = arguments["fullPage"] {
             guard let flag = boolFlag(value) else { return "fullPage must be true or false." }
             fullPage = flag
+        }
+        if let value = arguments["nativeResolution"] {
+            guard boolFlag(value) != nil else { return "nativeResolution must be true or false." }
         }
         if let value = arguments["format"] {
             guard let raw = value as? String, Format(rawValue: raw) != nil else {
@@ -167,7 +178,8 @@ public enum MCPScreenshot {
     /// Parses validated `page_screenshot` arguments into typed options, or nil if invalid.
     public static func parse(_ arguments: [String: Any]) -> Options? {
         guard problem(arguments: arguments) == nil else { return nil }
-        let format = (arguments["format"] as? String).flatMap(Format.init(rawValue:)) ?? .jpeg
+        let nativeResolution = boolFlag(arguments["nativeResolution"]) ?? false
+        let format = (arguments["format"] as? String).flatMap(Format.init(rawValue:)) ?? (nativeResolution ? .png : .jpeg)
         let target: Target
         if boolFlag(arguments["fullPage"]) == true {
             target = .fullPage
@@ -178,7 +190,7 @@ public enum MCPScreenshot {
         } else {
             target = .viewport
         }
-        return Options(target: target, format: format)
+        return Options(target: target, format: format, nativeResolution: nativeResolution)
     }
 
     /// Returns the element's viewport-space crop rectangle when its entire `DOM.getBoxModel` border quad
@@ -226,10 +238,43 @@ public enum MCPScreenshot {
         return CGRect(x: minX, y: minY, width: width, height: height)
     }
 
+    /// Resolves the best-known display scale factor for pre-capture viewport sizing without
+    /// requiring `Page.getFrameTree` (preserving WebKit DRM compatibility, #1158).
+    public static func viewportScale(configured: Double?, windowBacking: Double?, screenBacking: Double?) -> Double {
+        for candidate in [configured, windowBacking, screenBacking] {
+            if let value = candidate, value.isFinite, value > 0 {
+                return value
+            }
+        }
+        return 1
+    }
+
+    private static func nativeLimitError(dimensions: String?) -> PlanError {
+        let prefix = dimensions.map { "Screenshot resolution (\($0) px)" } ?? "Screenshot resolution"
+        return PlanError(
+            message: "\(prefix) exceeds Cra's \(Int(nativeMaxEdge)) px edge or 16 MP limit. Capture a smaller element with ref or selector, or omit nativeResolution."
+        )
+    }
+
+    /// Validates native-resolution pixel dimensions against the 16,384 px edge and 16 MP area ceilings.
+    public static func validateNativeSize(_ size: ImageSize) -> PlanError? {
+        guard size.width > 0, size.height > 0 else {
+            return PlanError(message: "Screenshot area is empty or invalid.")
+        }
+        let maxEdge = max(size.width, size.height)
+        let area = Double(size.width) * Double(size.height)
+        if maxEdge > Int(nativeMaxEdge) || !area.isFinite || area > nativeMaxPixels {
+            return nativeLimitError(dimensions: "\(size.width)×\(size.height)")
+        }
+        return nil
+    }
+
     /// Plans clip geometry, CDP scale, and coordinate-scale side effects for a target rectangle.
     ///
     /// CDP multiplies `clip.scale` by Chromium's device pixel ratio (`dpr`), so `cdpScale` divides
-    /// the desired output `imageScale` by `safeDPR`. Every capture is scaled to `inlineMaxEdge`.
+    /// the desired output `imageScale` by `safeDPR`. By default captures scale to `inlineMaxEdge`;
+    /// when `options.nativeResolution` is true, `cdpScale` is `1.0` and `imageScale` is `safeDPR`
+    /// (subject to `nativeMaxEdge` and `nativeMaxPixels`).
     public static func plan(rect: CGRect, dpr: Double, options: Options) -> Result<Plan, PlanError> {
         let clipX = Double(rect.origin.x)
         let clipY = Double(rect.origin.y)
@@ -253,9 +298,39 @@ public enum MCPScreenshot {
         }
 
         let captureBeyondViewport = options.target != .viewport
-        let imageScale = min(1, inlineMaxEdge / maxEdge)
         let updatesScreenshotScale = options.target == .viewport
 
+        if options.nativeResolution {
+            let imageScale = safeDPR
+            let scaledWidth = (clipWidth * imageScale).rounded()
+            let scaledHeight = (clipHeight * imageScale).rounded()
+            let scaledArea = scaledWidth * scaledHeight
+            if !scaledWidth.isFinite || !scaledHeight.isFinite
+                || scaledWidth > nativeMaxEdge || scaledHeight > nativeMaxEdge
+                || !scaledArea.isFinite || scaledArea > nativeMaxPixels {
+                let dimensions = scaledWidth.isFinite && scaledHeight.isFinite
+                    && scaledWidth < Double(Int.max) && scaledHeight < Double(Int.max)
+                    ? "\(max(1, Int(scaledWidth)))×\(max(1, Int(scaledHeight)))"
+                    : nil
+                return .failure(nativeLimitError(dimensions: dimensions))
+            }
+            let expectedWidth = max(1, Int(scaledWidth))
+            let expectedHeight = max(1, Int(scaledHeight))
+            return .success(Plan(
+                clipX: clipX,
+                clipY: clipY,
+                clipWidth: clipWidth,
+                clipHeight: clipHeight,
+                cdpScale: 1.0,
+                imageScale: imageScale,
+                expectedWidth: expectedWidth,
+                expectedHeight: expectedHeight,
+                captureBeyondViewport: captureBeyondViewport,
+                updatesScreenshotScale: updatesScreenshotScale
+            ))
+        }
+
+        let imageScale = min(1, inlineMaxEdge / maxEdge)
         let cdpScale = imageScale / safeDPR
         let expectedWidth = max(1, Int((clipWidth * imageScale).rounded()))
         let expectedHeight = max(1, Int((clipHeight * imageScale).rounded()))
@@ -272,6 +347,49 @@ public enum MCPScreenshot {
             captureBeyondViewport: captureBeyondViewport,
             updatesScreenshotScale: updatesScreenshotScale
         ))
+    }
+
+    /// Updates a viewport native-resolution plan with the captured image's actual backing pixel dimensions
+    /// and effective `imageScale` (because viewport captures do not fetch `devicePixelRatio` pre-capture).
+    public static func resolvedPlan(_ plan: Plan, actualSize: ImageSize, options: Options) -> Plan {
+        guard options.nativeResolution, options.target == .viewport,
+              actualSize.width > 0, actualSize.height > 0, plan.clipWidth > 0 else {
+            return plan
+        }
+        let actualScale: Double
+        if actualSize.width == Int(plan.clipWidth.rounded()) && actualSize.height == Int(plan.clipHeight.rounded()) {
+            actualScale = 1.0
+        } else {
+            actualScale = Double(actualSize.width) / plan.clipWidth
+        }
+        return Plan(
+            clipX: plan.clipX,
+            clipY: plan.clipY,
+            clipWidth: plan.clipWidth,
+            clipHeight: plan.clipHeight,
+            cdpScale: plan.cdpScale,
+            imageScale: actualScale,
+            expectedWidth: actualSize.width,
+            expectedHeight: actualSize.height,
+            captureBeyondViewport: plan.captureBeyondViewport,
+            updatesScreenshotScale: plan.updatesScreenshotScale
+        )
+    }
+
+    /// Refuses inline screenshot payloads that reach or exceed `inlineBase64Limit` (750,000 bytes),
+    /// keeping the MCP JSON-RPC line safely below `MCPProtocol.messageLimit`.
+    public static func validatePayload(base64ByteCount: Int, options: Options) -> String? {
+        guard base64ByteCount < inlineBase64Limit else {
+            if options.nativeResolution {
+                return options.format == .png
+                    ? "Native screenshot exceeds the inline response limit. Use format=\"jpeg\", capture a smaller element with ref or selector, or omit nativeResolution."
+                    : "Native screenshot exceeds the inline response limit. Capture a smaller element with ref or selector, or omit nativeResolution."
+            }
+            return options.format == .png
+                ? "Screenshot exceeds the inline response limit. Use format=\"jpeg\" or a smaller element."
+                : "Screenshot exceeds the response limit. Capture a smaller element with ref or selector."
+        }
+        return nil
     }
 
     /// Builds unclipped `Page.captureScreenshot` parameters for viewport captures (#1180), keeping

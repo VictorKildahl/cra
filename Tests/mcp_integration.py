@@ -427,6 +427,7 @@ try:
     check("fullPage with ref rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "ref": name_ref}).get("error", {}).get("code") == -32602)
     check("ref with selector rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "ref": name_ref, "selector": "#go"}).get("error", {}).get("code") == -32602)
     check("invalid screenshot format rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "format": "webp"}).get("error", {}).get("code") == -32602)
+    check("invalid nativeResolution rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "nativeResolution": "yes"}).get("error", {}).get("code") == -32602)
     pdf = value(client.tool("page_pdf", {"tabId": tab}))
     pdf_path = Path(pdf["path"])
     check("PDF export is private and valid", pdf_path.read_bytes().startswith(b"%PDF-") and pdf_path.stat().st_mode & 0o777 == 0o600 and pdf_path.parent.resolve() == (profile / "mcp-exports").resolve())
@@ -442,6 +443,12 @@ try:
     webkit_shot = client.tool("page_screenshot", {"tabId": webkit_tab})["result"]
     print("WebKit screenshot: " + (webkit_shot["content"][0].get("text", "image") if webkit_shot["isError"] else "image"), flush=True)
     check("a WebKit tab's viewport screenshot is a JPEG", not webkit_shot["isError"] and base64.b64decode(webkit_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff")
+    webkit_native_shot = client.tool("page_screenshot", {"tabId": webkit_tab, "nativeResolution": True, "format": "jpeg"})["result"]
+    print("WebKit native screenshot: " + (webkit_native_shot["content"][0].get("text", "image") if webkit_native_shot["isError"] else "image"), flush=True)
+    check("a WebKit tab's native viewport screenshot succeeds without frame tree",
+          not webkit_native_shot["isError"] and webkit_native_shot["content"][0]["mimeType"] == "image/jpeg"
+          and base64.b64decode(webkit_native_shot["content"][0]["data"])[:3] == b"\xff\xd8\xff",
+          detail=webkit_native_shot.get("content", [{}])[0].get("text"))
     before_webkit_tabs = len(tabs(client))
     wk_open = client.tool("tab_open", {"url": url.replace("127.0.0.1", "localhost") + "/webkit-cap", "captureNetwork": True})["result"]
     wk_nav = client.tool("page_navigate", {"tabId": webkit_tab, "url": url.replace("127.0.0.1", "localhost") + "/webkit-nav", "captureNetwork": True})["result"]

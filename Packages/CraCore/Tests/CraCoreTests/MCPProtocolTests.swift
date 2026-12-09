@@ -283,19 +283,24 @@ struct MCPProtocolTests {
         #expect(schema["required"] as? [String] == ["tabId"])
         let properties = try #require(schema["properties"] as? [String: [String: Any]])
         #expect(properties["fullPage"]?["type"] as? String == "boolean")
+        #expect(properties["nativeResolution"]?["type"] as? String == "boolean")
         // Screenshots come back inline only: nothing an agent asks for is written to disk (Victor, 4 Dec 2026).
         #expect(properties["export"] == nil)
         #expect(properties["format"]?["enum"] as? [String] == ["jpeg", "png"])
         #expect(properties["ref"]?["maxLength"] as? Int == 100)
         #expect(properties["selector"]?["maxLength"] as? Int == 2048)
-        for key in ["fullPage", "ref", "selector", "format"] {
+        for key in ["fullPage", "ref", "selector", "format", "nativeResolution"] {
             #expect(properties[key]?["description"] as? String != nil)
         }
+        #expect((tool["description"] as? String)?.contains("nativeResolution") == true)
 
         #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id"]))
         #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "format": "png"]))
         #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "format": "png"]))
         #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": false, "selector": "#hero"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "nativeResolution": true]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "nativeResolution": true, "format": "jpeg"]))
+        #expect(MCPProtocol.validate(name: "page_screenshot", arguments: ["tabId": "id", "nativeResolution": false, "fullPage": true]))
 
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "ref": "e-1", "selector": "#hero"]) == "Give one target: ref or selector.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": true, "ref": "e-1"]) == "fullPage cannot be combined with ref or selector.")
@@ -305,6 +310,8 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "selector": ""]) == "selector must be 1–2048 bytes.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "format": "webp"]) == "format must be one of jpeg, png.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "fullPage": 1]) == "fullPage must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "nativeResolution": 1]) == "nativeResolution must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "nativeResolution": "true"]) == "nativeResolution must be true or false.")
         #expect(MCPProtocol.problem(name: "page_screenshot", arguments: ["tabId": "id", "export": true]) == "page_screenshot has no argument export.")
     }
 
