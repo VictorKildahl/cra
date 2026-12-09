@@ -622,13 +622,18 @@ private struct GrainDial: View {
     private var off: SpaceStyleControls.DisabledLook { SpaceStyleControls.disabledLook(lightCard: ink == .black) }
 
     /// What `cra://debug?themeEditor=look` reads: an empty ring or the grain with its dots lit to the knob (#1214).
+    /// At no grain, Arc's own empty ring with every dot unlit, the knob still on it (#1304).
     private var look: String {
-        enabled ? "grain disc, dots lit to the knob" : String(format: "empty ring %.2f, dots one tone %.2f", off.ring, off.dots)
+        guard enabled else { return String(format: "empty ring %.2f, dots one tone %.2f", off.ring, off.dots) }
+        return centre == .grain ? "grain disc, dots lit to the knob"
+            : String(format: "no grain: empty ring %.2f, dots one tone %.2f, knob", SpaceStyleControls.emptyRingTone, SpaceStyleControls.unlitDotTone)
     }
+
+    private var centre: SpaceStyleControls.DialCentre { SpaceStyleControls.dialCentre(noise: value) }
 
     private func dotTone(_ i: Int) -> Double {
         guard enabled else { return off.dots }
-        return Double(i) / Double(count) <= value ? 0.55 : 0.18
+        return SpaceStyleControls.dotLit(i, of: count, noise: value) ? SpaceStyleControls.litDotTone : SpaceStyleControls.unlitDotTone
     }
 
     /// Inside the dial's 41 pt centre.
@@ -646,10 +651,13 @@ private struct GrainDial: View {
                         .frame(width: 3.5, height: 3.5)
                         .position(x: c.x + 34 * cos(a), y: c.y + 34 * sin(a))
                 }
-                if enabled {
+                if enabled, centre == .grain {
                     Circle().fill(.black.opacity(0.12)).overlay(NoiseDisc(amount: value, texture: texture)).clipShape(Circle())
                         .overlay(Circle().strokeBorder(ink.opacity(0.12), lineWidth: 1))
                         .frame(width: 41, height: 41)
+                } else if enabled {
+                    // Still the centre a click goes to the next texture on: the ring keeps its hit area.
+                    Circle().strokeBorder(ink.opacity(SpaceStyleControls.emptyRingTone), lineWidth: 1).frame(width: 41, height: 41)
                 } else {
                     Circle().strokeBorder(ink.opacity(off.ring), lineWidth: 1).frame(width: 41, height: 41)
                 }

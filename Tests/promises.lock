@@ -2818,8 +2818,10 @@
 #1298  Tests/Scenarios/start-on-new-tab.scenario  96551e027544
 #1302  Tests/Scenarios/command-bar-scope-bounce.scenario  d2eaf32d5120
 #1304  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingSidebarTakesTheDockedGroundOnMacOSDark  9a4a097ec66b
+#1304  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noGrainLeavesTheDialEmptyAsArcs  fac7eb5f9c76
 #1304  Tests/FloatingSidebarTests.swift::groundFollowsTheWindow  2d0d2ed5fa48
 #1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  222eea418433
+#1304  Tests/Scenarios/theme-editor-no-grain.scenario  452784e8420f
 #1306  Tests/Scenarios/floating-sidebar-lights-retitled.scenario  8cacc2132565
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::anythingElseSharesItsAddressAlone  3f5694f83de9
