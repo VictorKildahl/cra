@@ -16,6 +16,7 @@ enum FloatingSidebarTests {
         // the switch back to the Mac.
         ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
+        groundKeepsItsBlurWhileTheGroupResolves()
         opaqueCoverSurvivesPaletteChanges()
         backdropReconcilesAfterPageHandoff()
         sharedGroundFollowsAndSettles()
@@ -1062,6 +1063,18 @@ enum FloatingSidebarTests {
         if waited { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)) }
     }
 
+    // promise: #1461
+    /// The ground's capture shares the window's backdrop group. When the window's blur changed shape as a swipe settled
+    /// (4 strips around a page card to 1), the window server re-resolved the group and the ground drew AppKit's flat
+    /// substitute grey meanwhile: on a busy Mac the floating sidebar went from 3E3B3A to 636261 for seconds. Its capture
+    /// keeps the blur instead (the window's own capture, ShellView's, still swaps the colour in while it isn't live, #83).
+    @MainActor
+    static func groundKeepsItsBlurWhileTheGroupResolves() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        expect(ground.substitutesWhileResolving == false,
+               "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
+    }
+
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
         guard condition() else { fatalError(message) }
         checks += 1
@@ -1416,7 +1429,13 @@ final class ResizeHandleView: NSView {
 
 final class ShellView: NSView {
     /// A stand-in for the behind-window capture, so the floating ground can draw its active look (#1304).
-    static func makeBehindWindowCapture() -> CALayer? { CALayer() }
+    /// As ShellView's: a CABackdropLayer that allows the substitute colour (#83), so the ground's own choice shows (#1461).
+    static func makeBehindWindowCapture() -> CALayer? {
+        guard let backdrop = NSClassFromString("CABackdropLayer") as? CALayer.Type else { return CALayer() }
+        let b = backdrop.init()
+        b.setValue(true, forKey: "allowsSubstituteColor")
+        return b
+    }
     var windowActive = true
     let sidebarHost = NSView()
     let resizeHandle = ResizeHandleView()
