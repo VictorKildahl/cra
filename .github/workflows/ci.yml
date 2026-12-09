@@ -216,34 +216,27 @@ jobs:
           key: iphone-ok-${{ steps.xcode.outputs.hash }}-${{ hashFiles('iOS/**', 'Packages/CraCore/**', 'resources/blocklist/**', 'scripts/ios-weak-imports.sh', 'scripts/check-weak-imports.sh', '.github/workflows/ci.yml') }}
           lookup-only: true
 
-      - name: Build for the iOS simulator and device (weak-imports check)
+      - name: Build for the iPhone (app icon and weak-imports checks)
         if: steps.built.outputs.cache-hit != 'true'
-        # Simulator Debug checks the app icon catalog (GitHub #952); Device Release checks for Xcode 27.2's
-        # back-deployed Date <= / >= weak imports (crash-date-compare-27-2-beta), which only appear on device builds.
-        # A Date >= in PrivateDiskTrace (#1079) got to main and was caught only by scripts/ios-testflight.sh.
-        # The two build at once; DEBUG_INFORMATION_FORMAT=dwarf skips dsymutil here (ios-testflight.sh archives keep dSYMs).
+        # Device Release, as ships: it checks the app icon catalog (GitHub #952) and Xcode 27.2's back-deployed Date <= / >=
+        # weak imports (crash-date-compare-27-2-beta), which only appear on device builds. A Date >= in PrivateDiskTrace
+        # (#1079) got to main and was caught only by scripts/ios-testflight.sh. A Simulator Debug build beside it took
+        # half the runner's cores for nothing more: no code in iOS/ or CraCore is Debug- or Simulator-only, and the job
+        # took 9-11 min with both (9 Dec 2026). DEBUG_INFORMATION_FORMAT=dwarf skips dsymutil here (ios-testflight.sh
+        # archives keep dSYMs).
         run: |
           mkdir -p build
-          xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
-            CODE_SIGNING_ALLOWED=NO build > build/ios-sim.log 2>&1 &
-          SIM_PID=$!
           xcodebuild -project iOS/Cra.xcodeproj -scheme Cra -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/ios-device \
-            DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO build > build/ios-dev.log 2>&1 &
-          DEV_PID=$!
-          sim_rc=0; dev_rc=0
-          wait "$SIM_PID" || sim_rc=$?
-          wait "$DEV_PID" || dev_rc=$?
-          echo "=== iOS Simulator Debug ==="; tail -20 build/ios-sim.log
-          echo "=== iOS Device Release ==="; tail -20 build/ios-dev.log
-          [ "$sim_rc" = 0 ] && [ "$dev_rc" = 0 ]
+            DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO build > build/ios-dev.log 2>&1 ||
+            { tail -40 build/ios-dev.log; exit 1; }
+          tail -5 build/ios-dev.log
 
       - name: The app icon follows the Home Screen's Light, Dark and Tinted styles
         if: steps.built.outputs.cache-hit != 'true'
         # From iOS/Cra/Resources/AppIcon.icon (GitHub #952): actool compiles one icon stack per style.
         run: |
-          info="$(xcrun assetutil --info build/ios/Build/Products/Debug-iphonesimulator/Cra.app/Assets.car)"
+          info="$(xcrun assetutil --info build/ios-device/Build/Products/Release-iphoneos/Cra.app/Assets.car)"
           for style in UIAppearanceLight UIAppearanceDark ISAppearanceTintable; do
             python3 -c 'import json, sys; sys.exit(not any(a.get("Name") == "AppIcon" and a.get("AssetType") == "IconImageStack" and a.get("Appearance") == sys.argv[1] for a in json.loads(sys.stdin.read())[1:]))' "$style" <<< "$info" ||
               { echo "Assets.car has no AppIcon stack for $style"; exit 1; }
