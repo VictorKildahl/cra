@@ -13,6 +13,7 @@ import sys
 import plistlib
 import shutil
 import socket
+import struct
 import subprocess
 import tempfile
 import threading
@@ -139,6 +140,60 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(b'<!doctype html><meta charset="utf-8"><title>Nav 3</title><p id="nav3">Third load</p>')
+            return
+        if path == "/native-screenshot":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Native screenshot</title>'
+                b'<style>html,body{margin:0;padding:0;background:#fff}'
+                b'#native-card{position:fixed;left:40px;top:40px;width:200px;height:120px;background:#2563eb}'
+                b'#native-btn{position:fixed;left:420px;top:240px;width:160px;height:80px;background:#00a86b;color:#fff;border:0}</style>'
+                b'<div id="native-card"></div>'
+                b'<button id="native-btn" onclick="window.nativeClicked=(window.nativeClicked||0)+1">Click</button>'
+            )
+            return
+        if path == "/native-clipped":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Native clipped</title>'
+                b'<style>html,body{margin:0;padding:0;background:#fff;width:400px;height:820px;position:relative}'
+                b'#clip-vp-btn{position:absolute;left:200px;top:140px;width:120px;height:60px;background:#00a86b;color:#fff;border:0}'
+                b'#tall-below-fold{position:absolute;left:40px;top:360px;width:180px;height:420px;background:#e11d48;color:#fff;border:0}'
+                b'#tall-below-ref{position:absolute;left:240px;top:380px;width:140px;height:360px;background:#2563eb;color:#fff;border:0}</style>'
+                b'<button id="clip-vp-btn" onclick="window.clipVpClicked=(window.clipVpClicked||0)+1">VP Button</button>'
+                b'<div id="tall-below-fold"></div>'
+                b'<button id="tall-below-ref">Beyond Fold Ref</button>'
+            )
+            return
+        if path == "/native-oversize-pixels":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Oversize pixels</title>'
+                b'<style>html,body{margin:0;padding:0}#giant{width:9000px;height:500px;background:#111}</style>'
+                b'<div id="giant"></div>'
+            )
+            return
+        if path == "/native-oversize-payload":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Oversize payload</title>'
+                b'<style>html,body{margin:0;padding:0}canvas{display:block;width:600px;height:500px}</style>'
+                b'<canvas id="noise" width="1200" height="1000"></canvas>'
+                b'<script>'
+                b'const c=document.getElementById("noise"),x=c.getContext("2d"),img=x.createImageData(1200,1000),d=img.data;'
+                b'let s=0x12345678;'
+                b'for(let i=0;i<d.length;i+=4){s^=s<<13;s^=s>>>17;s^=s<<5;d[i]=s&255;d[i+1]=(s>>>8)&255;d[i+2]=(s>>>16)&255;d[i+3]=255;}'
+                b'x.putImageData(img,0,0);window.noiseReady=true;'
+                b'</script>'
+            )
             return
         name = path.lstrip("/") or "agent.html"
         page = fixtures / name
@@ -1006,6 +1061,168 @@ try:
           and "nav3_secret" not in json.dumps(nav3_list),
           {"keep_nav": keep_nav, "list": nav3_list})
     value(client.tool("tab_close", tabId=nav_tab))
+
+    # Opt-in nativeResolution screenshots: default stays <=1280 JPEG, native captures unscaled Retina
+    # backing pixels with accurate x/y mapping, oversized pixels/payloads refuse cleanly, zero disk writes.
+    def png_size(data):
+        assert data[:8] == b"\x89PNG\r\n\x1a\n", "not a PNG"
+        return struct.unpack(">II", data[16:24])
+
+    def jpeg_size(data):
+        assert data[:2] == b"\xff\xd8", "not a JPEG"
+        i = 2
+        while i < len(data):
+            assert data[i] == 0xFF
+            while i < len(data) and data[i] == 0xFF:
+                i += 1
+            marker = data[i]
+            i += 1
+            if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+                continue
+            length = struct.unpack(">H", data[i:i + 2])[0]
+            if marker in (0xC0, 0xC1, 0xC2):
+                h, w = struct.unpack(">HH", data[i + 3:i + 7])
+                return w, h
+            i += length
+        raise AssertionError("no SOF marker in JPEG")
+
+    native_tab = value(client.tool("tab_open", url=url + "/native-screenshot", windowless=True, width=700, height=400, deviceScaleFactor=2))["tabId"]
+    value(client.tool("page_wait", tabId=native_tab, selector="#native-btn", state="visible"))
+    def_shot = client.tool("page_screenshot", tabId=native_tab)["result"]
+    def_bytes = base64.b64decode(def_shot["content"][0]["data"])
+    def_meta = json.loads(def_shot["content"][1]["text"])
+    check("default page_screenshot stays <= 1280px JPEG",
+          not def_shot["isError"] and def_shot["content"][0]["mimeType"] == "image/jpeg"
+          and jpeg_size(def_bytes) == (700, 400) and def_meta["width"] == 700 and def_meta["height"] == 400
+          and max(jpeg_size(def_bytes)) <= 1280,
+          def_meta)
+
+    wide_tab = value(client.tool("tab_open", url=url + "/native-screenshot", windowless=True, width=1600, height=900, deviceScaleFactor=2))["tabId"]
+    value(client.tool("page_wait", tabId=wide_tab, selector="#native-btn", state="visible"))
+    wide_def = client.tool("page_screenshot", tabId=wide_tab)["result"]
+    wide_def_bytes = base64.b64decode(wide_def["content"][0]["data"])
+    wide_def_meta = json.loads(wide_def["content"][1]["text"])
+    check("wide viewport default page_screenshot stays capped at <= 1280px JPEG",
+          not wide_def["isError"] and wide_def["content"][0]["mimeType"] == "image/jpeg"
+          and jpeg_size(wide_def_bytes) == (1280, 720) and wide_def_meta["width"] == 1280 and wide_def_meta["height"] == 720,
+          wide_def_meta)
+    value(client.tool("tab_close", tabId=wide_tab))
+
+    nat_shot = client.tool("page_screenshot", tabId=native_tab, nativeResolution=True)["result"]
+    nat_bytes = base64.b64decode(nat_shot["content"][0]["data"])
+    nat_meta = json.loads(nat_shot["content"][1]["text"])
+    check("nativeResolution=true returns unscaled 1400x800 PNG on 700x400@2x page",
+          not nat_shot["isError"] and nat_shot["content"][0]["mimeType"] == "image/png"
+          and png_size(nat_bytes) == (1400, 800) and nat_meta["width"] == 1400 and nat_meta["height"] == 800
+          and "0.5" in nat_meta["coordinates"],
+          nat_meta)
+
+    nat_jpg = client.tool("page_screenshot", tabId=native_tab, nativeResolution=True, format="jpeg")["result"]
+    nat_jpg_bytes = base64.b64decode(nat_jpg["content"][0]["data"])
+    nat_jpg_meta = json.loads(nat_jpg["content"][1]["text"])
+    check("nativeResolution=true with format=jpeg returns unscaled 1400x800 JPEG",
+          not nat_jpg["isError"] and nat_jpg["content"][0]["mimeType"] == "image/jpeg"
+          and jpeg_size(nat_jpg_bytes) == (1400, 800) and nat_jpg_meta["width"] == 1400 and nat_jpg_meta["height"] == 800,
+          nat_jpg_meta)
+
+    # Center of #native-btn (left:420, top:240, width:160, height:80) is CSS (500, 280) -> native 2x (1000, 560).
+    value(client.tool("page_click", tabId=native_tab, x=1000, y=560))
+    check("page_click x/y on native viewport screenshot maps accurately",
+          js(native_tab, "window.nativeClicked") == 1)
+
+    nat_elem = client.tool("page_screenshot", tabId=native_tab, selector="#native-card", nativeResolution=True)["result"]
+    nat_elem_bytes = base64.b64decode(nat_elem["content"][0]["data"])
+    nat_elem_meta = json.loads(nat_elem["content"][1]["text"])
+    check("nativeResolution=true element crop returns unscaled 400x240 PNG without overwriting viewport scale",
+          not nat_elem["isError"] and nat_elem["content"][0]["mimeType"] == "image/png"
+          and png_size(nat_elem_bytes) == (400, 240) and nat_elem_meta["width"] == 400 and nat_elem_meta["height"] == 240
+          and "Not for x/y input" in nat_elem_meta["coordinates"],
+          nat_elem_meta)
+    value(client.tool("page_click", tabId=native_tab, x=1000, y=560))
+    check("viewport native scale survives element native screenshot",
+          js(native_tab, "window.nativeClicked") == 2)
+    value(client.tool("tab_close", tabId=native_tab))
+
+    # Succeeding fullPage and beyond-viewport selector/ref native captures via CDP clip (cdpScale=1.0),
+    # confirming viewport screenshotScale / x,y click mapping stays intact after both clipped captures.
+    clip_tab = value(client.tool("tab_open", url=url + "/native-clipped", windowless=True, width=400, height=300, deviceScaleFactor=2))["tabId"]
+    value(client.tool("page_wait", tabId=clip_tab, selector="#clip-vp-btn", state="visible"))
+    clip_vp = client.tool("page_screenshot", tabId=clip_tab, nativeResolution=True)["result"]
+    clip_vp_bytes = base64.b64decode(clip_vp["content"][0]["data"])
+    check("nativeResolution viewport establishes 2x coordinate scale on 400x300@2x clipped fixture",
+          not clip_vp["isError"] and png_size(clip_vp_bytes) == (800, 600))
+
+    full_nat = client.tool("page_screenshot", tabId=clip_tab, fullPage=True, nativeResolution=True)["result"]
+    full_nat_bytes = base64.b64decode(full_nat["content"][0]["data"])
+    full_nat_meta = json.loads(full_nat["content"][1]["text"])
+    check("nativeResolution fullPage succeeds at 800x1640 PNG via CDP clip",
+          not full_nat["isError"] and full_nat["content"][0]["mimeType"] == "image/png"
+          and png_size(full_nat_bytes) == (800, 1640)
+          and full_nat_meta["width"] == 800 and full_nat_meta["height"] == 1640
+          and "Not for x/y input" in full_nat_meta["coordinates"],
+          full_nat_meta)
+
+    sel_beyond = client.tool("page_screenshot", tabId=clip_tab, selector="#tall-below-fold", nativeResolution=True)["result"]
+    sel_beyond_bytes = base64.b64decode(sel_beyond["content"][0]["data"])
+    sel_beyond_meta = json.loads(sel_beyond["content"][1]["text"])
+    check("nativeResolution beyond-viewport selector succeeds at 360x840 PNG via CDP clip",
+          not sel_beyond["isError"] and sel_beyond["content"][0]["mimeType"] == "image/png"
+          and png_size(sel_beyond_bytes) == (360, 840)
+          and sel_beyond_meta["width"] == 360 and sel_beyond_meta["height"] == 840
+          and "Not for x/y input" in sel_beyond_meta["coordinates"],
+          sel_beyond_meta)
+
+    clip_snap = value(client.tool("page_snapshot", tabId=clip_tab))["elements"]
+    beyond_ref = next(e["ref"] for e in clip_snap if e.get("name") == "Beyond Fold Ref" and e.get("ref"))
+    ref_beyond = client.tool("page_screenshot", tabId=clip_tab, ref=beyond_ref, nativeResolution=True)["result"]
+    ref_beyond_bytes = base64.b64decode(ref_beyond["content"][0]["data"])
+    ref_beyond_meta = json.loads(ref_beyond["content"][1]["text"])
+    check("nativeResolution beyond-viewport ref succeeds at 280x720 PNG via CDP clip",
+          not ref_beyond["isError"] and ref_beyond["content"][0]["mimeType"] == "image/png"
+          and png_size(ref_beyond_bytes) == (280, 720)
+          and ref_beyond_meta["width"] == 280 and ref_beyond_meta["height"] == 720
+          and "Not for x/y input" in ref_beyond_meta["coordinates"],
+          ref_beyond_meta)
+
+    # Scroll back to top and click #clip-vp-btn using native 2x coordinates (520, 340) without taking a new viewport screenshot.
+    js(clip_tab, "scrollTo(0, 0); true")
+    eventually(lambda: js(clip_tab, "window.scrollY") == 0)
+    value(client.tool("page_click", tabId=clip_tab, x=520, y=340))
+    check("viewport native screenshotScale stays unchanged after fullPage and beyond-viewport native captures",
+          js(clip_tab, "window.clipVpClicked") == 1)
+    value(client.tool("tab_close", tabId=clip_tab))
+
+    oversize_px_tab = value(client.tool("tab_open", url=url + "/native-oversize-pixels", windowless=True, width=700, height=400, deviceScaleFactor=2))["tabId"]
+    value(client.tool("page_wait", tabId=oversize_px_tab, selector="#giant", state="visible"))
+    over_px = client.tool("page_screenshot", tabId=oversize_px_tab, fullPage=True, nativeResolution=True)["result"]
+    over_px_text = over_px["content"][0]["text"]
+    check("nativeResolution oversized pixel rejection returns actionable isError without crashing",
+          over_px["isError"] is True and "16384" in over_px_text and "nativeResolution" in over_px_text,
+          over_px)
+    value(client.tool("tab_close", tabId=oversize_px_tab))
+
+    oversize_bytes_tab = value(client.tool("tab_open", url=url + "/native-oversize-payload", windowless=True, width=600, height=500, deviceScaleFactor=2))["tabId"]
+    eventually(lambda: js(oversize_bytes_tab, "window.noiseReady === true") is True)
+    over_bytes = client.tool("page_screenshot", tabId=oversize_bytes_tab, nativeResolution=True)["result"]
+    over_bytes_text = over_bytes["content"][0]["text"]
+    check("nativeResolution oversized byte payload returns actionable isError",
+          over_bytes["isError"] is True and "inline response limit" in over_bytes_text and "omit nativeResolution" in over_bytes_text,
+          over_bytes)
+    after_over_tabs = value(client.tool("tabs_list"))
+    after_over_default = client.tool("page_screenshot", tabId=oversize_bytes_tab)["result"]
+    check("connection and default screenshot survive oversized nativeResolution payload rejection",
+          isinstance(after_over_tabs, list) and not after_over_default["isError"]
+          and after_over_default["content"][0]["mimeType"] == "image/jpeg"
+          and max(jpeg_size(base64.b64decode(after_over_default["content"][0]["data"]))) <= 1280,
+          after_over_default)
+    value(client.tool("tab_close", tabId=oversize_bytes_tab))
+
+    exports_dir = profile / "mcp-exports"
+    export_refused = client.tool("page_screenshot", tabId=tab, nativeResolution=True, export=True)
+    check("nativeResolution never writes to disk and export=true still returns -32602",
+          export_refused.get("error", {}).get("code") == -32602
+          and not any(exports_dir.glob("*.png")) and not any(exports_dir.glob("*.jpg")) and not any(exports_dir.glob("*.jpeg")),
+          export_refused)
 
     # Site notes: kept per site, shown at the top of snapshots.
     value(client.tool("site_notes", action="set", tabId=tab, text="The fixture's search form submits on Enter."))

@@ -111,5 +111,8 @@ struct MCPInputPlanTests {
         #expect(try screenshotTimeout(["tabId": "id", "selector": "#hero"]) == 120)
         #expect(try screenshotTimeout(["tabId": "id", "selector": "#hero", "format": "png"]) == 120)
         #expect(try screenshotTimeout(["tabId": "id", "fullPage": true]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": true]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": true, "format": "jpeg"]) == 120)
+        #expect(try screenshotTimeout(["tabId": "id", "nativeResolution": false]) == 20)
     }
 }
