@@ -4,6 +4,7 @@
 # and Cra stays behind the other app. 0.1.67 had both the other way round: the new tab stayed behind, and Chromium's focus
 # on the page that took a drop brought the whole app forward. Real drags from a small window of another process.
 requires screen
+requires real-mac real drags from another process: on GitHub's virtual Mac the window drop came after the drag helper had given up in one run, and the page drop never reached Chromium's page view in the other (9 Dec 2026)
 env CRA_TEST_BACKGROUND=0
 budget rss=800 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

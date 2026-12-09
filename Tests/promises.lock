@@ -2715,7 +2715,7 @@
 #1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theSettingTakesAwayTheStripsWait  5e9c40949902
 #1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theStripsWaitSaysWhenItEnds  5d224ec53682
 #1229  Tests/FloatingSidebarTests.swift::theWaitEndsOnTime  5b58c4851a1a
-#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  ff43f8717189
+#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  7e1ed2a8e6d2
 #1229  Tests/Scenarios/floating-sidebar-reveal-on-time.scenario  9702dc39d583
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::anIPhoneOnItsSideKeepsTheBarAsItIs  1734d1d23f9e
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theClosedDuoOnItsSideKeepsThePageMenuClearOfTheCamera  1ff331f02b89
@@ -2874,7 +2874,7 @@
 #1331  Tests/Scenarios/floating-sidebar-hover-controls.scenario  e8125ed5b698
 #1332  Packages/CraCore/Tests/CraCoreTests/LinkDropActivationTests.swift::fromAnotherAppAsArc  644783c10284
 #1332  Packages/CraCore/Tests/CraCoreTests/LinkDropActivationTests.swift::insideCraNothingChanges  eaa456b6926c
-#1332  Tests/Scenarios/link-drop-from-another-app.scenario  7b4e0af83f19
+#1332  Tests/Scenarios/link-drop-from-another-app.scenario  e50d8fd94824
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::rowCountsAreSettings  dca2242dab88
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::scrollingMovesTheListARowAtATime  cec35d848121
 #1333  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::trackpadScrollingFollowsTheFingers  6977ce708021

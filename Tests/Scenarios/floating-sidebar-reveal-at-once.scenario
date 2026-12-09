@@ -3,6 +3,7 @@
 # the edge of a window whose sidebar is hidden brings it out at once, not after Arc's 0.1 s wait. Asked by lynolynx, who
 # measured Zen at ~0.08 s from the edge to the first move, Arc at ~0.25 s and Cra at ~0.38 s on the same Mac. What is left is
 # moving the sidebar into its panel, which the wait otherwise hides (~30 ms here).
+requires real-mac it times the pointer at the edge against 100 ms of wall clock, and GitHub's virtual Mac took 76 ms in one run and 157 ms in the next, as floating-sidebar-reveal-on-time (9 Dec 2026)
 budget rss=900 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "revealHiddenSidebarAtOnce": true}
