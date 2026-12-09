@@ -91,6 +91,14 @@ complete "$R/build/layered-app-icons/$kept" || fail "the kept icons are incomple
 # The same inputs give back the kept folder without compiling.
 REFUSE=1 "$R/scripts/layered-app-icons.sh" > "$T/c.out" 2>&1 || fail "the same inputs compiled again: $(cat "$T/c.out")"
 [ "$(cat "$T/c.out")" = "build/layered-app-icons/$kept" ] || fail "the same inputs gave $(cat "$T/c.out"), not the kept folder"
+# --stamp names that folder without compiling or making one, for CI's cache key; a changed icon changes it.
+[ "$(REFUSE=1 "$R/scripts/layered-app-icons.sh" --stamp)" = "$kept" ] || fail "--stamp doesn't name the kept folder $kept"
+R3="$T/repo3"
+repo "$R3"
+before="$("$R3/scripts/layered-app-icons.sh" --stamp)"
+[ ! -e "$R3/build/layered-app-icons" ] || fail "--stamp made build/layered-app-icons"
+echo changed >> "$R3/resources/AppIcon.icon/icon.json"
+[ "$("$R3/scripts/layered-app-icons.sh" --stamp)" != "$before" ] || fail "--stamp stays the same for a changed icon"
 
 # 2. A failing tool. The stand-in actool fails for FAIL_ID (once, or every time) with a message of its own, and writes a
 # catalog for every other icon; the stand-in drawing is a resized picture.
@@ -133,4 +141,4 @@ PATH="$T/tools:$PATH" FAIL_ID=mono-sand FAIL_MODE=always FAIL_MARK="$T/unused" \
 grep -q "actool couldn't compile mono-sand: .*stand-in: asset import didn't finish" "$T/always.log" ||
   fail "a failed compile doesn't say which icon or what actool said: $(cat "$T/always.log")"
 
-echo "layered app icon cache: two callers at once both copy every icon, a failure names its icon, a failed first try is tried again alone"
+echo "layered app icon cache: two callers at once both copy every icon, --stamp names their folder, a failure names its icon, a failed first try is tried again alone"

@@ -102,6 +102,19 @@ jobs:
             build/probe-weak-imports
           key: probes-${{ runner.arch }}-${{ steps.swift.outputs.hash }}
 
+      # The composed icons (scripts/layered-app-icons.sh keeps them in build/layered-app-icons/<stamp>, the stamp read
+      # from Xcode, macOS, the two hand-made icons and every script that makes them): compiling all 31 took each
+      # build job and the Tests job 3–6 minutes of every run (9 Dec 2026).
+      - name: Composed icons' stamp
+        id: layered
+        run: echo "stamp=$(scripts/layered-app-icons.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the composed icons
+        uses: actions/cache@v6
+        with:
+          path: build/layered-app-icons
+          key: layered-icons-${{ steps.layered.outputs.stamp }}
+
       # Every test once, compiled with coverage; a failing test fails this step with its output.
       # Gates: changed lines under test >= 70 %, CraCore >= 85 % (docs/testing.md).
       - name: CraCore, harnesses and coverage
@@ -282,6 +295,19 @@ jobs:
           path: build/app-icon-cache
           key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
 
+      # The composed icons (scripts/layered-app-icons.sh keeps them in build/layered-app-icons/<stamp>, the stamp read
+      # from Xcode, macOS, the two hand-made icons and every script that makes them): compiling all 31 took each
+      # build job and the Tests job 3–6 minutes of every run (9 Dec 2026).
+      - name: Composed icons' stamp
+        id: layered
+        run: echo "stamp=$(scripts/layered-app-icons.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the composed icons
+        uses: actions/cache@v6
+        with:
+          path: build/layered-app-icons
+          key: layered-icons-${{ steps.layered.outputs.stamp }}
+
       # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
       # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.
       - name: Restore the last build
@@ -376,6 +402,19 @@ jobs:
         with:
           path: build/app-icon-cache
           key: app-icon-${{ steps.xcode.outputs.hash }}-${{ hashFiles('resources/AppIcon.icon/**', 'scripts/compile-app-icon.sh', 'scripts/render-icon-as-macos.sh') }}
+
+      # The composed icons (scripts/layered-app-icons.sh keeps them in build/layered-app-icons/<stamp>, the stamp read
+      # from Xcode, macOS, the two hand-made icons and every script that makes them): compiling all 31 took each
+      # build job and the Tests job 3–6 minutes of every run (9 Dec 2026).
+      - name: Composed icons' stamp
+        id: layered
+        run: echo "stamp=$(scripts/layered-app-icons.sh --stamp)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the composed icons
+        uses: actions/cache@v6
+        with:
+          path: build/layered-app-icons
+          key: layered-icons-${{ steps.layered.outputs.stamp }}
 
       # The last run's SwiftPM folder: debug builds compile by file hash (scripts/build.sh), so on this fresh checkout
       # only the files whose bytes changed compile again (the build took 237 s from nothing). 187 MB compressed.

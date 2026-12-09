@@ -3,7 +3,7 @@
 # (scripts/compile-layered-app-icons.sh, GitHub #1399) in build/layered-app-icons/<stamp> and prints that folder's path,
 # for scripts/build.sh and scripts/dev.sh to copy into the app. All are made from the two hand-made icons, so the stamp
 # reads those, every script involved, and which pictures are committed; they are compiled again only when one of them
-# changed.
+# changed. scripts/test-layered-app-icons.sh checks the same folder, and CI keeps it between runs.
 # dev.sh and build.sh can run at once, and both used to delete and rebuild one shared folder, so one could copy a
 # folder the other was halfway through compiling. A stamp's folder is now built aside and renamed into place whole, and
 # never changed after: a caller copies from a folder that is complete and stays so. Two callers that both found no
@@ -16,6 +16,8 @@ STAMP="$({ cat "$(xcode-select -p)/../version.plist" 2>/dev/null; sw_vers -produ
   ls resources/app-icons; \
   cat scripts/make-layered-app-icons.py scripts/compile-layered-app-icons.sh scripts/render-icon-as-macos.sh \
     scripts/icon-without-macos27-features.py; } | shasum | cut -c1-16)"
+# --stamp: only the stamp, for CI to key its cache of build/layered-app-icons on (.github/workflows/ci.yml).
+[ "${1:-}" != --stamp ] || { echo "$STAMP"; exit 0; }
 OUT="$ROOT/$STAMP"
 # The folder as this script kept it before stamps had folders of their own: the icons right in it, beside a .stamp.
 [ ! -f "$ROOT/.stamp" ] || rm -rf "$ROOT"
