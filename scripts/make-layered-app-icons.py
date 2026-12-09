@@ -103,7 +103,8 @@ def mono_shape():
     """The four ribbons as one shape. As layers of their own, each ribbon gets its own glass edge and shadow, and their
     round ends show as circles inside a C that is meant to be one colour."""
     ribbons = [open(os.path.join(SEGMENTS, "Assets", f"{name}.svg")).read() for name in (BLUE, CORAL, GREEN, YELLOW)]
-    # Each ribbon's file is its outline, one path, and all four are under the same transform.
+    # Each ribbon's file starts with its outline (the clip path its colour fills), and all four are under the same
+    # transform.
     transforms = {re.search(r'<g transform="([^"]+)"', svg).group(1) for svg in ribbons}
     outlines = [re.search(r'<path d="([^"]+)"', svg).group(1) for svg in ribbons]
     assert len(transforms) == 1, transforms
@@ -128,8 +129,17 @@ def mono(icon, background):
     icon["groups"] = [group]
 
 
+def multiplied(a, b):
+    """Two ribbons' colours multiplied: the colour Segments' overlaps have where those two cross (#935)."""
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * int(b[i:i + 2], 16) / 255):02x}" for i in (1, 3, 5))
+
+
 def violet(icon, background):
     colours = {YELLOW: "#f3b985", GREEN: "#e438a7", CORAL: "#c33bd1", BLUE: "#7b5cff"}
+    # Segments' overlaps, in the Violet ribbons' colours multiplied as Segments' are in its own.
+    colours.update({"overlap-12": multiplied(colours[BLUE], colours[CORAL]),
+                    "overlap-23": multiplied(colours[CORAL], colours[GREEN]),
+                    "overlap-34": multiplied(colours[GREEN], colours[YELLOW])})
     for layer in layers(icon):
         name = layer["name"]
         if name in colours:

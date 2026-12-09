@@ -24,6 +24,31 @@
       "blur-material": 0,
       "layers": [
         {
+          "name": "overlap-12",
+          "image-name": "cra-overlap-12.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.23253,0.14584,0.29765,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
+        {
           "fill-specializations": [
             {
               "value": {
@@ -112,6 +137,31 @@
       "blur-material": 0,
       "layers": [
         {
+          "name": "overlap-23",
+          "image-name": "cra-overlap-23.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.29158,0.25421,0.15308,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
+        {
           "fill-specializations": [
             {
               "value": {
@@ -199,6 +249,31 @@
     {
       "blur-material": 0,
       "layers": [
+        {
+          "name": "overlap-34",
+          "image-name": "cra-overlap-34.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.29887,0.56978,0.14339,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
         {
           "fill-specializations": [
             {

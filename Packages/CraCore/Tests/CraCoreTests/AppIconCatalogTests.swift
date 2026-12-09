@@ -116,15 +116,13 @@ struct AppIconCatalogTests {
     }
 
     /// In the Dock, Gilad's glass made Segments' C hard to spot (Victor, 30 Nov 2026): each segment was 30 % see-through
-    /// over a frosted blur with a glow of its own colour, so the colours went pale and the edges soft. Victor picked "J":
-    /// solid segments with no glow or blur. "J" also had the original logo's overlaps, the shapes where two segments
-    /// cross in their colours multiplied (#3b254c, #4a4127, #4c9125); under glass those were three near-black blobs on
-    /// the C, and Victor had them taken out (8 Dec 2026, with #1399), so each segment covers the one below it. It
-    /// covers it whole: each segment's shape was a picture at 92 % opacity clipped to its outline, which let the
-    /// segment under it through as a darker patch, and is now the outline itself, filled.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithoutOverlapBlobs() throws {
-        let folder = Self.root.appendingPathComponent("resources/AppIcon.icon")
-        let json = try Data(contentsOf: folder.appendingPathComponent("icon.json"))
+    /// over a frosted blur with a glow of its own colour, so the colours went pale, the edges soft and the overlaps faint.
+    /// Victor picked "J": solid segments with no glow or blur, and the original logo's overlaps, each the exact shape
+    /// where two segments cross, in their colours multiplied (#3b254c, #4a4127, #4c9125) with a glass edge, on top of
+    /// the front segment's group (so the icon keeps four groups). Clear and Tinted draw them clear, so those looks keep
+    /// the plain glass.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
+        let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
         let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
         let groups = (icon["groups"] as? [[String: Any]] ?? []).filter { $0["name"] as? String != "bubble" }
         #expect(groups.count == 3)
@@ -133,14 +131,46 @@ struct AppIconCatalogTests {
             #expect((group["shadow"] as? [String: Any])?["opacity"] as? Double == 0, "group \(group["name"] ?? "") glows")
             #expect(group["blur-material"] as? Double == 0, "group \(group["name"] ?? "") is frosted")
         }
-        let layers = groups.flatMap { $0["layers"] as? [[String: Any]] ?? [] }.compactMap { $0["name"] as? String }
-        #expect(layers.sorted() == ["cra-1", "cra-2", "cra-3", "cra-4"], "\(layers)")
-        let shapes = try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("Assets").path)
-        #expect(!shapes.contains { $0.contains("overlap") }, "\(shapes)")
-        for shape in ["cra-1.svg", "cra-2.svg", "cra-3.svg", "cra-4.svg"] {
-            let svg = try String(contentsOf: folder.appendingPathComponent("Assets/\(shape)"), encoding: .utf8)
-            #expect(svg.contains("<path d=\"M") && !svg.contains("<image"), "\(shape) is a picture, which can be see-through")
+        let expected = ["overlap-12": ("1", "3b254c"), "overlap-23": ("2", "4a4127"), "overlap-34": ("3", "4c9125")]
+        for (layerName, (groupName, colour)) in expected {
+            let group = try #require(groups.first { $0["name"] as? String == groupName })
+            let layers = group["layers"] as? [[String: Any]] ?? []
+            #expect(layers.first?["name"] as? String == layerName, "\(layerName) isn't on top of group \(groupName)")
+            let layer = try #require(layers.first { $0["name"] as? String == layerName })
+            let fills = layer["fill-specializations"] as? [[String: Any]] ?? []
+            let light = fills.first { $0["appearance"] == nil }?["value"] as? [String: Any]
+            #expect((light?["solid"] as? String).map(Self.hex) == colour, "\(layerName) is \(String(describing: light))")
+            let tinted = fills.first { $0["appearance"] as? String == "tinted" }?["value"] as? [String: Any]
+            #expect((tinted?["solid"] as? String)?.hasSuffix(",0.00000") == true, "\(layerName) shows in Clear and Tinted")
+            let svg = try String(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/Assets/\(layer["image-name"] as? String ?? "")"), encoding: .utf8)
+            #expect(svg.contains("<path d=\"M"), "\(layerName) has no shape")
         }
+    }
+
+    /// The composed icons keep Segments' overlaps (#935): Segments on every other background has them as Cra's own icon
+    /// does, and the Violet mark has them in its own colours multiplied, as Segments' are in its colours (Victor, 9 Dec:
+    /// "I want the icon we also had yesterday with the clear overlaps").
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func composedIconsKeepTheOverlaps() throws {
+        let out = try Self.generate()
+        defer { try? FileManager.default.removeItem(at: out) }
+        func fills(_ id: String) throws -> [String: String] {
+            let json = try Data(contentsOf: out.appendingPathComponent("AppIcon-\(id).icon/icon.json"))
+            let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(id)")
+            var colours: [String: String] = [:]
+            for layer in (icon["groups"] as? [[String: Any]] ?? []).flatMap({ $0["layers"] as? [[String: Any]] ?? [] }) {
+                let specs = layer["fill-specializations"] as? [[String: Any]] ?? []
+                let light: [String: Any]? = specs.first(where: { $0["appearance"] == nil })?["value"] as? [String: Any]
+                let solid: String? = light?["solid"] as? String
+                colours[layer["name"] as? String ?? ""] = solid.map { Self.hex($0) }
+            }
+            return colours
+        }
+        let blue = try fills("segments-blue")
+        #expect(blue["overlap-12"] == "3b254c" && blue["overlap-23"] == "4a4127" && blue["overlap-34"] == "4c9125", "\(blue)")
+        // Violet's ribbons are #7b5cff, #c33bd1, #e438a7 and #f3b985, front to back.
+        let violet = try fills("violet")
+        #expect(violet["overlap-12"] == "5e15d1" && violet["overlap-23"] == "ae0d89" && violet["overlap-34"] == "d92957", "\(violet)")
+        #expect(try fills("mono").keys.allSatisfy { !$0.hasPrefix("overlap") }, "Mono is one colour")
     }
 
     /// GitHub #1399: Settings ▸ Icon composes the icon from a mark and a background, and every pair but Segments on
