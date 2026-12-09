@@ -28,6 +28,15 @@ import Testing
         #expect(page == SidebarAddressField(text: "example.com", showsGlass: false, textLeading: 12))
     }
 
+    /// Arc sets "Search..." heavier than a page's address: medium against regular, both 13 pt. Measured on the 2x
+    /// capture in PR #1451, the placeholder's strokes are 9.6 px wide in Arc, 8.0 in Cra's regular and 9.6 in medium.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    func thePlaceholderIsMediumAndAnAddressRegular() {
+        #expect(SidebarAddressField.reads(address: "", hasPage: false).textIsMedium)
+        #expect(SidebarAddressField.reads(address: "example.com", hasPage: true, searching: true).textIsMedium)
+        #expect(!SidebarAddressField.reads(address: "example.com", hasPage: true).textIsMedium)
+    }
+
     /// The placeholder is dimmer than the field's glass on a dark space, as Arc's; on a light one it stays the
     /// tertiary ink.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))

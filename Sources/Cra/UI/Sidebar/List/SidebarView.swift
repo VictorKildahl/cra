@@ -1259,8 +1259,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         tip.text = url
         let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching)
         label.stringValue = reads.text
-        // Arc's "Search..." is medium, where the address is regular (#1400, measured on its field).
-        label.font = .systemFont(ofSize: 13, weight: reads.showsGlass ? .medium : .regular)
+        label.font = .systemFont(ofSize: 13, weight: reads.textIsMedium ? .medium : .regular)
         textLeading = CGFloat(reads.textLeading)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
