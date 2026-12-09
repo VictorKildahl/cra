@@ -10,6 +10,8 @@
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 seed mcp.json {"lingerSeconds": 60}
+# GitHub's virtual Mac has Reduce motion on, which keeps the glow still at a step.
+cra://debug?reduceMotion=off
 cra://open?url=${PAGE}?n=agent
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://open?url=${PAGE}?n=mail

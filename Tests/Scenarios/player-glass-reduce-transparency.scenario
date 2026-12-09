@@ -1,10 +1,13 @@
 # Ady on Discord, 30 Nov 2026: the glass player under the translucent sidebar. Reduce transparency switched while
 # Cra runs makes the player flat at once, as it does the sidebar (it only took it at the next theme or space change):
 # the overlay goes opaque and the card stands on it alone, with no capture; switched back, it is glass again.
+requires layer-backdrop the player's glass is drawn on the CABackdropLayer path; the material path's card has none (9 Dec 2026)
 budget rss=800 stalls50=30
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island", "nowPlayingTint": "theme", "translucentSidebar": true}
 pace 0.5
 
+# GitHub's virtual Mac has Reduce transparency on: off first, so the scenario switches it itself.
+cra://debug?reduceTransparency=off
 cra://open?url=${ORIGIN}/now-playing.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1

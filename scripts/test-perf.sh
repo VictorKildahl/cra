@@ -19,12 +19,14 @@ SAMPLES="aHangIsWrittenWhileItLastsWithItsStack theFirstSlowPassGetsAStack"
 names=()
 while IFS= read -r name; do
   names+=("$name")
-  case " $SAMPLES " in *" $name "*) ;; *) "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc" & ;; esac
+  # In braces: without them only the echo went to the background, so the tests ran one after another and the first
+  # to fail ended the script (set -e) before it printed anything (9 Dec 2026).
+  case " $SAMPLES " in *" $name "*) ;; *) { "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; } & ;; esac
 done < <("$TEST_DIR/perf-tests" --list)
 for name in $SAMPLES; do
   printf '%s\n' "${names[@]}" | grep -qx "$name" || { echo "no perf test $name to run one at a time"; exit 1; }
 done
-( for name in $SAMPLES; do "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; done ) &
+( set +e; for name in $SAMPLES; do "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; done ) &
 wait
 failed=0 checks=0
 for name in "${names[@]}"; do

@@ -39,6 +39,8 @@
 #   expect-log <regex>          a line Cra logged (cra.log, the engine's chromium.log or stdout), ${WS}'s "ws open" /
 #                               "ws closed", or a request the fixture server answered ("GET /page.html?n=1 HTTP/1.1")
 #   expect-file <file> <regex>  a line in a file written to the scenario's data folder
+#   until-log <cra://…> <regex> sends that command (no spaces in it) every half second until a line logged since
+#                               matches, as for expect-log, for 30 s: a readout of work that takes longer on a slow Mac
 #   reject-log <regex>          no such line logged so far
 #   snapshot <View[,n]> <name>  the nth visible view of that class drawn to PNG and compared with
 #                               Tests/Snapshots/<name>.png (CRA_SNAPSHOT_RECORD=1 records it)
@@ -698,6 +700,18 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       # chromium.log has the engine's own LOG lines (bridge hooks and patches; the app's go to stdout.log).
       for _ in $(seq 1 150); do grep -Eq "$re" "$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null && { found=1; break; }; sleep 0.2; done
       [ -n "$found" ] || problem "no log line matching: $re" ;;
+    until-log)
+      cmd="$2"; shift 2; re="$*"; found=""
+      # Only what is logged from here on: an earlier readout with the same label must not answer for this one.
+      files=("$DATA"/cra*.log "$DATA/chromium.log" "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log"); sizes=()
+      for f in "${files[@]}"; do sizes+=("$(stat -f %z "$f" 2>/dev/null || echo 0)"); done
+      for _ in $(seq 1 60); do
+        send "$cmd"; sleep 0.5
+        for k in "${!files[@]}"; do
+          tail -c +$((sizes[k] + 1)) "${files[k]}" 2>/dev/null | grep -Eq "$re" && { found=1; break 2; }
+        done
+      done
+      [ -n "$found" ] || problem "no log line matching: $re (after $cmd every half second for 30 s)" ;;
     reject-log)
       shift; re="$*"
       ! grep -Eq "$re" "$DATA"/cra*.log "$OUT/stdout.log" "$OUT/ws.log" "$OUT/server.log" 2>/dev/null || problem "a log line matching: $re" ;;

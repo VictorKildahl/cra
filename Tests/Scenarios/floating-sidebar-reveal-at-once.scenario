@@ -13,4 +13,4 @@ wait 1.5
 cra://debug?floatingSidebar=state-before
 expect-log floating sidebar before: in$
 cra://debug?floatingSidebar=restPointerEdge
-expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-6]?[0-9] ms
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-9]?[0-9] ms

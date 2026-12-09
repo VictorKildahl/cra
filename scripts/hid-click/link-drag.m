@@ -106,9 +106,16 @@ int main(int argc, char** argv) {
     window.level = NSFloatingWindowLevel;
     [window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 800 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    // Waits until this window is in front at the start, at most 5 s: GitHub's virtual Mac had not shown it after the
+    // fixed 0.8 s this waited before, and the drag never started (9 Dec 2026).
+    __block void (^look)(int) = nil;
+    look = ^(int left) {
       NSDictionary* atDrop = InFront(to);
       NSDictionary* atStart = InFront(from);
+      if (([atStart[(id)kCGWindowOwnerPID] intValue] != getpid() || [atDrop[(id)kCGWindowOwnerPID] intValue] != pid) && left > 0) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ look(left - 1); });
+        return;
+      }
       if ([atDrop[(id)kCGWindowOwnerPID] intValue] != pid) {
         printf("not dragged: %s is in front at %.0f %.0f\n", [atDrop[(id)kCGWindowOwnerName] UTF8String] ?: "nothing", to.x, to.y);
         exit(3);
@@ -136,7 +143,8 @@ int main(int argc, char** argv) {
         if (gExpected && ![gExpected isEqualToString:front ? @"front" : @"behind"]) exit(4);
         exit(0);
       });
-    });
+    };
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ look(47); });
     [NSApp run];
   }
 }

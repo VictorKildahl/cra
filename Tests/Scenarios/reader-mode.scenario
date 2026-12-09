@@ -41,8 +41,8 @@ cra://debug?key=r,15,1572864
 wait 1
 cra://debug?reader=open
 expect-log reader open: offered=1 open=1 shown=1 keys=1 title=Lighthouses of the North Sea chars=[0-9]+ settings=serif/19/medium/automatic
-cra://debug?readerEval=text&js=[document.body.innerText.includes('two hundred years'), document.body.innerText.includes('town museum'), document.body.innerText.includes('Copyright'), document.body.innerText.includes('Most read'), document.body.innerText.includes('Advertisement'), document.querySelectorAll('nav, footer, script, form, aside').length].join(':')
-expect-log reader eval text: true:true:false:false:false:0
+# Polled: the reader page fills in after it is shown, later on a slow Mac (GitHub's, 9 Dec 2026).
+until-log cra://debug?readerEval=text&js=[document.body.innerText.includes('two\x20hundred\x20years'),document.body.innerText.includes('town\x20museum'),document.body.innerText.includes('Copyright'),document.body.innerText.includes('Most\x20read'),document.body.innerText.includes('Advertisement'),document.querySelectorAll('nav,footer,script,form,aside').length].join(':') reader eval text: true:true:false:false:false:0
 cra://debug?menuRows=View&label=open
 expect-log menu rows open: .*\|Hide Reader\|
 

@@ -23,6 +23,7 @@ enum PerfTests {
         ("theFirstSlowPassGetsAStack", { theFirstSlowPassGetsAStack() }),
         ("theObserversCostIsCPUNotWaiting", { theObserversCostIsCPUNotWaiting() }),
         ("aThreadClockThatStepsBackIsNoCost", { aThreadClockThatStepsBackIsNoCost() }),
+        ("aNoteBeforeTheLogOpensIsKept", { aNoteBeforeTheLogOpensIsKept() }),
     ]
 
     /// No arguments: every test, one after another. `--list`: their names. A name: that test only.
@@ -395,6 +396,27 @@ enum PerfTests {
         let d = observer.drain()
         expect(looks >= 4, "the watchdog kept looking (\(looks) looks)")
         expect(d.watchdogNs < 1_000_000, "a look whose clock went back cost nothing, not 2^64 (\(d.watchdogNs) ns)")
+    }
+
+    /// A line noted before CraLog.startSession opens cra.log (AppIconManager.applyAtLaunch takes a leftover Finder icon
+    /// off before then, #724) is written once the log opens, after the session's first line, not dropped. The Nightly's
+    /// app-icon-signature never saw "taken off the app" on GitHub's slower Mac (9 Dec 2026).
+    static func aNoteBeforeTheLogOpensIsKept() {
+        let folder = root.appendingPathComponent("log")
+        setenv("CRA_DATA_DIR", folder.path, 1)
+        // Never the real data folder: a test that ran before in this process may have fixed it already.
+        guard AppPaths.supportDir.path.hasPrefix(DataFolderPath.resolved(root).path) else {
+            expect(false, "AppPaths is the test's folder, not \(AppPaths.supportDir.path)"); return
+        }
+        CraLog.note("early: before the log opens")
+        CraLog.startSession(owner: true)
+        CraLog.note("later: after it opens")
+        CraLog.flush()
+        let lines = ((try? String(contentsOf: CraLog.file, encoding: .utf8)) ?? "").split(separator: "\n").map { String($0.dropFirst(24)) }
+        expect(lines.first?.contains("starts, pid") == true, "the session's first line comes first (\(lines))")
+        expect(lines.contains("early: before the log opens"), "the line noted before the log opened is in it (\(lines))")
+        expect(lines.firstIndex(of: "early: before the log opens") ?? .max < lines.firstIndex(of: "later: after it opens") ?? .max,
+               "in the order they were noted (\(lines))")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

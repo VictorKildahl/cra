@@ -7,6 +7,8 @@ budget rss=1000 stalls50=30
 pace 0.5
 arg --use-fake-device-for-media-stream
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+# GitHub's virtual Mac has Reduce motion on, which stops the dot's pulse.
+cra://debug?reduceMotion=off
 cra://debug?windowSize=1200x800
 cra://open?url=${ORIGIN}/features.html?n=quiet
 expect-log GET /features.html\?n=quiet

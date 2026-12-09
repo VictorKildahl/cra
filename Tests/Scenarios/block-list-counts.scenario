@@ -11,8 +11,7 @@ pace 0.5
 
 expect-log GET /blocklist-abp\.txt
 expect-log block lists: [0-9]+ domains, 1 added list, [0-9]+ rules in use from 3
-cra://debug?blockListCounts=standard
-expect-log block list counts standard: inUse=In use: [0-9]{2},[0-9]{3} rules from 3 lists\. \| adaway=[0-9],[0-9]{3} rules \| anudeep=[0-9]{2},[0-9]{3} rules \| blocklist-abp\.txt=5 rules \| mine=$
+until-log cra://debug?blockListCounts=standard block list counts standard: inUse=In use: [0-9]{2},[0-9]{3} rules from 3 lists\. \| adaway=[0-9],[0-9]{3} rules \| anudeep=[0-9]{2},[0-9]{3} rules \| blocklist-abp\.txt=5 rules \| mine=$
 
 # My filters: a domain rule, a hiding rule and one Cra can't use (a scriptlet).
 cra://debug?personalFilters=%7C%7Cmine.example%5E%5Cn%23%23.mine-ad%5Cn%23%23%2Bjs(set-constant)

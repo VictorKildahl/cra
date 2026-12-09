@@ -782,7 +782,7 @@
 #393   Tests/AskOnPageSelectionTests.swift::selectionFindsOnceThroughEveryPanelPath  1cab26ba4550
 #393   Tests/AskOnPageSelectionTests.swift::staleSelectionCannotChangeTheNewOwner  2b4dbec3c27c
 #393   Tests/BrowserManagerLifecycleTests.swift::askOnPageQuoteCase  89183fa8a8fa
-#393   Tests/Scenarios/ask-on-page.scenario  715a3bae0368
+#393   Tests/Scenarios/ask-on-page.scenario  8a9e52841bc8
 #399   Tests/EmojiLabelTests.swift::wholeEmojiWhenCellCutsAtBaseline  5dcb32192d00
 #399   Tests/EmojiLabelTests.swift::wholeEmojiWhenClipped  bec18dc87181
 #400   Tests/ChromiumWindowCornersTests.swift::squareWhenAppKitRoundsTheWindow  a137d1f29319
@@ -1381,7 +1381,7 @@
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theTintSettlesOnTheSameSpring  8ae2c3afbeba
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::aLiveSlideMovesOnlyTheNearEdge  1c22b98f9602
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::arcsSlideResizesThePageAsItGoes  b5417150d202
-#613   Tests/Scenarios/sidebar-slide-live.scenario  7b95f1a0aa33
+#613   Tests/Scenarios/sidebar-slide-live.scenario  fa69b831589f
 #613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  72bbd8acb88a
 #614   Packages/CraCore/Tests/CraCoreTests/ArchiveLimitTests.swift::theArchiveKeepsTenThousandTabs  4495b07e73e7
 #614   Tests/Scenarios/command-bar-whole-archive.scenario  757726fdd663
@@ -1704,7 +1704,7 @@
 #724   Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
 #726   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theButtonSlidesTheLibraryFromAHiddenSidebarAndBack  1521c105318e
 #726   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theButtonsSlideEasesOutInAboutAThirdOfASecond  39fad79abe89
-#726   Tests/Scenarios/library-button-slides.scenario  ddcde828c462
+#726   Tests/Scenarios/library-button-slides.scenario  3c52acac0efc
 #727   Tests/Scenarios/extension-popup-cmd-w.scenario  71fc9fb030d1
 #729   Packages/CraCore/Tests/CraCoreTests/CommandBarProfileScopeTests.swift::historyFromBeforeProfilesTakesThemFromChromium  fda6c9b60e93
 #729   Tests/StoreTests.swift::historyFromBeforeProfilesTakesThemFromChromium  64ca71182c54
@@ -1853,7 +1853,7 @@
 #806   Tests/Scenarios/favorite-remove-undo.scenario  704d6d22fa7c
 #806   Tests/StoreTests.swift::removedFavoriteComesBackOnUndo  c33625f266f6
 #807   Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::aClickRightAfterOpeningClosesTheBar  d2c109866e10
-#807   Tests/Scenarios/command-bar-quick-click.scenario  a1ae474d93fd
+#807   Tests/Scenarios/command-bar-quick-click.scenario  99e53bb1b2bf
 #809   Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::aBareHostAndItsSlashAddUp  0d996a34b235
 #809   Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::atMostTheLimitAndTheMostTypedFirst  99bebfba9225
 #809   Packages/CraCore/Tests/CraCoreTests/ImportedTypedHistoryTests.swift::chromiumTimeIsMicrosecondsSince1601  98918ec5404c
@@ -2235,7 +2235,7 @@
 #988   Tests/Scenarios/narrow-sidebar.scenario  a592b5f5d6e0
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  a05476bbdced
 #989   Packages/CraCore/Tests/CraCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  56d74537c34f
-#989   Tests/Scenarios/peek-large-window-picture.scenario  96a9a54827b2
+#989   Tests/Scenarios/peek-large-window-picture.scenario  63ff6aa5a7a0
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inDarkModeTheSheetStaysAsItWas  61d9ef19743f
 #990   Packages/CraCore/Tests/CraCoreTests/DialogPaletteTests.swift::inLightModeTheSheetIsArcsLightOne  8c5903cd8ba3
 #990   Tests/DialogTests.swift::checkLightSheet  5b4fdfc2235e
@@ -2660,7 +2660,7 @@
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::notWhereThereIsNoPage  4218e96925f7
 #1202  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
-#1202  Tests/Scenarios/reader-mode.scenario  f2b2db3eae23
+#1202  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::anySiteMovesToSafarisEngineAndBack  c778b7d4a1b4
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::everyWebPageHasTheSwitch  b6543a343d40
 #1203  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::settingsListsTheChosenSites  65db002e7a68
@@ -2715,7 +2715,7 @@
 #1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theSettingTakesAwayTheStripsWait  5e9c40949902
 #1229  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::theStripsWaitSaysWhenItEnds  5d224ec53682
 #1229  Tests/FloatingSidebarTests.swift::theWaitEndsOnTime  5b58c4851a1a
-#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  07e2028d6d85
+#1229  Tests/Scenarios/floating-sidebar-reveal-at-once.scenario  ff43f8717189
 #1229  Tests/Scenarios/floating-sidebar-reveal-on-time.scenario  9702dc39d583
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::anIPhoneOnItsSideKeepsTheBarAsItIs  1734d1d23f9e
 #1230  Packages/CraCore/Tests/CraCoreTests/MobileBarSideInsetsTests.swift::theClosedDuoOnItsSideKeepsThePageMenuClearOfTheCamera  1ff331f02b89
@@ -2759,7 +2759,7 @@
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theButtonIsASetting  8abdf58715a6
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
-#1253  Tests/Scenarios/reader-mode.scenario  f2b2db3eae23
+#1253  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
 #1262  Tests/Scenarios/tab-hover-card.scenario  8b934e99608a
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
 #1269  Tests/Scenarios/extension-normal-window.scenario  ec1963ef66d7
@@ -3209,5 +3209,5 @@ web-page-share-picker Tests/Scenarios/page-share-picker.scenario  24eeea592355
 web-page-share-tab Tests/Scenarios/page-share-tab.scenario  df5fb132612d
 web-page-shared-tab-marks Tests/Scenarios/page-shared-tab-marks.scenario  fe7fe9addc2b
 web-page-webauthn Tests/Scenarios/page-webauthn.scenario  cdc887b7e2c2
-web-recording-dot Tests/Scenarios/recording-dot.scenario  e306d6f20c9a
+web-recording-dot Tests/Scenarios/recording-dot.scenario  a000012ab950
 web-tab-menu-cast Tests/Scenarios/tab-menu-cast.scenario  dfb93f3ae074

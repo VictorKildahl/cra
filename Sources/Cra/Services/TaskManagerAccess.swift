@@ -14,8 +14,11 @@ enum TaskManagerAccess {
             return "no row for \(title) in \(rows.map(label))"
         }
         row.setAccessibilitySelected(true)
-        guard let button = all.first(where: { $0.accessibilityRole() == .button && label($0) == "End task" }) else {
-            return "no End task button"
+        // Looked for again after the pick: the dialog may put its buttons in its tree only then. The Nightly's macOS 27
+        // found none (9 Dec 2026); the ones it does find are named, so a renamed button shows.
+        let buttons = elements(under: window).filter { $0.accessibilityRole() == .button }
+        guard let button = buttons.first(where: { label($0).caseInsensitiveCompare("End task") == .orderedSame }) else {
+            return "no End task button in \(buttons.map(label))"
         }
         return button.accessibilityPerformPress() ? "pressed for \(label(row))" : "End task refused"
     }

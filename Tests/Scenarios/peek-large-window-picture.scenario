@@ -5,6 +5,7 @@
 # ~85 ms, and the picture came after the card had stopped waiting for it ("peek: from a link at …, no picture").
 # Now it asks for a JPEG (PeekLayout.screenshotParams, PeekScreenshotTests). The window is as big as the test
 # display lets it be; at least one of three Peeks must grow from the picture, as each waits at most 90 ms.
+requires real-mac it times Chromium's screenshot of a 2400×1350 window against the card's 90 ms wait, and GitHub's virtual GPU took longer every time, so each Peek opened with no picture (9 Dec 2026)
 budget rss=1200 stalls50=60
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}

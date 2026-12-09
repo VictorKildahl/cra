@@ -4,6 +4,7 @@
 # bar stayed open (GitHub #807, joodaloop, 0.1.56; likely also #722's one-off). The click here is real, through
 # the window server, and the log says it came inside those 0.6 s.
 requires screen
+requires real-mac the click must land inside the bar's first 0.6 s, and GitHub's virtual Mac delivered it 0.77 s after the bar opened in one run of two, which proves nothing (9 Dec 2026)
 env CRA_TEST_BACKGROUND=0
 budget rss=600 stalls50=10
 pace 0.05
