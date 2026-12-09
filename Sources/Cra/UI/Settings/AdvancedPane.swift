@@ -103,7 +103,7 @@ struct AdvancedPane: View {
                 SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
                 SettingsPlainRow("Power saving mode",
-                                 detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery keeps the shadow while the Mac is plugged in.",
+                                 detail: "See-through windows go without their shadow, so macOS doesn’t keep redrawing an idle window, and a page loading in a window behind shows its loading bar still. On some Macs that saves a few watts. The window loses its outline against what’s behind it. On battery does this only while the Mac runs on its battery.",
                                  trailing: {
                                      Picker("Power saving mode", selection: $store.settings.powerSaving) {
                                          ForEach(PowerSaving.allCases, id: \.self) { Text($0.title).tag($0) }
