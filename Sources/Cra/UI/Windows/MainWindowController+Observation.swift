@@ -384,11 +384,13 @@ extension MainWindowController {
 
     /// For test hooks: a menu's rows, "|" between rows, "──" for a separator, "▸" after a submenu,
     /// " (off)" after a dimmed row, " ⌥" after a row ⌥ shows in place of the one before it.
-    static func menuReadout(_ menu: NSMenu) -> String {
+    static func menuReadout(_ menu: NSMenu, icons: Bool = false) -> String {
         menu.items.map { item -> String in
             if item.isSeparatorItem { return "──" }
             if let swatches = item.view as? GroupColorSwatches { return swatches.debugReadout }
-            return item.title + (item.submenu != nil ? " ▸" : "") + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
+            let icon = icons && item.requestsVisibleImage ? "[icon]" : ""
+            let title = icon + item.title + (item.submenu != nil ? " ▸" : "")
+            return title + (item.isEnabled ? "" : " (off)") + (item.isAlternate ? " ⌥" : "")
         }.joined(separator: "|")
     }
 
@@ -399,7 +401,7 @@ extension MainWindowController {
     /// name in edit if the row opened one. `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
-    func testTabMenu(_ n: Int, label: String, run: String?, split: Bool = false, folder: Bool = false, group: Bool = false) {
+    func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -453,7 +455,7 @@ extension MainWindowController {
             let rows = item.title == "Move to Folder"
                 ? item.submenu!.items.map { $0.isSeparatorItem ? "──" : String(repeating: "› ", count: $0.indentationLevel) + $0.title + ($0.state == .on ? " ✓" : "") }
                     .joined(separator: "|")
-                : Self.menuReadout(item.submenu!)
+                : Self.menuReadout(item.submenu!, icons: icons)
             CraLog.note("\(kind) \(label) \(item.title): \(rows)")
         }
         let all = menu.items + menu.items.flatMap { $0.submenu.map(flat) ?? [] }

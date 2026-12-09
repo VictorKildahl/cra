@@ -1530,7 +1530,7 @@
 #659   Tests/Scenarios/little-window-close-button-bystander.scenario  7bffb141a08c
 #659   Tests/Scenarios/little-window-close-other-display.scenario  ec85d0fd2940
 #660   Tests/Scenarios/extension-store-copy-install-type.scenario  4b8996fb57e7
-#662   Tests/Scenarios/folder-menu-move-to.scenario  3a945485c54c
+#662   Tests/Scenarios/folder-menu-move-to.scenario  3f393405fff8
 #662   Tests/StoreTests.swift::moveFolderToSpace  9ed4ea1a093d
 #663   Packages/CraCore/Tests/CraCoreTests/DeveloperBarPanelTests.swift::heightIsArcs  7de41cb263bd
 #663   Packages/CraCore/Tests/CraCoreTests/DeveloperBarPanelTests.swift::onlyTheDeveloperBarEditsInPlace  e871845b80d7

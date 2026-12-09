@@ -8,5 +8,5 @@ wait 1
 cra://debug?folderMenu=1&label=home
 expect-log folder menu home: .*Move to ▸
 expect-log folder menu home Move to: .*Home\|.*Work\|──\|New Space…$
-cra://debug?folderMenu=1&label=move&run=%F0%9F%92%BC%20Work
+cra://debug?folderMenu=1&label=move&run=Work
 expect-log folder menu move ran .*Work: pinned: n=stay +today: .*

@@ -31,7 +31,7 @@ struct Suggestion: Identifiable, Equatable {
     var loose = false
     /// A search engine's suggestion that is an address (a `.history` row the user may never have visited).
     var fromSearchEngine = false
-    /// A space's row: the space's name, drawn in a pill after "Focus on" with its emoji (`trailing`), as Arc does.
+    /// A space's row: the space's name, drawn in a pill after "Focus on" with its icon, as Arc does.
     var pillName: String? = nil
     /// A site the user may never have been to, whose icon is not asked for (SiteIconQueue): anything but
     /// one of the user's tabs, archived tabs or visited pages.
@@ -659,7 +659,7 @@ final class SuggestionEngine {
             let s = max(nameScore(title, triggers: [space.title.lowercased()]), CommandBarRanking.namesSpace(q, name: space.title) ? 68 : 0)
             if s > 0 && space.id != (spaceShown ?? store.focusedSpaceID) {
                 var row = Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: title,
-                                     subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s)
+                                     subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: nil, score: s)
                 row.pillName = space.title
                 out.append((row, 0))
             }
@@ -667,7 +667,7 @@ final class SuggestionEngine {
                 let m = nameScore("Move Tab to \(space.title)", triggers: ["move"])
                 if m > 0 {
                     out.append((Suggestion(id: "move:\(space.id)", kind: .moveToSpace(space.id), title: "Move Tab to \(space.title)",
-                                           subtitle: "Space", url: nil, faviconKey: nil, symbol: "arrow.right.square", trailing: space.emoji, score: m - 5), 0))
+                                           subtitle: "Space", url: nil, faviconKey: nil, symbol: "arrow.right.square", trailing: nil, score: m - 5), 0))
                 }
             }
         }

@@ -8,7 +8,7 @@ struct LibraryFilterPanel: View {
     struct Chip: Identifiable {
         var id: String
         var label: String
-        var icon: String? = nil
+        var icon: NSImage? = nil
         var on: Bool
     }
 
@@ -50,7 +50,7 @@ struct LibraryFilterPanel: View {
                     ForEach(s.chips) { c in
                         Button { toggle(c.id) } label: {
                             HStack(spacing: 5) {
-                                if let icon = c.icon { Text(icon).font(.system(size: 13)) }
+                                if let icon = c.icon { Image(nsImage: icon).accessibilityHidden(true) }
                                 Text(c.label).font(.system(size: 14, weight: c.on ? .semibold : .regular))
                             }
                             .foregroundStyle(c.on ? (dark ? Color.black : .white) : ink.opacity(0.7))

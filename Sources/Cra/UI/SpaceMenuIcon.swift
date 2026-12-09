@@ -1,14 +1,13 @@
 import AppKit
 
-/// A space's icon at menu size, as Arc shows it before Tabs ▸ "Open in <space>": the emoji, or the
-/// SF Symbol picked in its icon picker; nil for a space with neither. A picture the user chose comes first, in full colour.
+/// Renders a Space's chosen picture, symbol or emoji beside its name in Space pickers.
 @MainActor
 enum SpaceMenuIcon {
     private static var cache: [String: NSImage] = [:]
 
-    static func image(for space: Space) -> NSImage? {
-        if let data = space.iconImage, !data.isEmpty { return SpaceIconImage.image(data, points: 16) }
-        return image(emoji: space.emoji, symbol: space.symbol)
+    static func image(for space: Space, size: CGFloat = 13) -> NSImage? {
+        if let data = space.iconImage, !data.isEmpty { return SpaceIconImage.image(data, points: ceil(size * 16 / 13)) }
+        return image(emoji: space.emoji, symbol: space.symbol, size: size)
     }
 
     /// An emoji drawn in a 16 pt square, or a template SF Symbol (tinted by its view); nil for neither.

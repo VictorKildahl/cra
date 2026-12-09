@@ -1805,7 +1805,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             if let space = little?.openInSpace {
                 let title = SpaceMenuTitle.named(space.title, prefix: "Open in ")
                 SpaceMenuTitle.apply(title, to: item)
-                item.image = SpaceMenuIcon.image(for: space)
             }
             return little != nil
         case "littleWindowOpenInMenu": return keyLittleWindow?.hasPage ?? false
