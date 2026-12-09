@@ -1,23 +1,24 @@
-/// The tab Arc shows after the selected one closes (GitHub #105). Arc 1.171, offline copy driven
-/// through its menus, 2 Nov 2026:
-/// - It goes back to the tab shown just before, if that one still has a page: not when it was
-///   closed (a pinned tab ⌘W unloaded) or hasn't loaded since launch. Only that one tab counts;
-///   Arc doesn't walk further back, nor to the tab the closed one was opened from. "Shown just
-///   before" is per window and includes a space switch: the tab left in the other space counts,
-///   and as it's in another space, nothing goes back to it. Closing one pane of a split keeps
-///   the tab shown before the split.
+/// The tab shown after the selected one closes (GitHub #105, #1443). Arc 1.171, offline copy driven through its menus,
+/// 2 Nov 2026, and Arc 1.176.1, 9 Dec 2026:
+/// - Arc goes back to the tab shown just before, if that one still has a page: not when it was closed (a pinned tab ⌘W
+///   unloaded) or hasn't loaded since launch, nor to the tab the closed one was opened from. Only that one tab counts in
+///   Arc. Cra walks further back (Victor, 9 Dec 2026, #1443, Cra's own): through the tabs the window showed before,
+///   newest first, to the first that still has a page in the same space, as a Favorite's ⌘W does in Arc (#870). So
+///   pinned P1 → pinned P2 → new tab, close it → P2, close P2 → P1, where Arc shows nothing. "Shown before" is per
+///   window and includes a space switch: a tab left in another space is skipped. Closing one pane of a split keeps the
+///   split on screen.
 /// - Otherwise an unpinned tab hands over to its neighbour among the Today rows on screen, the one
 ///   above first, loaded or not: an open folder's tabs count, a closed folder's don't. A pinned
 ///   tab or favorite hands over to nothing, and so does the last tab.
 public enum CloseSuccessor {
     /// - Parameters:
-    ///   - previous: the tab shown in this window just before `closing`, if it is still in the
-    ///     same space.
-    ///   - hasPage: whether a tab's page is loaded.
+    ///   - shownBefore: the tabs this window showed before `closing`, newest first (ShownTabs).
+    ///   - counts: whether a tab is one to go back to: still open, in the same space, with its page loaded and not a
+    ///     Favorite closed with ⌘W (`counts(hasPage:closedWithCmdW:)`).
     ///   - list: the Today tabs shown as rows, top to bottom, `closing` among them; empty for a
     ///     pinned tab.
-    public static func next<ID: Equatable>(closing: ID, previous: ID?, hasPage: (ID) -> Bool, list: [ID]) -> ID? {
-        if let previous, previous != closing, hasPage(previous) { return previous }
+    public static func next<ID: Equatable>(closing: ID, shownBefore: [ID], counts: (ID) -> Bool, list: [ID]) -> ID? {
+        if let back = shownBefore.first(where: { $0 != closing && counts($0) }) { return back }
         guard let i = list.firstIndex(of: closing) else { return nil }
         if i > 0 { return list[i - 1] }
         return i + 1 < list.count ? list[i + 1] : nil
@@ -61,13 +62,13 @@ public enum CloseSuccessor {
     /// same space), else nothing. A Favorite split still hands over to nothing, as a pinned split does (Arc 1.171).
     public static func afterDeselectedFavorite<ID: Equatable>(closing: ID, isSplit: Bool, shownBefore: [ID],
                                                              counts: (ID) -> Bool) -> ID? {
-        isSplit ? nil : shownBefore.first { $0 != closing && counts($0) }
+        afterPinned(closing: closing, isSplit: isSplit, shownBefore: shownBefore, counts: counts)
     }
 
-    /// A pinned tab or favorite closing (it unloads): back to the previous tab while it has a
-    /// page, else nothing. A pinned split hands over to nothing even then (Arc 1.171).
-    public static func afterPinned<ID: Equatable>(closing: ID, isSplit: Bool, previous: ID?, hasPage: (ID) -> Bool) -> ID? {
-        isSplit ? nil : next(closing: closing, previous: previous, hasPage: hasPage, list: [])
+    /// A pinned tab or favorite closing (it unloads): back through the tabs shown before to the first that `counts`,
+    /// else nothing (#1443). A pinned split hands over to nothing even then (Arc 1.171).
+    public static func afterPinned<ID: Equatable>(closing: ID, isSplit: Bool, shownBefore: [ID], counts: (ID) -> Bool) -> ID? {
+        isSplit ? nil : next(closing: closing, shownBefore: shownBefore, counts: counts, list: [])
     }
 }
 

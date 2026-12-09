@@ -1,0 +1,60 @@
+# promise: #1443
+# ⌘W tab after tab walks back through the tabs the window showed, past the ones already closed, as a Favorite's ⌘W does
+# (#870). Pinned P1, pinned P2, a new tab T: ⌘W on T shows P2, ⌘W on P2 shows P1. Before, the second ⌘W showed nothing:
+# Cra went back one step only, as Arc does (1.171, 1.176.1), and that step was the closed T. Today tabs V, Z, X, Y
+# picked Z → X → Y → X → Z: ⌘W on Z shows X, ⌘W on X shows Y (Arc: V, the row above). CloseSuccessor.next and
+# afterPinned walk SidebarStore's per-window ShownTabs.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=p1
+expect-log n=p1 HTTP
+wait 1
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=p2
+expect-log n=p2 HTTP
+wait 1
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=t1
+expect-log n=t1 HTTP
+wait 1
+cra://debug?selectedTab=start
+expect-log selected tab start: \S+n=t1$
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=first
+expect-log selected tab first: \S+n=p2$
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=second
+expect-log selected tab second: \S+n=p1$
+reject-log selected tab second: none$
+cra://open?url=${PAGE}?n=yy
+expect-log n=yy HTTP
+cra://open?url=${PAGE}?n=xx
+expect-log n=xx HTTP
+cra://open?url=${PAGE}?n=zz
+expect-log n=zz HTTP
+cra://open?url=${PAGE}?n=vv
+expect-log n=vv HTTP
+wait 1
+cra://debug?selectTab=n=zz
+wait 0.5
+cra://debug?selectTab=n=xx
+wait 0.5
+cra://debug?selectTab=n=yy
+wait 0.5
+cra://debug?selectTab=n=xx
+wait 0.5
+cra://debug?selectTab=n=zz
+wait 0.5
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=third
+expect-log selected tab third: \S+n=xx$
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=fourth
+expect-log selected tab fourth: \S+n=yy$
+reject-log selected tab fourth: \S+n=vv$
