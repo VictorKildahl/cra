@@ -2417,6 +2417,7 @@
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
+#1068  Tests/Scenarios/window-opaque-when-flat.scenario  5ee0e0d170ea
 #1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  b19e2b7c219f
 #1069  Tests/Scenarios/space-swipe-shared-favorites-still.scenario  5f1b93bb592c
 #1070  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theFloatingSidebarGoesAsTheDockedOne  07a5ee3abe84
