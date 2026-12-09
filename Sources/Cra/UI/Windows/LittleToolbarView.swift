@@ -196,7 +196,7 @@ final class LittleToolbarView: NSView {
         let padlock = tones.map { NSColor($0.padlock) } ?? LittlePalette.insecure
         search.isHidden = LittleAddressAccessory.pick(showsProfile: showsProfile, insecure: insecure) == .profileIndicator
         search.layer?.backgroundColor = insecure ? padlock.withAlphaComponent(0.10).cgColor : nil
-        search.image = SidebarSymbols.image(insecure ? "lock.open" : "magnifyingglass", size: 13, weight: .medium)
+        search.image = SidebarSymbols.addressImage(insecure ? "lock.open" : "magnifyingglass", size: 13)
         search.contentTintColor = insecure ? padlock : tones.map { NSColor($0.icon) }
         labelPadlock.isHidden = !LittleAddressAccessory.padlockInLabel(showsProfile: showsProfile, insecure: insecure)
         labelPadlock.image = SidebarSymbols.image("lock.open", size: 12, weight: .medium)

@@ -363,7 +363,7 @@ final class CommandBarView: NSView {
             leadingIcon.frame.size = NSSize(width: 20, height: 20)
         } else {
             leadingIcon.imageScaling = .scaleNone
-            if case .symbol(let name) = glyph { leadingIcon.image = SidebarSymbols.image(name, size: 12, weight: .medium) }
+            if case .symbol(let name) = glyph { leadingIcon.image = SidebarSymbols.addressImage(name, size: 12) }
             leadingIcon.contentTintColor = NSColor.labelColor.withAlphaComponent(0.85)
             leadingIcon.layer?.masksToBounds = false
             leadingIcon.frame.size = NSSize(width: 22, height: 22)
@@ -912,7 +912,7 @@ final class CommandBarRowView: NSView {
             }
             emoji.isHidden = true
             icon.isHidden = false
-            icon.image = SidebarSymbols.image(s.symbol ?? "globe", size: 14, weight: .medium)
+            icon.image = SidebarSymbols.addressImage(s.symbol ?? "globe", size: 14)
             icon.imageScaling = .scaleNone
             icon.contentTintColor = selected ? .white : ink
         }
