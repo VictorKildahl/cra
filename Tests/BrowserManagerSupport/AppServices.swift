@@ -96,6 +96,12 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         func keepsActive(url: String) -> Bool { keepActiveHosts.contains(URL(string: url)?.host ?? "") }
         var defaultLinkDestination: LinkDestination = .littleWindowInUse
         var linkRoutes: [LinkRoute] = []
+        /// Settings ▸ Pages ▸ Dark websites and its sites kept light (#1452), by host; AppSettings matches subdomains.
+        var darkenWebsites = false
+        var keptLightHosts: Set<String> = []
+        func keptLightCSS(url: String) -> String {
+            darkenWebsites && keptLightHosts.contains(URL(string: url)?.host ?? "") ? KeptLightPage.css : ""
+        }
     }
     func cookieBannerCSS(item: UUID) -> String? { settings.blockCookieBanners ? "#onetrust-banner-sdk { display: none !important; }" : nil }
     func themeDataCSS(item: UUID, systemDark: Bool) -> String? {

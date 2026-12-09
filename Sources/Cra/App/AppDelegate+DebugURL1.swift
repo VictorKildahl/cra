@@ -120,6 +120,13 @@ extension AppDelegate {
             }
             return true
         }
+        // keptLight=state: Dark websites' sites kept light (#1452) and the open pages that have their stylesheet, by host.
+        if dict["keptLight"] != nil {
+            let sites = store.settings.lightWebsiteList.map(\.host).joined(separator: ",")
+            let pages = mainWindows.flatMap(\.browsers.keptLightHosts).joined(separator: ",")
+            CraLog.note("kept light: sites=\(sites.isEmpty ? "none" : sites) pages=\(pages.isEmpty ? "none" : pages)")
+            return true
+        }
         if let name = dict["chromePref"] {
             CraLog.note("chrome pref \(name): " + (CraCEFRuntime.preference(name, forProfile: nil) ?? "none"))
             return true

@@ -55,6 +55,8 @@ struct SpaceStyleEditor: View {
         VStack(spacing: 0) {
             ColorPad(pad: $pad)
                 .frame(width: 340, height: 340)
+                // Over the pad, not in it: the pad's own drag would take a click meant for the field (#1454).
+                .overlay(alignment: .bottomLeading) { HexField(pad: $pad).padding(.leading, 16).padding(.bottom, 20) }
                 .padding(.top, 9)
             HStack(spacing: 0) {
                 pageArrow("chevron.left", to: swatchPage - 1, label: "Move to previous preset page.")
@@ -156,6 +158,12 @@ struct SpaceStyleEditor: View {
                 pad.appearance = a
                 CraLog.note("theme editor appearance \(a): card \(SpaceTheme.isLight(a, systemDark: SystemAppearance.shared.isDark) ? "light" : "dark")")
             }
+            // …or enters a hex code in the field, as typed and Return (#1454).
+            if let code = note.userInfo?["hex"] as? String {
+                let entered = SpaceThemeHex.entered(code, key: pad.key, wheel: pad.wheel)
+                if let entered { pad.key = entered; pad.held = nil }
+                CraLog.note("theme editor hex \(code): \(entered == nil ? "refused" : "entered") key=\(pad.key.joined(separator: ","))")
+            }
             if note.userInfo?["add"] != nil { (pad.key, pad.wheel) = SpaceColorWheel.adding(to: pad.key, wheel: pad.wheel, held: pad.held); pressed = true }
             if note.userInfo?["remove"] != nil { pad.key = SpaceColorWheel.removing(from: pad.key, wheel: pad.wheel, held: pad.held); pressed = true }
             // …or presses the pad that many points right of its centre, as ColorPad's press does (#754).
@@ -208,6 +216,48 @@ private struct PageArrow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)
             .accessibilityAction { if enabled { action() } }
+    }
+}
+
+/// The pad's first colour as a hex code, in the pad's bottom-left corner across from − and + (#1454, Discussion #1308,
+/// asked on Discord; not in Arc). A code typed there and Return is the space's colour, exactly; two or three codes are
+/// the gradient's colours (SpaceThemeHex). Anything else, or leaving the field without Return, puts the pad's colour back.
+/// The editor's ink at the opacities of its other controls, on a tile like the appearance toggles'.
+private struct HexField: View {
+    @Environment(\.editorInk) private var ink
+    @Binding var pad: PadState
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField("Hex", text: $text, prompt: Text("#Hex").foregroundStyle(ink.opacity(0.3)))
+            .textFieldStyle(.plain)
+            .font(.system(size: 12, weight: .medium, design: .monospaced))
+            .foregroundStyle(ink.opacity(focused ? 0.85 : 0.55))
+            .focused($focused)
+            .onSubmit(enter)
+            .frame(width: 66, height: 24)
+            .padding(.horizontal, 7)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.opacity(focused ? 0.12 : 0.06)))
+            .help("Type a hex code and press Return. Two or three codes make a gradient.")
+            .accessibilityLabel("Hex color")
+            .onAppear { show(pad.key) }
+            .onChange(of: pad.key) { _, key in if !focused { show(key) } }
+            .onChange(of: focused) { _, now in if !now { show(pad.key) } }
+            // themeEditor=hexField:<label>: what the field shows (#1454).
+            .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in
+                if let label = note.userInfo?["hexField"] as? String { CraLog.note("theme editor hex field \(label): \(text.isEmpty ? "empty" : text)") }
+            }
+    }
+
+    private func show(_ key: [String]) { text = SpaceThemeHex.shown(key) }
+
+    private func enter() {
+        if let key = SpaceThemeHex.entered(text, key: pad.key, wheel: pad.wheel) {
+            pad.key = key
+            pad.held = nil
+        }
+        show(pad.key)
     }
 }
 

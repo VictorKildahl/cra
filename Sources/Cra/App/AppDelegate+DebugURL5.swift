@@ -398,6 +398,12 @@ extension AppDelegate {
                 main.showSpaceStyleEditor(space: store.focusedSpace, click: NSPoint(x: w.frame.minX + 20, y: w.frame.maxY - y))
                 return true
             }
+            // themeEditor=hex:<codes>: codes entered in the hex field, without # (a URL's # starts its fragment), apart by
+            // commas; hexField:<label>: "theme editor hex field <label>: <text>", what the field shows (#1454).
+            if parts.count == 2, parts[0] == "hex" || parts[0] == "hexField" {
+                NotificationCenter.default.post(name: SpaceStyleTick.debugSet, object: nil, userInfo: [parts[0]: parts[1]])
+                return true
+            }
             // themeEditor=controls:<label>: "theme editor controls <label>: on|off slider=… dial=… ticks=…", where the
             // slider and the dial stand (#1214).
             if parts.count == 2, parts[0] == "controls" {

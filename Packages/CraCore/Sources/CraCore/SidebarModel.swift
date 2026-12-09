@@ -1003,6 +1003,9 @@ public struct AppSettings: Codable, Equatable {
     /// Discussion #751, not in Arc: while websites are dark, a page with no dark look of its own is drawn dark too
     /// (DarkWebsites). Off by default.
     public var darkenWebsites: Bool = false
+    /// Sites Dark websites leaves light (#1452): the Site Control Center's Dark Website row and Settings' Sites Kept
+    /// Light (DarkWebsites). nil while none, so settings saved before the list are written as they were.
+    public var lightWebsites: [KeepActiveSite]?
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
@@ -1482,6 +1485,7 @@ extension AppSettings {
         edgeToEdgeRoundedCorners = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeRoundedCorners) ?? false
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
         darkenWebsites = try c.decodeIfPresent(Bool.self, forKey: .darkenWebsites) ?? false
+        lightWebsites = try? c.decodeIfPresent([KeepActiveSite].self, forKey: .lightWebsites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc

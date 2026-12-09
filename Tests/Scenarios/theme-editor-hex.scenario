@@ -1,0 +1,37 @@
+# promise: #1454
+# The theme editor’s hex field (asked on Discord, GitHub #1454, Discussion #1308, not in Arc): a code entered there is the
+# space's colour exactly, two codes are the gradient's colours, anything else leaves the pad as it was, and the
+# field shows the pad's first colour. The colour is the space's when the editor closes and opens again on it. Codes go
+# in without # (a URL's # starts its fragment); the field takes them with or without.
+budget rss=800 stalls50=20
+pace 0.5
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Sunny","emoji":"☀️","theme":{"colors":["#F1E58A","#FBC67D"],"intensity":0.25217215013901756,"noise":0.35,"appearance":"light","vibrant":true,"accent":"#F8D558"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?themeEditor=1
+wait 1.5
+cra://debug?themeEditor=hexField:opened
+expect-log theme editor hex field opened: #F1E58A$
+cra://debug?themeEditor=hex:3b5ba5
+expect-log theme editor hex 3b5ba5: entered key=#3B5BA5,#[0-9A-F]{6}$
+cra://debug?themeEditor=hexField:one
+expect-log theme editor hex field one: #3B5BA5$
+cra://debug?themeEditor=hex:112233,445566
+expect-log theme editor hex 112233,445566: entered key=#112233,#445566$
+cra://debug?themeEditor=hex:blue
+expect-log theme editor hex blue: refused key=#112233,#445566$
+cra://debug?themeEditor=hex:3B5BA5
+expect-log theme editor hex 3B5BA5: entered key=#3B5BA5,#[0-9A-F]{6}$
+cra://debug?themeEditor=hexField:two
+expect-log theme editor hex field two: #3B5BA5$
+cra://dismiss
+wait 1.5
+# Opened again: the space keeps the code typed.
+cra://debug?themeEditor=1
+wait 1.5
+cra://debug?themeEditor=pad:reopened
+expect-log theme editor pad reopened: wheel=[a-z]+ key=#3B5BA5,
+cra://debug?themeEditor=hexField:reopened
+expect-log theme editor hex field reopened: #3B5BA5$
+cra://dismiss

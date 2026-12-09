@@ -3168,6 +3168,17 @@
 #1448  Tests/Scenarios/player-pauses-outside-document.scenario  fc655d7d9ebb
 #1449  Packages/CraCore/Tests/CraCoreTests/DarkWebsitesTests.swift::pagesSeeTheWebsitesAppearance  65141897db3a
 #1449  Tests/Scenarios/webkit-page-appearance.scenario  747454dcf842
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::keptInSettingsAndNeverReported  c1fec9fd9dda
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::pagesGetTheStylesheetOnlyWhileDarkWebsitesIsOn  09ab9116da0e
+#1452  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::theRowTogglesTheSiteWithItsSubdomains  c5f1d866262b
+#1452  Tests/BrowserManagerLifecycleTests.swift::keptLightCase  adfeb69da87e
+#1452  Tests/Scenarios/dark-websites-kept-light.scenario  34f7472fd726
+#1453  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::saysWhatSyncCarries  f5b593933a47
+#1453  Tests/Scenarios/new-profile-sync-note-off.scenario  20fdfd1e39d4
+#1453  Tests/Scenarios/new-profile-sync-note.scenario  df8bd4ca5339
+#1454  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::oneCodeIsTheFirstColourExactly  3a038b6681fe
+#1454  Packages/CraCore/Tests/CraCoreTests/AbidRequestsTests.swift::readsOneToThreeCodes  6a7b13e50729
+#1454  Tests/Scenarios/theme-editor-hex.scenario  679eaafc6f13
 #1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aDropLandsOnTheStretchedTileUnderThePointer  2690f63d9a6f
 #1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aFullLastRowIsUnchanged  1d52b85539c9
 #1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aShortLastRowFillsTheWidth  136b874115c1

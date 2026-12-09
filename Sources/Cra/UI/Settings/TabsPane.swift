@@ -7,6 +7,7 @@ import SwiftUI
 struct TabsPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsKeepActiveSites = false
+    @State private var showsKeptLightSites = false
 
     var body: some View {
         @Bindable var store = store
@@ -196,6 +197,15 @@ struct TabsPane: View {
                 SettingsSwitchRow("Dark websites",
                                   detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.",
                                   isOn: $store.settings.darkenWebsites) { SettingsArt.darkWebsites }
+                SettingsCardDivider()
+                // #1452, asked on Discord: sites Dark websites leaves light, also the Site Control Center's Dark Website.
+                SettingsPlainRow("Sites kept light", detail: keptLightDetail) {
+                    Button("Sites…") { showsKeptLightSites = true }
+                        .disabled(!store.settings.darkenWebsites)
+                }
+            }
+            .sheet(isPresented: $showsKeptLightSites) {
+                KeepActiveSitesView(list: \.lightWebsiteList, copy: .keptLight).environment(store)
             }
 
             SettingsHeader("Tabs and Favorites").padding(.top, 20)
@@ -270,6 +280,15 @@ struct TabsPane: View {
         }
         .sheet(isPresented: $showsKeepActiveSites) {
             KeepActiveSitesView().environment(store)
+        }
+    }
+
+    private var keptLightDetail: String {
+        let lead = "While Dark websites is on, pages on these sites keep their light look."
+        switch store.settings.lightWebsiteList.count {
+        case 0: return lead
+        case 1: return lead + " 1 site listed."
+        case let n: return lead + " \(n) sites listed."
         }
     }
 
