@@ -122,6 +122,7 @@ final class PictureInPictureChrome {
     static let shared = PictureInPictureChrome()
     var actions: PictureInPictureActions?
     var isPlaying = false
+    func backToTab() { actions?.backToTab() }
 }
 
 enum CraLog {

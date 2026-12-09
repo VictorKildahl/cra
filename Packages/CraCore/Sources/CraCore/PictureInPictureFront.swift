@@ -29,6 +29,9 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// Cra is in front for the window only: none of its other windows is in use.
     public private(set) var inFrontForWindow = false
 
+    /// Cra is coming forward for the window: from the press until the activation has landed.
+    public private(set) var comingForward = false
+
     public init() {}
 
     /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open
@@ -37,17 +40,25 @@ public struct PictureInPictureFront: Equatable, Sendable {
         guard !craActive else { return .none }
         guard !browserWindowElsewhere else { return .stayBehind }
         inFrontForWindow = true
+        comingForward = true
         return .comeForward
     }
 
     /// A click or a key in another of Cra's windows: the user is using Cra.
     public mutating func craUsed() {
         inFrontForWindow = false
+        comingForward = false
     }
 
     /// Cra went behind another app.
     public mutating func craLeft() {
         inFrontForWindow = false
+        comingForward = false
+    }
+
+    /// The activation has landed and the window has the keyboard, so it is the focused window by AppKit's own answer.
+    public mutating func landed() {
+        comingForward = false
     }
 
     /// Cra came forward some other way (⌘⇥, the Dock) with a video in Picture in Picture and a browser window on another
@@ -127,8 +138,9 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// Picture video comes home then). Not while Cra came forward for the window only.
     public var browserKeyIsUse: Bool { !inFrontForWindow }
 
-    /// Whether accessibility clients get the Picture in Picture window as Cra's focused window: while Cra is in front
-    /// for that window only. Otherwise they got the browser window AppKit still counts as focused, and AeroSpace, which
-    /// follows the focused window of the app that comes forward, took the user to that window's workspace on a press.
-    public var reportsWindowAsFocused: Bool { inFrontForWindow }
+    /// Whether accessibility clients get the Picture in Picture window as Cra's focused window: while Cra comes forward
+    /// for it. Otherwise they got the browser window AppKit still counts as focused, and AeroSpace, which follows the
+    /// focused window of the app that comes forward, took the user to that window's workspace on a press. Only until the
+    /// activation lands: the window has the keyboard then, and a browser window focused after that is AppKit's answer.
+    public var reportsWindowAsFocused: Bool { comingForward }
 }

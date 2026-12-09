@@ -148,13 +148,19 @@ struct PictureInPictureFrontTests {
     }
 
     /// AeroSpace follows the focused window of the app that comes forward: on a press, that was the browser window on
-    /// another workspace, and the user was taken there. While Cra is in front for the window only, the window is the
-    /// focused one; once the user is in Cra, or Cra went behind, AppKit's answer holds again.
-    @Test func whileInFrontForTheWindowItIsTheFocusedWindow() {
+    /// another workspace, and the user was taken there. While Cra comes forward for the window, the window is the
+    /// focused one; once the activation has landed, the user is in Cra, or Cra went behind, AppKit's answer holds again,
+    /// so a browser window focused after that (by a window manager's command) is the focused one.
+    @Test func whileComingForwardForTheWindowItIsTheFocusedWindow() {
         var front = PictureInPictureFront()
         #expect(!front.reportsWindowAsFocused)
         #expect(front.pressed(craActive: false) == .comeForward)
         #expect(front.reportsWindowAsFocused)
+        front.landed()
+        #expect(!front.reportsWindowAsFocused)
+        #expect(front.inFrontForWindow)
+        front.craUsed()
+        _ = front.pressed(craActive: false)
         front.craUsed()
         #expect(!front.reportsWindowAsFocused)
         _ = front.pressed(craActive: false)

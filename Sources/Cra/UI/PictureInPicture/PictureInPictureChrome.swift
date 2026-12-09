@@ -67,7 +67,7 @@ final class PictureInPictureChrome {
     var isInFrontForWindow: Bool { front.inFrontForWindow }
 
     /// The window accessibility clients get as Cra's focused window instead of AppKit's, if any: Chromium's Picture in
-    /// Picture window while Cra is in front for it only (PictureInPictureFront.reportsWindowAsFocused). It answers
+    /// Picture window while Cra comes forward for it (PictureInPictureFront.reportsWindowAsFocused). It answers
     /// AXSystemFloatingWindow (PictureInPictureAccessibility), which AeroSpace leaves alone.
     var focusedWindowForAccessibility: NSWindow? {
         guard front.reportsWindowAsFocused else { return nil }
@@ -117,6 +117,7 @@ final class PictureInPictureChrome {
         for delay in [0.15, 0.4] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak overlay] in
                 if let overlay, NSApp.isActive, PictureInPictureChrome.shared.isInFrontForWindow, !overlay.isKeyWindow { overlay.takePlaybackFocus() }
+                if delay == 0.4 { PictureInPictureChrome.shared.front.landed() }
                 landed?(delay == 0.4)
             }
         }
@@ -134,6 +135,13 @@ final class PictureInPictureChrome {
     }
 
     /// Cra is no longer in front for the window only: the user is using it, or it went behind.
+    /// Back to the video's tab (a double click, or the Back to Tab button): the user is going into Cra, so the window
+    /// stops being the focused one before the tab's window takes the keys, and a window manager follows them there.
+    func backToTab() {
+        endFront { $0.craUsed() }
+        actions?.backToTab()
+    }
+
     private func endFront(_ change: (inout PictureInPictureFront) -> Void) {
         guard front.inFrontForWindow else { return }
         change(&front)
@@ -855,7 +863,7 @@ final class PictureInPictureOverlayView: NSView {
             // A double click on the video goes back to its tab, as in Arc.
             if event.type == .leftMouseUp, g.returnsToTab(clickCount: event.clickCount) {
                 CraLog.note("pip: double click, back to tab")
-                PictureInPictureChrome.shared.actions?.backToTab()
+                PictureInPictureChrome.shared.backToTab()
             }
             return
         }
