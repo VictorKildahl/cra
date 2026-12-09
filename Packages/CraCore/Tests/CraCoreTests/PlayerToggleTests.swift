@@ -32,15 +32,28 @@ struct PlayerToggleTests {
         #expect(PlayerToggle.op(page: "none playing", cardPlaying: true) == .pause)
     }
 
-    /// The island's time: a playing card whose element is paused shows no time (Spotify's 7 s clip
-    /// stood at 0:04); the title, artist and artwork stay. Paused from the card, it still shows none.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func aPageThatPlaysOutsideTheDocumentShowsNoTime() {
+    /// The island's time on a page that plays outside the document, as Spotify does in Safari's engine.
+    /// The script reads the track (#1448), so the card shows its time and length, and keeps them once
+    /// paused from the card. A playing card whose element is paused still shows no time (Spotify's 7 s
+    /// clip stood at 0:04, #1188): that is a page whose track Cra can't read, as in Chromium.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188"), .bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func aPageThatPlaysOutsideTheDocumentShowsTheTracksTime() {
+        let track = NowPlayingMedia(title: "Say So", artist: "Doja Cat", position: 61, duration: 166.5, paused: false)
+        let playing = track.shown(cardPlaying: true, outside: false)
+        #expect(!playing.outside && playing.media.position == 61 && playing.media.duration == 166.5)
+        var stopped = track
+        stopped.paused = true
+        let paused = stopped.shown(cardPlaying: false, outside: playing.outside)
+        #expect(!paused.outside && paused.media.position == 61 && paused.media.duration == 166.5,
+                "paused from the card, the track's time stays")
+
         let clip = NowPlayingMedia(title: "Say So", artist: "Doja Cat", position: 4, duration: 7, paused: true)
-        let playing = clip.shown(cardPlaying: true, outside: false)
-        #expect(playing.outside && playing.media.position == nil && playing.media.duration == nil)
-        #expect(playing.media.title == "Say So" && playing.media.artist == "Doja Cat")
-        let paused = clip.shown(cardPlaying: false, outside: playing.outside)
-        #expect(paused.outside && paused.media.position == nil, "paused from the card, the clip's time stays hidden")
+        let unread = clip.shown(cardPlaying: true, outside: false)
+        #expect(unread.outside && unread.media.position == nil && unread.media.duration == nil,
+                "a track Cra can't read shows no time, never the clip's")
+        #expect(unread.media.title == "Say So" && unread.media.artist == "Doja Cat")
+        let unreadPaused = clip.shown(cardPlaying: false, outside: unread.outside)
+        #expect(unreadPaused.outside && unreadPaused.media.position == nil, "paused from the card, the clip's time stays hidden")
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1188")) func anElementThatPlaysIsTheCards() {

@@ -1,4 +1,5 @@
 import Foundation
+import JavaScriptCore
 import Testing
 @testable import CraCore
 
@@ -223,5 +224,86 @@ import Testing
         #expect(c.camera == 236 - 17)
         #expect(c.microphone == 236 - 41)
         #expect(c.camera - c.microphone >= NowPlayingIsland.restCallButton)
+    }
+
+    // MARK: Which element plays
+
+    /// `NowPlayingMedia.choose` run on `list`, as the page's scripts run it.
+    private func chosen(_ list: [[String: Any]]) throws -> Int {
+        let context = try #require(JSContext())
+        context.exceptionHandler = { _, error in Issue.record("script threw: \(error?.toString() ?? "?")") }
+        let json = try #require(String(data: JSONSerialization.data(withJSONObject: list), encoding: .utf8))
+        return Int(try #require(context.evaluateScript("(\(NowPlayingMedia.choose))(\(json))")).toInt32())
+    }
+
+    private func element(paused: Bool = false, ended: Bool = false, muted: Bool = false, volume: Double = 1,
+                         at time: Double = 0) -> [String: Any] {
+        ["paused": paused || ended, "ended": ended, "muted": muted, "volume": volume, "currentTime": time]
+    }
+
+    /// Spotify in Safari's engine: the page holds a muted 7 s clip that loops and plays, and the track plays from an
+    /// element never added to the page. The player reads the one you hear, not the clip, whose clock went 0 to 7 s
+    /// over and over (seen in Web Inspector on Cra 0.1.69).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func theElementYouHearComesBeforeAMutedOneThatPlays() throws {
+        let clip = element(muted: true, at: 3), track = element(at: 61)
+        #expect(try chosen([clip, track]) == 1)
+        #expect(try chosen([element(volume: 0, at: 3), track]) == 1, "a volume of 0 is as silent as muted")
+    }
+
+    /// Paused from the card, Spotify's track stays the one read. Its muted clip has played too: in sight it loops on,
+    /// out of sight WebKit pauses it, and it comes first in the list. Either way the card showed the clip's 7 s clock
+    /// again, and its bar moved the clip.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func aPausedTrackYouHeardComesBeforeAMutedClip() throws {
+        let track = element(paused: true, at: 61)
+        #expect(try chosen([element(muted: true, at: 3), track]) == 1, "the clip loops on in sight")
+        #expect(try chosen([element(paused: true, muted: true, at: 3), track]) == 1, "WebKit paused the clip out of sight")
+        #expect(try chosen([element(muted: true, at: 3), element(paused: true)]) == 0, "a track never played is no track heard")
+    }
+
+    /// One video ended and another plays, muted: the one that plays is read, as before, not the ended one, whose
+    /// clock is over and whose seeks would move it (Greptile, on #1450).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func anEndedElementYouHeardIsNotATrackHeard() throws {
+        #expect(try chosen([element(ended: true, at: 120), element(muted: true, at: 4)]) == 1)
+        #expect(try chosen([element(ended: true, at: 120), element(paused: true, at: 61)]) == 1, "a paused one still comes first")
+    }
+
+    /// With nothing to hear, the first that plays, else the first that played, else the first: as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func withNothingToHearTheRuleIsAsBefore() throws {
+        #expect(try chosen([element(paused: true), element(muted: true), element(muted: true)]) == 1)
+        #expect(try chosen([element(paused: true), element(paused: true, at: 12)]) == 1)
+        #expect(try chosen([element(paused: true), element(paused: true)]) == 0)
+        #expect(try chosen([]) == -1)
+    }
+
+    /// The whole script on a page like Spotify's in Safari's engine: the muted looping clip in the document, the track
+    /// outside it as `window.__cra.outside()` gives it. The player reads the track's time and length, not the clip's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func theScriptReadsTheTrackPlayingOutsideTheDocument() throws {
+        let context = try #require(JSContext())
+        context.exceptionHandler = { _, error in Issue.record("script threw: \(error?.toString() ?? "?")") }
+        context.evaluateScript("""
+        var window = this;
+        var navigator = { mediaSession: { metadata: { title: 'Dirty Harry', artist: 'Gorillaz', album: '', artwork: [] } } };
+        var clip = { paused: false, ended: false, muted: true, volume: 1, currentTime: 3.2, duration: 7.05, playbackRate: 1 };
+        var document = { querySelectorAll: () => [clip], querySelector: () => null };
+        var track = { paused: false, ended: false, muted: false, volume: 1, currentTime: 61, duration: 166.5, playbackRate: 1 };
+        window.__cra = { outside: () => [track] };
+        """)
+        let json = try #require(context.evaluateScript(NowPlayingMedia.script)?.toString())
+        let m = try #require(NowPlayingMedia.parse(json))
+        #expect(m.title == "Dirty Harry")
+        #expect(m.position == 61)
+        #expect(m.duration == 166.5)
+        #expect(!m.paused)
+
+        // Paused from the card, with the tab out of sight, where WebKit has paused the clip as well.
+        context.evaluateScript("track.paused = true; clip.paused = true;")
+        let pausedJSON = try #require(context.evaluateScript(NowPlayingMedia.script)?.toString())
+        let paused = try #require(NowPlayingMedia.parse(pausedJSON))
+        #expect(paused.position == 61 && paused.duration == 166.5 && paused.paused, "the track, not the clip, once paused")
     }
 }

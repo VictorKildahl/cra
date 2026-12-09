@@ -1,0 +1,53 @@
+# promise: #1448
+# The sidebar player reads the track a page plays outside the document, as Spotify does in Safari's engine: its
+# track is an element never added to the page, and the page holds a 7 s clip that is muted, loops and plays.
+# Before, "Player with artwork" read the clip, the one element in the page that played, so its bar ran 0 to 7 s
+# over and over (seen in Web Inspector on Cra 0.1.69). With the page out of sight, as here, WebKit pauses the muted
+# clip ("clip paused hidden 1"), and the card showed no time at all (#1188's rule for a paused clip). Now it reads
+# the track's time and length, and its progress bar moves the track.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "island"}
+pace 0.5
+
+cra://open?url=${WEBKIT}/sounds.html%3Fn%3Dlooping
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"outsideLooping(300)"}
+expect-log "value":"looping outside:playing clip:playing"
+cra://open?url=${PAGE}?n=other
+wait 3
+cra://debug?nowPlaying=state&label=reads
+expect-log Cra nowPlaying\[reads\] localhost playing=1
+expect-log Cra nowPlaying\[reads\] media localhost .* pos=\d+ dur=300
+
+# The progress bar moves the track, not the clip: to 200 s, which the track can't reach by playing by then.
+cra://debug?nowPlaying=seek&seconds=200
+wait 2
+cra://debug?nowPlaying=state&label=seeked
+expect-log Cra nowPlaying\[seeked\] media localhost .* pos=2\d\d dur=300
+cra://debug?selectTab=n=looping
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideTime()"}
+expect-log "value":"outside time 2\d\d 
+
+# Paused from the card, it keeps the track's time: the clip has played too, and WebKit paused it out of sight, so
+# "the first that played" was the clip again. The card is read from the other tab, as the island reads only the
+# cards it shows, after the tab has gone quiet: read while it still sounds, a paused element hides the time
+# (#1188). Paused, the bar moves the track: before, it moved the clip and the track stayed where it was.
+cra://debug?nowPlaying=toggle
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideState()"}
+expect-log "value":"outside:paused"
+wait 3
+cra://debug?selectTab=n=other
+wait 4
+cra://debug?nowPlaying=state&label=paused
+expect-log Cra nowPlaying\[paused\] localhost playing=0
+expect-log Cra nowPlaying\[paused\] media localhost .* pos=2\d\d dur=300
+cra://debug?nowPlaying=seek&seconds=100
+wait 3
+cra://debug?nowPlaying=state&label=pausedSeek
+expect-log Cra nowPlaying\[pausedSeek\] media localhost .* pos=1\d\d dur=300
+cra://debug?selectTab=n=looping
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideTime() + ' ' + outsideState()"}
+expect-log "value":"outside time 1\d\d clip paused hidden [1-9]\d* outside:paused"
