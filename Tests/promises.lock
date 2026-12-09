@@ -3132,6 +3132,10 @@
 #1444  Tests/Scenarios/safe-browsing-launch-update.scenario  32baa132ce57
 #1445  Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::loadedBackgroundPinnedTabArchives  52f520fb318e
 #1445  Tests/Scenarios/pinned-row-close-buttons.scenario  f4dfebe1b35d
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::folderRowsCarryTheMacsIcon  349ffa0e4d2b
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::lightSheetIsTheMacsSidebarColour  f73f69c48ff9
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsMoreFolderIconsSwitchIsRead  3df591fc682b
+#1446  iOS/CraUITests/BrowserTests.swift::testTheMacsFolderIconsShowInTheSpaces  db9f20502e70
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

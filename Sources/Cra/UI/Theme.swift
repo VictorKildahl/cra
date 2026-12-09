@@ -87,11 +87,8 @@ extension SpaceTheme {
     /// Arc's light-theme ink: the first theme colour pushed to ~13% brightness
     /// (Victor #F8D558 → ≈#201A0C; Arc's row titles sample 32/26/0).
     static func inkColor(_ hex: String) -> Color {
-        let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
-        var (h, s, v) = hsb(c.r, c.g, c.b)
-        s = min(1, s + 0.10); v *= 0.135
-        let o = rgb(h: h, s: s, v: v)
-        return Color(.sRGB, red: o.0, green: o.1, blue: o.2, opacity: 1)
+        let o = ink(hex)
+        return Color(.sRGB, red: o.r, green: o.g, blue: o.b, opacity: 1)
     }
 
     static func toolbarColor(_ hex: String, dark: Bool) -> Color {

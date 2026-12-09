@@ -569,7 +569,8 @@ struct BlockListsView: View {
     }
 }
 
-/// Open Source Licenses: Cra's own licence and the notices of the block list it ships.
+/// Open Source Licenses: Cra's own licence, the notices of the block list it ships and the licence of Ionicons, the
+/// font Arc's folder icons are drawn in (#1446).
 struct LicensesView: View {
     private static func text(_ name: String, _ ext: String) -> String {
         Bundle.main.url(forResource: name, withExtension: ext).flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
@@ -581,6 +582,9 @@ struct LicensesView: View {
                 Text("Cra is open source under the MIT License, © 2026 Victor Kildahl. Its code is at github.com/VictorKildahl/cra.")
                 Text(Self.text("NOTICE", "txt")).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
                     .accessibilityIdentifier("licenses-notice")
+                Text("Ionicons").font(.headline)
+                Text(Self.text("Ionicons", "txt")).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("licenses-ionicons")
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

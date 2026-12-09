@@ -2126,6 +2126,31 @@ final class SpacesTests: BrowserTestCase {
         waitForPage("Inbox")
     }
 
+    // promise: #1446
+    /// A folder's icon from the Mac shows on the phone as the Mac draws it: Arc's star on Work's front, a bulb
+    /// alone in the Ideas folder's place, in light mode and dark. The phone drew every folder plain.
+    func testTheMacsFolderIconsShowInTheSpaces() {
+        for appearance in ["light", "dark"] {
+            launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraDemoFolderIcons", "YES",
+                    "-CraFolderGlyphReadout", "YES", "-CraAppearance", appearance])
+            waitForPage("First")
+            app.buttons["bar-tabs"].tap()
+            XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+            app.buttons["bar-spaces"].tap()
+            let noThanks = app.buttons["share-prompt-no-thanks"]
+            if noThanks.waitForExistence(timeout: 5) { noThanks.tap() }
+            let work = app.buttons["space-folder-Work"]
+            XCTAssertTrue(work.waitForExistence(timeout: 5))
+            XCTAssertEqual(work.value as? String, "Closed, star inside")
+            XCTAssertEqual(app.buttons["space-folder-Ideas"].value as? String, "Closed, 💡 alone")
+            work.tap()
+            XCTAssertTrue(app.buttons["space-tab-Docs"].waitForExistence(timeout: 2))
+            XCTAssertEqual(work.value as? String, "Open, star inside")
+            keep("spaces-folder-icons-\(appearance)")
+            app.terminate()
+        }
+    }
+
     // promise: #885
     /// Twelve Spaces' icons are wider than a phone: the bar scrolls and the sheet stays on screen,
     /// its title at the 29 pt margin and its close button in the corner. The bar was a row that

@@ -2997,12 +2997,88 @@ struct MobileBrowseFollowUpTests {
 
 /// The Spaces sheet's colour and text.
 struct MobileSpacesSheetTests {
-    @Test func darkSpacesGetWhiteTextAndLightOnesDark() {
-        let phantom = MobileSpaces.sheetStyle(colors: ["#181818", "#262626"])
-        #expect(phantom == .init(fill: "#696969", lightText: true))
-        #expect(MobileSpaces.sheetStyle(colors: ["#8A57B5"])?.lightText == true, "a purple like Arc Search's")
-        #expect(MobileSpaces.sheetStyle(colors: ["#C7CAFF", "#FFE5E5"])?.lightText == false)
-        #expect(MobileSpaces.sheetStyle(colors: []) == nil)
+    /// In light mode the sheet is the colour the Mac's sidebar shows, not the first colour washed toward white:
+    /// a punchy red on the Mac came out pale on the phone (#1446).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    func lightSheetIsTheMacsSidebarColour() {
+        // A one-colour red at full intensity on Light: 74 % of the red over Arc's light material (96.5 % white),
+        // as the Mac draws it. The old wash gave #EE7E80, and an opaque theme at full intensity a third paler than on the Mac.
+        var red = SpaceTheme(colors: ["#E5383B"], intensity: 1, noise: 0, appearance: "light")
+        red.solid = true
+        let style = MobileSpaces.sheetStyle(theme: red)
+        #expect(style.fill == "#E9696C")
+        #expect(!style.lightText)
+        // Its text and folder are the Mac's: Arc's ink and Arc's folder tones of the red.
+        let tones = FolderTones(themeColor: "#E5383B", dark: false)
+        #expect(style.text == SpaceTheme.ink("#E5383B").hex)
+        #expect([style.folderEdge, style.folderFront, style.folderBack] == [tones.outline.hex, tones.front.hex, tones.back.hex])
+        // Lower, it is paler, as on the Mac.
+        red.intensity = 0.2
+        #expect(MobileSpaces.sheetStyle(theme: red).fill == "#F1BDBE")
+        // An opaque light preset at half intensity: pulled 30 % toward white, as the Mac's sidebar is.
+        #expect(MobileSpaces.sheetStyle(theme: SpaceTheme(colors: ["#C7CAFF", "#FFE5E5"], intensity: 0.5, noise: 0, appearance: "light")).fill == "#D8DAFF")
+        // A dark one stays dark, with white text and the Mac's white-over-sidebar folder.
+        let phantom = MobileSpaces.sheetStyle(theme: SpaceTheme(colors: ["#181818", "#262626"], intensity: 0.9, noise: 0, appearance: "dark"))
+        #expect(phantom.fill == "#171717")
+        #expect(phantom.lightText)
+        #expect(phantom.folderEdge == "#DCDCDC")
+        // Auto shows its light half, as macOS Light does.
+        let auto = SpaceTheme(light: SpaceTheme(colors: ["#F8D558"], intensity: 1, noise: 0, appearance: "light"),
+                              dark: SpaceTheme(colors: ["#010220"], intensity: 1, noise: 0, appearance: "dark"))
+        #expect(MobileSpaces.sheetStyle(theme: auto).fill == "#F8D558")
+    }
+
+    /// A folder's icon from Change Icon… reaches the phone, inside the folder or in its place, as the Mac draws it
+    /// under its "More folder icons" (#1446).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    func folderRowsCarryTheMacsIcon() throws {
+        var document = SidebarDocument.fresh()
+        let space = document.spaces[0]
+        var star = SidebarItem.folder("Star", parent: space.pinnedContainerID)
+        star.folderSymbol = .star
+        var gem = SidebarItem.folder("Gem", parent: space.pinnedContainerID)
+        gem.folderEmoji = "💎"
+        gem.folderIconReplaces = true
+        var plain = SidebarItem.folder("Plain", parent: space.pinnedContainerID)
+        plain.folderIcon = .white
+        var code = SidebarItem.folder("Code", parent: space.pinnedContainerID)
+        code.folderSystemSymbol = "chevron.left.forwardslash.chevron.right"
+        document.items += [star, gem, plain, code]
+        if let i = document.items.firstIndex(where: { $0.id == space.pinnedContainerID }) {
+            document.items[i].children = [star.id, gem.id, plain.id, code.id]
+        }
+        func looks(_ more: Bool) throws -> [String: MobileSpaces.FolderLook] {
+            let rows = try #require(MobileSpaces.spaces(in: document, moreFolderIcons: more).first).rows
+            return Dictionary(uniqueKeysWithValues: rows.compactMap { row in row.folder.map { (row.title, $0) } })
+        }
+        let on = try looks(true)
+        #expect(on["Star"] == .init(icon: .init(pick: .arc(.star), replacesFolder: false), style: nil))
+        #expect(on["Gem"] == .init(icon: .init(pick: .emoji("💎"), replacesFolder: true), style: nil))
+        #expect(on["Plain"] == .init(icon: .init(pick: nil, replacesFolder: false), style: .white))
+        #expect(on["Code"]?.icon.pick == .system("chevron.left.forwardslash.chevron.right"))
+        // With the Mac's switch off an emoji isn't drawn there, and an icon sits inside the folder.
+        let off = try looks(false)
+        #expect(off["Gem"]?.icon == .init(pick: nil, replacesFolder: false))
+        #expect(off["Star"]?.icon.pick == .arc(.star))
+        #expect(MobileSpaces.spaces(in: document).first?.theme == space.theme)
+    }
+
+    /// The Mac's "More folder icons" from its synced settings.json; while that file isn't on the phone, the
+    /// sidebar's own picks show (only a Mac with the switch on writes an emoji or Replace Folder).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    func theMacsMoreFolderIconsSwitchIsRead() {
+        #expect(MobileSpaces.macMoreFolderIcons(settings: Data(#"{"moreFolderIcons":true,"other":1}"#.utf8)))
+        #expect(!MobileSpaces.macMoreFolderIcons(settings: Data(#"{"moreFolderIcons":false}"#.utf8)))
+        #expect(!MobileSpaces.macMoreFolderIcons(settings: Data("{}".utf8)), "a Mac that never turned it on")
+        #expect(MobileSpaces.macMoreFolderIcons(settings: nil))
+        #expect(MobileSpaces.macMoreFolderIcons(settings: Data("not json".utf8)))
+    }
+
+    /// Arc's 24 folder glyphs are characters of the Ionicons font both apps carry.
+    @Test func everyArcFolderGlyphHasItsIonicon() {
+        let characters = FolderSymbol.allCases.map(\.ionicon)
+        #expect(Set(characters).count == FolderSymbol.allCases.count)
+        #expect(FolderSymbol.star.ionicon == "\u{f53b}")
     }
 
     /// In dark mode Arc Search draws a Space's sheet in shades of its colour at fixed perceived
