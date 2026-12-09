@@ -28,6 +28,30 @@ public enum CraCEFRuntime {
     public static var hosting = true
     public static func chromeHosting() -> Bool { hosting }
     public static func supportsSparePages() -> Bool { hosting }
+
+    private static func profileKey(_ path: String?) -> String { path ?? "Default" }
+    public static var profileLoadStates: [String: Int] = [:]
+    public static func loadState(ofProfile path: String?) -> Int { profileLoadStates[profileKey(path)] ?? 0 }
+    public static var preferences: [String: [String: String]] = [:]
+    public static var refusedPreferences: Set<String> = []
+    public static func preference(_ name: String, forProfile path: String?) -> String? { preferences[profileKey(path)]?[name] }
+    public static func setPreference(_ name: String, json: String, forProfile path: String?) -> Bool {
+        guard !refusedPreferences.contains(name) else { return false }
+        preferences[profileKey(path), default: [:]][name] = json
+        return true
+    }
+    public static func resetPreference(_ name: String, forProfile path: String?) -> Bool {
+        // Chromium's proxy preference is registered with a system-mode default: clearing a user
+        // value does not make the registered preference disappear.
+        if name == "proxy" {
+            preferences[profileKey(path), default: [:]][name] = #"{"mode":"system"}"#
+        } else {
+            preferences[profileKey(path)]?.removeValue(forKey: name)
+        }
+        return true
+    }
+    public static var profileLoadedHandler: ((String) -> Void)?
+    public static func setProfileLoadedHandler(_ handler: @escaping (String) -> Void) { profileLoadedHandler = handler }
 }
 
 @objc public enum CraLinkWindow: Int { case new, incognito, little }
@@ -60,6 +84,7 @@ open class CraBrowser {
     public var hasDevTools = false
     public var closedByPage = false
     public let isIncognito: Bool
+    public var isAgent = false
     public let profilePath: String?
     public var userInfo: Any?
     public private(set) var closeRequested = false
@@ -102,6 +127,9 @@ open class CraBrowser {
         self.init(frame: frame, url: "", delegate: nil, incognito: false, profilePath: profilePath)
         isSpare = true
     }
+    public private(set) var initialLoadResumes = 0
+    public func resumeInitialLoad() { initialLoadResumes += 1 }
+
     public func takeSpare(withURL url: String, history: [String: Any]?) {
         isSpare = false
         startedHidden = delegate?.browserStartsHidden(self) ?? false

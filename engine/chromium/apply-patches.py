@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from typing import Optional
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -97,7 +98,7 @@ def hook(work: pathlib.Path) -> None:
         p.write_text(s[:j + len(anchor)] + '      "//cra:core",\n' + s[j + len(anchor):])
 
 
-def pristine(src: pathlib.Path, path: str) -> bytes | None:
+def pristine(src: pathlib.Path, path: str) -> Optional[bytes]:
     """Chrome's own copy of a file (the checkout's HEAD), or None for a file a patch adds."""
     r = subprocess.run(["git", "-C", str(src), "show", f"HEAD:{path}"], capture_output=True)
     return r.stdout if r.returncode == 0 else None

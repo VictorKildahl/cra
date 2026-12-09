@@ -2954,6 +2954,10 @@ static BOOL g_makingSpare = NO;
     return ((__bridge NSView*)_devToolsBrowser->GetHost()->GetWindowHandle()).window;
 }
 
+- (void)resumeInitialLoad {
+  // The CEF bridge has no initial-load hold; the Chromium engine implements this.
+}
+
 - (void)loadURL:(NSString*)url {
     // An address asked for now wins over the saved list still waiting to go in.
     _pendingHistory = nil;
@@ -3987,6 +3991,11 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
         });
     }
 }
++ (void)cancelFetchesForProfile:(NSString*)profilePath {
+    // The compatibility CEF bridge has no general fetch cancellation; proxy-test callers finish
+    // logically and the bounded engine request ends on its own.
+}
+
 + (void)sendBrowserDevToolsMethod:(NSString*)method params:(NSString*)params sessionID:(NSString*)sessionID
                        completion:(void (^)(NSString* _Nullable, NSString* _Nullable))completion {
     if (g_cdpWriteFD < 0) { completion(nil, @"no DevTools pipe"); return; }

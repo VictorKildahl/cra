@@ -221,6 +221,15 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-site-icons.sh`: `SiteIconLoader` and `FaviconCache` against an HTTP server on
   127.0.0.1: a site that never answers, a dropped connection, redirects, the candidate limit, an
   icon that claims 20000 px, and a PDF served as an icon.
+- `scripts/test-profile-network-store.sh`: the production profile-network store on a throwaway
+  data folder with random login-Keychain items: independent profile records, no passwords in JSON,
+  and cleanup when a proxy or profile is removed.
+- `scripts/test-profile-proxy-settings.sh`: the production per-profile proxy preference writer
+  against the deterministic CraCEF stand-in: browser-default reset after a fixed proxy, WebRTC
+  restoration, and extension-controlled unmanaged profiles.
+- `scripts/test-profile-emulation-settings.sh`: the production emulation applier against the
+  deterministic CraCEF stand-in: a renderer that accepts only part of an override is still reset
+  when the configuration is removed.
 - `scripts/test-store.sh`: the real `SidebarStore`, `AppComposition` and importers on a
   `ManualScheduler`, against the made-up Arc and Chromium profiles in `Tests/Fixtures`.
 - `scripts/test-tidy-downloads.sh`: `TidyDownloadsService` and `TidyDownloadFiles` on real files

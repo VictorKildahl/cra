@@ -440,6 +440,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 spare.delegate = self
                 // Hold off loading the tab's URL when an MCP caller needs Network.enable armed first, using
                 // "about:blank" (not "") so a renderer-less spare starts a document and answers DevTools.
+                // Network preferences are synchronous. Emulation needs the contents that taking the
+                // spare inserts, so Chromium's initial-load hold applies it inside takeSpare.
+                _ = ProfileProxySettings.applyBeforeInitialLoad(profileID: store.profileID(item: tabID), path: spare.profilePath)
                 spare.takeSpare(withURL: loadInitialURL ? tab.url : "about:blank", history: loadInitialURL ? fill.history : nil)
                 log(tabID, "takes a spare page")
                 return spare
@@ -881,6 +884,45 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// Settings ▸ General ▸ "Load pinned tabs when Cra opens" (#1283): a pinned tab or Favorite loads behind the open tab.
     func loadInBackground(_ tabID: UUID) { loadBehind(tabID) }
+
+    /// Chromium lets a profile's network preferences and persistent developer emulation go in
+    /// before the page's first history restoration or URL load. WebKit pages are never asked and
+    /// do not support these overrides.
+    func browserShouldDelayInitialLoad(_ browser: CraBrowser) -> Bool {
+        guard !browser.isAgent else { return false }
+        let profileID = store.profileID(path: browser.profilePath)
+        let networkHeld = ProfileProxySettings.applyBeforeInitialLoad(profileID: profileID, path: browser.profilePath)
+        if browser.isIncognito {
+            guard networkHeld else { return false }
+            Task { @MainActor [weak browser] in browser?.resumeInitialLoad() }
+            return true
+        }
+        if let emulation = ProfileNetworkStore.shared.emulation(for: profileID), emulation.hasOverrides {
+            ProfileEmulationSettings.applyInitial(to: browser, emulation: emulation)
+            return true
+        }
+        guard networkHeld else { return false }
+        Task { @MainActor [weak browser] in browser?.resumeInitialLoad() }
+        return true
+    }
+
+    /// A popup's contents can start before Cra adopts them; put the profile's emulation on that target
+    /// as soon as adoption makes a DevTools session possible.
+    func browserDidAdoptContents(_ browser: CraBrowser) {
+        guard !browser.isIncognito, !browser.isAgent, let tabID = tabID(of: browser) else { return }
+        ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: store.profileID(item: tabID)), to: browser)
+    }
+
+    /// Reapplies persistent emulation in every open page after Settings changes it. New pages get it
+    /// before their first load through browserShouldDelayInitialLoad.
+    func applyProfileEmulation() {
+        for rt in runtimes.values {
+            let browser = rt.browser
+            guard !browser.isIncognito, !browser.isAgent, !browser.isClosed else { continue }
+            let profileID = store.profileID(path: browser.profilePath)
+            ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: profileID), to: browser)
+        }
+    }
 
     /// Only a page `loadBehind` makes starts hidden. Every other page starts shown, as Chromium makes it:
     /// a tab in front or selected later, an agent's tab that is never shown, a spare (the tab that takes it
@@ -3444,6 +3486,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     func browserDidClose(_ browser: CraBrowser) {
+        ProfileEmulationSettings.forget(browser)
         closingBrowsers[ObjectIdentifier(browser)] = nil
         guard let id = tabID(of: browser) else { return }
         let ask = runtimes[id]?.closeQuestion

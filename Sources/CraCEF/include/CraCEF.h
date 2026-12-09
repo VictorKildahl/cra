@@ -152,6 +152,15 @@ CRA_EXPORT @interface CraSSLStatus : NSObject
 /// page in front (#552). Asked as the page is made and as a tab takes a spare; without it, pages start shown.
 - (BOOL)browserStartsHidden:(CraBrowser *)browser;
 
+/// Chromium only: the page's contents exist but its first saved-history restoration or URL load has
+/// not started. Return YES to hold that load while putting profile network preferences and persistent
+/// emulation in place, then call -resumeInitialLoad exactly once. WebKit pages are never asked.
+- (BOOL)browserShouldDelayInitialLoad:(CraBrowser *)browser;
+
+/// Chromium only: a popup or extension-created page's already-created contents were adopted into this
+/// browser. Unlike -browserShouldDelayInitialLoad:, the first navigation may already have started.
+- (void)browserDidAdoptContents:(CraBrowser *)browser;
+
 /// Chrome's notice for this page's full screen or locks, or None when it ends; `force`: show it again even when
 /// it hasn't changed (the page asked again). Cra shows it as Arc's toast.
 - (void)browser:(CraBrowser *)browser exclusiveAccessNotice:(CraExclusiveAccessNotice)notice force:(BOOL)force;
@@ -363,6 +372,9 @@ CRA_EXPORT @interface CraBrowser : NSObject
 /// (as -initWithFrame:…history: takes it) with `url` as its current entry.
 - (void)takeSpareWithURL:(NSString *)url history:(nullable NSDictionary<NSString *, id> *)history;
 
+/// Starts an initial load held by -browserShouldDelayInitialLoad:. Does nothing when this page's
+/// first load was not held.
+- (void)resumeInitialLoad;
 - (void)loadURL:(NSString *)url;
 - (void)goBack;
 - (void)goForward;
@@ -726,6 +738,8 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 + (void)fetchPluginURL:(NSString *)url headers:(nullable NSDictionary<NSString *, NSString *> *)headers
           profilePath:(nullable NSString *)profilePath
            completion:(void (^)(NSInteger status, NSString *finalURL, NSString *mimeType, NSString *body))completion;
+/// Cancels unanswered fetches for one profile where the engine supports it (the explicit proxy test).
++ (void)cancelFetchesForProfile:(nullable NSString *)profilePath;
 /// Same, inside an attached target's session (Target.attachToTarget with flatten).
 + (void)sendBrowserDevToolsMethod:(NSString *)method params:(NSString *)params sessionID:(nullable NSString *)sessionID
                        completion:(void (^)(NSString * _Nullable result, NSString * _Nullable error))completion;
@@ -800,6 +814,11 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// Arc's command bar Delete Suggestion does (GitHub #779). NO when the profile hasn't loaded or `url` isn't an
 /// address; this doesn't load the profile.
 + (BOOL)deleteHistoryURL:(NSString *)url profilePath:(nullable NSString *)profilePath;
+/// Holds a proxy password in Chromium memory for one exact account, for a one-shot connection test
+/// whose password has not been saved. Never written to disk; clear it when the test finishes. Does
+/// nothing on CEF.
++ (void)setTemporaryProxyCredential:(NSString *)account password:(NSString *)password;
++ (void)clearTemporaryProxyCredential:(NSString *)account;
 /// Whether a profile (nil is Default) has loaded in this session: 2 ready, 1 loading (its prefs are being
 /// read), 0 not asked for, so nothing in this process has its Preferences file open.
 + (NSInteger)loadStateOfProfile:(nullable NSString *)profilePath;

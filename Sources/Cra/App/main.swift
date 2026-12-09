@@ -1,5 +1,6 @@
 import AppKit
 import CraCEF
+import CraCore
 
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
@@ -62,6 +63,9 @@ MainActor.assumeIsolated {
         ProfileCleanup.run()
         // Agents' empty profiles (tab_open clean=true) from an earlier run: Chromium held them open until it quit.
         ProfileCleanup.remove(MCPCleanProfile.leftovers(in: ProfileCleanup.chromiumFolders))
+        // Connection tests use a hidden Chromium profile. Chromium holds a loaded one open until
+        // quit, so a previous test's cache and preferences go away before the engine starts.
+        ProfileCleanup.remove(ProfileCleanup.chromiumFolders.filter(ProxyConnectionTestProfile.isDirectory))
     }
 
     // Claude in Chrome pauses while only some profiles are open to agents (Discussion #1183).

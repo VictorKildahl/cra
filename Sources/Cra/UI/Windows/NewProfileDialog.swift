@@ -7,18 +7,19 @@ import SwiftUI
 /// ticked; Create Profile makes the profile and moves the ticked spaces onto it.
 struct NewProfileDialog: View {
     let spaces: [Space]
-    let onCreate: (String, Set<UUID>) -> Void
+    let onCreate: (String, Set<UUID>, Bool) -> Void
     let onCancel: () -> Void
     @State private var name = ""
     @State private var ticked: Set<UUID>
     @State private var choosingSpaces = false
+    @State private var configureNetwork = false
     @FocusState private var focused: Bool
 
     static let card = DialogTheme.card
     static let body = DialogTheme.body
     private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
 
-    init(spaces: [Space], ticked: Set<UUID>, onCreate: @escaping (String, Set<UUID>) -> Void, onCancel: @escaping () -> Void) {
+    init(spaces: [Space], ticked: Set<UUID>, onCreate: @escaping (String, Set<UUID>, Bool) -> Void, onCancel: @escaping () -> Void) {
         self.spaces = spaces
         self.onCreate = onCreate
         self.onCancel = onCancel
@@ -27,7 +28,7 @@ struct NewProfileDialog: View {
 
     var body: some View {
         if choosingSpaces {
-            ProfileSpacesStep(spaces: spaces, ticked: $ticked, onBack: { choosingSpaces = false }) { onCreate(trimmed, ticked) }
+            ProfileSpacesStep(spaces: spaces, ticked: $ticked, onBack: { choosingSpaces = false }) { onCreate(trimmed, ticked, configureNetwork) }
         } else {
             nameStep
         }
@@ -35,7 +36,7 @@ struct NewProfileDialog: View {
 
     private func next() {
         guard !trimmed.isEmpty else { return }
-        if spaces.isEmpty { onCreate(trimmed, []) } else { choosingSpaces = true }
+        if spaces.isEmpty { onCreate(trimmed, [], configureNetwork) } else { choosingSpaces = true }
     }
 
     private var nameStep: some View {
@@ -74,13 +75,26 @@ struct NewProfileDialog: View {
             .font(.system(size: 11))
             .foregroundStyle(Color(hex: "#8F929E"))
             .padding(.top, 4)
+            Button { configureNetwork.toggle() } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: configureNetwork ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(configureNetwork ? Color(hex: "#7B7FD7") : Color(hex: "#5B616F"))
+                    Text("Configure network and emulation after creation")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color(hex: "#B7BAC5"))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
             HStack(spacing: 8.5) {
                 Spacer()
                 DialogButton(title: "Cancel", key: "ESC", enabled: true, primary: false, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 DialogButton(title: "Next", key: "↩", enabled: !trimmed.isEmpty, primary: true, action: next)
             }
-            .padding(.top, 27)
+            .padding(.top, 19)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 38.5)

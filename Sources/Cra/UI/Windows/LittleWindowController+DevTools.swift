@@ -269,6 +269,7 @@ extension LittleWindowController {
     }
 
     func browserDidClose(_ browser: CraBrowser) {
+        ProfileEmulationSettings.forget(browser)
         browser.containerView.removeFromSuperview()
         guard self.browser === browser else { return }
         // Leave on "Leave site?", or a page with nothing to ask (#944): the window goes with it below.

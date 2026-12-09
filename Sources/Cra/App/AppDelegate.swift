@@ -566,6 +566,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ChromiumProfileNames.apply(store: store)
         // …and Dark websites (Discussion #751).
         DarkWebsitesSetting.apply(store: store)
+        // …and managed per-profile proxy settings.
+        ProfileProxySettings.apply(store: store)
         // …and no "Sync history" card on chrome://history (#1344).
         ChromeSyncPromoSetting.apply(store: store)
         for w in mainWindows {
@@ -604,6 +606,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Chromium calls each profile what Cra does, after a rename too (#666).
         store.onProfileNamesChanged = { [store] in ChromiumProfileNames.apply(store: store) }
         ChromiumProfileNames.apply(store: store)
+        observeChanges(of: { ExtensionStore.shared.proxyControllers }) { [store] _ in
+            ProfileProxySettings.apply(store: store)
+        }
+        observeChanges(of: { ProfileNetworkStore.shared.records.mapValues(\.emulation) }) { [weak self] _ in
+            guard let self else { return }
+            for window in mainWindows { window.browsers.applyProfileEmulation() }
+            for window in littleWindows {
+                guard let browser = window.browser, !browser.isIncognito, !browser.isAgent, !browser.isClosed else { continue }
+                ProfileEmulationSettings.apply(ProfileNetworkStore.shared.emulation(for: window.state.profileID), to: browser)
+            }
+        }
+        ProfileProxySettings.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).
         ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.profiles.map(\.directoryName) ?? []) }
         observeChanges(of: { [store] in store.profiles.map(\.directoryName) }) { _ in ExtensionStore.shared.pushManagedExtensions() }
@@ -2656,6 +2670,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func showSettingsWindow(on tab: SettingsTab) {
         showSettingsWindow()
         settingsController?.show(tab)
+    }
+
+    /// Settings ▸ Profiles with `profileID` selected, used when profile creation asks to continue
+    /// into its optional advanced network settings.
+    func showProfileSettings(profileID: UUID?) {
+        showSettingsWindow()
+        settingsController?.showProfile(profileID)
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).

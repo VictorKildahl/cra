@@ -1,0 +1,50 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1799,6 +1799,8 @@
+ 
+   if (is_mac) {
+     sources += [
++      "//cra/proxy_auth.h",
++      "//cra/proxy_auth.mm",
+       "app_controller_mac.mm",
+       "browser_process_platform_part_mac.mm",
+       "chrome_browser_application_mac.mm",
+@@ -1870,6 +1872,7 @@
+       "QuartzCore.framework",
+       "SafariServices.framework",
+       "ScreenCaptureKit.framework",
++      "Security.framework",
+       "SecurityInterface.framework",
+       "UserNotifications.framework",
+       "UniformTypeIdentifiers.framework",
+
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -58,6 +58,7 @@
+ #include "build/android_buildflags.h"
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
++#include "cra/proxy_auth.h"
+ #include "build/config/chromebox_for_meetings/buildflags.h"  // PLATFORM_CFM
+ #include "chrome/browser/accessibility/caption_settings_dialog.h"
+ #include "chrome/browser/accessibility/page_colors_controller.h"
+@@ -7598,6 +7599,17 @@
+                                        std::move(auth_required_callback));
+   }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
++
++#if BUILDFLAG(IS_MAC)
++  // Cra: a profile's fixed HTTP/HTTPS proxy can have credentials saved in the macOS
++  // Keychain. Supplying them here keeps them out of URLs, command lines, prefs and
++  // logs; a miss or a wrong first attempt falls through to Chromium's normal prompt.
++  if (auto cra_login_delegate = cra::CreateProxyLoginDelegate(
++          auth_info, browser_context, first_auth_attempt,
++          &auth_required_callback)) {
++    return cra_login_delegate;
++  }
++#endif
+ 
+   if (!http_auth_coordinator_) {
+     http_auth_coordinator_ = CreateHttpAuthCoordinator();

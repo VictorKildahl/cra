@@ -34,6 +34,8 @@ struct ProfilesPane: View {
         .padding(.horizontal, SettingsMetrics.paneInset)
         .padding(.top, SettingsMetrics.paneTop)
         .padding(.bottom, SettingsMetrics.paneBottom)
+        .onAppear { selectRequestedProfile() }
+        .onChange(of: nav.requestedProfile) { _, _ in selectRequestedProfile() }
     }
 
     // MARK: List
@@ -69,6 +71,12 @@ struct ProfilesPane: View {
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous).fill(Color(nsColor: SettingsPalette.card)))
         .overlay(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous).strokeBorder(Color.settingsHairline, lineWidth: 1))
+    }
+
+    private func selectRequestedProfile() {
+        guard let requested = nav.requestedProfile else { return }
+        selected = requested
+        nav.requestedProfile = nil
     }
 
     private func profileRow(_ name: String, id: UUID?, current: UUID?) -> some View {
@@ -145,6 +153,11 @@ struct ProfilesPane: View {
                 spellCheckRow(profileID: profileID)
             }
             .padding(.top, 9)
+
+            SettingsHeader("Network").padding(.top, 14)
+            SettingsCard { ProfileNetworkEditor(profileID: profileID, store: store) }
+            SettingsCard { ProfileEmulationEditor(profileID: profileID) }
+                .padding(.top, 9)
 
             SettingsHeader("Your Data and Settings").padding(.top, 14)
             SettingsCard {

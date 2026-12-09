@@ -125,6 +125,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
+    func profileID(path: String?) -> UUID? { nil }
     var itemSpaces: [UUID: UUID] = [:]
     /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
     var sharedFavoriteItems: Set<UUID> = []
@@ -251,6 +252,44 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
 }
 typealias AppSettings = SidebarStore.Settings
+
+/// Network and emulation are nil in the lifecycle harness unless a test seeds them; the production
+/// stores and Keychain are covered by their own harnesses.
+@MainActor final class ProfileNetworkStore {
+    static let shared = ProfileNetworkStore()
+    var managedProxyProfiles: Set<String> = []
+    var emulations: [String: ProfileEmulationConfiguration] = [:]
+    func managesProxy(for profileID: UUID?) -> Bool { managedProxyProfiles.contains(profileID?.uuidString.lowercased() ?? "default") }
+    func emulation(for profileID: UUID?) -> ProfileEmulationConfiguration? { emulations[profileID?.uuidString.lowercased() ?? "default"] }
+}
+
+@MainActor enum ProfileProxySettings {
+    private(set) static var initialLoadApplications: [(profileID: UUID?, path: String?)] = []
+    static func applyBeforeInitialLoad(profileID: UUID?, path: String?) -> Bool {
+        initialLoadApplications.append((profileID, path))
+        return ProfileNetworkStore.shared.managesProxy(for: profileID)
+    }
+}
+
+@MainActor enum ProfileEmulationSettings {
+    private(set) static var initialApplications: [ObjectIdentifier] = []
+    private(set) static var applications: [ObjectIdentifier] = []
+    private(set) static var forgotten: [ObjectIdentifier] = []
+    static func applyInitial(to browser: CraBrowser, emulation: ProfileEmulationConfiguration) {
+        initialApplications.append(ObjectIdentifier(browser))
+        browser.resumeInitialLoad()
+    }
+    static func apply(_ emulation: ProfileEmulationConfiguration, to browser: CraBrowser, completion: (@MainActor (Bool) -> Void)? = nil) {
+        applications.append(ObjectIdentifier(browser))
+        completion?(true)
+    }
+    static func apply(_ emulation: ProfileEmulationConfiguration?, to browser: CraBrowser) {
+        applications.append(ObjectIdentifier(browser))
+    }
+    static func reset(browser: CraBrowser) {}
+    static func forget(_ browser: CraBrowser) { forgotten.append(ObjectIdentifier(browser)) }
+}
+
 /// The extensions turned on in the Default profile.
 @MainActor final class ExtensionStore {
     struct Entry { let extensionID: String }
