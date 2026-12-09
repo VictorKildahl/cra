@@ -1230,22 +1230,30 @@ extension FloatingSidebarTests {
     private static func backdropReconcilesAfterPageHandoff() {
         let f = SwipeFixture()
         defer { f.close() }
-        f.palette = f.dark
+        // The synthetic destination uses the calibrated ground with no vibrant material.
+        var directPalette = f.solid
+        directPalette.vibrant = false
+        f.palette = directPalette
         f.sidebar.refreshBackdrop()
         let direct = f.ground.drawn
         // Model the colour/material being updated by the destination after the release, not while tracking.
         f.palette = f.opaque
         f.sidebar.refreshBackdrop()
-        f.track(f.opaque, f.solid, at: 0.6)
-        f.land(on: f.solid)
+        f.track(f.opaque, f.dark, at: 0.6)
+        f.land(on: f.dark)
         expect(f.ground.drawn != direct, "the release initially uses the pre-handoff shade")
-        f.palette = f.dark
-        let deadline = Date(timeIntervalSinceNow: 2)
-        while f.ground.drawn != direct, Date() < deadline {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
-        }
+        f.palette = directPalette
+        f.sidebar.finishMaterialHandoff(to: UUID())
         expect(f.ground.drawn == direct && f.sidebar.backdropOpacityReadout == "cover 0.00, page blur off",
-               "after the settle the destination uses the same ground as when opened directly")
+               "the real page handoff selects the same ground as opening the destination directly")
+
+        // A late timer must not make a second material selection after the page handoff.
+        // Model the transient vibrant/ground selection from the macOS 26 review.
+        let landed = f.ground.drawn
+        f.palette = f.dark
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.25))
+        expect(f.ground.drawn == landed && f.sidebar.backdropOpacityReadout == "cover 0.00, page blur off",
+               "the old gesture cannot replace the resting ground after handing off the page")
     }
 
     // promise: #1420

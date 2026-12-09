@@ -853,6 +853,8 @@ final class FloatingSidebarController {
     private var uncalibratedSwipe = false
     private var groundSettle: DispatchWorkItem?
     private var restingBackdropRefresh: DispatchWorkItem?
+    private var groundHandoffPending = false
+    private var landingPalette: SpacePalette?
     private var coverFade: CALayer?
     private static let groundSettleKey = "spaceGround"
 
@@ -862,6 +864,8 @@ final class FloatingSidebarController {
                            tracking: Bool, settling: Bool, velocity: Double) {
         guard isShown else { return }
         if tracking {
+            groundHandoffPending = false
+            landingPalette = nil
             restingBackdropRefresh?.cancel()
             restingBackdropRefresh = nil
             coverFade?.removeFromSuperlayer()
@@ -923,17 +927,17 @@ final class FloatingSidebarController {
         }
         if let shade = shadeSwipe {
             shadeSwipe = nil
-            refreshBackdrop()
+            refreshBackdrop(using: from)
             ground.settleShade(from: shade, velocity: velocity)
-            refreshAfterGroundSettles(velocity: velocity)
+            groundHandoffPending = true
             return
         }
         guard var mix = groundSwipe, let layer = ground.layer else { return }
         let target: Float = renderedGround(from) == nil ? 0 : 1
         let start = mix.amount
         if start == target {
-            finishGroundSwipe()
-            refreshAfterGroundSettles(velocity: velocity)
+            finishGroundSwipe(using: from)
+            groundHandoffPending = true
             return
         }
         let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
@@ -950,13 +954,20 @@ final class FloatingSidebarController {
         }
         // On the way to an opaque theme the tint is still partly translucent
         // during the settle. Retire the ground only once the tint covers it.
-        let done = DispatchWorkItem { [weak self] in self?.finishGroundSwipe() }
+        groundHandoffPending = true
+        landingPalette = from
+        let done = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let awaitingHandoff = self.groundHandoffPending
+            self.finishGroundSwipe(using: self.landingPalette)
+            self.groundHandoffPending = awaitingHandoff
+        }
         groundSettle = done
         DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: done)
     }
 
-    /// The focused Space is selected at release, before the window has handed off its page.
-    /// Reconcile again at the end of the spring even if there is no ground-opacity animation.
+    /// Uncalibrated themes still need their opacity cover until the tint settles.
+    /// Captured grounds use the content handoff, rather than a second material selection on a timer.
     private func refreshAfterGroundSettles(velocity: Double) {
         restingBackdropRefresh?.cancel()
         let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
@@ -1005,12 +1016,14 @@ final class FloatingSidebarController {
         CATransaction.commit()
     }
 
-    private func finishGroundSwipe() {
+    private func finishGroundSwipe(using palette: SpacePalette? = nil) {
         resetGroundSwipe()
-        refreshBackdrop()
+        refreshBackdrop(using: palette)
     }
 
     private func resetGroundSwipe() {
+        groundHandoffPending = false
+        landingPalette = nil
         coverFade?.removeFromSuperlayer()
         coverFade = nil
         restingBackdropRefresh?.cancel()
@@ -1047,11 +1060,15 @@ final class FloatingSidebarController {
 
     /// The space's colours behind the sidebar; the window calls it when the theme changes.
     func refreshBackdrop() {
+        refreshBackdrop(using: nil)
+    }
+
+    private func refreshBackdrop(using selectedPalette: SpacePalette?) {
         guard panel != nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let pal = palette()
+        let pal = selectedPalette ?? palette()
         let t = CraTuning.shared
         for v in [blur, lift, opaqueCover, ground, gradientHost as NSView?].compactMap({ $0 }) {
             if v.frame != slider.bounds { v.frame = slider.bounds }
@@ -1106,6 +1123,7 @@ final class FloatingSidebarController {
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
             + "text \(pal.isDark ? "light" : "dark"), docked=\(docked == nil ? 0 : 1)"
             + ", mix=\(groundsMix ? 1 : 0), vibrant=\(material.vibrant ? 1 : 0), edge \(outlineReadout)"
+            + ", backing=\(showCover ? "cover" : showMaterial ? "native" : "ground-only")"
             + (docked.map { ", ground \($0.logLine(active: shell.windowActive, reduceTransparency: reduce))" } ?? "")
         if line != loggedBackdrop {
             loggedBackdrop = line
@@ -1143,6 +1161,15 @@ final class FloatingSidebarController {
     /// cra://debug?floatingSidebarColour=<label> (#1304): what the window server shows a quarter of the way up the panel,
     /// over the bottom of the list (an empty patch in a short space), "RRGGBB", with the ground drawn under the colour.
     func finishMaterialHandoff(to spaceID: UUID) {
+        if groundSettle != nil {
+            // Leave the running blend alone. Another Space can take over before it ends,
+            // so retire it against the most recent content actually handed off.
+            landingPalette = palette()
+            groundHandoffPending = false
+        } else if groundHandoffPending {
+            groundHandoffPending = false
+            refreshBackdrop()
+        }
         (gradientHost as? FloatingSidebarTint)?.finishMaterialHandoff(to: spaceID)
     }
 
