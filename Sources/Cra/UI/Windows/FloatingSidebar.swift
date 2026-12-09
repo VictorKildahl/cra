@@ -79,6 +79,7 @@ final class FloatingSidebarController {
     private let slider = NSView()
     private let blur = NSVisualEffectView()
     private let lift = NSView()
+    private let opaqueCover = NSView()
     /// The docked sidebar's ground under a one-colour space or a dark gradient on macOS Dark (#1304).
     private let ground = FloatingSidebarGround()
     private let makeBackground: () -> NSView
@@ -796,6 +797,9 @@ final class FloatingSidebarController {
         lift.wantsLayer = true
         lift.autoresizingMask = [.width, .height]
         slider.addSubview(lift)
+        opaqueCover.wantsLayer = true
+        opaqueCover.autoresizingMask = [.width, .height]
+        slider.addSubview(opaqueCover)
         ground.autoresizingMask = [.width, .height]
         slider.addSubview(ground)
         let g = makeBackground()
@@ -846,6 +850,7 @@ final class FloatingSidebarController {
     }
     private var groundSwipe: GroundSwipe?
     private var shadeSwipe: SidebarBackdrop?
+    private var uncalibratedSwipe = false
     private var groundSettle: DispatchWorkItem?
     private static let groundSettleKey = "spaceGround"
 
@@ -873,6 +878,7 @@ final class FloatingSidebarController {
                     let lift = blend(a.liftTop, b.liftTop)
                     let live = blend((1 - a.dim) * (1 - a.liftTop), (1 - b.dim) * (1 - b.liftTop))
                     let dim = lift < 1 ? min(1, max(0, 1 - live / (1 - lift))) : 1
+                    uncalibratedSwipe = false
                     shadeSwipe = .init(source: a.source, dim: dim, liftTop: lift, liftBottom: lift)
                     refreshBackdrop()
                     return
@@ -884,6 +890,7 @@ final class FloatingSidebarController {
                     ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
                     ground.cancelShadeAnimation()
                     shadeSwipe = nil
+                    uncalibratedSwipe = false
                     // An opaque tint has no second material to blend with. Its alpha
                     // already fades under the fingers, exposing the calibrated ground
                     // below it. Mount that ground before the colour becomes translucent.
@@ -894,9 +901,18 @@ final class FloatingSidebarController {
                 }
             }
             if groundSwipe != nil || shadeSwipe != nil { finishGroundSwipe() }
+            // Even two uncalibrated themes can reveal the page while their tints slide past each other.
+            if uncalibratedSwipe != (progress > 0) {
+                uncalibratedSwipe = progress > 0
+                refreshBackdrop()
+            }
             return
         }
         guard settling, groundSettle == nil else { return }
+        if uncalibratedSwipe {
+            uncalibratedSwipe = false
+            refreshBackdrop()
+        }
         if let shade = shadeSwipe {
             shadeSwipe = nil
             refreshBackdrop()
@@ -936,6 +952,7 @@ final class FloatingSidebarController {
         groundSettle = nil
         groundSwipe = nil
         shadeSwipe = nil
+        uncalibratedSwipe = false
         ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
         ground.cancelShadeAnimation()
     }
@@ -969,7 +986,7 @@ final class FloatingSidebarController {
         defer { CATransaction.commit() }
         let pal = palette()
         let t = CraTuning.shared
-        for v in [blur, lift, ground, gradientHost as NSView?].compactMap({ $0 }) {
+        for v in [blur, lift, opaqueCover, ground, gradientHost as NSView?].compactMap({ $0 }) {
             if v.frame != slider.bounds { v.frame = slider.bounds }
         }
         let reduce = ReduceTransparency.shared.isOn
@@ -978,18 +995,34 @@ final class FloatingSidebarController {
         let material = mix?.base ?? pal
         let docked = shadeSwipe ?? mixedGround ?? renderedGround(pal)
         let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: material.isDark, overMaterial: material.solid, lightMaterial: material.lightMaterial)
-        let glassOverPage = pal.glass && !reduce
+        let glassOverPage = material.glass && !reduce
         let amount = glassOverPage ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
-        // Let the calibrated ground draw alone as it does on main (#1304, #1420).
-        // If a second ground fades over the backing, keep the page covered unless glass is enabled (#1404).
         let dockedGroundAlone = docked != nil && mix == nil
-        let cover = SidebarBackdrop.floatingCover(dark: dark, glass: pal.glass, reduced: reduce, lift: amount)
-        lift.layer?.backgroundColor = NSColor(white: cover.white, alpha: cover.alpha).cgColor
-        if lift.isHidden != dockedGroundAlone { lift.isHidden = dockedGroundAlone }
-        let showPageBlur = glassOverPage && !dockedGroundAlone
-        if blur.isHidden == showPageBlur { blur.isHidden = !showPageBlur }
-        if showPageBlur { Self.useGlassMaterial(blur, dark: dark) }
+        let groundsMix = mix != nil || uncalibratedSwipe
+        // At rest keep main's material and its white lift, or let the calibrated ground draw alone.
+        // Fall back to an opaque backing only where there is no native material, while grounds mix,
+        // or when Reduce Transparency overrides glass (#1404).
+        let showCover = !dockedGroundAlone && !glassOverPage && (!material.vibrant || groundsMix || (material.glass && reduce))
+        let showMaterial = !dockedGroundAlone && !showCover && (material.vibrant || glassOverPage)
+        if opaqueCover.isHidden == showCover { opaqueCover.isHidden = !showCover }
+        if showCover {
+            let fill = SidebarBackdrop.floatingCover(dark: dark, glass: false, reduced: reduce, lift: amount)
+            opaqueCover.layer?.backgroundColor = NSColor(white: fill.white, alpha: fill.alpha).cgColor
+        }
+        if blur.isHidden == showMaterial { blur.isHidden = !showMaterial }
+        if lift.isHidden == showMaterial { lift.isHidden = !showMaterial }
+        if showMaterial {
+            if glassOverPage {
+                Self.useGlassMaterial(blur, dark: dark)
+            } else {
+                let effect: NSVisualEffectView.Material = dark ? .underWindowBackground : t.material
+                if blur.material != effect { blur.material = effect }
+                let appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+                if blur.appearance?.name != appearance?.name { blur.appearance = appearance }
+            }
+            lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
+        }
         ground.draw(docked)
         ground.layer?.opacity = mix?.amount ?? 1
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
@@ -999,7 +1032,8 @@ final class FloatingSidebarController {
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
-            + "text \(pal.isDark ? "light" : "dark"), edge \(outlineReadout)"
+            + "text \(pal.isDark ? "light" : "dark"), docked=\(docked == nil ? 0 : 1)"
+            + ", mix=\(groundsMix ? 1 : 0), vibrant=\(material.vibrant ? 1 : 0), edge \(outlineReadout)"
             + (docked.map { ", ground \($0.logLine(active: shell.windowActive, reduceTransparency: reduce))" } ?? "")
         if line != loggedBackdrop {
             loggedBackdrop = line
@@ -1011,8 +1045,9 @@ final class FloatingSidebarController {
     var backdropOpacityReadout: String { isShown ? coverReadout : "no visible cover" }
 
     private var coverReadout: String {
-        guard let cover = lift.layer?.backgroundColor else { return "no cover" }
-        return "cover \(String(format: "%.2f", lift.isHidden ? 0 : cover.alpha)), page blur \(blur.isHidden ? "off" : "on")"
+        let alpha = opaqueCover.isHidden ? 0 : opaqueCover.layer?.backgroundColor?.alpha ?? 0
+        let pageBlur = !blur.isHidden && blur.material == .hudWindow && palette().glass && !ReduceTransparency.shared.isOn
+        return "cover \(String(format: "%.2f", alpha)), page blur \(pageBlur ? "on" : "off")"
     }
 
     /// The line the panel's layer draws at its edge, read back from the layer (#1219): "none", or its width and

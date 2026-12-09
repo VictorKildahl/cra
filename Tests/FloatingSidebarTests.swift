@@ -1094,9 +1094,28 @@ extension FloatingSidebarTests {
             sidebar.followSpaceGround(from: darkGround, to: darkGround, progress: 0, tracking: true, settling: false, velocity: 0)
             expect(sidebar.backdropOpacityReadout == resting, "the calibrated ground is alone after the swipe ends")
         }
-        palette = SpacePalette(vibrant: true)
+        let darkMaterial = SpacePalette(vibrant: true, isDark: true)
+        let flatTint = SpacePalette()
+        palette = darkMaterial
         sidebar.refreshBackdrop()
-        expect(sidebar.backdropOpacityReadout == opaque, "the light palette is opaque without the docked-style ground")
+        expect(sidebar.backdropOpacityReadout == resting, "a vibrant dark palette without a calibrated ground keeps its native material at rest")
+        let blur = sidebar.panelWindow.flatMap { FloatingSidebarTests.shell_slider($0) }?
+            .subviews.compactMap { $0 as? NSVisualEffectView }.first
+        expect(blur?.isHidden == false && blur?.material == .underWindowBackground, "the native dark material draws instead of a flat cover")
+        for (from, to) in [(darkMaterial, flatTint), (flatTint, darkMaterial)] {
+            palette = from
+            sidebar.followSpaceGround(from: from, to: to, progress: 0.5, tracking: true, settling: false, velocity: 0)
+            expect(sidebar.backdropOpacityReadout == opaque, "two uncalibrated grounds still have an opaque cover while swiping")
+            palette = darkMaterial
+            sidebar.followSpaceGround(from: darkMaterial, to: darkMaterial, progress: 0, tracking: false, settling: true, velocity: 0)
+            expect(sidebar.backdropOpacityReadout == resting, "the native dark material returns when the swipe ends")
+        }
+        palette = flatTint
+        sidebar.refreshBackdrop()
+        expect(sidebar.backdropOpacityReadout == opaque, "the non-vibrant palette still needs the opaque cover at rest")
+        palette = lightGround
+        sidebar.refreshBackdrop()
+        expect(sidebar.backdropOpacityReadout == resting, "the vibrant light palette keeps its native material at rest")
         palette.glass = true
         sidebar.refreshBackdrop()
         expect(sidebar.backdropOpacityReadout.hasPrefix("cover 0.") && sidebar.backdropOpacityReadout.hasSuffix("page blur on"),
