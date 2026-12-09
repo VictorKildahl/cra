@@ -2849,7 +2849,8 @@ final class PageBasicsTests: BrowserTestCase {
         XCTAssertTrue(toast.waitForExistence(timeout: 10))
         XCTAssertTrue(toast.label.contains("hello"))
         keep("download-toast")
-        sleep(5)
+        // The first announcement goes (4 s and its fade) before the second download, so the next check sees a new one.
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 10), "the announcement goes by itself")
         app.webViews.links["Get file"].tap()
         XCTAssertTrue(app.buttons["download-toast"].waitForExistence(timeout: 10))
         app.buttons["bar-tabs"].tap()
