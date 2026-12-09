@@ -442,7 +442,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
-        shell.onWindowActiveChange = { [weak self] in self?.floatingSidebar?.refreshBackdrop() }
+        shell.onWindowActiveChange = { [weak self] in
+            guard let self else { return }
+            self.sidebarUI.windowActive = self.shell.windowActive
+            self.floatingSidebar?.refreshBackdrop()
+        }
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }

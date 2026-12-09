@@ -86,6 +86,10 @@ final class SidebarUIState {
     /// Cra is the frontmost app (Arc darkens the sidebar header's glyphs then).
     var appActive = true
 
+    /// The window draws its active look (ShellView.windowActive, SidebarBackdrop.windowActive): an opaque theme's
+    /// gradient shifts while it is false, as Arc's does (#1401).
+    var windowActive = true
+
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
 

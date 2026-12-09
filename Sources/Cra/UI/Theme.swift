@@ -51,6 +51,17 @@ struct SpacePalette {
     /// The sidebar's colour at the bottom of the tab list, opaque, as it shows over its material: what a
     /// now-playing card in the theme's colour is laid over (NowPlayingTint.theme, Ideas #366).
     var playerGround: Color = .clear
+    /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
+    /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
+    var inactiveShift = 0.0
+
+    /// This palette as a window draws it: an opaque theme shifted while the window is inactive (#1401). A see-through
+    /// theme changes with its material instead (SidebarBackdrop).
+    func shown(windowActive: Bool) -> SpacePalette {
+        var p = self
+        p.inactiveShift = OpaqueThemeInactive.shift(opaque: !vibrant, dark: isDark, windowActive: windowActive)
+        return p
+    }
 
     /// Arc's one-colour opacity (SpaceTheme.solidAlpha, where the measurements are).
     static func solidAlpha(intensity: Double) -> Double { SpaceTheme.solidAlpha(intensity: intensity) }
@@ -305,8 +316,10 @@ struct SpaceBackground: View {
             let c = s.color.usingColorSpace(.sRGB) ?? .gray
             return SpaceGradient.RGBA(r: c.redComponent, g: c.greenComponent, b: c.blueComponent, a: c.alphaComponent)
         }
+        let shift = palette.inactiveShift
         return SpaceGradient.samples(stops, count: sampleCount).map {
-            NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a)
+            NSColor(srgbRed: OpaqueThemeInactive.apply($0.r, shift: shift), green: OpaqueThemeInactive.apply($0.g, shift: shift),
+                    blue: OpaqueThemeInactive.apply($0.b, shift: shift), alpha: $0.a)
         }
     }
 
@@ -381,6 +394,12 @@ final class SpaceBackgroundView: NSView, FloatingSidebarTint {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func finishMaterialHandoff(to spaceID: UUID) { gradient.finishMaterialHandoff(to: spaceID) }
+
+    /// The gradient's first colour on screen, 0–255 "r/g/b" (cra://debug?themeShown, #1401).
+    var topColour: String {
+        guard let first = gradient.layerColorsOnScreen?.first, let c = NSColor(cgColor: first)?.usingColorSpace(.sRGB) else { return "-" }
+        return String(format: "%.0f/%.0f/%.0f", 255 * c.redComponent, 255 * c.greenComponent, 255 * c.blueComponent)
+    }
 
     var tintCoverage: String {
         guard let colours = gradient.layerColorsOnScreen, let first = colours.first else { return "none" }
@@ -499,6 +518,7 @@ final class PagedGradientView: NSView {
             _ = CraTuning.shared.gradientAlphaTopScale
             _ = CraTuning.shared.gradientAlphaBottomScale
             _ = SidebarGlassSetting.shared.isOn
+            _ = ui.windowActive
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.observe()
@@ -536,7 +556,7 @@ final class PagedGradientView: NSView {
         guard !spaces.isEmpty else { return }
         let ids = spaces.map(\.id)
         let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
-        let palettes = spaces.map(\.theme.palette)
+        let palettes = spaces.map { $0.theme.palette.shown(windowActive: ui.windowActive) }
         let swipe = ui.spaceSwipe
         let position = Double(index) + Double(swipe)
         // The pager can rebase to the winning Space before its next write of

@@ -3063,6 +3063,11 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsMediumAndAnAddressRegular  8dbf1a4393a3
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theEmptyBarsPlaceholderIsMedium  8ef41856c538
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  912296a6d862
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anActiveWindowOrASeeThroughThemeKeepsItsColours  a47d39af383b
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anInactiveDarkWindowGoesDarker  9a9d320dd018
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::anInactiveLightWindowLiftsEveryChannelAlike  0d34437f2368
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::theShiftStaysInRange  a7f3a6df3a66
+#1401  Tests/Scenarios/theme-inactive-opaque.scenario  9afc8842f58f
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aPageCardsFillIsCutOutInsideItsRoundedCorners  911a34fff16a
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aSplitKeepsTheBlurInTheGapBetweenItsCards  326553dd74f4
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::movingCardsKeepTheWholeBlur  586af011b3f6
