@@ -2305,12 +2305,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         store.recordCommandUse(id)
         // A shortcut that moves the window to another tab closes the command bar over it, as Arc's does when the
-        // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab, a space switch. One that works in the bar keeps it (CommandBarShortcut).
+        // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which
+        // the bar follows (#721; CommandBarShortcut).
         let barWindow = main
         let barOpen = barWindow?.commandBar.isOpen == true, tabBefore = barWindow?.selectedTab?.id
+        let spaceBefore = barWindow?.focusedSpaceID
         defer {
             if let barWindow, CommandBarShortcut.closesBar(openBefore: barOpen, openAfter: barWindow.commandBar.isOpen,
-                                                           tabBefore: tabBefore, tabAfter: barWindow.selectedTab?.id) {
+                                                           tabBefore: tabBefore, tabAfter: barWindow.selectedTab?.id,
+                                                           spaceChanged: barWindow.focusedSpaceID != spaceBefore) {
                 CraLog.note("command bar: \(id) moved to another tab, the bar closes")
                 barWindow.commandBar.close()
             }

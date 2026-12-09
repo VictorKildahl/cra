@@ -1694,6 +1694,7 @@
 #716   Packages/CraCore/Tests/CraCoreTests/TabSearchScopeTests.swift::theScopeMovesToArcsOnceAndThenKeepsTheUsersChoice  9aa2c4d9c73b
 #716   Tests/Scenarios/command-bar-space-scope-pinned.scenario  5898d27719ad
 #717   Tests/Scenarios/library-click-next-space-hidden.scenario  a9075cb356d2
+#721   Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aSpaceSwitchKeepsTheBarOpenToFollowIt  0506336d938a
 #721   Tests/Scenarios/command-bar-follows-space.scenario  2356431abd10
 #722   Tests/Scenarios/command-bar-sidebar-click.scenario  5ff21f32bb6b
 #723   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75

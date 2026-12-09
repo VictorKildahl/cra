@@ -25,4 +25,15 @@ struct CommandBarShortcutTests {
         #expect(!CommandBarShortcut.closesBar(openBefore: false, openAfter: true, tabBefore: a, tabAfter: b))
         #expect(!CommandBarShortcut.closesBar(openBefore: false, openAfter: false, tabBefore: a, tabAfter: b))
     }
+
+    /// A space switch under the open bar keeps it open: it follows the space and lists that space's tabs, as in Arc
+    /// (#721). #1428's rule (another tab after the shortcut) closed it, since the other space shows another tab.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/721"))
+    func aSpaceSwitchKeepsTheBarOpenToFollowIt() {
+        let home = UUID(), work = UUID()
+        #expect(!CommandBarShortcut.closesBar(openBefore: true, openAfter: true, tabBefore: home, tabAfter: work, spaceChanged: true))
+        #expect(!CommandBarShortcut.closesBar(openBefore: true, openAfter: true, tabBefore: home, tabAfter: nil, spaceChanged: true))
+        #expect(CommandBarShortcut.closesBar(openBefore: true, openAfter: true, tabBefore: home, tabAfter: work, spaceChanged: false))
+        #expect(!CommandBarShortcut.closesBar(openBefore: true, openAfter: true, tabBefore: home, tabAfter: home, spaceChanged: false))
+    }
 }
