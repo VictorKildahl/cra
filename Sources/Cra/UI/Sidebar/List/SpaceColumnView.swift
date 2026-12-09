@@ -1805,7 +1805,7 @@ struct FavoriteTileModel: Equatable {
     var agentMark: MCPAgentPresence.SidebarMark = .none
     /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
     var keyRing = false
-    /// Arc's Top App badging: Gmail, X or WhatsApp counts something unread in its title (FavoriteBadge).
+    /// Arc's Top App badging: Gmail, X, WhatsApp or Messenger counts something unread in its title (FavoriteBadge).
     var badge: FavoriteBadge.App?
 }
 
@@ -2557,7 +2557,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             Self.liveCalendarMenu(m, url: url, profilePath: store.profilePath(item: id), store: store)
             m.addItem(.separator())
         }
-        // Arc's ✓Show Unread Badge on a Gmail, X or WhatsApp favorite, kept per host (FavoriteBadge).
+        // Arc's ✓Show Unread Badge on a Gmail, X, WhatsApp or Messenger favorite, kept per host (FavoriteBadge).
         if let url = item.tab?.url, FavoriteBadge.app(for: url, alsoHosts: FavoriteTileView.badgeHostsForScenarios) != nil,
            let host = FavoriteBadge.host(of: url) {
             MenuItems.add(m, "Show Unread Badge", on: store.settings.showsFavoriteBadge(host: host)) {

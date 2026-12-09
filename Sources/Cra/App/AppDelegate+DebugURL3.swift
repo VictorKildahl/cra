@@ -22,7 +22,7 @@ extension AppDelegate {
             NSLog("Cra favorite badges %@: %@", label, badges.isEmpty ? "none" : badges.joined(separator: ", "))
             return true
         }
-        // favoriteBadgeHost=<host>:<gmail|x|whatsApp>: the test server's host counts as one of Arc's badged apps
+        // favoriteBadgeHost=<host>:<gmail|x|whatsApp|messenger>: the test server's host counts as one of the badged apps
         // (FavoriteBadge); set before the page's favorite is made.
         if let spec = dict["favoriteBadgeHost"] {
             let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)

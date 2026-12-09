@@ -3,6 +3,8 @@ import Foundation
 
 /// Arc's Top App badging: a favorite on Gmail, X or WhatsApp wears a small dot in its tile's bottom right corner while
 /// the site counts something unread in its page title ("Inbox (3) - … - Gmail", "(2) Home / X", "(5) WhatsApp").
+/// Cra badges Messenger too (Victor, 9 Dec 2026; Arc doesn't): messenger.com, and Facebook's /messages pages but not
+/// the rest of facebook.com, whose count is its notifications ("(1) Anna | Messenger", "(3) Messenger | Facebook").
 ///
 /// Read from Arc 1.176.1 (9 Dec 2026): its AppTray has an AppTrayBadgingProvider and a badge colour per app in its
 /// asset catalogue (GMailBadgeRed and WhatsAppBadgeRed #EA4335, TwitterBadgeGray #444444 and white in dark mode);
@@ -11,10 +13,10 @@ import Foundation
 /// centre 10.5 pt in from the tile's right and bottom edges.
 public enum FavoriteBadge {
     public enum App: String, Equatable, Sendable {
-        case gmail, x, whatsApp
+        case gmail, x, whatsApp, messenger
     }
 
-    /// The app a page is on, by its host; nil for every other site. `alsoHosts` counts more hosts as an app (scenarios
+    /// The app a page is on, by its host (and for Facebook its path); nil for every other site. `alsoHosts` counts more hosts as an app (scenarios
     /// on a test server).
     public static func app(for url: String, alsoHosts: [String: App] = [:]) -> App? {
         guard let host = host(of: url) else { return nil }
@@ -23,6 +25,10 @@ public enum FavoriteBadge {
         case "mail.google.com": return .gmail
         case "x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com": return .x
         case "web.whatsapp.com": return .whatsApp
+        case "www.messenger.com", "messenger.com": return .messenger
+        case "www.facebook.com", "facebook.com", "web.facebook.com":
+            let path = URLComponents(string: url)?.path ?? ""
+            return path == "/messages" || path.hasPrefix("/messages/") ? .messenger : nil
         default: return nil
         }
     }
@@ -34,14 +40,15 @@ public enum FavoriteBadge {
     }
 
     /// The unread count in the app's page title, nil when it shows none. Gmail puts it after the label, before the
-    /// first " - " ("Inbox (1,234) - me@example.com - Gmail"); X and WhatsApp in front ("(3) Home / X", "(20+) …").
+    /// first " - " ("Inbox (1,234) - me@example.com - Gmail"); X, WhatsApp and Messenger in front ("(3) Home / X",
+    /// "(20+) …", "(1) Anna | Messenger").
     public static func unreadCount(title: String, app: App) -> Int? {
         let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
         switch app {
         case .gmail:
             let label = text.components(separatedBy: " - ").first ?? text
             return count(in: label, pattern: #"\((\d[\d.,\x{00A0}\x{202F} ]*)\+?\)$"#)
-        case .x, .whatsApp:
+        case .x, .whatsApp, .messenger:
             return count(in: text, pattern: #"^\((\d[\d.,\x{00A0}\x{202F} ]*)\+?\)"#)
         }
     }
@@ -70,7 +77,7 @@ public enum FavoriteBadge {
     /// The dot's colour as hex: Arc's asset for the app, in light or dark.
     public static func color(_ app: App, dark: Bool) -> String {
         switch app {
-        case .gmail, .whatsApp: return "#EA4335"
+        case .gmail, .whatsApp, .messenger: return "#EA4335"
         case .x: return dark ? "#FFFFFF" : "#444444"
         }
     }

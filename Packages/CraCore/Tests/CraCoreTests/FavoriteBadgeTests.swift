@@ -13,14 +13,20 @@ struct FavoriteBadgeTests {
         ("https://twitter.com/notifications", .x),
         ("https://mobile.x.com/home", .x),
         ("https://web.whatsapp.com/", .whatsApp),
-        ("https://www.messenger.com/", nil),
+        ("https://www.messenger.com/", .messenger),
+        ("https://www.messenger.com/e2ee/t/123", .messenger),
+        ("https://messenger.com/t/123", .messenger),
+        ("https://www.facebook.com/messages/t/123", .messenger),
+        ("https://www.facebook.com/messages", .messenger),
         ("https://www.facebook.com/", nil),
+        ("https://www.facebook.com/messagesfrom/someone", nil),
+        ("https://www.facebook.com/notifications", nil),
         ("https://calendar.google.com/", nil),
         ("https://github.com/notifications", nil),
         ("https://notx.com/", nil),
         ("not a url", nil),
     ])
-    func onlyArcsAppsAreBadged(url: String, app: FavoriteBadge.App?) {
+    func onlyArcsAppsAndMessengerAreBadged(url: String, app: FavoriteBadge.App?) {
         #expect(FavoriteBadge.app(for: url) == app)
     }
 
@@ -38,6 +44,10 @@ struct FavoriteBadgeTests {
         ("Elon (2024) / X", .x, nil),
         ("(5) WhatsApp", .whatsApp, 5),
         ("WhatsApp", .whatsApp, nil),
+        ("(1) Anna | Messenger", .messenger, 1),
+        ("(3) Messenger | Facebook", .messenger, 3),
+        ("Messenger", .messenger, nil),
+        ("Sommerhus Rømø | Messenger", .messenger, nil),
     ])
     func countComesFromTheTitle(title: String, app: FavoriteBadge.App, count: Int?) {
         #expect(FavoriteBadge.unreadCount(title: title, app: app) == count)
@@ -47,7 +57,7 @@ struct FavoriteBadgeTests {
         let gmail = (url: "https://mail.google.com/mail/u/0/#inbox", title: "Inbox (3) - me@example.com - Gmail")
         let x = (url: "https://x.com/home", title: "(1) Home / X")
         let quietX = (url: "https://x.com/home", title: "Home / X")
-        let other = (url: "https://www.messenger.com/", title: "(4) Messenger")
+        let other = (url: "https://www.facebook.com/", title: "(4) Facebook")
         #expect(FavoriteBadge.badge(pages: [gmail], offHosts: []) == .gmail)
         #expect(FavoriteBadge.badge(pages: [quietX], offHosts: []) == nil)
         #expect(FavoriteBadge.badge(pages: [other], offHosts: []) == nil)
@@ -68,6 +78,7 @@ struct FavoriteBadgeTests {
         #expect(FavoriteBadge.color(.gmail, dark: false) == "#EA4335")
         #expect(FavoriteBadge.color(.gmail, dark: true) == "#EA4335")
         #expect(FavoriteBadge.color(.whatsApp, dark: true) == "#EA4335")
+        #expect(FavoriteBadge.color(.messenger, dark: false) == "#EA4335")
         #expect(FavoriteBadge.color(.x, dark: false) == "#444444")
         #expect(FavoriteBadge.color(.x, dark: true) == "#FFFFFF")
     }

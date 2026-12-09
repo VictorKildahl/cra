@@ -1,7 +1,8 @@
-# Arc's Top App badging (Arc 1.176.1, read 9 Dec 2026): a Gmail, X or WhatsApp favorite wears a small dot in its
-# tile's bottom right corner while the site counts something unread in its title, Gmail's in Google red, 5 pt across,
-# its centre 10.5 pt in from the corner (FavoriteBadge). Show Unread Badge in the favorite's menu turns it off for the
-# site. The test server's host stands in for Gmail (cra://debug?favoriteBadgeHost).
+# Arc's Top App badging (Arc 1.176.1, read 9 Dec 2026): a Gmail, X or WhatsApp favorite, and in Cra a Messenger one,
+# wears a small dot in its tile's bottom right corner while the site counts something unread in its title, Gmail's in
+# Google red, 5 pt across, its centre 10.5 pt in from the corner (FavoriteBadge). Show Unread Badge in the favorite's
+# menu turns it off for the site. The test server's host stands in for Gmail (cra://debug?favoriteBadgeHost); Messenger
+# takes the same path, its sites and title in FavoriteBadgeTests.
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
