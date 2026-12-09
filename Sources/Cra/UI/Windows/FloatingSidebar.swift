@@ -1120,8 +1120,8 @@ final class FloatingSidebarController {
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
             + "text \(pal.isDark ? "light" : "dark"), docked=\(docked == nil ? 0 : 1)"
-            + ", mix=\(groundsMix ? 1 : 0), vibrant=\(material.vibrant ? 1 : 0), edge \(outlineReadout)"
-            + ", backing=\(showCover ? "cover" : showMaterial ? "native" : "ground-only")"
+            + ", mix=\(groundsMix ? 1 : 0), vibrant=\(material.vibrant ? 1 : 0)"
+            + ", backing=\(showCover ? "cover" : showMaterial ? "native" : "ground-only"), edge \(outlineReadout)"
             + (docked.map { ", ground \($0.logLine(active: shell.windowActive, reduceTransparency: reduce))" } ?? "")
         if line != loggedBackdrop {
             loggedBackdrop = line
