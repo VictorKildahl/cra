@@ -12,7 +12,7 @@ seed sidebar.json {"version":1,"spaceOrder":["A1400000-0000-0000-0001-0000000000
 cra://debug?windowSize=1200x760
 wait 2
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=white 0\.30$
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 weight=medium ink=white 0\.30$
 cra://debug?urlFieldEdit=click
 expect-log url field click: not editing, command bar open
 cra://debug?commandBarScope=empty-field
@@ -24,16 +24,16 @@ cra://open?url=${PAGE}?n=search
 expect-log GET /page.html\?n=search
 wait 2
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=white
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 weight=regular ink=white
 cra://action/closeTab
 wait 1
 cra://action/space2
 wait 1
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=black 0\.38$
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 weight=medium ink=black 0\.38$
 
 # Hidden, an empty window's sidebar floats (#483): the same field.
 cra://action/toggleSidebar
 wait 1.5
 cra://debug?urlFieldEdit=look
-expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 ink=black
+expect-log url field look: text=Search\.\.\. glass=17\.5 textX=34 fits=1 weight=medium ink=black

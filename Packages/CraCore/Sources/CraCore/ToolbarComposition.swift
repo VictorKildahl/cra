@@ -22,6 +22,11 @@ import Foundation
 public struct ToolbarComposition: Equatable, Sendable {
     public enum Kind: Equatable, Sendable { case noTab, emptyPane, normal, developer }
 
+    /// What an empty pane's bar reads (`noTab`, `emptyPane`), centred, in 13 pt. Arc sets it in medium, as it does the
+    /// sidebar's "Search..." (`SidebarAddressField.textIsMedium`, PR #1451, measured on Arc's bar).
+    public static let placeholder = "Search or Enter URL…"
+    public static let placeholderIsMedium = true
+
     /// Reader (#1202, not in Arc): its button while the page has an article (ReaderArticle.offersReader), filled
     /// while Reader is open, and only with Settings' "Show the Reader button" on (#1253).
     public enum ReaderButton: Equatable, Sendable {

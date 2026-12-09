@@ -12,6 +12,10 @@ public struct SidebarAddressField: Equatable, Sendable {
     public var textLeading: Double
 
     public static let placeholder = "Search..."
+
+    /// Arc sets the placeholder in medium and a page's address in regular, both 13 pt (PR #1451, measured on its
+    /// field: the placeholder's strokes as wide as Cra's in medium, a fifth wider than in regular).
+    public var textIsMedium: Bool { showsGlass }
     /// From the field's left edge to the glass's middle.
     public static let glassCentre = 17.5
 

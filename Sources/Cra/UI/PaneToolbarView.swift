@@ -97,7 +97,7 @@ final class PaneToolbarView: NSView {
     private var left: [ToolbarGlyphButton] = []
     private var right: [NSView] = []
     private let urlButton = ToolbarURLButton()
-    private let placeholderLabel = NSTextField.sidebarLabel(size: 13)
+    private let placeholderLabel = NSTextField.sidebarLabel(size: 13, weight: ToolbarComposition.placeholderIsMedium ? .medium : .regular)
     private let hairline = NSView()
     private let devDivider = NSView()
     /// Arc's rule between Capture and Console (#1295).
@@ -129,7 +129,7 @@ final class PaneToolbarView: NSView {
         devTrailingDivider.wantsLayer = true
         stripes.isHidden = true
         addSubview(stripes)
-        placeholderLabel.stringValue = "Search or Enter URL…"
+        placeholderLabel.stringValue = ToolbarComposition.placeholder
         urlButton.action = { [weak self] in self?.editURL() }
         urlButton.onCopy = { [weak self] in self?.copyURL() }
         urlButton.onSiteControls = { [weak self] in
