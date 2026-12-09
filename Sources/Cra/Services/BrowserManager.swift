@@ -2106,14 +2106,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    /// The island's skips and progress bar: the playing media element's time (no user gesture), else, on
+    /// The island's skips and progress bar: the time of the media element the island reads (no user gesture),
+    /// `NowPlayingMedia.choose`'s pick in the page or, in Safari's engine, outside it (Spotify's track); else, on
     /// Chromium, the page's own seek handlers (a page playing audio it never added to the document).
     private func seekMedia(_ id: UUID, by delta: Double, to target: Double?) {
         guard let rt = runtimes[id], delta.isFinite, target?.isFinite ?? true else { return }
         let js = """
         ((by, to) => {
-          const media = [...document.querySelectorAll('video,audio')];
-          const m = media.find(x => !x.paused && !x.ended) ?? media.find(x => x.currentTime > 0) ?? media[0];
+          const inPage = [...document.querySelectorAll('video,audio')];
+          const outside = window.__cra && window.__cra.outside ? window.__cra.outside() : [];
+          const i = \(NowPlayingMedia.choose)(inPage.concat(outside));
+          if (i >= inPage.length) { window.__cra.seekOutside(i - inPage.length, by, to); return 'seeked'; }
+          const m = inPage[i];
           if (!m) return 'none';
           const end = isFinite(m.duration) ? m.duration : Infinity;
           m.currentTime = Math.max(0, Math.min(end, to ?? m.currentTime + by));

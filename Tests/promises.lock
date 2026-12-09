@@ -2600,7 +2600,7 @@
 #1184  Tests/Scenarios/link-route-toast.scenario  2c002272edea
 #1186  Packages/CraCore/Tests/CraCoreTests/MobileUserAgentTests.swift::signInPagesDoNotTakeCraForAnInAppBrowser  e00877431ce6
 #1186  iOS/CraUITests/ExternalLinkTests.swift::testASignInPageDoesNotTakeCraForAnInAppBrowser  5b48daf720fb
-#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPageThatPlaysOutsideTheDocumentShowsNoTime  78ca8990fea8
+#1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPageThatPlaysOutsideTheDocumentShowsTheTracksTime  ee88d0380a75
 #1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPausedCardPlays  6285b870ae16
 #1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPlayingCardWithNoPlayingElementPauses  93693c830e86
 #1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPlayingElementPauses  c42bad0d8995
@@ -2608,7 +2608,7 @@
 #1188  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::theMediaSessionStateComesFirst  b979684c4d18
 #1188  Tests/BrowserManagerLifecycleTests.swift::islandHidesOutsideDocumentTimeCase  ffe8b12cdbfe
 #1188  Tests/BrowserManagerLifecycleTests.swift::playerPausesOutsideDocumentCase  16a0b82d0db6
-#1188  Tests/Scenarios/player-pauses-outside-document.scenario  d38bec0381ca
+#1188  Tests/Scenarios/player-pauses-outside-document.scenario  fc655d7d9ebb
 #1189  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theDrawerOverTheHomeScreenKeepsTheAppsOwnStatusBarText  f099327cc8ae
 #1189  iOS/CraUITests/BrowserTests.swift::testTheFirstRunHomeKeepsDarkStatusBarTextUnderTheDrawer  572994879931
 #1190  Packages/CraCore/Tests/CraCoreTests/MobilePrivacyCoverTests.swift::anythingPrivateOnScreenIsCoveredInTheAppSwitcher  a5dbf108c61e
@@ -3140,6 +3140,12 @@
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::lightSheetIsTheMacsSidebarColour  f73f69c48ff9
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsMoreFolderIconsSwitchIsRead  3df591fc682b
 #1446  iOS/CraUITests/BrowserTests.swift::testTheMacsFolderIconsShowInTheSpaces  db9f20502e70
+#1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theElementYouHearComesBeforeAMutedOneThatPlays  f4027f3f3bfd
+#1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theScriptReadsTheTrackPlayingOutsideTheDocument  525c786a181b
+#1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::withNothingToHearTheRuleIsAsBefore  544ed75ae18c
+#1448  Packages/CraCore/Tests/CraCoreTests/PlayerToggleTests.swift::aPageThatPlaysOutsideTheDocumentShowsTheTracksTime  ee88d0380a75
+#1448  Tests/Scenarios/player-outside-document-time.scenario  b25d46dd3596
+#1448  Tests/Scenarios/player-pauses-outside-document.scenario  fc655d7d9ebb
 #1449  Packages/CraCore/Tests/CraCoreTests/DarkWebsitesTests.swift::pagesSeeTheWebsitesAppearance  65141897db3a
 #1449  Tests/Scenarios/webkit-page-appearance.scenario  747454dcf842
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
