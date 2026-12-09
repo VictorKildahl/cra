@@ -32,6 +32,7 @@ enum AskOnPageServiceTests {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         AskOnPageSelectionTests.run()
+        FindBarButtonHarnessTests.run()
         await AskOnPageControllerTests.run()
         await streamingAndHistory()
         await aFollowUpKeepsItsOwnCurrentQuestionAndAnswer()
