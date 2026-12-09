@@ -6,9 +6,10 @@
      every Chromium has: the scenario runs Cra with CRA_WIDEVINE_KEY_SYSTEMS=org.w3.clearkey, so a Clear Key session
      counts as Widevine would (WidevineSignal, docs/protected-media.md). ?n=<name> names it ("Clear Key <name>").
      play('good') answers the licence request with a working key, play('bad') with one the CDM refuses (as Spotify's
-     licence server refuses a Chromium without Verified Media Path), play('none') never answers; each says
-     "licensed", "refused" or "asked". ask() only asks for the key system, as a fingerprinting script does.
-     report() says where the page is: "Clear Key a, chromium, session=1". No network, no media file. -->
+     licence server refuses a Chromium without Verified Media Path), play('none') never answers, play('close') gives
+     up on it as SoundCloud's player does after its licence server's 403 (#1447: keys off the element, session
+     closed, no answer); each says "licensed", "refused", "asked" or "closed". ask() only asks for the key system, as
+     a fingerprinting script does. report() says where the page is: "Clear Key a, chromium, session=1". No network, no media file. -->
 <h1>Clear Key fixture</h1>
 <video id="v" muted playsinline width="320"></video>
 <script>
@@ -29,6 +30,7 @@
       .then(keys => new Promise(done => {
         const s = keys.createSession();
         s.addEventListener('message', () => {
+          if (answer === 'close') return v.setMediaKeys(null).then(() => s.close()).then(() => done('closed'));
           if (!(answer in licences)) return done('asked');
           s.update(new TextEncoder().encode(licences[answer])).then(() => done('licensed'), () => done('refused'));
         });

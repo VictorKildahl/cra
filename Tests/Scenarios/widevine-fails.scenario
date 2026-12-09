@@ -1,17 +1,21 @@
+# promise: #1447
 # Widevine that fails moves its site to Safari's engine by itself (WidevineSignal, docs/protected-media.md):
 # the services that want Verified Media Path refuse Cra's Chromium at the licence, and every one of them takes
 # FairPlay in WebKit. clearkey.html plays Clear Key, which this run watches as it would Widevine
 # (CRA_WIDEVINE_KEY_SYSTEMS), so its licence can be refused on purpose, with no network and no account.
 # Covers: a licence that works, and asking without playing, leave the page in Chromium; a refused licence and
 # one never answered move the site, signed in (Chromium's cookie goes along); the Site Control Center's switch
-# takes it back for good, so failing again there keeps it in Chromium.
+# takes it back for good, so failing again there keeps it in Chromium. A player that gives up on its licence
+# request and closes the session (SoundCloud after its 403, #1447) moves its site too, unless a licence has
+# worked on that page (then it was a track skipped).
 # No & in a script: it ends the cra:// query.
 env CRA_WIDEVINE_KEY_SYSTEMS=org.w3.clearkey
 env CRA_WIDEVINE_ANSWER_MS=1500
-# A second site, for the licence no one answers: ${MUSIC} is the fixture server as nts.live.
-arg --host-resolver-rules=MAP nts.live 127.0.0.1
+# A second site, for the licence no one answers: ${MUSIC} is the fixture server as nts.live; a third, for the
+# session closed unanswered: ${WATCHED} is it as watch.example.
+arg --host-resolver-rules=MAP nts.live 127.0.0.1,MAP watch.example 127.0.0.1
 # Media keys need a secure context, which plain http to a host other than localhost isn't.
-arg --unsafely-treat-insecure-origin-as-secure=${MUSIC}
+arg --unsafely-treat-insecure-origin-as-secure=${MUSIC},${WATCHED}
 budget rss=900 stalls50=40
 pace 0.5
 
@@ -20,6 +24,9 @@ cra://open?url=${ORIGIN}/clearkey.html?n=a
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='session=chromium; max-age=3600',play('good')","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"licensed"
+# Once a licence has worked there, a session the page closes unanswered is a track skipped: nothing moves.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"play('close').then(r=>'skipped '+r)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"skipped closed"
 # Asking for the key system without playing (a fingerprinting script) is nothing either.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"ask()","awaitPromise":true}
 expect-log Cra cdp Runtime.evaluate .*"value":"asked only"
@@ -64,4 +71,13 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"play('none')","awaitPromi
 expect-log Cra cdp Runtime.evaluate .*"value":"asked"
 expect-log Widevine failed on nts\.live: moves the site to Safari's engine
 expect-log moves to WebKit for nts\.live, as chosen
+
+# A third whose player gives up on its licence request and closes the session, as SoundCloud's does after its
+# licence server's 403, moves by itself: no licence ever worked there.
+cra://open?url=${WATCHED}/clearkey.html?n=c
+expect-log loaded watch\.example \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"play('close')","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"closed"
+expect-log Widevine failed on watch\.example: moves the site to Safari's engine
+expect-log moves to WebKit for watch\.example, as chosen
 cra://debug?checkStore=1
