@@ -2960,6 +2960,9 @@
 #1390  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightOneColourAtFullIntensityPassesArcsShareOfTheWallpaper  240ef5828a14
 #1393  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aPickedIconStaysInTheDockAndOffTheApp  b2f2687e8292
 #1393  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
+#1396  Packages/CraCore/Tests/CraCoreTests/FavoriteFillTests.swift::aColouredIconTintsTheFill  68d4fee409fb
+#1396  Packages/CraCore/Tests/CraCoreTests/FavoriteFillTests.swift::anIconWithoutColourGetsALightGreyFill  fc9e4300c411
+#1396  Tests/Scenarios/favorite-dark-fill.scenario  2b8fa9e11fdc
 #1397  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressIsDimOnADarkSpace  1be23893da63
 #1397  Tests/Scenarios/sidebar-address-ink.scenario  3d00e95486cb
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::aFieldBeingEditedKeepsIt  f707105a8cc6

@@ -1090,7 +1090,7 @@ final class FavoritesGridView: NSView {
                     return FavoriteTileModel.Cell(id: p.id, title: p.displayTitle, icon: icon,
                                                   glyphDark: icon == nil ? nil : favicons.glyphIsDark(forKey: key),
                                                   selectionColors: logoOutline ? favicons.selectionColors(forKey: key) : nil,
-                                                  rimColor: logoOutline ? nil : favicons.mainColor(forKey: key))
+                                                  rimColor: favicons.mainColor(forKey: key))
                 }
                 let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
                 let peek = panes.lazy.compactMap { self.ui.peekBadges[$0.id] }.first.map { badge -> FavoriteTileModel.Peek in
@@ -1759,7 +1759,7 @@ struct FavoriteTileModel: Equatable {
         var icon: NSImage?
         var glyphDark: Bool?
         var selectionColors: [String]?
-        /// The icon's main colour, for Arc's rim on the open favorite (#1048).
+        /// The icon's main colour, for Arc's rim on the open favorite (#1048) and its fill on a dark space (#1396).
         var rimColor: String?
     }
     var title: String
@@ -1969,6 +1969,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }).sorted()
         return String(format: "%@ %.2f", hex.joined(separator: ","), rim.opacity)
     }
+    /// Scenarios (cra://debug?favoriteFills=): the open tile's fill as "#RRGGBB 0.56", nil for a tile that isn't open (#1396).
+    var fillReadout: String? {
+        guard model?.selected == true, let c = layer?.backgroundColor.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return nil }
+        return String(format: "#%02X%02X%02X %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
+                      Int((c.blueComponent * 255).rounded()), c.alphaComponent)
+    }
     /// Scenarios (cra://debug?favoriteShadows=): the shadow the tile casts, "none" or "opacity=0.10 radius=2.0 down=1.0
     /// clipped=0 under=0" (#1237). `down` is how far below the tile it falls on screen (the layer's flip resolved);
     /// `clipped` says whether the tile or a view it sits in cuts it off within 4 pt of the tile's edge; `under` whether it
@@ -2101,7 +2107,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             layer?.backgroundColor = NSColor(hex: hex).cgColor
             shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
         } else {
-            let fill: NSColor = m.selected ? (palette.isDark ? NSColor.white.withAlphaComponent(0.13) : NSColor.white.withAlphaComponent(0.38))
+            // Arc's open tile: plain white on a light space, a light fill leaning to the icon's colour on a dark one (#1396).
+            let openCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+            let arcFill = FavoriteFill.arc(mainColor: openCell?.rimColor, dark: palette.isDark)
+            let fill: NSColor = m.selected ? NSColor(hex: arcFill.color).withAlphaComponent(CGFloat(arcFill.alpha))
                 : NSColor(hovering ? palette.pillHoverFill : palette.pillFill)
             layer?.backgroundColor = fill.cgColor
             shade.backgroundColor = NSColor.clear.cgColor
