@@ -94,6 +94,8 @@ extension AppDelegate {
         // dockTileKept=<label>: whether the pick's drawing is kept for the Dock tile plug-in, and whether Cra's defaults,
         // which the plug-in reads, name it: "1 record=leave" for a pick that isn't remembered (#1399).
         if let label = dict["dockTileKept"] { AppIconManager.shared.logKeptDrawing(label); return true }
+        // settingsIconTiles=<label>: Settings ▸ Icon's tiles, and how many lie outside its window (PR #1410).
+        if let label = dict["settingsIconTiles"] { CraLog.note(AppIconPickerLayout.readout(label, window: settingsWindow)); return true }
         if dict["iconStyleChanged"] != nil { AppIconManager.shared.iconStyleChanged(); return true }
         // appIcon=<id>: picks an icon without remembering it; bundleIcon=<label>: Finder's icon on the app.
         if let id = dict["appIcon"] { AppIconManager.shared.select(id, remember: false); return true }

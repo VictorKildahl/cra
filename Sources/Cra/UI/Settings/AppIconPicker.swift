@@ -150,18 +150,65 @@ private struct IconArt: View {
     }
 }
 
-/// A card's row of tiles, scrolling sideways should they not fit.
+/// A card's tiles, from the left and onto a new line when the next doesn't fit: every tile shows, where a row scrolling
+/// sideways hid the backgrounds past the card's edge with nothing to say there were more (PR #1410).
 private struct IconTileRow<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 0) { content }
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
+        TileFlow { content }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 10)
+    }
+}
+
+/// Lays its tiles out left to right, wrapping at the width it is offered, 8 pt between lines.
+private struct TileFlow: Layout {
+    private let lineSpacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = place(subviews, width: proposal.width ?? .infinity)
+        return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, place(subviews, width: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .unspecified)
         }
-        .scrollIndicators(.automatic)
+    }
+
+    private func place(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+        var frames: [CGRect] = [], x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + lineSpacing
+                lineHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width
+            lineHeight = max(lineHeight, size.height)
+        }
+        return frames
+    }
+}
+
+/// For cra://debug?settingsIconTiles=<label>: how many mark, background and ready-made tiles Settings ▸ Icon lays out,
+/// and how many lie past the edge of the Settings window, where nobody can see or click them (PR #1410). Each tile
+/// records its frame in the window as it is laid out, before any scroll view clips it.
+@MainActor
+enum AppIconPickerLayout {
+    static var tiles: [String: CGRect] = [:]
+
+    static func readout(_ label: String, window: NSWindow?) -> String {
+        guard let size = window?.contentView?.bounds.size else { return "settings icon tiles \(label): no window" }
+        let shown = CGRect(origin: .zero, size: size)
+        func count(_ suffix: String) -> Int { tiles.keys.filter { $0.hasSuffix(suffix) }.count }
+        let outside = tiles.values.filter { !shown.contains($0) }.count
+        return "settings icon tiles \(label): marks=\(count(" mark")) backgrounds=\(count(" background")) "
+            + "ready-made=\(count(" app icon")) outside=\(outside)"
     }
 }
 
@@ -206,6 +253,8 @@ private struct IconTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { AppIconPickerLayout.tiles[label] = $0 }
+        .onDisappear { AppIconPickerLayout.tiles[label] = nil }
         .help(name)
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
