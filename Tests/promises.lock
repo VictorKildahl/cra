@@ -3110,6 +3110,7 @@
 #1428  Tests/Scenarios/command-bar-shortcut-closes.scenario  4b9c51c40175
 #1430  Tests/Scenarios/extension-shared-popup-profile.scenario  580a2a7f925d
 #1431  Tests/Scenarios/extension-normal-window.scenario  ec1963ef66d7
+#1437  Tests/Scenarios/webkit-redirect-handoff.scenario  75c3af5e522a
 #1444  Tests/SafeBrowsingUpdateTests.swift::aLastUpdateInTheFutureUpdatesAtLaunch  5c26c4ddfe9e
 #1444  Tests/SafeBrowsingUpdateTests.swift::aLaunchWithinADayWaitsForTheRestOfIt  b7d11ad00f43
 #1444  Tests/SafeBrowsingUpdateTests.swift::aMissingListUpdatesAtLaunch  b7f9a3314bd1

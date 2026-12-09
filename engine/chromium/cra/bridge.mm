@@ -2304,14 +2304,29 @@ class CraNavigationThrottle : public content::NavigationThrottle {
         [page.delegate browser:page opensPeekForURL:url shiftClick:NO newTab:NO]) {
       return CANCEL_AND_IGNORE;
     }
-    if ([page.delegate respondsToSelector:@selector(browser:handsOffNavigationToURL:method:)] &&
-        [page.delegate browser:page handsOffNavigationToURL:url method:handle->IsPost() ? @"POST" : @"GET"]) {
-      return CANCEL_AND_IGNORE;
+    return HandsOff(handle, url) ? CANCEL_AND_IGNORE : PROCEED;
+  }
+
+  // A server's redirect to a page Cra shows in WebKit (spotify.com sends a typed address on to open.spotify.com, #1437):
+  // it moves there before the redirected request goes out, as a link to it does. Chromium asked only at the start, and
+  // Spotify's player then stayed in Chromium, where its licence server turns Widevine away and every track skips.
+  ThrottleCheckResult WillRedirectRequest() override {
+    content::NavigationHandle* handle = navigation_handle();
+    if (!handle->IsInPrimaryMainFrame()) {
+      return PROCEED;
     }
-    return PROCEED;
+    return HandsOff(handle, NS(handle->GetURL().spec())) ? CANCEL_AND_IGNORE : PROCEED;
   }
 
   const char* GetNameForLogging() override { return "CraNavigationThrottle"; }
+
+ private:
+  // The page's tab takes the navigation to the other engine (ProtectedMediaSites.handoff): true when it did.
+  bool HandsOff(content::NavigationHandle* handle, NSString* url) {
+    CraBrowser* page = BrowserFor(handle->GetWebContents());
+    return page && [page.delegate respondsToSelector:@selector(browser:handsOffNavigationToURL:method:)] &&
+           [page.delegate browser:page handsOffNavigationToURL:url method:handle->IsPost() ? @"POST" : @"GET"];
+  }
 };
 
 void AddNavigationThrottles(content::NavigationThrottleRegistry& registry) {

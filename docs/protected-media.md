@@ -85,7 +85,8 @@ licence, keys usable, 720p playing). That is the whole requirement.
 - **A page Cra opens** (a tab restored or created, a link opened in a new tab, a Little Window, an
   address typed, a pinned tab reset) gets WebKit for a listed site and Chromium for anything else.
 - **A Chromium page's own navigation** (a link, a redirect, history) to a listed site is stopped
-  before its request goes out. Then the tab's page opens again in WebKit at that address, in the
+  before its request goes out. A server's redirect is caught too (engine -27, #1437): a typed
+  spotify.com, which Spotify sends on to open.spotify.com, left the player in Chromium, where every track skipped. Then the tab's page opens again in WebKit at that address, in the
   same split pane and with the same focus. Stopping it that early means a sign-in callback's
   one-time code is spent where the session will live. A POST stays in Chromium, because its body
   can't move.

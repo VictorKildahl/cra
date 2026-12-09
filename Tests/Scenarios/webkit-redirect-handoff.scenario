@@ -1,0 +1,23 @@
+# promise: #1437
+# A server's redirect to a DRM service moves the tab to WebKit before the redirected request goes out, as a link to it
+# does (ProtectedMediaSites.handoff, docs/protected-media.md). Typing spotify.com opens it in Chromium, and Spotify
+# sends it on to open.spotify.com: the player stayed in Chromium, where its licence server turns Widevine away and
+# every track skipped (the reporter's, and Victor's after signing in, 9 Dec 2026). ${WEBKIT} is the fixture server as
+# localhost, which this run lists as such a service; ${ORIGIN}/redirect answers a 302 to its `to`.
+# A Chromium page answers 'userAgentData' in navigator with true, a WebKit page with false.
+budget rss=900 stalls50=40
+pace 0.5
+cra://open?url=${ORIGIN}/redirect?to=${WEBKIT}/page.html
+expect-log GET /redirect\?to=
+expect-log moves to WebKit for localhost
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[location.host.split(':')[0],'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"localhost,false"
+# A redirect between pages Chromium keeps stays there.
+cra://open?url=${ORIGIN}/redirect?to=/page.html
+expect-log GET /page.html HTTP
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"[location.host.split(':')[0],'userAgentData' in navigator].join()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"127\.0\.0\.1,true"
+reject-log moves to WebKit for 127\.0\.0\.1
+reject-log fault:
