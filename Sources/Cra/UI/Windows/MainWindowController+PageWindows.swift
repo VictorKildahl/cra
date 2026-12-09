@@ -702,6 +702,18 @@ extension MainWindowController {
         return "faded rows \(label): \(shown)"
     }
 
+    /// `cra://debug?rowCloses=<label>`: each shown tab row by its tab's address, with the button the pointer brings up at
+    /// its end (TabRowView.closeReadout), sorted by address.
+    func rowClosesReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let shown = rows.compactMap { row -> String? in
+            guard let id = row.model?.id, let url = store.item(id)?.tab?.url else { return nil }
+            return "\(url) \(row.closeReadout)"
+        }.sorted().joined(separator: " | ")
+        return "row closes \(label): \(shown)"
+    }
+
     /// Scenarios (cra://debug?rowAgentMark=<label>&row=<text in its address>): what marks that tab's row besides the agent's
     /// face (Settings ▸ Agents ▸ Mark in the sidebar): "ring around=1", "tint" or "none".
     func rowAgentMarkReadout(_ label: String, row part: String) -> String {

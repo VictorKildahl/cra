@@ -1,0 +1,35 @@
+# promise: #1445 #139
+# The button the pointer brings up at a tab row's end, as Arc 1.171 draws it (SidebarClose, SidebarCloseTests): the open
+# pinned tab has a minus, "Close and Keep Pinned (⌘W)", which unloads it and keeps it pinned. A pinned tab in the
+# background on its own pinned page has an ✕, "Archive this tab", whether its page is still loaded or was put to sleep,
+# and so does a Today tab. #1445 asked for a minus on the loaded one; Victor kept Arc's ✕ (9 Dec 2026). Each row is read
+# with the pointer put on it for the moment of the readout (cra://debug?rowCloses=); fadedRows says which page is asleep.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "fadeUnloadedPinnedTabs": true}
+
+# A pinned tab whose page is put to sleep, then one that stays loaded in the background.
+cra://open?url=${PAGE}?n=rest
+expect-log n=rest HTTP
+cra://action/pinTab
+wait 1
+cra://open?url=${PAGE}?n=back
+expect-log n=back HTTP
+cra://action/pinTab
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+cra://open?url=${PAGE}?n=open
+expect-log n=open HTTP
+cra://action/pinTab
+wait 1
+
+cra://debug?fadedRows=setup
+expect-log faded rows setup: \S+n=back 0 \| \S+n=open 0 \| \S+n=rest 1 \| \S+n=today 0$
+
+cra://debug?rowCloses=hover
+expect-log row closes hover: \S+n=back xmark "Archive this tab" \| \S+n=open minus "Close and Keep Pinned \(⌘W\)" \| \S+n=rest xmark "Archive this tab" \| \S+n=today xmark "Archive this tab"$

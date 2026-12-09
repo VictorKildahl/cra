@@ -1787,6 +1787,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
     }()
     private var closeKind: SidebarClose.Button?
+    /// `cra://debug?rowCloses=`: the button at the row's end with the pointer put on the row for the moment of the
+    /// readout: `minus "Close and Keep Pinned"`, `xmark "Archive this tab"` (SidebarClose, #139, #1445) or `none`.
+    var closeReadout: String {
+        let resting = isHovered
+        isHovered = true
+        defer { isHovered = resting }
+        guard let kind = closeKind, closeButton.superview != nil, !closeButton.isHidden else { return "none" }
+        return "\(closeButton.debugSymbol) \"\(kind.help)\""
+    }
 
     private func rebuildAccessories() {
         guard let m = model, list != nil else { return }

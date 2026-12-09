@@ -17,6 +17,18 @@ struct SidebarCloseTests {
         #expect(SidebarClose.tab(pinned: false, current: false, navigatedAway: true, peeked: true).help == "Archive this tab")
     }
 
+    /// #1445 asked for a minus on a pinned tab that is loaded but not the open one. Arc 1.171 draws an ✕ there, which
+    /// archives it, and Cra keeps Arc's (Victor, 9 Dec 2026): only the open tab, one away from its pinned page or one
+    /// under a closed folder gets the minus.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1445"))
+    func loadedBackgroundPinnedTabArchives() {
+        let loaded = SidebarClose.tab(pinned: true, current: false, navigatedAway: false, peeked: false)
+        #expect(loaded == .init(action: .archive, help: "Archive this tab"))
+        #expect(!loaded.minus)
+        #expect(SidebarClose.tab(pinned: true, current: true, navigatedAway: false, peeked: false).minus, "the open one")
+        #expect(SidebarClose.tab(pinned: true, current: false, navigatedAway: true, peeked: false).minus, "away from its page")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/139"))
     func splitRows() {
         #expect(SidebarClose.split(pinned: true, current: true) == .row(.init(action: .keep, help: "Close this item (⌘W)")))
