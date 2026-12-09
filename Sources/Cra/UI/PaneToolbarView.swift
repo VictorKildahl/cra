@@ -97,7 +97,8 @@ final class PaneToolbarView: NSView {
     private var left: [ToolbarGlyphButton] = []
     private var right: [NSView] = []
     private let urlButton = ToolbarURLButton()
-    private let placeholderLabel = NSTextField.sidebarLabel(size: 13)
+    /// Arc's empty bar draws "Search or Enter URL…" medium, as its empty sidebar field does (#1400).
+    private let placeholderLabel = NSTextField.sidebarLabel(size: 13, weight: .medium)
     private let hairline = NSView()
     private let devDivider = NSView()
     /// Arc's rule between Capture and Console (#1295).
