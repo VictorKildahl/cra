@@ -1032,13 +1032,16 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): Arc's 4 by default, up to 8
     /// (FavoritesLayout, TabSize.favoritesPerRow).
     public var favoritesPerRow: Int = FavoritesLayout.arcPerRow
+    /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc), off by default:
+    /// a short last row's tiles share the whole width (FavoritesLayout, TabSize.stretchLastFavoritesRow).
+    public var stretchLastFavoritesRow: Bool = false
     /// Settings ▸ General ▸ "Show the hidden sidebar without waiting", Cra's own, not in Arc (GitHub #1229, as in Zen), off by
     /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
     /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (#293).
     public var revealHiddenSidebarAtOnce: Bool = false
-    /// The three as the sidebar draws them.
+    /// The sidebar's sizes as it draws them.
     public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar,
-                                                    favoritesPerRow: favoritesPerRow) }
+                                          favoritesPerRow: favoritesPerRow, stretchLastFavoritesRow: stretchLastFavoritesRow) }
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
     /// beside the open Library leaves it, as its back arrow does, and goes no further (LibraryClickBeside).
     public var libraryClickBesideCloses: Bool = false
@@ -1490,6 +1493,7 @@ extension AppSettings {
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
+        stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false
         revealHiddenSidebarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealHiddenSidebarAtOnce) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
         readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif

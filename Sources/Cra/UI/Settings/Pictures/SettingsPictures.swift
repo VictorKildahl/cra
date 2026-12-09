@@ -150,6 +150,37 @@ extension SettingsArt {
         }
     }
 
+    /// Discussions #1456 (as in Zen; not in Arc): ten favorites four to a row over two tabs, the last row's two
+    /// tiles stretched across the whole width.
+    static var stretchLastFavoritesRow: some View {
+        let t = ArtTint.mint
+        let logos = [blue, red, yellow, green, purple, blue, red, green, yellow, purple]
+        let gap: CGFloat = 1.6, tileWidth = (34 - 3 * gap) / 4
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                VStack(spacing: gap) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: gap) {
+                            ForEach(0..<4, id: \.self) { c in
+                                ArtFavorite(logo: logos[r * 4 + c], width: tileWidth, height: 7.5, selected: r == 0 && c == 0)
+                            }
+                        }
+                    }
+                    HStack(spacing: gap) {
+                        ForEach(8..<10, id: \.self) { i in
+                            ArtFavorite(logo: logos[i], width: (34 - gap) / 2, height: 7.5)
+                        }
+                    }
+                }
+                .frame(width: 34)
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
+            }
+            .at(24, 3)
+        }
+    }
+
     /// Discussions #988 (tronic1983): a narrow sidebar that still holds seven pinned extensions in one row, four
     /// square favorites per row and every space's icon in the dock.
     static var narrowSidebar: some View {

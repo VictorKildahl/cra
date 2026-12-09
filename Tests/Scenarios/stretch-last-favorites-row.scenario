@@ -1,0 +1,28 @@
+# promise: #1456
+# Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default), in a
+# 300 pt sidebar with seven favorites, Arc's 4 + 3. Off, the last row's three tiles keep the grid's 65 pt width, from the
+# left. On, at once and with no relaunch, they share the row: 89 pt each. Still on after a relaunch; off again, Arc's
+# grid. (CraCore's StretchLastFavoritesRowTests pins the rule itself.)
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed windows.json {"sidebarWidth": 300}
+seed sidebar.json {"version":1,"spaceOrder":["F0F0F000-0000-0000-0001-000000000001"],"spaces":[{"id":"F0F0F000-0000-0000-0001-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"F0F0F000-0000-0000-0011-000000000001","pinnedContainerID":"F0F0F000-0000-0000-0012-000000000001","todayContainerID":"F0F0F000-0000-0000-0013-000000000001","createdAt":"2026-12-08T08:00:00Z"}],"items":[{"id":"F0F0F000-0000-0000-0011-000000000001","children":["F0F0F000-0000-0000-0099-000000000001","F0F0F000-0000-0000-0099-000000000002","F0F0F000-0000-0000-0099-000000000003","F0F0F000-0000-0000-0099-000000000004","F0F0F000-0000-0000-0099-000000000005","F0F0F000-0000-0000-0099-000000000006","F0F0F000-0000-0000-0099-000000000007"],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0012-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0013-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"F0F0F000-0000-0000-0001-000000000001"}}}}},{"id":"F0F0F000-0000-0000-0099-000000000001","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav1","savedTitle":"Fav 1"}}}},{"id":"F0F0F000-0000-0000-0099-000000000002","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav2","savedTitle":"Fav 2"}}}},{"id":"F0F0F000-0000-0000-0099-000000000003","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav3","savedTitle":"Fav 3"}}}},{"id":"F0F0F000-0000-0000-0099-000000000004","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav4","savedTitle":"Fav 4"}}}},{"id":"F0F0F000-0000-0000-0099-000000000005","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav5","savedTitle":"Fav 5"}}}},{"id":"F0F0F000-0000-0000-0099-000000000006","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav6","savedTitle":"Fav 6"}}}},{"id":"F0F0F000-0000-0000-0099-000000000007","parentID":"F0F0F000-0000-0000-0011-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-08T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=fav7","savedTitle":"Fav 7"}}}}]}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?favoritesLastRow=arc
+expect-log favorites last row arc: tiles=3 tile=65x47$
+cra://debug?stretchLastFavoritesRowOn=1
+wait 1
+cra://debug?favoritesLastRow=stretched
+expect-log favorites last row stretched: tiles=3 tile=89x47$
+cra://debug?favoritesGrid=stretched
+expect-log favorites grid stretched: tiles=7 perRow=4 tile=65x47$
+relaunch
+wait 3
+cra://debug?favoritesLastRow=relaunched
+expect-log favorites last row relaunched: tiles=3 tile=89x47$
+cra://debug?stretchLastFavoritesRowOn=0
+wait 1
+cra://debug?favoritesLastRow=back
+expect-log favorites last row back: tiles=3 tile=65x47$
+reject-log fault:
