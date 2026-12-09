@@ -724,3 +724,161 @@ public struct MCPMockStore: Sendable {
         (rule.isExact ? 1 : 0, rule.method != nil ? 1 : 0, rule.literalCount, index)
     }
 }
+
+/// Pure Fetch interception setup, recovery, and teardown state machine for `MCPPage`.
+/// Keeps CDP `Fetch.enable` / `Fetch.disable` decisions testable without Chromium.
+public struct MCPMockLifecycle {
+    public struct EnableAttempt {
+        public let startEpoch: UInt64
+        public let hadPreviousFetch: Bool
+        public let previousParams: [String: Any]?
+
+        public init(startEpoch: UInt64, hadPreviousFetch: Bool, previousParams: [String: Any]?) {
+            self.startEpoch = startEpoch
+            self.hadPreviousFetch = hadPreviousFetch
+            self.previousParams = previousParams
+        }
+    }
+
+    public enum Effect {
+        case none
+        case disable
+        case restoreEnable([String: Any])
+    }
+
+    public var store = MCPMockStore()
+    public private(set) var fetchEnabled = false
+    public private(set) var fetchMayBeEnabled = false
+    public private(set) var epoch: UInt64 = 0
+    public private(set) var dispatchID: UInt64 = 0
+
+    public init() {}
+
+    /// Captures pre-call Fetch state and marks interception as potentially enabled before `Fetch.enable` is sent.
+    public mutating func beginEnable() -> EnableAttempt {
+        let attempt = EnableAttempt(
+            startEpoch: epoch,
+            hadPreviousFetch: fetchEnabled,
+            previousParams: store.cdpEnableParams()
+        )
+        fetchMayBeEnabled = true
+        dispatchID &+= 1
+        return attempt
+    }
+
+    /// Commits `nextStore` if `attempt` completed validly, or emits recovery effects if invalidated mid-flight.
+    public mutating func finishEnable(
+        _ attempt: EnableAttempt,
+        nextStore: MCPMockStore,
+        attached: Bool,
+        browserClosed: Bool = false,
+        allowsScripts: Bool
+    ) -> Effect {
+        guard attached, allowsScripts, !browserClosed, epoch == attempt.startEpoch else {
+            return failEnable(attempt, attached: attached, browserClosed: browserClosed, allowsScripts: allowsScripts)
+        }
+        fetchMayBeEnabled = false
+        epoch &+= 1
+        store = nextStore
+        fetchEnabled = true
+        return .none
+    }
+
+    /// Recovers Chromium's Fetch state after a failed, cancelled, timed-out, or invalidated `Fetch.enable` call.
+    public mutating func failEnable(
+        _ attempt: EnableAttempt,
+        attached: Bool,
+        browserClosed: Bool,
+        allowsScripts: Bool
+    ) -> Effect {
+        if attempt.hadPreviousFetch, attached, !browserClosed, epoch == attempt.startEpoch, allowsScripts,
+           let previousParams = attempt.previousParams {
+            fetchMayBeEnabled = false
+            dispatchID &+= 1
+            return .restoreEnable(previousParams)
+        }
+        if epoch != attempt.startEpoch, !store.rules.isEmpty, attached, !browserClosed, allowsScripts {
+            // A concurrent clearOwner already dispatched Fetch.enable for the remaining rules.
+            fetchMayBeEnabled = false
+            return .none
+        }
+        if !store.rules.isEmpty {
+            return clearAll(browserClosed: browserClosed)
+        }
+        fetchEnabled = false
+        return forceDisable(browserClosed: browserClosed)
+    }
+
+    /// Handles an asynchronous error from a direct `Fetch.enable` restore or owner-update dispatch.
+    @discardableResult
+    public mutating func failRestoreEnable(dispatchID expectedDispatchID: UInt64, browserClosed: Bool = false) -> Effect {
+        guard dispatchID == expectedDispatchID else { return .none }
+        return clearAll(browserClosed: browserClosed)
+    }
+
+    /// Records an empty store before awaiting `Fetch.disable`; returns true when `Fetch.disable` must be sent.
+    public mutating func beginDisable(nextStore: MCPMockStore) -> Bool {
+        epoch &+= 1
+        store = nextStore
+        guard fetchEnabled || fetchMayBeEnabled else { return false }
+        fetchEnabled = false
+        fetchMayBeEnabled = true
+        dispatchID &+= 1
+        return true
+    }
+
+    /// Marks an awaited `Fetch.disable` as completed.
+    public mutating func finishDisable() {
+        fetchMayBeEnabled = false
+    }
+
+    /// Forces direct `Fetch.disable` cleanup if an awaited `Fetch.disable` call failed.
+    public mutating func failDisable(browserClosed: Bool = false) -> Effect {
+        forceDisable(browserClosed: browserClosed)
+    }
+
+    /// Clears all rules and requests `Fetch.disable` whenever Fetch was enabled or may have been enabled.
+    @discardableResult
+    public mutating func clearAll(browserClosed: Bool = false) -> Effect {
+        epoch &+= 1
+        store.clearAll()
+        return forceDisable(browserClosed: browserClosed)
+    }
+
+    /// Removes only `owner`'s rules, returning `.disable` if none remain or `.restoreEnable` for remaining rules.
+    @discardableResult
+    public mutating func clearOwner(
+        _ owner: UUID,
+        attached: Bool,
+        browserClosed: Bool,
+        allowsScripts: Bool
+    ) -> Effect {
+        let removed = store.clear(ownerID: owner)
+        guard removed > 0 else { return .none }
+        epoch &+= 1
+        if store.rules.isEmpty {
+            return forceDisable(browserClosed: browserClosed)
+        }
+        if fetchEnabled, attached, !browserClosed, allowsScripts, let params = store.cdpEnableParams() {
+            dispatchID &+= 1
+            return .restoreEnable(params)
+        }
+        return clearAll(browserClosed: browserClosed)
+    }
+
+    /// Resolves `Fetch.requestPaused` only while Fetch is confirmed enabled, scripts are allowed, and rules exist.
+    public func resolution(forURL urlString: String?, method: String, allowsScripts: Bool) -> MCPMock.Resolution {
+        guard fetchEnabled, allowsScripts, !store.rules.isEmpty, let urlString else {
+            return .continueRequest
+        }
+        return store.resolution(forURL: urlString, method: method)
+    }
+
+    private mutating func forceDisable(browserClosed: Bool) -> Effect {
+        guard fetchEnabled || fetchMayBeEnabled else { return .none }
+        fetchEnabled = false
+        fetchMayBeEnabled = false
+        dispatchID &+= 1
+        return browserClosed ? .none : .disable
+    }
+}

@@ -551,4 +551,163 @@ struct MCPMockTests {
             #expect(issue == "Header \"\(header)\" cannot be set in a mock.", "Expected rejection for \(header)")
         }
     }
+
+    @Test func interruptedFirstEnableDispatchesDisableAndContinuesRequests() throws {
+        let tab = "http://localhost:3000/app"
+        var lifecycle = MCPMockLifecycle()
+        var next = lifecycle.store
+        _ = try next.set(arguments: ["url": "/api/live", "body": "{\"ok\":true}"], tabURL: tab).get()
+
+        // 1. Mid-flight failure (timeout / cancellation / dialog) on first Fetch.enable emits .disable.
+        let attempt1 = lifecycle.beginEnable()
+        #expect(lifecycle.fetchMayBeEnabled && !lifecycle.fetchEnabled)
+        let failEffect = lifecycle.failEnable(attempt1, attached: true, browserClosed: false, allowsScripts: true)
+        if case .disable = failEffect {} else { Issue.record("Expected .disable after failed first Fetch.enable") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
+        if case .continueRequest = lifecycle.resolution(forURL: "http://localhost:3000/api/live", method: "GET", allowsScripts: true) {} else {
+            Issue.record("Expected Fetch.requestPaused to continue after interrupted first enable")
+        }
+
+        // Browser closed during failed first enable emits .none while still resetting flags.
+        let closedAttempt = lifecycle.beginEnable()
+        let closedEffect = lifecycle.failEnable(closedAttempt, attached: true, browserClosed: true, allowsScripts: true)
+        if case .none = closedEffect {} else { Issue.record("Expected .none when browser is closed") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled)
+
+        // 2. Late completion after detach (attached == false) emits .disable and does not commit rules.
+        let attempt2 = lifecycle.beginEnable()
+        let detachedEffect = lifecycle.finishEnable(attempt2, nextStore: next, attached: false, allowsScripts: true)
+        if case .disable = detachedEffect {} else { Issue.record("Expected .disable when detached mid-enable") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
+
+        // 3. Late completion after allowsScripts == false emits .disable and does not commit rules.
+        let attempt3 = lifecycle.beginEnable()
+        let disabledScriptsEffect = lifecycle.finishEnable(attempt3, nextStore: next, attached: true, allowsScripts: false)
+        if case .disable = disabledScriptsEffect {} else { Issue.record("Expected .disable when scripts disabled mid-enable") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
+
+        // 4. Concurrent clearAll() during in-flight first enable emits .disable once; late finish emits .none.
+        let attempt4 = lifecycle.beginEnable()
+        let clearedEffect = lifecycle.clearAll(browserClosed: false)
+        if case .disable = clearedEffect {} else { Issue.record("Expected clearAll to emit .disable while fetchMayBeEnabled") }
+        let postClearFinish = lifecycle.finishEnable(attempt4, nextStore: next, attached: true, allowsScripts: true)
+        if case .none = postClearFinish {} else { Issue.record("Expected .none after concurrent clearAll already disabled") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
+
+        // 5. Valid first enable commits store, sets fetchEnabled, and resolves matching requests (respecting allowsScripts & nil URL).
+        let attempt5 = lifecycle.beginEnable()
+        let okEffect = lifecycle.finishEnable(attempt5, nextStore: next, attached: true, allowsScripts: true)
+        if case .none = okEffect {} else { Issue.record("Expected .none on successful enable") }
+        #expect(lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.count == 1)
+        if case .fulfill = lifecycle.resolution(forURL: "http://localhost:3000/api/live", method: "GET", allowsScripts: true) {} else {
+            Issue.record("Expected .fulfill once enabled")
+        }
+        if case .continueRequest = lifecycle.resolution(forURL: "http://localhost:3000/api/live", method: "GET", allowsScripts: false) {} else {
+            Issue.record("Expected .continueRequest when scripts disabled")
+        }
+        if case .continueRequest = lifecycle.resolution(forURL: nil, method: "GET", allowsScripts: true) {} else {
+            Issue.record("Expected .continueRequest when request URL is nil")
+        }
+    }
+
+    @Test func interruptedUpdateEnableRestoresPreviousOrDisables() throws {
+        let tab = "http://localhost:3000/app"
+        let ownerA = UUID()
+        let ownerB = UUID()
+        var lifecycle = MCPMockLifecycle()
+
+        var store1 = lifecycle.store
+        _ = try store1.set(arguments: ["url": "/first", "body": "1"], tabURL: tab, ownerID: ownerA).get()
+        let a1 = lifecycle.beginEnable()
+        _ = lifecycle.finishEnable(a1, nextStore: store1, attached: true, allowsScripts: true)
+        #expect(lifecycle.fetchEnabled)
+
+        // Interrupting an update restores previousParams; a failed restore clears rules and emits .disable.
+        let a2 = lifecycle.beginEnable()
+        let restoreEffect = lifecycle.failEnable(a2, attached: true, browserClosed: false, allowsScripts: true)
+        if case .restoreEnable(let params) = restoreEffect {
+            let patterns = try #require(params["patterns"] as? [[String: String]])
+            #expect(patterns.map { $0["urlPattern"] } == ["http://localhost:3000/first"])
+        } else {
+            Issue.record("Expected .restoreEnable with previous pattern")
+        }
+        #expect(lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.count == 1)
+
+        // Stale dispatchID error is ignored; matching dispatchID error clears all and disables Fetch.
+        let staleRestore = lifecycle.failRestoreEnable(dispatchID: lifecycle.dispatchID &- 1)
+        if case .none = staleRestore {} else { Issue.record("Expected stale failRestoreEnable to be ignored") }
+        #expect(lifecycle.store.rules.count == 1)
+
+        let restoreFailed = lifecycle.failRestoreEnable(dispatchID: lifecycle.dispatchID, browserClosed: false)
+        if case .disable = restoreFailed {} else { Issue.record("Expected .disable when restore Fetch.enable fails") }
+        #expect(!lifecycle.fetchEnabled && lifecycle.store.rules.isEmpty)
+        if case .continueRequest = lifecycle.resolution(forURL: "http://localhost:3000/first", method: "GET", allowsScripts: true) {} else {
+            Issue.record("Expected .continueRequest after failed restore cleared rules")
+        }
+
+        // Concurrent clearOwner during an update keeps remaining owner's rules and prevents update from disabling them.
+        var multi = lifecycle.store
+        _ = try multi.set(arguments: ["url": "/first", "body": "1"], tabURL: tab, ownerID: ownerA).get()
+        _ = try multi.set(arguments: ["url": "/keep", "body": "2"], tabURL: tab, ownerID: ownerB).get()
+        let a3 = lifecycle.beginEnable()
+        _ = lifecycle.finishEnable(a3, nextStore: multi, attached: true, allowsScripts: true)
+
+        let a4 = lifecycle.beginEnable()
+        let noOpOwner = lifecycle.clearOwner(UUID(), attached: true, browserClosed: false, allowsScripts: true)
+        if case .none = noOpOwner {} else { Issue.record("Expected .none for unknown owner") }
+        let ownerCleared = lifecycle.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        if case .restoreEnable(let keptParams) = ownerCleared {
+            let patterns = try #require(keptParams["patterns"] as? [[String: String]])
+            #expect(patterns.map { $0["urlPattern"] } == ["http://localhost:3000/keep"])
+        } else {
+            Issue.record("Expected .restoreEnable for remaining ownerB rule")
+        }
+        let postOwnerFail = lifecycle.failEnable(a4, attached: true, browserClosed: false, allowsScripts: true)
+        if case .none = postOwnerFail {} else { Issue.record("Expected .none so remaining owner's Fetch.enable stays active") }
+        #expect(lifecycle.fetchEnabled && lifecycle.store.rules.count == 1)
+
+        // Interruption when attached == false and rules exist clears all and emits .disable.
+        let a5 = lifecycle.beginEnable()
+        let detachedUpdate = lifecycle.failEnable(a5, attached: false, browserClosed: false, allowsScripts: true)
+        if case .disable = detachedUpdate {} else { Issue.record("Expected .disable when detached during update") }
+        #expect(!lifecycle.fetchEnabled && lifecycle.store.rules.isEmpty)
+
+        // clearOwner when attached == false while rules remain falls back to clearAll -> .disable.
+        var multi2 = lifecycle.store
+        _ = try multi2.set(arguments: ["url": "/first", "body": "1"], tabURL: tab, ownerID: ownerA).get()
+        _ = try multi2.set(arguments: ["url": "/keep", "body": "2"], tabURL: tab, ownerID: ownerB).get()
+        let a6 = lifecycle.beginEnable()
+        _ = lifecycle.finishEnable(a6, nextStore: multi2, attached: true, allowsScripts: true)
+        let detachedOwnerClear = lifecycle.clearOwner(ownerA, attached: false, browserClosed: false, allowsScripts: true)
+        if case .disable = detachedOwnerClear {} else { Issue.record("Expected .disable when clearing owner while detached") }
+        #expect(lifecycle.store.rules.isEmpty)
+    }
+
+    @Test func interruptedDisableForcesCleanup() throws {
+        let tab = "http://localhost:3000/app"
+        var lifecycle = MCPMockLifecycle()
+        let emptyDisable = lifecycle.beginDisable(nextStore: MCPMockStore())
+        #expect(!emptyDisable)
+
+        var store1 = lifecycle.store
+        _ = try store1.set(arguments: ["url": "/api/item", "body": "1"], tabURL: tab).get()
+        let a1 = lifecycle.beginEnable()
+        _ = lifecycle.finishEnable(a1, nextStore: store1, attached: true, allowsScripts: true)
+
+        // Normal disable completes cleanly.
+        let normalDisable = lifecycle.beginDisable(nextStore: MCPMockStore())
+        #expect(normalDisable)
+        #expect(!lifecycle.fetchEnabled && lifecycle.fetchMayBeEnabled)
+        lifecycle.finishDisable()
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled)
+
+        // Failed disable forces direct .disable cleanup and resets flags.
+        let a2 = lifecycle.beginEnable()
+        _ = lifecycle.finishEnable(a2, nextStore: store1, attached: true, allowsScripts: true)
+        let pendingDisable = lifecycle.beginDisable(nextStore: MCPMockStore())
+        #expect(pendingDisable)
+        let forced = lifecycle.failDisable(browserClosed: false)
+        if case .disable = forced {} else { Issue.record("Expected .disable when Fetch.disable fails") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled)
+    }
 }

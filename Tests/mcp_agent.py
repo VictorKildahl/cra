@@ -1065,6 +1065,49 @@ try:
           after_b_disconnect == ['{"source":"server","mode":"live"}', '{"source":"server","other":true}'],
           after_b_disconnect)
 
+    # Interrupted first-enable setup (cancellation or mid-call dialog) must never leave Fetch paused and hanging subsequent requests.
+    interrupt_tab = value(client.tool("tab_open", url=url + "/mock.html?mock-interrupt"))["tabId"]
+    value(client.tool("page_wait", tabId=interrupt_tab, selector="#mock-fetch-live", state="visible"))
+    client.next_id += 1
+    cancel_mock_id = client.next_id
+    client.proc.stdin.write(
+        json.dumps({"jsonrpc": "2.0", "id": cancel_mock_id, "method": "tools/call",
+                    "params": {"name": "page_mock", "arguments": {"tabId": interrupt_tab, "action": "set", "url": "/api/mock-live", "body": '{"source":"cancelled-setup"}'}}}).encode() + b"\n"
+        + json.dumps({"jsonrpc": "2.0", "method": "notifications/cancelled",
+                      "params": {"requestId": cancel_mock_id}}).encode() + b"\n"
+    )
+    client.proc.stdin.flush()
+    cancel_reply = json.loads(client.proc.stdout.readline())
+    assert cancel_reply["id"] == cancel_mock_id, cancel_reply
+    after_cancel_count = value(client.tool("page_mock", tabId=interrupt_tab, action="list")).get("count")
+    assert (cancel_reply["result"]["isError"] and after_cancel_count == 0) or (not cancel_reply["result"]["isError"] and after_cancel_count == 1), (cancel_reply, after_cancel_count)
+    js(interrupt_tab, "document.getElementById('mock-out').textContent = 'pending'")
+    value(client.tool("page_click", tabId=interrupt_tab, selector="#mock-fetch-live", changes=False))
+    cancel_started = time.monotonic()
+    expected_after_cancel = '"source":"server"' if after_cancel_count == 0 else '{"source":"cancelled-setup"}'
+    check("fetch finishes promptly after cancelled first page_mock setup",
+          eventually(lambda: expected_after_cancel in js(interrupt_tab, "document.getElementById('mock-out').textContent"), timeout=2)
+          and (time.monotonic() - cancel_started) < 2)
+    value(client.tool("page_mock", tabId=interrupt_tab, action="clear"))
+    check("cancelled setup tab closes cleanly", value(client.tool("tab_close", tabId=interrupt_tab)).get("status") == "closed")
+
+    dialog_tab = value(client.tool("tab_open", url=url + "/mock.html?mock-dialog-interrupt"))["tabId"]
+    value(client.tool("page_wait", tabId=dialog_tab, selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_evaluate", tabId=dialog_tab, expression="setTimeout(() => alert('mock-interrupt'), 5)"))
+    dialog_reply = client.tool("page_mock", tabId=dialog_tab, action="set", url="/api/mock-live", body='{"source":"dialog-setup"}')
+    eventually(lambda: not client.tool("page_dialog", tabId=dialog_tab, action="dismiss")["result"]["isError"], timeout=2)
+    after_dialog_count = value(client.tool("page_mock", tabId=dialog_tab, action="list")).get("count")
+    assert (dialog_reply["result"]["isError"] and after_dialog_count == 0) or (not dialog_reply["result"]["isError"] and after_dialog_count == 1), (dialog_reply, after_dialog_count)
+    js(dialog_tab, "document.getElementById('mock-out').textContent = 'pending'")
+    value(client.tool("page_click", tabId=dialog_tab, selector="#mock-fetch-live", changes=False))
+    dialog_started = time.monotonic()
+    expected_after_dialog = '"source":"server"' if after_dialog_count == 0 else '{"source":"dialog-setup"}'
+    check("fetch finishes promptly after dialog-interrupted first page_mock setup",
+          eventually(lambda: expected_after_dialog in js(dialog_tab, "document.getElementById('mock-out').textContent"), timeout=2)
+          and (time.monotonic() - dialog_started) < 2)
+    value(client.tool("page_mock", tabId=dialog_tab, action="clear"))
+    check("dialog-interrupted setup tab closes cleanly", value(client.tool("tab_close", tabId=dialog_tab)).get("status") == "closed")
+
     # Windowless and sidebar tab close clean up cleanly.
     wl_mock = value(client.tool("tab_open", url=url + "/mock.html?mock-wl", windowless=True))["tabId"]
     value(client.tool("page_wait", tabId=wl_mock, selector="#mock-fetch-live", state="visible"))

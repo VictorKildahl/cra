@@ -139,11 +139,7 @@ final class MCPPage {
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     private var networkLog = MCPNetworkLog()
-    private var mockStore = MCPMockStore()
-    private var fetchEnabled = false
-    private var fetchMayBeEnabled = false
-    private var mockEpoch: UInt64 = 0
-    private var fetchDispatchID: UInt64 = 0
+    private var mockLifecycle = MCPMockLifecycle()
     var allowsScriptsProvider: () -> Bool = { false }
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
@@ -345,15 +341,15 @@ final class MCPPage {
         case "Runtime.executionContextDestroyed" where capturingConsole:
             guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
             console.executionContextDestroyed(ctxID)
-        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty || fetchEnabled:
+        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty || mockLifecycle.fetchEnabled:
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
-            if fetchEnabled {
+            if mockLifecycle.fetchEnabled {
                 let url = frame["url"] as? String ?? ""
-                if mockStore.shouldClearOnNavigation(to: url) { clearMocks() }
+                if mockLifecycle.store.shouldClearOnNavigation(to: url) { clearMocks() }
             }
         case "Fetch.requestPaused":
             handleRequestPaused(params)
@@ -679,13 +675,16 @@ final class MCPPage {
 
     // MARK: Mocking
 
-    private func sendFetchDisable() {
-        guard fetchEnabled || fetchMayBeEnabled else { return }
-        fetchEnabled = false
-        fetchMayBeEnabled = false
-        fetchDispatchID &+= 1
-        guard !browser.isClosed else { return }
-        browser.sendDevToolsMethod("Fetch.disable", params: "{}") { _, _ in }
+    private func applyMockEffect(_ effect: MCPMockLifecycle.Effect) {
+        switch effect {
+        case .none:
+            break
+        case .disable:
+            guard !browser.isClosed else { return }
+            browser.sendDevToolsMethod("Fetch.disable", params: "{}") { _, _ in }
+        case .restoreEnable(let params):
+            sendFetchEnable(params)
+        }
     }
 
     private func sendFetchEnable(_ params: [String: Any]) {
@@ -694,74 +693,60 @@ final class MCPPage {
             clearMocks()
             return
         }
-        fetchDispatchID &+= 1
-        let dispatchID = fetchDispatchID
+        let expectedID = mockLifecycle.dispatchID
         let json = String(decoding: data, as: UTF8.self)
         browser.sendDevToolsMethod("Fetch.enable", params: json) { [weak self] _, error in
             guard error != nil else { return }
             Task { @MainActor [weak self] in
-                guard let self, self.fetchDispatchID == dispatchID else { return }
-                self.clearMocks()
+                guard let self else { return }
+                self.applyMockEffect(self.mockLifecycle.failRestoreEnable(dispatchID: expectedID, browserClosed: self.browser.isClosed))
             }
         }
     }
 
-    private func commitFetchEnable(_ params: [String: Any], cdp: MCPCDP, interrupted: String) async throws {
-        let startEpoch = mockEpoch
-        let hadPreviousFetch = fetchEnabled
-        let previousParams = mockStore.cdpEnableParams()
-        fetchMayBeEnabled = true
-        fetchDispatchID &+= 1
+    private func commitFetchEnable(_ params: [String: Any], nextStore: MCPMockStore, cdp: MCPCDP, interrupted: String) async throws {
+        let attempt = mockLifecycle.beginEnable()
         do {
             _ = try await cdp.call("Fetch.enable", params, timeout: 5)
         } catch {
-            restoreOrDisableFetch(hadPreviousFetch: hadPreviousFetch, previousParams: previousParams, startEpoch: startEpoch)
+            applyMockEffect(mockLifecycle.failEnable(
+                attempt,
+                attached: attached,
+                browserClosed: browser.isClosed,
+                allowsScripts: allowsScriptsProvider()
+            ))
             throw error
         }
-        guard attached, allowsScriptsProvider(), mockEpoch == startEpoch else {
-            restoreOrDisableFetch(hadPreviousFetch: hadPreviousFetch, previousParams: previousParams, startEpoch: startEpoch)
+        let effect = mockLifecycle.finishEnable(
+            attempt,
+            nextStore: nextStore,
+            attached: attached,
+            browserClosed: browser.isClosed,
+            allowsScripts: allowsScriptsProvider()
+        )
+        switch effect {
+        case .none:
+            break
+        case .disable, .restoreEnable:
+            applyMockEffect(effect)
             throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
         }
-        fetchMayBeEnabled = false
-    }
-
-    private func restoreOrDisableFetch(hadPreviousFetch: Bool, previousParams: [String: Any]?, startEpoch: UInt64) {
-        if hadPreviousFetch, attached, !browser.isClosed, mockEpoch == startEpoch, allowsScriptsProvider(),
-           let previousParams {
-            fetchMayBeEnabled = false
-            sendFetchEnable(previousParams)
-            return
+        if !attached || !allowsScriptsProvider() || browser.isClosed {
+            throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
         }
-        if mockEpoch != startEpoch, !mockStore.rules.isEmpty, attached, !browser.isClosed, allowsScriptsProvider() {
-            // A concurrent clearMocks(for:) already updated Fetch.enable for the remaining rules.
-            fetchMayBeEnabled = false
-            return
-        }
-        if !mockStore.rules.isEmpty {
-            clearMocks()
-            return
-        }
-        fetchEnabled = false
-        sendFetchDisable()
     }
 
     func clearMocks() {
-        mockEpoch &+= 1
-        mockStore.clearAll()
-        sendFetchDisable()
+        applyMockEffect(mockLifecycle.clearAll(browserClosed: browser.isClosed))
     }
 
     func clearMocks(for owner: UUID) {
-        let removed = mockStore.clear(ownerID: owner)
-        guard removed > 0 else { return }
-        mockEpoch &+= 1
-        if mockStore.rules.isEmpty {
-            sendFetchDisable()
-        } else if fetchEnabled, attached, allowsScriptsProvider(), let params = mockStore.cdpEnableParams() {
-            sendFetchEnable(params)
-        } else {
-            clearMocks()
-        }
+        applyMockEffect(mockLifecycle.clearOwner(
+            owner,
+            attached: attached,
+            browserClosed: browser.isClosed,
+            allowsScripts: allowsScriptsProvider()
+        ))
     }
 
     private func mock(_ arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool, owner: UUID?) async throws -> [String: Any] {
@@ -774,13 +759,13 @@ final class MCPPage {
         switch arguments["action"] as? String ?? "" {
         case "list":
             try cdp.check()
-            if !mockStore.rules.isEmpty {
+            if !mockLifecycle.store.rules.isEmpty {
                 let frame = try await cdp.frame()
-                if let url = frame["url"] as? String, mockStore.shouldClearOnNavigation(to: url) {
+                if let url = frame["url"] as? String, mockLifecycle.store.shouldClearOnNavigation(to: url) {
                     clearMocks()
                 }
             }
-            return try MCPCDP.content(mockStore.listPayload())
+            return try MCPCDP.content(mockLifecycle.store.listPayload())
         case "clear":
             try cdp.check()
             let tabURL: String
@@ -790,34 +775,24 @@ final class MCPPage {
             } else {
                 tabURL = browser.currentURL
             }
-            if !mockStore.rules.isEmpty, mockStore.shouldClearOnNavigation(to: tabURL) {
+            if !mockLifecycle.store.rules.isEmpty, mockLifecycle.store.shouldClearOnNavigation(to: tabURL) {
                 clearMocks()
             }
-            var nextStore = mockStore
+            var nextStore = mockLifecycle.store
             switch nextStore.clear(arguments: arguments, tabURL: tabURL) {
             case .failure(let err):
                 throw MCPCDP.Failure(message: err.message)
             case .success(let payload):
                 if let params = nextStore.cdpEnableParams() {
-                    if nextStore.rules != mockStore.rules {
-                        try await commitFetchEnable(params, cdp: cdp, interrupted: "Mock update interrupted.")
-                        mockEpoch &+= 1
-                        mockStore = nextStore
-                        fetchEnabled = true
+                    if nextStore.rules != mockLifecycle.store.rules {
+                        try await commitFetchEnable(params, nextStore: nextStore, cdp: cdp, interrupted: "Mock update interrupted.")
                     }
-                } else {
-                    mockEpoch &+= 1
-                    mockStore = nextStore
-                    if fetchEnabled || fetchMayBeEnabled {
-                        fetchEnabled = false
-                        fetchMayBeEnabled = true
-                        fetchDispatchID &+= 1
-                        do {
-                            _ = try await cdp.call("Fetch.disable", [:], timeout: 5, cleanup: true)
-                            fetchMayBeEnabled = false
-                        } catch {
-                            sendFetchDisable()
-                        }
+                } else if mockLifecycle.beginDisable(nextStore: nextStore) {
+                    do {
+                        _ = try await cdp.call("Fetch.disable", [:], timeout: 5, cleanup: true)
+                        mockLifecycle.finishDisable()
+                    } catch {
+                        applyMockEffect(mockLifecycle.failDisable(browserClosed: browser.isClosed))
                     }
                 }
                 return try MCPCDP.content(payload)
@@ -830,10 +805,10 @@ final class MCPPage {
             guard let tabURL = frame["url"] as? String else {
                 throw MCPCDP.Failure(message: "Main document unavailable.")
             }
-            if mockStore.shouldClearOnNavigation(to: tabURL) {
+            if mockLifecycle.store.shouldClearOnNavigation(to: tabURL) {
                 clearMocks()
             }
-            var nextStore = mockStore
+            var nextStore = mockLifecycle.store
             switch nextStore.set(arguments: arguments, tabURL: tabURL, ownerID: owner) {
             case .failure(let err):
                 throw MCPCDP.Failure(message: err.message)
@@ -841,10 +816,7 @@ final class MCPPage {
                 guard let params = nextStore.cdpEnableParams() else {
                     throw MCPCDP.Failure(message: "Failed to enable mock interception.")
                 }
-                try await commitFetchEnable(params, cdp: cdp, interrupted: "Mock setup interrupted.")
-                mockEpoch &+= 1
-                mockStore = nextStore
-                fetchEnabled = true
+                try await commitFetchEnable(params, nextStore: nextStore, cdp: cdp, interrupted: "Mock setup interrupted.")
                 return try MCPCDP.content(payload)
             }
         default:
@@ -858,11 +830,7 @@ final class MCPPage {
         let request = object["request"] as? [String: Any]
         let url = request?["url"] as? String
         let method = request?["method"] as? String ?? "GET"
-        guard fetchEnabled, allowsScriptsProvider(), !mockStore.rules.isEmpty, let url else {
-            sendFetchContinue(requestId)
-            return
-        }
-        switch mockStore.resolution(forURL: url, method: method) {
+        switch mockLifecycle.resolution(forURL: url, method: method, allowsScripts: allowsScriptsProvider()) {
         case .continueRequest:
             sendFetchContinue(requestId)
         case .fulfill(var fulfillParams):
