@@ -9,13 +9,25 @@ until-log cra://debug?sidebarControlMaterials=default default: favorite=flat add
 cra://debug?liquidGlassSidebarControls=on
 until-log cra://debug?sidebarControlMaterials=enabled enabled: (favorite=glass@100 address=glass@100 supported=true|favorite=flat address=flat supported=false)
 # At zero the controls use their ordinary fill. The selected favorite on this dark space has its usual white fill.
+cra://debug?sidebarControlMaterials=refresh-rest&glyph=arrow.clockwise&hover=0
+expect-log refresh-rest: glyph=flat fill=false
+cra://debug?sidebarControlMaterials=refresh-full&glyph=arrow.clockwise&hover=1
+expect-log refresh-full: (glyph=glass@100 fill=true supported=true|glyph=flat fill=true supported=false)
+cra://debug?sidebarControlMaterials=forward-disabled&glyph=arrow.right&hover=1
+expect-log forward-disabled: glyph=flat fill=false
 cra://debug?sidebarGlassOpacity=0
 until-log cra://debug?sidebarControlMaterials=zero zero: favorite=flat address=flat
+cra://debug?sidebarControlMaterials=refresh-zero&glyph=arrow.clockwise&hover=1
+expect-log refresh-zero: glyph=flat fill=true
 cra://debug?favoriteFills=zero
 expect-log Cra favorite fills zero: tile1 #FFFFFF 0\.51$
 cra://debug?sidebarGlassOpacity=35
 until-log cra://debug?sidebarControlMaterials=subtle subtle: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
 # The glass sits over the normal fill even between the endpoints.
+cra://debug?sidebarControlMaterials=refresh-subtle&glyph=arrow.clockwise&hover=1
+expect-log refresh-subtle: (glyph=glass@35 fill=true supported=true|glyph=flat fill=true supported=false)
+cra://debug?sidebarControlMaterials=refresh-left&glyph=arrow.clockwise&hover=0
+expect-log refresh-left: glyph=flat fill=false
 cra://debug?favoriteFills=subtle
 expect-log Cra favorite fills subtle: tile1 #FFFFFF 0\.51$
 cra://debug?urlFieldEdit=click

@@ -473,8 +473,8 @@ extension AppDelegate {
             return true
         }
         if let label = dict["sidebarControlMaterials"] {
-            func material(_ view: String) -> String {
-                guard let host = ViewSnapshot.find(view, in: main.window) else { return "hidden" }
+            func material(_ host: NSView?) -> String {
+                guard let host else { return "hidden" }
                 #if compiler(>=6.2)
                 if #available(macOS 26, *), let glass = host.subviews.first(where: { $0 is NSGlassEffectView }) {
                     return "glass@\(Int((glass.alphaValue * 100).rounded()))"
@@ -482,7 +482,17 @@ extension AppDelegate {
                 #endif
                 return "flat"
             }
-            CraLog.note("sidebar control materials \(label): favorite=\(material("FavoriteTileView")) address=\(material("SidebarURLPill")) supported=\(SidebarControlGlass.isSupported)")
+            if let symbol = dict["glyph"] {
+                let header = ViewSnapshot.find("SidebarTopBarView", in: main.window)
+                let button = header?.subviews.compactMap { $0 as? SidebarGlyphButton }.first { $0.debugSymbol == symbol }
+                if let hover = dict["hover"] { button?.debugHover(hover == "1") }
+                let filled = (button?.layer?.backgroundColor?.alpha ?? 0) > 0
+                CraLog.note("sidebar control materials \(label): glyph=\(material(button)) fill=\(filled) supported=\(SidebarControlGlass.isSupported)")
+            } else {
+                let favorite = ViewSnapshot.find("FavoriteTileView", in: main.window)
+                let address = ViewSnapshot.find("SidebarURLPill", in: main.window)
+                CraLog.note("sidebar control materials \(label): favorite=\(material(favorite)) address=\(material(address)) supported=\(SidebarControlGlass.isSupported)")
+            }
             return true
         }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).

@@ -249,6 +249,8 @@ final class SidebarGlyphButton: NSView {
     private var markMinus = false
     private var tip: ArcTooltipAnchorView?
     private var hovering = false { didSet { refresh() } }
+    private let hoverGlass = SidebarControlGlass()
+    var hoverGlassOpacity: CGFloat? { didSet { if hoverGlassOpacity != oldValue { refresh() } } }
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -357,6 +359,8 @@ final class SidebarGlyphButton: NSView {
         setHelp(help)
     }
 
+    func debugHover(_ on: Bool) { hovering = on }
+
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
@@ -385,6 +389,11 @@ final class SidebarGlyphButton: NSView {
         plusMark?.strokeColor = (self.tint ?? tint).cgColor
         mark?.strokeColor = (self.tint ?? tint).cgColor
         layer?.backgroundColor = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
+        if hovering, enabled, let hoverGlassOpacity {
+            hoverGlass.show(in: self, opacity: hoverGlassOpacity, dark: colors.isDark)
+        } else {
+            hoverGlass.remove()
+        }
     }
 
     override func layout() {
