@@ -2408,7 +2408,8 @@
 #1067  Tests/StoreTests.swift::optionDragCopiesTab  cf6bfa718b9c
 #1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
 #1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::onBatteryActsOnlyOnBattery  33c887513692
-#1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::theChoiceIsKeptInTwoSwitches  aa6a2b6265c3
+#1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::onBatteryByDefaultAndOnceForOldSettings  bed9849e8da2
+#1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::theChoiceIsKeptInTwoSwitches  ce328e9b135d
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aFlatFillIsOpaque  054d66be94b5
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aLiveBlurIsNot  567ffc14db6e
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aSwipeIsNot  4f27b63b664b

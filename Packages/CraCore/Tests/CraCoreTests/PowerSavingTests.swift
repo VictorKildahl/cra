@@ -20,7 +20,7 @@ struct PowerSavingTests {
         // 0.1.62's switch (powerSavingMode) stays "on" for both choices that use it, so an older Cra reading the file,
         // or another Mac syncing it, takes On battery as Always rather than as Off.
         var s = AppSettings()
-        #expect(s.powerSaving == .off)
+        #expect(s.powerSaving == .onBattery)
         s.powerSaving = .onBattery
         #expect(s.powerSavingMode && s.powerSavingOnBatteryOnly)
         s.powerSaving = .always
@@ -35,5 +35,20 @@ struct PowerSavingTests {
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
         #expect(back.powerSaving == .onBattery)
         #expect(UsageStats.reportedSettings.contains("powerSavingOnBatteryOnly"))
+    }
+
+    /// On battery by default; settings saved before that always say off, by the old default, so a file without the
+    /// mark moves to On battery once, and one saved after keeps what it says, so Off chosen stays off.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func onBatteryByDefaultAndOnceForOldSettings() throws {
+        let decoder = JSONDecoder()
+        #expect(try decoder.decode(AppSettings.self, from: Data("{}".utf8)).powerSaving == .onBattery)
+        let old = try decoder.decode(AppSettings.self, from: Data(#"{"powerSavingMode": false}"#.utf8))
+        #expect(old.powerSaving == .onBattery && old.powerSavingDefaultMigrated)
+        let chosenOff = try decoder.decode(AppSettings.self, from: Data(#"{"powerSavingMode": false, "powerSavingDefaultMigrated": true}"#.utf8))
+        #expect(chosenOff.powerSaving == .off)
+        #expect(try decoder.decode(AppSettings.self, from: JSONEncoder().encode(chosenOff)).powerSaving == .off)
+        #expect(AppSettings().applyingSynced(chosenOff).powerSavingDefaultMigrated)
+        #expect(UsageStats.unreportedSettings.contains("powerSavingDefaultMigrated"))
     }
 }

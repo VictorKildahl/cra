@@ -817,10 +817,14 @@ public struct AppSettings: Codable, Equatable {
     /// Dia's Advanced ▸ "Warn before quitting" (shouldWarnBeforeQuitting, off by default).
     public var warnBeforeQuitting: Bool = false
     /// GitHub #1068, not in Arc: Advanced ▸ Power saving mode. A see-through window drops the system shadow, which kept
-    /// macOS redrawing an idle window every frame on some Macs (WindowShadow). Off by default: the shadow is Arc's.
-    public var powerSavingMode: Bool = false
+    /// macOS redrawing an idle window every frame on some Macs (WindowShadow). On battery by default: plugged in, the
+    /// shadow is Arc's; on battery, the watts matter more than the outline.
+    public var powerSavingMode: Bool = true
     /// With `powerSavingMode` on: only while the Mac runs on its battery (Power saving mode "On battery", #1068).
-    public var powerSavingOnBatteryOnly: Bool = false
+    public var powerSavingOnBatteryOnly: Bool = true
+    /// Settings saved before On battery became the default always say off, by the old default; settings without this
+    /// mark move to On battery once.
+    public var powerSavingDefaultMigrated: Bool = true
     /// GitHub #231, not in Arc (Arc quits on ⌘Q): ⌘Q puts the pages away and Cra stays in the menu
     /// bar, so ⌥⌘N opens a Little Window without a launch. Off, ⌘Q quits as in Arc (MenuBarMode).
     public var keepInMenuBar: Bool = false
@@ -1389,8 +1393,12 @@ extension AppSettings {
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
         swipeBetweenSpaces = try c.decodeIfPresent(Bool.self, forKey: .swipeBetweenSpaces) ?? true
         warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
-        powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? false
-        powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? false
+        // Without the mark, only a switch turned on was the user's choice (0.1.62's alone is Always).
+        if try c.decodeIfPresent(Bool.self, forKey: .powerSavingDefaultMigrated) == true
+            || c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) == true {
+            powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? true
+            powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? !c.contains(.powerSavingMode)
+        }
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
