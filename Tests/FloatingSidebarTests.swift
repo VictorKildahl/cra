@@ -1082,7 +1082,18 @@ extension FloatingSidebarTests {
         sidebar.sidebarHidden = { true }
         sidebar.show()
         let opaque = "cover 1.00, page blur off"
-        expect(sidebar.backdropOpacityReadout == opaque, "the docked-style ground has an opaque cover behind it")
+        let darkGround = palette
+        let lightGround = SpacePalette(vibrant: true)
+        let resting = "cover 0.00, page blur off"
+        expect(sidebar.backdropOpacityReadout == resting, "at rest the calibrated ground has no extra backing")
+        for (from, to) in [(darkGround, lightGround), (lightGround, darkGround)] {
+            palette = from
+            sidebar.followSpaceGround(from: from, to: to, progress: 0.5, tracking: true, settling: false, velocity: 0)
+            expect(sidebar.backdropOpacityReadout == opaque, "the cover is opaque when the calibrated ground is mixed")
+            palette = darkGround
+            sidebar.followSpaceGround(from: darkGround, to: darkGround, progress: 0, tracking: true, settling: false, velocity: 0)
+            expect(sidebar.backdropOpacityReadout == resting, "the calibrated ground is alone after the swipe ends")
+        }
         palette = SpacePalette(vibrant: true)
         sidebar.refreshBackdrop()
         expect(sidebar.backdropOpacityReadout == opaque, "the light palette is opaque without the docked-style ground")

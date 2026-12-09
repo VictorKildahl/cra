@@ -2810,7 +2810,7 @@
 #1302  Tests/Scenarios/command-bar-scope-bounce.scenario  d2eaf32d5120
 #1304  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingSidebarTakesTheDockedGroundOnMacOSDark  9a4a097ec66b
 #1304  Tests/FloatingSidebarTests.swift::groundFollowsTheWindow  2d0d2ed5fa48
-#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  222eea418433
+#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  f7194108e9c1
 #1306  Tests/Scenarios/floating-sidebar-lights-retitled.scenario  8cacc2132565
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::anythingElseSharesItsAddressAlone  3f5694f83de9
@@ -2966,7 +2966,7 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  3eab2f1a2ece
 #1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
-#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  b19d2a3372c9
+#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  f5f7fcba00ba
 #1404  Tests/Scenarios/floating-sidebar-opacity.scenario  4da8762d2c3e
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
@@ -2992,7 +2992,7 @@
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
-#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  18988a0ec5e6
+#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  66b73cc86e81
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460

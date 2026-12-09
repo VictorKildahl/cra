@@ -981,13 +981,15 @@ final class FloatingSidebarController {
         let glassOverPage = pal.glass && !reduce
         let amount = glassOverPage ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
-        // Keep the #1420 ground blend above the cover. The cover must still be
-        // opaque while the moving tint exposes it, unless glass is enabled (#1404).
-        let cover = SidebarBackdrop.floatingCover(dark: dark, glass: pal.glass, reduced: reduce,
-                                                 lift: docked == nil || mix != nil ? amount : 0)
+        // Let the calibrated ground draw alone as it does on main (#1304, #1420).
+        // If a second ground fades over the backing, keep the page covered unless glass is enabled (#1404).
+        let dockedGroundAlone = docked != nil && mix == nil
+        let cover = SidebarBackdrop.floatingCover(dark: dark, glass: pal.glass, reduced: reduce, lift: amount)
         lift.layer?.backgroundColor = NSColor(white: cover.white, alpha: cover.alpha).cgColor
-        if blur.isHidden == glassOverPage { blur.isHidden = !glassOverPage }
-        if glassOverPage { Self.useGlassMaterial(blur, dark: dark) }
+        if lift.isHidden != dockedGroundAlone { lift.isHidden = dockedGroundAlone }
+        let showPageBlur = glassOverPage && !dockedGroundAlone
+        if blur.isHidden == showPageBlur { blur.isHidden = !showPageBlur }
+        if showPageBlur { Self.useGlassMaterial(blur, dark: dark) }
         ground.draw(docked)
         ground.layer?.opacity = mix?.amount ?? 1
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
@@ -1010,7 +1012,7 @@ final class FloatingSidebarController {
 
     private var coverReadout: String {
         guard let cover = lift.layer?.backgroundColor else { return "no cover" }
-        return "cover \(String(format: "%.2f", cover.alpha)), page blur \(blur.isHidden ? "off" : "on")"
+        return "cover \(String(format: "%.2f", lift.isHidden ? 0 : cover.alpha)), page blur \(blur.isHidden ? "off" : "on")"
     }
 
     /// The line the panel's layer draws at its edge, read back from the layer (#1219): "none", or its width and
