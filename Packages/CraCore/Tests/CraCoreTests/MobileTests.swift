@@ -1303,19 +1303,29 @@ struct MobileTabCarouselTests {
         #expect(!MobileTabCarousel.closes(translation: 0, velocity: 4000))
     }
 
-    /// A card thrown up leaves at the swipe's own speed and doesn't fade, as Arc Search's: Cra flew every card off in
-    /// 0.28 s from a standstill, easing in and fading, so a fast swipe looked slow (#1218). A slow let-go past the
-    /// distance still leaves briskly.
+    /// A thrown card leaves at Arc Search's speed whatever the swipe's, slowing evenly to a stop off the top, and
+    /// doesn't fade (#1218). Cra first took 0.28 s from a standstill, easing in and fading; then it left at the swipe's
+    /// own speed, so a card let go slowly past the distance crept off at 1,200 pt a second where Arc's shoots off.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1218"))
-    func aThrownCardLeavesAtTheSwipesSpeed() {
-        for velocity: CGFloat in [-1500, -3000, -6000] {
-            let duration = MobileTabCarousel.throwDuration(travel: 800, velocity: velocity)
-            #expect(abs(800 / CGFloat(duration) + velocity) < 1, "at \(velocity) pt/s")
+    func aThrownCardLeavesAtArcSearchsSpeed() {
+        #expect(MobileTabCarousel.throwSpeed == 5400)
+        // Starting at the curve's slope at 0 (2 for 2t - t²) times the average speed.
+        for travel: CGFloat in [250, 800] {
+            let duration = CGFloat(MobileTabCarousel.throwDuration(travel: travel))
+            #expect(abs(2 * travel / duration - MobileTabCarousel.throwSpeed) < 1, "over \(travel) pt")
         }
-        #expect(MobileTabCarousel.throwDuration(travel: 800, velocity: -6000) < 0.28, "a fast swipe beats the old 0.28 s")
-        // Let go slowly after dragging it 120 pt or more: the slowest throw.
-        #expect(abs(800 / CGFloat(MobileTabCarousel.throwDuration(travel: 800, velocity: -100)) - MobileTabCarousel.slowestThrow) < 1)
-        #expect(MobileTabCarousel.throwDuration(travel: 800, velocity: 300) > 0, "a card let go moving down still leaves")
+        // A card let go high up has less way to go and lands sooner, at the same start speed.
+        #expect(MobileTabCarousel.throwDuration(travel: 250) < MobileTabCarousel.throwDuration(travel: 800))
+        #expect(MobileTabCarousel.throwDuration(travel: 800) < 0.3)
+        #expect(MobileTabCarousel.throwDuration(travel: -20) == 0)
+        // The curve: way done = 2t - t², so it leaves fast and comes to rest at the end.
+        let (c1, c2) = MobileTabCarousel.throwCurve
+        for t in stride(from: 0.0, through: 1.0, by: 0.125) {
+            let s = CGFloat(t), u = 1 - s
+            let x = 3 * u * u * s * c1.x + 3 * u * s * s * c2.x + s * s * s
+            let y = 3 * u * u * s * c1.y + 3 * u * s * s * c2.y + s * s * s
+            #expect(abs(x - s) < 0.0001 && abs(y - (2 * s - s * s)) < 0.0001, "at \(t)")
+        }
         #expect(!MobileTabCarousel.thrownCardFades)
     }
 }

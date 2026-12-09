@@ -453,24 +453,26 @@ final class TabSwitcherTests: BrowserTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
     }
 
-    /// A card thrown up leaves at the swipe's own speed and stays opaque, as in Arc Search: Cra's took 0.28 s from a
-    /// standstill and faded, slower than a fast swipe (#1218). A slow swipe still leaves at least briskly.
+    /// A card thrown up leaves at Arc Search's speed however slowly it was swiped, and stays opaque (#1218). Cra's
+    /// first took 0.28 s from a standstill and faded; then it left at the swipe's own speed, so a slow swipe crept off
+    /// at 1,200 pt a second where Arc Search's shoots off.
     // promise: #1218
-    func testAThrownCardLeavesAtTheSwipesSpeed() {
+    func testAThrownCardLeavesAtArcSearchsSpeed() {
         openTwoTabs()
         app.buttons["bar-tabs"].tap()
         let switcher = app.otherElements["tab-switcher"]
         let newest = app.buttons["tab-card-1"]
         XCTAssertTrue(newest.waitForExistence(timeout: 5))
         waitForStillFrame(newest)
-        newest.swipeUp(velocity: 4000)
+        newest.swipeUp(velocity: 500)
         XCTAssertTrue(app.buttons["tab-card-0"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["tab-card-1"].waitForExistence(timeout: 2), "the slow swipe threw it")
         let readout = switcher.value as? String ?? ""
         let numbers = readout.split(whereSeparator: { !$0.isNumber }).compactMap { Double($0) }
         XCTAssertEqual(numbers.count, 2, readout)
         if numbers.count == 2 {
-            XCTAssertGreaterThan(numbers[1], 1500, "a fast swipe: \(readout)")
-            XCTAssertEqual(numbers[0], numbers[1], accuracy: 2, "it left at the swipe's speed: \(readout)")
+            XCTAssertLessThan(numbers[1], 2000, "a slow swipe: \(readout)")
+            XCTAssertEqual(numbers[0], 5400, accuracy: 2, "it left at Arc Search's speed: \(readout)")
         }
         XCTAssertTrue(readout.hasSuffix("opaque"), readout)
     }
