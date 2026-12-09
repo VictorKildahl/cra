@@ -1383,7 +1383,7 @@
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theTintSettlesOnTheSameSpring  8ae2c3afbeba
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::aLiveSlideMovesOnlyTheNearEdge  1c22b98f9602
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::arcsSlideResizesThePageAsItGoes  b5417150d202
-#613   Tests/Scenarios/sidebar-slide-live.scenario  33e6a996118f
+#613   Tests/Scenarios/sidebar-slide-live.scenario  0700e363002b
 #613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  e4a3931d6479
 #614   Packages/CraCore/Tests/CraCoreTests/ArchiveLimitTests.swift::theArchiveKeepsTenThousandTabs  4495b07e73e7
 #614   Tests/Scenarios/command-bar-whole-archive.scenario  757726fdd663

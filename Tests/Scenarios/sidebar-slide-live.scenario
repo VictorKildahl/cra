@@ -29,5 +29,13 @@ cra://debug?windowState=out
 expect-log window state out: main0 .* sidebar=left edge=floating
 cra://action/toggleSidebar
 wait 1
+# And again: on GitHub's virtual Mac the first dock's 2 frames both came after the page had arrived (0 pt, 9 Dec 2026).
+# A dock that doesn't resize the page as it goes reads 0 pt both times.
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://action/toggleSidebar
+wait 1
 expect-log sidebar docked in place: page moved ([1-9][0-9]|[1-9][0-9]{2,}) pt$
 reject-log sidebar slide: .*far edge ([2-9]|[1-9][0-9]+) pt
