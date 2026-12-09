@@ -37,6 +37,8 @@ extension MainWindowController {
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
         let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
         if w.hasShadow != shadow { w.hasShadow = shadow }
+        // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
+        shell.loadingIndicator.powerSaving = saving
     }
 
     func refresh() {

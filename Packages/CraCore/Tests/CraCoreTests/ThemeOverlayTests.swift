@@ -50,4 +50,13 @@ struct ThemeOverlayTests {
         let auto = try #require(ArcThemeImport.theme(from: space(["appearanceBased": ["light": variant(gradient, "light"), "dark": variant(solid, "dark")]])))
         #expect(auto.texture == want && auto.resolved(systemDark: true).texture == want)
     }
+
+    /// A grain layer under one 8-bit step changes no pixel but still costs a full-window blend every frame (#1068).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func grainUnderOneStepIsntDrawn() {
+        #expect(!ThemeOverlay.isVisible(opacity: 0))
+        #expect(!ThemeOverlay.isVisible(opacity: 0.5 / 255))
+        #expect(ThemeOverlay.isVisible(opacity: 1.0 / 255))
+        #expect(ThemeOverlay.isVisible(opacity: 0.1))
+    }
 }

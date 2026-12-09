@@ -1,0 +1,37 @@
+# The loading bar's pulse repeats forever, and a moving layer has WindowServer recomposite the window every frame (#1068).
+# As in Arc it moves in a window behind too, unless Power saving mode is active: then only the window in use moves it,
+# one behind shows it still, and it moves again once that window comes back. The setting changing under a window behind
+# stills its bar at once. cra://debug?animations lists every layer in Cra's windows with an animation attached.
+# promise: #1068
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1
+cra://debug?activate=1
+cra://debug?powerSavingChoice=off
+# The server answers late, so window 1's pill pulses through the whole scenario.
+cra://navigate?url=${PAGE}?delay=12
+wait 1
+cra://debug?animations=front
+expect-log animations front: .*CraWindow/LoadingIndicatorView \[pulse\]
+cra://action/newWindow
+wait 2
+cra://debug?frontWindow=behind
+expect-log front window behind: main1 of 2
+cra://debug?animations=behind
+expect-log animations behind: .*CraWindow/LoadingIndicatorView \[pulse\]
+cra://debug?powerSavingChoice=always
+wait 1
+cra://debug?animations=saving
+expect-log animations saving: 
+reject-log animations saving: .*LoadingIndicatorView
+# Cra in front first: AppKit gives the keys back to the window that had them as the app comes forward.
+cra://debug?activate=1
+wait 1
+cra://debug?activate=1&window=0
+wait 1
+cra://debug?frontWindow=back
+expect-log front window back: main0 of 2
+cra://debug?animations=back
+expect-log animations back: .*CraWindow/LoadingIndicatorView \[pulse\]

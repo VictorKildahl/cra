@@ -531,8 +531,9 @@ extension AppDelegate {
                     main.sidebarUI.spaceSwipe = swipe
                     main.sidebarUI.spaceSwipeTracking = wasTracking
                 } else if dict["release"] == "1" {
-                    main.sidebarUI.spaceSwipe = 0
+                    // As a lifted swipe does: tracking ends, then the swipe returns to rest (endSpaceSwipe).
                     main.sidebarUI.spaceSwipeTracking = false
+                    main.sidebarUI.spaceSwipe = 0
                 }
                 return true
             }
