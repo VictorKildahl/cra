@@ -31,9 +31,10 @@ expect-log Cra menu shown: waiting
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"right","buttons":2,"clickCount":1}
 cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"right","buttons":0,"clickCount":1}
 expect-log Cra menu shown: Back\|Forward\|Reload\|Save As…\|Print…\|Cast…\|Translate to English\|View Page Source\|Inspect$
-# An English page: no line, the field still 36 pt, the address back in the primary ink.
+# An English page: no line, the field still 36 pt, the address back in its own ink: white 0.65 on this dark space, as
+# Arc's (#1397), where it was the primary ink's 0.92 before.
 cra://open?url=${PAGE}?n=article
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 2
 cra://debug?translate=layout
-expect-log translate layout: height=36 address=[0-9.]+ line=- addressInk=(0\.92|1) lineInk=- underline=none$
+expect-log translate layout: height=36 address=[0-9.]+ line=- addressInk=0\.65 lineInk=- underline=none$

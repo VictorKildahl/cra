@@ -836,7 +836,7 @@
 #417   Tests/AskOnPageServiceTests.swift::aFollowUpKeepsItsOwnCurrentQuestionAndAnswer  6f2dab44d9e2
 #417   Tests/AskOnPageServiceTests.swift::aStreamedAnswerReachesTheCardTenTimesASecond  575d2b3f9d9a
 #417   Tests/AskOnPageServiceTests.swift::anEchoedRequestIsAskedAgain  d1f194e424f7
-#417   Tests/Scenarios/ask-on-page-echo.scenario  9bc8e75be466
+#417   Tests/Scenarios/ask-on-page-echo.scenario  ab68cea87bd6
 #417   Tests/Scenarios/ask-on-page-long-answer.scenario  8f6bf5ed7f48
 #419   Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::whichLinkBecomesTheTab  74f055957ef6
 #419   Packages/CraCore/Tests/CraCoreTests/SplitDropProposalTests.swift::regionTakesAnEvenShare  38941c92125d
@@ -1384,7 +1384,7 @@
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::aLiveSlideMovesOnlyTheNearEdge  1c22b98f9602
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::arcsSlideResizesThePageAsItGoes  b5417150d202
 #613   Tests/Scenarios/sidebar-slide-live.scenario  33e6a996118f
-#613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  72bbd8acb88a
+#613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  e4a3931d6479
 #614   Packages/CraCore/Tests/CraCoreTests/ArchiveLimitTests.swift::theArchiveKeepsTenThousandTabs  4495b07e73e7
 #614   Tests/Scenarios/command-bar-whole-archive.scenario  757726fdd663
 #614   Tests/StoreTests.swift::clearTodayArchivesInOnePass  6edf309ca7f0
@@ -2150,7 +2150,7 @@
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
 #942   Tests/Scenarios/site-controls-arrow.scenario  86bfdf79ec75
 #942   Tests/Scenarios/theme-editor-reveal.scenario  cc293ede8de2
-#942   Tests/Scenarios/translate-zh-page.scenario  49d5c74f38da
+#942   Tests/Scenarios/translate-zh-page.scenario  7a9f7de3b931
 #943   Packages/CraCore/Tests/CraCoreTests/PermissionPromptTests.swift::thePopoverAsksArcsQuestion  a44d95cbe707
 #943   Tests/Scenarios/meet-auto-picture-in-picture.scenario  02afda5e787c
 #943   Tests/Scenarios/permission-card.scenario  d076698da3d8
@@ -3104,8 +3104,8 @@
 #1420  Tests/FloatingSidebarTests.swift::mixedGroundFinishesAndCancels  a12f33a93333
 #1420  Tests/FloatingSidebarTests.swift::sharedGroundFollowsAndSettles  4982caa7143b
 #1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  33a0b2e800af
-#1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  bfc8c7a59819
-#1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  35547ceffd2a
+#1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  8276762dbbe7
+#1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  c8de3e3e0965
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a

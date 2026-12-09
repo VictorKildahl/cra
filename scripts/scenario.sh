@@ -32,7 +32,7 @@
 #   budget rss=<MB> maxstall=<ms> stalls50=<n> launchstall=<ms> perfcpu=<% of a core>
 #     stalls16=<n> (dropped frames: stalls over 16 ms; no budget unless a scenario sets one)
 #     (stalls count from the first command; start-up has its own launchstall budget)
-#   helpers baseline | helpers settle [slack]
+#   helpers baseline | helpers settle [slack] [seconds]
 #   renderers <max>             at most that many renderer processes (within 5 s)
 #   relaunch [<cra:// command>] cra://debug?relaunch=1 (or that command, which restarts Cra), then follow the new
 #                               process
@@ -670,9 +670,9 @@ while IFS= read -r raw || [ -n "$raw" ]; do
     helpers)
       if [ "$2" = "baseline" ]; then BASELINE=$(helpers); echo "  helpers: baseline $BASELINE"
       else
-        slack="${3:-1}"; now=$(helpers)
-        for _ in $(seq 1 25); do now=$(helpers); [ "$now" -le $((BASELINE + slack)) ] && break; sleep 0.2; done
-        [ "$now" -le $((BASELINE + slack)) ] || problem "helper processes: $now, baseline $BASELINE (+$slack) after 5 s"
+        slack="${3:-1}"; secs="${4:-5}"; now=$(helpers)
+        for _ in $(seq 1 $((secs * 5))); do now=$(helpers); [ "$now" -le $((BASELINE + slack)) ] && break; sleep 0.2; done
+        [ "$now" -le $((BASELINE + slack)) ] || problem "helper processes: $now, baseline $BASELINE (+$slack) after $secs s"
       fi ;;
     renderers)
       now=$(renderers)
