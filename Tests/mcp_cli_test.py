@@ -137,10 +137,11 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     piped = subprocess.run([binary, "--cli-at", path, "page_fill", "-"], input='{"tabId": "A", "text": "two\\nlines"}', capture_output=True, timeout=15, text=True)
     assert piped.returncode == 0 and json.loads(piped.stdout)["arguments"] == {"tabId": "A", "text": "two\nlines"}, piped
 
-    # A Cra that doesn't answer: --timeout ends the command, and the tool may have run.
+    # A Cra that doesn't answer: --timeout ends the command, and the tool may have run. Well before cli()'s 15 s cap,
+    # with room for starting the binary under the thread sanitizer, which took it past 2.5 s on the Nightly (9 Dec 2026).
     started = time.monotonic()
     slow = cli("--timeout", "1", "page_wait", "tabId=A")
-    assert slow.returncode == 1 and "didn't answer within 1 s" in slow.stderr and time.monotonic() - started < 2.5, slow
+    assert slow.returncode == 1 and "didn't answer within 1 s" in slow.stderr and time.monotonic() - started < 8, slow
     # A Cra that closes the connection after the call: the tool may have run, so not "unreachable".
     dropped = cli("page_hover", "tabId=A", "x=1", "y=1")
     assert dropped.returncode == 1 and "may or may not have run" in dropped.stderr, dropped
