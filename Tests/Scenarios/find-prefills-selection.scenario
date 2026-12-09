@@ -1,0 +1,51 @@
+# Victor 9 Dec 2026: a word double-clicked on a page, then ⌘F, opens the find bar searching that word, as Chrome's
+# does, all of it selected so typing replaces it. The word clicked is the active match, as in Chrome, not the next one
+# down the page: here the second of two, so a find that started after the selection would wrap round to the first.
+# ⌘F from the bar's own field keeps what's typed there, and a Little Window's bar does the same as the browser
+# window's. With nothing selected ⌘F keeps the last search (find-bar-focus.scenario).
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=prefill
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(()=>{for(const [top,text] of [[20,'Prefilled words'],[100,'Prefilled again']]){const d=document.createElement('div');d.style.cssText='position:fixed;left:20px;top:'+top+'px;font:40px sans-serif;z-index:9;background:white';d.textContent=text;document.body.append(d)}return 'words-'+document.body.innerText.split('Prefilled').length})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"words-3"
+wait 0.5
+# A double click on the second "Prefilled", as a person makes it.
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":60,"y":125,"button":"left","buttons":1,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":60,"y":125,"button":"left","buttons":0,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":60,"y":125,"button":"left","buttons":1,"clickCount":2}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":60,"y":125,"button":"left","buttons":0,"clickCount":2}
+wait 0.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'selected:'+getSelection().toString()+':'+getSelection().anchorNode.parentElement.textContent"}
+expect-log Cra cdp Runtime.evaluate .*"value":"selected:Prefilled:Prefilled again"
+# ⌘F typed to the page: the bar opens searching the word, all of it selected, with the keys, the word clicked active.
+cra://debug?findStep=log
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBar=prefilled
+expect-log findBar prefilled: visible=1 .*focused=1 selected=1 query=Prefilled$
+expect-log find generation=[0-9A-F-]+ identifier=[0-9]+ count=2 ordinal=2 final=true
+# ⌘F from the bar's field, with the page's word still selected: what's typed there stays.
+cra://debug?findQuery=words
+wait 0.5
+cra://debug?key=f,3,1048576&target=find
+wait 1
+cra://debug?findBar=typed
+expect-log findBar typed: visible=1 .*focused=1 selected=1 query=words$
+cra://debug?key=%1B,53,0&target=find
+wait 1
+cra://debug?findBar=closed
+expect-log findBar closed: visible=0
+# A Little Window: the first of two "Little"s selected on its page, then ⌘F there, searches it in its own bar.
+cra://debug?externalURL=${PAGE}?n=little
+wait 3
+cra://debug?littleShown=front
+expect-log little shown front: windows=1
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"(()=>{const d=document.createElement('div');d.textContent='Little word, little word';document.body.prepend(d);const r=document.createRange();r.setStart(d.firstChild,0);r.setEnd(d.firstChild,6);getSelection().removeAllRanges();getSelection().addRange(r);return 'little:'+getSelection()})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"little:Little"
+cra://debug?key=f,3,1048576&page=1&target=little
+wait 1.5
+cra://debug?littleFind=prefilled
+expect-log little find prefilled: visible=1 .*focused=1 count=[2-9] active=1 query=Little$
+cra://debug?findBar=main
+expect-log findBar main: visible=0

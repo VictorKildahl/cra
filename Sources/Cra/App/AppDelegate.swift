@@ -2456,7 +2456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "print": main.currentBrowser?.print()
         case "capturePage": main.capturePage()
         case ChatGPTCommandBar.actionID: main.newChatGPTMessage()
-        case "find": main.showFindBar()
+        case "find": main.showFindBarForCommand()
         case "findNext": main.findNext(forward: true)
         case "findPrevious": main.findNext(forward: false)
         case "useSelectionForFind": main.useSelectionForFind()

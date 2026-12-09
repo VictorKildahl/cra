@@ -555,6 +555,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The find bar went away because that tab was switched away from, and comes back with it.
     var findParked = false
 
+    /// ⌘F waiting for the page's selection (FindCommand.selectionWait); a newer ⌘F replaces it.
+    var findSelectionWait: ScheduledWork?
+    var findScheduler: Scheduler = LiveScheduler.shared
+
     /// The space whose pages the last refresh put on screen: a refresh for another space is a space switch (#703).
     var pagesShownForSpace: UUID?
 
@@ -1350,7 +1354,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func browserManager(findAction action: CraFindAction) {
         if debugFindResults { CraLog.note("find nativeAction=\(action.rawValue)") }
         switch action {
-        case .show: showFindBar()
+        case .show: showFindBarForCommand()
         case .next: findNext(forward: true)
         case .previous: findNext(forward: false)
         @unknown default: break
@@ -1689,22 +1693,68 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's (and Chrome's) Edit ▸ Find ▸ Use Selection to Find: the page's selection becomes the
     /// search, on the find pasteboard too as macOS apps share it, and the bar finds it.
     func useSelectionForFind() {
-        guard let b = currentBrowser, let owner = browsers.findPageContext() else { return }
-        b.sendDevToolsMethod("Runtime.evaluate", params: #"{"expression":"getSelection().toString()","returnByValue":true}"#) { [weak self] result, _ in
+        readPageSelection { [weak self] selection in
+            let text = (selection ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let self, !text.isEmpty else { return }
+            let pb = NSPasteboard(name: .find)
+            pb.clearContents()
+            pb.setString(text, forType: .string)
+            self.showFindBar(searching: text)
+        }
+    }
+
+    /// Find… (⌘F). With text selected on the page (a double-clicked word) the bar opens searching it,
+    /// as Chrome's does; with none, or the page silent for FindCommand.selectionWait, it opens with the
+    /// last search. The find pasteboard keeps what it had: only Use Selection to Find writes it.
+    func showFindBarForCommand() {
+        findSelectionWait?.cancel()
+        findSelectionWait = nil
+        guard FindCommand.show.showsBarWithSelection(barHasKeys: findPanel?.isKeyWindow == true) else { showFindBar(); return }
+        let wait = findScheduler.after(FindCommand.selectionWait) { [weak self] in
+            self?.findSelectionWait = nil
+            self?.showFindBar()
+        }
+        findSelectionWait = wait
+        // The page's selection, collapsed to its start as it is read: its find then starts at the selected word.
+        let asked = readPageSelection(params: FindCommand.selectionParams) { [weak self] selection in
+            // Too late (the bar opened without it) or a newer ⌘F asked again: that one decides.
+            guard let self, self.findSelectionWait === wait else { return }
+            wait.cancel()
+            self.findSelectionWait = nil
+            if let query = selection.flatMap(FindCommand.query(fromSelection:)) { self.showFindBar(searching: query) }
+            else { self.showFindBar() }
+        }
+        if !asked {
+            wait.cancel()
+            findSelectionWait = nil
+            showFindBar()
+        }
+    }
+
+    /// The bar, searching the page's selection.
+    private func showFindBar(searching text: String) {
+        // Typing does not search in a conversation; this explicit Find command still must.
+        let needsSearch = overlay.findVisible && (overlay.findQuery == text || !askOnPage.findsWhileTyping)
+        overlay.findQuery = text
+        showFindBar()
+        if needsSearch { find(text, forward: true) }
+    }
+
+    /// Reads the selected text of the page in front, then calls `done` with it, or with nil when another
+    /// page came to the front meanwhile. False when there is no page to ask; `done` is not called then.
+    @discardableResult
+    private func readPageSelection(params: String = #"{"expression":"getSelection().toString()","returnByValue":true}"#,
+                                   _ done: @escaping (String?) -> Void) -> Bool {
+        guard let b = currentBrowser, let owner = browsers.findPageContext() else { return false }
+        b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self] result, _ in
             MainActor.assumeIsolated {
+                guard let self else { return }
+                guard self.currentBrowser === b, self.browsers.findPageContext() == owner else { done(nil); return }
                 let o = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                let text = ((o?["result"] as? [String: Any])?["value"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let self, self.currentBrowser === b, self.browsers.findPageContext() == owner, !text.isEmpty else { return }
-                let pb = NSPasteboard(name: .find)
-                pb.clearContents()
-                pb.setString(text, forType: .string)
-                // Typing does not search in a conversation; this explicit Find command still must.
-                let needsSearch = self.overlay.findVisible && (self.overlay.findQuery == text || !self.askOnPage.findsWhileTyping)
-                self.overlay.findQuery = text
-                self.showFindBar()
-                if needsSearch { self.find(text, forward: true) }
+                done((o?["result"] as? [String: Any])?["value"] as? String ?? "")
             }
         }
+        return true
     }
 
     /// Arc's (and Chrome's) Edit ▸ Find ▸ Jump to Selection (⌘J): the page scrolls its selection into view.

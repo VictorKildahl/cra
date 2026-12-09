@@ -11,6 +11,11 @@ enum AskOnPageSelectionTests {
         staleSelectionCannotChangeTheNewOwner()
         narrowAskPanelFitsFocusedPage()
         panelsFollowTheFloatingToolbarThroughProductionPlacement()
+        findOpensSearchingThePagesSelection()
+        findWithoutASelectionKeepsTheLastSearch()
+        findOpensWithoutASilentPage()
+        findAfterThePageChangedKeepsTheLastSearch()
+        useSelectionLeavesThePagesSelection()
         print("Use Selection to Find: \(checks) production-boundary checks passed")
     }
 
@@ -99,6 +104,86 @@ enum AskOnPageSelectionTests {
     }
 }
 
+// Victor 9 Dec: a word double-clicked on a page, then ⌘F, opens the bar searching that word.
+extension AskOnPageSelectionTests {
+    private static func findOpensSearchingThePagesSelection() {
+        for (selected, query) in [("  word  ", "word"), ("first line\nsecond line", "first line")] {
+            for visible in [false, true] {
+                let window = SelectionWindow()
+                window.overlay.findVisible = visible
+                window.overlay.findQuery = "before"
+                window.wireProductionQueryCallback()
+                SelectionWindow.NSPasteboard.saved = "on the find pasteboard"
+                window.showFindBarForCommand()
+                expect(!window.overlay.findVisible || visible, "⌘F waits for the page's selection before opening the bar")
+                expect(window.currentBrowser?.sentParams == FindCommand.selectionParams,
+                    "⌘F reads the selection with the script that starts the page's find at it")
+                window.currentBrowser?.replySelection(selected)
+                let label = "selected=\(selected.debugDescription), visible=\(visible)"
+                expect(window.overlay.findVisible && window.overlay.findQuery == query,
+                    "⌘F must open the bar searching the selection's first line (\(label)); got \(window.overlay.findQuery)")
+                expect(window.browsers.selectionFinds.map(\.query) == [query],
+                    "⌘F must find the selection exactly once (\(label)); got \(window.browsers.selectionFinds.map(\.query))")
+                expect(window.overlay.findFocusToken == 1, "The bar takes the keys once (\(label))")
+                expect(window.savedFindSelection == "on the find pasteboard", "Only ⌘E writes the find pasteboard (\(label))")
+                window.findScheduler.advance(by: 1)
+                expect(window.overlay.findQuery == query && window.browsers.selectionFinds.count == 1,
+                    "The wait ended with the answer: nothing more happens (\(label))")
+            }
+        }
+    }
+
+    private static func findWithoutASelectionKeepsTheLastSearch() {
+        for selected in ["", " \n "] {
+            let window = SelectionWindow()
+            window.overlay.findQuery = "before"
+            window.wireProductionQueryCallback()
+            window.showFindBarForCommand()
+            window.currentBrowser?.replySelection(selected)
+            expect(window.overlay.findVisible && window.overlay.findQuery == "before",
+                "⌘F with nothing selected opens the bar with the last search")
+            expect(window.browsers.selectionFinds.map(\.query) == ["before"], "Opening finds the last search again, once")
+        }
+    }
+
+    private static func findOpensWithoutASilentPage() {
+        let window = SelectionWindow()
+        window.overlay.findQuery = "before"
+        window.wireProductionQueryCallback()
+        window.showFindBarForCommand()
+        window.findScheduler.advance(by: FindCommand.selectionWait - 0.01)
+        expect(!window.overlay.findVisible, "⌘F gives the page FindCommand.selectionWait to answer")
+        window.findScheduler.advance(by: 0.02)
+        expect(window.overlay.findVisible && window.overlay.findQuery == "before",
+            "A page that doesn't answer in time can't keep ⌘F from opening the bar")
+        window.currentBrowser?.replySelection("late")
+        expect(window.overlay.findQuery == "before" && window.browsers.selectionFinds.map(\.query) == ["before"],
+            "A late answer doesn't change the search under the user's typing")
+    }
+
+    /// Only ⌘F's script collapses the page's selection (so the page's find starts at it); ⌘E reads it as it is.
+    private static func useSelectionLeavesThePagesSelection() {
+        let window = SelectionWindow()
+        window.wireProductionQueryCallback()
+        window.useSelectionForFind()
+        expect(window.currentBrowser?.sentParams.map { !$0.contains("collapseToStart") && $0.contains("getSelection().toString()") } == true,
+            "Use Selection to Find reads the page's selection without changing it")
+        window.currentBrowser?.replySelection("kept")
+        expect(window.overlay.findQuery == "kept" && window.savedFindSelection == "kept", "⌘E still searches what it read")
+    }
+
+    private static func findAfterThePageChangedKeepsTheLastSearch() {
+        let window = SelectionWindow()
+        window.overlay.findQuery = "before"
+        window.wireProductionQueryCallback()
+        window.showFindBarForCommand()
+        window.browsers.context = AskOnPageContext()
+        window.currentBrowser?.replySelection("the old page's word")
+        expect(window.overlay.findVisible && window.overlay.findQuery == "before",
+            "Another page in front: ⌘F still opens the bar, without the old page's selection")
+    }
+}
+
 @MainActor
 final class SelectionWindow {
     let overlay = OverlayState()
@@ -113,6 +198,8 @@ final class SelectionWindow {
     let selectedTabID: UUID? = UUID()
     var findTabID: UUID?
     var findParked = false
+    var findSelectionWait: ScheduledWork?
+    let findScheduler = ManualScheduler()
     var savedFindSelection: String? { NSPasteboard.saved }
     func syncAskOnPage() { askOnPage.pageChanged(canAsk: true) }
     func refitFindPanel() {}
@@ -138,7 +225,9 @@ final class SelectionShell {
 @MainActor
 final class SelectionBrowser {
     private var selectionReply: ((String?, String?) -> Void)?
+    private(set) var sentParams: String?
     func sendDevToolsMethod(_ method: String, params: String, completion: @escaping (String?, String?) -> Void) {
+        sentParams = params
         selectionReply = completion
     }
     func replySelection(_ text: String) {
