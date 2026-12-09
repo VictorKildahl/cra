@@ -78,6 +78,11 @@ struct TabsPane: View {
                                                                     range: Double(FavoritesLayout.perRowRange.lowerBound)...Double(FavoritesLayout.perRowRange.upperBound),
                                                                     clamp: { Double(FavoritesLayout.clampedPerRow(Int($0.rounded()))) }, unit: "") })
                 SettingsCardDivider()
+                // Discussions #1456, as in Zen, not in Arc: a short last row of favorites fills the width (TabSize.stretchLastFavoritesRow).
+                SettingsSwitchRow("Stretch the last row of favorites",
+                                  detail: "When the last row of favorites isn’t full, its tiles spread across the whole width, as in Zen, so ten favorites four to a row end in two wide tiles. Off, as in Arc, they keep the other tiles’ width and leave the rest of the row empty.",
+                                  isOn: $store.settings.stretchLastFavoritesRow) { SettingsArt.stretchLastFavoritesRow }
+                SettingsCardDivider()
                 // Discussions #988 (tronic1983), not in Arc: denser favorites, pinned extensions and space dock (TabSize.narrow).
                 SettingsSwitchRow("Fit more in a narrow sidebar",
                                   detail: "Favorites stay four to a row as small squares, pinned extensions sit closer together, and the spaces at the bottom of the sidebar show their icons, smaller, instead of turning into dots. Made for a sidebar under 200 pt wide.",

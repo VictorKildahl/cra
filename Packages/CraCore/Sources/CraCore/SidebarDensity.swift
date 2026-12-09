@@ -49,13 +49,17 @@ public struct TabSize: Equatable, Sendable {
     /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): the most favorites side by
     /// side, Arc's 4 to 8 (`FavoritesLayout`).
     public let favoritesPerRow: Int
+    /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default):
+    /// a short last row's tiles share the whole width (`FavoritesLayout`).
+    public let stretchLastFavoritesRow: Bool
 
     public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false,
-                favoritesPerRow: Int = FavoritesLayout.arcPerRow) {
+                favoritesPerRow: Int = FavoritesLayout.arcPerRow, stretchLastFavoritesRow: Bool = false) {
         rowHeight = CGFloat(Self.clampedHeight(height))
         textSize = CGFloat(Self.clampedText(text))
         self.narrow = narrow
         self.favoritesPerRow = FavoritesLayout.clampedPerRow(favoritesPerRow)
+        self.stretchLastFavoritesRow = stretchLastFavoritesRow
     }
 
     /// A stored height as the sidebar draws it: whole points within `heightRange`; anything unreadable is Arc's.

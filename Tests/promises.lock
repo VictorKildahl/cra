@@ -3155,6 +3155,13 @@
 #1447  Tests/Scenarios/widevine-fails.scenario  e3050da39bb2
 #1449  Packages/CraCore/Tests/CraCoreTests/DarkWebsitesTests.swift::pagesSeeTheWebsitesAppearance  65141897db3a
 #1449  Tests/Scenarios/webkit-page-appearance.scenario  747454dcf842
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aDropLandsOnTheStretchedTileUnderThePointer  2690f63d9a6f
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aFullLastRowIsUnchanged  1d52b85539c9
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::aShortLastRowFillsTheWidth  136b874115c1
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::evenedOutRowsStretchTheirShortRow  a7e2462062ae
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::theDenseGridStretchesToo  802b5a78c64e
+#1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::theSettingIsOffByDefault  0eda4b81122b
+#1456  Tests/Scenarios/stretch-last-favorites-row.scenario  c580a5d3b70f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

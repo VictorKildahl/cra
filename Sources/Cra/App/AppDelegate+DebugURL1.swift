@@ -560,6 +560,13 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
+        if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
+        // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
+        if let label = dict["favoritesLastRow"] {
+            CraLog.note("favorites last row \(label): \(FavoritesGridView.debugLastRow(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // spaceDockInk=<label>[&dockProgress=<pages>]: inspect the dock while a gesture is held.
         if let label = dict["spaceDockInk"] {
             if let progress = dict["dockProgress"].flatMap(Double.init), progress.isFinite {

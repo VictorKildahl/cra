@@ -924,6 +924,20 @@ final class FavoritesGridView: NSView {
         return "tiles=0"
     }
 
+    /// Scenarios (cra://debug?favoritesLastRow=, Discussions #1456): the shown favorites' last row as drawn,
+    /// "tiles=<n> tile=<w>x<h>", its first tile's size.
+    static func debugLastRow(ui: SidebarUIState) -> String? {
+        for grid in all.allObjects where grid.ui === ui {
+            guard grid.window?.isVisible == true, !grid.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = grid.order.compactMap { grid.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard let last = shown.max(by: { $0.frame.minY < $1.frame.minY }) else { continue }
+            let row = shown.filter { abs($0.frame.minY - last.frame.minY) < 0.5 }
+            let first = row.min { $0.frame.minX < $1.frame.minX } ?? last
+            return String(format: "tiles=%d tile=%.0fx%.0f", row.count, first.frame.width, first.frame.height)
+        }
+        return "tiles=0"
+    }
+
     private let spaceID: UUID
     let store: SidebarStore
     let ui: SidebarUIState
