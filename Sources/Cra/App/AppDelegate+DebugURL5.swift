@@ -832,6 +832,11 @@ extension AppDelegate {
             CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")
             return true
         }
+        // attachThrows=<n>[&window=<class>]: the next n windows (of that class) ordered in by an addChildWindow throw there
+        // (crash-child-window-attach-exception).
+        if let count = dict["attachThrows"].flatMap(Int.init) {
+            DockedWindowAccessibility.debugAttachThrows(count, windowClass: dict["window"]); return true
+        }
         // tooltipAttachThrows=<n>: the next n tips throw while AppKit orders them in (crash-tooltip-attach-exception).
         if let count = dict["tooltipAttachThrows"].flatMap(Int.init) { ArcTooltipController.shared.debugAttachThrows(count); return true }
         if let label = dict["tooltipShown"] {

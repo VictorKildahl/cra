@@ -1,4 +1,7 @@
 import AppKit
+#if canImport(CraCEF)
+import CraCEF
+#endif
 import ObjectiveC
 
 /// Cra's page, DevTools, floating sidebar and overlays are child windows docked over the main
@@ -25,9 +28,6 @@ enum DockedWindowAccessibility {
     private static var installed = false
     private static var patchedClasses = Set<ObjectIdentifier>()
     private typealias ObjectIMP = @convention(c) (NSObject, Selector) -> AnyObject?
-    /// The child is optional: other code in the process passes nil (Safari's AutoFill list does),
-    /// and a non-optional parameter would crash on it before AppKit could ignore it.
-    private typealias AttachIMP = @convention(c) (NSWindow, Selector, NSWindow?, Int) -> Void
     private typealias AlphaIMP = @convention(c) (NSWindow, Selector, CGFloat) -> Void
 
     /// Patches NSWindow's addChildWindow so every window that gets docked (and its parent)
@@ -53,12 +53,26 @@ enum DockedWindowAccessibility {
             && role as? String == NSAccessibility.Role.window.rawValue
     }
 
+    /// AppKit's own addChildWindow runs inside an Objective-C @try (craCallAttachChildWindow): AppKit orders the
+    /// parent's whole group again on every attach, and on macOS 27.0 a sheet's remote view threw there and quit Cra,
+    /// whichever child was going on (crash-child-window-attach-exception: the ⌘T bar's shadow; the tooltip and Picture
+    /// in Picture before). Installed before anything else patches addChildWindow (PageHostWindows chains on it), so
+    /// this is the call next to AppKit's and every attach in the process, Chrome's included, goes through it. A caught
+    /// attach leaves the child the parent's but not on screen; craAttachChildWindow still answers what was thrown.
+    /// The child is optional: other code in the process passes nil (Safari's AutoFill list does), and a non-optional
+    /// parameter would crash on it before AppKit could ignore it.
     private static func patchAttach() {
         let sel = #selector(NSWindow.addChildWindow(_:ordered:))
         guard let method = class_getInstanceMethod(NSWindow.self, sel) else { return }
-        let original = unsafeBitCast(method_getImplementation(method), to: AttachIMP.self)
+        let original = method_getImplementation(method)
         let block: @convention(block) (NSWindow, NSWindow?, Int) -> Void = { parent, child, place in
-            original(parent, sel, child, place)
+            attaching += 1
+            let thrown = craCallAttachChildWindow(original, parent, child, place)
+            attaching -= 1
+            if let thrown {
+                NSLog("Cra window: AppKit threw attaching %@ to %@: %@", child.map { "\(type(of: $0))" } ?? "nil",
+                      "\(type(of: parent))", thrown)
+            }
             guard let child else { return }
             MainActor.assumeIsolated {
                 patchWindow(type(of: parent))
@@ -66,6 +80,31 @@ enum DockedWindowAccessibility {
             }
         }
         method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+
+    /// How many `addChildWindow(_:ordered:)` calls are under way, for `debugAttachThrows`.
+    nonisolated(unsafe) private static var attaching = 0
+    nonisolated(unsafe) private static var attachThrows = 0
+    nonisolated(unsafe) private static var attachThrowsFor: String?
+    private static var attachThrowObserver: NSObjectProtocol?
+
+    /// `cra://debug?attachThrows=<n>` (crash-child-window-attach-exception): the next `n` windows AppKit orders on
+    /// screen inside an `addChildWindow(_:ordered:)` throw there. On macOS 27.0 ViewBridge's NSRemoteView did: a sheet
+    /// holding a remote view (an open or save panel) is in the parent's group, AppKit orders the whole group again on
+    /// every attach, and the remote view raised from the notification AppKit posts as the sheet comes on screen.
+    /// `windowClass` (`&window=<class>`) throws only as a window of that class comes on.
+    static func debugAttachThrows(_ count: Int, windowClass: String? = nil) {
+        attachThrows = max(count, 0)
+        attachThrowsFor = windowClass
+        guard attachThrowObserver == nil else { return }
+        attachThrowObserver = NotificationCenter.default.addObserver(forName: NSNotification.Name("_NSWindowWillBecomeVisible"),
+                                                                     object: nil, queue: nil) { note in
+            guard attaching > 0, attachThrows > 0 else { return }
+            if let only = attachThrowsFor, note.object.map({ "\(type(of: $0))" }) != only { return }
+            attachThrows -= 1
+            NSException(name: .internalInconsistencyException, reason: "attachThrows: a view threw as its window showed",
+                        userInfo: nil).raise()
+        }
     }
 
     /// Patches NSWindow's setAlphaValue so a window that goes to alpha 0 (Chrome's windows Cra keeps
