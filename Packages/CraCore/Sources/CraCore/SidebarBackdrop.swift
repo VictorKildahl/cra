@@ -171,6 +171,16 @@ public struct SidebarBackdrop: Equatable, Sendable {
     /// The width of that line, in points.
     public static let floatingEdgeWidth: Double = 1
 
+    /// The floating sidebar has a solid base unless the user enables glass and macOS allows it.
+    /// In glass mode the tinted floor limits bleed-through if the material briefly loses its capture.
+    public static func floatingCover(dark: Bool, glass: Bool, reduced: Bool, lift: Double) -> (white: Double, alpha: Double) {
+        let coverage = glass && !reduced ? 0.48 : 1
+        let ground = dark ? 0.20 : 0.72
+        let base = coverage * (1 - lift)
+        let alpha = base + lift
+        return ((ground * base + lift) / alpha, alpha)
+    }
+
     /// One cra.log line per change, so a report of a sharp or off-colour sidebar can be matched to
     /// the window's state.
     public func logLine(active: Bool, reduceTransparency: Bool) -> String {

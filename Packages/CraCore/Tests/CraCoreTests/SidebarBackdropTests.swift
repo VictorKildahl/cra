@@ -4,6 +4,22 @@ import Testing
 
 /// The sidebar's backdrop layer through activation, fullscreen and Reduce Transparency (GitHub #156).
 struct SidebarBackdropTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1404"))
+    func floatingCoverIsOpaqueUnlessGlassIsEnabled() {
+        let regular = SidebarBackdrop.floatingCover(dark: true, glass: false, reduced: false, lift: 0.15)
+        let glass = SidebarBackdrop.floatingCover(dark: true, glass: true, reduced: false, lift: 0)
+        let reduced = SidebarBackdrop.floatingCover(dark: true, glass: true, reduced: true, lift: 0)
+        #expect(regular.alpha == 1)
+        #expect(regular.white > 0.20 && regular.white < 1)
+        #expect(glass.alpha < regular.alpha && glass.alpha > 0)
+        #expect(reduced.alpha == 1)
+        for dark in [false, true] {
+            for lift in [0.0, 0.15, 0.35] {
+                #expect(SidebarBackdrop.floatingCover(dark: dark, glass: false, reduced: false, lift: lift).alpha == 1)
+            }
+        }
+    }
+
     let vibrant = SidebarBackdrop.Vibrant(dim: 0.36, liftTop: 0.35, liftBottom: 0.37, dimInactive: 1, liftInactive: 0.28)
 
     func resolve(solid: Bool, active: Bool = true, fullscreen: Bool = false, reduce: Bool = false, tint: Bool = true) -> SidebarBackdrop {

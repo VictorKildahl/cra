@@ -20,7 +20,7 @@ wait 1
 cra://debug?floatingSidebar=hold
 wait 1
 cra://debug?floatingSidebarColour=front
-expect-log floating sidebar colour front: [0-9A-F]{6} ground=blur 35 active=1$
+expect-log floating sidebar colour front: (2[789AB]){3} ground=blur 35 active=1$
 cra://debug?deactivate=ground
 expect-log deactivated ground: active=0
 wait 1

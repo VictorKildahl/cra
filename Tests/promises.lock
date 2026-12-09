@@ -2824,7 +2824,7 @@
 #1304  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingSidebarTakesTheDockedGroundOnMacOSDark  9a4a097ec66b
 #1304  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noGrainLeavesTheDialEmptyAsArcs  fac7eb5f9c76
 #1304  Tests/FloatingSidebarTests.swift::groundFollowsTheWindow  2d0d2ed5fa48
-#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  222eea418433
+#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  f7194108e9c1
 #1304  Tests/Scenarios/theme-editor-no-grain.scenario  452784e8420f
 #1306  Tests/Scenarios/floating-sidebar-lights-retitled.scenario  8cacc2132565
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
@@ -3058,6 +3058,10 @@
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::whatLetsTheBackdropThroughKeepsTheBlur  1c0053613618
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::withoutAHoleTheBlurCoversTheWindow  a63cb93fc057
 #1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  e5bf440d44b7
+#1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
+#1404  Tests/FloatingSidebarTests.swift::backdropReconcilesAfterPageHandoff  24cc271f7ea6
+#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  eebf992d69f6
+#1404  Tests/Scenarios/floating-sidebar-opacity.scenario  2563880c26a9
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
 #1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc
@@ -3098,7 +3102,7 @@
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
-#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  18988a0ec5e6
+#1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  66b73cc86e81
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460

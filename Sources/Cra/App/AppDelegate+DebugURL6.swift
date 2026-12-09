@@ -96,6 +96,13 @@ extension AppDelegate {
             if f == "1" || f == "hold" { target.floatingSidebar?.show(why: "a scenario") } else { target.floatingSidebar?.hide(animated: true) }
             return true
         }
+        // Read the actual cover, with a unique label and the current gesture position for the scenario (#1404).
+        if let label = dict["floatingSidebarOpacity"] {
+            let swipe = String(format: "%.2f", main.sidebarUI.spaceSwipe)
+            let cover = main.floatingSidebar?.backdropOpacityReadout ?? "no controller"
+            CraLog.note("floating sidebar opacity \(label): swipe \(swipe), \(cover)")
+            return true
+        }
         // floatingSidebarColour=<label> (#1304): the floating sidebar's colour as composited, and the ground under it.
         if let label = dict["floatingSidebarColour"] {
             CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
