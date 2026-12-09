@@ -1499,17 +1499,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 private final class SidebarFieldGlass: CAShapeLayer {
     override init() {
         super.init()
-        typealias F = SidebarAddressField
-        let c = CGFloat(F.glassRingCentre), r = CGFloat(F.glassRingRadius), end = CGFloat(F.glassHandleEnd)
         // SidebarAddressField measures from the top left, as the pill's flipped layer does.
-        let path = CGMutablePath()
-        path.addEllipse(in: CGRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r))
-        let start = c + r * CGFloat(0.5.squareRoot())
-        path.move(to: CGPoint(x: start, y: start))
-        path.addLine(to: CGPoint(x: end, y: end))
-        self.path = path
+        let side = CGFloat(SidebarAddressField.glassBox)
+        path = ArcGlassImage.path(side: side)
         fillColor = nil
-        lineWidth = CGFloat(F.glassStroke)
+        lineWidth = ArcGlassImage.stroke(side: side)
         lineCap = .round
     }
 

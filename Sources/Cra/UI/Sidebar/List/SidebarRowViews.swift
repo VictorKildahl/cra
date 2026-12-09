@@ -66,34 +66,10 @@ enum SidebarSymbols {
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
 
-    /// A glyph before an address or a search: Arc's short-handled magnifier in place of SF's
-    /// `magnifyingglass`, whose handle reaches twice as far past the ring (#1400), and SF's symbols for the
-    /// rest. The command bar and the toolbar address pill draw the same glass as the sidebar address field.
+    /// A glyph before an address or a search: Arc's short-handled magnifier (ArcGlassImage) in place of SF's
+    /// `magnifyingglass`, whose handle reaches twice as far past the ring (#1400), and SF's symbols for the rest.
     static func addressImage(_ name: String, size: CGFloat) -> NSImage? {
-        name == "magnifyingglass" ? arcGlass(size: size) : image(name, size: size, weight: .medium)
-    }
-
-    /// Arc's magnifier as an image, at `size` points: the sidebar address field's glass (#1400), whose ring,
-    /// stroke and short 45° handle are measured from the top left of a `SidebarAddressField.glassBox` square.
-    static func arcGlass(size: CGFloat) -> NSImage {
-        typealias F = SidebarAddressField
-        let scale = size / CGFloat(F.glassBox)
-        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
-            let c = CGFloat(F.glassRingCentre) * scale
-            let r = CGFloat(F.glassRingRadius) * scale
-            let end = CGFloat(F.glassHandleEnd) * scale
-            let path = NSBezierPath(ovalIn: NSRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r))
-            let start = c + r * CGFloat(0.5.squareRoot())
-            path.move(to: NSPoint(x: start, y: start))
-            path.line(to: NSPoint(x: end, y: end))
-            path.lineWidth = CGFloat(F.glassStroke) * scale
-            path.lineCapStyle = .round
-            NSColor.black.setStroke()
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
+        name == "magnifyingglass" ? ArcGlassImage.image(size: size) : image(name, size: size, weight: .medium)
     }
 
     /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
