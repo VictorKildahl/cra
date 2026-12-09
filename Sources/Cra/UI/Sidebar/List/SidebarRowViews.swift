@@ -249,8 +249,6 @@ final class SidebarGlyphButton: NSView {
     private var markMinus = false
     private var tip: ArcTooltipAnchorView?
     private var hovering = false { didSet { refresh() } }
-    private let hoverGlass = SidebarControlGlass()
-    var hoverGlassOpacity: CGFloat? { didSet { if hoverGlassOpacity != oldValue { refresh() } } }
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -359,8 +357,6 @@ final class SidebarGlyphButton: NSView {
         setHelp(help)
     }
 
-    func debugHover(_ on: Bool) { hovering = on }
-
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
@@ -389,11 +385,6 @@ final class SidebarGlyphButton: NSView {
         plusMark?.strokeColor = (self.tint ?? tint).cgColor
         mark?.strokeColor = (self.tint ?? tint).cgColor
         layer?.backgroundColor = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
-        if hovering, enabled, let hoverGlassOpacity {
-            hoverGlass.show(in: self, opacity: hoverGlassOpacity, dark: colors.isDark)
-        } else {
-            hoverGlass.remove()
-        }
     }
 
     override func layout() {
@@ -768,6 +759,7 @@ class SidebarRowView: NSView {
     /// The hover/selection fill. Arc 1.170 draws it 36 pt tall on the 41 pt row pitch, so two
     /// filled rows keep a 5 pt gap (GitHub #10: Cra filled all 40 pt and rows touched).
     private let fillLayer = CALayer()
+    private var selectionGlass: SidebarControlGlass?
     /// Casts the open row's shadow, inside the fill so it goes where the fill goes, masked to what lies outside the
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
@@ -965,6 +957,23 @@ class SidebarRowView: NSView {
         return "inside=\(yes(falls(CGPoint(x: b.midX, y: b.midY)))) below=\(yes(falls(CGPoint(x: b.midX, y: below))))"
     }
 
+    func setSelectionGlass(_ opacity: CGFloat?) {
+        guard let opacity, decor.combine == nil else {
+            if let selectionGlass {
+                selectionGlass.remove()
+                self.selectionGlass = nil
+                fillLayer.zPosition = 0
+            }
+            return
+        }
+        let glass = selectionGlass ?? SidebarControlGlass()
+        selectionGlass = glass
+        // The ordinary selection fill sits underneath the glass, with regional hover and text above it.
+        fillLayer.zPosition = -1
+        glass.show(in: self, opacity: opacity, dark: colors.isDark)
+        glass.fit(to: fillRect)
+    }
+
     /// The open row's shadow around its fill, on light themes only: Arc's, tight and below the row, so the row reads
     /// as lifted (CraCore SidebarRowShadow, #831). A layer of the fill's casts it, not the view's own layer: AppKit owns
     /// that layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat
@@ -1004,6 +1013,7 @@ class SidebarRowView: NSView {
     override func layout() {
         super.layout()
         fillLayer.frame = fillFrame
+        selectionGlass?.fit(to: fillRect)
         if shadowLayer.shadowOpacity > 0 { placeShadow() }
         if let keyRingLayer {
             CATransaction.begin()
@@ -1239,6 +1249,7 @@ struct TabRowModel: Equatable {
     var editing: Bool
     var selected: Bool
     var highlighted: Bool
+    var glassOpacity: CGFloat?
     var capturing: Bool
     /// A call shares the tab (TabSharing): Arc's yellow ring on the row.
     var shared: Bool = false
@@ -1500,6 +1511,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(model?.highlighted == true)
+        setSelectionGlass(model?.highlighted == true ? model?.glassOpacity : nil)
         refreshRegion()
     }
 
@@ -2485,6 +2497,7 @@ struct SplitRowModel: Equatable {
     var selected: Bool
     /// Filled as the open row; not while the ⌘T bar's New Tab row stands in for it.
     var highlighted: Bool
+    var glassOpacity: CGFloat?
     var focusRing: Bool
     var cells: [Cell]
     /// Arc's Change Icon… on a split (#600): its emoji or glyph, shown where the pane count goes.
@@ -2598,6 +2611,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(model?.highlighted == true)
+        setSelectionGlass(model?.highlighted == true ? model?.glassOpacity : nil)
     }
 
     override func hoverChanged() {

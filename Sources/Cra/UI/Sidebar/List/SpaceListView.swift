@@ -565,6 +565,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
+        let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
+
         // The models, built only for the rows that get a view (#618): the same models the build made for every row.
         let model: @MainActor (Row) -> Content? = { [weak self] row in
             guard let self, let id = row.itemID, let item = self.store.item(id) else { return nil }
@@ -622,6 +624,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     icon: img, flipIcon: flip, liveIcon: liveIcon,
                     editing: renaming == item.id, selected: selected,
                     highlighted: picks.isEmpty ? selected && !placeholder : picks.contains(item.id),
+                    glassOpacity: selected ? glassOpacity : nil,
                     capturing: capturing.contains(item.id), shared: shared.contains(item.id),
                     canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id),
                     agentMark: agents.contains(item.id) ? agentMark : .none, audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
@@ -644,7 +647,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     id: item.id, depth: row.depth, today: !row.pinned,
                     // Arc offers "2 Tabs" to a split with no name yet.
                     title: item.title, renameText: item.title ?? "\(cells.count) Tabs", editing: renaming == item.id,
-                    selected: selected, highlighted: selected && !placeholder,
+                    selected: selected, highlighted: selected && !placeholder, glassOpacity: selected ? glassOpacity : nil,
                     focusRing: focusID.map { f in children.contains { $0.id == f } } ?? false,
                     cells: cells,
                     icon: item.split.flatMap { SpaceMenuIcon.image(emoji: $0.emoji ?? "", symbol: $0.symbol) }))

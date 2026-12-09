@@ -482,16 +482,14 @@ extension AppDelegate {
                 #endif
                 return "flat"
             }
-            if let symbol = dict["glyph"] {
-                let header = ViewSnapshot.find("SidebarTopBarView", in: main.window)
-                let button = header?.subviews.compactMap { $0 as? SidebarGlyphButton }.first { $0.debugSymbol == symbol }
-                if let hover = dict["hover"] { button?.debugHover(hover == "1") }
-                let filled = (button?.layer?.backgroundColor?.alpha ?? 0) > 0
-                CraLog.note("sidebar control materials \(label): glyph=\(material(button)) fill=\(filled) supported=\(SidebarControlGlass.isSupported)")
+            if let part = dict["row"] {
+                let row = main.debugTabRow(part)
+                CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
             } else {
                 let favorite = ViewSnapshot.find("FavoriteTileView", in: main.window)
                 let address = ViewSnapshot.find("SidebarURLPill", in: main.window)
-                CraLog.note("sidebar control materials \(label): favorite=\(material(favorite)) address=\(material(address)) supported=\(SidebarControlGlass.isSupported)")
+                let split = ViewSnapshot.find("SplitRowView", in: main.window)
+                CraLog.note("sidebar control materials \(label): favorite=\(material(favorite)) address=\(material(address)) supported=\(SidebarControlGlass.isSupported) split=\(material(split))")
             }
             return true
         }

@@ -9,25 +9,13 @@ until-log cra://debug?sidebarControlMaterials=default default: favorite=flat add
 cra://debug?liquidGlassSidebarControls=on
 until-log cra://debug?sidebarControlMaterials=enabled enabled: (favorite=glass@100 address=glass@100 supported=true|favorite=flat address=flat supported=false)
 # At zero the controls use their ordinary fill. The selected favorite on this dark space has its usual white fill.
-cra://debug?sidebarControlMaterials=refresh-rest&glyph=arrow.clockwise&hover=0
-expect-log refresh-rest: glyph=flat fill=false
-cra://debug?sidebarControlMaterials=refresh-full&glyph=arrow.clockwise&hover=1
-expect-log refresh-full: (glyph=glass@100 fill=true supported=true|glyph=flat fill=true supported=false)
-cra://debug?sidebarControlMaterials=forward-disabled&glyph=arrow.right&hover=1
-expect-log forward-disabled: glyph=flat fill=false
 cra://debug?sidebarGlassOpacity=0
 until-log cra://debug?sidebarControlMaterials=zero zero: favorite=flat address=flat
-cra://debug?sidebarControlMaterials=refresh-zero&glyph=arrow.clockwise&hover=1
-expect-log refresh-zero: glyph=flat fill=true
 cra://debug?favoriteFills=zero
 expect-log Cra favorite fills zero: tile1 #FFFFFF 0\.51$
 cra://debug?sidebarGlassOpacity=35
 until-log cra://debug?sidebarControlMaterials=subtle subtle: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
 # The glass sits over the normal fill even between the endpoints.
-cra://debug?sidebarControlMaterials=refresh-subtle&glyph=arrow.clockwise&hover=1
-expect-log refresh-subtle: (glyph=glass@35 fill=true supported=true|glyph=flat fill=true supported=false)
-cra://debug?sidebarControlMaterials=refresh-left&glyph=arrow.clockwise&hover=0
-expect-log refresh-left: glyph=flat fill=false
 cra://debug?favoriteFills=subtle
 expect-log Cra favorite fills subtle: tile1 #FFFFFF 0\.51$
 cra://debug?urlFieldEdit=click
@@ -41,5 +29,25 @@ cra://debug?reduceTransparency=on
 until-log cra://debug?sidebarControlMaterials=reduced reduced: favorite=flat address=flat
 cra://debug?reduceTransparency=off
 until-log cra://debug?sidebarControlMaterials=restored restored: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+# Selecting a Today tab moves the native material to its row.
+cra://open?url=${PAGE}?n=first
+until-log cra://debug?sidebarControlMaterials=first&row=n=first first: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://action/pinTab
+until-log cra://debug?sidebarControlMaterials=pinned&row=n=first pinned: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://open?url=${PAGE}?n=second
+until-log cra://debug?sidebarControlMaterials=second&row=n=second second: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+until-log cra://debug?sidebarControlMaterials=previous&row=n=first previous: tab=flat fill=(clear|hover)
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero-tab&row=n=second zero-tab: tab=flat fill=selected
+cra://debug?sidebarGlassOpacity=100
+until-log cra://debug?sidebarControlMaterials=full-tab&row=n=second full-tab: (tab=glass@100 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced-tab&row=n=second reduced-tab: tab=flat fill=selected
+cra://debug?reduceTransparency=off
 cra://debug?liquidGlassSidebarControls=off
+until-log cra://debug?sidebarControlMaterials=off-tab&row=n=second off-tab: tab=flat fill=selected
 until-log cra://debug?sidebarControlMaterials=disabled disabled: favorite=flat address=flat
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=split
+cra://debug?liquidGlassSidebarControls=on
+until-log cra://debug?sidebarControlMaterials=active-split active-split: .* (supported=true split=glass@100|supported=false split=flat)

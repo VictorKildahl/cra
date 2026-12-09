@@ -135,7 +135,7 @@ struct TabsPane: View {
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
                 SettingsToggleRow("Liquid Glass sidebar controls",
-                                  detail: "Show Liquid Glass behind Favorites and the sidebar address bar, and on sidebar header buttons when you hover. Requires macOS 26 or later.",
+                                  detail: "Adjust the opacity of Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
                                   isOn: $store.settings.liquidGlassSidebarControls, enabled: SidebarControlGlass.isSupported) {
                     if store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported {
                         HStack(spacing: 8) {

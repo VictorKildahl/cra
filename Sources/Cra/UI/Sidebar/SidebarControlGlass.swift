@@ -1,6 +1,6 @@
 import AppKit
 
-/// A decorative background. The tile or address field still owns input, accessibility and its content layers.
+/// A decorative background. The host control owns input, accessibility and its content layers.
 @MainActor
 final class SidebarControlGlass {
     static var isSupported: Bool {
@@ -42,6 +42,10 @@ final class SidebarControlGlass {
             if glass.tintColor != tint { glass.tintColor = tint }
         }
         #endif
+    }
+
+    func fit(to frame: CGRect) {
+        if background?.frame != frame { background?.frame = frame }
     }
 
     func remove() {

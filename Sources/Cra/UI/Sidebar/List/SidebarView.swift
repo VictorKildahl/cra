@@ -857,11 +857,7 @@ final class SidebarTopBarView: NSView {
         rowButtons = shown
         // The regular header's 32 pt buttons stand 2 pt apart, as in Arc; clicks reach across half of each gap (#818).
         // The narrow and Developer Mode rows touch already.
-        let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
-        for b in shown {
-            b.hitOutset = narrow || (devNav && b !== toggle) ? 0 : CGFloat(SidebarHeaderLayout.hitOutset)
-            b.hoverGlassOpacity = glassOpacity
-        }
+        for b in shown { b.hitOutset = narrow || (devNav && b !== toggle) ? 0 : CGFloat(SidebarHeaderLayout.hitOutset) }
         toggleShown = !narrow
         if devNav, !narrow, chevron == nil {
             let c = DevMenuChevron(actions: actions)
@@ -872,7 +868,7 @@ final class SidebarTopBarView: NSView {
             chevron = nil
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
-        pill.glassOpacity = compact ? glassOpacity : nil
+        pill.glassOpacity = compact ? SidebarControlGlass.opacity(in: store.settings) : nil
         pill.isHidden = !compact
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
