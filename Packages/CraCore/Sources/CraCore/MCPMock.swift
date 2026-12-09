@@ -43,6 +43,8 @@ public enum MCPMock {
     public static let maxHeaderValueBytes = 2048
     public static let maxURLPatternBytes = 2048
     public static let maxContentTypeBytes = 256
+    public static let maxListHeaderValueBytes = 128
+    public static let maxListPayloadBytes = 180_000
     public static let defaultContentType = "application/json; charset=utf-8"
 
     public static let allowedMethods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -50,8 +52,10 @@ public enum MCPMock {
     public static let disabledReason = "page_mock is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages."
     public static let headersTypeError = "headers must be an object mapping header names to strings."
 
-    private static let forbiddenHeaders: Set<String> = [
-        "content-length", "transfer-encoding", "connection", "keep-alive", "host",
+    public static let blockedHeaderNames: Set<String> = [
+        "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+        "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade",
+        "content-length", "host",
     ]
     private static let allowedKeys: Set<String> = [
         "tabId", "action", "url", "method", "status", "body", "contentType", "headers", "error",
@@ -78,14 +82,16 @@ public enum MCPMock {
         public let pattern: String
         public let method: String?
         public let response: Response
+        public let ownerID: UUID?
         public let isExact: Bool
         public let literalCount: Int
         public let bodyBytes: Int
 
-        init(pattern: String, method: String?, response: Response) {
+        init(pattern: String, method: String?, response: Response, ownerID: UUID? = nil) {
             self.pattern = pattern
             self.method = method
             self.response = response
+            self.ownerID = ownerID
             self.isExact = !pattern.contains("*")
             self.literalCount = pattern.unicodeScalars.reduce(0) { $0 + ($1 == "*" ? 0 : 1) }
             switch response {
@@ -389,7 +395,7 @@ public enum MCPMock {
             guard seen.insert(lower).inserted else {
                 return "Duplicate header \"\(name)\" (header names are case-insensitive)."
             }
-            guard !forbiddenHeaders.contains(lower) else {
+            guard !blockedHeaderNames.contains(lower) else {
                 return "Header \"\(name)\" cannot be set in a mock."
             }
             guard value.utf8.count <= maxHeaderValueBytes else {
@@ -450,14 +456,44 @@ public enum MCPMock {
         return Int(exactly: d)
     }
 
-    fileprivate static func rulePayload(_ rule: Rule) -> [String: Any] {
+    private static func truncateHeaderValue(_ value: String, maxBytes: Int) -> (value: String, truncated: Bool) {
+        guard value.utf8.count > maxBytes else { return (value, false) }
+        let ellipsis = "…"
+        let ellipsisBytes = ellipsis.utf8.count
+        let budget = max(0, maxBytes - ellipsisBytes)
+        var used = 0
+        var scalars = String.UnicodeScalarView()
+        for scalar in value.unicodeScalars {
+            let step = scalar.utf8.count
+            if used + step > budget { break }
+            scalars.append(scalar)
+            used += step
+        }
+        return (String(scalars) + (maxBytes >= ellipsisBytes ? ellipsis : ""), true)
+    }
+
+    fileprivate static func rulePayload(_ rule: Rule, maxHeaderValueBytes: Int? = nil) -> [String: Any] {
         var out: [String: Any] = ["url": rule.pattern]
         if let method = rule.method { out["method"] = method }
         switch rule.response {
         case .fulfill(let status, let headers, _):
             out["status"] = status
             if !headers.isEmpty {
-                out["headers"] = Dictionary(headers.map { ($0.name, $0.value) }, uniquingKeysWith: { _, last in last })
+                var headerDict: [String: String] = [:]
+                var headersTruncated = false
+                for header in headers {
+                    if let maxHeaderValueBytes {
+                        let (value, truncated) = truncateHeaderValue(header.value, maxBytes: maxHeaderValueBytes)
+                        if truncated { headersTruncated = true }
+                        headerDict[header.name] = value
+                    } else {
+                        headerDict[header.name] = header.value
+                    }
+                }
+                out["headers"] = headerDict
+                if headersTruncated {
+                    out["headersTruncated"] = true
+                }
             }
             out["bodyBytes"] = rule.bodyBytes
         case .fail(let reason):
@@ -484,7 +520,7 @@ public struct MCPMockStore: Sendable {
     }
 
     /// Installs or replaces a mock rule on the tab's loopback origin.
-    public mutating func set(arguments: [String: Any], tabURL: String) -> Result<[String: Any], MCPMock.Failure> {
+    public mutating func set(arguments: [String: Any], tabURL: String, ownerID: UUID? = nil) -> Result<[String: Any], MCPMock.Failure> {
         var normalizedArgs = arguments
         normalizedArgs["action"] = "set"
         if let issue = MCPMock.problem(arguments: normalizedArgs) {
@@ -525,7 +561,7 @@ public struct MCPMockStore: Sendable {
             response = .fulfill(status: status, headers: headers, body: normalizedBody)
         }
 
-        let rule = MCPMock.Rule(pattern: pattern, method: method, response: response)
+        let rule = MCPMock.Rule(pattern: pattern, method: method, response: response, ownerID: ownerID)
         let existingIndex = rules.firstIndex { $0.pattern == pattern && $0.method == method }
         if existingIndex == nil && rules.count >= MCPMock.maxRulesPerTab {
             return .failure(MCPMock.Failure(message: "At most \(MCPMock.maxRulesPerTab) mock rules are allowed per tab."))
@@ -583,17 +619,53 @@ public struct MCPMockStore: Sendable {
         ])
     }
 
+    /// Removes all rules owned by `ownerID` and returns how many were removed.
+    @discardableResult
+    public mutating func clear(ownerID: UUID) -> Int {
+        let before = rules.count
+        rules.removeAll { $0.ownerID == ownerID }
+        if rules.isEmpty {
+            origin = nil
+        }
+        return before - rules.count
+    }
+
     /// Summary payload returned for `action: "list"`.
     public func listPayload() -> [String: Any] {
         var out: [String: Any] = [
-            "rules": rules.map(MCPMock.rulePayload),
+            "rules": [[String: Any]](),
             "count": rules.count,
             "totalBodyBytes": totalBodyBytes,
         ]
         if let origin {
             out["origin"] = origin.originString
         }
+        // Reserve `"truncated": true` bytes so adding it never exceeds maxListPayloadBytes.
+        var budgetProbe = out
+        budgetProbe["truncated"] = true
+        var runningBytes = Self.jsonByteCount(budgetProbe) ?? 256
+        var emitted: [[String: Any]] = []
+        var truncated = false
+        for rule in rules {
+            let entry = MCPMock.rulePayload(rule, maxHeaderValueBytes: MCPMock.maxListHeaderValueBytes)
+            let entryBytes = Self.jsonByteCount(entry) ?? Int.max
+            let separatorBytes = emitted.isEmpty ? 0 : 1
+            if runningBytes + separatorBytes + entryBytes > MCPMock.maxListPayloadBytes {
+                truncated = true
+                break
+            }
+            emitted.append(entry)
+            runningBytes += separatorBytes + entryBytes
+        }
+        out["rules"] = emitted
+        if truncated {
+            out["truncated"] = true
+        }
         return out
+    }
+
+    private static func jsonByteCount(_ value: Any) -> Int? {
+        try? JSONSerialization.data(withJSONObject: value, options: []).count
     }
 
     /// True when active rules exist and the tab navigated away from `origin`.

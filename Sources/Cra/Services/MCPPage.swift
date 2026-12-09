@@ -141,8 +141,9 @@ final class MCPPage {
     private var networkLog = MCPNetworkLog()
     private var mockStore = MCPMockStore()
     private var fetchEnabled = false
+    private var fetchMayBeEnabled = false
     private var mockEpoch: UInt64 = 0
-    private(set) var mockOwner: UUID?
+    private var fetchDispatchID: UInt64 = 0
     var allowsScriptsProvider: () -> Bool = { false }
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
@@ -679,26 +680,87 @@ final class MCPPage {
     // MARK: Mocking
 
     private func sendFetchDisable() {
+        guard fetchEnabled || fetchMayBeEnabled else { return }
+        fetchEnabled = false
+        fetchMayBeEnabled = false
+        fetchDispatchID &+= 1
         guard !browser.isClosed else { return }
         browser.sendDevToolsMethod("Fetch.disable", params: "{}") { _, _ in }
     }
 
+    private func sendFetchEnable(_ params: [String: Any]) {
+        guard !browser.isClosed,
+              let data = try? JSONSerialization.data(withJSONObject: params) else {
+            clearMocks()
+            return
+        }
+        fetchDispatchID &+= 1
+        let dispatchID = fetchDispatchID
+        let json = String(decoding: data, as: UTF8.self)
+        browser.sendDevToolsMethod("Fetch.enable", params: json) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.fetchDispatchID == dispatchID else { return }
+                self.clearMocks()
+            }
+        }
+    }
+
     private func commitFetchEnable(_ params: [String: Any], cdp: MCPCDP, interrupted: String) async throws {
-        let epoch = mockEpoch
-        _ = try await cdp.call("Fetch.enable", params, timeout: 5)
-        guard attached, allowsScriptsProvider(), mockEpoch == epoch else {
-            if mockStore.rules.isEmpty { sendFetchDisable() }
+        let startEpoch = mockEpoch
+        let hadPreviousFetch = fetchEnabled
+        let previousParams = mockStore.cdpEnableParams()
+        fetchMayBeEnabled = true
+        fetchDispatchID &+= 1
+        do {
+            _ = try await cdp.call("Fetch.enable", params, timeout: 5)
+        } catch {
+            restoreOrDisableFetch(hadPreviousFetch: hadPreviousFetch, previousParams: previousParams, startEpoch: startEpoch)
+            throw error
+        }
+        guard attached, allowsScriptsProvider(), mockEpoch == startEpoch else {
+            restoreOrDisableFetch(hadPreviousFetch: hadPreviousFetch, previousParams: previousParams, startEpoch: startEpoch)
             throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
         }
+        fetchMayBeEnabled = false
+    }
+
+    private func restoreOrDisableFetch(hadPreviousFetch: Bool, previousParams: [String: Any]?, startEpoch: UInt64) {
+        if hadPreviousFetch, attached, !browser.isClosed, mockEpoch == startEpoch, allowsScriptsProvider(),
+           let previousParams {
+            fetchMayBeEnabled = false
+            sendFetchEnable(previousParams)
+            return
+        }
+        if mockEpoch != startEpoch, !mockStore.rules.isEmpty, attached, !browser.isClosed, allowsScriptsProvider() {
+            // A concurrent clearMocks(for:) already updated Fetch.enable for the remaining rules.
+            fetchMayBeEnabled = false
+            return
+        }
+        if !mockStore.rules.isEmpty {
+            clearMocks()
+            return
+        }
+        fetchEnabled = false
+        sendFetchDisable()
     }
 
     func clearMocks() {
         mockEpoch &+= 1
         mockStore.clearAll()
-        mockOwner = nil
-        if fetchEnabled {
-            fetchEnabled = false
+        sendFetchDisable()
+    }
+
+    func clearMocks(for owner: UUID) {
+        let removed = mockStore.clear(ownerID: owner)
+        guard removed > 0 else { return }
+        mockEpoch &+= 1
+        if mockStore.rules.isEmpty {
             sendFetchDisable()
+        } else if fetchEnabled, attached, allowsScriptsProvider(), let params = mockStore.cdpEnableParams() {
+            sendFetchEnable(params)
+        } else {
+            clearMocks()
         }
     }
 
@@ -739,17 +801,20 @@ final class MCPPage {
                 if let params = nextStore.cdpEnableParams() {
                     if nextStore.rules != mockStore.rules {
                         try await commitFetchEnable(params, cdp: cdp, interrupted: "Mock update interrupted.")
+                        mockEpoch &+= 1
                         mockStore = nextStore
                         fetchEnabled = true
                     }
                 } else {
                     mockEpoch &+= 1
                     mockStore = nextStore
-                    mockOwner = nil
-                    if fetchEnabled {
+                    if fetchEnabled || fetchMayBeEnabled {
                         fetchEnabled = false
+                        fetchMayBeEnabled = true
+                        fetchDispatchID &+= 1
                         do {
                             _ = try await cdp.call("Fetch.disable", [:], timeout: 5, cleanup: true)
+                            fetchMayBeEnabled = false
                         } catch {
                             sendFetchDisable()
                         }
@@ -769,7 +834,7 @@ final class MCPPage {
                 clearMocks()
             }
             var nextStore = mockStore
-            switch nextStore.set(arguments: arguments, tabURL: tabURL) {
+            switch nextStore.set(arguments: arguments, tabURL: tabURL, ownerID: owner) {
             case .failure(let err):
                 throw MCPCDP.Failure(message: err.message)
             case .success(let payload):
@@ -777,9 +842,9 @@ final class MCPPage {
                     throw MCPCDP.Failure(message: "Failed to enable mock interception.")
                 }
                 try await commitFetchEnable(params, cdp: cdp, interrupted: "Mock setup interrupted.")
+                mockEpoch &+= 1
                 mockStore = nextStore
                 fetchEnabled = true
-                mockOwner = owner
                 return try MCPCDP.content(payload)
             }
         default:

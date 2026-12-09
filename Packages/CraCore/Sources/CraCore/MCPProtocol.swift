@@ -195,7 +195,7 @@ public enum MCPProtocol {
             fields["contentType"]?["maxLength"] = MCPMock.maxContentTypeBytes
             fields["contentType"]?["description"] = "Response Content-Type (defaults to application/json; charset=utf-8 when body is given)."
             fields["headers"]?["additionalProperties"] = ["type": "string"]
-            fields["headers"]?["description"] = "Up to 16 response header name/value pairs (no hop-by-hop headers; Location must stay same-origin or /path)."
+            fields["headers"]?["description"] = "Up to 16 response header name/value pairs (no hop-by-hop headers, Content-Length, or Host; Location must stay same-origin or /path)."
             fields["error"]?["enum"] = MCPMock.allowedErrorReasons
             fields["error"]?["description"] = "Network error reason to simulate instead of fulfilling (mutually exclusive with status, body, contentType, headers)."
         }

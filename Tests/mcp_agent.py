@@ -1040,17 +1040,30 @@ try:
     eventually(lambda: "page_mock" in [t["name"] for t in client.call("tools/list")["result"]["tools"]])
     check("turning mcpScripts=off cleared active mocks permanently", value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0)
 
-    # Disconnecting the MCP client that installed a mock clears it even while another client stays connected.
-    second = Client()
-    value(second.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"second-client"}'))
-    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
-    eventually(lambda: '{"source":"second-client"}' in js(mock_tab, "document.getElementById('mock-out').textContent"))
-    second.close()
-    check("client disconnect clears that client's mocks",
+    # Disconnecting one MCP client clears only its own rules on a shared tab, keeping other clients' mocks active.
+    client_a = Client()
+    client_b = Client()
+    value(client_a.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"client-a"}'))
+    value(client_b.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock/other", body='{"source":"client-b"}'))
+    both_mocked = js(mock_tab, "Promise.all([fetch('/api/mock-live').then(r=>r.text()), fetch('/api/mock/other').then(r=>r.text())])")
+    check("two clients mock distinct endpoints on the same tab",
+          both_mocked == ['{"source":"client-a"}', '{"source":"client-b"}'],
+          both_mocked)
+    client_a.close()
+    check("disconnecting client A removes only client A's rule",
+          eventually(lambda: (lambda l: l.get("count") == 1 and len(l.get("rules", [])) == 1 and l["rules"][0]["url"].endswith("/api/mock/other"))(
+              value(client.tool("page_mock", tabId=mock_tab, action="list")))))
+    after_a_disconnect = js(mock_tab, "Promise.all([fetch('/api/mock-live').then(r=>r.text()), fetch('/api/mock/other').then(r=>r.text())])")
+    check("after client A disconnects /api/mock-live hits live server while /api/mock/other stays mocked",
+          after_a_disconnect == ['{"source":"server","mode":"live"}', '{"source":"client-b"}'],
+          after_a_disconnect)
+    client_b.close()
+    check("disconnecting client B clears remaining rules",
           eventually(lambda: value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0))
-    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
-    check("after client disconnect live server responds again",
-          eventually(lambda: '"source":"server"' in js(mock_tab, "document.getElementById('mock-out').textContent")))
+    after_b_disconnect = js(mock_tab, "Promise.all([fetch('/api/mock-live').then(r=>r.text()), fetch('/api/mock/other').then(r=>r.text())])")
+    check("after client B disconnects live server responds on both endpoints",
+          after_b_disconnect == ['{"source":"server","mode":"live"}', '{"source":"server","other":true}'],
+          after_b_disconnect)
 
     # Windowless and sidebar tab close clean up cleanly.
     wl_mock = value(client.tool("tab_open", url=url + "/mock.html?mock-wl", windowless=True))["tabId"]

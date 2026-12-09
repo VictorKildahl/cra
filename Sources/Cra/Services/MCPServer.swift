@@ -586,7 +586,7 @@ extension MCPServer {
         agentNames.removeValue(forKey: owner)
         if lastPillSession == owner { lastPillSession = nil }
         ownedTabs.removeValue(forKey: owner)
-        for page in pages.values where page.mockOwner == owner { page.clearMocks() }
+        for page in pages.values { page.clearMocks(for: owner) }
         for (id, tab) in agentTabs where tab.owner == owner {
             transfers.removeValue(forKey: id)?.close()
             tab.browser.close(); agentTabs.removeValue(forKey: id)

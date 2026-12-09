@@ -200,7 +200,11 @@ struct MCPMockTests {
         #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["": "1"]]) != nil)
         #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [String(repeating: "a", count: 129): "1"]]) != nil)
         #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Foo": "1", "x-foo": "2"]]) != nil)
-        for hop in ["Content-Length", "transfer-encoding", "Connection", "Keep-Alive", "Host"] {
+        for hop in [
+            "Connection", "Keep-Alive", "Proxy-Authenticate", "Proxy-Authorization",
+            "Proxy-Connection", "TE", "Trailer", "Transfer-Encoding", "Upgrade",
+            "Content-Length", "Host",
+        ] {
             #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [hop: "val"]]) != nil)
         }
         #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-OK": "a\tb"]]) == nil)
@@ -398,5 +402,153 @@ struct MCPMockTests {
         let manyAs = String(repeating: "a", count: 80)
         #expect(!MCPMock.globMatch(pattern: manyStars, text: manyAs))
         #expect(MCPMock.globMatch(pattern: manyStars, text: manyAs + "b"))
+    }
+
+    @Test func multiOwnerRuleIsolationAndClearOwnerID() throws {
+        var store = MCPMockStore()
+        let tab = "http://localhost:3000/app"
+        let ownerA = UUID()
+        let ownerB = UUID()
+
+        _ = try store.set(arguments: ["url": "/a/1", "body": "a1"], tabURL: tab, ownerID: ownerA).get()
+        _ = try store.set(arguments: ["url": "/a/2", "body": "a2"], tabURL: tab, ownerID: ownerA).get()
+        _ = try store.set(arguments: ["url": "/b/1", "body": "b1"], tabURL: tab, ownerID: ownerB).get()
+        _ = try store.set(arguments: ["url": "/unowned", "body": "none"], tabURL: tab).get()
+        // Updating an existing (pattern, method) rule reassigns ownership to the new caller.
+        _ = try store.set(arguments: ["url": "/shared", "method": "GET", "body": "from-a"], tabURL: tab, ownerID: ownerA).get()
+        _ = try store.set(arguments: ["url": "/shared", "method": "GET", "body": "from-b"], tabURL: tab, ownerID: ownerB).get()
+
+        #expect(store.rules.count == 5)
+        let shared = try #require(store.rules.first { $0.pattern.hasSuffix("/shared") })
+        #expect(shared.ownerID == ownerB)
+
+        // Clearing ownerA removes only ownerA's two rules and preserves origin + remaining rules.
+        let removedA = store.clear(ownerID: ownerA)
+        #expect(removedA == 2)
+        #expect(store.origin?.originString == "http://localhost:3000")
+        #expect(store.rules.count == 3)
+        #expect(store.rules.allSatisfy { $0.ownerID != ownerA })
+        #expect(store.clear(ownerID: ownerA) == 0)
+
+        // Clearing ownerB removes /b/1 and /shared, leaving only the unowned rule.
+        let removedB = store.clear(ownerID: ownerB)
+        #expect(removedB == 2)
+        #expect(store.rules.count == 1)
+        #expect(store.rules.first?.ownerID == nil)
+        #expect(store.origin != nil)
+
+        // Replacing the unowned rule with ownerA then clearing ownerA empties the store and clears origin.
+        _ = try store.set(arguments: ["url": "/unowned", "body": "adopted"], tabURL: tab, ownerID: ownerA).get()
+        #expect(store.clear(ownerID: ownerA) == 1)
+        #expect(store.rules.isEmpty)
+        #expect(store.origin == nil)
+    }
+
+    @Test func listPayloadBoundsHeaderValuesUTF8SafelyAndPassesContentLimit() throws {
+        let tab = "http://localhost:3000/app"
+        var store = MCPMockStore()
+
+        // Exact 128-byte value stays untruncated; multi-byte >128B values truncate at valid UTF-8 boundaries.
+        let exact128 = String(repeating: "x", count: MCPMock.maxListHeaderValueBytes)
+        let emojiOver = String(repeating: "😀", count: 40) // 160 UTF-8 bytes
+        let cjkOver = String(repeating: "中", count: 50)   // 150 UTF-8 bytes
+        _ = try store.set(
+            arguments: ["url": "/utf8-ok", "headers": ["X-Exact": exact128]],
+            tabURL: tab
+        ).get()
+        _ = try store.set(
+            arguments: ["url": "/utf8-cut", "headers": ["X-Emoji": emojiOver, "X-CJK": cjkOver]],
+            tabURL: tab
+        ).get()
+
+        let utf8List = store.listPayload()
+        let utf8Rules = try #require(utf8List["rules"] as? [[String: Any]])
+        #expect(utf8Rules.count == 2)
+        #expect(utf8Rules[0]["headersTruncated"] == nil)
+        #expect((utf8Rules[0]["headers"] as? [String: String])?["X-Exact"] == exact128)
+        #expect(utf8Rules[1]["headersTruncated"] as? Bool == true)
+        let cutHeaders = try #require(utf8Rules[1]["headers"] as? [String: String])
+        for key in ["X-Emoji", "X-CJK"] {
+            let val = try #require(cutHeaders[key])
+            #expect(val.hasSuffix("…"))
+            #expect(val.utf8.count <= MCPMock.maxListHeaderValueBytes)
+        }
+
+        // Worst-case 32 rules x 2048-byte URLs x 16 headers of 2048 bytes each stays well under 200,000 bytes.
+        var worstStore = MCPMockStore()
+        var bigHeaders: [String: String] = [:]
+        for h in 1...MCPMock.maxHeaderCount {
+            bigHeaders["X-Header-\(h)"] = String(repeating: "v", count: MCPMock.maxHeaderValueBytes)
+        }
+        for i in 0..<MCPMock.maxRulesPerTab {
+            let prefix = String(format: "/%02d-", i)
+            let url = prefix + String(repeating: "u", count: MCPMock.maxURLPatternBytes - prefix.utf8.count)
+            #expect(url.utf8.count == MCPMock.maxURLPatternBytes)
+            _ = try worstStore.set(
+                arguments: ["url": url, "method": "DELETE", "status": 200, "headers": bigHeaders, "body": "{}"],
+                tabURL: tab
+            ).get()
+        }
+        let worstList = worstStore.listPayload()
+        #expect(worstList["count"] as? Int == MCPMock.maxRulesPerTab)
+        let worstRules = try #require(worstList["rules"] as? [[String: Any]])
+        #expect(worstRules.count == MCPMock.maxRulesPerTab)
+        #expect(worstList["truncated"] == nil)
+        #expect(worstRules.allSatisfy { $0["headersTruncated"] as? Bool == true })
+        let worstData = try JSONSerialization.data(withJSONObject: worstList, options: [.withoutEscapingSlashes])
+        let worstJSON = String(decoding: worstData, as: UTF8.self)
+        #expect(worstData.count <= MCPMock.maxListPayloadBytes)
+        #expect(worstData.count < 200_000)
+        let mcpContent = MCPProtocol.content(worstJSON)
+        #expect(mcpContent["isError"] as? Bool == false)
+
+        // Pathological max-length header names (128 B x 16) exceed maxListPayloadBytes and set truncated=true.
+        var overflowStore = MCPMockStore()
+        var maxNameHeaders: [String: String] = [:]
+        for h in 1...MCPMock.maxHeaderCount {
+            let tag = "X-\(h)-"
+            let name = tag + String(repeating: "h", count: MCPMock.maxHeaderNameBytes - tag.utf8.count)
+            maxNameHeaders[name] = String(repeating: "\"", count: MCPMock.maxHeaderValueBytes)
+        }
+        for i in 0..<MCPMock.maxRulesPerTab {
+            let prefix = String(format: "/%02d-", i)
+            let url = prefix + String(repeating: "p", count: MCPMock.maxURLPatternBytes - prefix.utf8.count)
+            _ = try overflowStore.set(arguments: ["url": url, "headers": maxNameHeaders], tabURL: tab).get()
+        }
+        let overflowList = overflowStore.listPayload()
+        #expect(overflowList["count"] as? Int == MCPMock.maxRulesPerTab)
+        #expect(overflowList["truncated"] as? Bool == true)
+        let overflowRules = try #require(overflowList["rules"] as? [[String: Any]])
+        #expect(overflowRules.count < MCPMock.maxRulesPerTab)
+        let overflowData = try JSONSerialization.data(withJSONObject: overflowList, options: [.withoutEscapingSlashes])
+        #expect(overflowData.count <= MCPMock.maxListPayloadBytes)
+        #expect(MCPProtocol.content(String(decoding: overflowData, as: UTF8.self))["isError"] as? Bool == false)
+    }
+
+    @Test func blockedHeadersRejectAllRFC9110HopByHopAndFramingHeaders() {
+        let expected: Set<String> = [
+            "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+            "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade",
+            "content-length", "host",
+        ]
+        #expect(MCPMock.blockedHeaderNames == expected)
+
+        let variants = [
+            "TE", "te", "Te",
+            "Trailer", "TRAILER",
+            "Upgrade", "upgrade",
+            "Proxy-Authenticate", "proxy-authenticate",
+            "Proxy-Authorization", "PROXY-AUTHORIZATION",
+            "Proxy-Connection", "proxy-connection",
+            "Connection", "cOnNeCtIoN",
+            "Keep-Alive", "keep-alive",
+            "Transfer-Encoding", "transfer-encoding",
+            "Content-Length", "content-length",
+            "Host", "hOsT",
+        ]
+        for header in variants {
+            let issue = MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [header: "value"]])
+            #expect(issue == "Header \"\(header)\" cannot be set in a mock.", "Expected rejection for \(header)")
+        }
     }
 }

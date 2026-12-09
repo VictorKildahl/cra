@@ -495,13 +495,13 @@ redirects, and WebKit tabs are refused, and responses are inline only (no local 
   `HEAD`, or `OPTIONS`. Fulfil with `status` (`200`–`599`, default `200`), inline UTF-8 `body` (at
   most 64 KiB; forbidden on `204`/`304`), `contentType` (at most 256 B; defaults to
   `application/json; charset=utf-8` when `body` is non-empty), and up to 16 `headers` (no
-  hop-by-hop headers; `Location` must be `/path` or same-origin), or fail with `error` (`Failed`,
+  hop-by-hop headers, `Content-Length`, or `Host`; `Location` must be `/path` or same-origin), or fail with `error` (`Failed`,
   `Aborted`, `TimedOut`, `ConnectionRefused`, or `InternetDisconnected`, mutually exclusive with
   response fields). Matching picks exact URLs over wildcards, specific `method` over any method,
   more literal characters over fewer, then newest.
-- **`list`** and **`clear`**: `list` returns active rules and byte totals without dumping full
-  bodies; `clear` removes matching `(url, optional method)` rules, or all rules when `url` is
-  omitted.
+- **`list`** and **`clear`**: `list` returns active rules (with long header values truncated) and
+  byte totals without dumping full bodies; `clear` removes matching `(url, optional method)` rules,
+  or all rules when `url` is omitted.
 
 Rules are bounded to 32 rules and 256 KiB of response bodies per tab, persist across same-origin
 navigations and reloads, and clear automatically on cross-origin navigation, tab close or sleep,
