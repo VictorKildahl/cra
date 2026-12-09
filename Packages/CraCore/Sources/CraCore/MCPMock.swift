@@ -746,6 +746,16 @@ public struct MCPMockLifecycle {
         case restoreEnable([String: Any])
     }
 
+    public struct FinishEnableResult {
+        public let committed: Bool
+        public let effect: Effect
+
+        public init(committed: Bool, effect: Effect) {
+            self.committed = committed
+            self.effect = effect
+        }
+    }
+
     public var store = MCPMockStore()
     public private(set) var fetchEnabled = false
     public private(set) var fetchMayBeEnabled = false
@@ -766,22 +776,23 @@ public struct MCPMockLifecycle {
         return attempt
     }
 
-    /// Commits `nextStore` if `attempt` completed validly, or emits recovery effects if invalidated mid-flight.
+    /// Commits `nextStore` if `attempt` completed validly, or emits recovery effects with `committed == false` if invalidated mid-flight.
     public mutating func finishEnable(
         _ attempt: EnableAttempt,
         nextStore: MCPMockStore,
         attached: Bool,
         browserClosed: Bool = false,
         allowsScripts: Bool
-    ) -> Effect {
+    ) -> FinishEnableResult {
         guard attached, allowsScripts, !browserClosed, epoch == attempt.startEpoch else {
-            return failEnable(attempt, attached: attached, browserClosed: browserClosed, allowsScripts: allowsScripts)
+            let effect = failEnable(attempt, attached: attached, browserClosed: browserClosed, allowsScripts: allowsScripts)
+            return FinishEnableResult(committed: false, effect: effect)
         }
         fetchMayBeEnabled = false
         epoch &+= 1
         store = nextStore
         fetchEnabled = true
-        return .none
+        return FinishEnableResult(committed: true, effect: .none)
     }
 
     /// Recovers Chromium's Fetch state after a failed, cancelled, timed-out, or invalidated `Fetch.enable` call.

@@ -576,28 +576,39 @@ struct MCPMockTests {
 
         // 2. Late completion after detach (attached == false) emits .disable and does not commit rules.
         let attempt2 = lifecycle.beginEnable()
-        let detachedEffect = lifecycle.finishEnable(attempt2, nextStore: next, attached: false, allowsScripts: true)
-        if case .disable = detachedEffect {} else { Issue.record("Expected .disable when detached mid-enable") }
+        let detachedResult = lifecycle.finishEnable(attempt2, nextStore: next, attached: false, allowsScripts: true)
+        #expect(!detachedResult.committed)
+        if case .disable = detachedResult.effect {} else { Issue.record("Expected .disable when detached mid-enable") }
         #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
 
         // 3. Late completion after allowsScripts == false emits .disable and does not commit rules.
         let attempt3 = lifecycle.beginEnable()
-        let disabledScriptsEffect = lifecycle.finishEnable(attempt3, nextStore: next, attached: true, allowsScripts: false)
-        if case .disable = disabledScriptsEffect {} else { Issue.record("Expected .disable when scripts disabled mid-enable") }
+        let disabledScriptsResult = lifecycle.finishEnable(attempt3, nextStore: next, attached: true, allowsScripts: false)
+        #expect(!disabledScriptsResult.committed)
+        if case .disable = disabledScriptsResult.effect {} else { Issue.record("Expected .disable when scripts disabled mid-enable") }
         #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
 
-        // 4. Concurrent clearAll() during in-flight first enable emits .disable once; late finish emits .none.
+        // 4. Concurrent clearAll() during in-flight first enable emits .disable once; late finish reports committed == false with .none.
         let attempt4 = lifecycle.beginEnable()
         let clearedEffect = lifecycle.clearAll(browserClosed: false)
         if case .disable = clearedEffect {} else { Issue.record("Expected clearAll to emit .disable while fetchMayBeEnabled") }
         let postClearFinish = lifecycle.finishEnable(attempt4, nextStore: next, attached: true, allowsScripts: true)
-        if case .none = postClearFinish {} else { Issue.record("Expected .none after concurrent clearAll already disabled") }
+        #expect(!postClearFinish.committed)
+        if case .none = postClearFinish.effect {} else { Issue.record("Expected .none after concurrent clearAll already disabled") }
         #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
 
-        // 5. Valid first enable commits store, sets fetchEnabled, and resolves matching requests (respecting allowsScripts & nil URL).
+        // 5. Concurrent browserClosed during in-flight first enable reports committed == false with .none.
+        let attemptClosed = lifecycle.beginEnable()
+        let closedFinish = lifecycle.finishEnable(attemptClosed, nextStore: next, attached: true, browserClosed: true, allowsScripts: true)
+        #expect(!closedFinish.committed)
+        if case .none = closedFinish.effect {} else { Issue.record("Expected .none when browser closed") }
+        #expect(!lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.isEmpty)
+
+        // 6. Valid first enable commits store, sets fetchEnabled, and resolves matching requests (respecting allowsScripts & nil URL).
         let attempt5 = lifecycle.beginEnable()
-        let okEffect = lifecycle.finishEnable(attempt5, nextStore: next, attached: true, allowsScripts: true)
-        if case .none = okEffect {} else { Issue.record("Expected .none on successful enable") }
+        let okResult = lifecycle.finishEnable(attempt5, nextStore: next, attached: true, allowsScripts: true)
+        #expect(okResult.committed)
+        if case .none = okResult.effect {} else { Issue.record("Expected .none on successful enable") }
         #expect(lifecycle.fetchEnabled && !lifecycle.fetchMayBeEnabled && lifecycle.store.rules.count == 1)
         if case .fulfill = lifecycle.resolution(forURL: "http://localhost:3000/api/live", method: "GET", allowsScripts: true) {} else {
             Issue.record("Expected .fulfill once enabled")
@@ -677,8 +688,19 @@ struct MCPMockTests {
         _ = try multi2.set(arguments: ["url": "/first", "body": "1"], tabURL: tab, ownerID: ownerA).get()
         _ = try multi2.set(arguments: ["url": "/keep", "body": "2"], tabURL: tab, ownerID: ownerB).get()
         let a6 = lifecycle.beginEnable()
-        _ = lifecycle.finishEnable(a6, nextStore: multi2, attached: true, allowsScripts: true)
-        let detachedOwnerClear = lifecycle.clearOwner(ownerA, attached: false, browserClosed: false, allowsScripts: true)
+        let r6 = lifecycle.finishEnable(a6, nextStore: multi2, attached: true, allowsScripts: true)
+        #expect(r6.committed)
+        // Client A tries adding /a while Client B disconnects mid-enable: finishEnable must report committed == false even though effect is .none.
+        var staleWithA = lifecycle.store
+        _ = try staleWithA.set(arguments: ["url": "/a", "body": "a"], tabURL: tab, ownerID: ownerA).get()
+        let a7 = lifecycle.beginEnable()
+        _ = lifecycle.clearOwner(ownerA, attached: true, browserClosed: false, allowsScripts: true)
+        let staleFinish = lifecycle.finishEnable(a7, nextStore: staleWithA, attached: true, allowsScripts: true)
+        #expect(!staleFinish.committed)
+        if case .none = staleFinish.effect {} else { Issue.record("Expected .none when remaining ownerB rule already refreshed Fetch.enable") }
+        #expect(lifecycle.store.rules.map(\.pattern) == ["http://localhost:3000/keep"])
+
+        let detachedOwnerClear = lifecycle.clearOwner(ownerB, attached: false, browserClosed: false, allowsScripts: true)
         if case .disable = detachedOwnerClear {} else { Issue.record("Expected .disable when clearing owner while detached") }
         #expect(lifecycle.store.rules.isEmpty)
     }

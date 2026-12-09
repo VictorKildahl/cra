@@ -717,21 +717,15 @@ final class MCPPage {
             ))
             throw error
         }
-        let effect = mockLifecycle.finishEnable(
+        let result = mockLifecycle.finishEnable(
             attempt,
             nextStore: nextStore,
             attached: attached,
             browserClosed: browser.isClosed,
             allowsScripts: allowsScriptsProvider()
         )
-        switch effect {
-        case .none:
-            break
-        case .disable, .restoreEnable:
-            applyMockEffect(effect)
-            throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
-        }
-        if !attached || !allowsScriptsProvider() || browser.isClosed {
+        applyMockEffect(result.effect)
+        guard result.committed else {
             throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
         }
     }
