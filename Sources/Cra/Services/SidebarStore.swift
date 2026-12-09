@@ -2313,10 +2313,20 @@ extension SidebarStore {
     /// key saved only when set, nil for its first tab's logo again. A live folder keeps its own glyph and takes none,
     /// and so does a Tidy Tabs group, whose menu has no Change Icon….
     func setGroupIcon(_ key: String?, for id: UUID) {
-        guard var it = items[id], it.isFolder, !it.isLiveFolder, !it.isTabGroup, it.groupIconKey != key else { return }
-        it.groupIconKey = key
+        chooseGroupIcon(key.map { .picked($0) } ?? .logo, for: id)
+    }
+
+    /// A pick in a group's Change Icon… on cards (GroupIcon.choose, #1426): an icon, Arc's folder, or its first tab's
+    /// logo again. Returns the picked icon's key it replaced, for the favicon cache to delete.
+    @discardableResult
+    func chooseGroupIcon(_ choice: GroupIcon.Choice, for id: UUID) -> String? {
+        guard var it = items[id], it.isFolder, !it.isLiveFolder, !it.isTabGroup else { return nil }
+        let before = it
+        let dropped = GroupIcon.choose(choice, on: &it)
+        guard it.groupIconKey != before.groupIconKey || it.groupShowsFolder != before.groupShowsFolder else { return nil }
         items[id] = it
         touch()
+        return dropped
     }
 
     /// Where New Group in `group`'s menu puts its group on Open folders on cards (GroupNesting.newGroup(inside:)): nil

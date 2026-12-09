@@ -407,6 +407,7 @@ public enum TabGroupEdits {
                 c.folderSymbol = original.folderSymbol
                 c.folderSystemSymbol = original.folderSystemSymbol
                 c.groupColor = original.groupColor
+                c.groupShowsFolder = original.groupShowsFolder
                 if let key = original.groupIconKey {
                     let own = TabCustomIcon.copyKey(of: key)
                     c.groupIconKey = own

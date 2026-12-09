@@ -3035,6 +3035,9 @@
 #1424  Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::pruningArchivedTabsAlsoForgetsUnansweredAndDeclinedPrompts  f940c564fde0
 #1424  Tests/BrowserManagerLifecycleTests.swift::closedVideoStateCase  fe6fc5d30c8a
 #1425  Tests/BrowserManagerLifecycleTests.swift::askedPageCloseCase  adddbed119d9
+#1426  Packages/CraCore/Tests/CraCoreTests/GroupIconTests.swift::theFolderCanBePickedInPlaceOfTheLogoAndChangedBack  5d4dba1500e5
+#1426  Packages/CraCore/Tests/CraCoreTests/GroupIconTests.swift::theFolderPickedIsSavedOnlyWhenPicked  2e40b9574d9d
+#1426  Tests/Scenarios/tab-group-folder-icon.scenario  373fd5462249
 #1427  Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::comingBackFromAnotherAppGivesTheBarItsKeys  213d77a5281e
 #1427  Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::leavingCraRightAfterOpeningLeavesTheKeysWithTheOtherApp  f6cc311d768a
 #1427  Tests/Scenarios/command-bar-other-app-keeps-keys.scenario  8d3e3e000aeb

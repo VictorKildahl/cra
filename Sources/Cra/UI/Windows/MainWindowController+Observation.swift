@@ -266,11 +266,18 @@ extension MainWindowController {
         let parts = pick.split(separator: ":", maxSplits: 1).map(String.init)
         let icon: SpaceIcon = parts.first == "emoji" && parts.count == 2 ? .emoji(parts[1])
             : parts.first == "symbol" && parts.count == 2 ? .symbol(parts[1]) : .none
-        TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        // folder and logo: Tab's Logo | Folder under the picker (#1426).
+        if pick == "folder" || pick == "logo" {
+            TabIconPicker.choose(pick == "folder" ? .folder : .logo, for: group.id, store: store, favicons: app.favicons)
+            TabIconPicker.shown?.performClose(nil)
+        } else {
+            TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        }
         let key = store.item(group.id)?.groupIconKey
         let prefix = key.map { k in ["custom-emoji-", "custom-symbol-", "custom-"].first { k.hasPrefix($0) } ?? k } ?? "none"
         let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
-        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)")
+        let folder = store.item(group.id)?.groupShowsFolder == true ? " folder=1" : ""
+        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)\(folder)")
     }
 
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point
