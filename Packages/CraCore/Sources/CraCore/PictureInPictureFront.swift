@@ -95,9 +95,13 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// the browser windows (Settings came up over the app the user was in, #1411), and one of Cra's over such a window
     /// and behind the same app, which would otherwise end up under it. In the order they go back: the backmost first,
     /// so each lands over those before it. `stack`: the window server's list, front to back.
-    public static func putBehind(_ windows: [OwnWindow], stack: [StackedWindow], pid: Int32) -> [Behind] {
+    /// `displays`: the displays' bounds, in the stack's coordinates. A window off every one but a sliver stays where it
+    /// is: AeroSpace parks the windows of a workspace left that way, and counts one ordered out as closed, then puts it
+    /// on the workspace in use when it comes back. None given, every window counts as on a display.
+    public static func putBehind(_ windows: [OwnWindow], stack: [StackedWindow], pid: Int32, displays: [CGRect] = []) -> [Behind] {
         let places = windows.filter { $0.shown && !$0.attached && $0.takesKeys }
             .compactMap { w in stack.firstIndex { $0.number == w.number } }
+            .filter { !WindowCoverage.shown(stack[$0].bounds.standardized, on: displays).isEmpty }
         var anchors: [Int: Int] = [:]   // Cra's window's place in the stack: its anchor
         for place in places.sorted(by: >) {
             if let anchor = LittleWindowRaise.anchor(for: stack[place].number, in: stack, pid: pid) {
@@ -122,4 +126,9 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// Whether a browser window taking the keyboard means the user is back in it (its tab's automatic Picture in
     /// Picture video comes home then). Not while Cra came forward for the window only.
     public var browserKeyIsUse: Bool { !inFrontForWindow }
+
+    /// Whether accessibility clients get the Picture in Picture window as Cra's focused window: while Cra is in front
+    /// for that window only. Otherwise they got the browser window AppKit still counts as focused, and AeroSpace, which
+    /// follows the focused window of the app that comes forward, took the user to that window's workspace on a press.
+    public var reportsWindowAsFocused: Bool { inFrontForWindow }
 }

@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.setActivationPolicy(.regular)
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
+        DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()
@@ -94,7 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PictureInPictureChrome.shared.windowsComingForward = {
             // A second press before the first has landed picks its windows afresh: held back, none would count.
             CraWindow.stayBehindWhileComingForward = false
-            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen())
+            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen(),
+                                              displays: MainWindowController.activeDisplayBounds())
             CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
             behind.takeOut()

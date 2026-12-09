@@ -416,7 +416,7 @@ extension MainWindowController {
 
     /// The active displays' bounds, in CGWindowList's coordinates: only the part of a window on them can be seen
     /// (AeroSpace parks the windows of a workspace left in a corner, 1 pt of them showing).
-    private static func activeDisplayBounds() -> [CGRect] {
+    static func activeDisplayBounds() -> [CGRect] {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))

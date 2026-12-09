@@ -34,6 +34,7 @@ enum DockedWindowAccessibilityTests {
         detachedWindowIsAWindowAgain(browser: browser, page: page, deep: deep)
         attachingNoWindowIsHarmless(browser: browser)
         unseenWindowIsNoWindowManagersWindow()
+        focusedWindowCanBePictureInPicture()
 
         print("Docked window accessibility: \(checks) checks passed")
     }
@@ -153,6 +154,24 @@ enum DockedWindowAccessibilityTests {
         devTools.alphaValue = 1
         devTools.ignoresMouseEvents = false
         expect(value(devTools, .subrole) as? String == appKit, "shown again (Chrome's own DevTools window) it is a window again")
+    }
+
+    /// AeroSpace follows the focused window of the app that comes forward. A press on Picture in Picture's window brings
+    /// Cra forward (#741) with its browser window still AppKit's focused one, on another workspace, and AeroSpace took
+    /// the user there. While Cra is in front for that window only, the app names the override's window as focused, asked
+    /// either way; with none, AppKit's answer holds.
+    @MainActor
+    private static func focusedWindowCanBePictureInPicture() {
+        let pip = window(NSPanel.self, style: [.borderless, .nonactivatingPanel])
+        let appKit = value(NSApp, .focusedWindow) as AnyObject?
+        DockedWindowAccessibility.focusedWindowOverride = { pip }
+        expect(value(NSApp, .focusedWindow) as AnyObject? === pip, "asked by name, the focused window is the override's")
+        expect(NSApp.accessibilityFocusedWindow() as AnyObject? === pip, "and its getter says the same")
+        expect(!(value(NSApp, .mainWindow) as AnyObject? === pip), "the main window stays AppKit's")
+        DockedWindowAccessibility.focusedWindowOverride = { nil }
+        expect(value(NSApp, .focusedWindow) as AnyObject? === appKit, "with no window from the override, AppKit's answer holds")
+        DockedWindowAccessibility.focusedWindowOverride = nil
+        pip.orderOut(nil)
     }
 
     @MainActor

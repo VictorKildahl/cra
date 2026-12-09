@@ -66,6 +66,14 @@ final class PictureInPictureChrome {
     /// Cra comes forward) isn't in use, and an automatic Picture in Picture's video stays out.
     var isInFrontForWindow: Bool { front.inFrontForWindow }
 
+    /// The window accessibility clients get as Cra's focused window instead of AppKit's, if any: Chromium's Picture in
+    /// Picture window while Cra is in front for it only (PictureInPictureFront.reportsWindowAsFocused). It answers
+    /// AXSystemFloatingWindow (PictureInPictureAccessibility), which AeroSpace leaves alone.
+    var focusedWindowForAccessibility: NSWindow? {
+        guard front.reportsWindowAsFocused else { return nil }
+        return overlays.values.lazy.compactMap(\.parent).first
+    }
+
     /// The other windows' part as Cra comes forward for the window, set by AppDelegate (scripts/test-pip-overlay.sh
     /// has none): called just before the activation, it returns what to call as the activation lands, `last` on the
     /// final call.

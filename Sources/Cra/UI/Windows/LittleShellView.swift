@@ -254,14 +254,15 @@ struct BrowserWindowsBehind {
     }
 
     /// Every window of Cra's behind another app's as Cra comes forward for Picture in Picture's window, Settings and
-    /// Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind).
-    init(forPictureInPicture windows: [NSWindow], stack: [StackedWindow]) {
+    /// Little Windows too (#1411), in the order they go back (PictureInPictureFront.putBehind). `displays`: the active
+    /// displays' bounds, so a window AeroSpace parked off them stays where it is.
+    init(forPictureInPicture windows: [NSWindow], stack: [StackedWindow], displays: [CGRect]) {
         let facts = windows.map {
             PictureInPictureFront.OwnWindow(number: $0.windowNumber, shown: $0.isVisible && $0.alphaValue > 0,
                                             attached: $0.parent != nil || $0.sheetParent != nil,
                                             takesKeys: $0.canBecomeKey || $0.canBecomeMain)
         }
-        pairs = PictureInPictureFront.putBehind(facts, stack: stack, pid: getpid()).compactMap { behind in
+        pairs = PictureInPictureFront.putBehind(facts, stack: stack, pid: getpid(), displays: displays).compactMap { behind in
             windows.first { $0.windowNumber == behind.window }.map { ($0, behind.anchor) }
         }
     }
