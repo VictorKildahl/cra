@@ -33,9 +33,8 @@ cra://debug?protectedVideo=Once
 expect-log protected video Once: pressed true
 expect-log copies 1 cookies of 127\.0\.0\.1 to WebKit
 expect-log moves to WebKit for a protected video on 127\.0\.0\.1, once
-wait 2
-cra://debug?cdp=Runtime.evaluate&params={"expression":"report()"}
-expect-log Cra cdp Runtime.evaluate .*"value":"Film a, webkit, time 30, session=chromium"
+# Asked again until WebKit's page has its place: on GitHub's virtual Mac 2 s wasn't always enough (time 0, 9 Dec 2026).
+until-log cra://debug?cdp=Runtime.evaluate&params={"expression":"report()"} Cra cdp Runtime.evaluate .*"value":"Film a, webkit, time 30, session=chromium"
 cra://debug?protectedVideo=state&step=once
 expect-log protected video state once: prompt none, engine webkit, row This Video, always $
 
