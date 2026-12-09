@@ -238,6 +238,17 @@ public enum MCPScreenshot {
         return CGRect(x: minX, y: minY, width: width, height: height)
     }
 
+    /// Resolves the best-known display scale factor for pre-capture viewport sizing without
+    /// requiring `Page.getFrameTree` (preserving WebKit DRM compatibility, #1158).
+    public static func viewportScale(configured: Double?, windowBacking: Double?, screenBacking: Double?) -> Double {
+        for candidate in [configured, windowBacking, screenBacking] {
+            if let value = candidate, value.isFinite, value > 0 {
+                return value
+            }
+        }
+        return 1
+    }
+
     private static func nativeLimitError(dimensions: String?) -> PlanError {
         let prefix = dimensions.map { "Screenshot resolution (\($0) px)" } ?? "Screenshot resolution"
         return PlanError(

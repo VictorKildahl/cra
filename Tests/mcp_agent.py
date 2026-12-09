@@ -1201,6 +1201,15 @@ try:
           over_px)
     value(client.tool("tab_close", tabId=oversize_px_tab))
 
+    oversize_vp_tab = value(client.tool("tab_open", url=url + "/native-screenshot", windowless=True, width=4096, height=4096, deviceScaleFactor=4))["tabId"]
+    value(client.tool("page_wait", tabId=oversize_vp_tab, selector="#native-btn", state="visible"))
+    over_vp = client.tool("page_screenshot", tabId=oversize_vp_tab, nativeResolution=True)["result"]
+    over_vp_text = over_vp["content"][0]["text"]
+    check("nativeResolution viewport precheck rejects 4096x4096@4x before capture",
+          over_vp["isError"] is True and "16384\u00d716384 px" in over_vp_text and "16 MP" in over_vp_text,
+          over_vp)
+    value(client.tool("tab_close", tabId=oversize_vp_tab))
+
     oversize_bytes_tab = value(client.tool("tab_open", url=url + "/native-oversize-payload", windowless=True, width=600, height=500, deviceScaleFactor=2))["tabId"]
     eventually(lambda: js(oversize_bytes_tab, "window.noiseReady === true") is True)
     over_bytes = client.tool("page_screenshot", tabId=oversize_bytes_tab, nativeResolution=True)["result"]

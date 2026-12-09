@@ -686,6 +686,30 @@ struct MCPScreenshotTests {
         #expect(resolved1xRounded.imageScale == 1.0)
     }
 
+    @Test func viewportScalePrecedenceAndViewportNativePrecheck() {
+        #expect(MCPScreenshot.viewportScale(configured: 4, windowBacking: 2, screenBacking: 1) == 4)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: 2, screenBacking: 1) == 2)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: nil, screenBacking: 3) == 3)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: nil, screenBacking: nil) == 1)
+
+        // Non-finite, zero, and negative candidates fall through to the next valid candidate or 1.
+        #expect(MCPScreenshot.viewportScale(configured: 0, windowBacking: -2, screenBacking: 2) == 2)
+        #expect(MCPScreenshot.viewportScale(configured: .nan, windowBacking: .infinity, screenBacking: 0) == 1)
+        #expect(MCPScreenshot.viewportScale(configured: -.infinity, windowBacking: nil, screenBacking: -1) == 1)
+
+        // Pre-capture viewport check rejects 4096x4096 @4x (16384x16384 = 256 MP) before CDP capture.
+        let result = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 4096, height: 4096),
+            dpr: MCPScreenshot.viewportScale(configured: 4, windowBacking: nil, screenBacking: 2),
+            options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        )
+        if case .failure(let error) = result {
+            #expect(error.message.contains("16384×16384 px") && error.message.contains("16 MP"))
+        } else {
+            Issue.record("Expected 4096x4096@4x native viewport plan to fail pre-capture")
+        }
+    }
+
     @Test func resolvedPlanAndInlineInfoForRetinaScales() throws {
         let opts = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
 

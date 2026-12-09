@@ -832,6 +832,23 @@ final class MCPPage {
         if options.needsDevicePixelRatio {
             let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
             dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
+        } else if options.nativeResolution {
+            let windowBacking = (browser.containerView.window ?? browser.hostWindow).map { Double($0.backingScaleFactor) }
+            let screenBacking = NSScreen.main.map { Double($0.backingScaleFactor) }
+            if let configured = viewport?.deviceScaleFactor {
+                dpr = MCPScreenshot.viewportScale(configured: configured, windowBacking: windowBacking, screenBacking: screenBacking)
+            } else if !(browser is WebKitBrowser) {
+                var pageScale: Double?
+                do {
+                    let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any]
+                    pageScale = (view?["scale"] as? NSNumber)?.doubleValue
+                } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                    throw failure
+                } catch {}
+                dpr = MCPScreenshot.viewportScale(configured: pageScale, windowBacking: windowBacking, screenBacking: screenBacking)
+            } else {
+                dpr = MCPScreenshot.viewportScale(configured: nil, windowBacking: windowBacking, screenBacking: screenBacking)
+            }
         }
         let rect: CGRect
         let document: String?
