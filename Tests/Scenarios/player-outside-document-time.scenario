@@ -28,3 +28,11 @@ cra://debug?selectTab=n=looping
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"outsideTime()"}
 expect-log "value":"outside time 2\d\d 
+
+# Paused from the card, it keeps the track's time: the clip has played too, and WebKit paused it out of sight, so
+# "the first that played" was the clip again.
+cra://debug?nowPlaying=toggle
+wait 2
+cra://debug?nowPlaying=state&label=paused
+expect-log Cra nowPlaying\[paused\] localhost playing=0
+expect-log Cra nowPlaying\[paused\] media localhost .* pos=2\d\d dur=300

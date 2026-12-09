@@ -250,6 +250,17 @@ import Testing
         #expect(try chosen([element(volume: 0, at: 3), track]) == 1, "a volume of 0 is as silent as muted")
     }
 
+    /// Paused from the card, Spotify's track stays the one read. Its muted clip has played too: in sight it loops on,
+    /// out of sight WebKit pauses it, and it comes first in the list. Either way the card showed the clip's 7 s clock
+    /// again, and its bar moved the clip.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
+    func aPausedTrackYouHeardComesBeforeAMutedClip() throws {
+        let track = element(paused: true, at: 61)
+        #expect(try chosen([element(muted: true, at: 3), track]) == 1, "the clip loops on in sight")
+        #expect(try chosen([element(paused: true, muted: true, at: 3), track]) == 1, "WebKit paused the clip out of sight")
+        #expect(try chosen([element(muted: true, at: 3), element(paused: true)]) == 0, "a track never played is no track heard")
+    }
+
     /// With nothing to hear, the first that plays, else the first that played, else the first: as before.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1448"))
     func withNothingToHearTheRuleIsAsBefore() throws {
@@ -270,7 +281,8 @@ import Testing
         var navigator = { mediaSession: { metadata: { title: 'Dirty Harry', artist: 'Gorillaz', album: '', artwork: [] } } };
         var clip = { paused: false, ended: false, muted: true, volume: 1, currentTime: 3.2, duration: 7.05, playbackRate: 1 };
         var document = { querySelectorAll: () => [clip], querySelector: () => null };
-        window.__cra = { outside: () => [{ paused: false, ended: false, muted: false, volume: 1, currentTime: 61, duration: 166.5, playbackRate: 1 }] };
+        var track = { paused: false, ended: false, muted: false, volume: 1, currentTime: 61, duration: 166.5, playbackRate: 1 };
+        window.__cra = { outside: () => [track] };
         """)
         let json = try #require(context.evaluateScript(NowPlayingMedia.script)?.toString())
         let m = try #require(NowPlayingMedia.parse(json))
@@ -278,5 +290,11 @@ import Testing
         #expect(m.position == 61)
         #expect(m.duration == 166.5)
         #expect(!m.paused)
+
+        // Paused from the card, with the tab out of sight, where WebKit has paused the clip as well.
+        context.evaluateScript("track.paused = true; clip.paused = true;")
+        let pausedJSON = try #require(context.evaluateScript(NowPlayingMedia.script)?.toString())
+        let paused = try #require(NowPlayingMedia.parse(pausedJSON))
+        #expect(paused.position == 61 && paused.duration == 166.5 && paused.paused, "the track, not the clip, once paused")
     }
 }

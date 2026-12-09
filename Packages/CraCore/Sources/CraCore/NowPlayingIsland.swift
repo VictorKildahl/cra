@@ -55,13 +55,15 @@ public struct NowPlayingMedia: Equatable, Sendable {
 
     /// Which of a page's media elements the player reads, as a JS function: it takes candidates
     /// (`{paused, ended, muted, volume, currentTime}`) and answers the index of the one that plays and can be
-    /// heard, else the one that plays, else the one that played, else the first; -1 for none. Spotify in Safari's
-    /// engine plays a muted 7 s clip on a loop in the page and the track from an element it never adds: the clip
-    /// played first, so the player showed its clock going 0 to 7 s over and over.
+    /// heard, else the one that played and can be heard (paused from the card), else the one that plays, else the
+    /// one that played, else the first; -1 for none. Spotify in Safari's engine plays a muted 7 s clip on a loop in
+    /// the page and the track from an element it never adds: the clip played first, so the player showed its clock
+    /// going 0 to 7 s over and over, and showed it again once the track was paused.
     public static let choose = """
     (list => {
-      const playing = x => !x.paused && !x.ended;
-      let i = list.findIndex(x => playing(x) && !x.muted && x.volume > 0);
+      const playing = x => !x.paused && !x.ended, heard = x => !x.muted && x.volume > 0;
+      let i = list.findIndex(x => playing(x) && heard(x));
+      if (i < 0) i = list.findIndex(x => x.currentTime > 0 && heard(x));
       if (i < 0) i = list.findIndex(playing);
       if (i < 0) i = list.findIndex(x => x.currentTime > 0);
       return list.length ? Math.max(0, i) : -1;
