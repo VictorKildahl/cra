@@ -4,15 +4,19 @@ extension SpaceListView {
     /// Whether letting go of `drop` copies the dragged tab instead of moving it: ⌥ held, which leaves the drag copy
     /// and takes move away (Arc's ⌥-drag, SidebarOptionDrop, #1067).
     func copies(_ drop: SidebarListDrop, operations: NSDragOperation) -> Bool {
-        let place: SidebarOptionDrop.Place? = switch drop.target {
+        SidebarOptionDrop.copies(allowsCopy: operations.contains(.copy), allowsMove: operations.contains(.move),
+                                 draggedIsTab: store.item(drop.draggedID)?.isTab == true,
+                                 picked: ui.group(for: drop.draggedID, in: store).count, place: place(of: drop))
+    }
+
+    /// Where letting go of `drop` puts the dragged row: a slot of a list, a folder, a split it makes or a split's row.
+    func place(of drop: SidebarListDrop) -> SidebarOptionDrop.Place? {
+        switch drop.target {
         case .insert?: .slot
         case .into(let target)?: store.item(target)?.isFolder == true ? .folder : .splitRow
         case .split?: .split
         case nil: nil
         }
-        return SidebarOptionDrop.copies(allowsCopy: operations.contains(.copy), allowsMove: operations.contains(.move),
-                                        draggedIsTab: store.item(drop.draggedID)?.isTab == true,
-                                        picked: ui.group(for: drop.draggedID, in: store).count, place: place)
     }
 
     /// `copying` (see `copies`): a new tab of the dragged tab's page goes where it's let go, and opens; the dragged
@@ -46,5 +50,7 @@ extension SpaceListView {
                 break
             }
         }
+        // Tabs that went into a split are no longer picked, as after Open in Split View (PicksAfterDrop).
+        if PicksAfterDrop.end(at: place(of: drop)) { ui.clearPicks() }
     }
 }

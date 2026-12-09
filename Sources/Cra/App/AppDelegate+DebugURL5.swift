@@ -492,6 +492,12 @@ extension AppDelegate {
             }
             return true
         }
+        // picks=<label>: "picks <label>: <n>[ <url>, …]", the tabs picked with ⌘/⇧-click now, by address (PicksAfterDrop).
+        if let label = dict["picks"] {
+            let urls = main.sidebarUI.multiSelection.compactMap { store.item($0)?.tab?.url }.sorted()
+            CraLog.note("picks \(label): \(urls.count)" + (urls.isEmpty ? "" : " " + urls.joined(separator: ", ")))
+            return true
+        }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
         // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
         if let r = dict["clickRow"] {
