@@ -550,6 +550,7 @@
 #310   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::decodesChromiumsState  b0c474fb3a4e
 #310   Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::translatablePageHasTheButton  e4b3dfaf2f19
 #310   Tests/BrowserManagerLifecycleTests.swift::translationCase  3179a30235a7
+#310   Tests/Scenarios/translate-page-says-english.scenario  e7998b2c1035
 #310   Tests/Scenarios/translate.scenario  58a290ca5599
 #314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::aScopeOrASiteSearchTakesTheBadgesPlace  547c0b046d2b
 #314   Packages/CraCore/Tests/CraCoreTests/SearchSuggestionsNoticeTests.swift::nothingToTellWithSuggestionsOff  f767ba0f97df

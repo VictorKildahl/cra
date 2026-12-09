@@ -1,0 +1,31 @@
+# promise: #310
+# GitHub #310 (grimenny, 9 Dec): a page that says it is in English (<html lang="en">) but is written in another
+# language in the Latin script, as etender.uzex.uz says of its Uzbek. Chromium believes the page, as Chrome and Arc
+# do (it trusts a declared "en" over its own guess unless the text is in another script), so the page offers
+# nothing: no "Translation Available", no button. The page menu's "Translate to English" still translates it, by
+# Chromium (Apple can't translate from a language Chromium couldn't name), and Arc's UI then shows the page as
+# translated, with Use Original to go back. GOOGLE_API_KEY makes Chromium translate, as in translate.scenario.
+env GOOGLE_API_KEY=cra-scenario
+env CRA_TEST_FAKE_TRANSLATE=1
+cra://open?url=${PAGE}/../translate-says-english.html
+expect-log loaded 127.0.0.1
+wait 3
+cra://debug?cdp=Cra.getTranslateState&params={}
+expect-log Cra cdp Cra.getTranslateState .*"available":false
+cra://debug?translate=line
+expect-log translate line: none
+cra://debug?nextPageMenuCommand=IDC_CONTENT_CONTEXT_TRANSLATE
+expect-log Cra next page menu command IDC_CONTENT_CONTEXT_TRANSLATE: set
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":300,"button":"right","buttons":2,"clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":300,"button":"right","buttons":0,"clickCount":1}
+expect-log translate: translating en→en
+expect-log translate: translated und→en
+until-log cra://debug?cdp=Cra.getTranslateState&params={} Cra cdp Cra.getTranslateState .*"translated":true
+cra://debug?translate=line
+expect-log translate line: Translated
+cra://debug?translate=open
+expect-log translate popover: Translated from .* \| Options, Use Original
+cra://debug?translate=press:Use Original
+until-log cra://debug?cdp=Cra.getTranslateState&params={} Cra cdp Cra.getTranslateState .*"translated":false
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.querySelector('h1').textContent","returnByValue":true}
+expect-log Cra cdp Runtime.evaluate .*Tender e'lonlari
