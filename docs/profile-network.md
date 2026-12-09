@@ -18,9 +18,25 @@ recreating the profile.
 
 ![Per-profile proxy editor and privacy disclosure](screenshots/profile-network/settings-network-expanded.png)
 
+![Per-profile proxy editor in dark appearance](screenshots/profile-network/settings-network-dark.png)
+
 ![Proxy validation](screenshots/profile-network/proxy-validation.png)
 
 ![Developer emulation editor](screenshots/profile-network/settings-emulation-expanded.png)
+
+## Manual validation evidence
+
+The connection-test evidence below used a controlled local forwarding proxy. The proxy fixture
+recorded the expected `CONNECT api.ipify.org:443` tunnel after the user explicitly consented to
+the external diagnostic request.
+
+![Consent-gated connection test through a controlled forwarding proxy](screenshots/profile-network/connection-test-success.png)
+
+The residential-proxy evidence below was captured after the WebRTC direct-IP leak fix. Pixelscan
+reported the proxied Chromium profile as a United States residential exit while continuing to
+report proxy/inconsistency signals expected for an HTTP proxy that cannot carry WebRTC UDP.
+
+![Pixelscan result through a residential proxy after the WebRTC fix](screenshots/profile-network/pixelscan-residential-proxy.png)
 
 ## Proxy configuration
 
