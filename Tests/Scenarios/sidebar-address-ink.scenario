@@ -1,0 +1,22 @@
+# promise: #1397
+# A page's address in the sidebar's URL field is dim on a dark space, as Arc's: about white 0.65 over the field, the
+# ink of its Copy Link and site controls (the reporter's capture of an active Arc window). Cra drew it at the
+# palette's primary white 0.92. A light space keeps its primary ink. The tone is CraCore SidebarTones.address.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Dark","emoji":"\ud83c\udfe0","favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#2B2B2E","#2B2B2E"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#2B2B2E","solid":true,"key":["#2B2B2E"]}},{"id":"A0000000-0000-0000-0000-000000000002","title":"Light","emoji":"\ud83c\udfb2","favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"profiles":[],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1200x760
+wait 1
+cra://open?url=${PAGE}?n=dark&space=A0000000-0000-0000-0000-000000000001
+expect-log GET /page.html\?n=dark
+wait 2
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=white 0\.65$
+cra://action/space2
+wait 1
+cra://open?url=${PAGE}?n=light&space=A0000000-0000-0000-0000-000000000002
+expect-log GET /page.html\?n=light
+wait 2
+cra://debug?urlFieldEdit=look
+expect-log url field look: text=127\.0\.0\.1 glass=- textX=12 fits=1 ink=black 1\.00$
+reject-log fault:

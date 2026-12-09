@@ -35,4 +35,13 @@ import Testing
         #expect(SidebarTones.addressPlaceholder(dark: true) == SidebarTones.Tone(white: true, alpha: 0.30))
         #expect(SidebarTones.addressPlaceholder(dark: false) == SidebarTones.Tone(white: false, alpha: 0.38))
     }
+
+    /// GitHub #1397: a page's address in the sidebar's field was the palette's primary ink, white 0.92 on a dark space.
+    /// Arc's is dim: in the reporter's capture of an active Arc window it is about white 0.65 over the field, the ink of
+    /// its Copy Link and site controls beside it. A light space wasn't captured and keeps the primary ink.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1397"))
+    func aPagesAddressIsDimOnADarkSpace() {
+        #expect(SidebarTones.address(dark: true) == SidebarTones.Tone(white: true, alpha: 0.65))
+        #expect(SidebarTones.address(dark: false) == nil)
+    }
 }

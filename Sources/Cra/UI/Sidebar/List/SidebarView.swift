@@ -1259,8 +1259,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         glass.contentTintColor = colors.textTertiary
         let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
         let placeholder = (tone.white ? NSColor.white : NSColor.black).withAlphaComponent(tone.alpha)
-        // With the translate line the address takes the field's secondary ink (Arc, #942).
-        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : colors.textPrimary
+        // A page's address is dim on a dark space, as Arc's (#1397); with the translate line it takes the field's
+        // secondary ink (Arc, #942).
+        let address = SidebarTones.address(dark: colors.isDark).map { (($0.white ? NSColor.white : NSColor.black)).withAlphaComponent($0.alpha) }
+        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()
