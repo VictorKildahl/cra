@@ -183,11 +183,44 @@ struct WidevineFailureTests {
         #expect(text("timers.length") == "1" && text("failures.length") == "0")
         p.evaluateScript("tick()")
         #expect(text("failures.join()") == "https://watch.example.tv/film/42")
-        // A session the page closed before then was given up on, not refused.
+        // Once a licence has worked on the page, a session it closes unanswered was given up on
+        // (the next track picked before its licence came), not refused: neither the close nor its
+        // timer tells.
         p.evaluateScript("wait(); play(top)")
-        p.evaluateScript("sessions[1].close()")
+        p.evaluateScript("answer(sessions[1], 'good')")
+        p.evaluateScript("play(top)")
+        p.evaluateScript("sessions[2].close()")
         p.evaluateScript("tick()")
         #expect(text("failures.length") == "1")
+    }
+
+    /// SoundCloud's protected tracks (#1447): its licence server answers Cra's Chromium with a 403,
+    /// and the player never hands that to the session. It takes the keys off its <audio>, closes the
+    /// session and goes on to the next track, about once a second through a whole playlist, so no
+    /// licence is ever refused by the CDM and no request stays open. A session the page closes before
+    /// its licence came, on a page where no licence has worked, is Widevine that fails.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1447"))
+    func aSessionClosedBeforeAnyLicenceWorkedIsAFailure() throws {
+        let p = try page()
+        func text(_ js: String) -> String { p.evaluateScript(js).toString() }
+        p.evaluateScript("wait(); play(top)")
+        #expect(text("sessions.length") == "1" && text("failures.length") == "0")
+        // What SoundCloud does after the 403: remove, keys off the element, close.
+        p.evaluateScript("new top.HTMLMediaElement().setMediaKeys(null); sessions[0].close()")
+        #expect(text("failures.join()") == "https://watch.example.tv/film/42")
+        #expect(text("top.__cra.drmFailed") == "true")
+        // The next track's session closed the same way is the same failure, told once per session.
+        p.evaluateScript("wait(); play(top)")
+        p.evaluateScript("sessions[1].close(); tick()")
+        #expect(text("top.__cra.drmFailedN") == "2" && text("failures.length") == "2")
+        // A session closed before it ever asked for a licence was never refused.
+        let q = try page()
+        q.evaluateScript("wait(); top.navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{}]).then(a => a.createMediaKeys()).then(k => new top.HTMLMediaElement().setMediaKeys(k).then(() => k.createSession().close()))")
+        #expect(q.evaluateScript("failures.length").toString() == "0")
+        // Nor is one whose keys no element plays, or one of another key system.
+        q.evaluateScript("play(top, { attach: false }); play(top, { keySystem: 'com.apple.fps.1_0' })")
+        q.evaluateScript("sessions.forEach(s => s.close()); tick()")
+        #expect(q.evaluateScript("failures.length").toString() == "0")
     }
 
     /// Shaka Player 4 (and players built on it) gets its MediaKeySystemAccess from

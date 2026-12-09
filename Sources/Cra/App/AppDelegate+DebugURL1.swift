@@ -143,6 +143,14 @@ extension AppDelegate {
         if let label = dict["toolbarItems"] { CraLog.note(main.shell.toolbarItemsReadout(label)); return true }
         // findBar=<label>[&window=<n>]: that browser window's find bar (debugWindow), else the one in use's.
         if let label = dict["findBar"] { CraLog.note(debugWindow(dict).debugFindBar(label)); return true }
+        // findBarHit=<label>&dx=<pt>&dy=<pt>[&press=1]: what a click that far from the ✕'s centre (y down) hits in the bar,
+        // pressed if press=1. findBarHover=<previous|next|close|none>: that button as the pointer over it shows it.
+        if let label = dict["findBarHit"] {
+            let dx = CGFloat(Double(dict["dx"] ?? "") ?? 0), dy = CGFloat(Double(dict["dy"] ?? "") ?? 0)
+            CraLog.note(debugWindow(dict).debugFindBarHit(label, dx: dx, dy: dy, press: dict["press"] == "1"))
+            return true
+        }
+        if let name = dict["findBarHover"] { debugWindow(dict).debugFindBarHover(name); return true }
         // chromiumDialogs=1: the Chromium dialogs showing and where (#349); chromiumDialogs=<button>: that
         // read, then the button with that title pressed (#484).
         // chromiumDialogMove=x,y: the dialog showing moved there, as Chromium moved one off every screen on

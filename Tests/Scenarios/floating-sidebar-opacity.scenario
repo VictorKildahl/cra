@@ -1,0 +1,48 @@
+# promise: #1404
+# The floating sidebar keeps an opaque backing under moving tints without replacing the native material at rest.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "translucentSidebar": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Pad","emoji":"⚪","theme":{"colors":["#FFFFFF"],"intensity":0.5,"noise":0,"appearance":"dark","solid":true,"key":["#FFFFFF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Linen","emoji":"☀️","theme":{"colors":["#F4F1EA","#E6DCC8"],"intensity":0.6,"noise":0.15,"appearance":"auto"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+# Start with a known accessibility setting before the sidebar can appear.
+cra://debug?reduceTransparency=off
+cra://debug?systemAppearance=light
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarOpacity=glass
+expect-log floating sidebar opacity glass: swipe 0\.00, cover 0\.[0-9]+, page blur on$
+cra://debug?translucentSidebar=off
+wait 0.3
+cra://debug?floatingSidebarOpacity=off
+expect-log floating sidebar opacity off: swipe 0\.00, cover 0\.00, page blur off$
+# Move to the right-hand Space, then hold the swipe toward the one on the left.
+cra://action/nextSpace
+wait 1
+cra://open?url=${PAGE}?n=opacity-right
+expect-log GET \S*\?n=opacity-right
+cra://debug?spaceGradient=opaqueSwipe&backdropProgress=-0.5&hold=1
+cra://debug?floatingSidebarOpacity=held
+expect-log floating sidebar opacity held: swipe -0\.50, cover 1\.00, page blur off$
+cra://debug?spaceGradient=opaqueRelease&backdropState=1&release=1
+cra://action/previousSpace
+wait 1
+cra://debug?floatingSidebarOpacity=arrived
+expect-log floating sidebar opacity arrived: swipe 0\.00, cover 0\.00, page blur off$
+# Repeat the held gesture from the left-hand Space over its own open page.
+cra://open?url=${PAGE}?n=opacity-left
+expect-log GET \S*\?n=opacity-left
+cra://debug?spaceGradient=opaqueSwipeRight&backdropProgress=0.5&hold=1
+cra://debug?floatingSidebarOpacity=held-right
+expect-log floating sidebar opacity held-right: swipe 0\.50, cover 1\.00, page blur off$
+cra://debug?spaceGradient=opaqueReleaseRight&backdropState=1&release=1
+cra://action/nextSpace
+wait 1
+cra://debug?floatingSidebarOpacity=arrived-right
+expect-log floating sidebar opacity arrived-right: swipe 0\.00, cover 1\.00, page blur off$
+cra://debug?translucentSidebar=on
+cra://debug?reduceTransparency=on
+wait 0.3
+cra://debug?floatingSidebarOpacity=reduced
+expect-log floating sidebar opacity reduced: swipe 0\.00, cover 1\.00, page blur off$
+cra://debug?reduceTransparency=system

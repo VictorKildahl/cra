@@ -2695,7 +2695,7 @@
 #1218  iOS/CraUITests/BrowserTests.swift::testAThrownCardLeavesAtArcSearchsSpeed  d4cfb1c6e5e1
 #1218  iOS/CraUITests/TabSwitcherIconTests.swift::testAFastFlickCarriesSeveralCards  ba12dc0bd775
 #1219  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::darkFloatingSidebarDrawsArcsOutline  e5af563bbcbf
-#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  f05ac05062bc
+#1219  Tests/Scenarios/floating-sidebar-dark-edge.scenario  421975432439
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::aStarSpringsBackALittlePastItsSize  39641082d89c
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesFaceAsArcs  e437ae11d7f3
 #1220  Packages/CraCore/Tests/CraCoreTests/AppearanceGlyphMotionTests.swift::autosSparklesTwinkleInTurnEveryCycleAndAHalf  dd7f81c3a450
@@ -2771,7 +2771,7 @@
 #1276  Tests/Scenarios/player-floating-card-ground.scenario  8c2bab3d24d9
 #1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theOutlineCanBeTurnedOff  695ffaaacfdc
 #1277  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theSwitchIsOnByDefaultAndOlderSettingsKeepTheLine  fb3cdaa811c0
-#1277  Tests/Scenarios/floating-sidebar-outline-off.scenario  c9378924109f
+#1277  Tests/Scenarios/floating-sidebar-outline-off.scenario  1599e6b8c413
 #1279  Packages/CraCore/Tests/CraCoreTests/LiveFolderModelTests.swift::singleSignOnSwitchedOffStopsHoldingTheFolderBack  b8adc1710fbc
 #1279  Tests/LiveFolderProviderTests.swift::gitHubSSOSwitchedOff  336737f34cca
 #1279  Tests/Scenarios/live-folder-sso-switch.scenario  e0b581ebf4d2
@@ -2824,7 +2824,7 @@
 #1304  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingSidebarTakesTheDockedGroundOnMacOSDark  9a4a097ec66b
 #1304  Packages/CraCore/Tests/CraCoreTests/SpaceStyleControlsTests.swift::noGrainLeavesTheDialEmptyAsArcs  fac7eb5f9c76
 #1304  Tests/FloatingSidebarTests.swift::groundFollowsTheWindow  2d0d2ed5fa48
-#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  222eea418433
+#1304  Tests/Scenarios/floating-sidebar-dark-ground.scenario  f7194108e9c1
 #1304  Tests/Scenarios/theme-editor-no-grain.scenario  452784e8420f
 #1306  Tests/Scenarios/floating-sidebar-lights-retitled.scenario  8cacc2132565
 #1307  Packages/CraCore/Tests/CraCoreTests/MobilePageShareTests.swift::aWebPageIsSharedForTheHomeScreen  f9bf60d9a6c9
@@ -3058,6 +3058,10 @@
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::whatLetsTheBackdropThroughKeepsTheBlur  1c0053613618
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::withoutAHoleTheBlurCoversTheWindow  a63cb93fc057
 #1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  e5bf440d44b7
+#1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
+#1404  Tests/FloatingSidebarTests.swift::backdropReconcilesAfterPageHandoff  24cc271f7ea6
+#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  eebf992d69f6
+#1404  Tests/Scenarios/floating-sidebar-opacity.scenario  2563880c26a9
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac
 #1405  Tests/StoreTests.swift::groupsStayInTodayOnCards  ccc906926fdc
@@ -3140,6 +3144,8 @@
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::lightSheetIsTheMacsSidebarColour  f73f69c48ff9
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsMoreFolderIconsSwitchIsRead  3df591fc682b
 #1446  iOS/CraUITests/BrowserTests.swift::testTheMacsFolderIconsShowInTheSpaces  db9f20502e70
+#1447  Packages/CraCore/Tests/CraCoreTests/WidevineFailureTests.swift::aSessionClosedBeforeAnyLicenceWorkedIsAFailure  3c42c061bcfb
+#1447  Tests/Scenarios/widevine-fails.scenario  e3050da39bb2
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::aPausedTrackYouHeardComesBeforeAMutedClip  587c0b5fdf8b
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theElementYouHearComesBeforeAMutedOneThatPlays  f4027f3f3bfd
 #1448  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::theScriptReadsTheTrackPlayingOutsideTheDocument  7b3fcccb37b8

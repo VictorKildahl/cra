@@ -105,10 +105,15 @@ fails, it moves to WebKit as if its switch had been turned on.
 - **What counts as failing** (CraCore's `WidevineSignal`, in every frame as the request wrapper
   is): a key session whose keys went to a `<video>` or `<audio>` element (`setMediaKeys`), and then
   its licence was refused (`MediaKeySession.update` rejected), every key came back
-  `output-restricted` or `internal-error`, or a licence request (`message`) went unanswered for
-  10 seconds while the session stayed open. Only playback fails. A page that only asks for
-  Widevine, as fingerprinting scripts do, a session no element plays, a session the page closed,
-  and a film that plays in Chromium (one usable key is enough, SD included) tell nothing.
+  `output-restricted` or `internal-error`, a licence request (`message`) went unanswered for
+  10 seconds while the session stayed open, or the page closed the session before its licence
+  came while no licence had worked in that frame yet. That last one is SoundCloud's protected
+  tracks (#1447): its licence server answers Cra's Chromium with a 403 that the player never hands
+  to the session; it takes the keys off its `<audio>`, closes the session and tries the next track,
+  about once a second. Only playback fails. A page that only asks for Widevine, as fingerprinting
+  scripts do, a session no element plays, a session closed unanswered after a licence has worked
+  there (a track skipped before its licence came), and a film that plays in Chromium (one usable
+  key is enough, SD included) tell nothing.
   Told once per session; a player frame's failure is its page's, as its request is.
 - **Which pages** (`ProtectedMediaSites.movesWhenWidevineFails`): a Chromium page of any site
   that isn't listed and isn't mixed (a mixed site asks per video instead), and isn't one the user
@@ -132,8 +137,10 @@ fails, it moves to WebKit as if its switch had been turned on.
 
 Scenario `widevine-fails` covers it with Clear Key, which every Chromium has and whose licence a
 fixture can refuse on purpose (`CRA_WIDEVINE_KEY_SYSTEMS=org.w3.clearkey` watches it as Widevine,
-`CRA_WIDEVINE_ANSWER_MS` shortens the wait). Whether a real service that isn't listed moves and
-then plays is a line in the release checklist: it needs an account.
+`CRA_WIDEVINE_ANSWER_MS` shortens the wait), including a player that closes its session
+unanswered (`play('close')`, #1447). Whether a real service that isn't listed moves and then plays
+is a line in the release checklist: it needs an account. SoundCloud needs none: on 9 Dec 2026 a
+signed-out protected track moved by itself and then played with FairPlay in Safari's engine.
 
 ## Any site, by choice
 
