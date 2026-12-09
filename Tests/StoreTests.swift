@@ -133,6 +133,7 @@ enum StoreTests {
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
             { closeSuccessor() },
+            { closeSuccessorGoesBackOneStep() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
@@ -4141,6 +4142,46 @@ enum StoreTests {
         store.selectTab(before.id, window: main)
         store.selectTab(pl.id, window: main)
         expect(store.closeSuccessor(ofPinned: pl.id, window: main) == nil, "a pinned split hands over to nothing (Arc)")
+    }
+
+    // promise: #1443
+    /// Closing tab after tab goes back one step only, as in Arc (1.171 for #105, again in 1.176.1 on 9 Dec 2026 for
+    /// #1443): the tab a close went back to has the closed tab as the one shown before it, so the next close doesn't
+    /// reach further back. A pinned tab then hands over to nothing, a Today tab to its neighbour above.
+    @MainActor
+    private static func closeSuccessorGoesBackOneStep() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        var loaded: Set<UUID> = []
+        store.hasPage = { loaded.contains($0) }
+        for tab in store.tabs(under: store.focusedSpace.todayContainerID) { store.archiveTab(tab.id, reason: .manual) }
+
+        // The report: pinned P1, then pinned P2, then a new Today tab; close it, then close P2.
+        let p1 = store.createTab(url: "https://example.com/p1", pinned: true)
+        let p2 = store.createTab(url: "https://example.com/p2", pinned: true)
+        let t = store.createTab(url: "https://example.com/t", select: false)
+        loaded = [p1.id, p2.id, t.id]
+        store.selectTab(p1.id)
+        store.selectTab(p2.id)
+        store.selectTab(t.id)
+        store.archiveTab(t.id, reason: .manual)
+        expect(store.selectedTabID == p2.id, "closing the new tab goes back to the pinned tab shown before it")
+        expect(store.closeSuccessor(ofPinned: p2.id, window: store.activeWindowID) == nil,
+               "closing that pinned tab hands over to nothing, not to P1 shown before it (Arc goes back one step)")
+
+        // Arc 1.176.1 with Today tabs V, Z, X, Y: Z → X → Y, back up to X and Z, close Z → X, close X → V (the
+        // neighbour above), not Y (shown before X).
+        for tab in [p1, p2] { store.archiveTab(tab.id, reason: .manual) }
+        let y = store.createTab(url: "https://example.com/y", select: false)
+        let x = store.createTab(url: "https://example.com/x", select: false)
+        let z = store.createTab(url: "https://example.com/z", select: false)
+        let v = store.createTab(url: "https://example.com/v", select: false)
+        loaded = [v.id, z.id, x.id, y.id]
+        expect(store.shownTabs(under: store.focusedSpace.todayContainerID) == [v.id, z.id, x.id, y.id], "Today reads V, Z, X, Y")
+        for tab in [v, z, x, y, x, z] { store.selectTab(tab.id) }
+        store.archiveTab(z.id, reason: .manual)
+        expect(store.selectedTabID == x.id, "closing Z goes back to X")
+        store.archiveTab(x.id, reason: .manual)
+        expect(store.selectedTabID == v.id, "closing X takes the neighbour above, V, not Y shown before X")
     }
 
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders" (Discussion #1031): ⌘W hands over among the rows in

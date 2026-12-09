@@ -45,6 +45,16 @@ struct CloseSuccessorTests {
         #expect(CloseSuccessor.afterPinned(closing: "F1", isSplit: false, previous: "D", hasPage: { _ in false }) == nil)
     }
 
+    /// #1443: pinned P1, pinned P2, a new tab T; closing T goes back to P2, and closing P2 then goes to nothing, not P1.
+    /// The tab shown before P2 is now T, which is closed, and Arc goes back one step only: 1.171 (#105) and again
+    /// 1.176.1 (9 Dec 2026), where Today V, Z, X, Y walked Z → X → Y → X → Z, close Z → X, close X → V, not Y.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1443"))
+    func aSecondCloseDoesNotWalkFurtherBack() {
+        #expect(CloseSuccessor.afterPinned(closing: "T", isSplit: false, previous: "P2", hasPage: ["P1", "P2", "T"].contains) == "P2")
+        #expect(CloseSuccessor.afterPinned(closing: "P2", isSplit: false, previous: "T", hasPage: ["P1", "P2"].contains) == nil)
+        #expect(next("X", previous: "Z", loaded: ["V", "X", "Y"], list: ["V", "X", "Y"]) == "V")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/105"))
     func theClosingTabIsNeverItsOwnSuccessor() {
         #expect(next("A", previous: "A", loaded: ["A"]) == "B")

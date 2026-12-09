@@ -3952,7 +3952,9 @@ doesn't pick a tab, and the selection saved in StorableWindows.json wasn't alway
 - [O] Arc goes back to the tab shown just before the closed one, if its page is still loaded: D → A, close A → D
   (not S, the tab A was opened from, loaded or not); S → P2 → close P2 hands back to S only while S is loaded.
 - [O] Only that one tab counts. D → A → B, close B → A, close A → C (the neighbour above), not D: Arc doesn't
-  walk further back. A previous tab without a page doesn't count either: one restored from `itemLastActiveDates`
+  walk further back. Measured again in Arc 1.176.1 (9 Dec 2026, #1443, Victor's Arc, a File ▸ Blank Window driven
+  over AX: Today V, Z, X, Y, Next Tab Z → X → Y, Previous Tab X → Z, close Z → X, close X → V, not Y). A Blank Window
+  has no Pinned section in 1.176.1 (Pin/Unpin Tab does nothing there), so the pinned case wasn't repeated. A previous tab without a page doesn't count either: one restored from `itemLastActiveDates`
   that hasn't loaded since launch, or a pinned tab closed with ⌘W (Arc never reloads it on a later close).
 - [O] Otherwise a Today tab hands over to its neighbour, the one above first (B → C, D → A), the one below at
   the top (C → A), loaded or not. The last Today tab hands over to nothing, with pinned tabs still in the
