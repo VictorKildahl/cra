@@ -3232,6 +3232,7 @@ crash-extensions-renderer-reused-on-exit Tests/Scenarios/extensions-renderer-reu
 crash-fedcm-dialog Tests/Scenarios/fedcm-sign-in-dialog.scenario  d1ccf325b5a7
 crash-first-responder-after-resigning Tests/Scenarios/appkit-first-responder-exception.scenario  b8e1773493da
 crash-floating-lights-window-gone Tests/FloatingSidebarTests.swift::buttonsOutliveTheirWindow  4bfd0761418c
+crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd430e
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497

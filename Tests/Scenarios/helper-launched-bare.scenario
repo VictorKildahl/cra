@@ -1,0 +1,11 @@
+# promise: crash-helper-bare-launch
+# A helper app started with no arguments exits quietly, whichever helper it is. Chrome only lets its Alerts helper do
+# that (macOS launches it for a notification click, alerts-helper-launched-bare) and Safe Exam Browser's launches;
+# every other one stopped on "Helper application requires --type". A 0.1.69 report had the plain Aperitif helper
+# launched bare (by whom isn't known; Cra itself never does). The browser always passes --type.
+bare-helper Aperitif
+bare-helper Aperitif Renderer
+bare-helper Aperitif GPU
+bare-helper Renderer
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after
