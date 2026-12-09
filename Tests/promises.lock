@@ -1383,7 +1383,7 @@
 #613   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theTintSettlesOnTheSameSpring  8ae2c3afbeba
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::aLiveSlideMovesOnlyTheNearEdge  1c22b98f9602
 #613   Packages/CraCore/Tests/CraCoreTests/SidebarSlidePageTests.swift::arcsSlideResizesThePageAsItGoes  b5417150d202
-#613   Tests/Scenarios/sidebar-slide-live.scenario  fa69b831589f
+#613   Tests/Scenarios/sidebar-slide-live.scenario  33e6a996118f
 #613   Tests/Scenarios/space-swipe-settle-no-jump.scenario  72bbd8acb88a
 #614   Packages/CraCore/Tests/CraCoreTests/ArchiveLimitTests.swift::theArchiveKeepsTenThousandTabs  4495b07e73e7
 #614   Tests/Scenarios/command-bar-whole-archive.scenario  757726fdd663
@@ -3111,7 +3111,7 @@
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
 #1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  18988a0ec5e6
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
-#1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
+#1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  9e0206da7f66
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460
 #1420  Tests/Scenarios/space-swipe-hold-at-end.scenario  4e6517ca4ed2
 #1422  Packages/CraCore/Tests/CraCoreTests/AutoArchiveNoticeTests.swift::offArchivesSilently  c3577670c742
