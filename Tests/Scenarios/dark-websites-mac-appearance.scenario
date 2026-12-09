@@ -1,0 +1,23 @@
+# Settings ▸ General ▸ Pages ▸ Dark websites with View ▸ Appearance on Automatic (Discussion #751): a light-only page
+# turns dark when the Mac goes Dark, and back to white when the Mac goes Light again, live, without a reload or a
+# relaunch. cra://debug?systemAppearance stands in for the Mac's own switch (the real one, System Settings ▸ Appearance,
+# was checked by hand on macOS 26 on 9 Dec: Light turned the pref off and both pages white, front and background tab).
+# promise: #751
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "automatic", "darkenWebsites": true}
+cra://debug?systemAppearance=light
+wait 1
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+until-log cra://debug?darkWebsites=state dark websites setting: on pref=false$
+until-log cra://debug?pagePixel=mac-light-first&x=20&y=20 Cra page pixel mac-light-first: 255/255/255$
+# The Mac goes Dark: the light-only page is drawn dark.
+cra://debug?systemAppearance=dark
+until-log cra://debug?darkWebsites=state dark websites setting: on pref=true$
+until-log cra://debug?pagePixel=mac-dark&x=20&y=20 Cra page pixel mac-dark: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# The Mac goes Light again: the pref goes off and the page is white again.
+cra://debug?systemAppearance=light
+until-log cra://debug?darkWebsites=state dark websites setting: on pref=false$
+until-log cra://debug?pagePixel=mac-light-again&x=20&y=20 Cra page pixel mac-light-again: 255/255/255$
+cra://debug?systemAppearance=system

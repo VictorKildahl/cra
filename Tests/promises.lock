@@ -1750,6 +1750,7 @@
 #746   Tests/PolicyTests.swift::sidebarWheel  7e3c139a8484
 #749   Tests/Scenarios/arc-import-stub-container.scenario  90b3fde2d3fe
 #749   Tests/StoreTests.swift::arcStubContainerBeforeTheSpaces  bd333dcabb79
+#751   Tests/Scenarios/dark-websites-mac-appearance.scenario  189d7209bd1b
 #752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::holdsFreeDescriptorsUntilReleased  a61f6e043252
 #752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::leavesAFileOfMacOSsOwnOpenAtLaunch  6dd77a599e1c
 #752   Packages/CraCore/Tests/CraCoreTests/DevToolsPipeDescriptorsTests.swift::leavesAFileSomethingElsePutThere  0621aafae1ca
