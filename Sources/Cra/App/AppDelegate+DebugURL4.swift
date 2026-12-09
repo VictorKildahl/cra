@@ -451,8 +451,6 @@ extension AppDelegate {
             CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
             return true
         }
-        // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
-        if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return true }
         // powerSavingChoice=off|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the plug.
         if let v = dict["powerSavingChoice"], let choice = PowerSaving(rawValue: v) { store.settings.powerSaving = choice; return true }
         if let v = dict["onBattery"] { PowerSource.shared.force(v == "mac" ? nil : v == "1"); return true }
