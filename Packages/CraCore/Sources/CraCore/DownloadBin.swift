@@ -38,6 +38,15 @@ public enum DownloadBin {
         }
     }
 
+    /// Whether the download glyph flies at a window's Library button (DownloadFlight): only at a window on the Space in
+    /// front with its Library button shown. A Little Window's downloads land on the main window's button; with that
+    /// window full screen on another Space (still visible to AppKit), the flight's panel, a child window of it, switched
+    /// to that Space and back while Cra was active: the first download from each new Little Window (#1459, Sztaba's
+    /// video on 0.1.71). The file still lands on the button; only the throw is left out.
+    public static func flies(windowVisible: Bool, onActiveSpace: Bool, libraryShown: Bool) -> Bool {
+        windowVisible && onActiveSpace && libraryShown
+    }
+
     /// The Library page a click on the button opens: Downloads while the bin is up, else the page last shown.
     public static func page(binShown: Bool, last: LibraryPage) -> LibraryPage { binShown ? .downloads : last }
 }
