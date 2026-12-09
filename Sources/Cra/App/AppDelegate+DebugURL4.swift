@@ -150,6 +150,13 @@ extension AppDelegate {
             CraLog.note("library more \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryDownloadMore ?? "no sidebar"))
             return true
         }
+        // libraryTipStays=<label> (#1172): over 2.5 s of a running download on Library ▸ Downloads, how many row tips
+        // left the window (each restarts the hovered row's wait) and how many progress reports kept the rows in place.
+        if let label = dict["libraryTipStays"] {
+            guard let sidebar = main.shell.sidebarHost as? SidebarView else { CraLog.note("library tip stays \(label): no sidebar"); return true }
+            sidebar.debugLibraryTipStays { CraLog.note("library tip stays \(label): \($0)") }
+            return true
+        }
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }

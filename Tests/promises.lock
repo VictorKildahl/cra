@@ -2572,8 +2572,13 @@
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::aRunningDownloadShowsItsSpeed  304ca6e84dab
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::hidingTheBinsDownloadTakesTheBinAway  a43897672fd4
 #1172  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theBadgeStandsInForTheFileWhileItRuns  aacfcb596cad
+#1172  Packages/CraCore/Tests/CraCoreTests/ListRefreshTests.swift::aNewOrGoneRowRebuildsTheList  6bc6829e4bab
+#1172  Packages/CraCore/Tests/CraCoreTests/ListRefreshTests.swift::aRowWithoutAKeyOrAnEmptyListRebuilds  5499bc7e4406
+#1172  Packages/CraCore/Tests/CraCoreTests/ListRefreshTests.swift::aRunningDownloadsProgressKeepsItsRowsOnScreen  28021ee45d58
+#1172  Packages/CraCore/Tests/CraCoreTests/ListRefreshTests.swift::reorderedRowsRebuildTheList  715c21a36ad5
 #1172  Tests/Scenarios/download-hidden-takes-bin.scenario  88fa988640cc
 #1172  Tests/Scenarios/download-indicator-opens-downloads.scenario  37f4afe27785
+#1172  Tests/Scenarios/download-speed-tip-survives-progress.scenario  9f43deef9a49
 #1173  Tests/Scenarios/page-input-unreadable-event.scenario  fc29908d71f3
 #1174  Packages/CraCore/Tests/CraCoreTests/TabRowSubtitleFitTests.swift::aSmallerTitleFitsLower  ebdec70922bb
 #1174  Packages/CraCore/Tests/CraCoreTests/TabRowSubtitleFitTests.swift::theAddressLineFitsFrom36WithArcsTitle  742b752242f7
