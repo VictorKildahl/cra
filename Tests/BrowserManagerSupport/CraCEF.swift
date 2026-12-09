@@ -41,7 +41,13 @@ public enum CraCEFRuntime {
         return true
     }
     public static func resetPreference(_ name: String, forProfile path: String?) -> Bool {
-        preferences[profileKey(path)]?.removeValue(forKey: name)
+        // Chromium's proxy preference is registered with a system-mode default: clearing a user
+        // value does not make the registered preference disappear.
+        if name == "proxy" {
+            preferences[profileKey(path), default: [:]][name] = #"{"mode":"system"}"#
+        } else {
+            preferences[profileKey(path)]?.removeValue(forKey: name)
+        }
         return true
     }
     public static var profileLoadedHandler: ((String) -> Void)?

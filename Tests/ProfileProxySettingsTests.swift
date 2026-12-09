@@ -13,6 +13,7 @@ enum ProfileProxySettingsTests {
         try clearingAfterACustomProxyResetsChromiumCase()
         unmanagedExtensionControlIsVisibleCase()
         try externallyManagedWebRTCProtectionIsVisibleCase()
+        try externallyChangedBrowserDefaultIsVisibleCase()
         print("Profile proxy settings: \(checks) checks passed")
     }
 
@@ -25,8 +26,8 @@ enum ProfileProxySettingsTests {
         try ProfileNetworkStore.shared.clearProxy(profileID: nil)
         expect(ProfileProxySettings.applyBeforeInitialLoad(profileID: nil, path: nil),
                "the managed profile holds its first load while preferences are applied")
-        expect(CraCEFRuntime.preference("proxy", forProfile: nil) == nil,
-               "the initial browser-default state has no fixed proxy preference")
+        expect(CraCEFRuntime.preference("proxy", forProfile: nil) == #"{"mode":"system"}"#,
+               "the initial browser-default state reads as Chromium's system proxy preference")
 
         let proxy = try ProfileNetworkConfiguration(scheme: .http, host: "proxy.example.com", port: 8080)
         try ProfileNetworkStore.shared.saveProxy(profileID: nil, configuration: proxy, password: nil)
@@ -38,7 +39,7 @@ enum ProfileProxySettingsTests {
         try ProfileNetworkStore.shared.clearProxy(profileID: nil)
         expect(ProfileProxySettings.applyBeforeInitialLoad(profileID: nil, path: nil),
                "the managed profile holds its first load while preferences are applied")
-        expect(CraCEFRuntime.preference("proxy", forProfile: nil) == nil,
+        expect(CraCEFRuntime.preference("proxy", forProfile: nil) == #"{"mode":"system"}"#,
                "clearing the proxy after one was active resets the profile preference again")
         expect(CraCEFRuntime.preference("webrtc.ip_handling_policy", forProfile: nil) == nil,
                "clearing it also restores the WebRTC routing default")
@@ -83,6 +84,32 @@ enum ProfileProxySettingsTests {
         expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .activeWithWebRTCRisk(proxy.logSummary),
                "externally blocked WebRTC protection is visible beside the active proxy")
         CraCEFRuntime.refusedPreferences.removeAll()
+    }
+
+    /// Browser Default is an effective-state report, not a memory of Cra's last write. If another
+    /// controller subsequently puts a fixed proxy into the profile preference, Settings must stop
+    /// claiming the profile is on the browser default.
+    @MainActor
+    private static func externallyChangedBrowserDefaultIsVisibleCase() throws {
+        let profileID = UUID()
+        let directory = BrowserProfile(id: profileID, name: "External").directoryName
+        let path = AppPaths.chromiumCache.appendingPathComponent(directory, isDirectory: true).path
+        CraCEFRuntime.profileLoadStates[path] = 2
+        try ProfileNetworkStore.shared.clearProxy(profileID: profileID)
+        let sidebar = SidebarStore()
+        sidebar.profiles = [BrowserProfile(id: profileID, name: "External")]
+
+        ProfileProxySettings.apply(store: sidebar)
+        expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .browserDefault,
+               "the explicit browser-default state starts as browser default")
+
+        let proxy = try ProfileNetworkConfiguration(scheme: .http, host: "other.example.com", port: 8080)
+        _ = CraCEFRuntime.setPreference("proxy", json: proxy.chromiumPreferenceJSON, forProfile: path)
+        ProfileProxySettings.apply(store: sidebar)
+
+        expect(ProfileNetworkStore.shared.proxyStatus(for: profileID) == .controlledExternally,
+               "an externally rewritten proxy preference is not reported as browser default")
+        try? ProfileNetworkStore.shared.removeProfile(profileID)
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

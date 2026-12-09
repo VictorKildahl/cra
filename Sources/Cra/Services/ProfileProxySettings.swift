@@ -111,14 +111,38 @@ enum ProfileProxySettings {
                     webRTCResetDone.remove(resetKey)
                 }
             }
+            let proxyAtDefault = proxyPreferenceIsBrowserDefault(CraCEFRuntime.preference(pref, forProfile: path))
+            let webRTCAtDefault = webRTCPreferenceIsBrowserDefault(CraCEFRuntime.preference(webRTCPref, forProfile: path))
             if let controller = controllers.first {
                 networks.noteProxyStatus(.controlledByExtension(controller.extensionID), profileKey: profileKey)
-            } else if resetRefused {
+            } else if resetRefused || !proxyAtDefault || !webRTCAtDefault {
                 networks.noteProxyStatus(.controlledExternally, profileKey: profileKey)
             } else {
                 networks.noteProxyStatus(.browserDefault, profileKey: profileKey)
             }
         }
+    }
+
+    /// `proxy` is a registered Chromium dictionary preference, so resetting it reads back as
+    /// Chromium's system/default dictionary rather than disappearing. Anything fixed, PAC-shaped or
+    /// otherwise outside those ordinary modes is another controller's value.
+    private static func proxyPreferenceIsBrowserDefault(_ json: String?) -> Bool {
+        guard let json, let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return json == nil
+        }
+        guard let mode = object["mode"] as? String else { return false }
+        return (mode == "system" || mode == "direct") && object["server"] == nil && object["pac_url"] == nil
+    }
+
+    /// WebRTC's ordinary policy is no explicit IP-handling restriction. Chromium represents it as
+    /// either no user value or its default string, depending on the engine bridge.
+    private static func webRTCPreferenceIsBrowserDefault(_ json: String?) -> Bool {
+        guard let json, let data = json.data(using: .utf8),
+              let value = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) as? String else {
+            return json == nil
+        }
+        return value.isEmpty || value == "default"
     }
 
     /// Chromium writes JSON with its own escaping and key order.
