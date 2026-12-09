@@ -1,0 +1,45 @@
+# Victor 9 Dec 2026: the find bar's ✕ was hard to hit, its click only on the 11 pt glyph. Arc 1.176.1's takes clicks
+# and hover in a 26 pt square around the glyph, 3 pt in from the bar's edge (a click 10 pt from its centre closed the
+# bar, 13 pt didn't), with a faint rounded fill behind the glyph while the pointer is in it. ▼ and ▲ get squares
+# beside it, so a click a little left of the ✕ is the ✕'s and further left the ▼'s. The clicks are hit-tested by
+# AppKit in the bar as a real click is (findBarHit).
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://open?url=${PAGE}?n=close-target
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?key=f,3,1048576&page=1
+wait 1
+cra://debug?findBar=opened
+expect-log findBar opened: visible=1 .*size=300x38 close=26x26 inset=3 hover=0 focused=1
+# Up to 12 pt from the glyph's centre either way is the ✕.
+cra://debug?findBarHit=right&dx=12&dy=0
+expect-log findBarHit right: close$
+cra://debug?findBarHit=left&dx=-12&dy=0
+expect-log findBarHit left: close$
+cra://debug?findBarHit=below&dx=0&dy=12
+expect-log findBarHit below: close$
+cra://debug?findBarHit=above&dx=0&dy=-12
+expect-log findBarHit above: close$
+cra://debug?findBarHit=corner&dx=10&dy=10
+expect-log findBarHit corner: close$
+# Past the square: the bar's edge on the right, ▼ on the left, ▲ beyond it.
+cra://debug?findBarHit=edge&dx=14&dy=0
+expect-log findBarHit edge: bar$
+cra://debug?findBarHit=down&dx=-20&dy=0
+expect-log findBarHit down: next$
+cra://debug?findBarHit=up&dx=-46&dy=0
+expect-log findBarHit up: previous$
+# The pointer on the ✕: the fill shows; gone when it leaves.
+cra://debug?findBarHover=close
+cra://debug?findBar=hovered
+expect-log findBar hovered: visible=1 .*close=26x26 inset=3 hover=1 focused=1
+cra://debug?findBarHover=none
+cra://debug?findBar=left
+expect-log findBar left: visible=1 .*hover=0 focused=1
+# A click 10 pt right and below the glyph's centre closes the bar.
+cra://debug?findBarHit=press&dx=10&dy=10&press=1
+expect-log findBarHit press: close$
+wait 1
+cra://debug?findBar=closed
+expect-log findBar closed: visible=0

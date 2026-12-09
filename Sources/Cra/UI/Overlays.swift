@@ -134,7 +134,8 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     private let glyph = NSImageView()
     private let field = NSTextField()
     private let count = NSTextField.sidebarLabel(size: 11)
-    private var buttons: [ClosureButton] = []
+    /// ▲, ▼, ✕.
+    private var buttons: [FindBarButton] = []
     private var lastFocusToken = 0
     private var wasVisible = false
 
@@ -160,10 +161,11 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         count.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         count.textColor = .secondaryLabelColor
         addSubview(count)
-        for (symbol, run) in [("chevron.up", { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
-                              ("chevron.down", { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
-                              ("xmark", { [weak self] in self?.onClose() })] as [(String, () -> Void)] {
-            let b = ClosureButton(symbol: symbol, size: 13, onPress: run)
+        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its arrows weren't measured.
+        for (symbol, label, weight, run) in [("chevron.up", "Previous", NSFont.Weight.regular, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
+                                             ("chevron.down", "Next", .regular, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
+                                             ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
+            let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
             buttons.append(b)
             addSubview(b)
         }
@@ -220,13 +222,9 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         super.layout()
         card.frame = bounds
         let h = bounds.height
-        // padding 10, glyph, 6, field (flexible), 6, count, 6, ▲, 6, ▼, 6, ✕, padding 10.
-        var x = bounds.width - 10
-        for b in buttons.reversed() {
-            let s = b.image?.size ?? .zero
-            b.frame = NSRect(x: x - s.width, y: (h - s.height) / 2, width: s.width, height: s.height)
-            x -= s.width + 6
-        }
+        // padding 10, glyph, 6, field (flexible), 6, count, then ▲ ▼ ✕ in Arc's 26 pt squares, 3 pt in from the edge.
+        for (b, frame) in zip(buttons.reversed(), FindBarButtons.frames(in: bounds.size, count: buttons.count)) { b.frame = frame }
+        var x = FindBarButtons.leadingEdge(in: bounds.size, count: buttons.count)
         if !count.isHidden {
             let w = ceil(count.attributedStringValue.size().width)
             count.frame = NSRect(x: x - w - SidebarText.inset, y: (h - 14) / 2, width: w + 2 * SidebarText.inset, height: 14)
@@ -237,6 +235,101 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         let fx = 10 + gw + 6
         let fh = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(x: fx - SidebarText.inset, y: (h - fh) / 2, width: max(0, x - fx + 2 * SidebarText.inset), height: fh)
+    }
+}
+
+extension FindBarView {
+    /// For `cra://debug?findBar=`: the ✕'s square and whether its hover fill shows.
+    var closeReadout: String {
+        guard let close = buttons.last else { return "close=none" }
+        return "close=\(Int(close.frame.width))x\(Int(close.frame.height)) inset=\(Int(bounds.maxX - close.frame.maxX)) hover=\(close.showsHoverFill ? 1 : 0)"
+    }
+
+    /// For `cra://debug?findBarHit=`: what a click `dx`, `dy` points (y down) from the ✕'s centre lands on, as AppKit
+    /// hit-tests it in the bar; `press` presses the button it hit, as the click would.
+    func hit(dx: CGFloat, dy: CGFloat, press: Bool) -> String {
+        guard let close = buttons.last else { return "none" }
+        let at = NSPoint(x: close.frame.midX + dx, y: close.frame.midY + (isFlipped ? dy : -dy))
+        guard let superview, let view = hitTest(convert(at, to: superview)) else { return "none" }
+        let names = ["previous", "next", "close"]
+        guard let i = buttons.firstIndex(where: { view === $0 || view.isDescendant(of: $0) }) else {
+            return view === field || view.isDescendant(of: field) ? "field" : "bar"
+        }
+        if press { buttons[i].performClick(nil) }
+        return names[i]
+    }
+
+    /// For scenarios: the pointer over a button, as its tracking area would say (synthetic events don't move it).
+    func debugHover(_ index: Int?) {
+        for (i, b) in buttons.enumerated() { b.debugSetHovered(i == index) }
+    }
+}
+
+/// The find bar's ▲, ▼ and ✕ as Arc draws its ✕ (FindBarButtons): a 26 pt square around the glyph that takes the
+/// click, and while the pointer is in it a faint rounded fill behind the glyph. The cursor stays the arrow, and the
+/// fill comes and goes at once, as Arc's.
+final class FindBarButton: NSButton {
+    private let onPress: () -> Void
+    private var hoverArea: NSTrackingArea?
+    private var hovered = false {
+        didSet { if hovered != oldValue { updateFill() } }
+    }
+    var showsHoverFill: Bool { layer?.backgroundColor != nil }
+
+    init(symbol: String, label: String, weight: NSFont.Weight = .regular, onPress: @escaping () -> Void) {
+        self.onPress = onPress
+        super.init(frame: .zero)
+        isBordered = false
+        imagePosition = .imageOnly
+        imageScaling = .scaleNone
+        image = SidebarSymbols.image(symbol, size: 13, weight: weight)
+        contentTintColor = .labelColor
+        setButtonType(.momentaryChange)
+        target = self
+        action = #selector(fire)
+        setAccessibilityLabel(label)
+        wantsLayer = true
+        layer?.cornerRadius = FindBarButtons.cornerRadius
+        layer?.cornerCurve = .continuous
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func fire() { onPress() }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        hoverArea = area
+        // The bar moved or came back under a pointer that stood still: no entered or exited event says so.
+        if let window {
+            hovered = !isHiddenOrHasHiddenAncestor && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func viewDidHide() {
+        super.viewDidHide()
+        hovered = false
+    }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateFill()
+    }
+    // The bar's panel may not be key: the first click still presses.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    func debugSetHovered(_ on: Bool) { hovered = on }
+
+    private func updateFill() {
+        let fill = FindBarButtons.hoverFill(dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = hovered ? NSColor(white: fill.white, alpha: fill.alpha).cgColor : nil
+        CATransaction.commit()
     }
 }
 

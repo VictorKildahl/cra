@@ -1817,7 +1817,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let focused = editor?.delegate is NSTextField
         let selected = editor.map { !$0.string.isEmpty && $0.selectedRange() == NSRange(location: 0, length: ($0.string as NSString).length) } ?? false
         return "findBar \(label): visible=1 top=\(Int(page.maxY - find.frame.maxY)) trailing=\(Int(page.maxX - find.frame.maxX)) "
-            + "size=\(Int(find.frame.width))x\(Int(find.frame.height)) focused=\(focused ? 1 : 0) selected=\(selected ? 1 : 0) query=\(overlay.findQuery)"
+            + "size=\(Int(find.frame.width))x\(Int(find.frame.height)) \((shell.findHost as? FindBarView)?.closeReadout ?? "close=none") "
+            + "focused=\(focused ? 1 : 0) selected=\(selected ? 1 : 0) query=\(overlay.findQuery)"
+    }
+
+    /// For `cra://debug?findBarHit=<label>&dx=&dy=[&press=1]`: what a click that far from the ✕'s centre lands on.
+    func debugFindBarHit(_ label: String, dx: CGFloat, dy: CGFloat, press: Bool) -> String {
+        guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarHit \(label): no bar" }
+        return "findBarHit \(label): \(bar.hit(dx: dx, dy: dy, press: press))"
+    }
+
+    /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.
+    func debugFindBarHover(_ name: String) {
+        (shell.findHost as? FindBarView)?.debugHover(["previous", "next", "close"].firstIndex(of: name))
     }
 
     /// For `cra://debug?key=…&target=find`: the find bar's panel, which has the keys while the bar is up.
