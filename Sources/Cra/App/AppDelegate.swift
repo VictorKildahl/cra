@@ -2309,11 +2309,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // the bar follows (#721; CommandBarShortcut).
         let barWindow = main
         let barOpen = barWindow?.commandBar.isOpen == true, tabBefore = barWindow?.selectedTab?.id
-        let spaceBefore = barWindow?.focusedSpaceID
+        let spaceBefore = barWindow?.focusedSpaceID, openingsBefore = barWindow?.commandBar.openings
         defer {
             if let barWindow, CommandBarShortcut.closesBar(openBefore: barOpen, openAfter: barWindow.commandBar.isOpen,
                                                            tabBefore: tabBefore, tabAfter: barWindow.selectedTab?.id,
-                                                           spaceChanged: barWindow.focusedSpaceID != spaceBefore) {
+                                                           spaceChanged: barWindow.focusedSpaceID != spaceBefore,
+                                                           openedBar: barWindow.commandBar.openings != openingsBefore) {
                 CraLog.note("command bar: \(id) moved to another tab, the bar closes")
                 barWindow.commandBar.close()
             }

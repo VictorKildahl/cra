@@ -3030,6 +3030,7 @@
 #1411  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::onlyCoveredWindowsAppKitCanRaiseGoBehind  8cce45588427
 #1411  Tests/Scenarios/pip-press-settings-real.scenario  ca9ac9f5ecc6
 #1411  Tests/Scenarios/pip-press-settings-stays-behind.scenario  d94a84392a81
+#1417  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aCommandThatOpensTheBarForItsNewTabKeepsIt  88163166e771
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aDragFromEqualPanesTicksOnlyAfterLeavingTheSnap  49b4716b6c3c
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aDraggedPaneDropsOnTheOtherPaneUnderThePointer  60a196357ea9
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::aGridKeepsItsSizes  cfc80ee906b9
