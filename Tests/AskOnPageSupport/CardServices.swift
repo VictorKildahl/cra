@@ -5,6 +5,9 @@ enum SidebarSymbols {
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
+    static func addressImage(_ name: String, size: CGFloat) -> NSImage? {
+        image(name, size: size)
+    }
 }
 enum SidebarText { static let inset: CGFloat = 0 }
 extension NSTextField {
