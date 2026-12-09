@@ -364,8 +364,12 @@ extension AppDelegate {
         }
         // flags=<modifier bits>: the modifier keys as they are now, as letting go of ⌘ after ⌘E posts it (#709).
         if let raw = dict["flags"].flatMap(UInt64.init) { TestGesture.flagsChanged(CGEventFlags(rawValue: raw)); return true }
-        // activate=1: Cra to the front with its window key, for a screen scenario that types (#424).
-        if dict["activate"] == "1" { main.showWindow(nil); NSApp.activate(ignoringOtherApps: true); main.window?.makeKey(); return true }
+        // activate=1: Cra to the front with its window key, for a screen scenario that types (#424);
+        // window=<n>: that browser window (oldest first) instead, as a click on one behind brings it (#1068).
+        if dict["activate"] == "1" {
+            let target = debugWindow(dict)
+            target.showWindow(nil); NSApp.activate(ignoringOtherApps: true); target.window?.makeKey(); return true
+        }
         // deactivate=1: Cra goes behind as when the user picks another app (Finder), its windows still on
         // screen (#511). NSApp.deactivate() alone sometimes left Cra the active app with no key window.
         if dict["deactivate"] == "1" {

@@ -37,8 +37,11 @@ final class LoadingIndicatorView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Whether the pulse and sweep run: only in the key or main window (LoadingIndicator.animates, #1068).
+    /// Whether the pulse and sweep run: in every window, or with Power saving mode active only in the key or
+    /// main one (LoadingIndicator.animates, #1068).
     private var moves = false
+    /// Power saving mode is active (PowerSaving.isActive), set by the window with its shadow.
+    var powerSaving = false { didSet { if powerSaving != oldValue { updateMotion() } } }
     private var windowObservers: [NSObjectProtocol] = []
 
     override func viewDidMoveToWindow() {
@@ -57,7 +60,7 @@ final class LoadingIndicatorView: NSView {
     }
 
     private func updateMotion() {
-        let now = window.map { LoadingIndicator.animates(isKey: $0.isKeyWindow, isMain: $0.isMainWindow) } ?? false
+        let now = window.map { LoadingIndicator.animates(isKey: $0.isKeyWindow, isMain: $0.isMainWindow, powerSaving: powerSaving) } ?? false
         guard now != moves else { return }
         moves = now
         guard phase != .hidden else { return }

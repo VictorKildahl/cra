@@ -35,12 +35,14 @@ struct LoadingIndicatorTests {
         #expect(ends(at: LoadingIndicator.sweepTailStart * LoadingIndicator.sweepPeriod) == [0, 1])
     }
 
-    /// The pulse and sweep repeat forever; a window in the background shows the bar still instead (#1068).
+    /// The pulse and sweep repeat forever; with Power saving mode active a window in the background shows
+    /// the bar still instead, and without it every window moves it, as Arc does (#1068).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
-    func onlyTheKeyOrMainWindowAnimates() {
-        #expect(LoadingIndicator.animates(isKey: true, isMain: true))
-        #expect(LoadingIndicator.animates(isKey: false, isMain: true))
-        #expect(LoadingIndicator.animates(isKey: true, isMain: false))
-        #expect(!LoadingIndicator.animates(isKey: false, isMain: false))
+    func powerSavingStillsTheBarInABackgroundWindow() {
+        #expect(LoadingIndicator.animates(isKey: true, isMain: true, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: false, isMain: true, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: true, isMain: false, powerSaving: true))
+        #expect(!LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: false))
     }
 }

@@ -21,8 +21,9 @@ public enum LoadingIndicator {
     }
 
     /// The pulse and sweep repeat forever, and a moving layer has WindowServer recomposite the window every
-    /// frame: only the window being used moves it; one behind shows the bar still (#1068).
-    public static func animates(isKey: Bool, isMain: Bool) -> Bool { isKey || isMain }
+    /// frame. Arc moves it in every window; with Power saving mode active only the window being used does,
+    /// and one behind shows the bar still (#1068).
+    public static func animates(isKey: Bool, isMain: Bool, powerSaving: Bool) -> Bool { isKey || isMain || !powerSaving }
 
     public static let pillWidth: Double = 48
     public static let trackWidth: Double = 130
