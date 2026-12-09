@@ -852,6 +852,8 @@ final class FloatingSidebarController {
     private var shadeSwipe: SidebarBackdrop?
     private var uncalibratedSwipe = false
     private var groundSettle: DispatchWorkItem?
+    private var restingBackdropRefresh: DispatchWorkItem?
+    private var coverFade: CALayer?
     private static let groundSettleKey = "spaceGround"
 
     /// The calibrated dark ground and the panel material used to trade places only after the
@@ -860,6 +862,10 @@ final class FloatingSidebarController {
                            tracking: Bool, settling: Bool, velocity: Double) {
         guard isShown else { return }
         if tracking {
+            restingBackdropRefresh?.cancel()
+            restingBackdropRefresh = nil
+            coverFade?.removeFromSuperlayer()
+            coverFade = nil
             if progress > 0 {
                 let a = renderedGround(from), b = renderedGround(to)
                 if let a, let b, a.source == b.source {
@@ -910,19 +916,26 @@ final class FloatingSidebarController {
         }
         guard settling, groundSettle == nil else { return }
         if uncalibratedSwipe {
-            uncalibratedSwipe = false
-            refreshBackdrop()
+            // The tint is still moving after the fingers lift. Keep the opaque
+            // backing until the tint settles, even when returning to the same Space.
+            if restingBackdropRefresh == nil { refreshAfterGroundSettles(velocity: velocity) }
+            return
         }
         if let shade = shadeSwipe {
             shadeSwipe = nil
             refreshBackdrop()
             ground.settleShade(from: shade, velocity: velocity)
+            refreshAfterGroundSettles(velocity: velocity)
             return
         }
         guard var mix = groundSwipe, let layer = ground.layer else { return }
         let target: Float = renderedGround(from) == nil ? 0 : 1
         let start = mix.amount
-        if start == target { finishGroundSwipe(); return }
+        if start == target {
+            finishGroundSwipe()
+            refreshAfterGroundSettles(velocity: velocity)
+            return
+        }
         let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
         spring.initialVelocity = velocity
         spring.duration = spring.settlingDuration
@@ -942,12 +955,66 @@ final class FloatingSidebarController {
         DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: done)
     }
 
+    /// The focused Space is selected at release, before the window has handed off its page.
+    /// Reconcile again at the end of the spring even if there is no ground-opacity animation.
+    private func refreshAfterGroundSettles(velocity: Double) {
+        restingBackdropRefresh?.cancel()
+        let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+        spring.initialVelocity = velocity
+        let finish = DispatchWorkItem { [weak self] in
+            guard let self, self.isShown else { return }
+            self.restingBackdropRefresh = nil
+            let heldColor = self.uncalibratedSwipe && !self.opaqueCover.isHidden
+                ? self.opaqueCover.layer?.backgroundColor : nil
+            self.uncalibratedSwipe = false
+            self.refreshBackdrop()
+            if let heldColor, self.opaqueCover.isHidden, !self.blur.isHidden,
+               !ReduceTransparency.shared.isOn, !self.palette().glass {
+                self.fadeHeldCover(heldColor)
+            }
+        }
+        restingBackdropRefresh = finish
+        DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: finish)
+    }
+
+    private func fadeHeldCover(_ colour: CGColor) {
+        guard let parent = slider.layer, let tint = gradientHost?.layer,
+              tint.superlayer === parent else { return }
+        coverFade?.removeFromSuperlayer()
+        let fade = CALayer()
+        fade.frame = slider.bounds
+        fade.backgroundColor = colour
+        fade.opacity = 0
+        coverFade = fade
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = 1
+        animation.toValue = 0
+        animation.duration = 0.15
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak self, weak fade] in
+            MainActor.assumeIsolated {
+                guard let self, let fade, self.coverFade === fade else { return }
+                self.coverFade = nil
+                fade.removeFromSuperlayer()
+            }
+        }
+        parent.insertSublayer(fade, below: tint)
+        fade.add(animation, forKey: "spaceCoverFade")
+        CATransaction.commit()
+    }
+
     private func finishGroundSwipe() {
         resetGroundSwipe()
         refreshBackdrop()
     }
 
     private func resetGroundSwipe() {
+        coverFade?.removeFromSuperlayer()
+        coverFade = nil
+        restingBackdropRefresh?.cancel()
+        restingBackdropRefresh = nil
         groundSettle?.cancel()
         groundSettle = nil
         groundSwipe = nil
@@ -1006,7 +1073,12 @@ final class FloatingSidebarController {
         let showCover = !dockedGroundAlone && !glassOverPage && (!material.vibrant || groundsMix || (material.glass && reduce))
         let showMaterial = !dockedGroundAlone && !showCover && (material.vibrant || glassOverPage)
         if opaqueCover.isHidden == showCover { opaqueCover.isHidden = !showCover }
-        if showCover {
+        if glassOverPage || reduce {
+            coverFade?.removeFromSuperlayer()
+            coverFade = nil
+        }
+        // Keep the fill from the last drag frame while the tint finds its destination.
+        if showCover && !(uncalibratedSwipe && restingBackdropRefresh != nil) {
             let fill = SidebarBackdrop.floatingCover(dark: dark, glass: false, reduced: reduce, lift: amount)
             opaqueCover.layer?.backgroundColor = NSColor(white: fill.white, alpha: fill.alpha).cgColor
         }

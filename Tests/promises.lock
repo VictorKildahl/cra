@@ -2966,7 +2966,8 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  3eab2f1a2ece
 #1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
-#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  ae844234ded4
+#1404  Tests/FloatingSidebarTests.swift::backdropReconcilesAfterPageHandoff  82f7706aee59
+#1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  eebf992d69f6
 #1404  Tests/Scenarios/floating-sidebar-opacity.scenario  2563880c26a9
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aGroupInTodayStaysOnCards  39ff7d0c5d47
 #1405  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::aNewGroupTakesTheTabsPlace  001586d2e3ac

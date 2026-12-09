@@ -17,6 +17,7 @@ enum FloatingSidebarTests {
         ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
         opaqueCoverSurvivesPaletteChanges()
+        backdropReconcilesAfterPageHandoff()
         sharedGroundFollowsAndSettles()
         mixedGroundFinishesAndCancels()
         hiddenSidebarForgetsTheSwipe()
@@ -1108,7 +1109,15 @@ extension FloatingSidebarTests {
             expect(sidebar.backdropOpacityReadout == opaque, "two uncalibrated grounds still have an opaque cover while swiping")
             palette = darkMaterial
             sidebar.followSpaceGround(from: darkMaterial, to: darkMaterial, progress: 0, tracking: false, settling: true, velocity: 0)
-            expect(sidebar.backdropOpacityReadout == resting, "the native dark material returns when the swipe ends")
+            expect(sidebar.backdropOpacityReadout == opaque, "the cover survives release until the tint has settled")
+            let deadline = Date(timeIntervalSinceNow: 2)
+            while sidebar.backdropOpacityReadout != resting, Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
+            }
+            expect(sidebar.backdropOpacityReadout == resting, "the native dark material returns after the settle")
+            let panelLayers = sidebar.panelWindow.flatMap { FloatingSidebarTests.shell_slider($0) }?.layer?.sublayers ?? []
+            expect(panelLayers.contains { $0.animation(forKey: "spaceCoverFade") != nil },
+                   "the outgoing opaque backing fades instead of disappearing in one frame")
         }
         palette = flatTint
         sidebar.refreshBackdrop()
@@ -1214,6 +1223,29 @@ extension FloatingSidebarTests {
         let tintCoverage = "fixture"
         var handedOff: UUID?
         func finishMaterialHandoff(to spaceID: UUID) { handedOff = spaceID }
+    }
+
+    // promise: #1404
+    @MainActor
+    private static func backdropReconcilesAfterPageHandoff() {
+        let f = SwipeFixture()
+        defer { f.close() }
+        f.palette = f.dark
+        f.sidebar.refreshBackdrop()
+        let direct = f.ground.drawn
+        // Model the colour/material being updated by the destination after the release, not while tracking.
+        f.palette = f.opaque
+        f.sidebar.refreshBackdrop()
+        f.track(f.opaque, f.solid, at: 0.6)
+        f.land(on: f.solid)
+        expect(f.ground.drawn != direct, "the release initially uses the pre-handoff shade")
+        f.palette = f.dark
+        let deadline = Date(timeIntervalSinceNow: 2)
+        while f.ground.drawn != direct, Date() < deadline {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.025))
+        }
+        expect(f.ground.drawn == direct && f.sidebar.backdropOpacityReadout == "cover 0.00, page blur off",
+               "after the settle the destination uses the same ground as when opened directly")
     }
 
     // promise: #1420
