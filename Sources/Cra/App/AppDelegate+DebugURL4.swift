@@ -67,6 +67,12 @@ extension AppDelegate {
             CraLog.note("command bar shown \(label): \(main.debugCommandBarShown)")
             return true
         }
+        // commandBarOpen=sidebar|centred (#1442): "command bar open <how>: drawn=… opened=… moving=<n> fits=…", the bar
+        // opened from the sidebar's address or as ⌘L opens it, and its outline as the first frame draws it.
+        if let how = dict["commandBarOpen"] {
+            CraLog.note("command bar open \(how): \(main.debugCommandBarOpen(fromSidebarAddress: how == "sidebar"))")
+            return true
+        }
         // commandBarShadow=<label> (#1049): the open bar's shadow panel (room round the bar, opacity, blur, drop).
         if let label = dict["commandBarShadow"] {
             NSLog("Cra command bar shadow %@: %@", label, main.debugCommandBarShadow ?? "none")

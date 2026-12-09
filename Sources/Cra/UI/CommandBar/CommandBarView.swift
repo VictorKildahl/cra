@@ -70,6 +70,16 @@ final class CommandBarView: NSView {
         layoutSubtreeIfNeeded()
         return debugShown
     }
+    /// cra://debug?commandBarOpen (#1442): the bar's outline as the panel's first frame draws it, laid out as the
+    /// display at the end of the opening turn lays it out: the layout it is drawn in and the one the bar is opened in
+    /// ("compact" from the sidebar's address, "centred" otherwise), and how many animations move its mask and border.
+    var outlineReadout: String {
+        layoutSubtreeIfNeeded()
+        let moving = [shape, border].reduce(0) { $0 + ($1.animationKeys()?.count ?? 0) }
+        let fits = shape.frame == bounds && border.frame == bounds
+        return "drawn=\(compact ? "compact" : "centred") opened=\(controller.compact && card == nil ? "compact" : "centred") "
+            + "moving=\(moving) fits=\(fits ? "yes" : "no")"
+    }
     /// ⌥⌘⌫ in the bar's panel (#779): the selected row, when it is a visited page's.
     func deleteSelectedSuggestion() { controller.delete() }
     /// cra://debug?commandBarDelete (#779): the n-th row's ✕ in screen points.
@@ -244,6 +254,12 @@ final class CommandBarView: NSView {
               let event = NSEvent(cgEvent: cg) else { return "no event" }
         scrollList(event)
         return debugShownNow
+    }
+
+    /// The bar as the controller holds it now, before its panel orders in (#1442): left to the next turn, the panel's
+    /// first frame drew the layout it last had, the sidebar's address panel in the centred bar's place or the reverse.
+    func applyBeforeShowing() {
+        sync()
     }
 
     private func scheduleSync() {
@@ -425,6 +441,12 @@ final class CommandBarView: NSView {
 
     override func layout() {
         super.layout()
+        // The outline's mask and border are layers of their own, which Core Animation moves to a new size over a quarter
+        // second unless told not to: the first bar, and the first after a switch between the sidebar's panel and the
+        // centred bar, played that move as it appeared (#1442). The bar is laid out where it is, at once.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         let b = bounds
         // Tab into a scope empties the list and the panel shrinks to the field after the glow
         // started: the glow follows, or it stays centred on the old list below the bar.

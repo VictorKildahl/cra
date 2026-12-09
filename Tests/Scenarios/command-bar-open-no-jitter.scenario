@@ -1,0 +1,27 @@
+# promise: #1442
+# The bar's first frame is already the finished bar, every time it opens. The outline's mask and border were layers
+# of their own, so each new size played Core Animation's quarter-second move from the old outline to the new one: the
+# first open, and the first one after switching between the sidebar's address panel and the centred ⌘L bar,
+# jittered, while opening the same one again didn't (same size, nothing to move). The bar also took its new layout
+# a turn late, so that first frame after a switch drew the other one's.
+cra://open?url=${PAGE}?n=jitter
+wait 3
+cra://debug?commandBarOpen=sidebar
+expect-log command bar open sidebar: drawn=compact opened=compact moving=0 fits=yes
+cra://dismiss
+wait 1
+cra://debug?commandBarOpen=sidebar
+expect-log command bar open sidebar: drawn=compact opened=compact moving=0 fits=yes
+cra://dismiss
+wait 1
+cra://debug?commandBarOpen=centred
+expect-log command bar open centred: drawn=centred opened=centred moving=0 fits=yes
+cra://dismiss
+wait 1
+cra://debug?commandBarOpen=centred
+expect-log command bar open centred: drawn=centred opened=centred moving=0 fits=yes
+cra://dismiss
+wait 1
+cra://debug?commandBarOpen=sidebar
+expect-log command bar open sidebar: drawn=compact opened=compact moving=0 fits=yes
+cra://dismiss

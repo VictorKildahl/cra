@@ -324,6 +324,7 @@ extension LittleWindowController {
             : min(LittleMetrics.commandBarWidth, window.frame.width - 40)
         // Little Arc's palette is dark whatever macOS uses, the card's bar with it.
         commandPanel.appearance = isCard ? NSAppearance(named: .darkAqua) : nil
+        commandHost.applyBeforeShowing()
         positionCommandPanel()
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
         commandBarOpenedAt = Date()
