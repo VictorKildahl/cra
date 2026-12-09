@@ -363,4 +363,6 @@ final class CraWindow: NSWindow {
 @MainActor
 enum SidebarSwipeTick {
     static var count = 0
+    /// Those asked for after the fingers lifted, which a Force Touch trackpad can't play (#1392).
+    static var lifted = 0
 }

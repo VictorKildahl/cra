@@ -66,10 +66,78 @@ struct PageDetentHapticsTests {
         #expect(ticks([-0.8, -0.3], landing: 0, pages: -1...0, from: -1) == 1)
     }
 
+    /// Moves the strip through `positions` as the fingers swipe between spaces and lifts at `velocity` pages a second;
+    /// returns the ticks asked for while they move, and whether the lift onto Cra's release target asks for one more.
+    private func spaceTicks(_ positions: [CGFloat], velocity: CGFloat = 0, pages: ClosedRange<Int> = -1...1) -> (moving: Int, lift: Bool) {
+        var haptics = PageDetentHaptics()
+        let moving = positions.filter { haptics.trackSpaceSwipe(position: $0, pages: pages) }.count
+        return (moving, haptics.land(on: SpaceSwipeLanding.step(position: positions.last ?? 0, velocity: velocity, pages: pages)))
+    }
+
+    /// A Force Touch trackpad only taps while a finger is on it, and a quick flick is two to four trackpad events
+    /// with the lift on the last, so #260's tick at the lift (or one on a later event) was lost. A swipe ticks as it
+    /// sets off toward the next space instead, and the lift adds none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func aFlickTicksAsItSetsOff() {
+        var haptics = PageDetentHaptics()
+        let first = haptics.trackSpaceSwipe(position: 0.043, pages: -1...1)
+        #expect(first, "the first event ticks")
+        #expect(spaceTicks([0.043, 0.088], velocity: 7) == (1, false))
+        #expect(spaceTicks([-0.03, -0.064, -0.104], velocity: -4) == (1, false))
+    }
+
+    /// A slow drag ticks once too, as it sets off, and no more at half or on the lift.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func aSlowDragTicksOnceAsItSetsOff() {
+        #expect(spaceTicks([0.005, 0.02, 0.2, 0.4, 0.5, 0.7], velocity: 0.3) == (1, false))
+        #expect(spaceTicks([-0.2, -0.55, -0.9], velocity: -0.2) == (1, false))
+    }
+
+    /// A strip less than `setOffDistance` out hasn't set off: no tick yet.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func aTwitchDoesntTick() {
+        #expect(spaceTicks([0.004, -0.006, 0.009]) == (0, false))
+    }
+
+    /// Past half and back: a tick for home at half, as Arc's detent, while the fingers are down.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func backPastHalfTicksForHome() {
+        #expect(spaceTicks([0.05, 0.6, 0.3, 0.1]) == (2, false))
+    }
+
+    /// Turned around before half, past where it began: a tick for the space on the other side.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func turnedAroundBeforeHalfTicksForTheOtherSide() {
+        #expect(spaceTicks([0.05, 0.2, -0.05], velocity: -2) == (2, false))
+        #expect(spaceTicks([0.05, 0.2, 0.05], velocity: 0) == (1, true), "an abandoned swipe ticked as it set off; the lift goes home")
+    }
+
+    /// Toward a space that isn't there (the last one's rubber band, where the new-space ring has its own tick) the
+    /// swipe doesn't tick; turned around to the space before, it ticks at half.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func towardNoSpaceNoTick() {
+        #expect(spaceTicks([0.05, 0.2, 0.4], pages: -1...0) == (0, false))
+        #expect(spaceTicks([0.05, -0.3, -0.6], pages: -1...0) == (1, false))
+    }
+
+    /// Cra's release rule, the one the early tick predicts: a flick goes one page its way, a slower lift past half
+    /// goes on, and a page that isn't there keeps the space.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1392"))
+    func theReleaseRule() {
+        #expect(SpaceSwipeLanding.step(position: 0.1, velocity: 0.81, pages: -1...1) == 1)
+        #expect(SpaceSwipeLanding.step(position: 0.6, velocity: -0.9, pages: -1...1) == -1)
+        #expect(SpaceSwipeLanding.step(position: 0.51, velocity: 0.2, pages: -1...1) == 1)
+        #expect(SpaceSwipeLanding.step(position: 0.5, velocity: 0, pages: -1...1) == 0)
+        #expect(SpaceSwipeLanding.step(position: -0.7, velocity: 0, pages: 0...2) == 0)
+    }
+
     @Test func aBrokenPositionIsSilent() {
         var haptics = PageDetentHaptics()
         #expect(haptics.track(position: .nan, pages: -1...1) == false)
         #expect(haptics.track(position: .infinity, pages: -1...1) == false)
+        #expect(haptics.page == 0)
+        let broken = haptics.trackSpaceSwipe(position: .nan, pages: -1...1)
+        #expect(broken == false)
         #expect(haptics.page == 0)
     }
 }

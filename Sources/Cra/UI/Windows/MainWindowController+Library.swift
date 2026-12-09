@@ -593,9 +593,11 @@ extension MainWindowController {
 
     /// A sidebar swipe's tick: a page detent (`.alignment`) or the new-space ring filling or emptying (`.generic`).
     /// Settings' "Haptic feedback when switching spaces" off, none (#1392).
-    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
+    /// `lifted`: asked for once the fingers are off the trackpad, which then can't tap (#1392).
+    private func performSwipeHaptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment, lifted: Bool = false) {
         guard store.settings.hapticFeedbackOnSpaceSwipe else { return }
         SidebarSwipeTick.count += 1
+        if lifted { SidebarSwipeTick.lifted += 1 }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
@@ -832,7 +834,7 @@ extension MainWindowController {
         let width = sidebarUI.libraryRevealWidth
         let velocity = LibrarySwipe.velocity(samples: swipeSamples, width: width)
         let target = LibrarySwipe.target(reveal: r, velocity: velocity)
-        if swipeHaptics.land(on: LibrarySwipe.detentPage(reveal: target)) { performSwipeHaptic() }
+        if swipeHaptics.land(on: LibrarySwipe.detentPage(reveal: target)) { performSwipeHaptic(lifted: true) }
         settleLibrary(from: r, velocity: velocity, to: target)
     }
 
@@ -1135,8 +1137,9 @@ extension MainWindowController {
         }
         setNewSpacePull(overscroll)
         sidebarUI.spaceSwipe = pages
-        // Arc's performsPageDetentHaptics: a tick each time the nearest page changes.
-        if swipeHaptics.track(position: pages, pages: Int(first)...Int(last)) { performSwipeHaptic() }
+        // One tick as the swipe sets off toward a space, while the fingers are surely on the trackpad (#1392), then
+        // Arc's performsPageDetentHaptics past half.
+        if swipeHaptics.trackSpaceSwipe(position: pages, pages: Int(first)...Int(last)) { performSwipeHaptic() }
     }
 
     /// The list is `overscroll` points past the last space: Arc's tick as the ring fills, and as it
@@ -1380,11 +1383,10 @@ extension MainWindowController {
         // Pages per second; a lone sample carries no timing, so treat it as a slow lift.
         let velocity = span > 0.004 ? -moved / CGFloat(span) / width : 0
         let index = swipeSpaces.index
-        var step = 0
-        if abs(velocity) > 0.8 { step = velocity > 0 ? 1 : -1 } else if abs(pages) > 0.5 { step = pages > 0 ? 1 : -1 }
-        if !(0..<swipeSpaces.count).contains(index + step) { step = 0 }
-        // A flick lands on a page it never dragged past half of: the tick comes now (#260).
-        if swipeHaptics.land(on: step) { performSwipeHaptic() }
+        let step = SpaceSwipeLanding.step(position: pages, velocity: velocity, pages: -index...max(-index, swipeSpaces.count - 1 - index))
+        // The swipe ticked as it set off (#1392), so this one comes only when the lift lands elsewhere (a swipe given
+        // up goes home), and a lifted finger may not feel it.
+        if swipeHaptics.land(on: step) { performSwipeHaptic(lifted: true) }
         let remaining = CGFloat(step) - pages
         sidebarUI.spaceSettleVelocity = abs(remaining) > 0.001 ? Double(max(-4, min(12, velocity / remaining))) : 0
         // The new space becomes the strip's page at once and the swipe returns to rest; the space

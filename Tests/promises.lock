@@ -2977,6 +2977,14 @@
 #1387  Tests/Scenarios/sidebar-key-ring.scenario  c7781c75d170
 #1390  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightOneColourAtFullIntensityPassesArcsShareOfTheWallpaper  240ef5828a14
 #1392  Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::spaceSwipeHapticsSwitch  490059a05d04
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aFlickTicksAsItSetsOff  fa36f980613b
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aSlowDragTicksOnceAsItSetsOff  130bdcd7822f
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aTwitchDoesntTick  a1602740492f
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::backPastHalfTicksForHome  d63cd9686426
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::theReleaseRule  f2a77069b4f5
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::towardNoSpaceNoTick  01cbdb4de8f4
+#1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::turnedAroundBeforeHalfTicksForTheOtherSide  28cd81ef7cae
+#1392  Tests/Scenarios/space-swipe-flick-tick.scenario  680030bd6b0b
 #1392  Tests/Scenarios/space-swipe-haptics-off.scenario  96d9de6fe4af
 #1392  Tests/Scenarios/space-swipe-haptics-on.scenario  1214c3486f0f
 #1393  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aPickedIconStaysInTheDockAndOffTheApp  b2f2687e8292

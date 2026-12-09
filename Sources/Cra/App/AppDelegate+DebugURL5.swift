@@ -890,6 +890,8 @@ extension AppDelegate {
         // the window's sidebar (#1003: none with Swipe between spaces off).
         if let label = dict["wheelPages"] { CraLog.note("wheel pages \(label): \(main.debugWheelPages)"); return true }
         if let label = dict["swipeTicks"] { CraLog.note("swipe ticks \(label): \(SidebarSwipeTick.count)"); return true }
+        // swipeTicksLifted=<label>: those of them asked for once the fingers were off, which a trackpad can't play (#1392).
+        if let label = dict["swipeTicksLifted"] { CraLog.note("swipe ticks lifted \(label): \(SidebarSwipeTick.lifted)"); return true }
         return false
     }
 
