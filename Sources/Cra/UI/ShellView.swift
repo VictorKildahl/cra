@@ -1458,6 +1458,7 @@ final class ShellView: NSView {
     /// The behind-window captures in `backdropLayer`: the first is made with the window, the rest as strips need them.
     private var captures: [CALayer] = []
     private(set) var backdropHoles: [CGRect] = []
+    private var cutoutRecheck: DispatchWorkItem?
 
     /// While a card moves its hole would trail it, so the blur covers the window again until the next layout.
     private var cardsMoving: Bool {
@@ -1477,8 +1478,17 @@ final class ShellView: NSView {
             fill.frame = backdropHost.convert(fill.frame, from: card)
             return fill
         }
-        let holes = BackdropCutout.holes(fills: fills, bounds: bounds, moving: cardsMoving)
+        let moving = cardsMoving
+        let holes = BackdropCutout.holes(fills: fills, bounds: bounds, moving: moving)
         backdropHoles = holes
+        // A card's own animation ends with no layout after it: look again once it has settled, so the holes come back.
+        cutoutRecheck?.cancel()
+        cutoutRecheck = nil
+        if moving {
+            let recheck = DispatchWorkItem { [weak self] in self?.refreshBackdropCutout() }
+            cutoutRecheck = recheck
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: recheck)
+        }
         let rects = cutoutMode == .strips ? BackdropCutout.strips(bounds: bounds, holes: holes) : [bounds]
         CATransaction.begin()
         CATransaction.setDisableActions(true)
