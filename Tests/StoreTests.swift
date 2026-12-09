@@ -133,7 +133,7 @@ enum StoreTests {
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
             { closeSuccessor() },
-            { closeSuccessorWalksFurtherBack() },
+            { closeSuccessorGoesBackOneStep() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
             { sharedFavorites() },
@@ -4102,8 +4102,7 @@ enum StoreTests {
         expect(store.item(m.id)?.isUnread == false, "which is read")
 
         // A space switch counts as showing another tab (Arc): after going away and back, the
-        // tab shown before is in the other space, so a close walks past it to the tab picked before (#1443; Arc
-        // goes back one step only and takes the neighbour above, y1).
+        // tab shown before is in the other space, so a close takes the neighbour instead.
         let space1 = store.focusedSpaceID(window: main)
         let w1 = store.createTab(url: "https://example.com/w1", select: false, window: main)
         let x1 = store.createTab(url: "https://example.com/x1", select: false, window: main)
@@ -4117,8 +4116,8 @@ enum StoreTests {
         store.focusSpace(space1, window: main)
         expect(store.shownTabs(under: store.space(space1)!.todayContainerID).prefix(3) == [y1.id, x1.id, w1.id], "new tabs go to the top of Today")
         store.archiveTab(x1.id, reason: .manual)
-        expect(store.selectedTabID(in: space1, window: main) == w1.id,
-               "a round trip through another space: past the other space's tab to the one picked before (#1443)")
+        expect(store.selectedTabID(in: space1, window: main) == y1.id,
+               "a round trip through another space: the neighbour above, not the tab picked before")
 
         // Closing a pane keeps the tab shown before the split.
         let before = store.createTab(url: "https://example.com/before", select: false, window: main)
@@ -4146,11 +4145,11 @@ enum StoreTests {
     }
 
     // promise: #1443
-    /// Closing tab after tab walks back through the tabs the window showed, past the ones already closed, to the newest
-    /// still loaded in the space (#1443, Victor 9 Dec 2026, as a Favorite's ⌘W does, #870). Arc goes back one step only
-    /// (1.171, #105; 1.176.1): there the second close shows nothing for a pinned tab and the neighbour above for Today.
+    /// Closing tab after tab goes back one step only, as in Arc (1.171 for #105, again in 1.176.1 on 9 Dec 2026 for
+    /// #1443): the tab a close went back to has the closed tab as the one shown before it, so the next close doesn't
+    /// reach further back. A pinned tab then hands over to nothing, a Today tab to its neighbour above.
     @MainActor
-    private static func closeSuccessorWalksFurtherBack() {
+    private static func closeSuccessorGoesBackOneStep() {
         let store = AppComposition(clock: ManualScheduler()).store
         var loaded: Set<UUID> = []
         store.hasPage = { loaded.contains($0) }
@@ -4166,14 +4165,11 @@ enum StoreTests {
         store.selectTab(t.id)
         store.archiveTab(t.id, reason: .manual)
         expect(store.selectedTabID == p2.id, "closing the new tab goes back to the pinned tab shown before it")
-        expect(store.closeSuccessor(ofPinned: p2.id, window: store.activeWindowID) == p1.id,
-               "closing that pinned tab goes back past the closed tab to P1, shown before it")
-        loaded.remove(p1.id)
         expect(store.closeSuccessor(ofPinned: p2.id, window: store.activeWindowID) == nil,
-               "with P1 unloaded too there is nothing to go back to")
+               "closing that pinned tab hands over to nothing, not to P1 shown before it (Arc goes back one step)")
 
-        // Today tabs V, Z, X, Y: Z → X → Y, back up to X and Z, close Z → X, close X → Y (shown before X), where
-        // Arc 1.176.1 takes the neighbour above, V.
+        // Arc 1.176.1 with Today tabs V, Z, X, Y: Z → X → Y, back up to X and Z, close Z → X, close X → V (the
+        // neighbour above), not Y (shown before X).
         for tab in [p1, p2] { store.archiveTab(tab.id, reason: .manual) }
         let y = store.createTab(url: "https://example.com/y", select: false)
         let x = store.createTab(url: "https://example.com/x", select: false)
@@ -4185,9 +4181,7 @@ enum StoreTests {
         store.archiveTab(z.id, reason: .manual)
         expect(store.selectedTabID == x.id, "closing Z goes back to X")
         store.archiveTab(x.id, reason: .manual)
-        expect(store.selectedTabID == y.id, "closing X goes back to Y, shown before it, not the neighbour above")
-        store.archiveTab(y.id, reason: .manual)
-        expect(store.selectedTabID == v.id, "and closing Y goes back to V, the first tab shown")
+        expect(store.selectedTabID == v.id, "closing X takes the neighbour above, V, not Y shown before X")
     }
 
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders" (Discussion #1031): ⌘W hands over among the rows in
