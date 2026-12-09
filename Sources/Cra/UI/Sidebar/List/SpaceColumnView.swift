@@ -2188,14 +2188,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let colors = SidebarColors(palette)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let opacity = m.glassOpacity {
-            let selectedCell = m.cells.first { $0.id == m.openCell }
-            let tint = m.tileColor ?? (m.selected ? selectedCell?.rimColor : nil)
-            glassBackground.show(in: self, opacity: opacity, dark: dark,
-                                 tint: tint.map { NSColor(hex: $0).withAlphaComponent(m.tileColor == nil ? 0.20 : 0.65) })
-            layer?.backgroundColor = nil
-            shade.backgroundColor = hovering || m.selected ? colors.pillHoverFill.cgColor : nil
-        } else if let hex = m.tileColor {
+        if let hex = m.tileColor {
             layer?.backgroundColor = NSColor(hex: hex).cgColor
             shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
         } else {
@@ -2207,7 +2200,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             layer?.backgroundColor = fill.cgColor
             shade.backgroundColor = NSColor.clear.cgColor
         }
-        if m.glassOpacity == nil { glassBackground.remove() }
+        if let opacity = m.glassOpacity {
+            let selectedCell = m.cells.first { $0.id == m.openCell }
+            let tint = m.tileColor ?? (m.selected ? selectedCell?.rimColor : nil)
+            glassBackground.show(in: self, opacity: opacity, dark: dark,
+                                 tint: tint.map { NSColor(hex: $0).withAlphaComponent(m.tileColor == nil ? 0.20 : 0.65) })
+        } else {
+            glassBackground.remove()
+        }
         if m.logoOutline {
             let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
             rim.colors = FavoriteSelectionTint.colors(iconColors: selectedCell?.selectionColors, dark: dark)

@@ -8,8 +8,16 @@ cra://action/favoriteTab
 until-log cra://debug?sidebarControlMaterials=default default: favorite=flat address=flat
 cra://debug?liquidGlassSidebarControls=on
 until-log cra://debug?sidebarControlMaterials=enabled enabled: (favorite=glass@100 address=glass@100 supported=true|favorite=flat address=flat supported=false)
+# At zero the controls use their ordinary fill. The selected favorite on this dark space has its usual white fill.
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero zero: favorite=flat address=flat
+cra://debug?favoriteFills=zero
+expect-log Cra favorite fills zero: tile1 #FFFFFF 0\.51$
 cra://debug?sidebarGlassOpacity=35
 until-log cra://debug?sidebarControlMaterials=subtle subtle: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+# The glass sits over the normal fill even between the endpoints.
+cra://debug?favoriteFills=subtle
+expect-log Cra favorite fills subtle: tile1 #FFFFFF 0\.51$
 cra://debug?urlFieldEdit=click
 expect-log url field click: editing http://127\.0\.0\.1:.* command bar closed
 cra://debug?urlFieldEdit=escape:${PAGE}

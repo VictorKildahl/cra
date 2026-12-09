@@ -1279,12 +1279,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     private func refreshFill() {
         let highlighted = hovering || field != nil
+        layer?.backgroundColor = (highlighted ? colors.pillHoverFill : colors.pillFill).cgColor
         if let glassOpacity {
             glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)
-            layer?.backgroundColor = highlighted ? colors.pillHoverFill.cgColor : nil
         } else {
             glassBackground.remove()
-            layer?.backgroundColor = (highlighted ? colors.pillHoverFill : colors.pillFill).cgColor
         }
     }
 
