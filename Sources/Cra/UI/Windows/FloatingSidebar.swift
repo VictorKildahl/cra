@@ -1082,13 +1082,15 @@ final class FloatingSidebarController {
         let glassOverPage = material.glass && !reduce
         let amount = glassOverPage ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
-        let dockedGroundAlone = docked != nil && mix == nil
         let groundsMix = mix != nil || uncalibratedSwipe
-        // At rest keep main's material and its white lift, or let the calibrated ground draw alone.
-        // Fall back to an opaque backing only where there is no native material, while grounds mix,
-        // or when Reduce Transparency overrides glass (#1404).
-        let showCover = !dockedGroundAlone && !glassOverPage && (!material.vibrant || groundsMix || (material.glass && reduce))
-        let showMaterial = !dockedGroundAlone && !showCover && (material.vibrant || glassOverPage)
+        // A non-vibrant tint doesn't have a live material to blend with: its alpha exposes
+        // the whole captured ground, just as on direct opening. Never add a second opaque
+        // sibling beneath that capture or swap it out at release (#1404, macOS 26).
+        let drawsFullGround = docked != nil && (mix == nil || mix?.base.vibrant == false)
+        let showCover = !drawsFullGround && !glassOverPage && (!material.vibrant || groundsMix || (material.glass && reduce))
+        let showMaterial = !drawsFullGround && !showCover && (material.vibrant || glassOverPage)
+        ground.draw(docked)
+        ground.layer?.opacity = mix?.amount ?? 1
         if opaqueCover.isHidden == showCover { opaqueCover.isHidden = !showCover }
         if glassOverPage || reduce {
             coverFade?.removeFromSuperlayer()
@@ -1101,19 +1103,15 @@ final class FloatingSidebarController {
         }
         if blur.isHidden == showMaterial { blur.isHidden = !showMaterial }
         if lift.isHidden == showMaterial { lift.isHidden = !showMaterial }
-        if showMaterial {
-            if glassOverPage {
-                Self.useGlassMaterial(blur, dark: dark)
-            } else {
-                let effect: NSVisualEffectView.Material = dark ? .underWindowBackground : t.material
-                if blur.material != effect { blur.material = effect }
-                let appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
-                if blur.appearance?.name != appearance?.name { blur.appearance = appearance }
-            }
-            lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
+        if glassOverPage {
+            Self.useGlassMaterial(blur, dark: dark)
+        } else {
+            let effect: NSVisualEffectView.Material = dark ? .underWindowBackground : t.material
+            if blur.material != effect { blur.material = effect }
+            let appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+            if blur.appearance?.name != appearance?.name { blur.appearance = appearance }
         }
-        ground.draw(docked)
-        ground.layer?.opacity = mix?.amount ?? 1
+        lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
         let edgeDark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)

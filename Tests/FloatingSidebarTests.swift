@@ -1240,6 +1240,8 @@ extension FloatingSidebarTests {
         f.palette = f.opaque
         f.sidebar.refreshBackdrop()
         f.track(f.opaque, f.dark, at: 0.6)
+        expect(f.ground.layer?.opacity == 1 && f.sidebar.backdropOpacityReadout == "cover 0.00, page blur off",
+               "a full-strength capture stays on the same backing tree as direct opening, without a second cover beneath it")
         f.land(on: f.dark)
         expect(f.ground.drawn != direct, "the release initially uses the pre-handoff shade")
         f.palette = directPalette
