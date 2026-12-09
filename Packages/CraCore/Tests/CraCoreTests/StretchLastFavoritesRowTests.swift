@@ -39,6 +39,22 @@ struct StretchLastFavoritesRowTests {
         #expect((0..<8).allSatisfy { grid.frame(at: $0) == arc.frame(at: $0) })
     }
 
+    /// Off, every grid's short last row keeps the grid's tile width from the left: Arc's, Fit more in a narrow sidebar's
+    /// and Favorites per row's past four.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"),
+          arguments: [TabSize.arc, TabSize(narrow: true), TabSize(favoritesPerRow: 6), TabSize(favoritesPerRow: 8)])
+    func offEveryShortLastRowKeepsTheGridsTiles(size: TabSize) {
+        for width in [84.0, 148, 214, 284, 331, 484] as [CGFloat] {
+            for count in 1...17 {
+                let grid = FavoritesLayout(count: count, width: width, size: size)
+                for index in 0..<count {
+                    #expect(grid.frame(at: index).width == grid.tileWidth, "\(count) at \(width)")
+                    #expect(grid.frame(at: index).minX == grid.frame(at: index % grid.columns).minX, "\(count) at \(width)")
+                }
+            }
+        }
+    }
+
     /// The dense grid (Favorites per row past four, or Fit more in a narrow sidebar) fills its rows without evening them
     /// out, so a lone last tile spans the row, and favorites fewer than the columns share their one row.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1456"))

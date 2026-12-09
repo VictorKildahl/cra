@@ -925,7 +925,7 @@ final class FavoritesGridView: NSView {
     }
 
     /// Scenarios (cra://debug?favoritesLastRow=, Discussions #1456): the shown favorites' last row as drawn,
-    /// "tiles=<n> tile=<w>x<h>", its first tile's size.
+    /// "tiles=<n> tile=<w>x<h>" with its leftmost tile's size, or "tiles=0" when no shown grid has a tile.
     static func debugLastRow(ui: SidebarUIState) -> String? {
         for grid in all.allObjects where grid.ui === ui {
             guard grid.window?.isVisible == true, !grid.isHiddenOrHasHiddenAncestor else { continue }

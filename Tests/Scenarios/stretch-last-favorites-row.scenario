@@ -2,7 +2,7 @@
 # Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default), in a
 # 300 pt sidebar with seven favorites, Arc's 4 + 3. Off, the last row's three tiles keep the grid's 65 pt width, from the
 # left. On, at once and with no relaunch, they share the row: 89 pt each. Still on after a relaunch; off again, Arc's
-# grid. (The rule at every width is CraCore's StretchLastFavoritesRowTests.)
+# grid. (CraCore's StretchLastFavoritesRowTests pins the rule itself.)
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 seed windows.json {"sidebarWidth": 300}

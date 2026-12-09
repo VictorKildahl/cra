@@ -69,6 +69,7 @@ public struct FavoritesLayout: Equatable {
 
     public var rows: Int { (count + columns - 1) / columns }
 
+    /// A full row's tile; a stretched short last row's is `tileWidth(inRow:)`.
     public var tileWidth: CGFloat { (width - CGFloat(columns - 1) * spacing) / CGFloat(columns) }
 
     /// A tile's width in `row`: the grid's, or a short last row's share of the whole width with Stretch the last row
