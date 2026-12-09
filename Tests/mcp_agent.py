@@ -85,6 +85,55 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
             return
+        if path == "/mock.html":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Mock targets</title>'
+                b'<button id="mock-fetch-live">Fetch mock-live</button>'
+                b'<button id="mock-fetch-unmocked">Fetch mock-unmocked</button>'
+                b'<button id="mock-post-submit">Post mock-submit</button>'
+                b'<div id="mock-out">idle</div>'
+                b'<script>'
+                b'const mockOut=document.getElementById("mock-out");'
+                b'document.getElementById("mock-fetch-live").addEventListener("click",async()=>{'
+                b'try{const r=await fetch("/api/mock-live");const t=await r.text();'
+                b'mockOut.textContent=`GET:${r.status}:${r.headers.get("content-type")||""}:${r.headers.get("x-mock")||""}:${t}`;'
+                b'}catch(e){mockOut.textContent="ERR:"+(e&&e.message||String(e));}});'
+                b'document.getElementById("mock-fetch-unmocked").addEventListener("click",async()=>{'
+                b'try{const r=await fetch("/api/mock-unmocked");mockOut.textContent=`UNMOCKED:${r.status}:${await r.text()}`;'
+                b'}catch(e){mockOut.textContent="UNMOCKED-ERR:"+(e&&e.message||String(e));}});'
+                b'document.getElementById("mock-post-submit").addEventListener("click",async()=>{'
+                b'try{const r=await fetch("/api/mock-submit",{method:"POST",body:"ok"});mockOut.textContent=`POST:${r.status}:${await r.text()}`;'
+                b'}catch(e){mockOut.textContent="POST-ERR:"+(e&&e.message||String(e));}});'
+                b'</script>'
+            )
+            return
+        if path == "/api/mock-live":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"source":"server","mode":"live"}')
+            return
+        if path == "/api/mock-unmocked":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"source":"server","mode":"unmocked"}')
+            return
+        if path == "/api/mock/exact":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"source":"server","exact":true}')
+            return
+        if path == "/api/mock/other":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"source":"server","other":true}')
+            return
         if path == "/pre-capture-redirect":
             self.send_response(302)
             self.send_header("Location", "/pre-capture-page?token=redir_secret&ok=1")
@@ -186,6 +235,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 "ok": True,
                 "token": "resp_large_tok_secret",
             }).encode())
+            return
+        if path == "/api/mock-submit":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"source": "server", "submitted": True, "bytes": len(body)}).encode())
             return
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -329,12 +384,16 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("35 tools advertised (history off)", len(advertised) == 35, [tool["name"] for tool in advertised])
+    check("36 tools advertised (history off)", len(advertised) == 36 and any(t["name"] == "page_mock" for t in advertised), [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
     eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 34)
-    check("page_evaluate is off unless the user turns it on", "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1")))
+    off_names = [t["name"] for t in client.call("tools/list")["result"]["tools"]]
+    check("page_evaluate and page_mock are off unless the user turns scripts on",
+          "page_evaluate" not in off_names and "page_mock" not in off_names
+          and "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1"))
+          and "page_mock is off" in failure(client.tool("page_mock", tabId="x", action="list")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 36)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -887,6 +946,123 @@ try:
           and "no longer in the buffer" in cleared_net_missing,
           {"cleared": cleared_net["count"], "empty": empty_net, "missing": cleared_net_missing})
     value(client.tool("tab_close", tabId=net_tab))
+
+    # page_mock: loopback same-origin request mocking, status/headers/wildcards/errors,
+    # unmocked passthrough, origin rejections, navigation/scripts-off/disconnect/close cleanup.
+    mock_tab = value(client.tool("tab_open", url=url + "/mock.html?mock=1"))["tabId"]
+    value(client.tool("page_wait", tabId=mock_tab, selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("mock_tab baseline fetch reaches live server",
+          eventually(lambda: '"source":"server"' in js(mock_tab, "document.getElementById('mock-out').textContent")))
+
+    mock_set = value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"mock","items":[]}'))
+    check("page_mock set returns origin and rule summary",
+          mock_set.get("status") == "set" and mock_set.get("origin") == url and mock_set.get("ruleCount") == 1,
+          mock_set)
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("page_mock fulfills JSON 200 with default content-type",
+          eventually(lambda: 'GET:200:application/json; charset=utf-8::{"source":"mock","items":[]}' == js(mock_tab, "document.getElementById('mock-out').textContent")))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-unmocked", changes=False))
+    check("unmocked same-origin endpoint reaches live server",
+          eventually(lambda: 'UNMOCKED:200:{"source":"server","mode":"unmocked"}' == js(mock_tab, "document.getElementById('mock-out').textContent")))
+
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", status=404,
+                      contentType="text/plain; charset=utf-8", headers={"X-Mock": "hit-404"}, body="missing-mock"))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("page_mock fulfills custom status, contentType and headers",
+          eventually(lambda: "GET:404:text/plain; charset=utf-8:hit-404:missing-mock" == js(mock_tab, "document.getElementById('mock-out').textContent")))
+
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-submit", method="POST", status=201, body='{"source":"mock","created":true}'))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-post-submit", changes=False))
+    check("page_mock matches method-scoped POST rule",
+          eventually(lambda: 'POST:201:{"source":"mock","created":true}' == js(mock_tab, "document.getElementById('mock-out').textContent")))
+
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock/*", body='{"source":"wildcard"}'))
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock/exact", body='{"source":"exact"}'))
+    mock_wild_res = js(mock_tab, "Promise.all([fetch('/api/mock/other').then(r=>r.text()), fetch('/api/mock/exact').then(r=>r.text())])")
+    check("page_mock wildcard and exact precedence work while unmocked stays live",
+          mock_wild_res == ['{"source":"wildcard"}', '{"source":"exact"}'], mock_wild_res)
+
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", error="Failed"))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("page_mock simulates network error via Fetch.failRequest",
+          eventually(lambda: js(mock_tab, "document.getElementById('mock-out').textContent").startswith("ERR:")))
+
+    listed_mocks = value(client.tool("page_mock", tabId=mock_tab, action="list"))
+    check("page_mock list summarizes active rules without inline bodies",
+          listed_mocks.get("count") == 4 and listed_mocks.get("origin") == url
+          and all("body" not in r for r in listed_mocks.get("rules", [])),
+          listed_mocks)
+
+    check("page_mock rejects non-loopback, cross-origin, file, and cross-origin Location rules",
+          "loopback" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="https://example.com/api", body="{}"))
+          and "origin" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="http://localhost:" + str(servers[0].server_port) + "/api/mock-live", body="{}"))
+          and "origin" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="http://127.0.0.1:" + str(other_site) + "/api/mock-live", body="{}"))
+          and "loopback" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="file:///etc/passwd", body="{}"))
+          and "Location" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", status=302, headers={"Location": "https://example.com/steal"}))
+          and "origin" in failure(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", status=302, headers={"Location": "http://localhost:" + str(other_site) + "/steal"})))
+
+    # Clearing exact rule falls back to wildcard; clear all restores real server.
+    value(client.tool("page_mock", tabId=mock_tab, action="clear", url="/api/mock/exact"))
+    after_partial_clear = js(mock_tab, "fetch('/api/mock/exact').then(r=>r.text())")
+    check("page_mock clear(url) removes exact rule and leaves wildcard", after_partial_clear == '{"source":"wildcard"}', after_partial_clear)
+    value(client.tool("page_mock", tabId=mock_tab, action="clear"))
+    check("page_mock clear removes all rules", value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0)
+
+    # Same-origin reload and navigation keep mocks; cross-origin navigation clears them.
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"persisted"}'))
+    value(client.tool("page_history", tabId=mock_tab, action="reload"))
+    value(client.tool("page_wait", tabId=mock_tab, selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("page_mock persists across same-origin reload",
+          eventually(lambda: '{"source":"persisted"}' in js(mock_tab, "document.getElementById('mock-out').textContent")))
+    value(client.tool("page_navigate", tabId=mock_tab, url=url + "/mock.html?mock=2"))
+    value(client.tool("page_wait", tabId=mock_tab, url=url + "/mock.html?mock=2", selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("page_mock persists across same-origin navigation",
+          eventually(lambda: '{"source":"persisted"}' in js(mock_tab, "document.getElementById('mock-out').textContent")))
+    value(client.tool("page_navigate", tabId=mock_tab, url="http://localhost:" + str(other_site) + "/mock.html?mock-cross=1"))
+    value(client.tool("page_wait", tabId=mock_tab, url="http://localhost:" + str(other_site) + "/mock.html?mock-cross=1", selector="#mock-fetch-live", state="visible"))
+    check("page_mock clears automatically on cross-origin navigation",
+          eventually(lambda: value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0))
+
+    # Turning mcpScripts=off clears active mocks immediately.
+    value(client.tool("page_navigate", tabId=mock_tab, url=url + "/mock.html?mock=3"))
+    value(client.tool("page_wait", tabId=mock_tab, url=url + "/mock.html?mock=3", selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"before-off"}'))
+    command("cra://debug?mcpScripts=off")
+    eventually(lambda: "page_mock" not in [t["name"] for t in client.call("tools/list")["result"]["tools"]])
+    check("page_mock is refused while mcpScripts=off", "page_mock is off" in failure(client.tool("page_mock", tabId=mock_tab, action="list")))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("turning mcpScripts=off immediately restores live responses",
+          eventually(lambda: '"source":"server"' in value(client.tool("page_read", tabId=mock_tab))["text"]))
+    command("cra://debug?mcpScripts=on")
+    eventually(lambda: "page_mock" in [t["name"] for t in client.call("tools/list")["result"]["tools"]])
+    check("turning mcpScripts=off cleared active mocks permanently", value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0)
+
+    # Disconnecting the MCP client that installed a mock clears it even while another client stays connected.
+    second = Client()
+    value(second.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"second-client"}'))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    eventually(lambda: '{"source":"second-client"}' in js(mock_tab, "document.getElementById('mock-out').textContent"))
+    second.close()
+    check("client disconnect clears that client's mocks",
+          eventually(lambda: value(client.tool("page_mock", tabId=mock_tab, action="list")).get("count") == 0))
+    value(client.tool("page_click", tabId=mock_tab, selector="#mock-fetch-live", changes=False))
+    check("after client disconnect live server responds again",
+          eventually(lambda: '"source":"server"' in js(mock_tab, "document.getElementById('mock-out').textContent")))
+
+    # Windowless and sidebar tab close clean up cleanly.
+    wl_mock = value(client.tool("tab_open", url=url + "/mock.html?mock-wl", windowless=True))["tabId"]
+    value(client.tool("page_wait", tabId=wl_mock, selector="#mock-fetch-live", state="visible"))
+    value(client.tool("page_mock", tabId=wl_mock, action="set", url="/api/mock-live", body='{"source":"wl-mock"}'))
+    value(client.tool("page_click", tabId=wl_mock, selector="#mock-fetch-live", changes=False))
+    check("windowless tab mocks requests",
+          eventually(lambda: '{"source":"wl-mock"}' in js(wl_mock, "document.getElementById('mock-out').textContent")))
+    check("windowless tab with active mock closes cleanly", value(client.tool("tab_close", tabId=wl_mock)).get("status") == "closed")
+    value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"sidebar-close"}'))
+    check("sidebar tab with active mock closes cleanly", value(client.tool("tab_close", tabId=mock_tab)).get("status") == "closed")
+    check("closed mocked tab is no longer reachable", "No tab with that tabId" in failure(client.tool("page_mock", tabId=mock_tab, action="list")))
 
     # Opt-in pre-navigation capture on tab_open (normal, split, and windowless clean+viewport) and page_navigate.
     cap_open = value(client.tool("tab_open", url=url + "/pre-capture-redirect?token=start_secret", captureNetwork=True))

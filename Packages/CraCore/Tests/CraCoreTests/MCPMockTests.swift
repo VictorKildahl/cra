@@ -1,0 +1,402 @@
+import CraCore
+import Foundation
+import Testing
+
+struct MCPMockTests {
+    @Test func loopbackOriginAcceptsStrictLoopbackAndFormatsCanonicalStrings() throws {
+        let localDefault = try #require(LoopbackOrigin(urlString: "http://localhost/app?x=1#frag"))
+        #expect(localDefault.scheme == "http" && localDefault.host == "localhost" && localDefault.port == 80)
+        #expect(localDefault.originString == "http://localhost")
+        #expect(localDefault == LoopbackOrigin(urlString: "HTTP://LOCALHOST:80/other"))
+        #expect(localDefault.isSameOrigin(as: "http://localhost:80"))
+        #expect(!localDefault.isSameOrigin(as: "https://localhost"))
+        #expect(!localDefault.isSameOrigin(as: "http://127.0.0.1"))
+
+        let tlsExplicit = try #require(LoopbackOrigin(urlString: "https://localhost:443/api"))
+        #expect(tlsExplicit.port == 443 && tlsExplicit.originString == "https://localhost")
+        #expect(try #require(LoopbackOrigin(urlString: "http://localhost:443")).originString == "http://localhost:443")
+        #expect(try #require(LoopbackOrigin(urlString: "https://localhost:80")).originString == "https://localhost:80")
+
+        let ipv4 = try #require(LoopbackOrigin(urlString: "http://127.0.0.1:3000"))
+        #expect(ipv4.host == "127.0.0.1" && ipv4.port == 3000 && ipv4.originString == "http://127.0.0.1:3000")
+
+        let ipv6 = try #require(LoopbackOrigin(urlString: "https://[::1]:8443/v1"))
+        #expect(ipv6.scheme == "https" && ipv6.host == "::1" && ipv6.port == 8443)
+        #expect(ipv6.originString == "https://[::1]:8443")
+        #expect(try #require(LoopbackOrigin(urlString: "http://[::1]")).originString == "http://[::1]")
+    }
+
+    @Test func loopbackOriginRejectsNonLoopbackBypassAndMalformedInputs() {
+        let rejected = [
+            "",
+            " http://localhost:3000",
+            "http://localhost:3000 ",
+            "http://localhost:3000\n/api",
+            "http://localhost:3000\0/api",
+            "ws://localhost:3000",
+            "ftp://localhost",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "data:text/html,hi",
+            "about:blank",
+            "http:localhost:3000",
+            "http:///localhost:3000",
+            "//localhost:3000",
+            "/api/items",
+            "http://example.com",
+            "https://example.com:3000",
+            "http://0.0.0.0:3000",
+            "http://127.0.0.2:3000",
+            "http://127.1:3000",
+            "http://0177.0.0.1:3000",
+            "http://[::ffff:127.0.0.1]:3000",
+            "http://[0:0:0:0:0:0:0:1]:3000",
+            "http://::1:3000",
+            "http://[::1]extra:3000",
+            "http://[::1",
+            "http://localhost.:3000",
+            "http://sub.localhost:3000",
+            "http://localhost.localdomain:3000",
+            "http://%6cocalhost:3000",
+            "http://127.0.0.%31:3000",
+            "http://user@localhost:3000",
+            "http://user:pass@localhost:3000",
+            "http://evil.com@localhost:3000",
+            "http://localhost@evil.com:3000",
+            "http://localhost\\@evil.com:3000",
+            "http://*.localhost:3000",
+            "http://localhost:*/api",
+            "http://*:3000/api",
+            "*://localhost:3000/api",
+            "http://localhost:",
+            "http://localhost:0",
+            "http://localhost:080",
+            "http://localhost:65536",
+            "http://localhost:+80",
+            "http://localhost:abc",
+            "http://localhost:80:80",
+        ]
+        for url in rejected {
+            #expect(LoopbackOrigin(urlString: url) == nil, "Expected nil for \(url)")
+        }
+    }
+
+    @Test func parseRuleURLNormalizesAndEnforcesSameOriginAndWildcardPlacement() throws {
+        let origin = try #require(LoopbackOrigin(urlString: "http://localhost:3000/app"))
+        let defaultPortOrigin = try #require(LoopbackOrigin(urlString: "http://localhost/app"))
+        let ipv6Origin = try #require(LoopbackOrigin(urlString: "https://[::1]:8443"))
+
+        #expect(MCPMock.parseRuleURL("/api/items", tabOrigin: origin) == "http://localhost:3000/api/items")
+        #expect(MCPMock.parseRuleURL("/", tabOrigin: origin) == "http://localhost:3000/")
+        #expect(MCPMock.parseRuleURL("/?page=*", tabOrigin: origin) == "http://localhost:3000/?page=*")
+        #expect(MCPMock.parseRuleURL("http://localhost:3000", tabOrigin: origin) == "http://localhost:3000/")
+        #expect(MCPMock.parseRuleURL("http://localhost:3000?a=1", tabOrigin: origin) == "http://localhost:3000/?a=1")
+        #expect(MCPMock.parseRuleURL("HTTP://LOCALHOST:3000/Api/*", tabOrigin: origin) == "http://localhost:3000/Api/*")
+        #expect(MCPMock.parseRuleURL("http://localhost:80/api", tabOrigin: defaultPortOrigin) == "http://localhost/api")
+        #expect(MCPMock.parseRuleURL("/v1/*", tabOrigin: ipv6Origin) == "https://[::1]:8443/v1/*")
+
+        let maxLenPath = "/" + String(repeating: "a", count: MCPMock.maxURLPatternBytes - 1)
+        #expect(MCPMock.parseRuleURL(maxLenPath, tabOrigin: origin) == "http://localhost:3000" + maxLenPath)
+        #expect(MCPMock.parseRuleURL(maxLenPath + "a", tabOrigin: origin) == nil)
+
+        for bad in [
+            "",
+            " /api",
+            "/api ",
+            "/api\r\n",
+            "/api\0",
+            "/api\t",
+            "/api space",
+            "/api#section",
+            "http://localhost:3000/api#section",
+            "//localhost:3000/api",
+            "//evil.com/api",
+            "api/no-leading-slash",
+            "https://localhost:3000/api",
+            "http://localhost:3001/api",
+            "http://127.0.0.1:3000/api",
+            "https://example.com/api",
+            "http://*.localhost:3000/api",
+            "http://localhost:*/api",
+            "http://localhost:3000*",
+        ] {
+            #expect(MCPMock.parseRuleURL(bad, tabOrigin: origin) == nil, "Expected nil for \(bad)")
+        }
+    }
+
+    @Test func problemValidatesActionsMutualExclusionBudgetsContentTypeAndHeaders() {
+        // Constants match specification.
+        #expect(MCPMock.maxRulesPerTab == 32)
+        #expect(MCPMock.maxBodyBytes == 65_536)
+        #expect(MCPMock.maxTotalBodyBytesPerTab == 262_144)
+        #expect(MCPMock.maxHeaderCount == 16)
+        #expect(MCPMock.maxHeaderNameBytes == 128)
+        #expect(MCPMock.maxHeaderValueBytes == 2048)
+        #expect(MCPMock.maxURLPatternBytes == 2048)
+        #expect(MCPMock.disabledReason == "page_mock is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages.")
+
+        // Missing / bad action / unknown key.
+        #expect(MCPMock.problem(arguments: [:]) == "page_mock needs action.")
+        #expect(MCPMock.problem(arguments: ["action": 1]) == "action must be a string.")
+        #expect(MCPMock.problem(arguments: ["action": "reset"]) == "action must be one of set, list, clear.")
+        #expect(MCPMock.problem(arguments: ["action": "list", "bogus": 1]) == "page_mock has no argument bogus.")
+
+        // list forbids all extra keys.
+        #expect(MCPMock.problem(arguments: ["tabId": "t", "action": "list"]) == nil)
+        #expect(MCPMock.problem(arguments: ["tabId": "t", "action": "list", "url": "/a"]) != nil)
+
+        // clear forbids response keys and forbids method without url.
+        #expect(MCPMock.problem(arguments: ["action": "clear"]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "clear", "url": "/a", "method": "GET"]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "clear", "method": "GET"]) == "method in clear requires url.")
+        for key in ["status", "body", "contentType", "headers", "error"] {
+            #expect(MCPMock.problem(arguments: ["action": "clear", key: key == "status" ? 200 : key == "headers" ? [:] : "x"]) != nil)
+        }
+        #expect(MCPMock.problem(arguments: ["action": "clear", "url": 123]) == "url must be a string.")
+        #expect(MCPMock.problem(arguments: ["action": "clear", "method": "TRACE", "url": "/a"]) != nil)
+
+        // set requires url and validates error mutual exclusion.
+        #expect(MCPMock.problem(arguments: ["action": "set"]) == "set needs url.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": ""]) == "url must not be empty.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a\n"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a#b"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "//evil.com"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "https://example.com/a"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": String(repeating: "a", count: 2049)]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "method": 1]) == "method must be a string.")
+
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "error": 1]) == "error must be a string.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "error": "Unknown"]) != nil)
+        for key in ["status", "body", "contentType", "headers"] {
+            #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "error": "Failed", key: key == "status" ? 200 : key == "headers" ? [:] : "x"])
+                    == "error cannot be combined with status, body, contentType or headers.")
+        }
+
+        // status and body rules.
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": "200"]) == "status must be a whole number.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 200.5]) == "status must be a whole number.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 199]) == "status must be at least 200.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 600]) == "status must be at most 599.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 204, "body": ""]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 204, "body": "x"]) == "HTTP 204 responses cannot have a body.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 304, "body": "x"]) == "HTTP 304 responses cannot have a body.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "body": 123]) == "body must be a string.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "body": String(repeating: "a", count: MCPMock.maxBodyBytes)]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "body": String(repeating: "a", count: MCPMock.maxBodyBytes + 1)]) != nil)
+
+        // contentType rules.
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": 1]) == "contentType must be a string.")
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": "  "]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": "text/plain\r\nX-Inject: 1"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": "text/plain\0"]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": String(repeating: "a", count: 257)]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "contentType": "text/plain", "headers": ["content-type": "application/json"]])
+                == "Give either contentType or a Content-Type header, not both.")
+
+        // headers validation.
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Num": 42]]) == MCPMock.headersTypeError)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Bad Name": "1"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [":status": "200"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["": "1"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [String(repeating: "a", count: 129): "1"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Foo": "1", "x-foo": "2"]]) != nil)
+        for hop in ["Content-Length", "transfer-encoding", "Connection", "Keep-Alive", "Host"] {
+            #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": [hop: "val"]]) != nil)
+        }
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-OK": "a\tb"]]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Bad": "a\rb"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Bad": "a\nb"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Bad": "a\0b"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Bad": "a\u{0007}b"]]) != nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": ["X-Big": String(repeating: "a", count: 2049)]]) != nil)
+
+        var seventeen: [String: String] = [:]
+        for i in 1...17 { seventeen["X-H\(i)"] = "v" }
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "headers": seventeen]) != nil)
+
+        // Location header syntax checks.
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 302, "headers": ["Location": "/next?ok=1"]]) == nil)
+        #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 302, "headers": ["Location": "http://localhost:3000/next"]]) == nil)
+        for badLocation in ["", "//evil.com/x", "/\\evil.com", "https://evil.com/x", "javascript:alert(1)", "/bad path", "/bad\tpath"] {
+            #expect(MCPMock.problem(arguments: ["action": "set", "url": "/a", "status": 302, "headers": ["location": badLocation]]) != nil, "Expected rejection for \(badLocation)")
+        }
+    }
+
+    @Test func storeEnforcesSameOriginRedirectsBudgetsAndReplacement() throws {
+        var store = MCPMockStore()
+        let tab = "http://localhost:3000/dashboard"
+
+        // Non-loopback tab URL refused.
+        if case .success = store.set(arguments: ["url": "/api", "body": "{}"], tabURL: "https://example.com") {
+            Issue.record("Expected non-loopback tab to be refused")
+        }
+
+        // Cross-origin rule URL refused.
+        if case .success = store.set(arguments: ["url": "http://127.0.0.1:3000/api", "body": "{}"], tabURL: tab) {
+            Issue.record("Expected cross-origin loopback rule URL to be refused")
+        }
+
+        // Cross-origin Location redirect refused against tabOrigin.
+        if case .success = store.set(arguments: ["url": "/redir", "status": 302, "headers": ["Location": "http://127.0.0.1:3000/other"]], tabURL: tab) {
+            Issue.record("Expected cross-origin loopback Location header to be refused")
+        }
+        if case .success = store.set(arguments: ["url": "/redir", "status": 302, "headers": ["Location": "http://localhost:3001/other"]], tabURL: tab) {
+            Issue.record("Expected cross-port Location header to be refused")
+        }
+        _ = try store.set(arguments: ["url": "/redir", "status": 302, "headers": ["Location": "http://localhost:3000/done"]], tabURL: tab).get()
+        store.clearAll()
+
+        // Rule count limit (32) + replacing existing key works at 32.
+        for i in 1...MCPMock.maxRulesPerTab {
+            _ = try store.set(arguments: ["url": "/r/\(i)", "body": "{}"], tabURL: tab).get()
+        }
+        #expect(store.rules.count == 32)
+        if case .success = store.set(arguments: ["url": "/r/33", "body": "{}"], tabURL: tab) {
+            Issue.record("Expected 33rd rule to fail")
+        }
+        let updated = try store.set(arguments: ["url": "/r/1", "body": "{\"v\":2}"], tabURL: tab).get()
+        #expect(updated["status"] as? String == "updated")
+        #expect(store.rules.count == 32)
+        store.clearAll()
+
+        // Total body byte budget (262,144) deducts replaced rule's old bytes before checking.
+        let chunk = String(repeating: "a", count: 65_536)
+        for i in 1...4 {
+            _ = try store.set(arguments: ["url": "/b/\(i)", "body": chunk], tabURL: tab).get()
+        }
+        #expect(store.totalBodyBytes == 262_144)
+        if case .success = store.set(arguments: ["url": "/b/5", "body": "x"], tabURL: tab) {
+            Issue.record("Expected total body budget overflow to fail")
+        }
+        // Replacing /b/1 with 65,536 bytes succeeds because its old 65,536 bytes are deducted first.
+        _ = try store.set(arguments: ["url": "/b/1", "body": chunk], tabURL: tab).get()
+        #expect(store.totalBodyBytes == 262_144)
+    }
+
+    @Test func storePrecedenceGlobCdpParamsClearAndNavigation() throws {
+        var store = MCPMockStore()
+        let tab = "http://localhost:3000/app"
+        #expect(store.cdpEnableParams() == nil)
+        #expect(!store.shouldClearOnNavigation(to: "https://example.com"))
+
+        // Install rules exercising all precedence tiers:
+        // 1. Exact pattern beats wildcard (even with method).
+        // 2. Specific method beats nil method.
+        // 3. More literal chars beats fewer literal chars.
+        // 4. Newest rule beats older rule on tie.
+        _ = try store.set(arguments: ["url": "/api/*", "body": "broad"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/api/*/detail", "body": "more-literals"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/api/*", "method": "GET", "body": "get-broad"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/api/items/*", "body": "items-wildcard"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/api/items/1", "body": "exact"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/fail", "error": "ConnectionRefused"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/empty", "status": 204], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/empty-body-200", "status": 200, "body": "", "contentType": "text/plain"], tabURL: tab).get()
+
+        // cdpEnableParams deduplicates patterns (/api/* appears once for nil and GET).
+        let enable = try #require(store.cdpEnableParams())
+        let patterns = try #require(enable["patterns"] as? [[String: String]])
+        #expect(patterns.count == 7)
+        #expect(patterns.allSatisfy { $0["requestStage"] == "Request" })
+
+        // Precedence checks.
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/api/items/1", method: "get") {
+            #expect(params["responseCode"] as? Int == 200)
+            #expect(params["body"] as? String == Data("exact".utf8).base64EncodedString())
+            let headers = try #require(params["responseHeaders"] as? [[String: String]])
+            #expect(headers == [["name": "Content-Type", "value": "application/json; charset=utf-8"]])
+        } else {
+            Issue.record("Expected exact rule to win")
+        }
+
+        // Specific method GET on /api/* beats nil method /api/*/detail.
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/api/users/detail", method: "GET") {
+            #expect(params["body"] as? String == Data("get-broad".utf8).base64EncodedString())
+        } else {
+            Issue.record("Expected specific method GET to beat nil method with more literals")
+        }
+
+        // For POST (no specific method rule), /api/*/detail has more literals than /api/*.
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/api/users/detail", method: "POST") {
+            #expect(params["body"] as? String == Data("more-literals".utf8).base64EncodedString())
+        } else {
+            Issue.record("Expected more literal chars to win for POST")
+        }
+
+        // Equal exactness, method, and literal count -> newest rule wins.
+        _ = try store.set(arguments: ["url": "/tie/*/end", "body": "first-tie"], tabURL: tab).get()
+        _ = try store.set(arguments: ["url": "/tie/mid/*", "body": "second-tie"], tabURL: tab).get()
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/tie/mid/end", method: "GET") {
+            #expect(params["body"] as? String == Data("second-tie".utf8).base64EncodedString())
+        } else {
+            Issue.record("Expected newest rule to win tie")
+        }
+
+        // Fail resolution.
+        if case .fail(let params) = store.resolution(forURL: "http://localhost:3000/fail", method: "GET") {
+            #expect(params["errorReason"] as? String == "ConnectionRefused")
+        } else {
+            Issue.record("Expected fail resolution")
+        }
+
+        // 204 and empty 200 omit body in CDP params.
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/empty", method: "GET") {
+            #expect(params["responseCode"] as? Int == 204)
+            #expect(params["body"] == nil)
+            #expect(params["responseHeaders"] == nil)
+        } else {
+            Issue.record("Expected 204 fulfill")
+        }
+        if case .fulfill(let params) = store.resolution(forURL: "http://localhost:3000/empty-body-200", method: "GET") {
+            #expect(params["body"] == nil)
+            let headers = try #require(params["responseHeaders"] as? [[String: String]])
+            #expect(headers == [["name": "Content-Type", "value": "text/plain"]])
+        } else {
+            Issue.record("Expected 200 empty body fulfill")
+        }
+
+        // Cross-origin and unmatched requests continueRequest.
+        if case .continueRequest = store.resolution(forURL: "http://127.0.0.1:3000/api/items/1", method: "GET") {} else {
+            Issue.record("Expected cross-origin request to continue")
+        }
+        if case .continueRequest = store.resolution(forURL: "http://localhost:3000/unmatched", method: "GET") {} else {
+            Issue.record("Expected unmatched request to continue")
+        }
+
+        // listPayload omits large inline bodies and reports counts/bytes.
+        let list = store.listPayload()
+        #expect(list["origin"] as? String == "http://localhost:3000")
+        #expect(list["count"] as? Int == store.rules.count)
+        #expect((list["rules"] as? [[String: Any]])?.count == store.rules.count)
+
+        // shouldClearOnNavigation is false same-origin, true cross-origin.
+        #expect(!store.shouldClearOnNavigation(to: "http://localhost:3000/other?x=1"))
+        #expect(store.shouldClearOnNavigation(to: "http://127.0.0.1:3000/app"))
+        #expect(store.shouldClearOnNavigation(to: "https://example.com"))
+
+        // clear with (url, method) removes only matching method, then clear with url removes remaining.
+        let clearedGet = try store.clear(arguments: ["url": "/api/*", "method": "GET"], tabURL: tab).get()
+        #expect(clearedGet["removed"] as? Int == 1)
+        let clearedWild = try store.clear(arguments: ["url": "/api/*"], tabURL: tab).get()
+        #expect(clearedWild["removed"] as? Int == 1)
+
+        // clear without url clears everything and resets origin.
+        let clearedAll = try store.clear(arguments: [:], tabURL: tab).get()
+        #expect(clearedAll["remaining"] as? Int == 0)
+        #expect(store.origin == nil && store.rules.isEmpty && store.cdpEnableParams() == nil)
+        #expect(!store.shouldClearOnNavigation(to: "https://example.com"))
+    }
+
+    @Test func globMatchHandlesIterativeWildcardsAndLiteralQuestionMarks() {
+        #expect(MCPMock.globMatch(pattern: "http://localhost:3000/*", text: "http://localhost:3000/"))
+        #expect(MCPMock.globMatch(pattern: "http://localhost:3000/*", text: "http://localhost:3000/a/b?x=1"))
+        #expect(MCPMock.globMatch(pattern: "http://localhost:3000/a**b", text: "http://localhost:3000/ab"))
+        #expect(MCPMock.globMatch(pattern: "http://localhost:3000/items?id=1", text: "http://localhost:3000/items?id=1"))
+        #expect(!MCPMock.globMatch(pattern: "http://localhost:3000/items?id=1", text: "http://localhost:3000/itemsXid=1"))
+        // Pathological backtracking case stays O(N*M) and finishes instantaneously.
+        let manyStars = String(repeating: "a*", count: 40) + "b"
+        let manyAs = String(repeating: "a", count: 80)
+        #expect(!MCPMock.globMatch(pattern: manyStars, text: manyAs))
+        #expect(MCPMock.globMatch(pattern: manyStars, text: manyAs + "b"))
+    }
+}

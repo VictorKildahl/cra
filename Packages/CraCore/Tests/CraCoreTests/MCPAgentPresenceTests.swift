@@ -26,6 +26,11 @@ struct MCPAgentPresenceTests {
         #expect(say("page_viewport", ["colorScheme": "dark"], site: nil) == "Claude Code is adjusting the viewport")
         #expect(say("page_viewport", ["reset": true]) == "Claude Code is resetting the viewport on grindnotes.com")
         #expect(say("page_viewport", ["reset": true], site: nil) == "Claude Code is resetting the viewport")
+        #expect(say("page_evaluate") == "Claude Code is running a script on grindnotes.com")
+        #expect(say("page_mock", ["action": "set"], site: "localhost") == "Claude Code is mocking requests on localhost")
+        #expect(say("page_mock", ["action": "clear"], site: "localhost") == "Claude Code is clearing mocks on localhost")
+        #expect(say("page_mock", ["action": "list"], site: "localhost") == "Claude Code is checking mocks on localhost")
+        #expect(say("page_mock", ["action": "set"], site: nil) == "Claude Code is mocking requests")
         // Upload paths are the user's files: never in the toast.
         #expect(say("page_upload", ["paths": ["/Users/me/secret.pdf"]]) == "Claude Code is uploading a file to grindnotes.com")
         #expect(say("something_new") == "Claude Code is using Cra")

@@ -216,6 +216,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
+| `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
 a target: ref, selector or x/y.`).
@@ -479,6 +480,32 @@ box (such as `display: none` or `display: contents`) keep their styles and retur
 `"boxUnavailable": true` with a `"note"` instead of `"box"`. Both domains are disabled as soon as
 the call finishes, and responses stay inline under the 200 KB UTF-8 limit with
 `contentTrust: "untrusted"`.
+
+### Request mocking
+
+`page_mock` intercepts matching HTTP(S) requests on a loopback tab (`localhost`, `127.0.0.1`, or
+`[::1]`) through DevTools' `Fetch` domain without hitting the network, only while **Settings ▸
+Agents ▸ Let agents run JavaScript in pages** is on (off by default; hidden from `tools/list` and
+refused while off). Non-loopback pages, cross-origin URLs, `file://` URLs, cross-origin `Location`
+redirects, and WebKit tabs are refused, and responses are inline only (no local disk reads).
+
+- **`set`**: installs or replaces a rule keyed by `(url, method)`. `url` must be a `/path` on the
+  tab's origin or a full same-origin loopback URL (`*` wildcards allowed in path or query, never in
+  scheme, host, or port). Optional `method` restricts to `GET`, `POST`, `PUT`, `PATCH`, `DELETE`,
+  `HEAD`, or `OPTIONS`. Fulfil with `status` (`200`–`599`, default `200`), inline UTF-8 `body` (at
+  most 64 KiB; forbidden on `204`/`304`), `contentType` (at most 256 B; defaults to
+  `application/json; charset=utf-8` when `body` is non-empty), and up to 16 `headers` (no
+  hop-by-hop headers; `Location` must be `/path` or same-origin), or fail with `error` (`Failed`,
+  `Aborted`, `TimedOut`, `ConnectionRefused`, or `InternetDisconnected`, mutually exclusive with
+  response fields). Matching picks exact URLs over wildcards, specific `method` over any method,
+  more literal characters over fewer, then newest.
+- **`list`** and **`clear`**: `list` returns active rules and byte totals without dumping full
+  bodies; `clear` removes matching `(url, optional method)` rules, or all rules when `url` is
+  omitted.
+
+Rules are bounded to 32 rules and 256 KiB of response bodies per tab, persist across same-origin
+navigations and reloads, and clear automatically on cross-origin navigation, tab close or sleep,
+turning **Let agents run JavaScript in pages** off, or when the client's MCP session disconnects.
 
 ## From a shell (`cra`)
 
