@@ -144,7 +144,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         self.onClose = onClose
         super.init(frame: .zero)
         addSubview(card)
-        glyph.image = SidebarSymbols.image("magnifyingglass", size: 13)
+        glyph.image = SidebarSymbols.addressImage("magnifyingglass", size: 13)
         glyph.contentTintColor = .secondaryLabelColor
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
