@@ -30,6 +30,15 @@ extension MainWindowController {
         }
     }
 
+    /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
+    /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
+    func refreshShadow() {
+        guard let w = window else { return }
+        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
+        let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
+        if w.hasShadow != shadow { w.hasShadow = shadow }
+    }
+
     func refresh() {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
@@ -82,10 +91,7 @@ extension MainWindowController {
             shell.setSpaceTheme(palette)
         }
 
-        // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
-        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
-        let shadow = WindowShadow.casts(seeThrough: palette.vibrant, powerSaving: saving)
-        if let w = window, w.hasShadow != shadow { w.hasShadow = shadow }
+        refreshShadow()
 
         let ring = NSColor(space.theme.shadedDark)
         if shell.focusRingColor != ring { shell.focusRingColor = ring }

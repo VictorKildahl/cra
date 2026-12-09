@@ -2409,6 +2409,9 @@
 #1067  Tests/TidyTitlesServiceTests.swift::optionDropCopiesTab  3ced10e12f2c
 #1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::onBatteryActsOnlyOnBattery  33c887513692
 #1068  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::theChoiceIsKeptInTwoSwitches  aa6a2b6265c3
+#1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aFlatFillIsOpaque  054d66be94b5
+#1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aLiveBlurIsNot  567ffc14db6e
+#1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aSwipeIsNot  4f27b63b664b
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::everyOtherWindowKeepsItsShadow  1018dad8e5f7
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::powerSavingDropsASeeThroughWindowsShadow  c661240a08f9
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
