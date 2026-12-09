@@ -435,7 +435,8 @@ final class CommandBarView: NSView {
             let space: Space?
             switch s.kind {
             case .switchSpace(let id), .moveToSpace(let id): space = c.store.space(id)
-            case .switchToTab where s.spaceID != c.focusedSpaceID: space = s.spaceID.flatMap(c.store.space)
+            case .switchToTab where s.spaceID != c.focusedSpaceID, .moveToFolder, .archived where !compact:
+                space = s.spaceID.flatMap(c.store.space)
             default: space = nil
             }
             r.show(s, icon: icon, selected: i == c.selectedIndex, highlight: highlight,
@@ -962,8 +963,27 @@ final class CommandBarRowView: NSView {
         }
         let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
                                           attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
-        if !compact {
-            t.append(NSAttributedString(string: Self.detail(s), attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
+        let detail = compact ? "" : Self.detail(s)
+        t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
+        // These rows embed the Space name in a path or in the archive details. Keep its icon with
+        // that text when the label truncates; the trailing "Restore" command has its own meaning.
+        if let image = spaceIcon.image {
+            let offset: Int?
+            switch s.kind {
+            case .moveToFolder: offset = FolderMoveTarget.titlePrefix.utf16.count
+            case .archived:
+                offset = detail.range(of: " · ").map { s.title.utf16.count + detail[..<$0.upperBound].utf16.count }
+            default: offset = nil
+            }
+            if let offset {
+                let attachment = NSTextAttachment()
+                attachment.image = image
+                attachment.bounds = NSRect(origin: NSPoint(x: 0, y: -2), size: image.size)
+                let glyph = NSMutableAttributedString(attachment: attachment)
+                glyph.append(NSAttributedString(string: " ", attributes: t.attributes(at: offset, effectiveRange: nil)))
+                t.insert(glyph, at: offset)
+                spaceIcon.image = nil
+            }
         }
         label.attributedStringValue = t
         let isTab = s.tabID != nil

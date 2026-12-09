@@ -6,7 +6,7 @@ expect-log loaded 127\.0\.0\.1
 cra://debug?spacesMenuChange=add&title=Dev&symbol=terminal.fill
 cra://debug?spacesMenuChange=add&title=Home&emoji=%F0%9F%8F%A0
 cra://debug?spacesMenuChange=add&title=Plain
-cra://debug?menuRows=Spaces&icons=1&label=choices
+cra://debug?menuRows=Spaces&icons=visible&label=choices
 expect-log menu rows choices: .*\|\[icon\]Dev\|\[icon\]Home\|Plain\|
 cra://debug?tabMenu=1&label=choices&icons=1
 expect-log tab menu choices Move to: .*\|\[icon\]Dev\|\[icon\]Home\|Plain\|──\|New Space…$
@@ -19,5 +19,5 @@ cra://debug?commandBarPill=0
 expect-log command bar pill 0: lead=Focus on tile=1 pill=\[icon\] Dev gap=10\.0 height=24\.0$
 cra://dismiss
 cra://debug?menuPress=Spaces/Dev
-cra://debug?menuRows=Spaces&marks=1&icons=1&label=selected
+cra://debug?menuRows=Spaces&marks=1&icons=visible&label=selected
 expect-log menu rows selected: .*\|✓\[icon\]Dev\|\[icon\]Home\|Plain\|

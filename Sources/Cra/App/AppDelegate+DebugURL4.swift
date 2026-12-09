@@ -379,12 +379,14 @@ extension AppDelegate {
             }
             let marks = dict["marks"] == "1"
             let icons = dict["icons"] == "1"
+            let visibleIcons = dict["icons"] == "visible"
             let tips = dict["tips"] == "1"
             let withHidden = dict["hidden"] == "1"
             let rows: [String] = menu?.items.filter { withHidden || !$0.isHidden }.map { item -> String in
                 if item.isSeparatorItem { return "──" }
                 let mark = marks && item.state == .on ? "✓" : ""
-                let icon = icons && item.requestsVisibleImage ? "[icon]" : ""
+                let hasIcon = (icons && item.image != nil) || (visibleIcons && item.requestsVisibleImage)
+                let icon = hasIcon ? "[icon]" : ""
                 let tip = tips && item.toolTip != nil ? "[tip]" : ""
                 let disabled = marks && !item.isEnabled ? " (off)" : ""
                 let hidden = item.isHidden ? (item.allowsKeyEquivalentWhenHidden ? " (hidden, keys)" : " (hidden)") : ""
