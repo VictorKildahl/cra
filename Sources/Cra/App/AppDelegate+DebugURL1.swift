@@ -468,11 +468,17 @@ extension AppDelegate {
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
         if let v = dict["liquidGlassSidebarControls"] { store.settings.liquidGlassSidebarControls = v == "on"; return true }
+        if let value = dict["sidebarGlassOpacity"].flatMap(Double.init) {
+            store.settings.sidebarGlassOpacity = AppSettings.clampedSidebarGlassOpacity(value)
+            return true
+        }
         if let label = dict["sidebarControlMaterials"] {
             func material(_ view: String) -> String {
                 guard let host = ViewSnapshot.find(view, in: main.window) else { return "hidden" }
                 #if compiler(>=6.2)
-                if #available(macOS 26, *), host.subviews.contains(where: { $0 is NSGlassEffectView }) { return "glass" }
+                if #available(macOS 26, *), let glass = host.subviews.first(where: { $0 is NSGlassEffectView }) {
+                    return "glass@\(Int((glass.alphaValue * 100).rounded()))"
+                }
                 #endif
                 return "flat"
             }

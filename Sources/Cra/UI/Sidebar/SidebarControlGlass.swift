@@ -10,13 +10,14 @@ final class SidebarControlGlass {
         return false
     }
 
-    static func isEnabled(in settings: AppSettings) -> Bool {
-        isSupported && settings.liquidGlassSidebarControls && !ReduceTransparency.shared.isOn
+    static func opacity(in settings: AppSettings) -> CGFloat? {
+        guard isSupported, settings.liquidGlassSidebarControls, !ReduceTransparency.shared.isOn else { return nil }
+        return CGFloat(AppSettings.clampedSidebarGlassOpacity(settings.sidebarGlassOpacity) / 100)
     }
 
     private var background: NSView?
 
-    func show(in host: NSView, dark: Bool, tint: NSColor? = nil) {
+    func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil) {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
             let glass: GlassBackground
@@ -34,6 +35,7 @@ final class SidebarControlGlass {
                 host.addSubview(glass, positioned: .below, relativeTo: nil)
                 background = glass
             }
+            if glass.alphaValue != opacity { glass.alphaValue = opacity }
             let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
             if glass.appearance?.name != appearance { glass.appearance = NSAppearance(named: appearance) }
             if glass.tintColor != tint { glass.tintColor = tint }

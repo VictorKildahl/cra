@@ -868,7 +868,7 @@ final class SidebarTopBarView: NSView {
             chevron = nil
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
-        pill.usesLiquidGlass = compact && SidebarControlGlass.isEnabled(in: store.settings)
+        pill.glassOpacity = compact ? SidebarControlGlass.opacity(in: store.settings) : nil
         pill.isHidden = !compact
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
@@ -1130,7 +1130,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
     private let glassBackground = SidebarControlGlass()
-    var usesLiquidGlass = false { didSet { if usesLiquidGlass != oldValue { refreshFill() } } }
+    var glassOpacity: CGFloat? { didSet { if glassOpacity != oldValue { refreshFill() } } }
     /// The magnifier before "Search..." while there's no page (#1400).
     private let glass = SidebarFieldGlass()
     private var textLeading: CGFloat = 12
@@ -1279,8 +1279,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     private func refreshFill() {
         let highlighted = hovering || field != nil
-        if usesLiquidGlass {
-            glassBackground.show(in: self, dark: colors.isDark)
+        if let glassOpacity {
+            glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)
             layer?.backgroundColor = highlighted ? colors.pillHoverFill.cgColor : nil
         } else {
             glassBackground.remove()

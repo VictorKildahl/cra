@@ -135,8 +135,16 @@ struct TabsPane: View {
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
                 SettingsToggleRow("Liquid Glass sidebar controls",
-                                  detail: "Use clear glass for Favorites tiles and the address bar in the sidebar. Requires macOS 26 or later.",
-                                  isOn: $store.settings.liquidGlassSidebarControls, enabled: SidebarControlGlass.isSupported)
+                                  detail: "Adjust the opacity of Liquid Glass behind Favorites tiles and the sidebar address bar. Requires macOS 26 or later.",
+                                  isOn: $store.settings.liquidGlassSidebarControls, enabled: SidebarControlGlass.isSupported) {
+                    if store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported {
+                        HStack(spacing: 8) {
+                            Text("Glass opacity")
+                            SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
+                                                 clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%")
+                        }
+                    }
+                }
                 SettingsCardDivider()
                 // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
                 SettingsSwitchRow("Floating sidebar outline",
