@@ -644,6 +644,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// ⌃Space slid the hidden sidebar out and it hasn't gone back since: Esc or a click outside it sends it back (#1094).
     var floatingOpenedByKey = false
 
+    /// What had the keys when ⌃Space's ring took them (SidebarKeyRing, #1387): Esc gives them back.
+    weak var keyRingResponder: NSResponder?
+
     /// An MCP agent's pill at the bottom of the page (AgentPill): its face, what it does, Take Over (⌘.).
     lazy var windowAgentPill: AgentPill = {
         let pill = AgentPill()

@@ -2964,6 +2964,15 @@
 #1382  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::freeDownloadManagerInstalledGetsItsManifestWithoutAnImport  5f4313f021aa
 #1382  Tests/Scenarios/download-erased-by-extension.scenario  a841a593e629
 #1383  Tests/BrowserManagerLifecycleTests.swift::pageHistoryUnchangedCase  84483470ca35
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::aRingOnAGoneRowStartsFromAnEnd  0e4359ea86fc
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::arrowsWalkTheSidebarAndGoRound  fdca15ad2967
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::keysAsTheSidebarsFieldTakesThem  e00d12dacc5c
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::onlyTheSidebarsAddressStartsTheRing  1f067ab90f6e
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theFieldReadsSearchWhileTheRingIsUp  9b6193676b08
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theRingStartsOnTheOpenTab  9880ddf7490a
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::theStopsAreTheSidebarInOrder  6a64c39186eb
+#1387  Packages/CraCore/Tests/CraCoreTests/SidebarKeyRingTests.swift::whatEachKeyDoes  aa3f1a28db09
+#1387  Tests/Scenarios/sidebar-key-ring.scenario  c7781c75d170
 #1390  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::lightOneColourAtFullIntensityPassesArcsShareOfTheWallpaper  240ef5828a14
 #1393  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aPickedIconStaysInTheDockAndOffTheApp  b2f2687e8292
 #1393  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237

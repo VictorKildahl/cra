@@ -141,6 +141,10 @@ final class SidebarUIState {
     /// yellow/black dashed ring around it until the mouse picks another tab.
     var keyboardFocusID: UUID?
 
+    /// ⌃Space with the address in the sidebar (SidebarKeyRing, #1387): the row Arc's solid ring stands on while the
+    /// sidebar's field has the keys; nil while it doesn't.
+    var keyRing: SidebarKeyRing.Stop?
+
     @ObservationIgnored var onPointerOverDraggableChange: (Bool) -> Void = { _ in }
 
     /// Moving between rows, the next row's hover can arrive before the last

@@ -586,6 +586,26 @@ final class FocusRingLayer: CALayer {
         self.radius = radius
     }
 
+    /// ⌃Space's ring with the address in the sidebar (SidebarKeyRing, #1387): one solid 2 pt line in the space's ink,
+    /// as Arc 1.176 draws it (dark olive on a light space, white on a dark one), no dashes.
+    private(set) var ink = false
+
+    convenience init(ink color: NSColor, radius: CGFloat = CraMetrics.rowCorner) {
+        self.init()
+        ink = true
+        self.radius = radius
+        dashes.isHidden = true
+        setInk(color)
+    }
+
+    func setInk(_ color: NSColor) {
+        guard ink else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        yellow.strokeColor = color.cgColor
+        CATransaction.commit()
+    }
+
     convenience init(developer: Bool) {
         self.init()
         guard developer else { return }
@@ -827,7 +847,29 @@ class SidebarRowView: NSView {
     func setColors(_ c: SidebarColors) {
         guard c != colors else { return }
         colors = c
+        keyRingLayer?.setInk(c.textPrimary)
         refreshBackground()
+    }
+
+    /// ⌃Space's ring round the row while it is the ringed stop (SidebarKeyRing, #1387), round the fill.
+    private var keyRingLayer: FocusRingLayer?
+    var showsKeyRing: Bool { keyRingLayer != nil }
+
+    func setKeyRing(_ on: Bool) {
+        guard on != showsKeyRing else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard on else {
+            keyRingLayer?.removeFromSuperlayer()
+            keyRingLayer = nil
+            return
+        }
+        let r = FocusRingLayer(ink: colors.textPrimary)
+        r.frame = fillRect
+        r.zPosition = 11
+        layer?.addSublayer(r)
+        keyRingLayer = r
     }
 
     func refreshBackground() {
@@ -948,6 +990,12 @@ class SidebarRowView: NSView {
         super.layout()
         fillLayer.frame = fillFrame
         if shadowLayer.shadowOpacity > 0 { placeShadow() }
+        if let keyRingLayer {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            keyRingLayer.frame = fillRect
+            CATransaction.commit()
+        }
     }
 
     /// The box grown over Dia's gap, or back: it slides as the rows around it do, as Dia's closed group's box does

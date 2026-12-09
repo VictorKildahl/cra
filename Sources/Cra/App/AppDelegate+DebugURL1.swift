@@ -527,6 +527,12 @@ extension AppDelegate {
             CraLog.note("library click beside \(label): \(main.libraryClickBesideReadout())")
             return true
         }
+        // keyRing=<label>: ⌃Space's ring with the address in the sidebar (#1387), "sidebar key ring <label>: ring=<ringed row>
+        // drawn=<rows drawing it> field=<what the sidebar's field reads> keys=page|other".
+        if let label = dict["keyRing"] {
+            CraLog.note("sidebar key ring \(label): \(main.keyRingReadout)")
+            return true
+        }
         // developerRow=<label>: the shown list's first developer-mode tab, "row=<h> subtitle=shown|hidden inside=1|0
         // ring=1|0", whether its lines sit inside the row's fill at this Tab height and Text size (#1174).
         if let label = dict["developerRow"] {

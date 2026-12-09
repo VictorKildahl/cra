@@ -1,0 +1,83 @@
+# promise: #1387
+# Arc's Reveal Current Tab (⌃Space) with the address in the sidebar, as Arc 1.176.1 does it (measured 9 Dec 2026 with real
+# keys): the sidebar's field reads its search placeholder, a solid ring in the space's ink stands on the open tab, ↓ and ↑
+# walk it through the favorites, Pinned (a closed folder is one stop), New Tab and Today, and round from the last to the
+# first. Return on a folder opens it and keeps the ring, Return on a tab opens it and the field shows its address again,
+# Esc ends it, and a typed key opens the command bar with it. The decisions are CraCore SidebarKeyRing (SidebarKeyRingTests).
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["B1387000-0000-0000-0000-000000000001"],"spaces":[{"id":"B1387000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#D9C7A0"],"intensity":0.5,"noise":0,"appearance":"light","solid":true,"key":["#D9C7A0"]},"favoritesContainerID":"C1387000-0000-0000-0000-000000000011","pinnedContainerID":"C1387000-0000-0000-0000-000000000012","todayContainerID":"C1387000-0000-0000-0000-000000000013","createdAt":"2026-12-09T08:00:00Z"}],"items":[{"id":"C1387000-0000-0000-0000-000000000011","children":["E1387000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"B1387000-0000-0000-0000-000000000001"}}}}},{"id":"C1387000-0000-0000-0000-000000000012","children":["E1387000-0000-0000-0000-000000000002","F1387000-0000-0000-0000-000000000001","E1387000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"B1387000-0000-0000-0000-000000000001"}}}}},{"id":"C1387000-0000-0000-0000-000000000013","children":["E1387000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"B1387000-0000-0000-0000-000000000001"}}}}},{"id":"E1387000-0000-0000-0000-000000000001","parentID":"C1387000-0000-0000-0000-000000000011","title":"Fav One","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=fav","savedTitle":"Fav One","timeLastActiveAt":"2026-12-09T08:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=fav"}}}},{"id":"E1387000-0000-0000-0000-000000000002","parentID":"C1387000-0000-0000-0000-000000000012","title":"Pinned A","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=a","savedTitle":"Pinned A","timeLastActiveAt":"2026-12-09T08:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=a"}}}},{"id":"F1387000-0000-0000-0000-000000000001","parentID":"C1387000-0000-0000-0000-000000000012","title":"Box","children":["E1387000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"folder":{}}},{"id":"E1387000-0000-0000-0000-000000000004","parentID":"F1387000-0000-0000-0000-000000000001","title":"Inside","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=inside","savedTitle":"Inside","timeLastActiveAt":"2026-12-09T08:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=inside"}}}},{"id":"E1387000-0000-0000-0000-000000000003","parentID":"C1387000-0000-0000-0000-000000000012","title":"Pinned B","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=b","savedTitle":"Pinned B","timeLastActiveAt":"2026-12-09T08:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=b"}}}},{"id":"E1387000-0000-0000-0000-000000000005","parentID":"C1387000-0000-0000-0000-000000000013","title":"Today T","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47152/page.html?n=today","savedTitle":"Today T","timeLastActiveAt":"2026-12-09T08:00:00Z","savedURL":"http://127.0.0.1:47152/page.html?n=today"}}}}]}
+cra://debug?windowSize=1200x760
+wait 2
+cra://debug?clickRow=E1387000-0000-0000-0000-000000000003
+expect-log click row: Pinned B
+wait 1.5
+cra://debug?keyRing=before
+expect-log sidebar key ring before: ring=none drawn=- field=127\.0\.0\.1
+cra://action/revealTab
+expect-log sidebar key ring on: Pinned B
+wait 0.5
+cra://debug?keyRing=start
+expect-log sidebar key ring start: ring=Pinned B drawn=Pinned B field=Search\.\.\. keys=other$
+# ↓ to New Tab, Today, and round to the favorite.
+cra://debug?key=%EF%9C%81,125,0
+expect-log sidebar key ring: New Tab$
+cra://debug?key=%EF%9C%81,125,0
+expect-log sidebar key ring: Today T$
+cra://debug?key=%EF%9C%81,125,0
+expect-log sidebar key ring: Fav One$
+wait 0.5
+cra://debug?keyRing=favorite
+expect-log sidebar key ring favorite: ring=Fav One drawn=Fav One field=Search\.\.\.
+# ↑ goes back round, then up Today, New Tab and Pinned B to the closed folder.
+cra://debug?key=%EF%9C%80,126,0
+cra://debug?keyRing=back-round
+expect-log sidebar key ring back-round: ring=Today T 
+cra://debug?key=%EF%9C%80,126,0
+cra://debug?key=%EF%9C%80,126,0
+cra://debug?key=%EF%9C%80,126,0
+expect-log sidebar key ring: Box$
+wait 0.5
+cra://debug?keyRing=folder
+expect-log sidebar key ring folder: ring=Box drawn=Box field=
+# Return opens the folder and keeps the ring; its tab is the next stop.
+cra://debug?key=%0D,36,0
+expect-log sidebar key ring: opened Box$
+wait 0.5
+cra://debug?key=%EF%9C%81,125,0
+expect-log sidebar key ring: Inside$
+# Return opens the ringed tab and the field shows its address.
+cra://debug?key=%0D,36,0
+expect-log sidebar key ring off: Return$
+expect-log sidebar key ring opened: Inside$
+wait 1
+cra://debug?keyRing=opened
+expect-log sidebar key ring opened: ring=none drawn=- field=127\.0\.0\.1
+# Esc ends it.
+cra://action/revealTab
+cra://debug?keyRing=again
+expect-log sidebar key ring again: ring=Inside drawn=Inside field=Search\.\.\.
+cra://debug?key=%1B,53,0
+expect-log sidebar key ring off: Esc$
+# A typed key opens the command bar with it.
+wait 0.5
+cra://debug?keyRing=after-esc
+expect-log sidebar key ring after-esc: ring=none drawn=- field=127\.0\.0\.1
+cra://action/revealTab
+cra://debug?keyRing=typing
+expect-log sidebar key ring typing: ring=Inside 
+cra://debug?key=q,12,0
+expect-log sidebar key ring off: typing$
+wait 0.5
+cra://debug?commandBarField=typed
+expect-log command bar field typed: q$
+cra://dismiss
+wait 0.5
+# With the address in the toolbar ⌃Space only reveals the tab, as Arc's does.
+cra://action/toggleToolbar
+wait 1
+cra://action/revealTab
+wait 0.5
+cra://debug?keyRing=toolbar
+expect-log sidebar key ring toolbar: ring=none drawn=- field=hidden
+reject-log fault:
