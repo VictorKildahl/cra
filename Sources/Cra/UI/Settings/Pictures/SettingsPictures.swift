@@ -293,6 +293,56 @@ extension SettingsArt {
         }
     }
 
+    /// A miniature of the address field, four Favorites and the active tab.
+    static var liquidGlassSidebarControls: some View {
+        let t = ArtTint.lavender
+        let logos = [blue, red, green, purple]
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtLights().padding(.bottom, 1)
+                ArtTabRow(width: 46, title: 0.65, symbol: "magnifyingglass", ink: t.ink, height: 8)
+                    .background(glassSurface(opacity: 1))
+                HStack(spacing: 2) {
+                    ForEach(logos.indices, id: \.self) { i in
+                        ArtFavorite(logo: logos[i], width: 10, height: 9)
+                            .overlay(glassRim(opacity: 1))
+                    }
+                }
+                ArtTabRow(favicon: yellow, title: 0.65, height: 9)
+                    .background(glassSurface(opacity: 1))
+                ArtTabRow(favicon: blue, title: 0.45, height: 8)
+            }
+            .at(18, 3)
+        }
+    }
+
+    /// A closer look at the active row as the opacity slider moves.
+    static func glassOpacity(_ percent: Double) -> some View {
+        let t = ArtTint.lavender
+        let opacity = AppSettings.clampedSidebarGlassOpacity(percent) / 100
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 68, height: 36) {
+                ArtTabRow(favicon: yellow, width: 62, title: 0.65, height: 15, text: 1.35)
+                    .background(glassSurface(opacity: opacity))
+                ArtTabRow(favicon: blue, width: 62, title: 0.45, height: 13, text: 1.35)
+            }
+            .at(10, 10)
+        }
+    }
+
+    private static func glassSurface(opacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            .fill(Color.white.opacity(0.35 + 0.25 * opacity))
+            .overlay(glassRim(opacity: opacity))
+    }
+
+    private static func glassRim(opacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            .strokeBorder(LinearGradient(colors: [.white, ArtTint.lavender.ink.opacity(0.25), .white],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            .opacity(opacity)
+    }
+
     /// The sidebar a dark glass, the desktop's colours showing through it (#366).
     static var translucentSidebar: some View {
         let t = ArtTint.rose

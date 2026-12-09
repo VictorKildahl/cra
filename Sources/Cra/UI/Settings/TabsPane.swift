@@ -10,6 +10,7 @@ struct TabsPane: View {
 
     var body: some View {
         @Bindable var store = store
+        let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
         SettingsCardPane {
             // #305: onboarding's "Choose where the address bar goes". Arc keeps it in View ▸ Show Toolbar.
             SettingsHeader("Address bar")
@@ -134,17 +135,17 @@ struct TabsPane: View {
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
-                SettingsToggleRow("Liquid Glass sidebar controls",
-                                  detail: "Adjust the opacity of Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
-                                  isOn: $store.settings.liquidGlassSidebarControls, enabled: SidebarControlGlass.isSupported) {
-                    if store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported {
-                        HStack(spacing: 8) {
-                            Text("Glass opacity")
-                            SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
-                                                 clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%")
-                        }
-                    }
-                }
+                SettingsSwitchRow("Liquid Glass sidebar controls",
+                                  detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
+                                  isOn: $store.settings.liquidGlassSidebarControls,
+                                  enabled: SidebarControlGlass.isSupported) { SettingsArt.liquidGlassSidebarControls }
+                SettingsCardDivider()
+                SettingsFeatureRow("Glass opacity",
+                                   detail: "At 0%, sidebar controls use their usual backgrounds.",
+                                   picture: { SettingsArt.glassOpacity(glassEnabled ? store.settings.sidebarGlassOpacity : 0) },
+                                   trailing: { SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
+                                                                    clamp: AppSettings.clampedSidebarGlassOpacity,
+                                                                    enabled: glassEnabled, unit: "%") })
                 SettingsCardDivider()
                 // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
                 SettingsSwitchRow("Floating sidebar outline",
