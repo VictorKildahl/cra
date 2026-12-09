@@ -169,6 +169,7 @@ extension MainWindowController {
             showToast(toast.text)
         }
         runAfterFullScreen()
+        holdSidebarOpenIfEmpty()
     }
     // AppKit can announce an entry and then fail it, as when the window goes back into full screen at launch (#426)
     // behind a locked screen: the toggle and the lights go back to the window's places, and a video that took the
@@ -608,7 +609,8 @@ extension MainWindowController {
     /// relaunch. It waits for the window to be on screen and for a space swipe to land; a tab ends it,
     /// and the pointer then sends the sidebar in as before.
     func holdSidebarOpenIfEmpty() {
-        guard let floatingSidebar, window?.isVisible == true, sidebarUI.spaceSwipe == 0,
+        // On its way into full screen the panel waits: it was one more window for macOS 27 to place (#1318).
+        guard let floatingSidebar, window?.isVisible == true, sidebarUI.spaceSwipe == 0, fullScreenEntry.letsSidebarOut,
               sidebarPresentation.mode == .heldOpen, !floatingSidebar.isShown else { return }
         floatingSidebar.showInPlace()
     }
@@ -693,6 +695,36 @@ extension MainWindowController {
         }
     }
 
+    /// A new window from one in full screen (#528) goes there before it is shown, so it comes up in its full-screen Space
+    /// at once, as in Safari and Chrome. Shown windowed first, on macOS 27.2.1 it got a Space of its own that the entry
+    /// half a second later left behind ("Fullscreen" in Mission Control), with a two-step animation (GitHub #1318). `then`
+    /// runs once it is there (⌘N's command bar). An entry AppKit fails is tried again with the window shown (#1289).
+    func showInFullScreen(then: (() -> Void)? = nil) {
+        guard !isTornDown, let window, !window.isVisible,
+              fullScreenEntry.askBeforeShowing(wantsFullScreen: store.window(windowID).fullScreen,
+                                               inFullScreen: window.styleMask.contains(.fullScreen)) else {
+            showWindow(nil)
+            enterSavedFullScreen(then: then)
+            return
+        }
+        CraLog.note("full screen ask: entering before the window shows")
+        afterFullScreen = then
+        if Self.failFullScreenEntryForTests > 0 {
+            // Scenarios: AppKit fails the entry, as it did on macOS 27 (#1289).
+            Self.failFullScreenEntryForTests -= 1
+            showWindow(nil)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isTornDown, let window = self.window else { return }
+                self.windowDidFailToEnterFullScreen(window)
+            }
+            return
+        }
+        restoringFullScreen = true
+        window.toggleFullScreen(nil)
+        showWindow(nil)
+        CraLog.note("full screen: window shown \(window.styleMask.contains(.fullScreen) ? "in full screen" : "windowed")")
+    }
+
     /// Scenarios (#1289): how many of Cra's own full-screen entries AppKit fails, as macOS 27 failed ⌘N's
     /// (cra://debug?failFullScreenEntry=<n>).
     static var failFullScreenEntryForTests = 0
@@ -714,6 +746,7 @@ extension MainWindowController {
             let then = afterFullScreen
             afterFullScreen = nil
             then?()
+            holdSidebarOpenIfEmpty()
             return
         }
         CraLog.note("full screen: failed to enter, trying once more")

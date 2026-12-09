@@ -61,6 +61,24 @@ public struct FullScreenEntry {
         return .toggle
     }
 
+    /// An ask for a window that isn't on screen yet: a new window from one in full screen (#528). On macOS 27.2.1 the new
+    /// window shown windowed got a Space of its own, which its entry into full screen half a second later left behind
+    /// ("Fullscreen" in Mission Control), with a two-step animation (GitHub #1318); Safari and Chrome open straight into
+    /// full screen. Toggled before it is ordered in, AppKit shows it in its full-screen Space at once. True: toggle now,
+    /// then show the window. False: show it and ask as it shows (`ask`).
+    public mutating func askBeforeShowing(wantsFullScreen: Bool, inFullScreen: Bool, now: Date = Date()) -> Bool {
+        if let since, now.timeIntervalSince(since) < Self.answerWithin { return false }
+        guard wantsFullScreen, !inFullScreen else { return false }
+        notOnSpaceSince = nil
+        since = now
+        return true
+    }
+
+    /// Whether a window with no tab may hold its hidden sidebar out now (#483). The sidebar's panel is a window of its own:
+    /// put on screen while the window is still on its way into full screen, it was one more window for macOS 27 to place
+    /// (#1318). It comes out once the window is there, or once the entry failed.
+    public var letsSidebarOut: Bool { !entering }
+
     /// AppKit said the window got to full screen.
     public mutating func ended() {
         since = nil

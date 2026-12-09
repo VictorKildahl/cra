@@ -2849,7 +2849,12 @@
 #1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::onShowsTabsOutOfSight  280986f29e7d
 #1317  Packages/CraCore/Tests/CraCoreTests/SidebarPlayerCardsTests.swift::settingDefaultsOnAndRoundTrips  7d1c2ff84659
 #1317  Tests/Scenarios/sidebar-player-off.scenario  3e692e6872ce
+#1318  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aFailedEntryFromBeforeTheWindowShowedIsTriedOnceMore  ee01ef2f5190
+#1318  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::aNewWindowMeantForFullScreenGoesThereBeforeItShows  d31d1119ae43
+#1318  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::onlyAWindowMeantForFullScreenAndNotOnItsWayGoesThereBeforeItShows  0c90d42868a9
+#1318  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::theHeldOutSidebarWaitsForTheEntry  77740c2bff95
 #1318  Tests/Scenarios/fullscreen-entry-floating-sidebar-out.scenario  80d811b221e9
+#1318  Tests/Scenarios/new-window-fullscreen-straight-in.scenario  312ec540d3a6
 #1318  Tests/Scenarios/new-window-fullscreen.scenario  adc2cce0ac62
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aScrollAfterASwipeShowsTheLegacyKnob  1ef865a7dda4
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds  aaa5c10acbf8

@@ -1345,25 +1345,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             : blank ? store.addBlankWindow(frame: frame, profileID: store.profileID(space: fromSpace))
             : store.addWindow(spaceID: store.focusedSpaceID(window: store.lastNormalWindowID), frame: frame)
         if placement.opensFullScreen { store.updateWindow(session.id) { $0.fullScreen = true } }
-        let c = showNewWindow(session)
+        // It goes into full screen before it shows, so it never shows windowed (#1318), and the bar comes up once the
+        // window is on its own Space, not on the one it left.
+        let c = showNewWindow(session, inFullScreen: placement.opensFullScreen,
+                              then: url == nil ? { $0.openCommandBar(.newTab) } : nil)
         if let url { store.createTab(url: url, select: true, window: c.windowID) }
-        if placement.opensFullScreen {
-            // The bar comes up once the window is on its own Space, not on the one it left.
-            c.enterSavedFullScreen(then: url == nil ? { [weak c] in c?.openCommandBar(.newTab) } : nil)
-        } else if url == nil {
-            c.openCommandBar(.newTab)
-        }
         return c
     }
 
+    /// `then` runs once the window is in full screen with `inFullScreen`, else once it is shown.
     @discardableResult
-    private func showNewWindow(_ session: WindowSession) -> MainWindowController {
+    private func showNewWindow(_ session: WindowSession, inFullScreen: Bool = false,
+                               then: ((MainWindowController) -> Void)? = nil) -> MainWindowController {
         let c = MainWindowController(app: self, session: session)
         mainWindows.append(c)
         store.activeWindowID = c.windowID
-        c.showWindow(nil)
+        if inFullScreen {
+            c.showInFullScreen(then: then.map { then in { [weak c] in if let c { then(c) } } })
+        } else {
+            c.showWindow(nil)
+        }
         // A background test instance (CRA_TEST_BACKGROUND) never comes to the front.
         if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+        if !inFullScreen { then?(c) }
         return c
     }
 

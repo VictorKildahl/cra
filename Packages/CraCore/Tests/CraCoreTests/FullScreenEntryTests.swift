@@ -106,4 +106,56 @@ struct FullScreenEntryTests {
         #expect(!FullScreenEntry.fills(window: CGRect(x: 164, y: 108, width: 1400, height: 900), screen: screen, topInset: 32),
                 "the window-sized window in a black Space")
     }
+
+    /// #1318 on macOS 27.2.1 with 0.1.69: ⌘N and ⇧⌘N from a window in full screen showed the new window windowed first and
+    /// took it into full screen half a second later. macOS 27 gave the windowed window a Space of its own, which the entry
+    /// then left behind ("Fullscreen" in Mission Control), with a two-step animation; Safari and Chrome open straight into
+    /// full screen. The window is asked into full screen before it is shown, so it never shows windowed.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1318"))
+    func aNewWindowMeantForFullScreenGoesThereBeforeItShows() {
+        var entry = FullScreenEntry()
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: true, inFullScreen: false); #expect(asked) }
+        #expect(entry.entering)
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .wait,
+                "the window's own ask as it shows waits for the entry under way")
+        entry.ended()
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: true) == .skip)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1318"))
+    func onlyAWindowMeantForFullScreenAndNotOnItsWayGoesThereBeforeItShows() {
+        var entry = FullScreenEntry()
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: false, inFullScreen: false); #expect(!asked) }
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: true, inFullScreen: true); #expect(!asked) }
+        #expect(!entry.entering)
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: true, inFullScreen: false); #expect(!asked, "an entry is under way already") }
+    }
+
+    /// A failed entry from before the window showed is tried once more, as one asked once it showed (#1289).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1318"))
+    func aFailedEntryFromBeforeTheWindowShowedIsTriedOnceMore() {
+        var entry = FullScreenEntry()
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: true, inFullScreen: false); #expect(asked) }
+        #expect(entry.failed(screenLocked: false) == .retry)
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(entry.failed(screenLocked: false) == .giveUp)
+    }
+
+    /// A new window with no tab holds its hidden sidebar out (#483) in a panel of its own. Put on screen while the window
+    /// was still on its way into full screen, the panel was one more window for macOS to place (#1318); it comes out once
+    /// the window is there, or once the entry failed.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1318"))
+    func theHeldOutSidebarWaitsForTheEntry() {
+        var entry = FullScreenEntry()
+        #expect(entry.letsSidebarOut)
+        do { let asked = entry.askBeforeShowing(wantsFullScreen: true, inFullScreen: false); #expect(asked) }
+        #expect(!entry.letsSidebarOut)
+        entry.ended()
+        #expect(entry.letsSidebarOut)
+        #expect(entry.ask(visible: true, wantsFullScreen: true, inFullScreen: false) == .toggle)
+        #expect(!entry.letsSidebarOut)
+        _ = entry.failed(screenLocked: true)
+        #expect(entry.letsSidebarOut)
+    }
 }
