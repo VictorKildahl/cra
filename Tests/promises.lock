@@ -3027,6 +3027,8 @@
 #1424  Tests/BrowserManagerLifecycleTests.swift::closedVideoStateCase  fe6fc5d30c8a
 #1425  Tests/BrowserManagerLifecycleTests.swift::askedPageCloseCase  adddbed119d9
 #1427  Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::comingBackFromAnotherAppGivesTheBarItsKeys  213d77a5281e
+#1427  Packages/CraCore/Tests/CraCoreTests/CommandBarClosingTests.swift::leavingCraRightAfterOpeningLeavesTheKeysWithTheOtherApp  f6cc311d768a
+#1427  Tests/Scenarios/command-bar-other-app-keeps-keys.scenario  8d3e3e000aeb
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatMovesToAnotherTabClosesTheBar  df06e28272ac
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatWorksInTheBarKeepsIt  e98688d453b3
 #1428  Tests/Scenarios/command-bar-shortcut-closes.scenario  4b9c51c40175

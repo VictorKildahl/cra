@@ -27,6 +27,18 @@ struct CommandBarClosingTests {
         #expect(CommandBarClosing.lostKeys(to: .none).barsWindowTakesKeys, "and its window takes the keys back")
     }
 
+    /// ⌘T, then ⌘Tab to another app within the grace (zaguiini, #1427): the bar's panel doesn't take the keys back
+    /// from that app, or what's typed there went into Cra's bar. A page made behind the bar while Cra stays in front
+    /// still gives them back, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1427"))
+    func leavingCraRightAfterOpeningLeavesTheKeysWithTheOtherApp() {
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: false))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.01, byClick: false, craActive: false))
+        #expect(CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: true))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: true, craActive: true))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.7, byClick: false, craActive: true))
+    }
+
     /// A click on the bar's window or another Cra window still closes it.
     @Test func aClickInCraClosesTheBar() {
         #expect(CommandBarClosing.closesBar(lostKeysTo: .barsWindow))

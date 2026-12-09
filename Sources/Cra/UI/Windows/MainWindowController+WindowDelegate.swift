@@ -103,10 +103,18 @@ extension MainWindowController {
         // (#807): that closes it, however soon after ⌘T.
         let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window !== commandPanel } ?? false
         let open = Date().timeIntervalSince(commandBarOpenedAt)
-        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@", open, click ? " to a click" : ""))
+        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@%@", open, click ? " to a click" : "",
+                           NSApp.isActive ? "" : ", Cra not active"))
         if CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
+                // ⌘T, then ⌘Tab away: by now Cra isn't the active app, and the other app keeps the keys. The
+                // non-activating panel would take them from it, and what's typed there went into the bar (#1427).
+                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive) else {
+                    CraLog.note("command bar: another app took the keys as it opened; it waits for Cra")
+                    self.commandBarLostTheKeys()
+                    return
+                }
                 self.commandPanel.makeKeyAndOrderFront(nil)
             }
             return
