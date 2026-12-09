@@ -421,6 +421,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             SystemAppearance.shared.setForced(appearance.forcesDark)
             self?.mainWindows.forEach { $0.refresh() }
         }
+        // Pages in Safari's engine see the websites' Light or Dark, as Chromium's do, not the space's colour (#1449).
+        observeChanges(of: { [store] in
+            store.settings.websiteAppearance.pagesDark(macDark: SystemAppearance.shared.macOSDark)
+        }) { WebKitBrowser.pagesDark = $0 }
         // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
         observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
             DarkWebsitesSetting.apply(store: store)

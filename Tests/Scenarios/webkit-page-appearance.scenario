@@ -1,0 +1,24 @@
+# A page in Safari's engine shows light or dark as a Chromium page does (#1449): View ▸ Appearance's Light or Dark,
+# or the Mac's on Automatic, live, not the space colour the window's content takes for the sidebar.
+# cra://debug?systemAppearance stands in for the Mac's own switch.
+# promise: #1449
+budget rss=800 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "automatic"}
+cra://debug?systemAppearance=dark
+cra://open?url=${WEBKIT}/dark-websites-own.html
+expect-log loaded localhost
+wait 2
+# The Mac in Dark: the page's own dark navy.
+until-log cra://debug?pagePixel=webkit-mac-dark&x=20&y=20 Cra page pixel webkit-mac-dark: (29|3[0-2])/5[6-9]/9[3-7]$
+# The Mac goes Light: the page's light look, without a reload.
+cra://debug?systemAppearance=light
+until-log cra://debug?pagePixel=webkit-mac-light&x=20&y=20 Cra page pixel webkit-mac-light: 255/255/255$
+# Back to Dark.
+cra://debug?systemAppearance=dark
+until-log cra://debug?pagePixel=webkit-mac-dark-again&x=20&y=20 Cra page pixel webkit-mac-dark-again: (29|3[0-2])/5[6-9]/9[3-7]$
+# View ▸ Appearance's Light wins over the Mac's Dark, as for Chromium's pages.
+cra://action/appearanceLight
+until-log cra://debug?pagePixel=webkit-view-light&x=20&y=20 Cra page pixel webkit-view-light: 255/255/255$
+cra://action/appearanceDark
+until-log cra://debug?pagePixel=webkit-view-dark&x=20&y=20 Cra page pixel webkit-view-dark: (29|3[0-2])/5[6-9]/9[3-7]$
+cra://debug?systemAppearance=system

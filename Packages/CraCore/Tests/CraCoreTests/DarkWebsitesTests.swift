@@ -31,4 +31,21 @@ struct DarkWebsitesTests {
         let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(saved.darkenWebsites)
     }
+
+    /// What a page in Safari's engine is told (#1449): the websites' Light or Dark, as Chromium's pages see it, never
+    /// the space's colour. Automatic follows the Mac both ways.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1449"))
+    func pagesSeeTheWebsitesAppearance() {
+        #expect(WebsiteAppearance.automatic.pagesDark(macDark: true))
+        #expect(!WebsiteAppearance.automatic.pagesDark(macDark: false))
+        #expect(WebsiteAppearance.dark.pagesDark(macDark: false))
+        #expect(!WebsiteAppearance.light.pagesDark(macDark: true))
+        // Dark websites darkens exactly while pages see Dark.
+        for appearance in WebsiteAppearance.allCases {
+            for macDark in [true, false] {
+                #expect(DarkWebsites.darkens(enabled: true, appearance: appearance, macDark: macDark)
+                        == appearance.pagesDark(macDark: macDark))
+            }
+        }
+    }
 }

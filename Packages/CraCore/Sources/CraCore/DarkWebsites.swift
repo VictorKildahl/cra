@@ -12,7 +12,7 @@ public enum DarkWebsites {
     /// Automatic, the Mac's own Dark. Blink darkens even a page that sees `prefers-color-scheme: light`, so in light the
     /// pref has to be off, or every light page would turn dark.
     public static func darkens(enabled: Bool, appearance: WebsiteAppearance, macDark: Bool) -> Bool {
-        enabled && (appearance.forcesDark ?? macDark)
+        enabled && appearance.pagesDark(macDark: macDark)
     }
 
     public static func json(_ on: Bool) -> String { on ? "true" : "false" }

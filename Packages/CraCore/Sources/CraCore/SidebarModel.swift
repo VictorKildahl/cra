@@ -1623,6 +1623,11 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Whether websites see Dark (`prefers-color-scheme`): Light and Dark decide alone, Automatic takes the Mac's.
+    /// Chromium's pages get it from the browser's colour mode; a page in Safari's engine gets it set on its web view,
+    /// which would otherwise take the space colour the window's content carries for the sidebar (#1449).
+    public func pagesDark(macDark: Bool) -> Bool { forcesDark ?? macDark }
+
     /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance,
     /// one setting for the whole browser and its websites (SpaceTheme.usesLightMaterial), so every press sets it, Auto
     /// handing the browser back to the Mac. While it was left alone, Cra's Light or Dark here decided every space's

@@ -113,6 +113,22 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         }
     }
 
+    /// Whether pages in Safari's engine see Dark (#1449): the websites' appearance, View ▸ Appearance's Light or Dark or
+    /// the Mac's on Automatic (WebsiteAppearance.pagesDark), set by AppDelegate. A web view takes prefers-color-scheme
+    /// from its own appearance, which it would otherwise inherit from the window's content: the space's colour, for
+    /// the sidebar (MainWindowController's shell), or a Little Window's dark. Chromium's pages follow the same rule.
+    @MainActor static var pagesDark = false {
+        didSet {
+            guard pagesDark != oldValue else { return }
+            for browser in live.allObjects { browser.applyPageAppearance() }
+        }
+    }
+    @MainActor private static let live = NSHashTable<WebKitBrowser>.weakObjects()
+
+    @MainActor private func applyPageAppearance() {
+        webView?.appearance = NSAppearance(named: Self.pagesDark ? .darkAqua : .aqua)
+    }
+
     /// The back and forward list as WKWebView saves it (PageHistory), nil before there is a page.
     var savedInteractionState: Data? {
         MainActor.assumeIsolated { webView?.backForwardList.currentItem == nil ? nil : webView?.interactionState as? Data }
@@ -170,6 +186,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         container.addSubview(web)
         webView = web
         created = true
+        Self.live.add(self)
+        applyPageAppearance()
         observe(web)
         if audioMuted { setAudioMuted(true) }
     }
