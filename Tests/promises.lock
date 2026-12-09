@@ -2426,7 +2426,7 @@
 #1068  Tests/Scenarios/loading-still-in-background-window.scenario  a30477f63ff7
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
-#1068  Tests/Scenarios/window-opaque-when-flat.scenario  5ee0e0d170ea
+#1068  Tests/Scenarios/window-opaque-when-flat.scenario  ddd2dbb4d709
 #1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  b19e2b7c219f
 #1069  Tests/Scenarios/space-swipe-shared-favorites-still.scenario  5f1b93bb592c
 #1070  Packages/CraCore/Tests/CraCoreTests/PageFirstClickTests.swift::theFloatingSidebarGoesAsTheDockedOne  07a5ee3abe84
@@ -3064,7 +3064,7 @@
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::theStripsCoverEverythingButTheHoles  f64678ec054f
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::whatLetsTheBackdropThroughKeepsTheBlur  1c0053613618
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::withoutAHoleTheBlurCoversTheWindow  a63cb93fc057
-#1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  e5bf440d44b7
+#1402  Tests/Scenarios/translucent-theme-blur-skips-pages.scenario  ed407cf9a31c
 #1404  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::floatingCoverIsOpaqueUnlessGlassIsEnabled  778f28ceb672
 #1404  Tests/FloatingSidebarTests.swift::backdropReconcilesAfterPageHandoff  24cc271f7ea6
 #1404  Tests/FloatingSidebarTests.swift::opaqueCoverSurvivesPaletteChanges  eebf992d69f6
@@ -3113,7 +3113,7 @@
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  2053836c95cc
 #1420  Tests/Scenarios/space-swipe-grain.scenario  2cbe98f52460
-#1420  Tests/Scenarios/space-swipe-hold-at-end.scenario  d658bb025f45
+#1420  Tests/Scenarios/space-swipe-hold-at-end.scenario  4e6517ca4ed2
 #1422  Packages/CraCore/Tests/CraCoreTests/AutoArchiveNoticeTests.swift::offArchivesSilently  c3577670c742
 #1422  Packages/CraCore/Tests/CraCoreTests/AutoArchiveNoticeTests.swift::onByDefaultAndSaved  5caebc9411bc
 #1422  Tests/Scenarios/auto-archive-toast-off.scenario  75e3be7cca88

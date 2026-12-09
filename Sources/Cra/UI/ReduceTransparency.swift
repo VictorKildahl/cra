@@ -11,8 +11,10 @@ final class ReduceTransparency: @unchecked Sendable {
     static let shared = ReduceTransparency()
     static let changed = Notification.Name("CraReduceTransparencyChanged")
     /// Written on the main thread only.
-    private(set) var isOn = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-    @ObservationIgnored private var forced: Bool?
+    private(set) var isOn = ReduceTransparency.testOff ? false : NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    @ObservationIgnored private var forced: Bool? = ReduceTransparency.testOff ? false : nil
+    /// CRA_TEST_REDUCE=off: off from the start in a test copy, as ReduceMotion (GitHub's virtual Mac has it on).
+    private static var testOff: Bool { ProcessInfo.processInfo.environment["CRA_TEST_REDUCE"] == "off" }
     @ObservationIgnored private var observer: NSObjectProtocol?
 
     @MainActor func start() {

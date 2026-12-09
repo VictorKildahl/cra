@@ -108,6 +108,9 @@ jobs:
           CRA_SCENARIO_SCREEN: "1"
           # This is GitHub's virtual Mac: a scenario that says "requires real-mac" can't pass on it and is skipped.
           CRA_SCENARIO_VM: "1"
+          # Its Reduce transparency and Reduce motion are on; the scenarios were written on Macs with them off, so Cra
+          # takes them as off (ReduceMotion.testOff). A scenario turns either on with cra://debug?reduceTransparency=on.
+          CRA_TEST_REDUCE: "off"
           # Budgets and snapshots were set on a Mac; on this VM they go in the summary, and only
           # what the app does fails the job (scripts/scenario.sh).
           CRA_BUDGETS: report
