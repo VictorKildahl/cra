@@ -110,7 +110,7 @@ struct AgentsPane: View {
         let on = server.enabled
         SettingsFeatureCard {
             SettingsSwitchRow("Let agents run JavaScript in pages",
-                              detail: "A script can read anything a page holds, including passwords Cra fills in.",
+                              detail: "A script can read anything a page holds, including passwords Cra fills in. Agents can also answer a local site’s requests with test data (localhost only).",
                               isOn: Binding(get: { server.allowsScripts }, set: { server.allowsScripts = $0 }), enabled: on) {
                 AgentsArt.scripts
             }

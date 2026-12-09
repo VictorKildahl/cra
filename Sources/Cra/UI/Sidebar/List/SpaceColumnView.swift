@@ -901,6 +901,18 @@ final class FavoritesGridView: NSView {
 
     /// Scenarios (cra://debug?favoritesGrid=<label>, Discussions #988): the shown grid as drawn, "tiles=<n> perRow=<k>
     /// tile=<w>x<h>", "tiles=0" when no space's grid has a tile. Every space's column has a grid, so it is the one with tiles.
+    /// ⌃Space's first stops (SidebarKeyRing, #1387): the space's favorites as the grid shows them.
+    static func keyRingFavorites(ui: SidebarUIState, space: UUID) -> [UUID] {
+        guard let g = all.allObjects.first(where: { $0.ui === ui && $0.spaceID == space && $0.window != nil }) else { return [] }
+        return g.order.filter { (g.tiles[$0]?.frame.height ?? 0) > 0 && g.tiles[$0]?.isHidden == false }
+    }
+
+    /// Scenarios (cra://debug?keyRing=, #1387): the favorites that draw ⌃Space's ring, by title.
+    static func debugKeyRing(ui: SidebarUIState, space: UUID) -> [String] {
+        guard let g = all.allObjects.first(where: { $0.ui === ui && $0.spaceID == space && $0.window != nil }) else { return [] }
+        return g.order.compactMap { id in g.tiles[id]?.keyRingLayer != nil ? g.store.item(id)?.displayTitle ?? "?" : nil }
+    }
+
     static func debugGrid(ui: SidebarUIState) -> String? {
         for g in all.allObjects where g.ui === ui {
             guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor else { continue }
@@ -1103,7 +1115,7 @@ final class FavoritesGridView: NSView {
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
-                                                          agentMark: agentMark)))
+                                                          agentMark: agentMark, keyRing: ui.keyRing == .item(item.id))))
             }
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -1787,6 +1799,8 @@ struct FavoriteTileModel: Equatable {
     /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
     /// around the row, Discussion #1227) or a rim in Dia's gradient (Tinted row).
     var agentMark: MCPAgentPresence.SidebarMark = .none
+    /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
+    var keyRing = false
 }
 
 /// The Peek's favicon on a favorite's tile (GitHub #381), Arc 1.172.2's AppTrayItemBadgeView as its
@@ -2177,14 +2191,30 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                 focusRing = nil
             }
         }
+        if m.keyRing != (keyRingLayer != nil) {
+            if m.keyRing {
+                let r = FocusRingLayer(ink: colors.textPrimary, radius: FavoriteTileMetrics.corner)
+                r.zPosition = 11
+                layer?.addSublayer(r)
+                keyRingLayer = r
+            } else {
+                keyRingLayer?.removeFromSuperlayer()
+                keyRingLayer = nil
+            }
+        }
+        keyRingLayer?.setInk(colors.textPrimary)
         CATransaction.commit()
         needsLayout = true
     }
+
+    /// ⌃Space's ring on the tile (SidebarKeyRing, #1387).
+    private(set) var keyRingLayer: FocusRingLayer?
 
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        keyRingLayer?.frame = bounds
         shade.frame = bounds
         shadowCaster.frame = bounds
         shadowCaster.shadowPath = CGPath(roundedRect: bounds, cornerWidth: FavoriteTileMetrics.corner, cornerHeight: FavoriteTileMetrics.corner, transform: nil)

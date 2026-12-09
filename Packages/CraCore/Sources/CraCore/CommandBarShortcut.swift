@@ -19,4 +19,14 @@ public enum CommandBarShortcut {
                                  spaceChanged: Bool) -> Bool {
         !spaceChanged && closesBar(openBefore: openBefore, openAfter: openAfter, tabBefore: tabBefore, tabAfter: tabAfter)
     }
+
+    /// The same, knowing whether the command opened the bar itself (`openedBar`): Add Split View (⌃⇧=) makes a new
+    /// pane, which is another tab, and opens the bar for it, so the bar open after it is the command's own and stays,
+    /// as it does with the bar closed before. #1428's rule closed it when the bar was already open, and the page typed
+    /// next went to the pane that had the focus instead of a new one (split-swap-panes, #1417, 9 Dec).
+    public static func closesBar(openBefore: Bool, openAfter: Bool, tabBefore: UUID?, tabAfter: UUID?,
+                                 spaceChanged: Bool, openedBar: Bool) -> Bool {
+        !openedBar && closesBar(openBefore: openBefore, openAfter: openAfter, tabBefore: tabBefore, tabAfter: tabAfter,
+                                spaceChanged: spaceChanged)
+    }
 }

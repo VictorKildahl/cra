@@ -277,19 +277,27 @@ public enum MobileTabCarousel {
     /// The speed up, in points a second, that throws a card away by itself (a thumb's flick runs 2,000–4,000).
     public static let flickAlone: CGFloat = 2000
 
-    /// The slowest a thrown card leaves, in points a second: let go slowly after dragging it past
-    /// `closes`' distance, it still goes briskly.
-    public static let slowestThrow: CGFloat = 1200
+    /// How fast a thrown card leaves, in points a second, whatever the swipe's own speed: Arc Search
+    /// launches a card let go slowly past `closes`' distance as fast as a flicked one. Measured in
+    /// the reporter's Arc Search recording on #1218 (three throws, all let go nearly still: the card
+    /// covers 156–203 px a frame at 1.76 px a point and 60 frames a second as it goes, then slows).
+    public static let throwSpeed: CGFloat = 5400
     /// A thrown card stays opaque all the way off the top, as Arc Search's (#1218).
     public static let thrownCardFades = false
 
-    /// How long a card thrown up takes to travel `travel` points off the top: it leaves at the swipe's
-    /// own speed (`velocity`, negative: up), steady, as Arc Search's does, and never slower than
-    /// `slowestThrow`. Until #1218 every card took 0.28 s from a standstill, easing in and fading, so a
-    /// fast swipe looked slow beside Arc's.
-    public static func throwDuration(travel: CGFloat, velocity: CGFloat) -> TimeInterval {
-        TimeInterval(max(travel, 0) / max(-velocity, slowestThrow))
+    /// How long a card thrown up takes to travel `travel` points off the top. It starts at
+    /// `throwSpeed` and slows evenly to a stop at the end (`throwCurve`), so it covers the way in
+    /// twice the time `throwSpeed` alone would take, as Arc Search's does: a card let go high up
+    /// stops sooner. Until #1218's correction it left at the swipe's own speed, steady, never
+    /// slower than 1,200 pt a second, so a card let go slowly crept off where Arc's shoots off.
+    public static func throwDuration(travel: CGFloat) -> TimeInterval {
+        TimeInterval(2 * max(travel, 0) / throwSpeed)
     }
+
+    /// The timing curve of a thrown card's flight, as a cubic Bézier's two control points: with
+    /// these the share of the way done after a share `t` of the time is `2t - t²`, so it leaves
+    /// at twice the average speed (`throwSpeed`) and slows evenly to a stop.
+    public static let throwCurve = (CGPoint(x: 1.0 / 3, y: 2.0 / 3), CGPoint(x: 2.0 / 3, y: 1))
 
     /// How far a card pulled down `translation` goes (for the feel of it: a pull down does
     /// nothing). It follows the finger at first, then less and less, on a rubber

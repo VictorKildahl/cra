@@ -413,6 +413,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         /// Builds a tab's, folder's or split's model from what this build read (#618).
         var model: @MainActor (Row) -> Content?
         var gap: GapPlan?
+        /// ⌃Space's ringed stop (SidebarKeyRing, #1387).
+        var keyRing: SidebarKeyRing.Stop? = nil
     }
 
     /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out and where the gap opens.
@@ -435,6 +437,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let picks = ui.multiSelection
         let renaming = ui.renamingID
         let focusID = ui.keyboardFocusID
+        let keyRing = ui.keyRing
         let capturing = ui.capturingTabIDs
         let shared = ui.sharedTabIDs
         let shareInstead = ui.shareInsteadTabIDs
@@ -687,7 +690,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
-                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil)
+                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing)
     }
 
     /// Where Dia's gap opens for `drop`: at the place the drop's target names, else where the lifted rows were. nil when
@@ -781,6 +784,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         highlightToday = b.highlightToday
         dropLineSpec = b.line
         folderCards = b.folderCards
+        keyRing = b.keyRing
         layoutRows()
         let wasLifted = liftedKeys, hadGap = restRows != nil
         restRows = nil
@@ -812,6 +816,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             guard let view else { continue }
             if recolor { view.setColors(colors) }
             configure(view, content(of: row))
+            view.setKeyRing(keyRing != nil && Self.keyRingStop(row) == keyRing)
         }
         var gone: [SidebarRowView] = []
         for (k, v) in views where !keep.contains(k) {
@@ -870,6 +875,18 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
+    /// ⌃Space's ringed stop as of the last apply (SidebarKeyRing, #1387).
+    private var keyRing: SidebarKeyRing.Stop?
+
+    /// The stop a row is for the ring: a tab, split or folder (on cards too), and Today's New Tab row; nil for the rest.
+    static func keyRingStop(_ row: Row) -> SidebarKeyRing.Stop? {
+        switch (row.key, row.kind) {
+        case (.item(let id), .tab), (.item(let id), .split), (.item(let id), .folder), (.item(let id), .groupHeader): return .item(id)
+        case (.newTab, _): return .newTab
+        default: return nil
+        }
+    }
+
     private func configure(_ v: SidebarRowView, _ c: Content) {
         switch c {
         case .tab(let m): (v as? TabRowView)?.apply(m)
@@ -911,6 +928,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             views[row.key] = v
             document.addSubview(v)
             configure(v, content(of: row))
+            v.setKeyRing(keyRing != nil && Self.keyRingStop(row) == keyRing)
             v.applyDecor(row.decor, animated: false)
             v.frame = placed(row)
         }
@@ -1425,6 +1443,36 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Testing: the jump pill's click on the focused space's list.
+    /// ⌃Space's stops in the space's list, top to bottom, nil for rows the ring passes over (SidebarKeyRing, #1387).
+    static func keyRingRows(ui: SidebarUIState, space: UUID) -> [SidebarKeyRing.Stop?] {
+        keyRingList(ui: ui, space: space)?.rows.map(keyRingStop) ?? []
+    }
+
+    /// The ringed row scrolled into sight, the least that shows it whole, at once as Arc's moves.
+    static func showKeyRing(_ stop: SidebarKeyRing.Stop, ui: SidebarUIState, space: UUID) {
+        guard let l = keyRingList(ui: ui, space: space), let row = l.rows.first(where: { keyRingStop($0) == stop }) else { return }
+        let clip = l.scrollView.contentView
+        let shown = clip.bounds, f = l.placed(row)
+        let y: CGFloat
+        if f.minY < shown.minY { y = f.minY } else if f.maxY > shown.maxY { y = f.maxY - shown.height } else { return }
+        clip.setBoundsOrigin(NSPoint(x: 0, y: min(max(0, y), max(0, l.document.frame.height - shown.height))))
+        l.scrollView.reflectScrolledClipView(clip)
+    }
+
+    /// Scenarios (cra://debug?keyRing=, #1387): the rows that draw ⌃Space's ring, by title ("New Tab" for its row).
+    static func debugKeyRing(ui: SidebarUIState, space: UUID) -> [String] {
+        guard let l = keyRingList(ui: ui, space: space) else { return [] }
+        return l.rows.compactMap { row -> String? in
+            guard let v = l.views[row.key], v.showsKeyRing else { return nil }
+            if row.key == .newTab { return "New Tab" }
+            return row.itemID.flatMap { l.store.item($0)?.displayTitle } ?? "?"
+        }
+    }
+
+    private static func keyRingList(ui: SidebarUIState, space: UUID) -> SpaceListView? {
+        all.allObjects.first { $0.ui === ui && $0.spaceID == space && $0.window != nil && $0.showsNewTab }
+    }
+
     static func jumpToSelected(for ui: SidebarUIState, space: UUID) {
         for l in all.allObjects where l.ui === ui && l.spaceID == space { l.scrollToSelected() }
     }

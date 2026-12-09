@@ -1260,6 +1260,10 @@ Duplicate pressed over AX, StorableSidebar.json read after each.
   32 pt tile) and −/+, "Tap to pick a color for this space" while it has none; nine 24 pt swatches 29.5 pt apart
   between arrows (#F1EAE5 #E69FBA #9E749B #E1686F #EF8C62 #F2D66D #73E59C #7FB8D6 #666786); a 224 × 15 pt wave
   slider and a dotted dial.
+- [O screenshots] The dial at no grain (Arc 1.175, #1293's captures, dark card 42 in sRGB): its centre is an empty
+  41 pt ring in the unlit dots' tone (both 82, white at 19 %), every dot unlit, the knob at twelve o'clock; with any
+  grain the centre is the texture disc and the dots up to the knob are lit (167, 59 %). Cra drew the disc at 15 %
+  grain even at none (#1304): `SpaceStyleControls.dialCentre`, scenario `theme-editor-no-grain`.
 
 ### Profiles and spaces: who shares cookies (Arc 1.171, live in a fake-home copy, 3 Nov)
 - [O] A space's cookies, logins, history and extensions are its profile's. Every space is on Default

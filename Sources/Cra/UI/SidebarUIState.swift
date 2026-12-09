@@ -141,6 +141,10 @@ final class SidebarUIState {
     /// yellow/black dashed ring around it until the mouse picks another tab.
     var keyboardFocusID: UUID?
 
+    /// ⌃Space with the address in the sidebar (SidebarKeyRing, #1387): the row Arc's solid ring stands on while the
+    /// sidebar's field has the keys; nil while it doesn't.
+    var keyRing: SidebarKeyRing.Stop?
+
     @ObservationIgnored var onPointerOverDraggableChange: (Bool) -> Void = { _ in }
 
     /// Moving between rows, the next row's hover can arrive before the last
@@ -385,6 +389,10 @@ final class SidebarActions {
     var separatePane: (UUID) -> Void = { _ in }
     /// Split view: put the panes in a layout from the pane's split menu, that pane the big one (Links ▸ "Stack panes in a split").
     var applySplitLayout: (SplitLayoutPreset, UUID) -> Void = { _, _ in }
+    /// Split view: two panes trade places (the pane menu's Swap Panes, a pane dragged onto another; #1417).
+    var swapPanes: (UUID, UUID) -> Void = { _, _ in }
+    /// Split view: a pane dragged by its bar is at this screen point; it trades places with the pane there (#1417).
+    var movePane: (UUID, NSPoint) -> Void = { _, _ in }
     /// Split view: pane-level navigation (goBack/goForward/reload by tab).
     var paneNavigate: (UUID, String) -> Void = { _, _ in }
     /// Split view: open the command bar for one pane (edit its URL / fill an empty pane).

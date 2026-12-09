@@ -139,6 +139,8 @@ final class MCPPage {
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     private var networkLog = MCPNetworkLog()
+    private var mockLifecycle = MCPMockLifecycle()
+    var allowsScriptsProvider: () -> Bool = { false }
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
     var screenshotScale = 1.0
     /// The size a windowless page lays out at (tab_open width/height, page_viewport), nil for its 1280x800.
@@ -259,6 +261,7 @@ final class MCPPage {
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
+        clearMocks()
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
         if viewport != nil {
@@ -338,12 +341,18 @@ final class MCPPage {
         case "Runtime.executionContextDestroyed" where capturingConsole:
             guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
             console.executionContextDestroyed(ctxID)
-        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty:
+        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty || mockLifecycle.fetchEnabled:
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
+            if mockLifecycle.fetchEnabled {
+                let url = frame["url"] as? String ?? ""
+                if mockLifecycle.store.shouldClearOnNavigation(to: url) { clearMocks() }
+            }
+        case "Fetch.requestPaused":
+            handleRequestPaused(params)
         case "CSS.styleSheetAdded" where inspectingStyles:
             if let object = Self.json(params),
                let header = object["header"] as? [String: Any],
@@ -485,7 +494,7 @@ final class MCPPage {
         return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 
-    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false) async throws -> [String: Any] {
+    func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false, owner: UUID? = nil) async throws -> [String: Any] {
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -560,6 +569,8 @@ final class MCPPage {
             ))
         case "page_styles":
             return try await styles(arguments, cdp: cdp)
+        case "page_mock":
+            return try await mock(arguments, cdp: cdp, allowsScripts: allowsScripts, owner: owner)
         case "page_console":
             if let id = (arguments["id"] as? NSNumber)?.intValue {
                 guard capturingConsole else {
@@ -665,6 +676,190 @@ final class MCPPage {
             return try MCPCDP.content(["status": "navigation_requested"])
         default: throw MCPCDP.Failure(message: "Unsupported page operation.")
         }
+    }
+
+    // MARK: Mocking
+
+    private func applyMockEffect(_ effect: MCPMockLifecycle.Effect) {
+        switch effect {
+        case .none:
+            break
+        case .disable:
+            guard !browser.isClosed else { return }
+            browser.sendDevToolsMethod("Fetch.disable", params: "{}") { _, _ in }
+        case .restoreEnable(let params):
+            sendFetchEnable(params)
+        }
+    }
+
+    private func sendFetchEnable(_ params: [String: Any]) {
+        guard !browser.isClosed,
+              let data = try? JSONSerialization.data(withJSONObject: params) else {
+            clearMocks()
+            return
+        }
+        let expectedID = mockLifecycle.dispatchID
+        let json = String(decoding: data, as: UTF8.self)
+        browser.sendDevToolsMethod("Fetch.enable", params: json) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.applyMockEffect(self.mockLifecycle.failRestoreEnable(dispatchID: expectedID, browserClosed: self.browser.isClosed))
+            }
+        }
+    }
+
+    private func commitFetchEnable(_ params: [String: Any], nextStore: MCPMockStore, cdp: MCPCDP, interrupted: String) async throws {
+        let attempt = mockLifecycle.beginEnable()
+        do {
+            _ = try await cdp.call("Fetch.enable", params, timeout: 5)
+        } catch {
+            applyMockEffect(mockLifecycle.failEnable(
+                attempt,
+                attached: attached,
+                browserClosed: browser.isClosed,
+                allowsScripts: allowsScriptsProvider()
+            ))
+            throw error
+        }
+        let result = mockLifecycle.finishEnable(
+            attempt,
+            nextStore: nextStore,
+            attached: attached,
+            browserClosed: browser.isClosed,
+            allowsScripts: allowsScriptsProvider()
+        )
+        applyMockEffect(result.effect)
+        guard result.committed else {
+            throw MCPCDP.Failure(message: allowsScriptsProvider() ? interrupted : MCPMock.disabledReason)
+        }
+    }
+
+    func clearMocks() {
+        applyMockEffect(mockLifecycle.clearAll(browserClosed: browser.isClosed))
+    }
+
+    func clearMocks(for owner: UUID) {
+        applyMockEffect(mockLifecycle.clearOwner(
+            owner,
+            attached: attached,
+            browserClosed: browser.isClosed,
+            allowsScripts: allowsScriptsProvider()
+        ))
+    }
+
+    private func mock(_ arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool, owner: UUID?) async throws -> [String: Any] {
+        guard !(browser is WebKitBrowser) else {
+            throw MCPCDP.Failure(message: "Network mocking is only available in Cra's Chromium engine.")
+        }
+        guard allowsScripts else {
+            throw MCPCDP.Failure(message: MCPMock.disabledReason)
+        }
+        switch arguments["action"] as? String ?? "" {
+        case "list":
+            try cdp.check()
+            if !mockLifecycle.store.rules.isEmpty {
+                let frame = try await cdp.frame()
+                if let url = frame["url"] as? String, mockLifecycle.store.shouldClearOnNavigation(to: url) {
+                    clearMocks()
+                }
+            }
+            return try MCPCDP.content(mockLifecycle.store.listPayload())
+        case "clear":
+            try cdp.check()
+            let tabURL: String
+            if arguments["url"] != nil {
+                let frame = try await cdp.frame()
+                tabURL = frame["url"] as? String ?? browser.currentURL
+            } else {
+                tabURL = browser.currentURL
+            }
+            if !mockLifecycle.store.rules.isEmpty, mockLifecycle.store.shouldClearOnNavigation(to: tabURL) {
+                clearMocks()
+            }
+            var nextStore = mockLifecycle.store
+            switch nextStore.clear(arguments: arguments, tabURL: tabURL) {
+            case .failure(let err):
+                throw MCPCDP.Failure(message: err.message)
+            case .success(let payload):
+                if let params = nextStore.cdpEnableParams() {
+                    if nextStore.rules != mockLifecycle.store.rules {
+                        try await commitFetchEnable(params, nextStore: nextStore, cdp: cdp, interrupted: "Mock update interrupted.")
+                    }
+                } else if mockLifecycle.beginDisable(nextStore: nextStore) {
+                    do {
+                        _ = try await cdp.call("Fetch.disable", [:], timeout: 5, cleanup: true)
+                        mockLifecycle.finishDisable()
+                    } catch {
+                        applyMockEffect(mockLifecycle.failDisable(browserClosed: browser.isClosed))
+                    }
+                }
+                return try MCPCDP.content(payload)
+            }
+        case "set":
+            let frame = try await cdp.frame()
+            guard attached, allowsScriptsProvider() else {
+                throw MCPCDP.Failure(message: allowsScriptsProvider() ? "Mock setup interrupted." : MCPMock.disabledReason)
+            }
+            guard let tabURL = frame["url"] as? String else {
+                throw MCPCDP.Failure(message: "Main document unavailable.")
+            }
+            if mockLifecycle.store.shouldClearOnNavigation(to: tabURL) {
+                clearMocks()
+            }
+            var nextStore = mockLifecycle.store
+            switch nextStore.set(arguments: arguments, tabURL: tabURL, ownerID: owner) {
+            case .failure(let err):
+                throw MCPCDP.Failure(message: err.message)
+            case .success(let payload):
+                guard let params = nextStore.cdpEnableParams() else {
+                    throw MCPCDP.Failure(message: "Failed to enable mock interception.")
+                }
+                try await commitFetchEnable(params, nextStore: nextStore, cdp: cdp, interrupted: "Mock setup interrupted.")
+                return try MCPCDP.content(payload)
+            }
+        default:
+            throw MCPCDP.Failure(message: MCPMock.problem(arguments: arguments) ?? "Invalid mock arguments.")
+        }
+    }
+
+    private func handleRequestPaused(_ params: String) {
+        guard let object = Self.json(params),
+              let requestId = object["requestId"] as? String else { return }
+        let request = object["request"] as? [String: Any]
+        let url = request?["url"] as? String
+        let method = request?["method"] as? String ?? "GET"
+        switch mockLifecycle.resolution(forURL: url, method: method, allowsScripts: allowsScriptsProvider()) {
+        case .continueRequest:
+            sendFetchContinue(requestId)
+        case .fulfill(var fulfillParams):
+            fulfillParams["requestId"] = requestId
+            sendFetchResolution("Fetch.fulfillRequest", params: fulfillParams, requestId: requestId)
+        case .fail(var failParams):
+            failParams["requestId"] = requestId
+            sendFetchResolution("Fetch.failRequest", params: failParams, requestId: requestId)
+        }
+    }
+
+    private func sendFetchResolution(_ method: String, params: [String: Any], requestId: String) {
+        guard !browser.isClosed else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: params) else {
+            sendFetchContinue(requestId)
+            return
+        }
+        let json = String(decoding: data, as: UTF8.self)
+        browser.sendDevToolsMethod(method, params: json) { [weak self] _, error in
+            guard error != nil else { return }
+            Task { @MainActor [weak self] in
+                self?.sendFetchContinue(requestId)
+            }
+        }
+    }
+
+    private func sendFetchContinue(_ requestId: String) {
+        guard !browser.isClosed,
+              let data = try? JSONSerialization.data(withJSONObject: ["requestId": requestId]) else { return }
+        browser.sendDevToolsMethod("Fetch.continueRequest", params: String(decoding: data, as: UTF8.self)) { _, _ in }
     }
 
     // MARK: Styles

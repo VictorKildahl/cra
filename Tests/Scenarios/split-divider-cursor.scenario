@@ -1,0 +1,22 @@
+# promise: #1417
+# A split's divider shows the left-right resize cursor when the pointer comes onto it from a page, and keeps it for
+# the whole drag: while the panes are being resized, when the 50/50 snap pulls the divider a few points from the
+# pointer, and when the left pane stops at its 220 pt minimum with the pointer far past it. A recording from Discord
+# showed the arrow there. The snap reaches 12 pt from the middle and ticks once as it snaps: the drag starts at equal
+# panes (no tick), leaves the snap, comes back 8 pt from the middle (one tick) and goes on to the minimum.
+requires screen
+env CRA_TEST_BACKGROUND=0
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=left
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?dividerCursor=drag
+expect-log divider cursor drag: hover=resize drag=resize snapped=resize clamped=resize after=\w+ ticks=1 lengths=220\|\d{3}$

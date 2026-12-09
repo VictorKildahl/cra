@@ -8,6 +8,8 @@ import SwiftUI
 @Observable
 final class CommandBarController {
     var isOpen = false
+    /// How many times the bar has opened, so a command can tell it opened the bar itself (CommandBarShortcut, #1428).
+    @ObservationIgnored var openings = 0
 
     var mode: CommandBarMode = .newTab
 
@@ -135,6 +137,7 @@ extension CommandBarController {
     }
 
     func open(mode: CommandBarMode, prefill: String?, group: UUID? = nil) {
+        openings += 1
         engine.resetIndex()
         // Its keys are built off the main thread while the bar comes up (#617).
         engine.prepareIndex()

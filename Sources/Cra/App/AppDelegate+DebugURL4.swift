@@ -470,6 +470,16 @@ extension AppDelegate {
             CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
             return true
         }
+        // backdropCutout=<label>: "backdrop cutout <label>: …" with the holes left out of the window's blur under the page
+        // cards and the capture layers' frames (#1402); backdropCutoutMode=off|mask|strips picks how, to compare the cost.
+        if let mode = dict["backdropCutoutMode"].flatMap(ShellView.CutoutMode.init(rawValue:)) {
+            main.shell.cutoutMode = mode
+            return true
+        }
+        if let label = dict["backdropCutout"] {
+            CraLog.note("backdrop cutout \(label): " + main.shell.backdropCutoutReadout)
+            return true
+        }
         // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
         if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return true }
         // powerSavingChoice=off|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the plug.
@@ -640,6 +650,62 @@ extension AppDelegate {
             if let preset = SplitLayoutPreset(rawValue: name), let i = section.presets.firstIndex(of: preset) {
                 let item = section.items[i + 1]
                 if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+            }
+            return true
+        }
+        // paneSplitMenu=<label>&pane=<text>[&run=<title>[&sub=<title>]]: the Split View Options menu of the pane whose address
+        // holds `text` (the selected one without it): "pane split menu <label>: <rows> | Swap With ▸ (<rows>)", then the row
+        // `run` chosen (in its submenu `sub`), and "pane order <label>: <query>,<query> focused=<query>" (#1417).
+        if let label = dict["paneSplitMenu"], let shell = main.shell {
+            let panes = main.selectedTab.flatMap { store.splitContaining($0.id) }?.children ?? []
+            let pane = dict["pane"].flatMap { t in panes.first { store.item($0)?.tab?.url.contains(t) == true } } ?? main.selectedTab?.id
+            guard let pane, let bar = shell.paneCards.first(where: { $0.tabID == pane })?.toolbarHost as? PaneToolbarView
+            else { CraLog.note("pane split menu \(label): no pane"); return true }
+            let menu = bar.splitMenu(for: pane)
+            func rows(_ m: NSMenu) -> String {
+                m.items.map { i in i.isSeparatorItem ? "──" : i.isSectionHeader ? "[\(i.title)]" : i.submenu.map { "\(i.title) ▸ (\(rows($0)))" } ?? i.title }
+                    .joined(separator: " | ")
+            }
+            CraLog.note("pane split menu \(label): \(rows(menu))")
+            if let run = dict["run"], var item = menu.items.first(where: { $0.title == run }) {
+                if let sub = dict["sub"], let inner = item.submenu?.items.first(where: { $0.title == sub }) { item = inner }
+                if let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak main] in
+                guard let main else { return }
+                let order = (main.selectedTab.flatMap { self.store.splitContaining($0.id) }?.children ?? []).map { self.store.item($0).flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-" }
+                let focused = main.selectedTab.flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-"
+                CraLog.note("pane order \(label): \(order.joined(separator: ",")) focused=\(focused)")
+            }
+            return true
+        }
+        // paneDrag=<label>&pane=<text>&to=<text>: a press on the bar of the pane whose address holds `pane`, dragged in steps
+        // to the middle of the pane whose address holds `to` and let go there, as mouse events sent to the bar (no pointer):
+        // "pane drag <label>: <query>,<query> focused=<query> widths=<a>|<b>" after, the panes in order (#1417).
+        if let label = dict["paneDrag"], let shell = main.shell, let window = main.window {
+            func pane(_ key: String) -> PaneCardView? { dict[key].flatMap { t in shell.paneCards.first { store.item($0.tabID)?.tab?.url.contains(t) == true } } }
+            guard let from = pane("pane"), let to = pane("to"), let bar = from.toolbarHost as? PaneToolbarView, let barWindow = bar.window
+            else { CraLog.note("pane drag \(label): no panes"); return true }
+            // The bar's empty middle-left, and the target pane's middle, in the bar's window.
+            let startScreen = barWindow.convertPoint(toScreen: bar.convert(NSPoint(x: 24, y: bar.bounds.midY), to: nil))
+            let endScreen = window.convertPoint(toScreen: to.convert(NSPoint(x: to.bounds.midX, y: to.bounds.midY), to: nil))
+            func event(_ type: NSEvent.EventType, _ screen: NSPoint) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: barWindow.convertPoint(fromScreen: screen), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: barWindow.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1)
+            }
+            if let e = event(.leftMouseDown, startScreen) { bar.mouseDown(with: e) }
+            for i in 1...10 {
+                let f = CGFloat(i) / 10
+                let p = NSPoint(x: startScreen.x + (endScreen.x - startScreen.x) * f, y: startScreen.y + (endScreen.y - startScreen.y) * f)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03 * Double(i)) { if let e = event(.leftMouseDragged, p) { bar.mouseDragged(with: e) } }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if let e = event(.leftMouseUp, endScreen) { bar.mouseUp(with: e) } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak main] in
+                guard let main else { return }
+                let order = (main.selectedTab.flatMap { self.store.splitContaining($0.id) }?.children ?? []).map { self.store.item($0).flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-" }
+                let focused = main.selectedTab.flatMap { URL(string: $0.tab?.url ?? "")?.query } ?? "-"
+                let widths = shell.paneCards.map { String(format: "%.0f", $0.frame.width) }.joined(separator: "|")
+                CraLog.note("pane drag \(label): \(order.joined(separator: ",")) focused=\(focused) widths=\(widths)")
             }
             return true
         }

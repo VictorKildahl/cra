@@ -338,4 +338,11 @@ struct MCPAgentsTests {
         let odd = MCPSettings.decode(Data(#"{"allowsHistory":true,"pillPerPage":"yes","agentCard":1,"sidebarMark":"sparkles"}"#.utf8))
         #expect(odd.allowsHistory && !odd.pillPerPage && !odd.agentCard && odd.sidebarMark == .none)
     }
+
+    @Test func pageMockFollowsAllowsScriptsInDisabledTools() {
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "history_search"])
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search"])
+        #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools.isEmpty)
+    }
 }
