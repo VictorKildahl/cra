@@ -508,4 +508,267 @@ struct MCPScreenshotTests {
         )
         #expect(stable == "done:ok-payload")
     }
+
+    @Test func nativeResolutionOptionsConstantsAndParsing() {
+        #expect(MCPScreenshot.nativeMaxEdge == 16_384)
+        #expect(MCPScreenshot.nativeMaxPixels == 16_777_216)
+
+        let nativeViewport = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        #expect(nativeViewport.isInlineViewport)
+        #expect(nativeViewport.isExtended)
+        #expect(!nativeViewport.needsDevicePixelRatio)
+
+        let nativeViewportJPEG = MCPScreenshot.Options(target: .viewport, format: .jpeg, nativeResolution: true)
+        #expect(nativeViewportJPEG.isInlineViewport)
+        #expect(nativeViewportJPEG.isExtended)
+        #expect(!nativeViewportJPEG.needsDevicePixelRatio)
+
+        let nativeFullPage = MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)
+        #expect(!nativeFullPage.isInlineViewport)
+        #expect(nativeFullPage.isExtended)
+        #expect(nativeFullPage.needsDevicePixelRatio)
+
+        #expect(MCPScreenshot.Options(target: .ref("e-1"), format: .png, nativeResolution: true).needsDevicePixelRatio)
+        #expect(MCPScreenshot.Options(target: .selector("#hero"), format: .png, nativeResolution: true).needsDevicePixelRatio)
+
+        // Parsing defaults format to png when nativeResolution=true, jpeg otherwise, and preserves explicit format.
+        #expect(MCPScreenshot.parse(["tabId": "t1", "nativeResolution": true]) == MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "nativeResolution": false]) == MCPScreenshot.Options(target: .viewport, format: .jpeg, nativeResolution: false))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "nativeResolution": true, "format": "jpeg"]) == MCPScreenshot.Options(target: .viewport, format: .jpeg, nativeResolution: true))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "nativeResolution": true, "format": "png"]) == MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "fullPage": true, "nativeResolution": true]) == MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "selector": "#hero", "nativeResolution": true]) == MCPScreenshot.Options(target: .selector("#hero"), format: .png, nativeResolution: true))
+        #expect(MCPScreenshot.parse(["tabId": "t1", "ref": "e-9", "nativeResolution": true, "format": "jpeg"]) == MCPScreenshot.Options(target: .ref("e-9"), format: .jpeg, nativeResolution: true))
+
+        #expect(MCPScreenshot.problem(arguments: ["tabId": "t1", "nativeResolution": "yes"]) == "nativeResolution must be true or false.")
+        #expect(MCPScreenshot.problem(arguments: ["tabId": "t1", "nativeResolution": 1]) == "nativeResolution must be true or false.")
+        #expect(MCPScreenshot.parse(["tabId": "t1", "nativeResolution": 1]) == nil)
+    }
+
+    @Test func validateNativeSizeEnforcesEdgeAndPixelBounds() {
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 1, height: 1)) == nil)
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 4096, height: 4096)) == nil)
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 16_384, height: 1024)) == nil)
+
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 0, height: 100)) != nil)
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 100, height: 0)) != nil)
+
+        let overEdge = MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 16_385, height: 10))
+        #expect(overEdge?.message.contains("16384") == true)
+        #expect(overEdge?.message.contains("ref or selector") == true)
+        #expect(overEdge?.message.contains("omit nativeResolution") == true)
+
+        #expect(MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 10, height: 16_385)) != nil)
+
+        let overPixels = MCPScreenshot.validateNativeSize(MCPScreenshot.ImageSize(width: 4097, height: 4097))
+        #expect(overPixels?.message.contains("16 MP") == true)
+        #expect(overPixels?.message.contains("ref or selector") == true)
+        #expect(overPixels?.message.contains("omit nativeResolution") == true)
+    }
+
+    @Test func planNativeResolutionAndCeilings() throws {
+        // Native viewport scales by DPR with cdpScale = 1.0 and does not cap at 1280.
+        let vp2x = try MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 700, height: 400),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        ).get()
+        #expect(vp2x.cdpScale == 1.0)
+        #expect(vp2x.imageScale == 2.0)
+        #expect(vp2x.expectedWidth == 1400 && vp2x.expectedHeight == 800)
+        #expect(!vp2x.captureBeyondViewport)
+        #expect(vp2x.updatesScreenshotScale)
+
+        let vpLarge1x = try MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 1874, height: 1132),
+            dpr: 1,
+            options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        ).get()
+        #expect(vpLarge1x.cdpScale == 1.0)
+        #expect(vpLarge1x.imageScale == 1.0)
+        #expect(vpLarge1x.expectedWidth == 1874 && vpLarge1x.expectedHeight == 1132)
+
+        // Element & fullPage native captures preserve cdpScale = 1.0 and stay bounded.
+        let elem = try MCPScreenshot.plan(
+            rect: CGRect(x: 10, y: 20, width: 640, height: 320),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .selector("#hero"), format: .png, nativeResolution: true)
+        ).get()
+        #expect(elem.cdpScale == 1.0)
+        #expect(elem.imageScale == 2.0)
+        #expect(elem.expectedWidth == 1280 && elem.expectedHeight == 640)
+        #expect(elem.captureBeyondViewport)
+        #expect(!elem.updatesScreenshotScale)
+
+        let fullOK = try MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 1440, height: 2500),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)
+        ).get()
+        #expect(fullOK.cdpScale == 1.0)
+        #expect(fullOK.expectedWidth == 2880 && fullOK.expectedHeight == 5000)
+
+        // Native edge & area rejections even when CSS dimensions are within 16,384 / 16 MP.
+        if case .failure(let edgeErr) = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 9000, height: 500),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)
+        ) {
+            #expect(edgeErr.message.contains("16384"))
+        } else {
+            Issue.record("Expected native edge ceiling failure")
+        }
+
+        if case .failure(let areaErr) = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 1440, height: 3000),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)
+        ) {
+            #expect(areaErr.message.contains("16 MP"))
+        } else {
+            Issue.record("Expected native area ceiling failure")
+        }
+
+        // CSS bounds still enforced on non-viewport targets, and huge viewport rectangles never trap.
+        if case .failure = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 4097, height: 4097),
+            dpr: 1,
+            options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)
+        ) {} else {
+            Issue.record("Expected CSS area ceiling failure")
+        }
+
+        if case .failure(let hugeErr) = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 1e30, height: 100),
+            dpr: 2,
+            options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        ) {
+            #expect(hugeErr.message.contains("16384") && !hugeErr.message.contains("16385×16385"))
+        } else {
+            Issue.record("Expected huge viewport failure without trapping")
+        }
+
+        // Extreme rect values at/near Double(Int.max) and overflow products fail cleanly without trapping or synthetic dimensions.
+        for (rect, dpr): (CGRect, Double) in [
+            (CGRect(x: 0, y: 0, width: Double(Int.max), height: 100), 1),
+            (CGRect(x: 0, y: 0, width: Double(Int.max).nextDown, height: 100), 1),
+            (CGRect(x: 0, y: 0, width: Double.greatestFiniteMagnitude, height: 100), 1),
+            (CGRect(x: 0, y: 0, width: 10_000, height: 100), 1e308),
+        ] {
+            if case .failure(let error) = MCPScreenshot.plan(
+                rect: rect,
+                dpr: dpr,
+                options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+            ) {
+                #expect(error.message.contains("16384") && !error.message.contains("16385×16385"))
+            } else {
+                Issue.record("Expected extreme rect \(rect) at dpr \(dpr) to fail cleanly")
+            }
+        }
+    }
+
+    @Test func resolvedPlanHandlesFractionalCSSWidths() throws {
+        let opts = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        let fracPlan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 100.5, height: 50), dpr: 1, options: opts).get()
+
+        // At 2x Retina, 100.5 CSS px renders at 201 backing pixels -> scale 2.0.
+        let resolved2x = MCPScreenshot.resolvedPlan(fracPlan, actualSize: MCPScreenshot.ImageSize(width: 201, height: 100), options: opts)
+        #expect(resolved2x.imageScale == 2.0)
+        #expect(resolved2x.expectedWidth == 201 && resolved2x.expectedHeight == 100)
+
+        // At 1x when actual backing width truncates to 100 vs rounded 101, scale reflects 100 / 100.5.
+        let resolved1xTruncated = MCPScreenshot.resolvedPlan(fracPlan, actualSize: MCPScreenshot.ImageSize(width: 100, height: 50), options: opts)
+        #expect(abs(resolved1xTruncated.imageScale - (100.0 / 100.5)) < 1e-12)
+        #expect(resolved1xTruncated.expectedWidth == 100 && resolved1xTruncated.expectedHeight == 50)
+
+        // At 1x matching rounded CSS size (101 x 50), imageScale snaps cleanly to 1.0.
+        let resolved1xRounded = MCPScreenshot.resolvedPlan(fracPlan, actualSize: MCPScreenshot.ImageSize(width: 101, height: 50), options: opts)
+        #expect(resolved1xRounded.imageScale == 1.0)
+    }
+
+    @Test func viewportScalePrecedenceAndViewportNativePrecheck() {
+        #expect(MCPScreenshot.viewportScale(configured: 4, windowBacking: 2, screenBacking: 1) == 4)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: 2, screenBacking: 1) == 2)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: nil, screenBacking: 3) == 3)
+        #expect(MCPScreenshot.viewportScale(configured: nil, windowBacking: nil, screenBacking: nil) == 1)
+
+        // Non-finite, zero, and negative candidates fall through to the next valid candidate or 1.
+        #expect(MCPScreenshot.viewportScale(configured: 0, windowBacking: -2, screenBacking: 2) == 2)
+        #expect(MCPScreenshot.viewportScale(configured: .nan, windowBacking: .infinity, screenBacking: 0) == 1)
+        #expect(MCPScreenshot.viewportScale(configured: -.infinity, windowBacking: nil, screenBacking: -1) == 1)
+
+        // Pre-capture viewport check rejects 4096x4096 @4x (16384x16384 = 256 MP) before CDP capture.
+        let result = MCPScreenshot.plan(
+            rect: CGRect(x: 0, y: 0, width: 4096, height: 4096),
+            dpr: MCPScreenshot.viewportScale(configured: 4, windowBacking: nil, screenBacking: 2),
+            options: MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        )
+        if case .failure(let error) = result {
+            #expect(error.message.contains("16384×16384 px") && error.message.contains("16 MP"))
+        } else {
+            Issue.record("Expected 4096x4096@4x native viewport plan to fail pre-capture")
+        }
+    }
+
+    @Test func resolvedPlanAndInlineInfoForRetinaScales() throws {
+        let opts = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+
+        // 1x display: actualSize matches CSS size -> imageScale = 1.0
+        let plan1x = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 1280, height: 800), dpr: 1, options: opts).get()
+        let resolved1x = MCPScreenshot.resolvedPlan(plan1x, actualSize: MCPScreenshot.ImageSize(width: 1280, height: 800), options: opts)
+        #expect(resolved1x.imageScale == 1.0)
+        #expect(resolved1x.expectedWidth == 1280 && resolved1x.expectedHeight == 800)
+        let info1x = MCPScreenshot.inlineInfo(plan: resolved1x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1280, height: 800))
+        #expect(info1x["width"] as? Int == 1280 && info1x["height"] as? Int == 800)
+        #expect(info1x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels (CSS pixels).")
+
+        // 2x Retina (viewport did not pre-fetch DPR, so plan started with dpr=1)
+        let plan2xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 700, height: 400), dpr: 1, options: opts).get()
+        let resolved2x = MCPScreenshot.resolvedPlan(plan2xPre, actualSize: MCPScreenshot.ImageSize(width: 1400, height: 800), options: opts)
+        #expect(resolved2x.imageScale == 2.0)
+        #expect(resolved2x.expectedWidth == 1400 && resolved2x.expectedHeight == 800)
+        #expect(resolved2x.updatesScreenshotScale)
+        let info2x = MCPScreenshot.inlineInfo(plan: resolved2x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1400, height: 800))
+        #expect(info2x["width"] as? Int == 1400 && info2x["height"] as? Int == 800)
+        #expect(info2x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by 0.5 to CSS pixels.")
+
+        // 3x Retina
+        let plan3xPre = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 390, height: 844), dpr: 1, options: opts).get()
+        let resolved3x = MCPScreenshot.resolvedPlan(plan3xPre, actualSize: MCPScreenshot.ImageSize(width: 1170, height: 2532), options: opts)
+        #expect(resolved3x.imageScale == 3.0)
+        #expect(resolved3x.expectedWidth == 1170 && resolved3x.expectedHeight == 2532)
+        let info3x = MCPScreenshot.inlineInfo(plan: resolved3x, options: opts, actualSize: MCPScreenshot.ImageSize(width: 1170, height: 2532))
+        #expect(info3x["width"] as? Int == 1170 && info3x["height"] as? Int == 2532)
+        #expect(info3x["coordinates"] as? String == "x/y for page_click, page_hover and page_scroll are these image pixels; Cra scales them by \(1.0 / 3.0) to CSS pixels.")
+
+        // Non-viewport or default options return plan unchanged.
+        let fullPlan = try MCPScreenshot.plan(rect: CGRect(x: 0, y: 0, width: 500, height: 500), dpr: 2, options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)).get()
+        #expect(MCPScreenshot.resolvedPlan(fullPlan, actualSize: MCPScreenshot.ImageSize(width: 999, height: 999), options: MCPScreenshot.Options(target: .fullPage, format: .png, nativeResolution: true)) == fullPlan)
+        #expect(MCPScreenshot.resolvedPlan(plan1x, actualSize: MCPScreenshot.ImageSize(width: 0, height: 800), options: opts) == plan1x)
+    }
+
+    @Test func validatePayloadChecksLimitAndActionableErrors() {
+        let defaultPNG = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: false)
+        let defaultJPEG = MCPScreenshot.Options(target: .viewport, format: .jpeg, nativeResolution: false)
+        let nativePNG = MCPScreenshot.Options(target: .viewport, format: .png, nativeResolution: true)
+        let nativeJPEG = MCPScreenshot.Options(target: .viewport, format: .jpeg, nativeResolution: true)
+
+        for opts in [defaultPNG, defaultJPEG, nativePNG, nativeJPEG] {
+            #expect(MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit - 1, options: opts) == nil)
+        }
+
+        #expect(MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit, options: defaultPNG) == "Screenshot exceeds the inline response limit. Use format=\"jpeg\" or a smaller element.")
+        #expect(MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit, options: defaultJPEG) == "Screenshot exceeds the response limit. Capture a smaller element with ref or selector.")
+
+        let nativePNGErr = MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit, options: nativePNG)
+        #expect(nativePNGErr?.contains("inline response limit") == true)
+        #expect(nativePNGErr?.contains("format=\"jpeg\"") == true)
+        #expect(nativePNGErr?.contains("ref or selector") == true)
+        #expect(nativePNGErr?.contains("omit nativeResolution") == true)
+
+        let nativeJPEGErr = MCPScreenshot.validatePayload(base64ByteCount: MCPScreenshot.inlineBase64Limit + 100, options: nativeJPEG)
+        #expect(nativeJPEGErr?.contains("inline response limit") == true)
+        #expect(nativeJPEGErr?.contains("ref or selector") == true)
+        #expect(nativeJPEGErr?.contains("omit nativeResolution") == true)
+    }
 }

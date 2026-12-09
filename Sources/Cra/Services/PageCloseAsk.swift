@@ -16,7 +16,7 @@ final class PageCloseAsk {
     private var question = PageCloseQuestion()
     private var timer: DispatchWorkItem?
     private var handler: ((String, String) -> Void)?
-    private let done: (Outcome) -> Void
+    private var done: ((Outcome) -> Void)?
 
     init(browser: CraBrowser, done: @escaping (Outcome) -> Void) {
         self.browser = browser
@@ -54,6 +54,7 @@ final class PageCloseAsk {
     func pageClosed() { take(.pageClosed) }
 
     private func take(_ event: PageCloseQuestion.Event) {
+        guard done != nil else { return }
         let was = question.state
         let effect = question.handle(event)
         if question.state != was { CraLog.note("page close: \(was) → \(question.state)") }
@@ -69,17 +70,25 @@ final class PageCloseAsk {
     private func arm() {
         timer?.cancel()
         timer = nil
-        guard let limit = question.timeout else { return }
+        guard done != nil, let limit = question.timeout else { return }
         let work = DispatchWorkItem { [weak self] in self?.take(.timedOut) }
         timer = work
         DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: work)
     }
 
     private func end(_ outcome: Outcome) {
+        let completion = done
+        cancel()
+        completion?(outcome)
+    }
+
+    /// An explicit unload superseded the question. Late replies belong to the retired page.
+    func cancel() {
+        guard done != nil else { return }
+        done = nil
         timer?.cancel()
         timer = nil
         browser?.devToolsEventHandler = handler
         handler = nil
-        done(outcome)
     }
 }

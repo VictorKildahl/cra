@@ -1,0 +1,19 @@
+# promise: #1427
+# ⌘T, then ⌘Tab to another app within about 0.6 s (zaguiini, #1427): what was typed in that app went into Cra's
+# bar. While the bar opens, its panel takes the keys back when a page made behind it takes them, and it took them
+# from the other app too: the panel doesn't activate Cra, so it becomes key while that app is in front. Now it
+# leaves them with the other app, and the bar stays open for when Cra comes back, as in Arc (#551).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://debug?commandBarLeavesCra=away
+expect-log command bar leaves cra away: opened, Finder activated
+wait 1.5
+cra://debug?commandBarKeys=away
+expect-log command bar keys away: open=1 panelKey=0 craActive=0
+expect-log command bar: another app took the keys as it opened; it waits for Cra

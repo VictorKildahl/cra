@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Frame alert fixture</title>
+<!-- A page with an iframe from another site that shows an alert(), and a parent that removes the iframe while
+     the alert is still up. The parent runs in its own process, so it isn't held by the iframe's alert.
+     frame-alert.html?child=<url of this file on another host>; that copy (?role=child) shows the alert when the
+     parent asks. For the dialog-closed-frame-gone scenario. -->
+<style>
+  body { margin: 0; padding: 24px; font: 14px -apple-system, sans-serif; }
+  iframe { width: 480px; height: 120px; border: 1px solid #ccc; }
+</style>
+<p id="what">Frame alert</p>
+<script>
+  var said = [];
+  var params = new URLSearchParams(location.search);
+  if (params.get('role') == 'child') {
+    document.getElementById('what').textContent = 'Child frame';
+    addEventListener('message', function (e) {
+      if (e.data == 'alert') {
+        alert('Alert from the frame');
+        parent.postMessage('answered', '*');
+      }
+    });
+  } else if (params.get('child')) {
+    var frame = document.createElement('iframe');
+    frame.src = params.get('child');
+    frame.onload = function () { said.push('loaded'); };
+    document.body.appendChild(frame);
+    addEventListener('message', function (e) { said.push(e.data); });
+  }
+  // The iframe shows its alert, and a moment later the parent takes the iframe out while the alert is up.
+  function alertThenRemove(ms) {
+    frame.contentWindow.postMessage('alert', '*');
+    setTimeout(function () { frame.remove(); frame = null; said.push('removed'); }, ms);
+    return 'alert asked';
+  }
+</script>

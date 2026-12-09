@@ -132,6 +132,29 @@ struct KnownNativeHostsTests {
                 "one linked from Chrome, or the one the person saved into Cra's folder, stays")
     }
 
+    static let freeDownloadManagerHelper = "/Applications/Free Download Manager.app/Contents/MacOS/wenativehost"
+
+    /// Free Download Manager installs its host's manifest only into Chrome's folder, so after an import from Arc, or none,
+    /// its extension couldn't reach the app and never took a download over; people copied the file into Cra's folder
+    /// by hand. Cra writes the manifest FDM writes for Chrome: its `wenativehost` and the Chrome and Edge extensions.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1382"))
+    func freeDownloadManagerInstalledGetsItsManifestWithoutAnImport() throws {
+        let written = KnownNativeHosts.manifests(linked: [], exists: { $0 == Self.freeDownloadManagerHelper })
+        #expect(written.map(\.file) == ["org.freedownloadmanager.fdm5.cnh.json"])
+        let data = try #require(written.first?.data)
+        let manifest = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(manifest["name"] as? String == "org.freedownloadmanager.fdm5.cnh")
+        #expect(manifest["description"] as? String == "Free Download Manager")
+        #expect(manifest["path"] as? String == Self.freeDownloadManagerHelper)
+        #expect(manifest["type"] as? String == "stdio")
+        #expect(manifest["allowed_origins"] as? [String] == [
+            "chrome-extension://ahmpjcflkgiildlgicmcieglgoilbfdp/", "chrome-extension://mdfcjfioplkdchnhcpcobaheocanedjg/",
+        ])
+        #expect(KnownNativeHosts.manifests(linked: ["org.freedownloadmanager.fdm5.cnh.json"],
+                                           exists: { $0 == Self.freeDownloadManagerHelper }).isEmpty,
+                "one linked from Chrome, or the one the person copied into Cra's folder, stays")
+    }
+
     static let home = "/Users/someone"
     static let claudeHost = "/Users/someone/.claude/chrome/chrome-native-host"
 

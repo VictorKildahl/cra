@@ -39,4 +39,18 @@ public enum SidebarTones {
     public static func todayClear(dark: Bool) -> Tone {
         Tone(white: dark, alpha: dark ? 0.30 : 0.38)
     }
+
+    /// A page's address in the sidebar URL field (#1397). On a dark space Arc's is dim, about white 0.65 over the field,
+    /// the ink of the Copy Link and site controls beside it (the reporter's capture of an active Arc window, 9 Dec
+    /// 2026), where Cra had the palette's primary white 0.92. A light space wasn't captured: nil keeps the primary ink.
+    public static func address(dark: Bool) -> Tone? {
+        dark ? Tone(white: true, alpha: 0.65) : nil
+    }
+
+    /// The sidebar URL field's "Search..." (#1400). On a dark space Arc's is dimmer than its magnifier, about white
+    /// 0.3 against the tertiary text's 0.38 (the reporter's capture, both apps side by side); a light one wasn't
+    /// captured and keeps the tertiary text.
+    public static func addressPlaceholder(dark: Bool) -> Tone {
+        Tone(white: dark, alpha: dark ? 0.30 : 0.38)
+    }
 }

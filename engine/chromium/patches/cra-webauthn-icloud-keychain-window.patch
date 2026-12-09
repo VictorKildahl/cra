@@ -1,0 +1,18 @@
+diff --git a/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc b/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc
+index 0c2fe5124a..7329cf62d1 100644
+--- a/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc
++++ b/chrome/browser/webauthn/chrome_authenticator_request_delegate.cc
+@@ -1408,6 +1408,13 @@ void ChromeAuthenticatorRequestDelegate::ConfigureNSWindow(
+     if (window) {
+       discovery_factory->set_nswindow(window);
+     }
++    return;
++  }
++  // Cra: its pages show in Cra's own windows (cra_hosted_page.h), which aren't views Widgets, so the lookup above
++  // finds none. Without a window iCloud Keychain never joins the request, and the passkey sheet offers only the
++  // Chrome profile, a phone and security keys. The page's own window presents macOS's passkey sheet instead.
++  if (const gfx::NativeWindow window = web_contents->GetTopLevelNativeWindow()) {
++    discovery_factory->set_nswindow(window);
+   }
+ }
+ void ChromeAuthenticatorRequestDelegate::ConfigureICloudKeychain(

@@ -1,0 +1,32 @@
+# promise: #1068
+# Grain too faint to change a pixel isn't drawn: a window-sized screen or multiply layer still costs WindowServer a blend
+# pass every frame (ThemeOverlay.isVisible). Faint's grain, noise 0.02 at grain's 0.1, is under one 8-bit step; Grainy's,
+# 0.18, isn't. Held halfway towards Grainy the grain shows; on release it fades back down and is hidden only once the fade
+# ends (Greptile on #1433: layout's update right after the release hid it at once, cutting the fade short).
+budget rss=900 stalls50=40
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Faint","emoji":"\u26aa","theme":{"colors":["#0E0F25","#180F25"],"appearance":"dark","intensity":1,"noise":0.02},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Grainy","emoji":"\u26aa","theme":{"colors":["#0E0F25","#180F25"],"appearance":"dark","intensity":1,"noise":0.18},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=grain
+expect-log loaded 127\.0\.0\.1
+cra://action/space1
+wait 1
+cra://debug?spaceGradient=faint
+expect-log space gradient faint: .* grain grain=hidden$
+cra://debug?spaceGradient=held&backdropProgress=0.5&hold=1
+wait 0.5
+cra://debug?spaceGradient=halfway
+expect-log space gradient halfway: .* grain grain=shown$
+# The fade lasts 0.4 s. Cra reads commands every 0.15 s: 0.15 s apart, the readout comes one or two reads after the release,
+# after the layout that follows it.
+pace 0
+cra://debug?spaceGradient=released&backdropState=1&release=1
+wait 0.15
+cra://debug?spaceGradient=fading
+pace 0.2
+expect-log space gradient fading: .* grain grain=shown$
+wait 2
+cra://debug?spaceGradient=settled
+expect-log space gradient settled: .* grain grain=hidden$
+cra://action/space2
+wait 2
+cra://debug?spaceGradient=grainy
+expect-log space gradient grainy: .* grain grain=shown$

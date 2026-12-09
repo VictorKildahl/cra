@@ -2849,7 +2849,8 @@ final class PageBasicsTests: BrowserTestCase {
         XCTAssertTrue(toast.waitForExistence(timeout: 10))
         XCTAssertTrue(toast.label.contains("hello"))
         keep("download-toast")
-        sleep(5)
+        // The first announcement goes (4 s and its fade) before the second download, so the next check sees a new one.
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 10), "the announcement goes by itself")
         app.webViews.links["Get file"].tap()
         XCTAssertTrue(app.buttons["download-toast"].waitForExistence(timeout: 10))
         app.buttons["bar-tabs"].tap()
@@ -3698,6 +3699,45 @@ final class FavoriteOrderTests: BrowserTestCase {
         app.buttons["bar-search"].tap()
         XCTAssertTrue(row(0).staticTexts["Fav 2"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Fav 1"].exists)
+    }
+
+    /// A recent tab under the empty search field swiped left shows the same red Remove (#1407: Arc Search's links there
+    /// could be swiped away); tapping it takes the row out of the list, the next one moves up, and it stays out when the
+    /// drawer opens again. The Mac's tab stays pinned; only the list forgets it, in settings.json.
+    // promise: #1407
+    func testARecentTabSwipedLeftLeavesTheList() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("Cra-\(UUID().uuidString)", isDirectory: true)
+        let sync = FileManager.default.temporaryDirectory.appendingPathComponent("cra-recent-\(UUID().uuidString)", isDirectory: true)
+        for folder in [data, sync] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        defer { for folder in [data, sync] { try? FileManager.default.removeItem(at: folder) } }
+        // Inbox last used on the Mac on 17 Nov 2026, before the swipe: a tab used after it would come back.
+        let sidebar = SpacesTests.macSidebar
+        try Data(sidebar.utf8).write(to: sync.appendingPathComponent("sidebar.json"))
+        // Searched before: the recent tabs, not the starter questions, fill the empty field's list.
+        try Data(#"{"hasSearched":true}"#.utf8).write(to: data.appendingPathComponent("settings.json"))
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", sync.path]
+        app.launch()
+        waitForPage("First")
+        app.buttons["bar-search"].tap()
+        let row = { (n: Int) in self.app.descendants(matching: .any)["suggestion-\(n)"] }
+        XCTAssertTrue(row(0).staticTexts["Inbox"].waitForExistence(timeout: 10))
+        XCTAssertTrue(row(1).staticTexts["Docs"].exists)
+        let delete = app.buttons["favorite-delete"]
+        XCTAssertFalse(delete.exists, "no Remove before the swipe")
+        row(0).swipeLeft()
+        XCTAssertTrue(delete.waitForExistence(timeout: 3) && delete.isHittable, "swiped left, the recent tab shows Remove")
+        XCTAssertEqual(delete.label, "Remove")
+        delete.tap()
+        XCTAssertTrue(row(0).staticTexts["Docs"].waitForExistence(timeout: 3), "the next recent tab moves up")
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Inbox"].exists, "swiped away")
+        let saved = try String(contentsOf: data.appendingPathComponent("settings.json"), encoding: .utf8)
+        XCTAssertTrue(saved.contains("dismissedRecentTabs"), "kept in settings.json")
+        // Closed and opened again, the drawer still leaves it out.
+        app.otherElements["search-dismiss"].firstMatch.tap()
+        waitUntilHittable(app.buttons["bar-search"])
+        app.buttons["bar-search"].tap()
+        XCTAssertTrue(row(0).staticTexts["Docs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.scrollViews["suggestion-list"].staticTexts["Inbox"].exists)
     }
 
     /// A pinned site swiped open closes as another is dragged to a new place: its row takes the other site as the

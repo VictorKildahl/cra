@@ -1,0 +1,26 @@
+# promise: #1420
+# The floating panel blends the material underneath the colour during a Space swipe.
+requires layer-backdrop this scenario checks the calibrated ground
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"School","emoji":"\ud83c\udf19","theme":{"colors":["#0067A5","#0067A5"],"appearance":"dark","intensity":0.34919621394,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Chill","emoji":"\ud83c\udf19","theme":{"colors":["#1C242B","#3A3660"],"appearance":"dark","intensity":0.85,"noise":0.18},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=dark
+cra://debug?reduceTransparency=off
+cra://action/space2
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?spaceGradient=full-covered&backdropProgress=-1&hold=1
+wait 1
+cra://debug?floatingSidebarTintCoverage=held
+expect-log floating sidebar tint coverage held: 0\.382$
+cra://debug?floatingSidebarColour=held
+cra://debug?swipe=22,26&holdSwipe=450&releaseStall=170&dockRelease=empty-handoff
+expect-log floating tint during release-stall empty-handoff: 0\.382$
+wait 1
+cra://debug?currentSpace=final
+expect-log current space final: School profile=
+cra://debug?floatingSidebarTintCoverage=final
+expect-log floating sidebar tint coverage final: 0\.382$
+cra://debug?floatingSidebarColour=final

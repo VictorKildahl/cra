@@ -3847,6 +3847,11 @@ Reported on #233: in Arc a mouse's back and forward buttons over the sidebar swi
   2, `otherMouseUp` with button 3 and with button 4.
 - [O live] (contributor, 12 Nov 2026) Back on the first space brings the Library in and forward takes it out,
   as a swipe does, and the ends don't wrap. [U] What the Bool gate is.
+- [O live] Spaces ▸ Previous Space / Next Space (⌥⌘← / ⌥⌘→; MainMenu.nib commands `focusPreviousSpace` /
+  `focusNextSpace`), Arc 1.176.1, Victor's Arc with two spaces and the sidebar docked (`sidebarMode` anchored), the
+  menu items pressed over AX, 8 Dec 2026 (GitHub #1408): Previous Space on the first space goes to the last space,
+  and Next Space on the last space to the first. No Library. Cra's keys wrap the same way (`WheelSpaceSwitch.menuTarget`);
+  the wheel, a swipe and the mouse's back button keep the Library before the first space.
 - Cra: `MouseButtonSpaceSwitch` (CraCore) maps 3 → −1 and 4 → +1. The window's `otherMouseUp` monitor, over the
   sidebar (docked or floating, not a Little Window), turns the sidebar's page like the wheel (`stepSidebarPage`: the
   Library before the first space, no wrap) and swallows the event; anywhere else the event goes on. Scenarios
@@ -6134,3 +6139,27 @@ page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a loc
   site (Gmail) wasn't tried. Cra (#1103, Victor's call, not Arc): Cra's card asks with or without a click
   (patches/cra-link-handlers.patch), an allowed site gets the links (bridge LinkHandlerPage), and Settings ▸ Links ▸
   Websites… lists them (LinkHandlerSites).
+
+## The sidebar's address field with no tab (GitHub #1400, 8 Dec 2026)
+
+Measured from the reporter's capture of Arc beside Cra (dark space, 164 pt sidebar, 2.7 px a point); no Arc was run.
+
+- [O] The field is a magnifier and "Search..." (three periods: the dots are spaced wider than an ellipsis glyph's), in
+  the address's 13 pt. It isn't the Command Bar's "Search or Enter URL…", which stays on the bar, the address panel
+  and the toolbar.
+- [O] Magnifier: 11.8 pt of ink, its middle 17.5 pt from the field's left edge and centred in its height; a ring
+  10.65 pt across, 1.4 pt stroke, and a short 45° handle with a round end, about 1 pt past the ring (SF's
+  `magnifyingglass` reaches about 2 pt). Text ink from 34 to 87 pt.
+- [I] Tones on that dark space: the glass about white 0.38, the text dimmer, about 0.3. A light space wasn't captured.
+- Cra: `SidebarAddressField` and `SidebarTones.addressPlaceholder` (CraCore), `sidebar-empty-search-field` scenario.
+
+## A sign-in field that offers passkeys (Arc 1.176.1, offline, 9 Dec 2026, GitHub #1435)
+
+Offline Arc (fake home from `scripts/perf/xbench/prep.sh arc`, a fresh Chromium profile with no extensions, network
+only to localhost, defaults exported and imported back), a local page on localhost with an
+`autocomplete="username webauthn"` field and a conditional `navigator.credentials.get` (conditional mediation
+available), opened in a Little Arc window and the field clicked with the real pointer.
+- [O live] Arc shows Chrome's own autofill entry under the field: one dark row, the devices glyph and "Use Passkey
+  from another device", with the popup's arrow at the click. Arc does not hide it. On Victor's Arc, 1Password takes the
+  request over and shows its own bar instead, so that Arc shows no Chrome entry: the extension's doing, not Arc's.
+  Cra: keeps Chrome's entry (docs/release-checklist.md, #1435).

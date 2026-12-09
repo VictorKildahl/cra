@@ -101,6 +101,23 @@ extension AppDelegate {
             CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
             return true
         }
+        if let label = dict["floatingSidebarGround"] {
+            CraLog.note("floating sidebar ground \(label): \(main.floatingSidebar?.spaceGroundReadout ?? "none")")
+            return true
+        }
+        if dict["floatingSidebarColourReference"] == "1" {
+            main.floatingSidebar?.captureColourReference()
+            return true
+        }
+        if let label = dict["floatingSidebarColourFrames"] {
+            let time = min(4, max(0.25, dict["seconds"].flatMap(Double.init) ?? 2))
+            main.floatingSidebar?.recordColour(label, seconds: time, verifyTransition: dict["verifyTransition"] == "1")
+            return true
+        }
+        if let label = dict["floatingSidebarTintCoverage"] {
+            CraLog.note("floating sidebar tint coverage \(label): \(main.floatingSidebar?.tintCoverageReadout ?? "none")")
+            return true
+        }
         // frontWindow=<label> (#1081): which browser window (oldest first) is in front of the others.
         if let label = dict["frontWindow"] {
             let front = NSApp.orderedWindows.lazy.compactMap { w in self.mainWindows.firstIndex { $0.window === w } }.first

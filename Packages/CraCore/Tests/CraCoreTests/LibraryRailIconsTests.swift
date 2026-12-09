@@ -49,6 +49,23 @@ import Testing
         #expect(abs(p.frame(at: 0.4) - 7) < 1e-6)
     }
 
+    /// The view stops its display link when a frame's time is past the end, then draws that frame a moment
+    /// before that time: the icon rested on frame 34 of 35 (GitHub's virtual Mac, Nightly 48131039272).
+    @Test(arguments: LibraryRailIcon.allCases) func aFinishedSelectionRestsOnItsLastFrame(_ icon: LibraryRailIcon) {
+        var p = I.Player(icon)
+        p.selected(at: 10)
+        p.finish()
+        #expect(p.frame(at: 10 + p.duration - 1.0 / 60) == icon.selectionEnd)
+        #expect(p.isSettled(at: 10.1))
+        // Picked again, it plays again.
+        p.selected(at: 20)
+        #expect(p.frame(at: 20) == 1 && !p.isSettled(at: 20.1))
+        // Unpicked first, nothing finishes.
+        var q = I.Player(icon)
+        q.finish()
+        #expect(q.frame(at: 0) == 1)
+    }
+
     @Test func settlingPutsItAtRestAtOnce() {
         var p = I.Player(.downloads)
         p.selected(at: 0)

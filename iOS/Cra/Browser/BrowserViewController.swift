@@ -1372,7 +1372,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     private func updateRecentTabs() {
         let mac: SidebarDocument?
         if case .spaces(let document) = SyncedSidebar.sheet.opening { mac = document } else { mac = nil }
-        let rows = MobileRecentTabs.rows(open: store.tabs, archived: store.archived, mac: mac)
+        let rows = MobileRecentTabs.rows(open: store.tabs, archived: store.archived, mac: mac,
+                                         dismissed: settings.value.dismissedRecentTabs)
         for row in rows where favicons.icon(for: row.url) == nil {
             favicons.fetchFromHomePage(for: row.url)
         }
@@ -1609,6 +1610,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     func searchSheet(_ sheet: SearchSheet, didUnpinFavorite site: MobileFavorites.Site) {
         if favorites.value.contains(site.url) { favorites.toggle(url: site.url, title: site.title) }
+    }
+
+    func searchSheet(_ sheet: SearchSheet, didDismissRecentTab row: MobileRecentTabs.Row) {
+        settings.update { $0.dismissedRecentTabs = MobileRecentTabs.dismissing(row, at: Date(), from: $0.dismissedRecentTabs) }
+        updateRecentTabs()
     }
 
     func searchSheetDidAskForVoice(_ sheet: SearchSheet) {
@@ -2228,7 +2234,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             self.topPresenter.present(share, animated: true)
         }
         model.clearData = { [weak self] history, siteData in
-            if history { self?.store.clearArchive() }
+            if history {
+                self?.store.clearArchive()
+                self?.settings.update { $0.forgetHistory() }
+            }
             if siteData {
                 WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast) {}
             }

@@ -202,4 +202,48 @@ struct GroupIconTests {
         }
         #expect(GroupIcon.shown(group, item: lookup(items + [easel]), cards: true) == .tab(easel.id, key: "custom-emoji-plan"))
     }
+
+    /// #1426: the logo a group gets on cards is only the icon it starts with. Arc's folder picked in Change Icon… shows,
+    /// and stays, with the tab's logo still there to go back to; the picker keeps opening for it, so the folder can be
+    /// changed again; and an emoji picked, or Remove, replaces the folder.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1426"))
+    func theFolderCanBePickedInPlaceOfTheLogoAndChangedBack() {
+        let s = sidebar(), all = lookup(s.items)
+        var group1 = s.group1
+        #expect(GroupIcon.shown(group1, item: all, cards: true) == .tab(s.source.id, key: "search.example"))
+        #expect(GroupIcon.choose(.folder, on: &group1) == nil)
+        #expect(GroupIcon.shown(group1, item: all, cards: true) == .folder)
+        #expect(GroupIcon.picksLikeATab(group1, item: all, cards: true), "Change Icon… still offers the logo and icons")
+        #expect(GroupEmoji.takes(group1, item: all, cards: true) == false, "no emoji asked for over the folder picked")
+        #expect(GroupIcon.choose(.picked("custom-emoji-g1"), on: &group1) == nil)
+        #expect(GroupIcon.shown(group1, item: all, cards: true) == .picked("custom-emoji-g1"))
+        #expect(group1.groupShowsFolder == nil)
+        #expect(GroupIcon.choose(.folder, on: &group1) == "custom-emoji-g1", "the emoji it replaces is thrown away")
+        #expect(group1.groupIconKey == nil)
+        #expect(GroupIcon.choose(.logo, on: &group1) == nil)
+        #expect(GroupIcon.shown(group1, item: all, cards: true) == .tab(s.source.id, key: "search.example"))
+        var trip = s.trip
+        #expect(GroupIcon.choose(.logo, on: &trip) == "custom-emoji-trip")
+        #expect(GroupIcon.shown(trip, item: all, cards: true) == .tab(s.tripTab.id, key: "booking.example"))
+        var off = s.group1
+        GroupIcon.choose(.folder, on: &off)
+        #expect(GroupIcon.shown(off, item: all, cards: false) == .folder)
+        #expect(!GroupIcon.picksLikeATab(s.live, item: all, cards: true), "a live folder keeps Arc's folder picker")
+        #expect(!GroupIcon.picksLikeATab(s.group1, item: all, cards: false), "cards off: Arc's folder picker")
+    }
+
+    /// #1426: the folder picked is saved in sidebar.json, only when picked, and loads back; a sidebar.json without it
+    /// loads as a group that shows its logo.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1426"))
+    func theFolderPickedIsSavedOnlyWhenPicked() throws {
+        var group = SidebarItem.folder("Trip", parent: UUID())
+        let plain = String(decoding: try JSONEncoder().encode(group), as: UTF8.self)
+        #expect(!plain.contains("groupShowsFolder"))
+        GroupIcon.choose(.folder, on: &group)
+        let data = try JSONEncoder().encode(group)
+        #expect(String(decoding: data, as: UTF8.self).contains("\"groupShowsFolder\":true"))
+        #expect(try JSONDecoder().decode(SidebarItem.self, from: data).groupShowsFolder == true)
+        group.groupShowsFolder = false
+        #expect(!String(decoding: try JSONEncoder().encode(group), as: UTF8.self).contains("groupShowsFolder"))
+    }
 }

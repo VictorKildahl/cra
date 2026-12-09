@@ -42,7 +42,7 @@ delegate	PrerenderWebContentsCreated	n/a: Chrome's preloading, no UI	a prerender
 delegate	PrerenderWebContentsReleased	n/a: Chrome's preloading, no UI	a prerendered page let go
 delegate	RendererUnresponsive	scenarios page-hung	"Page Unresponsive": a page whose script never ends
 delegate	RendererResponsive	scenarios page-hung	a hung page answering again
-delegate	GetJavaScriptDialogManager	scenarios page-dialogs,page-dialog-split	alert, confirm, prompt
+delegate	GetJavaScriptDialogManager	scenarios page-dialogs,page-dialog-split,dialog-closed-frame-gone	alert, confirm, prompt; an iframe's alert answered after its page removed the iframe
 delegate	OpenColorChooser	scenarios page-pickers	<input type=color> (macOS's colour panel)
 delegate	OpenEyeDropper	scenarios page-eyedropper	new EyeDropper().open()
 delegate	RunFileChooser	scenarios upload-picker,upload-picker-after-focus	<input type=file>
@@ -133,7 +133,7 @@ delegate	RequestImmersivePlaybackConfirmation	n/a: XR headsets only	immersive pl
 delegate	OnAttached	n/a: Chrome's own tab strip bookkeeping	a page joining a Browser
 delegate	OnDetaching	n/a: Chrome's own tab strip bookkeeping	a page leaving a Browser
 feature	notification permission	scenarios page-permission-prompts	Notification.requestPermission
-feature	page notification after Allow	scenarios page-notification-center	new Notification(), shown through Cra's own notification center
+feature	page notification after Allow	scenarios page-notification-center,page-notification-delivered	new Notification(), shown through Cra's own notification center and kept by macOS
 feature	location permission	scenarios page-permission-prompts	navigator.geolocation
 feature	camera and microphone permission	scenarios permission-doubled-request,permission-element-system-denied	getUserMedia, <permission> element
 feature	MIDI permission	scenarios permission-card	navigator.requestMIDIAccess
@@ -162,7 +162,7 @@ feature	share picker	scenarios page-share-picker	navigator.share
 feature	Cast dialog	scenarios page-cast-dialog,tab-menu-cast	View ▸ Cast…, the page menu's Cast…, a sidebar tab's Cast… and PresentationRequest.start(): Chrome's Cast dialog, on the page's top edge as in Arc
 feature	FedCM sign-in	scenarios fedcm-sign-in-dialog	navigator.credentials.get({identity})
 feature	external app link	scenarios external-app-links,app-link-blank-window,app-link-first-load-redirect	mailto:, zoommtg: and other apps' links
-feature	downloads	scenarios download-actions,download-history-quiet,download-stuck-bin,download-arrow-off-primary	a link that downloads, <a download>
+feature	downloads	scenarios download-actions,download-history-quiet,download-stuck-bin,download-arrow-off-primary,download-erased-by-extension	a link that downloads, <a download>
 feature	translate	scenarios translate	a page in another language
 feature	infobars	scenarios debugger-infobar	Chrome's bars over a page
 feature	extension dialogs	scenarios extension-popup-shown,extension-window-focus	an extension's popup and windows
@@ -171,4 +171,4 @@ feature	extension options from its popup	scenarios extension-popup-opens-options
 feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,page-pointer-lock,little-window-fullscreen	Chrome's exclusive-access notice for a page's full screen, pointer lock and keyboard lock, as Arc's toast
 feature	file drop	scenarios extension-crx-drop	a file from the Finder let go on a page (a .crx on chrome://extensions)
 feature	page canvas before the first frame	scenarios page-pre-frame-canvas	a new page, a Peek or a site moving to another process before it draws: Arc's black (websites dark) or white, never Chromium's white or Chrome's grey
-feature	Leave site? on close	scenarios tab-leave-site,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)
+feature	Leave site? on close	scenarios tab-leave-site,tab-leave-site-handoff,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)

@@ -1,0 +1,22 @@
+# A window quit in full screen opens in full screen again (#426) with its title bar out of sight: macOS slides it down,
+# with the lights, only while the pointer is at the top of the screen. On macOS 15 a launch into full screen left it
+# shown, the lights over the sidebar's toggle, until the pointer went up there or the window left full screen and came
+# back (#1394). cra.log says how the title bar was 2 s after the entry, so a diagnostics export from that Mac shows it.
+# promise: #1394
+requires screen
+budget rss=900 stalls50=20
+relaunch
+cra://open?url=${PAGE}?n=full
+wait 3
+cra://debug?fullscreen=1
+wait 4
+cra://debug?windowState=entered
+expect-log window state entered: main0 fullscreen=1 .* bar=(hidden|shown,_pointer_at_the_top) 
+expect-log full screen: title bar (hidden|shown, pointer at the top) 2 s in
+relaunch
+wait 6
+cra://debug?windowState=relaunched
+expect-log window state relaunched: main0 fullscreen=1 visible=1 .* layout=1 sidebarUI=1 .* bar=(hidden|shown,_pointer_at_the_top) 
+expect-log full screen: title bar (hidden|shown, pointer at the top) 2 s in
+cra://debug?fullscreen=0
+wait 3

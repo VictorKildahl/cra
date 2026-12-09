@@ -6,7 +6,9 @@ import AppKit
 /// read nothing (8 Dec 2026).
 enum ReduceMotion {
     /// Written on the main thread only, by the debug URL.
-    nonisolated(unsafe) private static var forced: Bool?
+    /// What the scenario set, nil for macOS's. SwiftUI's accessibilityReduceMotion doesn't see it, so a view that
+    /// reads that one takes this first (MemberCardView).
+    nonisolated(unsafe) private(set) static var forced: Bool?
 
     static var isOn: Bool { forced ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 

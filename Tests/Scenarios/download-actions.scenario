@@ -3,12 +3,12 @@
 # stays in progress until the scenario cancels it; cancelled, nothing is left running for the
 # quit at the end (which would otherwise ask "Downloads in progress").
 # promise: #272
-requires real-mac passes on a Mac; on GitHub's virtual Mac it fails every night (no readout download state started, 7 Dec 2026)
 home
 budget rss=600 stalls50=5
 cra://open?url=${TRICKLE}/trickle.bin
 wait 2
-cra://debug?downloadState=started
+# until=progress: the readout once the first 64 KB is in. On GitHub's virtual Mac it came half a second after "wait 2".
+cra://debug?downloadState=started&until=progress
 expect-log download state started: running=true progress=0.007 rows=\["0\.1/10\.0 MB
 cra://debug?download=pause
 expect-log download control: pause

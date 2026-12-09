@@ -153,7 +153,7 @@ MainActor.assumeIsolated {
     let macOS = ChromiumStartFeatures.macOSMajor(environment: ProcessInfo.processInfo.environment,
                                                  actual: ChromiumStartFeatures.major(productVersion: productVersion)
                                                      ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
-    CraCEFRuntime.setEnabledFeatures(ChromiumStartFeatures.all(macOSMajor: macOS))
+    CraCEFRuntime.setEnabledFeatures(ChromiumStartFeatures.atStart(macOSMajor: macOS))
     CraCEFRuntime.runMessageLoop()
     if !ready { didNotStart() }
     PerfRecorder.quit()

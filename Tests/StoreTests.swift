@@ -4828,6 +4828,7 @@ enum StoreTests {
     /// Arc unpacks a folder dropped into Today: its tabs take its place. On Open folders on cards a group stays a group
     /// there, as Dia's groups live in Today, also one dropped into a group in Today; with cards off again, Arc's rule holds
     /// in such a group too.
+    // promise: #1405
     @MainActor
     private static func groupsStayInTodayOnCards() {
         let store = AppComposition(clock: ManualScheduler()).store

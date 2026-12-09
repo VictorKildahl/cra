@@ -12,8 +12,10 @@ struct TabGroupEditsTests {
     }
 
     /// Arc unpacks a folder moved into Today, but not a Tidy Tabs group or a ⌘-click group; on cards none unpacks, as
-    /// Dia's groups live in Today. A tab is no folder, so it never unpacks.
-    @Test func aGroupInTodayStaysOnCards() {
+    /// Dia's groups live in Today. A tab is no folder, so it never unpacks. #1405 asked for folders in Today: Arc keeps
+    /// them in Pinned, and Open folders on cards is where Cra has them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1405"))
+    func aGroupInTodayStaysOnCards() {
         var link = SidebarItem.folder("Group 1", parent: nil)
         link.linkGroup = true
         let folder = SidebarItem.folder("Work", parent: nil), tidy = SidebarItem.tabGroup("Reading", parent: nil)
@@ -44,8 +46,10 @@ struct TabGroupEditsTests {
         }
     }
 
-    /// A loose Today tab or a pinned one: a group in its place, named the lowest free "Group N".
-    @Test func aNewGroupTakesTheTabsPlace() {
+    /// A loose Today tab or a pinned one: a group in its place, named the lowest free "Group N". On cards that makes a
+    /// group in Today (#1405).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1405"))
+    func aNewGroupTakesTheTabsPlace() {
         var today = SidebarItem.container(.today(spaceID: space)), pinned = SidebarItem.container(.pinned(spaceID: space))
         let a = SidebarItem.tab("https://a.example", parent: today.id), b = SidebarItem.tab("https://b.example", parent: today.id)
         let p = SidebarItem.tab("https://p.example", parent: pinned.id)

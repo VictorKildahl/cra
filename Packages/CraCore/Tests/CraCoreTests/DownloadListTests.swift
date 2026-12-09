@@ -17,6 +17,22 @@ struct DownloadListTests {
         return l
     }
 
+    /// A download Chrome drops from its own list (an extension's chrome.downloads.erase, as Free Download Manager's
+    /// does to each download it takes over) leaves both of Cra's lists, as it leaves chrome://downloads; it had stayed
+    /// as "Cancelled" for the session. Another download's row and the finished files stay.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1382"))
+    func downloadChromeRemovedLeavesBothLists() {
+        var taken = live(3, "taken-over.zip", at: 40)
+        taken.cancelled = true
+        let done = entry("photo.jpg", at: 20), running = live(4, "big.dmg", at: 30)
+        let before = [running, taken]
+        #expect(DownloadList.tray(entries: [done], live: before, limit: 5) { _ in true }.map(\.name) == ["photo.jpg", "big.dmg", "taken-over.zip"])
+        let after = DownloadList.removedByChrome(3, from: before)
+        #expect(DownloadList.tray(entries: [done], live: after, limit: 5) { _ in true }.map(\.name) == ["photo.jpg", "big.dmg"])
+        #expect(DownloadList.library(entries: [done], live: after, query: "") { _ in true }.map(\.name) == ["big.dmg", "photo.jpg"])
+        #expect(DownloadList.removedByChrome(9, from: before) == before)
+    }
+
     /// A download still running shows on Library ▸ Downloads, not only in the tray, with the ones
     /// that failed this session; newest first, next to the finished files still on disk.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/245"))

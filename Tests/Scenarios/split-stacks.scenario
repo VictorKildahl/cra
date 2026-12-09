@@ -1,4 +1,4 @@
-# Links ▸ Split View ▸ "Stack panes in a split" (not in Arc, off by default; after a split Joyce sent on X,
+# Links ▸ Split View ▸ "Stack panes in a split" (not in Arc, on by default since 8 Dec 2026; after a split Joyce sent on X,
 # 7 Dec 2026): a tab dropped on a split pane's bottom quarter goes below that pane in its column, half each, and
 # the other pane keeps the full height. A side of a stacked pane opens a column beside the whole stack. Flip Split
 # View Orientation makes the stacks rows; the switch off puts the panes back in Arc's row, and a pane's bottom is
@@ -73,6 +73,8 @@ wait 1
 cra://debug?splitLayout=mainLeft&pane=n=other
 expect-log split menu: columns mainLeft mainRight grid rows mainTop mainBottom current=-$
 expect-log split menu rows: \[Layout\] \| Side by Side \| One Left, Three Stacked \| Three Stacked, One Right \| Grid \| Stacked \| One on Top, Three Below \| Three on Top, One Below$
+# Every row with its picture, on macOS 27 too, which hides a menu item's image unless the item asks (Joyce on X, 8 Dec).
+expect-log split menu pictures: 7 of 7 rows$
 expect-log splitLayout: mainLeft$
 wait 1
 cra://debug?paneFrames=mainLeft

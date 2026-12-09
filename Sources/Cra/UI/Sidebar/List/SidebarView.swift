@@ -92,6 +92,7 @@ final class SidebarView: NSView {
     func debugURLFieldClick() -> String { topBar.debugURLFieldClick() }
     var debugURLFieldState: String { topBar.debugURLFieldState }
     var debugURLFieldShows: String { topBar.debugURLFieldShows }
+    var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -717,6 +718,12 @@ final class SidebarTopBarView: NSView {
     /// Scenarios (#1148): what the field reads.
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
+    /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 ink=white 0.30".
+    var debugURLFieldLook: String {
+        layoutSubtreeIfNeeded()
+        return pill.isHidden ? "hidden" : pill.debugLook
+    }
+
     /// Scenarios (#648): the address row as it stands, "url=<the field's address> back=1 forward=0".
     var debugAddressRow: String {
         let back = buttons["back"] ?? buttons["nback"], forward = buttons["forward"] ?? buttons["nforward"]
@@ -866,8 +873,7 @@ final class SidebarTopBarView: NSView {
         if compact, let peek {
             // The Peek's page, with Copy Link only: the pins and the Site Control Center are the tab's (PeekAddress).
             let host = IDNDisplay.host(URL(string: peek.url)?.host ?? "")
-            let text = peek.url.isEmpty ? "Search or Enter URL…"
-                : host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
+            let text = host.isEmpty ? SuggestionEngine.humanURL(peek.url) : host.replacingOccurrences(of: "www.", with: "")
             pill.show(text: text, url: peek.url, hasTab: !peek.url.isEmpty, colors: colors, active: active, pinned: [], tabID: peek.id,
                       editInPlace: store.settings.editAddressInPlace, peek: true)
             pill.onTranslate = {}
@@ -875,7 +881,8 @@ final class SidebarTopBarView: NSView {
             let url = tab?.tab?.url ?? ""
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
             let host = IDNDisplay.host(URL(string: url)?.host ?? "")
-            let text = tab == nil ? "Search or Enter URL…" : (host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: ""))
+            // With no tab the field reads its placeholder instead (SidebarAddressField).
+            let text = host.isEmpty ? SuggestionEngine.humanURL(url) : host.replacingOccurrences(of: "www.", with: "")
             let ext = ExtensionStore.shared
             let profile = tab.map { store.profileDirectoryName(item: $0.id) }
                 ?? store.profileDirectoryName(space: store.focusedSpaceID(window: ui.windowID))
@@ -1119,6 +1126,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var pinsProfile = "Default"
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
+    /// The magnifier before "Search..." while there's no page (#1400).
+    private let glass = SidebarFieldGlass()
+    private var textLeading: CGFloat = 12
     private let tip: ArcTooltipAnchorView
     private var accessories: [NSView] = []
     /// What each of `accessories` is, in order.
@@ -1131,6 +1141,17 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var shownURL: String { url }
     /// What the field reads, for scenarios (#1148).
     var shownText: String { label.stringValue }
+    /// Scenarios (#1400): the text, the magnifier's middle ("-" without one), where the text starts, whether it
+    /// is drawn whole, and its ink.
+    var debugLook: String {
+        layoutSubtreeIfNeeded()
+        let fmt = { (v: CGFloat) in String(format: "%g", Double(v)) }
+        let drawn = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? .systemFont(ofSize: 13)]).width
+        let ink = label.textColor?.usingColorSpace(.sRGB)
+        return "text=\(label.stringValue) glass=\(glass.isHidden ? "-" : fmt(glass.frame.midX)) textX=\(fmt(label.frame.minX + SidebarText.inset)) "
+            + "fits=\(drawn <= label.frame.width - 2 * SidebarText.inset ? 1 : 0) "
+            + "ink=\((ink?.redComponent ?? 0) > 0.5 ? "white" : "black") \(String(format: "%.2f", Double(ink?.alphaComponent ?? 0)))"
+    }
     private var tabID: UUID?
     /// Settings ▸ Tabs "Edit the address in place" (#344): a click edits in place.
     private var editInPlace = false
@@ -1176,6 +1197,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         layer?.cornerCurve = .continuous
         label.lineBreakMode = .byTruncatingMiddle
         addSubview(label)
+        glass.isHidden = true
+        layer?.addSublayer(glass)
         translateLine.isHidden = true
         tip.followsCursor = true
         tip.autoresizingMask = [.width, .height]
@@ -1229,9 +1252,20 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
-        label.stringValue = text
-        // With the translate line the address takes the field's secondary ink (Arc, #942).
-        label.textColor = !hasTab ? colors.textTertiary : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : colors.textPrimary
+        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab)
+        label.stringValue = reads.text
+        textLeading = CGFloat(reads.textLeading)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glass.isHidden = !reads.showsGlass
+        effectiveAppearance.performAsCurrentDrawingAppearance { glass.strokeColor = colors.textTertiary.cgColor }
+        CATransaction.commit()
+        let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
+        let placeholder = (tone.white ? NSColor.white : NSColor.black).withAlphaComponent(tone.alpha)
+        // A page's address is dim on a dark space, as Arc's (#1397); with the translate line it takes the field's
+        // secondary ink (Arc, #942).
+        let address = SidebarTones.address(dark: colors.isDark).map { (($0.white ? NSColor.white : NSColor.black)).withAlphaComponent($0.alpha) }
+        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()
@@ -1326,7 +1360,13 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             right -= 28
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
         }
-        let x: CGFloat = 12
+        let x = textLeading
+        let box = CGFloat(SidebarAddressField.glassBox), centre = CGFloat(SidebarAddressField.glassCentre)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glass.frame = backingAlignedRect(NSRect(x: centre - box / 2, y: (h - box) / 2, width: box, height: box), options: .alignAllEdgesNearest)
+        glass.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
         let lh = label.intrinsicContentSize.height
         let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
@@ -1450,6 +1490,30 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         }
         return true
     }
+}
+
+/// The URL field's magnifier (#1400): Arc's short-handled magnifier (SidebarAddressField), stroked in the field's
+/// tertiary ink. A layer, not a view, so a click on it is a click on the field.
+private final class SidebarFieldGlass: CAShapeLayer {
+    override init() {
+        super.init()
+        typealias F = SidebarAddressField
+        let c = CGFloat(F.glassRingCentre), r = CGFloat(F.glassRingRadius), end = CGFloat(F.glassHandleEnd)
+        // SidebarAddressField measures from the top left, as the pill's flipped layer does.
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r))
+        let start = c + r * CGFloat(0.5.squareRoot())
+        path.move(to: CGPoint(x: start, y: start))
+        path.addLine(to: CGPoint(x: end, y: end))
+        self.path = path
+        fillColor = nil
+        lineWidth = CGFloat(F.glassStroke)
+        lineCap = .round
+    }
+
+    override init(layer: Any) { super.init(layer: layer) }
+
+    required init?(coder: NSCoder) { fatalError() }
 }
 
 /// The URL field's "Translation Available" line (#310): plain text, Arc's 80 % ink, underlined while

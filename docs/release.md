@@ -264,10 +264,16 @@ One-time setup, as the Account Holder:
 3. Locally: `CRA_PROVISIONING_PROFILE=Cra.provisionprofile` next to `CRA_SIGN_IDENTITY`.
    In CI: the `MACOS_PROVISIONING_PROFILE` secret, `base64 -i Cra.provisionprofile | pbcopy`.
 
+Apple approved the entitlement for `dk.kildahl.cra` on 8 Dec 2026 (request H543AX456N): ticked under
+the App ID's Capabilities, and the "Cra Developer ID" profile regenerated the same day.
+
 `build.sh` embeds the profile as `Contents/embedded.provisionprofile` and adds to
 `Cra.entitlements` only what the profile grants (application and team identifier,
-the keychain group, iCloud Keychain once approved), because macOS refuses to launch an
+the keychain group, iCloud Keychain), because macOS refuses to launch an
 app that claims an entitlement its profile lacks. Ad-hoc builds never get them.
+`release.sh` then runs `scripts/check-entitlements.sh`, which stops a signed release that lacks
+any of them (Touch ID and iCloud Keychain passkeys, the iCloud container) or whose profile expires
+within 30 days; `CRA_SKIP_ENTITLEMENTS="<why>"` releases anyway.
 
 ## iCloud sync
 

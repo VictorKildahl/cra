@@ -196,7 +196,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
-| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector` and `format` (`jpeg`/`png`), every image inline and at most 1280 px |
+| `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
@@ -231,7 +231,7 @@ Refs work for nodes in open shadow roots and in iframes from the same site as th
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
 position: take an inline viewport `page_screenshot`, then pass `x`/`y` in pixels of that image to
 `page_click`, `page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport
-is wider than 1280; the screenshot's text part says the scale. Full-page (`fullPage=true`)
+is wider than 1280 or `nativeResolution=true` captures Retina backing pixels; the screenshot's text part says the scale. Full-page (`fullPage=true`)
 and element (`ref` or `selector`) screenshots leave the tab's `x`/`y`
 scale unchanged and aren't for coordinate input. A click by position reports what was
 there (`target`) and the main document's trusted events; events inside a cross-site frame
@@ -426,9 +426,11 @@ after a crash they go the next time MCP starts.
 The selection is confirmed by the trusted change event and the files the input held at that moment,
 so a page that clears its input after reading it (GitHub's comment box) still reports success.
 
-A full-page or element `page_screenshot` comes back inline like a viewport one, scaled to at most
+By default every `page_screenshot` (viewport, `fullPage`, or element) comes back inline scaled to at most
 1280 px on its longest side; an area over 16,384 CSS px on a side or 16,777,216 CSS px in all is
-refused. Screenshots are never written to disk.
+refused. Pass `nativeResolution=true` to opt into full native backing pixels (defaulting `format` to
+`png`, still inline under the 750 KB base64 payload limit and capped at 16,384 px on a side /
+16,777,216 px total). Screenshots are never written to disk.
 
 `page_download` fetches an HTTP(S) URL through a windowless page's session and returns a
 `downloadId` to poll with `download_status`. One at a time per page, at most 64 MiB, 60 seconds
@@ -584,7 +586,7 @@ Cra's files and preferences.
 Clients can use MCP 2024-11-05, 2025-03-26, 2025-06-18 or 2025-11-25. Messages are at most
 1 MiB (a longer one is answered with a -32600 error saying so, and the connection closes), string arguments 100 KB,
 text results 200,000 UTF-8 bytes. Input calls may run up to 100 seconds, PDFs and
-non-default screenshots (full-page, element or PNG) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
+non-default screenshots (full-page, element, PNG or `nativeResolution=true`) 120, everything else 20. A per-tab lease keeps two calls from interleaving input in one tab; other
 tabs and `ping` stay responsive. `notifications/cancelled` stops an input call between events.
 
 Not reachable: cross-site iframe content through refs (use x/y), closed shadow roots, Chrome

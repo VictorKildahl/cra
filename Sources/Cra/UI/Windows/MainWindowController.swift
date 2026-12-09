@@ -65,6 +65,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var contentFullscreenTab: UUID? { didSet { shell?.contentFullscreenTabID = contentFullscreenTab } }
     /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
     var keyboardLockEscape = KeyboardLockEscape()
+    /// Esc in the window the user made full screen: a press offers the next, which leaves (#1398).
+    var windowFullscreenEscape = WindowFullscreenEscape()
+    /// Between AppKit's will- and did-callbacks of entering or leaving full screen: Esc does nothing then (#1398).
+    var fullScreenTransitioning = false
+    /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
+    /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
+    var restoringFullScreen = false
     /// A page's notice that came while the window was still going full screen: shown once it is there.
     var pendingNoticeToast: ExclusiveAccessNotice.Toast?
     var lastSidebarVisible = true
@@ -427,6 +434,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
         shell.onWindowActiveChange = { [weak self] in self?.floatingSidebar?.refreshBackdrop() }
+        shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
@@ -1324,6 +1332,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func browserManager(download: CraDownloadInfo) {
+        if download.state == .removed {
+            // Chrome dropped it from its own list: an extension took it over (Free Download Manager cancels and erases
+            // each download it takes) or chrome://downloads removed it. Its row goes, and so does the bin over the
+            // Library button unless it holds a file that finished (#1382). Ids only, never the file.
+            CraLog.note("Download \(download.identifier) removed from Chrome's list")
+            DownloadHistory.shared.removedByChrome(id: download.identifier)
+            TidyDownloadsService.shared.cancel(download.identifier, window: windowID)
+            if sidebarUI.recentDownload?.id == download.identifier, !finishedDownloads.contains(download.identifier) {
+                withAnimation(.easeOut(duration: 0.15)) { sidebarUI.recentDownload = nil }
+            }
+            return
+        }
         let name = (download.fullPath as NSString).lastPathComponent.isEmpty ? download.suggestedName : (download.fullPath as NSString).lastPathComponent
         if download.state == .inProgress, !finishedDownloads.contains(download.identifier),
            let tab = browsers.downloadSourceTab, let item = store.item(tab), let t = item.tab {

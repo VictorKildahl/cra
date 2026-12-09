@@ -97,7 +97,8 @@ final class ShinyToast {
     private var buttonTint = NSColor.black
     /// What show(…) was given besides the text, for follow(page:in:) to lay the toast out again in a window that
     /// cuts it more or less, and the toast's width before the window cuts it.
-    private var keyCap: (keys: String, after: String)?
+    /// The key cap the toast shows now, with the words after it (WindowFullscreenEscape's "again" hint, #1398).
+    private(set) var keyCap: (keys: String, after: String)?
     private var colors: Colors?
     private var wantedWidth: CGFloat = 0
 

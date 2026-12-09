@@ -91,18 +91,25 @@ public enum AppIconBundle {
         return shown == defaultID ? nil : shown
     }
 
+    /// Whether the pick on the Dock is the one in Cra's defaults. A launch given -appIcon shows a pick that isn't, until
+    /// Settings ▸ Icon picks one; and cra://debug?appIcon= shows one that isn't after a launch that had the saved pick.
+    /// So the last pick decides, and the launch only until there is one.
+    public static func pickIsRemembered(launchedWithArgument: Bool, lastPickRemembered: Bool?) -> Bool {
+        lastPickRemembered ?? !launchedWithArgument
+    }
+
     public enum KeptDrawingRecord: Equatable, Sendable {
         /// Name the drawing and its file in Cra's defaults, for the plug-in.
         case write
-        /// The file the defaults name holds another pick's drawing now: take the name off it.
+        /// The file the defaults name holds this launch's drawing: take the name off it.
         case forget
         case leave
     }
 
-    /// What happens to Cra's defaults when it has just kept a drawing in its data folder. The plug-in reads them, and a
-    /// test copy shares them with the installed Cra, so only a remembered pick, the one in those defaults, is recorded.
-    /// A pick that isn't remembered (cra://debug?appIcon=, a launch with -appIcon) would point the installed Cra's
-    /// plug-in at its own drawing, in a folder that may be gone by the time the installed Cra quits.
+    /// What happens to Cra's defaults when Cra has just kept a drawing in its data folder. The plug-in reads those
+    /// defaults, and a test copy shares them with the installed Cra, so only a remembered pick is recorded. A pick that
+    /// isn't (cra://debug?appIcon=, a launch with -appIcon) would point the installed Cra's plug-in at a drawing in a
+    /// folder that may be gone by the time that Cra quits.
     public static func keptDrawingRecord(remembered: Bool, recordedPath: String?, path: String) -> KeptDrawingRecord {
         if remembered { return .write }
         return recordedPath == path ? .forget : .leave

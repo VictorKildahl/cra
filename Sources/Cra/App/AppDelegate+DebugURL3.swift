@@ -599,7 +599,7 @@ extension AppDelegate {
                     + "layout=\(flag(m.shell.windowFullscreen)) sidebarUI=\(flag(m.sidebarUI.windowFullscreen)) "
                     + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w)) "
                     + "movable=\(flag(w.isMovable)) backgroundMovable=\(flag(w.isMovableByWindowBackground)) "
-                    + "lightsIn=\(lightsPlace(w)) card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
+                    + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
                     + "floating=\(m.floatingSidebar?.edgeReadout ?? "-") shadow=\(m.floatingSidebar?.shadowReadout ?? "-") "
                     + "onTop=\(flag(m.staysOnTop)) sheet=\(flag(w.attachedSheet != nil)) \(m.shell.loadingReadout) \(m.pageCornerReadout) "
                     + "frameAdjust=\(CraWindow.frameAdjustment)")
@@ -619,6 +619,14 @@ extension AppDelegate {
                     + "resizable=\(flag(w.styleMask.contains(.resizable))) onSpace=\(flag(w.isOnActiveSpace)) "
                     + "auxiliary=\(flag(w.collectionBehavior.contains(.fullScreenAuxiliary))) "
                     + "movesToActiveSpace=\(flag(w.collectionBehavior.contains(.moveToActiveSpace)))")
+                // Other apps' windows over Settings and the browser window, and whether Settings is over it (#1411).
+                let stack = StackedWindow.onScreen()
+                func place(_ w: NSWindow?) -> Int? { stack.firstIndex { $0.number == w?.windowNumber } }
+                func over(_ w: NSWindow?) -> String {
+                    w.map { String(LittleWindowRaise.othersOver($0.windowNumber, in: stack, pid: getpid())) } ?? "-"
+                }
+                let above = place(w).flatMap { s in place(main?.window).map { s < $0 } } ?? false
+                CraLog.note("window order \(label): settingsOver=\(over(w)) mainOver=\(over(main?.window)) settingsAboveMain=\(flag(above))")
             }
             for (i, w) in NSApp.windows.filter({ CraCEFRuntime.isExtensionWindow($0) }).enumerated() {
                 CraLog.note("window state \(label): extension\(i) visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) "

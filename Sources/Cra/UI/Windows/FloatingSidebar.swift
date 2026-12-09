@@ -1,5 +1,12 @@
 import AppKit
 
+/// The panel keeps its backdrop wiring independent of the window's paged view.
+@MainActor
+protocol FloatingSidebarTint: AnyObject {
+    var tintCoverage: String { get }
+    func finishMaterialHandoff(to spaceID: UUID)
+}
+
 /// Arc's floating sidebar: with the sidebar hidden, touching the window's left
 /// edge slides the sidebar in over the page; it leaves when the pointer does.
 /// With the sidebar on the right (#464) all of it happens at the right edge instead.
@@ -24,6 +31,7 @@ final class FloatingSidebarController {
     /// the real pointer is somewhere else and the poll would send the sidebar away.
     var heldOut = false
     var palette: () -> SpacePalette
+    var tintTransmission: (SpacePalette) -> Double = { _ in 1 }
     /// Whether the browser window is in macOS full screen; the tests stand one in.
     lazy var windowFullScreen: () -> Bool = { [unowned self] in self.window.styleMask.contains(.fullScreen) }
     /// The browser window's corner radius (macOS's, larger than Arc's); the tests stand one in.
@@ -740,6 +748,8 @@ final class FloatingSidebarController {
             window.removeChildWindow(w)
             w.orderOut(nil)
         }
+        // A hidden or redocked panel won't receive the release that settles its Space blend.
+        resetGroundSwipe()
     }
 
     /// The panel's collection behaviour for its role in full screen (TrafficLightLayout.floatingPanelRole, #1175).
@@ -829,40 +839,170 @@ final class FloatingSidebarController {
         SidebarGlass.floatingLift(dark: dark, reduceTransparency: ReduceTransparency.shared.isOn, lift: CraTuning.shared.liftActive)
     }
 
+    private struct GroundSwipe {
+        var base: SpacePalette
+        var calibrated: SpacePalette
+        var amount: Float
+    }
+    private var groundSwipe: GroundSwipe?
+    private var shadeSwipe: SidebarBackdrop?
+    private var groundSettle: DispatchWorkItem?
+    private static let groundSettleKey = "spaceGround"
+
+    /// The calibrated dark ground and the panel material used to trade places only after the
+    /// Space committed, though the gradient on top already followed the fingers.
+    func followSpaceGround(from: SpacePalette, to: SpacePalette, progress: Double,
+                           tracking: Bool, settling: Bool, velocity: Double) {
+        guard isShown else { return }
+        if tracking {
+            if progress > 0 {
+                let a = renderedGround(from), b = renderedGround(to)
+                if let a, let b, a.source == b.source {
+                    groundSettle?.cancel()
+                    groundSettle = nil
+                    ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
+                    ground.cancelShadeAnimation()
+                    groundSwipe = nil
+                    // A second live material changes what the first captures, even when
+                    // the blend is still at its first frame. Keep one capture in the panel.
+                    // The more opaque tint shows less of its ground. Weight the
+                    // two grounds by the portion actually visible beneath each tint.
+                    let wa = (1 - progress) * tintTransmission(from), wb = progress * tintTransmission(to)
+                    let weight = wa + wb > 0 ? wb / (wa + wb) : progress
+                    func blend(_ x: Double, _ y: Double) -> Double { x + (y - x) * weight }
+                    let lift = blend(a.liftTop, b.liftTop)
+                    let live = blend((1 - a.dim) * (1 - a.liftTop), (1 - b.dim) * (1 - b.liftTop))
+                    let dim = lift < 1 ? min(1, max(0, 1 - live / (1 - lift))) : 1
+                    shadeSwipe = .init(source: a.source, dim: dim, liftTop: lift, liftBottom: lift)
+                    refreshBackdrop()
+                    return
+                }
+                if (a == nil) != (b == nil) {
+                    let base = a == nil ? from : to
+                    groundSettle?.cancel()
+                    groundSettle = nil
+                    ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
+                    ground.cancelShadeAnimation()
+                    shadeSwipe = nil
+                    // An opaque tint has no second material to blend with. Its alpha
+                    // already fades under the fingers, exposing the calibrated ground
+                    // below it. Mount that ground before the colour becomes translucent.
+                    let amount: Float = base.vibrant ? Float(a == nil ? progress : 1 - progress) : 1
+                    groundSwipe = GroundSwipe(base: base, calibrated: a == nil ? to : from, amount: amount)
+                    refreshBackdrop()
+                    return
+                }
+            }
+            if groundSwipe != nil || shadeSwipe != nil { finishGroundSwipe() }
+            return
+        }
+        guard settling, groundSettle == nil else { return }
+        if let shade = shadeSwipe {
+            shadeSwipe = nil
+            refreshBackdrop()
+            ground.settleShade(from: shade, velocity: velocity)
+            return
+        }
+        guard var mix = groundSwipe, let layer = ground.layer else { return }
+        let target: Float = renderedGround(from) == nil ? 0 : 1
+        let start = mix.amount
+        if start == target { finishGroundSwipe(); return }
+        let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
+        spring.initialVelocity = velocity
+        spring.duration = spring.settlingDuration
+        if mix.base.vibrant {
+            mix.amount = target
+            groundSwipe = mix
+            spring.keyPath = "opacity"
+            spring.fromValue = start
+            spring.toValue = target
+            refreshBackdrop()
+            layer.add(spring, forKey: Self.groundSettleKey)
+        }
+        // On the way to an opaque theme the tint is still partly translucent
+        // during the settle. Retire the ground only once the tint covers it.
+        let done = DispatchWorkItem { [weak self] in self?.finishGroundSwipe() }
+        groundSettle = done
+        DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: done)
+    }
+
+    private func finishGroundSwipe() {
+        resetGroundSwipe()
+        refreshBackdrop()
+    }
+
+    private func resetGroundSwipe() {
+        groundSettle?.cancel()
+        groundSettle = nil
+        groundSwipe = nil
+        shadeSwipe = nil
+        ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
+        ground.cancelShadeAnimation()
+    }
+
+    private func calibratedGround(_ pal: SpacePalette) -> SidebarBackdrop? {
+        // A one-colour space or a dark gradient on macOS Dark lies on the docked sidebar's ground (#1304).
+        SidebarBackdrop.floatingGround(
+            solid: pal.solid, glass: pal.glass, active: shell.windowActive, reduceTransparency: ReduceTransparency.shared.isOn,
+            lightMaterial: pal.lightMaterial, darkGradient: pal.darkGradient, oneColour: pal.oneColour, macOSDark: pal.macOSDark
+        ).flatMap { ground.canDraw($0) ? $0 : nil }
+    }
+
+    private func renderedGround(_ pal: SpacePalette) -> SidebarBackdrop? {
+        if let calibrated = calibratedGround(pal) { return calibrated }
+        // The native dark floating material stays active and adds a 15% white
+        // lift. Use its measured response on the same capture as the calibrated
+        // ground, but only where macOS Dark can switch between those two paths.
+        guard pal.vibrant, pal.macOSDark, !pal.glass, !ReduceTransparency.shared.isOn,
+              shell.windowActive,
+              SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid,
+                                                    lightMaterial: pal.lightMaterial) else { return nil }
+        let darkNative = SidebarBackdrop(source: .blur, dim: 0.804, liftTop: 0.287, liftBottom: 0.287)
+        return ground.canDraw(darkNative) ? darkNative : nil
+    }
+
     /// The space's colours behind the sidebar; the window calls it when the theme changes.
     func refreshBackdrop() {
         guard panel != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         let pal = palette()
         let t = CraTuning.shared
-        for v in [blur, lift, ground, gradientHost as NSView?].compactMap({ $0 }) { v.frame = slider.bounds }
+        for v in [blur, lift, ground, gradientHost as NSView?].compactMap({ $0 }) {
+            if v.frame != slider.bounds { v.frame = slider.bounds }
+        }
         let reduce = ReduceTransparency.shared.isOn
-        // A one-colour space or a dark gradient on macOS Dark lies on the docked sidebar's ground, active or not, as
-        // Arc's floating sidebar does (#1304); everything else keeps the panel's material.
-        let docked = SidebarBackdrop.floatingGround(
-            solid: pal.solid, glass: pal.glass, active: shell.windowActive, reduceTransparency: reduce,
-            lightMaterial: pal.lightMaterial, darkGradient: pal.darkGradient, oneColour: pal.oneColour, macOSDark: pal.macOSDark
-        ).flatMap { ground.canDraw($0) ? $0 : nil }
+        let mixedGround = groundSwipe.flatMap { renderedGround($0.calibrated) }
+        let mix = mixedGround == nil ? nil : groundSwipe
+        let material = mix?.base ?? pal
+        let docked = shadeSwipe ?? mixedGround ?? renderedGround(pal)
         ground.draw(docked)
-        blur.isHidden = !pal.vibrant || docked != nil
-        lift.isHidden = !pal.vibrant || docked != nil
+        ground.layer?.opacity = mix?.amount ?? 1
+        let hideMaterial = !material.vibrant || (docked != nil && mix == nil)
+        if blur.isHidden != hideMaterial { blur.isHidden = hideMaterial }
+        if lift.isHidden != hideMaterial { lift.isHidden = hideMaterial }
         // Translucent sidebar (#366): the HUD material, which lets the page under the panel through;
         // underWindowBackground is close to opaque.
         // A theme over the material takes the light or dark one its Light or Dark picks, as the docked sidebar does
         // (#1144); it went by the colour alone, so the editor's sun and moon left the floating sidebar as it was.
-        let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
-        if pal.glass {
+        let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: material.isDark, overMaterial: material.solid, lightMaterial: material.lightMaterial)
+        if material.glass {
             Self.useGlassMaterial(blur, dark: dark)
         } else {
-            blur.material = dark ? .underWindowBackground : t.material
-            blur.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+            let effect: NSVisualEffectView.Material = dark ? .underWindowBackground : t.material
+            if blur.material != effect { blur.material = effect }
+            let appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)
+            if blur.appearance?.name != appearance?.name { blur.appearance = appearance }
         }
         // Translucent sidebar (#366): the page under the panel shows through, darkened rather than greyed.
-        let amount = pal.glass ? Self.glassLift(dark: dark)
+        let amount = material.glass ? Self.glassLift(dark: dark)
             : SidebarBackdrop.floatingLift(dark: dark, reduceTransparency: reduce, lift: t.liftActive)
         lift.layer?.backgroundColor = NSColor(white: 1, alpha: amount).cgColor
         // Arc's outline just inside the dark panel's edge (#1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
-        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: dark, enabled: outline())
+        let edgeDark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
+        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: edgeDark, enabled: outline())
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
         slider.layer?.borderColor = NSColor(white: 1, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "
@@ -893,12 +1033,59 @@ final class FloatingSidebarController {
     }
     /// cra://debug?floatingSidebarColour=<label> (#1304): what the window server shows a quarter of the way up the panel,
     /// over the bottom of the list (an empty patch in a short space), "RRGGBB", with the ground drawn under the colour.
-    var colourReadout: String {
+    func finishMaterialHandoff(to spaceID: UUID) {
+        (gradientHost as? FloatingSidebarTint)?.finishMaterialHandoff(to: spaceID)
+    }
+
+    var tintCoverageReadout: String { (gradientHost as? FloatingSidebarTint)?.tintCoverage ?? "none" }
+
+    private func makeColourProbe() -> NSView {
         let at = NSView(frame: NSRect(x: 0, y: slider.bounds.height * 0.25 - 1, width: slider.bounds.width, height: 2))
         slider.addSubview(at)
+        return at
+    }
+
+    var colourReadout: String {
+        let at = makeColourProbe()
         defer { at.removeFromSuperview() }
         let ground = self.ground.drawn.map { "\($0.source.rawValue) \(String(format: "%.0f", 255 * $0.liftTop))" } ?? "material"
         return "\(WindowColourProbe.colour(at: at) ?? "none") ground=\(ground)"
+    }
+
+    var spaceGroundReadout: String {
+        groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"
+    }
+
+    private var colourReference: String?
+
+    func captureColourReference() {
+        let at = makeColourProbe()
+        defer { at.removeFromSuperview() }
+        colourReference = WindowColourProbe.colour(at: at)
+        CraLog.note("floating sidebar colour reference: \(colourReference ?? "none")")
+    }
+
+    func recordColour(_ label: String, seconds: Double, verifyTransition: Bool = false) {
+        let at = makeColourProbe()
+        let reference = colourReference
+        WindowColourProbe.recordRuns(seconds: seconds, view: { at }) { runs in
+            at.removeFromSuperview()
+            let samples = runs.map { "\($0.colour)x\($0.count)" }.joined(separator: " ")
+            CraLog.note("floating sidebar colour frames \(label): \(samples.isEmpty ? "none" : samples)")
+            guard verifyTransition else { return }
+            let distance = WindowColourProbe.channelDistance
+            let count = runs.reduce(0) { $0 + $1.count }
+            let jump = zip(runs, runs.dropFirst()).map { distance($0.colour, $1.colour) }.max() ?? 0
+            let movement = runs.first.flatMap { first in runs.last.map { distance(first.colour, $0.colour) } } ?? 0
+            // Compare against a separately shown destination on this Mac, not an absolute screenshot colour.
+            let finalError = reference.flatMap { target in runs.last.map { distance(target, $0.colour) } } ?? 255
+            let changed = runs.count >= 4 && movement >= 14
+            // A skipped display sample can span several steps. A flash or a one-frame handoff still exceeds this.
+            let smooth = count >= 24 && jump <= 19
+            let settled = (runs.last?.count ?? 0) >= 8 && finalError <= 10
+            CraLog.note("floating sidebar transition \(label): \(changed && smooth && settled ? "pass" : "fail")"
+                + " (samples=\(count) jump=\(jump) movement=\(movement) destinationError=\(finalError))")
+        }
     }
     /// The last backdrop cra.log heard of (#1144).
     private var loggedBackdrop = ""
@@ -916,6 +1103,11 @@ final class FloatingSidebarController {
         if fresh { stage() }
         // From tucked away (not back from a hide in flight): the spring starts a beat late, see slide.
         let tucked = fresh || staged
+        if !tucked {
+            // A reveal can reverse a hide before detachPanels clears the old blend.
+            resetGroundSwipe()
+            refreshBackdrop()
+        }
         isShown = true
         staged = false
         waitingAtEdge = false
@@ -1138,6 +1330,30 @@ final class FloatingSidebarController {
     }
 
     /// Window moved or resized while floating.
+    /// The window went into full screen or came out with the sidebar staged or out. Staging set the panel's buttons,
+    /// its full-screen role and its place for the window as it was then. A new window from one in full screen opens
+    /// empty with its sidebar held out (#483) and, since 0.1.68, goes into full screen a moment later (#1289), so its
+    /// buttons showed on the toggle in full screen, and on macOS 27 the sidebar stayed where the window had been, in the
+    /// middle of the screen (GitHub #1318).
+    func windowFullScreenChanged() {
+        guard let p = panel, p.parent === window else { return }
+        let full = windowFullScreen()
+        let role = Self.collection(p.collectionBehavior, role: TrafficLightLayout.floatingPanelRole(windowFullScreen: full))
+        if p.collectionBehavior != role { p.collectionBehavior = role }
+        if let lights = trafficLights, lights.isHidden != full {
+            lights.isHidden = full
+            CraLog.note("floating sidebar: buttons \(full ? "hidden for full screen" : "back for the window")")
+        }
+        p.setFrame(panelFrame, display: true)
+        shadowPanel?.setFrame(shadowPanelFrame, display: true)
+        clipToWindow()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        slider.frame = slideFrame(shown: isShown)
+        CATransaction.commit()
+        placeShadow()
+    }
+
     func reposition() {
         guard isShown, let p = panel else { return }
         p.setFrame(panelFrame, display: true)

@@ -10,6 +10,14 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.change(bundleHasFinderIcon: false) == .none)
     }
 
+    /// GitHub #1393: Settings ▸ Icon changes the Dock's icon and not Cra.app's in Finder, /Applications or
+    /// Launchpad, which Arc's does. On purpose (#724): with an icon on the bundle, the app fails its signature check
+    /// and macOS can refuse to open it. Whatever is picked, and with nothing on the app yet, nothing goes on it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1393")) func aPickedIconStaysInTheDockAndOffTheApp() {
+        #expect(AppIconBundle.change(bundleHasFinderIcon: false) == .none, "nothing is put on Cra.app")
+        #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff, "and one an earlier Cra put there comes off")
+    }
+
     /// One that 0.1.54 or 0.1.55 put there comes off at the next launch or pick, so the signature holds again.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/724")) func anIconAnEarlierCraPutOnTheAppComesOff() {
         #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff)

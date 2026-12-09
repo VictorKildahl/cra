@@ -30,6 +30,17 @@ extension MainWindowController {
         }
     }
 
+    /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
+    /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
+    func refreshShadow() {
+        guard let w = window else { return }
+        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
+        let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
+        if w.hasShadow != shadow { w.hasShadow = shadow }
+        // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
+        shell.loadingIndicator.powerSaving = saving
+    }
+
     func refresh() {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
@@ -79,19 +90,10 @@ extension MainWindowController {
             // The command bar follows macOS (#187); only its selected row and info badge take the
             // space's palette, also when the space changes under an open bar.
             commandBar.theme = space.theme.shown
-            // Vibrant themes see through to the desktop like Arc; others are opaque.
-            shell.vibrancy.isHidden = !palette.vibrant
-            shell.vibrancyLift.isHidden = !palette.vibrant
-            shell.setTheme(vibrantDark: palette.vibrant && palette.isDark, vibrantLight: palette.vibrant && !palette.isDark, solid: palette.solid,
-                           lightMaterial: palette.lightMaterial, darkGradient: palette.darkGradient, glass: palette.glass,
-                           oneColour: palette.oneColour, macOSDark: palette.macOSDark)
-            shell.setSpaceWindowBackground(palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray))
+            shell.setSpaceTheme(palette)
         }
 
-        // Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
-        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
-        let shadow = WindowShadow.casts(seeThrough: palette.vibrant, powerSaving: saving)
-        if let w = window, w.hasShadow != shadow { w.hasShadow = shadow }
+        refreshShadow()
 
         let ring = NSColor(space.theme.shadedDark)
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
@@ -158,6 +160,7 @@ extension MainWindowController {
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         shell.layoutContentChildren()
+        floatingSidebar?.finishMaterialHandoff(to: space.id)
         // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.
         followAgentPills()
         // The glow on the page an agent controls: only while a tab an agent works in is in front, in or out at once.
@@ -263,11 +266,18 @@ extension MainWindowController {
         let parts = pick.split(separator: ":", maxSplits: 1).map(String.init)
         let icon: SpaceIcon = parts.first == "emoji" && parts.count == 2 ? .emoji(parts[1])
             : parts.first == "symbol" && parts.count == 2 ? .symbol(parts[1]) : .none
-        TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        // folder and logo: Tab's Logo | Folder under the picker (#1426).
+        if pick == "folder" || pick == "logo" {
+            TabIconPicker.choose(pick == "folder" ? .folder : .logo, for: group.id, store: store, favicons: app.favicons)
+            TabIconPicker.shown?.performClose(nil)
+        } else {
+            TabIconPicker.apply(icon, to: group.id, store: store, favicons: app.favicons)
+        }
         let key = store.item(group.id)?.groupIconKey
         let prefix = key.map { k in ["custom-emoji-", "custom-symbol-", "custom-"].first { k.hasPrefix($0) } ?? k } ?? "none"
         let image = key.flatMap { app.favicons.image(forKey: $0) } != nil ? 1 : 0
-        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)")
+        let folder = store.item(group.id)?.groupShowsFolder == true ? " folder=1" : ""
+        CraLog.note("group icon \(title) \(pick): key=\(prefix) image=\(image)\(folder)")
     }
 
     /// `cra://debug?dragEnd`: a drag of a row of this window's list let go at a screen point

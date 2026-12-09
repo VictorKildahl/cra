@@ -1,0 +1,27 @@
+# promise: #1214
+# With no colour on the pad Arc's intensity slider and grain dial look empty, not set: the whole wave one light tone
+# on its track and the dial an empty ring of dots all alike (15 % black on the light card, the track 8 %). Cra 0.1.68
+# faded the enabled drawing, so the wave stayed dark up to the intensity and the dial kept its grain disc and a lit dot.
+budget rss=700 stalls50=10
+cra://debug?windowSize=1280x900
+wait 1
+cra://debug?themeEditor=1
+wait 1
+cra://debug?themeEditor=appearance:light
+wait 0.5
+cra://debug?themeEditor=swatch:0
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor slider: wave lit to the thumb
+expect-log theme editor dial: grain disc, dots lit to the knob
+cra://debug?themeEditor=remove:1
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor slider: wave one tone 0\.15 on track 0\.08
+expect-log theme editor dial: empty ring 0\.15, dots one tone 0\.15
+cra://debug?themeEditor=appearance:dark
+wait 0.5
+cra://debug?themeEditor=look
+expect-log theme editor slider: wave one tone 0\.25 on track 0\.10
+expect-log theme editor dial: empty ring 0\.12, dots one tone 0\.18
+cra://dismiss

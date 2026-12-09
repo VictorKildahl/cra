@@ -37,6 +37,9 @@ typedef NS_ENUM(NSInteger, CraDownloadState) {
     CraDownloadStateComplete = 1,
     CraDownloadStateCancelled = 2,
     CraDownloadStateInterrupted = 3,
+    /// Chrome dropped it from its own list (an extension's chrome.downloads.erase, chrome://downloads' Remove), after
+    /// its last update: Cra's rows go too (GitHub #1382). Only the engine sends it; CEF has no such notice.
+    CraDownloadStateRemoved = 4,
 };
 
 /// What a download's menu asks of it (GitHub #272).

@@ -18,7 +18,8 @@ public enum ExclusiveAccessNotice: Int, Equatable, Sendable {
     case fullscreenPointerLock = 2
     case pointerLock = 3
     case keyboardLock = 4
-    /// The browser's own full screen, and an extension's: not a page's, and Arc shows nothing for them.
+    /// Chrome's notices for the browser's own full screen, and an extension's: not a page's, and Cra shows nothing for
+    /// Chrome's. The window the user makes full screen has Arc's toast from Cra's window instead (WindowFullscreenEscape, #1398).
     case browserFullscreen = 5
     case extensionFullscreen = 6
 

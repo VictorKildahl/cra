@@ -1,0 +1,63 @@
+# promise: #1426
+# Open folders on cards gives a group its first tab's logo, but only as the icon it starts with: Change Icon… opens a tab's
+# Emoji | Icon picker with Tab's Logo | Folder under it, and Folder puts Arc's folder back, the one that opens and closes.
+# The folder stays after a relaunch, no emoji is asked for over it, and Change Icon… on it still opens the same picker,
+# so it can be changed again: an emoji picked replaces the folder, and Tab's Logo shows Alpha's logo again. The fixture's
+# tab never loads, so Alpha gets an emoji first, from its row, for Trip's logo to be a picture.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "folderCards": true}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000003"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"auto","accent":"#8389FF","solid":true,"key":["#8389FF"],"dark":{"colors":["#2B2734","#2B2734"],"intensity":1,"noise":0,"vibrant":false,"accent":"#01021F","solid":false}},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["F0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","title":"Trip","children":["E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000003","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=loose","savedTitle":"Loose"}}}}]}
+wait 3
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?tabIcon=emoji:%F0%9F%93%98&tab=n=alpha
+expect-log tab icon emoji:📘: key=custom-emoji- dark=\S+ image=1$
+cra://debug?selectTab=n=loose
+wait 1
+
+# The icon it starts with: Alpha's logo.
+cra://debug?groupIcons=start
+expect-log group icons start: Trip=tab:Alpha$
+
+# Change Icon… opens the picker; Folder there puts Arc's folder back and closes it.
+cra://debug?folderMenu=1&label=trip&run=Change Icon…
+expect-log folder menu trip: .*Change Icon…
+wait 1
+cra://debug?groupIcon=Trip&pick=picker
+expect-log group icon Trip picker: shown$
+cra://debug?groupIcon=Trip&pick=folder
+expect-log group icon Trip folder: key=none image=0 folder=1$
+wait 1
+cra://debug?groupIcon=Trip&pick=picker
+expect-log group icon Trip picker: not shown$
+cra://debug?groupIcons=folder
+expect-log group icons folder: Trip=folder$
+
+# Saved: the folder after a relaunch.
+relaunch
+wait 3
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?groupIcons=relaunched
+expect-log group icons relaunched: Trip=folder$
+
+# Change Icon… on the folder still opens the picker, not Arc's folder symbols: an emoji replaces the folder, and Tab's
+# Logo shows Alpha's logo again.
+cra://debug?folderMenu=1&label=trip-folder&run=Change Icon…
+expect-log folder menu trip-folder: .*Change Icon…
+wait 1
+cra://debug?groupIcon=Trip&pick=picker
+expect-log group icon Trip picker: shown$
+cra://debug?groupIcon=Trip&pick=emoji:%F0%9F%8D%9D
+expect-log group icon Trip emoji:🍝: key=custom-emoji- image=1$
+wait 1
+cra://debug?groupIcons=emoji
+expect-log group icons emoji: Trip=picked:emoji$
+cra://debug?groupIcon=Trip&pick=folder
+expect-log group icon Trip folder: key=none image=0 folder=1$
+cra://debug?groupIcon=Trip&pick=logo
+expect-log group icon Trip logo: key=none image=0$
+wait 1
+cra://debug?groupIcons=logo
+expect-log group icons logo: Trip=tab:Alpha$

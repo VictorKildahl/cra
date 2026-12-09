@@ -39,3 +39,16 @@ public extension AppSettings {
         }
     }
 }
+
+/// Whether a browser window is opaque: nothing behind it shows through what it draws. Then macOS skips compositing
+/// the windows behind it, counts them as occluded, and a see-through window's costs (#1068) go. A translucent theme
+/// counted as see-through even where its backdrop was the flat fill, under a full black dim with no capture (an
+/// inactive window, Reduce transparency). A Space swipe can uncover a material mid-way, so it stays see-through.
+public enum WindowOpacity {
+    public static func opaque(backdrop: SidebarBackdrop?, swiping: Bool, hasSolidBackground: Bool) -> Bool {
+        guard !swiping else { return false }
+        if hasSolidBackground { return true }
+        guard let backdrop else { return false }
+        return backdrop.source == .none && backdrop.dim >= 1
+    }
+}

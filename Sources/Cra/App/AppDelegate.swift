@@ -88,11 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             mainWindows.contains { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
         }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
-        // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026): those behind
-        // another window are out of sight while the activation lands and come back where they were, and meanwhile no
-        // browser window takes the keyboard or main.
-        PictureInPictureChrome.shared.browserWindowsComingForward = { [unowned self] in
-            let behind = BrowserWindowsBehind(mainWindows.compactMap(\.window), stack: StackedWindow.onScreen())
+        // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026), and with those
+        // out of the way Settings, to stay (#1411): every window of Cra's behind another app's is out of sight while the
+        // activation lands and comes back where it was, and meanwhile none takes the keyboard or main.
+        PictureInPictureChrome.shared.windowsComingForward = {
+            // A second press before the first has landed picks its windows afresh: held back, none would count.
+            CraWindow.stayBehindWhileComingForward = false
+            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen())
+            CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
             behind.takeOut()
             return { last in
@@ -501,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func noteAutoArchived(_ count: Int) {
         guard count > 0 else { return }
-        autoArchiveNotice.archived(count)
+        autoArchiveNotice.archived(count, toastOn: store.settings.autoArchiveToast)
         CraLog.note("auto archive: \(count) tabs, \(autoArchiveNotice.pending) waiting for the toast")
         showAutoArchiveNotice(becameActive: false)
     }
@@ -510,7 +513,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard autoArchiveNotice.pending > 0, !isOnboarding, !mainWindows.isEmpty else { return }
         let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
         let present = becameActive || AutoArchiveNotice.userPresent(appActive: NSApp.isActive, idleSeconds: idle)
-        guard let text = autoArchiveNotice.take(userPresent: present) else {
+        guard let text = autoArchiveNotice.take(userPresent: present, toastOn: store.settings.autoArchiveToast) else {
             watchForReturnToAutoArchiveNotice()
             return
         }
@@ -2301,6 +2304,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         store.recordCommandUse(id)
+        // A shortcut that moves the window to another tab closes the command bar over it, as Arc's does when the
+        // focus moves (#1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which
+        // the bar follows (#721; CommandBarShortcut).
+        let barWindow = main
+        let barOpen = barWindow?.commandBar.isOpen == true, tabBefore = barWindow?.selectedTab?.id
+        let spaceBefore = barWindow?.focusedSpaceID
+        defer {
+            if let barWindow, CommandBarShortcut.closesBar(openBefore: barOpen, openAfter: barWindow.commandBar.isOpen,
+                                                           tabBefore: tabBefore, tabAfter: barWindow.selectedTab?.id,
+                                                           spaceChanged: barWindow.focusedSpaceID != spaceBefore) {
+                CraLog.note("command bar: \(id) moved to another tab, the bar closes")
+                barWindow.commandBar.close()
+            }
+        }
         // An extension's own window (Arc: BrowserExtensionWindowController.closeCurrentItem:)
         // closes on ⌘W instead of the tab behind it.
         if ["closeTab", "closeWindow"].contains(id), let key = NSApp.keyWindow, CraCEFRuntime.isExtensionWindow(key) {

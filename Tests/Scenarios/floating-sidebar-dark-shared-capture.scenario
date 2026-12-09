@@ -1,0 +1,32 @@
+# promise: #1420
+# The floating panel blends the material underneath the colour during a Space swipe.
+requires layer-backdrop this scenario checks the calibrated ground
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Streaming","emoji":"\ud83c\udf19","theme":{"colors":["#12151B","#1C1811"],"appearance":"dark","intensity":0.25356,"noise":0,"vibrant":true,"key":["#12151B","#1C1811"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"\ud83c\udf19","theme":{"colors":["#654C49","#654C56"],"appearance":"dark","intensity":0.8,"noise":0,"vibrant":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=dark
+cra://debug?reduceTransparency=off
+cra://action/space2
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColour=work-rest
+expect-log floating sidebar colour work-rest: .* ground=blur 7[0-3] active=1
+cra://debug?spaceGradient=mid&backdropProgress=-0.5&hold=1
+wait 1
+cra://debug?floatingSidebarColour=mid
+expect-log floating sidebar colour mid: .* ground=blur [45][0-9] active=1
+cra://debug?spaceGradient=back&backdropProgress=-0.02&hold=1
+wait 1
+cra://debug?floatingSidebarColour=near-work
+expect-log floating sidebar colour near-work: .* ground=blur (6[89]|7[0-3]) active=1
+cra://debug?swipe=22,26&holdSwipe=450
+wait 1
+cra://debug?floatingSidebarColour=streaming-rest
+expect-log floating sidebar colour streaming-rest: .* ground=blur 40 active=1
+cra://debug?spaceGradient=mid-reverse&backdropProgress=0.5&hold=1
+wait 1
+cra://debug?floatingSidebarColour=mid-reverse
+expect-log floating sidebar colour mid-reverse: .* ground=blur [45][0-9] active=1
+cra://debug?floatingSidebar=0

@@ -276,6 +276,13 @@ what one look costs (one claim on the file coordinator, about a millisecond) is 
 - `scripts/test-folder-glyph.sh`: the standalone folder component's real AppKit layers and image
   pixels: emblems follow the front panel's perspective, keep their colors and proportions, and
   update at 1x/Retina. No CEF or visible window; coverage uses the same harness as `scripts/test.sh`.
+- `scripts/test-layered-app-icons.sh`: the composed icons Settings ▸ Icon offers (#1399), compiled for real by
+  `scripts/compile-layered-app-icons.sh`: each is a `.prefPane` whose catalog has the light, dark and tinted looks, with
+  no executable, and each gets the 512 px picture its tile shows.
+- `scripts/test-layered-app-icon-cache.sh`: `scripts/layered-app-icons.sh`'s cache with stand-in tools: two builds at once
+  don't take each other's icons, the same inputs come back without compiling, and a failing icon is named.
+- `scripts/test-dock-tile-plugin.sh`: the picture the Dock tile plug-in shows after Cra quits (#1399), compiled beside
+  CraCore's `AppIconBundle.plugInIcon`, and the pictures a build ships in `app-icons` for it.
 - `scripts/test-window-content-grabber.sh`: the page-top grabber on AppKit windows:
   clicks reach the page immediately, non-arrow cursors keep the gesture, native resize edges and rounded corners stay free,
   a child page's drag starts in its browser window's coordinates, and the page stays outside WindowServer's native drag region.

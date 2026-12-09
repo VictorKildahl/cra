@@ -19,6 +19,7 @@ enum TidyGroupNamesServiceTests {
         await noUsableAnswerWaitsForNewTabs()
         await aGroupIsNamedAfterItsSiteWithoutMax()
         await aSplitsPanesCountForTheName()
+        await aPanesLateTitleNamesTheGroup()
         print("Tidy group names: \(checks) checks passed")
     }
 
@@ -116,6 +117,28 @@ enum TidyGroupNamesServiceTests {
         expect(f.store.children(of: group.id).contains { $0.isSplit }, "the split is in the group, whole")
         await f.settle()
         expect(f.model.asked.count == 1 && f.model.asked.first?.count == 3, "asked once, with both panes and the link")
+        expect(f.store.item(group.id)?.title == "Toaster Shopping", "named by the model")
+    }
+
+    // promise: #1339
+    /// A pane's title that comes in after the link's (a slow page) tells the ⌘-click group its split is in (#1339), as
+    /// the link's does. With only the link's title in, the group is not asked; the pane's title makes two. Told only
+    /// through the pane's parent, the split, the group was never looked at again and kept its site's name.
+    @MainActor
+    private static func aPanesLateTitleNamesTheGroup() async {
+        let f = Fixture()
+        let a = f.store.createTab(url: "https://www.nytimes.com/wirecutter/toasters", select: false)
+        let b = f.store.createTab(url: "https://www.seriouseats.com/toaster-review", select: false)
+        guard f.store.createSplit(with: [a.id, b.id]) != nil else { return expect(false, "set up: a split") }
+        guard let link = f.click(from: a.id, "https://www.breville.com/toaster", title: "Breville Die-Cast 4-Slice Toaster"),
+              let group = f.group(of: link.id) else {
+            return expect(false, "the ⌘-click in a pane makes a group")
+        }
+        await f.settle()
+        expect(f.model.asked.isEmpty, "only the link's page has its title: not asked")
+        f.store.updateTab(b.id, title: "The best toasters, tested")
+        await f.settle()
+        expect(f.model.asked.count == 1 && f.model.asked.first?.count == 3, "asked once the pane's title came, with both panes and the link")
         expect(f.store.item(group.id)?.title == "Toaster Shopping", "named by the model")
     }
 

@@ -1,0 +1,16 @@
+# A download an extension takes over leaves Cra's lists (GitHub #1382). Free Download Manager's extension cancels
+# Chrome's download and erases it (chrome.downloads.cancel, then chrome.downloads.erase), and Chrome's own list is
+# clean afterwards. The engine told Cra the download was cancelled but never that it was erased, so a "Cancelled"
+# row stayed in the downloads tray and Library ▸ Downloads for the rest of the session. The fixture extension does
+# what FDM does to ${TRICKLE}'s 10 MB file as it starts. The bin over the Library button, which showed a file that
+# was never saved, goes too.
+# promise: #1382
+home
+budget rss=600 stalls50=5
+extension ${FIXTURES}/DownloadEraseExtension
+cra://open?url=${TRICKLE}/erased.bin
+expect-log Download [0-9]+ cancelled
+wait 1
+cra://debug?downloadState=erased
+expect-log download state erased: running=false progress=none rows=\[\] bin=none
+expect-log Download [0-9]+ removed from Chrome's list
