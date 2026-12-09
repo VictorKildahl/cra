@@ -326,7 +326,6 @@ final class ShellView: NSView {
         macOSDark = palette.macOSDark
         spaceWindowBackground = palette.vibrant ? nil : NSColor(palette.gradientColors.first ?? .gray)
         if redraw {
-            refreshSpaceWindowBackground()
             refreshLift()
         }
     }
@@ -440,11 +439,22 @@ final class ShellView: NSView {
         return String(format: "%.3f to %.3f", from.doubleValue, to.doubleValue)
     }
 
+    /// The window is opaque where nothing behind it shows through (WindowOpacity), so macOS stops compositing what's
+    /// behind it. Runs once the backdrop is drawn: an inactive or Reduce transparency window draws a flat fill.
     private func refreshSpaceWindowBackground() {
-        let color = swipedBackdrop == nil ? spaceWindowBackground : nil
-        if window?.isOpaque != (color != nil) { window?.isOpaque = color != nil }
+        let swiping = swipedBackdrop != nil
+        let opaque = WindowOpacity.opaque(backdrop: drawnBackdrop, swiping: swiping,
+                                          hasSolidBackground: spaceWindowBackground != nil)
+        // The flat fill is the black dim under the lift, so without a theme colour the window is backed in black.
+        let color = swiping ? nil : spaceWindowBackground ?? (opaque ? .black : nil)
+        if window?.isOpaque != opaque {
+            window?.isOpaque = opaque
+            onOpacityChange?()
+        }
         if window?.backgroundColor != (color ?? .clear) { window?.backgroundColor = color ?? .clear }
     }
+    /// The window's shadow follows its opacity (WindowShadow).
+    var onOpacityChange: (() -> Void)?
 
     private func spaceBackdrop(for palette: SpacePalette) -> SidebarBackdrop? {
         guard palette.solid || palette.vibrant else { return nil }
@@ -481,14 +491,12 @@ final class ShellView: NSView {
                 guard let self else { return }
                 self.backdropSettle = nil
                 self.swipedBackdrop = nil
-                self.refreshSpaceWindowBackground()
                 self.refreshLift()
             }
             backdropSettle = work
             DispatchQueue.main.asyncAfter(deadline: .now() + spring.settlingDuration, execute: work)
         }
         if handingOff || previous?.source != swipedBackdrop?.source {
-            refreshSpaceWindowBackground()
             refreshLift()
         }
         guard let backdrop = swipedBackdrop ?? (previous == nil ? nil : start) else { return }
@@ -522,7 +530,6 @@ final class ShellView: NSView {
         swipedBackdrop = nil
         dimLayer.removeAnimation(forKey: Self.backdropSettleKey)
         liftLayer.removeAnimation(forKey: Self.backdropSettleKey)
-        refreshSpaceWindowBackground()
         refreshLift()
     }
 
@@ -579,6 +586,7 @@ final class ShellView: NSView {
             vibrancyLift.isHidden = false
             vibrancy.isHidden = !(vibrantLight || vibrantDark)
         }
+        refreshSpaceWindowBackground()
         vibrancy.material = vibrantDark ? .underWindowBackground : t.material
         vibrancy.state = (t.forceActiveBlur || windowActive) ? .active : .inactive
         vibrancy.appearance = NSAppearance(named: t.darkBlur ? .darkAqua : .aqua)

@@ -57,7 +57,32 @@ extension AppDelegate {
             let id = main.browsers.visibleTabID
             let view = id.flatMap { main.browsers.runtime(for: $0) }?.browser.containerView
             let inCard = id.map { !main.browsers.waitsForItsPane($0) && view?.window === main.window } ?? false
-            CraLog.note("page drawn \(label): inCard=\(inCard ? 1 : 0) drawn=\(hosts(view?.layer) ? 1 : 0)")
+            CraLog.note("page drawn \(label): inCard=\(inCard ? 1 : 0) drawn=\(hosts(view?.layer) ? 1 : 0)\(Self.pageFrameReadout(view))")
+            return true
+        }
+        // pageClick=<label>&x=<pt>&y=<pt>: a mouse press and release at that point of the front tab's page (top left
+        // origin), handed to the page's view as AppKit hands it a click it hit-tested there, not through Chromium's
+        // input as page_click goes. With Cra in the background (scenarios) the window drops a click sent to it (#1431).
+        if let label = dict["pageClick"] {
+            let id = main.browsers.visibleTabID
+            let container = id.flatMap { main.browsers.runtime(for: $0) }?.browser.containerView
+            guard let container, let page = EmbeddedPages.renderView(in: container), let window = page.window else {
+                CraLog.note("page click \(label): no page")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let flipped = page.isFlipped ? y : Double(page.bounds.height) - y
+            let at = page.convert(NSPoint(x: x, y: flipped), to: nil)
+            let time = ProcessInfo.processInfo.systemUptime
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: time,
+                                              windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                              clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) {
+                    if type == .leftMouseDown { page.mouseDown(with: e) } else { page.mouseUp(with: e) }
+                }
+            }
+            CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(window.contentView?.hitTest(at).map { String(describing: type(of: $0)) } ?? "none")")
             return true
         }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
@@ -339,8 +364,12 @@ extension AppDelegate {
         }
         // flags=<modifier bits>: the modifier keys as they are now, as letting go of ⌘ after ⌘E posts it (#709).
         if let raw = dict["flags"].flatMap(UInt64.init) { TestGesture.flagsChanged(CGEventFlags(rawValue: raw)); return true }
-        // activate=1: Cra to the front with its window key, for a screen scenario that types (#424).
-        if dict["activate"] == "1" { main.showWindow(nil); NSApp.activate(ignoringOtherApps: true); main.window?.makeKey(); return true }
+        // activate=1: Cra to the front with its window key, for a screen scenario that types (#424);
+        // window=<n>: that browser window (oldest first) instead, as a click on one behind brings it (#1068).
+        if dict["activate"] == "1" {
+            let target = debugWindow(dict)
+            target.showWindow(nil); NSApp.activate(ignoringOtherApps: true); target.window?.makeKey(); return true
+        }
         // deactivate=1: Cra goes behind as when the user picks another app (Finder), its windows still on
         // screen (#511). NSApp.deactivate() alone sometimes left Cra the active app with no key window.
         if dict["deactivate"] == "1" {
@@ -409,6 +438,8 @@ extension AppDelegate {
         if let v = dict["instantLinksSetting"] { store.settings.instantLinks = v == "on"; return true }
         // fadeUnloadedPinnedTabs=on|off: Settings ▸ General ▸ "Fade pinned tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return true }
+        // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
+        if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return true }
         // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
@@ -582,7 +613,7 @@ extension AppDelegate {
         }
         // groupIcons=<label>: "group icons <label>: Trip=tab:Alpha, Project=folder, Inbox=empty, Notes=picked:emoji, …",
         // each folder header with a view and the picture its row draws (Open folders on cards, GroupIcon,
-        // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none: Change Icon… on that
+        // GroupIconReadout). groupIcon=<title>&pick=picker|emoji:<e>|symbol:<name>|none|folder|logo: Change Icon… on that
         // group, see testGroupIcon.
         if let label = dict["groupIcons"] {
             CraLog.note("group icons \(label): \(SpaceListView.debugGroupIcons(ui: main.sidebarUI) ?? "no list")")
@@ -774,5 +805,24 @@ extension AppDelegate {
             return true
         }
         return false
+    }
+
+    /// pageDrawn's placement part (#1431): where the page's view sits in its tab's card, and where Chromium's
+    /// CALayerHost (the page's frames) sits under that view. An adopted page drew its whole frame shifted.
+    static func pageFrameReadout(_ container: NSView?) -> String {
+        guard let container, let page = EmbeddedPages.renderView(in: container), let layer = page.layer else { return "" }
+        func find(_ l: CALayer) -> CALayer? {
+            if String(describing: type(of: l)) == "CALayerHost" { return l }
+            for s in l.sublayers ?? [] { if let f = find(s) { return f } }
+            return nil
+        }
+        let inCard = page.convert(page.bounds, to: container)
+        var line = " view=\(Int(inCard.minX)),\(Int(inCard.minY)) \(Int(page.bounds.width))x\(Int(page.bounds.height))"
+        if let host = find(layer) {
+            let r = host.convert(host.bounds, to: layer)
+            let top = layer.isGeometryFlipped || page.isFlipped ? r.minY : layer.bounds.height - r.maxY
+            line += " host=\(Int(r.minX)),\(Int(top)) \(Int(r.width))x\(Int(r.height))"
+        }
+        return line
     }
 }

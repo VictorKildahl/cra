@@ -1,0 +1,25 @@
+# promise: #1396
+# On a dark space the open favorite is filled far lighter than the tiles at rest, as in Arc, leaning to its icon's
+# colour: a page without a favicon gets plain white at 51 %, one with a red favicon (#E63C28) white taken 18 % of the
+# way to it at 56 %. Cra filled it with white at 13 %. It holds with "Outline the open favorite in its logo's colors"
+# on (the reporter's setting), which draws the rim but leaves the fill to the icon's colour. CraCore FavoriteFill.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "favoriteLogoOutline": true}
+cra://debug?windowSize=1280x800
+
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteFills=plain
+expect-log Cra favorite fills plain: tile1 #FFFFFF 0\.51$
+
+cra://open?url=${PAGE}?icon=1
+wait 1.5
+cra://action/favoriteTab
+wait 1
+cra://debug?favoriteFills=red
+expect-log Cra favorite fills red: tile2 #F[AB]DCD8 0\.56$
+reject-log fault:

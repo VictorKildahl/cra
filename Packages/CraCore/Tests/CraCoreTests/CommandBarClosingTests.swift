@@ -17,6 +17,28 @@ struct CommandBarClosingTests {
         #expect(!CommandBarClosing.closesBar(lostKeysTo: .none))
     }
 
+    /// GitHub #1427: after ⌘Tab away and back the bar was still open and its field took the keys, where the report
+    /// said Arc's field isn't focused. Arc 1.176.1 (measured 9 Dec 2026, offline, with real keys: ⌘T, "abc", ⌘Tab to
+    /// another app and back, "x") keeps the bar open with its field focused, and the "x" goes into it ("abcx"). So
+    /// leaving Cra neither closes the bar nor sends the keys anywhere else when Cra comes back.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1427"))
+    func comingBackFromAnotherAppGivesTheBarItsKeys() {
+        #expect(!CommandBarClosing.closesBar(lostKeysTo: .none), "the bar stays open")
+        #expect(CommandBarClosing.lostKeys(to: .none).barsWindowTakesKeys, "and its window takes the keys back")
+    }
+
+    /// ⌘T, then ⌘Tab to another app within the grace (zaguiini, #1427): the bar's panel doesn't take the keys back
+    /// from that app, or what's typed there went into Cra's bar. A page made behind the bar while Cra stays in front
+    /// still gives them back, as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1427"))
+    func leavingCraRightAfterOpeningLeavesTheKeysWithTheOtherApp() {
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: false))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.01, byClick: false, craActive: false))
+        #expect(CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: false, craActive: true))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.2, byClick: true, craActive: true))
+        #expect(!CommandBarClosing.takesKeysBack(secondsOpen: 0.7, byClick: false, craActive: true))
+    }
+
     /// A click on the bar's window or another Cra window still closes it.
     @Test func aClickInCraClosesTheBar() {
         #expect(CommandBarClosing.closesBar(lostKeysTo: .barsWindow))

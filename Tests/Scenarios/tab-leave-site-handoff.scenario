@@ -1,0 +1,59 @@
+# promise: #1423
+# Two normal windows show the same Today tab. Closing the window that asked “Leave site?”
+# hands its live page to the window behind it. The reply must finish there.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=keep
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=draft
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.draft = 'unsaved'; addEventListener('beforeunload', e => { e.preventDefault(); e.returnValue = '' }); 'armed'"}
+expect-log "value":"armed"
+
+cra://action/newWindow
+cra://debug?selectTab=n=draft
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?closeRow=n=draft
+cra://debug?pageDialogs=before-cancel
+expect-log page dialog before-cancel: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?browserWindows=asking-cancel
+expect-log browser windows asking-cancel: count=2$
+cra://debug?windowClose=cancel
+cra://debug?browserWindows=cancel-handoff
+expect-log browser windows cancel-handoff: count=1$
+# Start on a different tab so only the Cancel completion can select the draft again.
+cra://debug?selectTab=n=keep
+cra://debug?selectedTab=before-answer
+expect-log selected tab before-answer: .*n=keep$
+cra://debug?pageDialogs=stay&press=Cancel
+expect-log page dialogs stay: pressed Cancel
+cra://debug?selectedTab=after-cancel
+expect-log selected tab after-cancel: .*n=draft$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.draft"}
+expect-log "value":"unsaved"
+
+# Show the draft in both windows again for Leave.
+cra://debug?selectTab=n=draft
+cra://action/newWindow
+cra://debug?selectTab=n=draft
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":300,"y":400,"button":"left","clickCount":1}
+cra://debug?closeRow=n=draft
+cra://debug?pageDialogs=before-leave
+expect-log page dialog before-leave: alert .*text=Leave site\?.*buttons=Cancel\|Leave
+cra://debug?browserWindows=asking-leave
+expect-log browser windows asking-leave: count=2$
+cra://debug?windowClose=leave
+cra://debug?browserWindows=leave-handoff
+expect-log browser windows leave-handoff: count=1$
+cra://debug?pageDialogs=leave&press=Leave
+expect-log page dialogs leave: pressed Leave
+expect-log page close: leaving → closed
+cra://debug?back=remaining
+expect-log back remaining: selected=.*n=keep back=[01] today=1$
+reject-log fault:

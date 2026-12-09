@@ -232,6 +232,10 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
     /// The icon picked in a group's Change Icon… on Open folders on cards (`GroupIcon`): a favicon cache
     /// key, as a tab's `customIconKey` is. Saved only when set, so a Cra that predates it reads the folder as a plain one.
     public var groupIconKey: String? = nil
+    /// Arc's folder glyph picked in a group's Change Icon… on Open folders on cards (#1426): the logo `GroupIcon` gives a
+    /// group is only where it starts, and this takes it back to the folder that opens and closes. Saved only when true,
+    /// so a Cra that predates it reads the folder as one that shows its first tab's logo.
+    public var groupShowsFolder: Bool? = nil
     /// The title of the engine's error page, the failed page's host, while a tab shows it (ErrorPageTitle). The row
     /// shows it, as Arc's does. Never saved: sidebar.json keeps the title of the last page that loaded.
     public var errorPageTitle: String? = nil
@@ -253,7 +257,8 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, folderEmoji,
-             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey
+             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey,
+             groupShowsFolder
     }
 
     public init(from decoder: Decoder) throws {
@@ -278,6 +283,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         // A color a newer Cra adds loads as none, not as a sidebar.json that can't be read.
         groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor).flatMap(GroupColor.init(rawValue:))
         groupIconKey = try c.decodeIfPresent(String.self, forKey: .groupIconKey)
+        groupShowsFolder = try c.decodeIfPresent(Bool.self, forKey: .groupShowsFolder)
     }
 
     /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
@@ -303,6 +309,7 @@ public struct SidebarItem: Identifiable, Codable, Equatable {
         try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
         try c.encodeIfPresent(groupColor, forKey: .groupColor)
         try c.encodeIfPresent(groupIconKey, forKey: .groupIconKey)
+        try c.encodeIfPresent(groupShowsFolder == true ? true : nil, forKey: .groupShowsFolder)
     }
 
     public var tab: TabData? {
@@ -827,6 +834,9 @@ public struct AppSettings: Codable, Equatable {
     /// Dia's Tabs ▸ "Clean up tabs I haven't used in:" checkbox; `autoArchive` keeps the
     /// threshold while this is off.
     public var autoArchiveEnabled: Bool = true
+    /// Settings ▸ Tabs ▸ "Show a toast when tabs are archived" (#1422, not in Arc, whose "Auto archived N tabs" always
+    /// shows): off, archive passes say nothing (AutoArchiveNotice). On by default, as in Arc.
+    public var autoArchiveToast: Bool = true
     /// Tabs ▸ "Force tabs out of memory after:" (GitHub #153): on at Arc's 4 hours, like 0.1.28,
     /// which had no setting. Off, the clock closes no page. Keys of their own: the switch 0.1.22–0.1.27
     /// saved (tabSleepEnabled, tabSleep) must not turn this off on update.
@@ -1393,6 +1403,7 @@ extension AppSettings {
         powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? false
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true
+        autoArchiveToast = (try? c.decodeIfPresent(Bool.self, forKey: .autoArchiveToast)) ?? true
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
         tabSleepAfter = (try? c.decodeIfPresent(TabSleepThreshold.self, forKey: .tabSleepAfter)) ?? .fourHours
         tabSleepOnMemoryPressure = try c.decodeIfPresent(Bool.self, forKey: .tabSleepOnMemoryPressure) ?? false

@@ -83,7 +83,7 @@ extension MainWindowController {
 
     /// A page handed over by a window that is closing.
     func takePage(_ rt: TabRuntime) {
-        browsers.adopt(rt.browser, for: rt.tabID, from: "another window's")
+        browsers.adopt(rt)
         refresh()
     }
 
@@ -103,10 +103,18 @@ extension MainWindowController {
         // (#807): that closes it, however soon after ⌘T.
         let click = NSApp.currentEvent.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0.type) && $0.window !== commandPanel } ?? false
         let open = Date().timeIntervalSince(commandBarOpenedAt)
-        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@", open, click ? " to a click" : ""))
+        CraLog.note(String(format: "command bar lost the keys %.2f s after opening%@%@", open, click ? " to a click" : "",
+                           NSApp.isActive ? "" : ", Cra not active"))
         if CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click) {
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.commandBar.isOpen else { return }
+                // ⌘T, then ⌘Tab away: by now Cra isn't the active app, and the other app keeps the keys. The
+                // non-activating panel would take them from it, and what's typed there went into the bar (#1427).
+                guard CommandBarClosing.takesKeysBack(secondsOpen: open, byClick: click, craActive: NSApp.isActive) else {
+                    CraLog.note("command bar: another app took the keys as it opened; it waits for Cra")
+                    self.commandBarLostTheKeys()
+                    return
+                }
                 self.commandPanel.makeKeyAndOrderFront(nil)
             }
             return
@@ -117,11 +125,13 @@ extension MainWindowController {
     // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
     func windowWillEnterFullScreen(_ notification: Notification) {
         CraLog.note("full screen: entering")
+        fullScreenTransitioning = true
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
     }
     func windowWillExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: leaving")
+        fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         (window as? CraWindow)?.fullScreenWillExit()
     }
@@ -133,6 +143,12 @@ extension MainWindowController {
             let fills = FullScreenEntry.fills(window: w.frame, screen: screen, topInset: w.screen?.safeAreaInsets.top ?? 0)
             CraLog.note(String(format: "full screen: in, window %.0fx%.0f on a %.0fx%.0f screen (%@)", w.frame.width, w.frame.height,
                                screen.width, screen.height, fills ? "fills it" : "doesn't fill it"))
+            // Whether macOS still shows the title bar a moment later (#1394: on macOS 15 a launch into full screen left
+            // the lights over the sidebar's toggle until the pointer went to the top). Only the pointer up there shows it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self, let w = self.window, w.styleMask.contains(.fullScreen) else { return }
+                CraLog.note("full screen: title bar \(Self.fullScreenTitleBarReadout(w)) 2 s in")
+            }
         }
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
@@ -140,9 +156,17 @@ extension MainWindowController {
         floatingSidebar?.windowFullScreenChanged()
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
+        fullScreenTransitioning = false
+        windowFullscreenEscape.reset()
+        let restored = restoringFullScreen
+        restoringFullScreen = false
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
+        } else if let toast = WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) {
+            // The user's own full screen (#1398): Arc says how to leave it, as for a page's.
+            CraLog.note("window notice: \(toast.text)")
+            showToast(toast.text)
         }
         runAfterFullScreen()
     }
@@ -151,6 +175,8 @@ extension MainWindowController {
     // window there leaves its full screen too, as in Chrome, rather than fill a window that stayed one.
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to enter")
+        fullScreenTransitioning = false
+        restoringFullScreen = false
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
         floatingSidebar?.windowFullScreenChanged()
@@ -161,6 +187,7 @@ extension MainWindowController {
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to leave")
+        fullScreenTransitioning = false
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
         // Asked to close (#1238): it closes all the same.
@@ -168,6 +195,7 @@ extension MainWindowController {
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
+        fullScreenTransitioning = false
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
@@ -181,6 +209,7 @@ extension MainWindowController {
         floatingSidebar?.sidebarVisibilityChanged()
         floatingSidebar?.windowFullScreenChanged()
         pageFullscreenWindow.windowLeftFullScreen()
+        windowFullscreenEscape.reset()
         shell.needsLayout = true
         // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
         if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
@@ -188,6 +217,16 @@ extension MainWindowController {
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
     /// at every call but the two that start a transition.
+    /// In full screen the lights live in a title bar window of their own that macOS slides down while the pointer is at the
+    /// top: "hidden", "shown, pointer at the top" (as it should) or "shown, pointer below" (#1394).
+    static func fullScreenTitleBarReadout(_ window: NSWindow) -> String {
+        guard let bar = window.standardWindowButton(.closeButton)?.window, bar !== window else { return "none" }
+        guard bar.isVisible, bar.alphaValue > 0.01 else { return "hidden" }
+        let top = (window.screen ?? NSScreen.main)?.frame.maxY ?? .greatestFiniteMagnitude
+        let pointerAtTop = NSEvent.mouseLocation.y >= top - bar.frame.height - 40
+        return pointerAtTop ? "shown, pointer at the top" : "shown, pointer below"
+    }
+
     private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
         fullscreenLayout.window(event, styleMaskFullscreen: window?.styleMask.contains(.fullScreen) ?? false)
         let fullscreen = fullscreenLayout.fullscreen
@@ -648,6 +687,7 @@ extension MainWindowController {
                     self.windowDidFailToEnterFullScreen(window)
                     return
                 }
+                self.restoringFullScreen = true
                 window.toggleFullScreen(nil)
             }
         }

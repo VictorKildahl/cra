@@ -1,0 +1,41 @@
+# promise: #1428
+# A shortcut that moves the window to another tab closes the command bar, as Arc's does when the focus moves
+# somewhere else (zaguiini, #1428), the way a click outside it already does (#807). ⌘Y opened History in a new tab
+# and the bar stayed over it; ⌃Tab the same. A shortcut that works in the bar (Copy URL here) keeps it.
+# cra://action/<id> is what the menu item, and so the shortcut, runs.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://open?url=${PAGE}?n=second
+wait 1.5
+
+# ⌘T, some typing, a shortcut that stays in the bar: the bar stays.
+cra://commandbar?query=half typed
+wait 1
+cra://debug?commandBarRows=open
+expect-log Cra command bar rows open: open=1 mode=newTab
+cra://action/copyURL
+wait 1
+cra://debug?commandBarRows=copied
+expect-log Cra command bar rows copied: open=1
+
+# ⌘Y: History opens in a new tab, and the bar closes.
+cra://action/viewArchive
+wait 1.5
+cra://debug?commandBarRows=history
+expect-log Cra command bar rows history: open=0
+expect-log command bar: viewArchive moved to another tab, the bar closes$
+
+# ⌘T again, then Next Tab: the bar closes on the tab it moved to.
+cra://commandbar?query=again
+wait 1
+cra://debug?commandBarRows=again
+expect-log Cra command bar rows again: open=1
+cra://action/nextTab
+wait 1
+cra://debug?commandBarRows=next
+expect-log Cra command bar rows next: open=0
+reject-log fault:

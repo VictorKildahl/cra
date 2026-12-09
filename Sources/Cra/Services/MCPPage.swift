@@ -439,12 +439,14 @@ final class MCPPage {
     /// `image` (Chromium's capture, at the display's pixels) drawn at `size` pixels, as a JPEG at MCPScreenshot.quality.
     static func jpeg(_ image: Data, size: CGSize) -> Data? { encode(image, size: size, format: .jpeg) }
 
-    /// Optionally crops `crop` (in `viewportSize` CSS coordinates) and scales `image` to `size` pixels,
-    /// encoding as JPEG or PNG so viewport and in-viewport element captures avoid CDP `clip` (#1180).
-    static func encode(_ image: Data, size: CGSize, format: MCPScreenshot.Format, crop: CGRect? = nil, viewportSize: CGSize? = nil) -> Data? {
-        let width = Int(size.width), height = Int(size.height)
-        guard width > 0, height > 0,
-              let source = CGImageSourceCreateWithData(image as CFData, nil),
+    /// Optionally crops `crop` (in `viewportSize` CSS coordinates) and scales `image` to `size` pixels
+    /// (or keeps native cropped pixel dimensions when `size` is nil), encoding as JPEG or PNG so
+    /// viewport and in-viewport element captures avoid CDP `clip` (#1180).
+    static func encode(_ image: Data, size: CGSize?, format: MCPScreenshot.Format, crop: CGRect? = nil, viewportSize: CGSize? = nil) -> Data? {
+        if let size {
+            guard Int(size.width) > 0, Int(size.height) > 0 else { return nil }
+        }
+        guard let source = CGImageSourceCreateWithData(image as CFData, nil),
               var picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         if let crop, let viewportSize, viewportSize.width > 0, viewportSize.height > 0 {
             let sx = Double(picture.width) / Double(viewportSize.width)
@@ -460,6 +462,9 @@ final class MCPPage {
                   let cropped = picture.cropping(to: pixelCrop) else { return nil }
             picture = cropped
         }
+        let targetSize = size ?? CGSize(width: picture.width, height: picture.height)
+        let width = Int(targetSize.width), height = Int(targetSize.height)
+        guard width > 0, height > 0 else { return nil }
         let finalImage: CGImage
         if picture.width == width && picture.height == height {
             finalImage = picture
@@ -827,6 +832,23 @@ final class MCPPage {
         if options.needsDevicePixelRatio {
             let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
             dpr = (view["scale"] as? NSNumber)?.doubleValue ?? 1.0
+        } else if options.nativeResolution {
+            let windowBacking = (browser.containerView.window ?? browser.hostWindow).map { Double($0.backingScaleFactor) }
+            let screenBacking = NSScreen.main.map { Double($0.backingScaleFactor) }
+            if let configured = viewport?.deviceScaleFactor {
+                dpr = MCPScreenshot.viewportScale(configured: configured, windowBacking: windowBacking, screenBacking: screenBacking)
+            } else if !(browser is WebKitBrowser) {
+                var pageScale: Double?
+                do {
+                    let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any]
+                    pageScale = (view?["scale"] as? NSNumber)?.doubleValue
+                } catch let failure as MCPCDP.Failure where failure.dialog != nil {
+                    throw failure
+                } catch {}
+                dpr = MCPScreenshot.viewportScale(configured: pageScale, windowBacking: windowBacking, screenBacking: screenBacking)
+            } else {
+                dpr = MCPScreenshot.viewportScale(configured: nil, windowBacking: windowBacking, screenBacking: screenBacking)
+            }
         }
         let rect: CGRect
         let document: String?
@@ -893,7 +915,7 @@ final class MCPPage {
         // the live page view (#1180). Beyond-viewport captures still need CDP `clip`, and clear any
         // stuck device-metrics emulation if the capture times out or fails.
         let usesUnclippedViewport = options.target == .viewport || elementViewportCrop != nil
-        let needsSwiftEncode = elementViewportCrop != nil || options.target == .viewport
+        let needsSwiftEncode = elementViewportCrop != nil || (options.target == .viewport && !options.nativeResolution)
         let captureParams = usesUnclippedViewport
             ? MCPScreenshot.viewportRequest(format: options.format, rescaling: needsSwiftEncode)
             : MCPScreenshot.cdpParams(plan: plan, format: options.format)
@@ -903,6 +925,7 @@ final class MCPPage {
             if let self, self.viewport != nil { try? await self.applyViewport(); return }
             Self.clearViewportOverride(in: browser)
         }
+        var actualSize: MCPScreenshot.ImageSize?
         do {
             return try await MCPScreenshot.captureGuarded(
                 expectedDocument: document,
@@ -914,34 +937,59 @@ final class MCPPage {
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }
-                    guard needsSwiftEncode else { return rawData }
+                    guard needsSwiftEncode else {
+                        if options.nativeResolution {
+                            if let message = MCPScreenshot.validatePayload(base64ByteCount: rawData.utf8.count, options: options) {
+                                throw MCPCDP.Failure(message: message)
+                            }
+                            guard let decoded = Data(base64Encoded: rawData),
+                                  let size = MCPScreenshot.imageSize(of: decoded, format: options.format) else {
+                                throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                            }
+                            if let error = MCPScreenshot.validateNativeSize(size) {
+                                throw error
+                            }
+                            actualSize = size
+                        }
+                        return rawData
+                    }
                     guard let decoded = Data(base64Encoded: rawData) else {
                         throw MCPCDP.Failure(message: "Invalid screenshot image data.")
                     }
                     let targetSize = MCPScreenshot.ImageSize(width: plan.expectedWidth, height: plan.expectedHeight)
-                    if elementViewportCrop == nil, options.format == .png, MCPScreenshot.imageSize(of: decoded, format: .png) == targetSize {
+                    if elementViewportCrop == nil, options.format == .png,
+                       let size = MCPScreenshot.imageSize(of: decoded, format: .png), size == targetSize {
+                        actualSize = size
                         return rawData
                     }
                     guard let encoded = Self.encode(
                         decoded,
-                        size: CGSize(width: plan.expectedWidth, height: plan.expectedHeight),
+                        size: options.nativeResolution ? nil : CGSize(width: plan.expectedWidth, height: plan.expectedHeight),
                         format: options.format,
                         crop: elementViewportCrop?.crop,
                         viewportSize: elementViewportCrop.map { CGSize(width: $0.viewport.clientWidth, height: $0.viewport.clientHeight) }
                     ) else {
                         throw MCPCDP.Failure(message: "Screenshot unavailable.")
                     }
+                    if options.nativeResolution || elementViewportCrop != nil {
+                        guard let size = MCPScreenshot.imageSize(of: encoded, format: options.format) else {
+                            throw MCPCDP.Failure(message: "Invalid screenshot image data.")
+                        }
+                        if options.nativeResolution, let error = MCPScreenshot.validateNativeSize(size) {
+                            throw error
+                        }
+                        actualSize = size
+                    }
                     return encoded.base64EncodedString()
                 },
                 onCaptureFailure: restoreLiveView,
                 finish: { data in
-                    guard data.utf8.count < MCPScreenshot.inlineBase64Limit else {
-                        throw MCPCDP.Failure(message: options.format == .png
-                            ? "Screenshot exceeds the inline response limit. Use format=\"jpeg\" or a smaller element."
-                            : "Screenshot exceeds the response limit. Capture a smaller element with ref or selector.")
+                    if let message = MCPScreenshot.validatePayload(base64ByteCount: data.utf8.count, options: options) {
+                        throw MCPCDP.Failure(message: message)
                     }
-                    if plan.updatesScreenshotScale { screenshotScale = plan.imageScale }
-                    let info = MCPScreenshot.inlineInfo(plan: plan, options: options)
+                    let resolvedPlan = actualSize.map { MCPScreenshot.resolvedPlan(plan, actualSize: $0, options: options) } ?? plan
+                    if resolvedPlan.updatesScreenshotScale { screenshotScale = resolvedPlan.imageScale }
+                    let info = MCPScreenshot.inlineInfo(plan: resolvedPlan, options: options, actualSize: actualSize)
                     return ["content": [["type": "image", "mimeType": options.format.mimeType, "data": data],
                                         ["type": "text", "text": String(decoding: try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)]],
                             "isError": false]

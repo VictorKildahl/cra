@@ -101,6 +101,23 @@ struct ProtectedVideosTests {
 
     // MARK: A switched page stays that page
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1424"))
+    func pruningArchivedTabsAlsoForgetsUnansweredAndDeclinedPrompts() {
+        let pages = Pages(sites)
+        let waiting = UUID(), declined = UUID()
+        let choices = ProtectedMediaChoices()
+        #expect(pages.requested(waiting, film, choices) == .asks)
+        pages.declining(declined, film)
+        pages.switching(tab, film, .once)
+
+        pages.value.forgetMissingTabs { $0 == tab }
+
+        #expect(pages.prompt(waiting, film) == nil)
+        #expect(!pages.asked(waiting, film))
+        #expect(pages.requested(declined, film, choices) == .asks)
+        #expect(pages.switched[tab]?.how == .once)
+    }
+
     @Test func switchedPageHoldsForItsVideoAndSignIn() {
         let page = SwitchedPage(site: "youtube.com", key: "youtube.com/watch?v=film1", how: .once)
         for stays in [film, film + "&t=10s", "https://accounts.google.com/ServiceLogin?service=youtube",

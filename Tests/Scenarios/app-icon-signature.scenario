@@ -4,7 +4,7 @@
 # app launch-disabled. The Dock tile shows the pick (app-icon-segments-dock); the bundle stays as it was signed.
 # Midnight comes in through the argument domain and appIcon= picks without remembering, so the run never writes the
 # defaults the installed Cra reads. strict= is what `codesign --verify --strict` says of the app.
-# promise: #724
+# promise: #724 #1393
 home
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 arg -appIcon

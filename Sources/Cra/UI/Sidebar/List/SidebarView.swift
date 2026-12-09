@@ -1198,7 +1198,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         label.lineBreakMode = .byTruncatingMiddle
         addSubview(label)
         glass.isHidden = true
-        addSubview(glass)
+        layer?.addSublayer(glass)
         translateLine.isHidden = true
         tip.followsCursor = true
         tip.autoresizingMask = [.width, .height]
@@ -1255,12 +1255,17 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let reads = SidebarAddressField.reads(address: text, hasPage: hasTab)
         label.stringValue = reads.text
         textLeading = CGFloat(reads.textLeading)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         glass.isHidden = !reads.showsGlass
-        glass.contentTintColor = colors.textTertiary
+        effectiveAppearance.performAsCurrentDrawingAppearance { glass.strokeColor = colors.textTertiary.cgColor }
+        CATransaction.commit()
         let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
         let placeholder = (tone.white ? NSColor.white : NSColor.black).withAlphaComponent(tone.alpha)
-        // With the translate line the address takes the field's secondary ink (Arc, #942).
-        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : colors.textPrimary
+        // A page's address is dim on a dark space, as Arc's (#1397); with the translate line it takes the field's
+        // secondary ink (Arc, #942).
+        let address = SidebarTones.address(dark: colors.isDark).map { (($0.white ? NSColor.white : NSColor.black)).withAlphaComponent($0.alpha) }
+        label.textColor = !hasTab ? placeholder : translate != nil && TranslateURLLine.addressIsSecondary ? colors.textSecondary : address ?? colors.textPrimary
         model = (pinned, active)
         refreshAccessories(animated: false)
         refreshFill()
@@ -1356,11 +1361,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             v.frame = NSRect(x: right, y: (h - 28) / 2, width: 28, height: 28)
         }
         let x = textLeading
-        if let size = glass.image?.size {
-            let centre = CGFloat(SidebarAddressField.glassCentre)
-            glass.frame = backingAlignedRect(NSRect(x: centre - size.width / 2, y: (h - size.height) / 2, width: size.width, height: size.height),
-                                             options: .alignAllEdgesNearest)
-        }
+        let box = CGFloat(SidebarAddressField.glassBox), centre = CGFloat(SidebarAddressField.glassCentre)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        glass.frame = backingAlignedRect(NSRect(x: centre - box / 2, y: (h - box) / 2, width: box, height: box), options: .alignAllEdgesNearest)
+        glass.contentsScale = window?.backingScaleFactor ?? 2
+        CATransaction.commit()
         let lh = label.intrinsicContentSize.height
         let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
@@ -1486,37 +1492,28 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     }
 }
 
-/// The URL field's magnifier (#1400). A click on it is a click on the field.
-private final class SidebarFieldGlass: NSImageView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        image = Self.glyph()
-        imageScaling = .scaleNone
-        setAccessibilityElement(false)
+/// The URL field's magnifier (#1400): Arc's short-handled magnifier (SidebarAddressField), stroked in the field's
+/// tertiary ink. A layer, not a view, so a click on it is a click on the field.
+private final class SidebarFieldGlass: CAShapeLayer {
+    override init() {
+        super.init()
+        typealias F = SidebarAddressField
+        let c = CGFloat(F.glassRingCentre), r = CGFloat(F.glassRingRadius), end = CGFloat(F.glassHandleEnd)
+        // SidebarAddressField measures from the top left, as the pill's flipped layer does.
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r))
+        let start = c + r * CGFloat(0.5.squareRoot())
+        path.move(to: CGPoint(x: start, y: start))
+        path.addLine(to: CGPoint(x: end, y: end))
+        self.path = path
+        fillColor = nil
+        lineWidth = CGFloat(F.glassStroke)
+        lineCap = .round
     }
+
+    override init(layer: Any) { super.init(layer: layer) }
 
     required init?(coder: NSCoder) { fatalError() }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    /// Arc's short-handled magnifier (SidebarAddressField), a template for the field's ink.
-    private static func glyph() -> NSImage {
-        typealias F = SidebarAddressField
-        let image = NSImage(size: NSSize(width: F.glassBox, height: F.glassBox), flipped: true) { _ in
-            let c = CGFloat(F.glassRingCentre), r = CGFloat(F.glassRingRadius), end = CGFloat(F.glassHandleEnd)
-            let path = NSBezierPath(ovalIn: NSRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r))
-            let start = c + r * CGFloat(0.5.squareRoot())
-            path.move(to: NSPoint(x: start, y: start))
-            path.line(to: NSPoint(x: end, y: end))
-            path.lineWidth = CGFloat(F.glassStroke)
-            path.lineCapStyle = .round
-            NSColor.black.setStroke()
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
 }
 
 /// The URL field's "Translation Available" line (#310): plain text, Arc's 80 % ink, underlined while

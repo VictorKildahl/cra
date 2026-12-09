@@ -193,6 +193,13 @@ public struct ProtectedVideoPages: Equatable, Sendable {
     /// moves Once, so its site isn't written to disk.
     public static func rowSwitch(incognito: Bool) -> SwitchedPage.How { incognito ? .once : .always }
 
+    /// A tab may already have unloaded its page when it is archived. Keep choices for tabs that
+    /// still exist, including sleeping tabs that need their engine choice when they wake.
+    public mutating func forgetMissingTabs(exists: (UUID) -> Bool) {
+        let tracked = Set(switched.keys).union(asked.keys).union(waiting.keys).union(declined.keys)
+        for tab in tracked where !exists(tab) { forget(tab: tab) }
+    }
+
     /// The tab closed.
     public mutating func forget(tab: UUID) {
         switched[tab] = nil

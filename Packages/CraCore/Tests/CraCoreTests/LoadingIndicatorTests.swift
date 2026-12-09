@@ -34,4 +34,15 @@ struct LoadingIndicatorTests {
         // A widening pill joins the sweep lit end to end.
         #expect(ends(at: LoadingIndicator.sweepTailStart * LoadingIndicator.sweepPeriod) == [0, 1])
     }
+
+    /// The pulse and sweep repeat forever; with Power saving mode active a window in the background shows
+    /// the bar still instead, and without it every window moves it, as Arc does (#1068).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func powerSavingStillsTheBarInABackgroundWindow() {
+        #expect(LoadingIndicator.animates(isKey: true, isMain: true, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: false, isMain: true, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: true, isMain: false, powerSaving: true))
+        #expect(!LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: true))
+        #expect(LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: false))
+    }
 }

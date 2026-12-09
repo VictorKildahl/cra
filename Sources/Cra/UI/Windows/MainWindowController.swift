@@ -65,6 +65,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var contentFullscreenTab: UUID? { didSet { shell?.contentFullscreenTabID = contentFullscreenTab } }
     /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
     var keyboardLockEscape = KeyboardLockEscape()
+    /// Esc in the window the user made full screen: a press offers the next, which leaves (#1398).
+    var windowFullscreenEscape = WindowFullscreenEscape()
+    /// Between AppKit's will- and did-callbacks of entering or leaving full screen: Esc does nothing then (#1398).
+    var fullScreenTransitioning = false
+    /// Cra is putting the window back into full screen (enterSavedFullScreen: a launch, a return from the menu bar, a
+    /// new window from a full-screen one, #426): the user didn't just ask, so no toast (#1398).
+    var restoringFullScreen = false
     /// A page's notice that came while the window was still going full screen: shown once it is there.
     var pendingNoticeToast: ExclusiveAccessNotice.Toast?
     var lastSidebarVisible = true
@@ -427,6 +434,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
         shell.onWindowActiveChange = { [weak self] in self?.floatingSidebar?.refreshBackdrop() }
+        shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }

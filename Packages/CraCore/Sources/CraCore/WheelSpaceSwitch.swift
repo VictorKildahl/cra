@@ -90,13 +90,14 @@ public struct WheelSpaceSwitch: Sendable {
         return next < count && step != 0 ? .space(next) : nil
     }
 
-    /// Spaces ▸ Previous/Next Space (⌥⌘←/→): the wheel's page, so the first space's previous is the Library and Next
-    /// Space takes it out, as a swipe and the mouse buttons do (#707). Where the wheel stops they wrap, as the keys
-    /// always did: from the last space to the first, and from the first to the last where no Library can come in.
-    /// Nothing comes before the Library.
+    /// Spaces ▸ Previous/Next Space (⌥⌘←/→): the next or previous space, wrapping at both ends, as Arc's do (Arc
+    /// 1.176.1 with a docked sidebar: Previous Space on the first space goes to the last, Next Space on the last to the
+    /// first; #1408). The keys never bring the Library in: a swipe, the wheel and a mouse's back button do. In the
+    /// Library Next Space takes it back out to the first space, and nothing comes before it (#707). `libraryAllowed`
+    /// doesn't change where the keys go.
     public static func menuTarget(step: Int, index: Int, count: Int, inLibrary: Bool, libraryAllowed: Bool) -> Target? {
-        if let page = target(step: step, index: index, count: count, inLibrary: inLibrary, libraryAllowed: libraryAllowed) { return page }
-        guard !inLibrary, count > 1, step != 0 else { return nil }
+        if inLibrary { return step > 0 ? .closeLibrary : nil }
+        guard count > 1, step != 0 else { return nil }
         return .space(((index + step) % count + count) % count)
     }
 }

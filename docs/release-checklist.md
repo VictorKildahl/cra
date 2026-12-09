@@ -539,6 +539,11 @@ built release app with a test profile. Note anything that fails in the release's
     from Safari) signs in with that one. Needs Touch ID and the user's iCloud account.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
+  - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional
+    request, as GitHub's "Username or email address") shows Chrome's dark "Use Passkey from another device" entry
+    under it, as Arc 1.176.1 with no extensions does (docs/arc-reverse-engineering.md). Cra keeps it; a password
+    manager extension's own list may open beside it, as in Arc. Needs a real click: Chrome's autofill popup opens only
+    for one.
   - web feature: client certificate. On a site that asks for one (badssl.com's client certificate
     page), the certificate picker shows over the page, and Cancel shows the site's error.
   - web feature: Bluetooth chooser. On a Web Bluetooth demo (googlechrome.github.io/samples/web-bluetooth),

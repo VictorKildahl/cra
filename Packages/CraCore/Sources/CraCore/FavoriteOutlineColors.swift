@@ -41,6 +41,28 @@ public struct FavoriteRim: Equatable, Sendable {
     }
 }
 
+/// The open favorite's fill, under its rim. On a light space Arc 1.175 fills it with plain white at 38 % (GitHub #1048).
+/// On a dark one it is far lighter than the tiles at rest and leans toward the icon's main colour (#1396, the reporter's
+/// capture of an active Arc window, 9 Dec 2026): GitHub's colourless glyph #909090, YouTube #9A8283, Gmail #948286 over
+/// a sidebar of about #1C1C1C. Cra filled it with white at 13 %.
+public struct FavoriteFill: Equatable, Sendable {
+    public var color: String
+    public var alpha: Double
+
+    public init(color: String, alpha: Double) {
+        self.color = color
+        self.alpha = alpha
+    }
+
+    public static func arc(mainColor: String?, dark: Bool) -> FavoriteFill {
+        guard dark else { return FavoriteFill(color: "#FFFFFF", alpha: 0.38) }
+        guard let mainColor, let c = HexColor.components(mainColor) else { return FavoriteFill(color: "#FFFFFF", alpha: 0.51) }
+        // White taken 18 % of the way to the icon's colour, at 56 %.
+        func toward(_ v: Double) -> Int { Int(((1 - 0.18 * (1 - v)) * 255).rounded()) }
+        return FavoriteFill(color: String(format: "#%02X%02X%02X", toward(c.r), toward(c.g), toward(c.b)), alpha: 0.56)
+    }
+}
+
 /// The open favorite's soft shadow, as Arc draws it under the rim (GitHub #1237, measured 5 Dec 2026 from a 2x capture of
 /// Arc in a light space): black, ~5 % darker 1 px under the tile, ~3.5 % beside it and ~2 % above, fading out within
 /// ~3.5 pt. On screen, Core Animation draws that from a 2 pt radius at 10 % opacity, 1 pt down (fitted against a grid

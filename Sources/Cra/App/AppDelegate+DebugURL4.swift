@@ -207,6 +207,25 @@ extension AppDelegate {
         // of its own ("<label> peek:"). icons=1: each row with the icon it draws after it, "{picture}" for its
         // favicon on hand, else "{<symbol>}", as CommandBarView draws a row (a group's icon, GroupIcon).
         // commandBarField=<label> (#1074): what the open bar's field shows, the highlighted row's fill or what was typed.
+        // commandBarLeavesCra=<label>: ⌘T, then at once Cra stops being the active app, as ⌘Tab to another app right
+        // after ⌘T does (#1427). commandBarKeys=<label>: whether the bar is open, its panel holds the keys, and Cra is
+        // the active app. While another app is in front the panel must not hold them: what's typed there went into it.
+        if let label = dict["commandBarLeavesCra"] {
+            main.openCommandBar(.newTab)
+            // Finder comes to the front, as ⌘Tab brings an app: Cra hands it the activation (macOS 14's cooperative
+            // activation), and it takes it.
+            let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+            if let finder {
+                NSApp.yieldActivation(to: finder)
+                finder.activate()
+            }
+            CraLog.note("command bar leaves cra \(label): opened, \(finder == nil ? "no Finder" : "Finder activated")")
+            return true
+        }
+        if let label = dict["commandBarKeys"] {
+            CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0)")
+            return true
+        }
         if let label = dict["commandBarField"] {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
             return true

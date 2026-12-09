@@ -55,6 +55,42 @@ extension MainWindowController {
         return true
     }
 
+    /// Esc in the window the user made full screen, as in Arc (WindowFullscreenEscape, #1398): a press the page left
+    /// alone, or that reached the window, shows "[⎋] again to exit fullscreen", and one more while that shows leaves
+    /// full screen; the Library over a page closes first, and with no page open its Esc leaves at once. A press on its
+    /// way to the page (`.reachingPage`) only notes that the page has it. `inLibrary`: the Library's own view or its
+    /// search field had the press, which Arc's Library leaves full screen with when no page is open, field or not.
+    /// `true`: the press is used up.
+    @discardableResult
+    func escapeLeavesWindowFullscreen(_ event: NSEvent?, origin: WindowFullscreenEscape.Origin, from: String,
+                                      inLibrary: Bool = false) -> Bool {
+        guard let window, let event, event.type == .keyDown,
+              PeekEscapePresses.isEscape(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) else { return false }
+        let shown = WindowFullscreenEscape.Window(fullscreen: window.styleMask.contains(.fullScreen),
+                                                  pageFullscreen: contentFullscreenTab != nil || pageFullscreenWindow.enteredForPage,
+                                                  libraryShown: libraryInOrComing, pageShown: browsers.visibleTabID != nil,
+                                                  transitioning: fullScreenTransitioning, editingText: !inLibrary && ownFieldHasKeys,
+                                                  hintShown: toast.isShown && toast.keyCap?.after == WindowFullscreenEscape.againText)
+        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: ShinyToast.visibleFor, isRepeat: event.isARepeat,
+                                            origin: origin, window: shown) {
+        case .notMine:
+            return false
+        case .ignore:
+            CraLog.note("window escape: ignored on the way in or out of full screen, \(from)")
+            return true
+        case .offerAgain:
+            CraLog.note("window notice: \(WindowFullscreenEscape.againKeys) \(WindowFullscreenEscape.againText), \(from)")
+            showToast("", keyCap: (WindowFullscreenEscape.againKeys, WindowFullscreenEscape.againText))
+            return true
+        case .exitFullscreen:
+            CraLog.note("window escape: leaves full screen, \(from)")
+            // The hint goes with full screen: it would stay a few seconds where the full-screen window's corner was.
+            toast.dismiss()
+            window.toggleFullScreen(nil)
+            return true
+        }
+    }
+
     /// A page's shortcut (⇧⌘J, View Media…): that page, or the Library closed when it shows that page
     /// already, as Arc's toggles do (LibraryShortcut, #649).
     func toggleLibrary(_ page: LibraryPage) {
