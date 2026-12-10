@@ -56,6 +56,8 @@ struct MobileAppIconAssetsTests {
     /// on GitHub #1399, 10 Dec 2026). It is the Mac's Icon Composer file now, like the app's own icon: actool turns an
     /// .icon next to the catalog into an alternate icon of the same name, with the picture iOS 17 to 25 show. A flat
     /// AppIcon-Original.appiconset next to it would be a second icon of that name.
+    /// One thing differs from the Mac's file: the border round the C stays white on a Dark Home Screen, as Arc Search's
+    /// icon keeps its white outline there (asked for on PR #1471). Gilad's dark look greys it, which the Mac keeps.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399"))
     func originalIsTheMacsIconComposerFileToo() throws {
         let root = URL(fileURLWithPath: #filePath)
@@ -67,13 +69,30 @@ struct MobileAppIconAssetsTests {
         let phone = root.appendingPathComponent("iOS/Cra/Resources/\(name).icon")
         let files = try FileManager.default.subpathsOfDirectory(atPath: mac.path).filter { !$0.hasPrefix(".") }
         #expect(files.contains("icon.json"))
-        for file in files where !Self.isFolder(mac.appendingPathComponent(file)) {
+        for file in files where file != "icon.json" && !Self.isFolder(mac.appendingPathComponent(file)) {
             let phoneFile = try? Data(contentsOf: phone.appendingPathComponent(file))
             #expect(phoneFile == (try Data(contentsOf: mac.appendingPathComponent(file))), "the iPhone's \(name).icon differs from the Mac's at \(file): run scripts/render-app-icon-preview.sh")
         }
-        let icon = try JSONSerialization.jsonObject(with: Data(contentsOf: mac.appendingPathComponent("icon.json"))) as? [String: Any]
-        let platforms = icon?["supported-platforms"] as? [String: Any]
+        var icon = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: mac.appendingPathComponent("icon.json"))) as? [String: Any])
+        let platforms = icon["supported-platforms"] as? [String: Any]
         #expect(platforms?["squares"] as? String == "shared", "Original is drawn for the iPhone's square icons too")
+        // The Mac's file with the border's dark fill taken out is the iPhone's.
+        var greyed = 0
+        icon["groups"] = (icon["groups"] as? [[String: Any]] ?? []).map { group in
+            var group = group
+            group["layers"] = (group["layers"] as? [[String: Any]] ?? []).map { layer in
+                guard layer["name"] as? String == "bubble" else { return layer }
+                var layer = layer
+                let fills = layer["fill-specializations"] as? [[String: Any]] ?? []
+                layer["fill-specializations"] = fills.filter { $0["appearance"] as? String != "dark" }
+                greyed += fills.count { $0["appearance"] as? String == "dark" }
+                return layer
+            }
+            return group
+        }
+        #expect(greyed == 1, "the Mac's Original has no dark border to leave out")
+        let phoneIcon = try? JSONSerialization.jsonObject(with: Data(contentsOf: phone.appendingPathComponent("icon.json"))) as? NSDictionary
+        #expect(phoneIcon == icon as NSDictionary, "the iPhone's \(name).icon isn't the Mac's with a white border in Dark: run scripts/render-app-icon-preview.sh")
         let flat = root.appendingPathComponent("iOS/Cra/Resources/Assets.xcassets/\(name).appiconset")
         #expect(!FileManager.default.fileExists(atPath: flat.path), "a flat \(name).appiconset shadows the adaptive icon")
     }

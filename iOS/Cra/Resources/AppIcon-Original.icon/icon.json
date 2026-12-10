@@ -310,12 +310,6 @@
               }
             },
             {
-              "appearance": "dark",
-              "value": {
-                "solid": "gray:0.14214,0.64000"
-              }
-            },
-            {
               "appearance": "tinted",
               "value": {
                 "solid": "gray:0.27865,0.64000"
