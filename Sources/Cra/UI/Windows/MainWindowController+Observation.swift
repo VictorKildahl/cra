@@ -510,6 +510,37 @@ extension MainWindowController {
         CraLog.note("space menu \(label): \(Self.menuReadout(menu))")
     }
 
+    /// Reproduce the AppKit tracking / row-delivery handoff without moving the real pointer.
+    func testFloatingSpaceMenu(step: String) {
+        guard let side = floatingSidebar else { return }
+        if step == "away" {
+            side.requestAutomaticHide()
+            CraLog.note("floating space menu dismissed: sidebar=\(side.isShown ? 1 : 0)")
+            return
+        }
+        let anchor = shell.sidebarHost
+        guard let panel = side.panelWindow, anchor.window === panel,
+              let menu = SpaceMenu.make(spaceID: focusedSpaceID, store: store, ui: sidebarUI,
+                                        actions: sidebarActions, anchor: anchor),
+              let row = menu.items.firstIndex(where: { $0.title == "Edit Theme Color…" }) else {
+            CraLog.note("floating space menu: missing anchor or menu")
+            return
+        }
+        menu.delegate?.menuWillOpen?(menu)
+        side.heldOut = false
+        side.requestAutomaticHide()
+        let tracking = side.isShown
+        menu.delegate?.menuDidClose?(menu)
+        side.requestAutomaticHide()
+        let handoff = side.isShown
+        if step == "select" { menu.performActionForItem(at: row) }
+        let editor = window?.childWindows?.contains {
+            ($0 as? StyleEditorPanel).map { $0.isVisible && !$0.isClosing } == true
+        } == true
+        side.requestAutomaticHide()
+        CraLog.note("floating space menu \(step): tracking=\(tracking ? 1 : 0) handoff=\(handoff ? 1 : 0) editor=\(editor ? 1 : 0) sidebar=\(side.isShown ? 1 : 0)")
+    }
+
     /// `cra://debug?listMenu=<label>`: logs the menu a right-click on the open space's list opens under its rows,
     /// rows as menuReadout writes them. `run` picks the row with that title (Rename Space… opens its dialog).
     func testListMenu(label: String, run: String?) {

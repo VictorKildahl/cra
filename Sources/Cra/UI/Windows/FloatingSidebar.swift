@@ -293,7 +293,7 @@ final class FloatingSidebarController {
     /// another app came to the front. It goes unless something keeps it out. The sidebar button and the
     /// window's own actions call `hide` and don't ask.
     func requestAutomaticHide() {
-        guard isShown, !staysShown(), !heldOut else { return }
+        guard isShown, panel?.keepsSidebarForSpaceMenu != true, !staysShown(), !heldOut else { return }
         hide(animated: true)
     }
 
@@ -1514,6 +1514,26 @@ class FloatingSidebarPanelBase: NSPanel {
 final class FloatingSidebarShadowPanel: FloatingSidebarPanelBase {}
 
 final class FloatingSidebarPanel: FloatingSidebarPanelBase {
+    private weak var trackingSpaceMenu: NSMenu?
+    private var spaceMenuHandoffUntil: TimeInterval = 0
+
+    var keepsSidebarForSpaceMenu: Bool {
+        trackingSpaceMenu != nil || ProcessInfo.processInfo.systemUptime < spaceMenuHandoffUntil
+    }
+
+    func spaceMenuWillOpen(_ menu: NSMenu) {
+        trackingSpaceMenu = menu
+        spaceMenuHandoffUntil = 0
+    }
+
+    func spaceMenuDidClose(_ menu: NSMenu) {
+        guard trackingSpaceMenu === menu else { return }
+        trackingSpaceMenu = nil
+        // AppKit can stop menu tracking before delivering the selected row's
+        // action. Give the editor one short handoff; it then keeps the sidebar.
+        spaceMenuHandoffUntil = ProcessInfo.processInfo.systemUptime + 0.18
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
