@@ -6,13 +6,14 @@ struct MobileAppIconAssetsTests {
     /// Every icon the iPhone offers is in its asset catalog, as an icon set iOS can switch to and the picture the
     /// pickers show: 1024 px and without an alpha channel, which App Store Connect refuses. Without its set,
     /// `setAlternateIconName` fails and the home screen keeps the old icon (scripts/make-arc-icons.swift --ios and
-    /// scripts/make-app-icons.swift --ios write them).
+    /// scripts/make-app-icons.swift --ios write them). Original is an Icon Composer icon instead
+    /// (originalIsTheMacsIconComposerFileToo).
     @Test func everyIconHasItsSetAndPicture() throws {
         let catalog = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("iOS/Cra/Resources/Assets.xcassets")
-        for icon in MobileAppIcon.allCases where icon.alternateName != nil {
+        for icon in MobileAppIcon.allCases where icon.alternateName != nil && icon != .original {
             let set = catalog.appendingPathComponent("\(icon.alternateName ?? "AppIcon").appiconset")
             let contents = try String(contentsOf: set.appendingPathComponent("Contents.json"), encoding: .utf8)
             #expect(contents.contains(#""filename" : "AppIcon.png""#) && contents.contains(#""size" : "1024x1024""#), "\(icon)")
@@ -49,6 +50,32 @@ struct MobileAppIconAssetsTests {
         #expect(platforms?["squares"] as? String == "shared", "the icon is drawn for the iPhone's square icons too")
         let flat = root.appendingPathComponent("iOS/Cra/Resources/Assets.xcassets/AppIcon.appiconset")
         #expect(!FileManager.default.fileExists(atPath: flat.path), "a flat AppIcon.appiconset shadows the adaptive icon")
+    }
+
+    /// Original was a flat picture on the iPhone, so it stayed light on a Dark Home Screen and took no tint (asked for
+    /// on GitHub #1399, 10 Dec 2026). It is the Mac's Icon Composer file now, like the app's own icon: actool turns an
+    /// .icon next to the catalog into an alternate icon of the same name, with the picture iOS 17 to 25 show. A flat
+    /// AppIcon-Original.appiconset next to it would be a second icon of that name.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399"))
+    func originalIsTheMacsIconComposerFileToo() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let name = try #require(MobileAppIcon.original.alternateName)
+        #expect(name == "AppIcon-Original")
+        let mac = root.appendingPathComponent("resources/\(name).icon")
+        let phone = root.appendingPathComponent("iOS/Cra/Resources/\(name).icon")
+        let files = try FileManager.default.subpathsOfDirectory(atPath: mac.path).filter { !$0.hasPrefix(".") }
+        #expect(files.contains("icon.json"))
+        for file in files where !Self.isFolder(mac.appendingPathComponent(file)) {
+            let phoneFile = try? Data(contentsOf: phone.appendingPathComponent(file))
+            #expect(phoneFile == (try Data(contentsOf: mac.appendingPathComponent(file))), "the iPhone's \(name).icon differs from the Mac's at \(file): run scripts/render-app-icon-preview.sh")
+        }
+        let icon = try JSONSerialization.jsonObject(with: Data(contentsOf: mac.appendingPathComponent("icon.json"))) as? [String: Any]
+        let platforms = icon?["supported-platforms"] as? [String: Any]
+        #expect(platforms?["squares"] as? String == "shared", "Original is drawn for the iPhone's square icons too")
+        let flat = root.appendingPathComponent("iOS/Cra/Resources/Assets.xcassets/\(name).appiconset")
+        #expect(!FileManager.default.fileExists(atPath: flat.path), "a flat \(name).appiconset shadows the adaptive icon")
     }
 
     private static func isFolder(_ url: URL) -> Bool {

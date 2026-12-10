@@ -3446,6 +3446,32 @@ final class AppIconDockTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["icon-segments"].isSelected)
     }
 
+    /// Original is an Icon Composer icon on the iPhone (GitHub #1399), and iOS has to find it in the app as an
+    /// alternate icon. The picker marks what iOS reports, so Original still marked after a relaunch means iOS took it.
+    // promise: #1399
+    func testOriginalIsPickedAsTheAppIcon() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
+        XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
+        XCTAssertTrue(reveal("original", down: true))
+        app.buttons["icon-original"].tap()
+        acknowledgeIconChange()
+        XCTAssertTrue(app.buttons["icon-original"].isSelected, "Original is marked once picked")
+
+        app.terminate()
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
+        XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["icon-segments"].isSelected)
+        XCTAssertTrue(reveal("original", down: true))
+        XCTAssertTrue(app.buttons["icon-original"].isSelected, "iOS kept Original as the app's icon")
+        keep("app-icon-picker-original")
+
+        // Back to the app's own icon, so other tests start from it.
+        XCTAssertTrue(reveal("segments", down: false))
+        app.buttons["icon-segments"].tap()
+        acknowledgeIconChange()
+        XCTAssertTrue(app.buttons["icon-segments"].isSelected)
+    }
+
     /// Scrolls the App Icon picker down (or back up) until the icon is on screen to tap.
     private func reveal(_ icon: String, down: Bool) -> Bool {
         let button = app.buttons["icon-\(icon)"]
