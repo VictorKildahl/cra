@@ -48,6 +48,12 @@ extension MainWindowController {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
         let space = focusedSpace
+        if let editor = window?.childWindows?.lazy.compactMap({ $0 as? StyleEditorPanel }).first(where: { !$0.isClosing }),
+           let origin = editor.openedFromSpaceID, origin != space.id {
+            // A horizontal gesture can still return to its starting Space. Only
+            // a real selection commits and closes that Space's editor, as in Arc.
+            editor.close()
+        }
         shell.syncEmptyCardAfterSwipe(to: space.theme)
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
