@@ -68,6 +68,10 @@ extension MainWindowController {
         }
     }
 
+    func dismissSpaceStyleEditor() {
+        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first(where: { !$0.isClosing })?.close()
+    }
+
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
         showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())
@@ -80,7 +84,8 @@ extension MainWindowController {
     /// A click on `opener`, the button that opened it, only closes it again.
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil, click: NSPoint?) {
         guard let window else { return }
-        if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
+        // A fresh editor replaces even the short, noninteractive tail of the old one.
+        window.childWindows?.compactMap { $0 as? StyleEditorPanel }.forEach { $0.closeImmediately() }
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
         // The sun and moon are Arc's View ▸ Appearance, websites included: every press sets it (#1144).
@@ -115,6 +120,7 @@ extension MainWindowController {
             store.endThemePreview(forSpace: id, keep: true)
         }
         panel.spaceID = id
+        panel.openedFromSpaceID = focusedSpaceID
         // The card is see-through now, so its shadow is drawn only outside it.
         let card = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let shadow = card.fill(Color.black).shadow(color: .black.opacity(0.3), radius: 10, y: 4)
@@ -199,6 +205,11 @@ final class StyleEditorRevealView: NSView {
     /// What is behind the panel, blurred, under the card (ThemeEditorCard): the HUD material, as FolderPreview's.
     private let blur = NSVisualEffectView()
     private let card: NSRect
+    private var revealAnchor: CGPoint?
+    private var dismissal: (started: CFTimeInterval, scale: CGFloat, alpha: CGFloat, pivot: CGPoint, offset: CGPoint)?
+    private var dismissalLink: CADisplayLink?
+    private var dismissalTimeout: DispatchWorkItem?
+    private var dismissalCompletion: (() -> Void)?
     /// The card's light or dark, which the blur takes.
     var lightCard = false { didSet { blur.appearance = NSAppearance(named: lightCard ? .aqua : .darkAqua) } }
 
@@ -233,6 +244,7 @@ final class StyleEditorRevealView: NSView {
 
     /// Grows from `anchor` (y down from the top) and fades in, one spring for both.
     func reveal(from anchor: CGPoint) {
+        revealAnchor = anchor
         guard let layer else { return }
         layoutSubtreeIfNeeded()
         let w = bounds.width, h = bounds.height
@@ -262,6 +274,73 @@ final class StyleEditorRevealView: NSView {
         layer.add(spring("opacity", from: Float(ThemeEditorReveal.startOpacity), to: Float(1)), forKey: "reveal.fade")
         CATransaction.commit()
     }
+
+    /// Fade the entire window (including AppKit's backdrop and the shadow). A layer-only fade
+    /// let the blur remain visible after the controls had almost collapsed into a narrow strip.
+    func animateDismissal(completion: @escaping () -> Void) {
+        guard let layer, let window else { completion(); return }
+        let anchor = revealAnchor ?? CGPoint(x: 0, y: bounds.midY)
+        let pivot = CGPoint(x: max(anchor.x, card.minX + card.width * 0.20) - bounds.width / 2,
+                            y: bounds.height / 2 - anchor.y)
+        let from = layer.presentation() ?? layer
+        let transform = from.sublayerTransform
+        let scale = max(0.001, transform.m11)
+        let alpha = window.alphaValue * CGFloat(from.opacity)
+        let offset = CGPoint(x: transform.m41 - (1 - scale) * pivot.x, y: transform.m42 - (1 - scale) * pivot.y)
+        dismissal = (CACurrentMediaTime(), scale, alpha, pivot, offset)
+        dismissalCompletion = completion
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = transform
+        layer.opacity = 1
+        layer.removeAnimation(forKey: "reveal.scale")
+        layer.removeAnimation(forKey: "reveal.move")
+        layer.removeAnimation(forKey: "reveal.fade")
+        window.alphaValue = alpha
+        CATransaction.commit()
+        let link = displayLink(target: self, selector: #selector(stepDismissal(_:)))
+        dismissalLink = link
+        link.add(to: .main, forMode: .common)
+        // No orphaned overlay if the screen sleeps or the window stops getting display frames.
+        let timeout = DispatchWorkItem { [weak self] in self?.finishDismissal() }
+        dismissalTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + ThemeEditorDismissal.duration + 0.12, execute: timeout)
+    }
+
+    @objc private func stepDismissal(_ link: CADisplayLink) {
+        guard let d = dismissal, let layer, let window else { finishDismissal(); return }
+        let time = max(0, link.targetTimestamp - d.started)
+        let frame = ThemeEditorDismissal.sample(at: time)
+        let scale = d.scale * frame.scale
+        // Ease the difference from a just-interrupted opening to zero without a jump.
+        let offset = CGFloat(max(0, 1 - time / ThemeEditorDismissal.duration))
+        var t = CATransform3DMakeScale(scale, scale, 1)
+        t.m41 = (1 - scale) * d.pivot.x + offset * d.offset.x
+        t.m42 = (1 - scale) * d.pivot.y + offset * d.offset.y
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = t
+        window.alphaValue = d.alpha * frame.opacity
+        CATransaction.commit()
+        if time >= ThemeEditorDismissal.duration { finishDismissal() }
+    }
+
+    fileprivate func cancelDismissal() {
+        dismissalLink?.invalidate()
+        dismissalLink = nil
+        dismissalTimeout?.cancel()
+        dismissalTimeout = nil
+        dismissalCompletion = nil
+        dismissal = nil
+    }
+
+    private func finishDismissal() {
+        let completion = dismissalCompletion
+        cancelDismissal()
+        window?.alphaValue = 0
+        completion?()
+    }
+
 }
 
 /// The theme editor's window: borderless and see-through around its card. Escape, a click anywhere
@@ -273,10 +352,14 @@ final class StyleEditorPanel: NSPanel {
     private var resignObserver: Any?
     private var parentObserver: Any?
     private var onClose: (() -> Void)?
+    private(set) var isClosing = false
+    private var didFinishClose = false
     /// The button that opened it (a Spaces page card's brush); nil for a menu row or a command.
     private weak var opener: NSView?
     /// The space whose theme it edits, for cra://debug?themeEditorShown.
     var spaceID: UUID?
+    /// A brush can edit a different Space. Dismiss on navigation from the Space that actually owned the window.
+    var openedFromSpaceID: UUID?
 
     init(contentRect: NSRect, opener: NSView? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
@@ -316,19 +399,19 @@ final class StyleEditorPanel: NSPanel {
         }
         resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
                                                                 queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+            MainActor.assumeIsolated { self?.closeImmediately() }
         }
         // The browser window closing under it commits too.
         parentObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil,
                                                                 queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, let w = note.object as? NSWindow, w === self.parent else { return }
-                self.close()
+                self.closeImmediately()
             }
         }
     }
 
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { !isClosing }
     override func cancelOperation(_ sender: Any?) { close() }
 
     /// Where the click that is opening the editor was, on screen: the pointer, when a mouse click (a menu row's, a
@@ -340,12 +423,43 @@ final class StyleEditorPanel: NSPanel {
         }
     }
 
-    override func close() {
+    override func close() { beginClose(animated: true) }
+
+    func closeImmediately() {
+        if isClosing { finishClose(); return }
+        beginClose(animated: false)
+    }
+
+    private func beginClose(animated: Bool) {
+        guard !isClosing else { return }
+        isClosing = true
+        ignoresMouseEvents = true
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
         let done = onClose
         onClose = nil
         done?()
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        guard !didFinishClose else { return }
+        guard animated, isVisible, !ReduceMotion.isOn, let content = contentView as? StyleEditorRevealView else {
+            finishClose()
+            return
+        }
+        if isKeyWindow, NSApp.isActive { parent?.makeKey() }
+        CraLog.note("theme editor closes with shrink and fade")
+        content.animateDismissal { [weak self] in self?.finishClose() }
+        if HitchMonitor.background {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self, weak content] in
+                guard let self, self.parent != nil, let frame = content?.layer?.presentation() else { return }
+                CraLog.note(String(format: "theme editor dismissal frame: scale=%.2f opacity=%.2f passive=%d",
+                                   frame.sublayerTransform.m11, self.alphaValue, self.ignoresMouseEvents ? 1 : 0))
+            }
+        }
+    }
+
+    private func finishClose() {
+        guard !didFinishClose else { return }
+        didFinishClose = true
+        (contentView as? StyleEditorRevealView)?.cancelDismissal()
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         if let parentObserver { NotificationCenter.default.removeObserver(parentObserver) }
