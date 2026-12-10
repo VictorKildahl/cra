@@ -45,13 +45,17 @@ public enum ThemeEditorReveal {
     }
 }
 
-/// Arc closes the editor back toward its opening point while fading, not in a cut.
-/// The Space-swipe and Library recordings put the visible part at about 150–175 ms;
-/// the last faint frames are kept in this 217 ms profile, with no rebound.
+/// Close in the direction of the opening point, but become transparent while
+/// still card-shaped. Collapsing all the way to zero made the last frames a stripe.
 public enum ThemeEditorDismissal {
-    public static let duration: TimeInterval = 13.0 / 60
-    public static let scales: [CGFloat] = [1, 0.97, 0.90, 0.88, 0.78, 0.66, 0.54, 0.35, 0.26, 0.18, 0.12, 0.07, 0.03, 0.001]
-    public static let opacities: [Float] = [1, 0.99, 0.96, 0.91, 0.83, 0.72, 0.56, 0.40, 0.27, 0.16, 0.09, 0.045, 0.012, 0]
+    public static let duration: TimeInterval = 0.20
+    public static let endScale: CGFloat = 0.56
+
+    public static func sample(at time: TimeInterval) -> (scale: CGFloat, opacity: CGFloat) {
+        let t = CGFloat(min(1, max(0, time / duration)))
+        let eased = t * t * (3 - 2 * t)
+        return (1 - (1 - endScale) * eased, (1 - eased) * (1 - 0.32 * eased))
+    }
 }
 
 /// Where Arc's theme editor (Edit Theme Color…) stands in its window: at the height of the click that opened it (#1196).

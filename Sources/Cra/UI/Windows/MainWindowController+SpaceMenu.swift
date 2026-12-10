@@ -211,6 +211,10 @@ final class StyleEditorRevealView: NSView {
     private let blur = NSVisualEffectView()
     private let card: NSRect
     private var revealAnchor: CGPoint?
+    private var dismissal: (started: CFTimeInterval, scale: CGFloat, alpha: CGFloat, pivot: CGPoint, offset: CGPoint)?
+    private var dismissalLink: CADisplayLink?
+    private var dismissalTimeout: DispatchWorkItem?
+    private var dismissalCompletion: (() -> Void)?
     /// The card's light or dark, which the blur takes.
     var lightCard = false { didSet { blur.appearance = NSAppearance(named: lightCard ? .aqua : .darkAqua) } }
 
@@ -276,43 +280,72 @@ final class StyleEditorRevealView: NSView {
         CATransaction.commit()
     }
 
-    /// The whole card, including its backdrop and shadow, shrinks around the same point as the reveal.
+    /// Fade the entire window (including AppKit's backdrop and the shadow). A layer-only fade
+    /// let the blur remain visible after the controls had almost collapsed into a narrow strip.
     func animateDismissal(completion: @escaping () -> Void) {
-        guard let layer else { completion(); return }
+        guard let layer, let window else { completion(); return }
         let anchor = revealAnchor ?? CGPoint(x: 0, y: bounds.midY)
-        let pivot = CGPoint(x: anchor.x - bounds.width / 2, y: bounds.height / 2 - anchor.y)
+        let pivot = CGPoint(x: max(anchor.x, card.minX + card.width * 0.20) - bounds.width / 2,
+                            y: bounds.height / 2 - anchor.y)
         let from = layer.presentation() ?? layer
-        let start = from.sublayerTransform
-        let scale = max(0.001, start.m11)
-        let alpha = from.opacity
-        let dx = start.m41 - (1 - scale) * pivot.x
-        let dy = start.m42 - (1 - scale) * pivot.y
-        let transforms = ThemeEditorDismissal.scales.map { f -> NSValue in
-            let s = max(0.001, f * scale)
-            var t = CATransform3DMakeScale(s, s, 1)
-            t.m41 = (1 - s) * pivot.x + f * dx
-            t.m42 = (1 - s) * pivot.y + f * dy
-            return NSValue(caTransform3D: t)
-        }
-        let size = CAKeyframeAnimation(keyPath: "sublayerTransform")
-        size.values = transforms
-        size.duration = ThemeEditorDismissal.duration
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = ThemeEditorDismissal.opacities.map { NSNumber(value: $0 * alpha) }
-        fade.duration = ThemeEditorDismissal.duration
-        let group = CAAnimationGroup()
-        group.animations = [size, fade]
-        group.duration = ThemeEditorDismissal.duration
+        let transform = from.sublayerTransform
+        let scale = max(0.001, transform.m11)
+        let alpha = window.alphaValue * CGFloat(from.opacity)
+        let offset = CGPoint(x: transform.m41 - (1 - scale) * pivot.x, y: transform.m42 - (1 - scale) * pivot.y)
+        dismissal = (CACurrentMediaTime(), scale, alpha, pivot, offset)
+        dismissalCompletion = completion
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion() } }
+        layer.sublayerTransform = transform
+        layer.opacity = 1
         layer.removeAnimation(forKey: "reveal.scale")
         layer.removeAnimation(forKey: "reveal.move")
         layer.removeAnimation(forKey: "reveal.fade")
-        layer.opacity = 0
-        layer.add(group, forKey: "dismiss")
+        window.alphaValue = alpha
         CATransaction.commit()
+        let link = displayLink(target: self, selector: #selector(stepDismissal(_:)))
+        dismissalLink = link
+        link.add(to: .main, forMode: .common)
+        // No orphaned overlay if the screen sleeps or the window stops getting display frames.
+        let timeout = DispatchWorkItem { [weak self] in self?.finishDismissal() }
+        dismissalTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + ThemeEditorDismissal.duration + 0.12, execute: timeout)
     }
+
+    @objc private func stepDismissal(_ link: CADisplayLink) {
+        guard let d = dismissal, let layer, let window else { finishDismissal(); return }
+        let time = max(0, link.targetTimestamp - d.started)
+        let frame = ThemeEditorDismissal.sample(at: time)
+        let scale = d.scale * frame.scale
+        // Ease the difference from a just-interrupted opening to zero without a jump.
+        let offset = CGFloat(max(0, 1 - time / ThemeEditorDismissal.duration))
+        var t = CATransform3DMakeScale(scale, scale, 1)
+        t.m41 = (1 - scale) * d.pivot.x + offset * d.offset.x
+        t.m42 = (1 - scale) * d.pivot.y + offset * d.offset.y
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.sublayerTransform = t
+        window.alphaValue = d.alpha * frame.opacity
+        CATransaction.commit()
+        if time >= ThemeEditorDismissal.duration { finishDismissal() }
+    }
+
+    fileprivate func cancelDismissal() {
+        dismissalLink?.invalidate()
+        dismissalLink = nil
+        dismissalTimeout?.cancel()
+        dismissalTimeout = nil
+        dismissalCompletion = nil
+        dismissal = nil
+    }
+
+    private func finishDismissal() {
+        let completion = dismissalCompletion
+        cancelDismissal()
+        window?.alphaValue = 0
+        completion?()
+    }
+
 }
 
 /// The theme editor's window: borderless and see-through around its card. Escape, a click anywhere
@@ -423,7 +456,7 @@ final class StyleEditorPanel: NSPanel {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self, weak content] in
                 guard let self, self.parent != nil, let frame = content?.layer?.presentation() else { return }
                 CraLog.note(String(format: "theme editor dismissal frame: scale=%.2f opacity=%.2f passive=%d",
-                                   frame.sublayerTransform.m11, frame.opacity, self.ignoresMouseEvents ? 1 : 0))
+                                   frame.sublayerTransform.m11, self.alphaValue, self.ignoresMouseEvents ? 1 : 0))
             }
         }
     }
@@ -431,6 +464,7 @@ final class StyleEditorPanel: NSPanel {
     private func finishClose() {
         guard !didFinishClose else { return }
         didFinishClose = true
+        (contentView as? StyleEditorRevealView)?.cancelDismissal()
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         if let parentObserver { NotificationCenter.default.removeObserver(parentObserver) }
