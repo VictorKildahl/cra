@@ -121,6 +121,9 @@ extension AppDelegate {
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
+        // screenshotQuery=<label>: "screenshot query <label>: scope=<folders> values=<attributes> results=<n> read=<n>",
+        // where Spotlight looks for screenshots, the dates it gathers with its results, and how many of them the list read.
+        if let label = dict["screenshotQuery"] { ScreenshotWatcher.shared.logQuery(label); return true }
         // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
         if let label = dict["libraryDownloads"] {
             // &incognito=1: an incognito window's list (#899).

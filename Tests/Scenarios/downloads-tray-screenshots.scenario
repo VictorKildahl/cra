@@ -2,9 +2,12 @@
 # opens, next to the downloads, as Arc's Library button had it (byearc's "Screenshots in Library").
 # Spotlight finds it by macOS's screen-capture mark, so no folder is read to list it. Library ▸ Media
 # is on here (Show Media pressed), as Arc listed screenshots only then (#1468). The picture goes in
-# the real ~/Pictures (Spotlight doesn't index a throwaway home) and is deleted at the end.
+# the real ~/Pictures (Spotlight doesn't index a throwaway home), named the screenshot folder here, as
+# Spotlight looks only in the folders Arc watches (the screenshot folder, the Desktop, Documents and
+# Downloads), and is deleted at the end.
 requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "mediaLibraryEnabled": true}
+env CRA_TEST_SCREENSHOT_DIR=~/Pictures
 budget rss=600 stalls50=5
 cra://debug?fakeScreenshot=Cra%20scenario%20screenshot.png
 expect-log fake screenshot: Cra scenario screenshot.png
