@@ -2114,8 +2114,8 @@
 #928   Tests/Scenarios/bookmarks-file-import.scenario  b3096122c882
 #928   Tests/StoreTests.swift::bookmarksFileImport  e647abcb2717
 #928   Tests/StoreTests.swift::bookmarksFileIsAlwaysOfferedAndTakesAFile  4eb530973746
-#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::composedIconsKeepTheOverlaps  f98fd1911fda
-#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsIsSolidWithTheLogosOverlaps  fc9442196a6e
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::composedIconsKeepTheOverlaps  7c16be8eec37
+#935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::segmentsIsSolidWithTheLogosOverlaps  fe88be860699
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderRoundTheCIsDrawnByMacOS  80dc0f903180
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theBorderStandsOutOnSandAndGrey  dfd808d44070
 #935   Packages/CraCore/Tests/CraCoreTests/AppIconCatalogTests.swift::theCIsTheOldSizeInASolidWhiteBorder  c24bc12f4fa5
