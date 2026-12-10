@@ -7,8 +7,14 @@
 #                                    iPhone app's own icon is this file too: iOS/Cra/Resources/AppIcon.icon is a copy this
 #                                    script refreshes (GitHub #952; actool can't export an icon through a symlink).
 #   resources/AppIcon-Original.icon  Original, a picked icon the app hands the Dock as a picture: its tile
-#                                    (resources/app-icons/original.png, 512 px on the grid) and the iPhone's alternate
-#                                    icon AppIcon-Original with its 512 px preview, square and opaque.
+#                                    (resources/app-icons/original.png, 512 px on the grid) and the iPhone's 512 px
+#                                    preview, square and opaque. The iPhone's alternate icon AppIcon-Original is this
+#                                    file too, a copy as Segments' is, so the Home Screen draws it in its Light, Dark,
+#                                    Clear and Tinted styles (GitHub #1399). The iPhone's keeps the border round
+#                                    the C white in Dark, as Arc Search's icon does (PR #1471); the Mac's greys it.
+# The iPhone's Midnight, Mono and Violet are Icon Composer icons as well (#1399): copies of the composed icons
+# scripts/make-layered-app-icons.py writes for the Mac, under the names iOS knows them by. Their pictures in the
+# picker stay scripts/make-app-icons.swift --ios's.
 # Every picture is the icon as macOS draws it in the Dock, glass shine included (scripts/render-icon-as-macos.sh);
 # Icon Composer's ictool draws the same file flatter (Victor, 30 Nov 2026). Run it after changing either icon.
 #   scripts/render-app-icon-preview.sh
@@ -62,5 +68,25 @@ echo "iOS/Cra/Resources/AppIcon.icon"
 phone resources/AppIcon.icon "$CATALOG/AppIcon-Preview.imageset/icon.png" 1024
 
 mac_tile resources/AppIcon-Original.icon resources/app-icons/original.png
-phone resources/AppIcon-Original.icon "$CATALOG/AppIcon-Original.appiconset/AppIcon.png" 1024
+rm -rf iOS/Cra/Resources/AppIcon-Original.icon
+cp -R resources/AppIcon-Original.icon iOS/Cra/Resources/AppIcon-Original.icon
+python3 - iOS/Cra/Resources/AppIcon-Original.icon/icon.json <<'PY'
+import json, sys
+icon = json.load(open(sys.argv[1]))
+for group in icon["groups"]:
+    for layer in group["layers"]:
+        if layer["name"] == "bubble":
+            layer["fill-specializations"] = [f for f in layer["fill-specializations"] if f.get("appearance") != "dark"]
+with open(sys.argv[1], "w") as f:
+    json.dump(icon, f, indent=2)
+    f.write("\n")
+PY
+echo "iOS/Cra/Resources/AppIcon-Original.icon"
+
+scripts/make-layered-app-icons.py "$TMP/composed" > /dev/null
+for pair in midnight:Midnight mono:Mono violet:Violet; do
+  rm -rf "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+  cp -R "$TMP/composed/AppIcon-${pair%%:*}.icon" "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+  echo "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+done
 phone resources/AppIcon-Original.icon "$CATALOG/AppIcon-Original-Preview.imageset/icon.png" 512

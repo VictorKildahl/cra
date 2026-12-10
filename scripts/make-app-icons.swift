@@ -9,10 +9,10 @@
 //   swift scripts/make-app-icons.swift --icns
 // WebKit draws them so the ribbons' multiply blending survives (see brand/README.md).
 //   swift scripts/make-app-icons.swift
-// With --ios it renders the same four for the iPhone app instead: 1024 px, square and opaque
-// (iOS cuts the corners itself), into iOS/Cra/Resources/Assets.xcassets as the app icon's
-// alternates and the pictures the in-app icon picker shows. Segments isn't one of them: the iPhone
-// app's own icon is resources/AppIcon.icon (GitHub #952), pictured by scripts/render-app-icon-preview.sh.
+// With --ios it renders Midnight, Mono and Violet for the iPhone app instead: 1024 px, square and opaque,
+// into iOS/Cra/Resources/Assets.xcassets as the pictures the in-app icon picker shows. The icons themselves
+// are Icon Composer icons (GitHub #952, #1399), kept by scripts/render-app-icon-preview.sh, which also
+// pictures Segments.
 //   swift scripts/make-app-icons.swift --ios
 import AppKit
 import WebKit
@@ -90,17 +90,13 @@ func writeIOS(_ id: String, _ cg: CGImage) {
     context.draw(cg, in: CGRect(x: 0, y: 0, width: 1024, height: 1024))
     let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
     let name = iosIconNames[id]!
-    let iconSet = iosCatalog.appendingPathComponent("\(name).appiconset")
     let preview = iosCatalog.appendingPathComponent("\(name)-Preview.imageset")
-    for folder in [iconSet, preview] { try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-    try! png.write(to: iconSet.appendingPathComponent("AppIcon.png"))
+    try! FileManager.default.createDirectory(at: preview, withIntermediateDirectories: true)
     try! png.write(to: preview.appendingPathComponent("icon.png"))
     let info = #"  "info" : { "author" : "xcode", "version" : 1 }"#
-    try! "{\n  \"images\" : [ { \"filename\" : \"AppIcon.png\", \"idiom\" : \"universal\", \"platform\" : \"ios\", \"size\" : \"1024x1024\" } ],\n\(info)\n}\n"
-        .write(to: iconSet.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
     try! "{\n  \"images\" : [ { \"filename\" : \"icon.png\", \"idiom\" : \"universal\" } ],\n\(info)\n}\n"
         .write(to: preview.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
-    print("wrote \(iconSet.path) and its preview")
+    print("wrote \(preview.path)")
 }
 
 final class Renderer: NSObject, WKNavigationDelegate {
