@@ -3204,6 +3204,7 @@
 #1461  Tests/FloatingSidebarTests.swift::groundKeepsItsBlurWhileTheGroupResolves  634d63a2561b
 #1466  Packages/CraCore/Tests/CraCoreTests/MobileCookieBannersTests.swift::pagesThatBlockCookieBannersGetTheStylesheetThatUnlocksScrolling  c98b873ea428
 #1466  iOS/CraUITests/BrowserTests.swift::testAPageLockedByItsHiddenConsentBannerStillScrolls  0372a40a1810
+#1473  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::enpassInstalledGetsItsManifestWithoutAnImport  4bc2117a71fc
 #1474  Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::macDrawnPicturesHaveNoRimOfTheirOwn  61629e05bb21
 #1476  Packages/CraCore/Tests/CraCoreTests/PageHistoryTests.swift::aPinnedTabClosedOnItsPinnedPageForgetsItsHistory  5c34d9559067
 #1476  Tests/BrowserManagerLifecycleTests.swift::pageHistoryForgetCase  47b68b7a45a5
