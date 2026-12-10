@@ -815,7 +815,8 @@ final class SidebarTopBarView: NSView {
         CGFloat(narrow ? ToolbarComposition.narrowNavigationGlyphPointSize : ToolbarComposition.navigationGlyphPointSize)
     }
     private var navWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
-    /// The narrow header's ••• are bolder than its arrows.
+    /// The narrow header's arrows are semibold and its ••• bold.
+    private var narrowNavWeight: NSFont.Weight { ToolbarComposition.narrowNavigationGlyphWeight.nsWeight }
     private var narrowMoreWeight: NSFont.Weight { ToolbarComposition.narrowMoreGlyphWeight.nsWeight }
 
     private func apply() {
@@ -851,9 +852,9 @@ final class SidebarTopBarView: NSView {
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, active: active) { [weak self] in self?.actions.toggleSidebar() }
         var shown = narrow ? [] : [toggle]
         if narrow {
-            shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("nforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            // The ••• shrink with the arrows they sit beside but keep more weight (#1400).
+            shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("nforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            // The ••• shrink with the arrows they sit beside, and stay heavier than them (#1400).
             shown.append(button("more", symbol: morePanel == nil ? "ellipsis" : "xmark", help: "More options", size: 28, height: 28,
                                 iconSize: navIconSize(narrow: true), weight: narrowMoreWeight, active: active) { [weak self] in self?.toggleMorePanel() })
         } else if compact {

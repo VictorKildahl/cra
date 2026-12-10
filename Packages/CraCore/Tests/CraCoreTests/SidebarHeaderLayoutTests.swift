@@ -42,12 +42,12 @@ struct SidebarHeaderLayoutTests {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.size) == [28, 28, 28])
     }
 
-    /// A floating sidebar sets ← → ••• 1.5 pt nearer the edge than a docked one, half of the 3 pt Arc's floating sidebar
+    /// A floating sidebar sets ← → ••• 0.5 pt nearer the edge than a docked one, a sixth of the 3 pt Arc's floating sidebar
     /// shows (#1400).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
     func aFloatingSidebarsNavSitsCloserToTheEdge() {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.x) == [74, 102, 130])
-        #expect(SidebarHeaderLayout.navButtons(width: 164, floating: true).map(\.x) == [75.5, 103.5, 131.5])
+        #expect(SidebarHeaderLayout.navButtons(width: 164, floating: true).map(\.x) == [74.5, 102.5, 130.5])
         // A docked sidebar keeps Arc's 6 pt, and the regular layout is the same either way.
         #expect(SidebarHeaderLayout.navButtons(width: 328, floating: true).map(\.x) == [222, 256, 290])
     }

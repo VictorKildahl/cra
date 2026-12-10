@@ -24,7 +24,8 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.narrowNavigationGlyphPointSize == 13.5)
         #expect(ToolbarComposition.narrowNavigationGlyphPointSize < ToolbarComposition.navigationGlyphPointSize)
         // Its ••• take the same size but more weight than its arrows (Victor, 9 Dec 2026).
-        #expect(ToolbarComposition.narrowMoreGlyphWeight == .semibold)
+        #expect(ToolbarComposition.narrowNavigationGlyphWeight == .semibold)
+        #expect(ToolbarComposition.narrowMoreGlyphWeight == .bold)
         #expect(ToolbarComposition.navigationGlyphWeight == .medium)
     }
 
