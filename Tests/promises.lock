@@ -3244,6 +3244,9 @@
 #1492  Tests/Scenarios/sidebar-address-slide.scenario  eb2540740ed3
 #1493  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedFolderWithTabsInSightOffersArcsMinus  e94c35bbc58e
 #1493  Tests/Scenarios/folder-close-this-folder.scenario  b457c20fc643
+#1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
+#1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::whoKeepsThePage  198f626d063e
+#1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  f21ddd80ae30
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -652,13 +652,23 @@ extension MainWindowController {
     /// The tab's page belongs to another window that has it open: the window in use takes it,
     /// others keep it where it is. Windows restored at launch (none has the page yet, and
     /// `app.mainWindows` is still empty) leave it to the window in use, else the first one.
+    /// Scenarios (#1499): "live=<pages> blurred=<pages>", each page by its address's query, "-" for none.
+    var debugPagesElsewhere: String {
+        let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
+        let live = browsers.visibleTabIDs.map(name).joined(separator: ",")
+        let blurred = shell.paneCards.filter(\.showsElsewhere).map { name($0.tabID) }.joined(separator: ",")
+        return "live=\(live.isEmpty ? "-" : live) blurred=\(blurred.isEmpty ? "-" : blurred)"
+    }
+
+    /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.
     private func showsElsewhere(_ id: UUID) -> Bool {
         if isActiveWindow || browsers.runtime(for: id) != nil { return false }
-        if app.mainWindows.contains(where: { $0 !== self && $0.browsers.runtime(for: id) != nil }) { return true }
-        let windows = store.prefs.windows
-        let showing = windows.filter { store.visiblePaneTabIDs(in: store.focusedSpaceID(window: $0.id), window: $0.id).contains(id) }
-        if showing.contains(where: { $0.id == store.activeWindowID }) { return true }
-        return showing.first.map { $0.id != windowID } ?? false
+        let windows = store.prefs.windows.map { w in
+            PageElsewhere.Window(id: w.id,
+                                 shows: store.visiblePaneTabIDs(in: store.focusedSpaceID(window: w.id), window: w.id).contains(id),
+                                 holdsPage: app.mainWindows.contains { $0.windowID == w.id && $0.browsers.runtime(for: id) != nil })
+        }
+        return PageElsewhere.blurs(in: windowID, windows: windows, activeWindow: store.activeWindowID)
     }
 
     /// Runs on every page event (progress, title, favicon). An @Observable property notifies
