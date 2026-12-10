@@ -24,7 +24,7 @@ public enum SidebarHeaderLayout {
     /// A floating sidebar's ← → ••• sit this far in, 1 pt nearer the edge than a docked narrow one's: on Victor's 2x
     /// capture of Arc's floating sidebar beside Cra's (9 Dec 2026, #1400) Arc's ← starts 3 pt right of Cra's, and 3 pt then
     /// 1.5 pt read too far right by eye while 1 pt read a little too far left (10 Dec 2026).
-    public static let floatingEdgeInset: Double = 5
+    public static let floatingEdgeInset: Double = 4
 
     /// The nav buttons' boxes, left to right (← → ↻, or ← → ••• when narrow): x and size.
     public static func navButtons(width: Double, floating: Bool = false) -> [(x: Double, size: Double)] {

@@ -47,7 +47,7 @@ struct SidebarHeaderLayoutTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
     func aFloatingSidebarsNavSitsCloserToTheEdge() {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.x) == [74, 102, 130])
-        #expect(SidebarHeaderLayout.navButtons(width: 164, floating: true).map(\.x) == [75, 103, 131])
+        #expect(SidebarHeaderLayout.navButtons(width: 164, floating: true).map(\.x) == [76, 104, 132])
         // A docked sidebar keeps Arc's 6 pt, and the regular layout is the same either way.
         #expect(SidebarHeaderLayout.navButtons(width: 328, floating: true).map(\.x) == [222, 256, 290])
     }
