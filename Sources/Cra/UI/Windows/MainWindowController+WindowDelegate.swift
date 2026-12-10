@@ -431,6 +431,17 @@ extension MainWindowController {
         return "window coverage: \(Self.coverage(of: window).summary)"
     }
 
+    /// Where `park` puts a window: the display's bottom-right corner with 1 pt of it showing, or its bottom-left when
+    /// another display lies to the right, as AeroSpace picks the corner that reaches into no other display. Parked into a
+    /// neighbouring display, the window showed there (on a Mac with three displays side by side), and no longer counted
+    /// as parked.
+    static func debugParkOrigin(for size: NSSize, on screen: NSRect) -> NSPoint {
+        let y = screen.minY - size.height + 1
+        let right = NSRect(x: screen.maxX - 1, y: y, width: size.width, height: size.height)
+        let reachesAnother = NSScreen.screens.contains { $0.frame != screen && $0.frame.intersects(right.insetBy(dx: 1, dy: 0)) }
+        return reachesAnother ? NSPoint(x: screen.minX - size.width + 1, y: y) : right.origin
+    }
+
     /// `cra://debug?coverWindow=<mode>`: what takes this window out of sight, or doesn't, for the
     /// window-covered scenarios (#117, #533), with no other app to drive. A window that can be key takes
     /// key from this one: `other` lies opaque over all of it, `child` does too as its child window (a
@@ -447,7 +458,7 @@ extension MainWindowController {
         // when its workspace was left); unpark keeps the cover window, and the keys, where they are.
         if mode == "park", debugCover != nil, let screen = window.screen?.frame {
             debugParkedFrame = window.frame
-            window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+            window.setFrameOrigin(Self.debugParkOrigin(for: window.frame.size, on: screen))
             return CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen)), this window \(window.isKeyWindow ? "key" : "not key")")
         }
         if mode == "unpark" {
@@ -479,7 +490,7 @@ extension MainWindowController {
             // park: AeroSpace focuses a window of the workspace switched to and moves this one to a corner, 1 pt showing.
             if mode == "park", let screen = window.screen?.frame {
                 debugParkedFrame = window.frame
-                window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+                window.setFrameOrigin(Self.debugParkOrigin(for: window.frame.size, on: screen))
                 CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen))")
             }
             // late (#1043): beside the window as it takes key, over all of it a second later, as an app that orders its
