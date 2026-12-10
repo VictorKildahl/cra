@@ -22,8 +22,10 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.navigationGlyphWeight == .medium)
         // A narrow sidebar's are smaller with their 28 pt boxes, as Arc's are (#1400).
         #expect(ToolbarComposition.narrowNavigationGlyphPointSize == 13.5)
-        #expect(ToolbarComposition.narrowNavigationGlyphWeight == .regular)
         #expect(ToolbarComposition.narrowNavigationGlyphPointSize < ToolbarComposition.navigationGlyphPointSize)
+        // Its ••• take the same size but more weight than its arrows (Victor, 9 Dec 2026).
+        #expect(ToolbarComposition.narrowMoreGlyphWeight == .semibold)
+        #expect(ToolbarComposition.navigationGlyphWeight == .medium)
     }
 
     typealias T = ToolbarComposition
