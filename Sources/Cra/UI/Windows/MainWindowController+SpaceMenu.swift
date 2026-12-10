@@ -69,7 +69,7 @@ extension MainWindowController {
     }
 
     func dismissSpaceStyleEditor() {
-        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first?.close()
+        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first(where: { !$0.isClosing })?.close()
     }
 
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
@@ -84,7 +84,8 @@ extension MainWindowController {
     /// A click on `opener`, the button that opened it, only closes it again.
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil, click: NSPoint?) {
         guard let window else { return }
-        dismissSpaceStyleEditor()
+        // A fresh editor replaces even the short, noninteractive tail of the old one.
+        window.childWindows?.compactMap { $0 as? StyleEditorPanel }.forEach { $0.closeImmediately() }
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
         // The sun and moon are Arc's View ▸ Appearance, websites included: every press sets it (#1144).
@@ -209,6 +210,7 @@ final class StyleEditorRevealView: NSView {
     /// What is behind the panel, blurred, under the card (ThemeEditorCard): the HUD material, as FolderPreview's.
     private let blur = NSVisualEffectView()
     private let card: NSRect
+    private var revealAnchor: CGPoint?
     /// The card's light or dark, which the blur takes.
     var lightCard = false { didSet { blur.appearance = NSAppearance(named: lightCard ? .aqua : .darkAqua) } }
 
@@ -243,6 +245,7 @@ final class StyleEditorRevealView: NSView {
 
     /// Grows from `anchor` (y down from the top) and fades in, one spring for both.
     func reveal(from anchor: CGPoint) {
+        revealAnchor = anchor
         guard let layer else { return }
         layoutSubtreeIfNeeded()
         let w = bounds.width, h = bounds.height
@@ -272,6 +275,44 @@ final class StyleEditorRevealView: NSView {
         layer.add(spring("opacity", from: Float(ThemeEditorReveal.startOpacity), to: Float(1)), forKey: "reveal.fade")
         CATransaction.commit()
     }
+
+    /// The whole card, including its backdrop and shadow, shrinks around the same point as the reveal.
+    func animateDismissal(completion: @escaping () -> Void) {
+        guard let layer else { completion(); return }
+        let anchor = revealAnchor ?? CGPoint(x: 0, y: bounds.midY)
+        let pivot = CGPoint(x: anchor.x - bounds.width / 2, y: bounds.height / 2 - anchor.y)
+        let from = layer.presentation() ?? layer
+        let start = from.sublayerTransform
+        let scale = max(0.001, start.m11)
+        let alpha = from.opacity
+        let dx = start.m41 - (1 - scale) * pivot.x
+        let dy = start.m42 - (1 - scale) * pivot.y
+        let transforms = ThemeEditorDismissal.scales.map { f -> NSValue in
+            let s = max(0.001, f * scale)
+            var t = CATransform3DMakeScale(s, s, 1)
+            t.m41 = (1 - s) * pivot.x + f * dx
+            t.m42 = (1 - s) * pivot.y + f * dy
+            return NSValue(caTransform3D: t)
+        }
+        let size = CAKeyframeAnimation(keyPath: "sublayerTransform")
+        size.values = transforms
+        size.duration = ThemeEditorDismissal.duration
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = ThemeEditorDismissal.opacities.map { NSNumber(value: $0 * alpha) }
+        fade.duration = ThemeEditorDismissal.duration
+        let group = CAAnimationGroup()
+        group.animations = [size, fade]
+        group.duration = ThemeEditorDismissal.duration
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { completion() } }
+        layer.removeAnimation(forKey: "reveal.scale")
+        layer.removeAnimation(forKey: "reveal.move")
+        layer.removeAnimation(forKey: "reveal.fade")
+        layer.opacity = 0
+        layer.add(group, forKey: "dismiss")
+        CATransaction.commit()
+    }
 }
 
 /// The theme editor's window: borderless and see-through around its card. Escape, a click anywhere
@@ -283,6 +324,8 @@ final class StyleEditorPanel: NSPanel {
     private var resignObserver: Any?
     private var parentObserver: Any?
     private var onClose: (() -> Void)?
+    private(set) var isClosing = false
+    private var didFinishClose = false
     /// The button that opened it (a Spaces page card's brush); nil for a menu row or a command.
     private weak var opener: NSView?
     /// The space whose theme it edits, for cra://debug?themeEditorShown.
@@ -328,19 +371,19 @@ final class StyleEditorPanel: NSPanel {
         }
         resignObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
                                                                 queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+            MainActor.assumeIsolated { self?.closeImmediately() }
         }
         // The browser window closing under it commits too.
         parentObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil,
                                                                 queue: .main) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, let w = note.object as? NSWindow, w === self.parent else { return }
-                self.close()
+                self.closeImmediately()
             }
         }
     }
 
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { !isClosing }
     override func cancelOperation(_ sender: Any?) { close() }
 
     /// Where the click that is opening the editor was, on screen: the pointer, when a mouse click (a menu row's, a
@@ -352,12 +395,42 @@ final class StyleEditorPanel: NSPanel {
         }
     }
 
-    override func close() {
+    override func close() { beginClose(animated: true) }
+
+    func closeImmediately() {
+        if isClosing { finishClose(); return }
+        beginClose(animated: false)
+    }
+
+    private func beginClose(animated: Bool) {
+        guard !isClosing else { return }
+        isClosing = true
+        ignoresMouseEvents = true
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
         let done = onClose
         onClose = nil
         done?()
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
+        guard !didFinishClose else { return }
+        guard animated, isVisible, !ReduceMotion.isOn, let content = contentView as? StyleEditorRevealView else {
+            finishClose()
+            return
+        }
+        if isKeyWindow, NSApp.isActive { parent?.makeKey() }
+        CraLog.note("theme editor closes with shrink and fade")
+        content.animateDismissal { [weak self] in self?.finishClose() }
+        if HitchMonitor.background {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self, weak content] in
+                guard let self, self.parent != nil, let frame = content?.layer?.presentation() else { return }
+                CraLog.note(String(format: "theme editor dismissal frame: scale=%.2f opacity=%.2f passive=%d",
+                                   frame.sublayerTransform.m11, frame.opacity, self.ignoresMouseEvents ? 1 : 0))
+            }
+        }
+    }
+
+    private func finishClose() {
+        guard !didFinishClose else { return }
+        didFinishClose = true
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         if let parentObserver { NotificationCenter.default.removeObserver(parentObserver) }

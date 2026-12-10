@@ -288,7 +288,7 @@ extension MainWindowController {
             // While a space is being made in it (Arc's Create a Space page), it stays.
             if self?.sidebarUI.spaceCreation != nil { return true }
             // And while Edit Theme Color… is open beside it, whose changes it shows (#1144).
-            if self?.window?.childWindows?.contains(where: { $0 is StyleEditorPanel && $0.isVisible }) == true { return true }
+            if self?.window?.childWindows?.contains(where: { ($0 as? StyleEditorPanel).map { !$0.isClosing && $0.isVisible } == true }) == true { return true }
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
@@ -1270,7 +1270,7 @@ extension MainWindowController {
 
     /// The theme editor and the icon picker the page opened.
     func closeCreationPanels() {
-        window?.childWindows?.first(where: { $0 is StyleEditorPanel })?.close()
+        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first(where: { !$0.isClosing })?.close()
         (shell.sidebarHost as? SidebarView)?.closeSpaceCreationPopovers()
     }
 
