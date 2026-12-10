@@ -30,31 +30,42 @@ mac_tile() {
   echo "$2"
 }
 
-# phone <icon> <png> <size>: the tile alone, square, at <size> px. macOS rounds the tile's corners; the iPhone's pickers
-# and Home Screen round their own, so the corners get the icon's own background (its top-to-bottom gradient, sand or
-# grey) and the alpha channel goes, as App Store Connect wants for every icon picture.
+# phone <icon> <png> <size>: the tile alone, square, at <size> px, opaque as App Store Connect wants every icon picture.
+# macOS rounds the tile and lights its rim; the iPhone's pickers and Home Screen clip with corners of their own, so a rim
+# or corner left in the picture showed as a second edge just inside theirs, a doubled corner (GitHub #1474). So the
+# picture starts inside the rim (23 of the tile's 824 px in from each side), and in its corners, where macOS's rounding
+# still shows, the tile's own colours carry on outwards from a rounder corner well inside it (radius 42 % of the side).
 phone() {
   scripts/render-icon-as-macos.sh "$1" "$TMP/mac.png" 1024
-  swift - "$TMP/mac.png" "$2" "$3" "$PWD/$1/icon.json" <<'SWIFT'
+  swift - "$TMP/mac.png" "$2" "$3" <<'SWIFT'
 import AppKit
 let args = CommandLine.arguments
 let size = Int(args[3])!
-// The tile on Apple's grid: 824 of 1024 px from 100 px in.
+// The tile on Apple's grid is 824 of 1024 px from 100 px in; its lit rim is the outer 23 px of that.
 let image = NSImage(contentsOfFile: args[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
 let scale = CGFloat(image.width) / 1024
-let tile = image.cropping(to: CGRect(x: 100 * scale, y: 100 * scale, width: 824 * scale, height: 824 * scale))!
-let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+let inset: CGFloat = 100 + 23
+let tile = image.cropping(to: CGRect(x: inset * scale, y: inset * scale, width: (1024 - 2 * inset) * scale,
+                                     height: (1024 - 2 * inset) * scale))!
+let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 context.interpolationQuality = .high
-// The icon's background, "srgb:r,g,b,a" or "gray:w,a" stops from the top of the tile to its bottom.
-let icon = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: args[4]))) as! [String: Any]
-let stops = ((icon["fill"] as? [String: Any])?["linear-gradient"] as? [String] ?? ["gray:1,1"]).map { stop -> CGColor in
-    let parts = stop.split(separator: ":"), v = parts[1].split(separator: ",").map { CGFloat(Double($0)!) }
-    return parts[0] == "gray" ? CGColor(srgbRed: v[0], green: v[0], blue: v[0], alpha: 1) : CGColor(srgbRed: v[0], green: v[1], blue: v[2], alpha: 1)
-}
-let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: (stops.count > 1 ? stops : stops + stops) as CFArray, locations: nil)!
-context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: size), end: CGPoint(x: 0, y: 0), options: [])
 context.draw(tile, in: CGRect(x: 0, y: 0, width: size, height: size))
+// Each pixel of a corner outside the rounder corner takes the colour where the line from that corner's centre to it
+// crosses the rounder corner, a pixel inside it.
+let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+let radius = Double(size) * 0.42, reach = radius - 2
+for y in 0..<size {
+    for x in 0..<size {
+        let cx = x < size / 2 ? radius : Double(size) - radius, cy = y < size / 2 ? radius : Double(size) - radius
+        let dx = Double(x) + 0.5 - cx, dy = Double(y) + 0.5 - cy
+        guard (dx < 0) == (x < size / 2), (dy < 0) == (y < size / 2) else { continue }
+        let distance = (dx * dx + dy * dy).squareRoot()
+        guard distance > reach else { continue }
+        let sx = min(size - 1, max(0, Int(cx + dx / distance * reach))), sy = min(size - 1, max(0, Int(cy + dy / distance * reach)))
+        for c in 0..<4 { pixels[(y * size + x) * 4 + c] = pixels[(sy * size + sx) * 4 + c] }
+    }
+}
 try! NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
     .write(to: URL(fileURLWithPath: args[2]))
 SWIFT

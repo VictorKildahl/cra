@@ -1,4 +1,5 @@
 import CraCore
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -133,6 +134,44 @@ struct MobileAppIconAssetsTests {
 
     /// The alternates iOS draws from an Icon Composer icon; the rest are pictures.
     private static let layered: [MobileAppIcon] = [.original, .midnight, .mono, .violet]
+
+    /// The iPhone's pictures of Segments and Original are drawn by macOS (scripts/render-app-icon-preview.sh), which rounds
+    /// the tile and lights its rim. The picker and the Home Screen clip every picture with their own corners, so a rim left
+    /// in the picture showed as a second, brighter edge just inside theirs, and a doubled corner (#1474). Along the middle
+    /// of each side, the picture's outermost pixels look like the icon a little further in.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1474"))
+    func macDrawnPicturesHaveNoRimOfTheirOwn() throws {
+        let catalog = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("iOS/Cra/Resources/Assets.xcassets")
+        let pictures = ["AppIcon-Preview.imageset/icon.png", "AppIcon-Original-Preview.imageset/icon.png"]
+        for picture in pictures {
+            let data = try Data(contentsOf: catalog.appendingPathComponent(picture))
+            let image = try #require(CGDataProvider(data: data as CFData)
+                .flatMap { CGImage(pngDataProviderSource: $0, decode: nil, shouldInterpolate: false, intent: .defaultIntent) })
+            let size = image.width
+            let context = try #require(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+            let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            /// The mean of r, g and b over a short run of pixels, `inset` px in from a side, across its middle.
+            func band(_ side: Int, _ inset: Int) -> Double {
+                var total = 0.0
+                for along in (size / 2 - size / 32)..<(size / 2 + size / 32) {
+                    let (x, y) = [(inset, along), (size - 1 - inset, along), (along, inset), (along, size - 1 - inset)][side]
+                    let offset = (y * size + x) * 4
+                    total += (Double(pixels[offset]) + Double(pixels[offset + 1]) + Double(pixels[offset + 2])) / 3
+                }
+                return total / Double(size / 16)
+            }
+            for side in 0..<4 {
+                let edge = band(side, 0), inside = band(side, size * 4 / 100)
+                #expect(abs(edge - inside) < 6, "\(picture) side \(side): \(Int(edge)) at the edge, \(Int(inside)) further in")
+            }
+        }
+    }
 
     private static func isFolder(_ url: URL) -> Bool {
         var folder: ObjCBool = false
