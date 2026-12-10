@@ -282,7 +282,11 @@ easing out. Over an open folder or group the gap opens on its card, one level in
 last row the card is back to its size and the gap below it. Over a closed one its row's box slides down over the gap
 with the rows, in the group's color, and the drop goes in at the top. An open folder or group leaves with its rows, and
 its gap is as tall as its card. The drop is found on the rows where they were, with the same places as before, and a
-dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-drag-gap). The floating row is Dia's:
+dropped row shows at once where its gap was (`SidebarDragGap`, scenario sidebar-drag-gap). Over an open folder's or
+group's card as drawn, a drop that the rows would put outside it goes into it, at the end nearer the pointer, the
+innermost card first, as Dia's box takes it. So the gap opens in the folder or group as soon as the pointer is on its
+card, from below and from above, and stays while the pointer moves on the card (Dia 1.60.1, measured 10 Dec 2026;
+`SidebarDragGap.keep`, scenario sidebar-drag-gap-group-edges). The floating row is Dia's:
 the row in the open tab's look, or a folder's box in its color, 83 % opaque, its middle 9 pt above the pointer, 38 pt
 high, 2 pt more than the row's own fill, and in the width and indent of the level where it will land, so it narrows
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
