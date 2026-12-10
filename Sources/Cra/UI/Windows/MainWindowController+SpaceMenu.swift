@@ -102,10 +102,9 @@ extension MainWindowController {
             // same editor update; the setting observer still updates websites.
             self.app.stageWebsiteAppearanceChrome(next)
             self.refreshSpaceAppearance(for: self.focusedSpace)
-            #if DEBUG
+            // Read by the theme-editor-click-material scenario, which runs the release build.
             let material = self.shownLightMaterial.map { $0 ? "light" : "dark" } ?? "unset"
             CraLog.note("theme editor press \(pressed) material: \(material)")
-            #endif
         }) { theme in
             store.previewTheme(theme, forSpace: id)
         }
