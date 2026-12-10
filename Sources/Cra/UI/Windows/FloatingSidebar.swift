@@ -875,14 +875,19 @@ final class FloatingSidebarController {
             coverFade = nil
             if progress > 0 {
                 let a = renderedGround(from), b = renderedGround(to)
-                if a == nil, b == nil, !from.glass, !to.glass, !ReduceTransparency.shared.isOn,
-                   from.vibrant != to.vibrant {
-                    let translucent = from.vibrant ? from : to
-                    if !SidebarBackdrop.floatingMaterialDark(paletteDark: translucent.isDark,
-                                                             overMaterial: translucent.solid,
-                                                             lightMaterial: translucent.lightMaterial) {
+                if a == nil, b == nil, !from.glass, !to.glass, !ReduceTransparency.shared.isOn {
+                    let fromLight = usesNativeLightBacking(from), toLight = usesNativeLightBacking(to)
+                    if fromLight && toLight {
+                        // Only the tint changes. Inserting a flat cover here made
+                        // the page's material return a second time after the swipe.
+                        if groundSwipe != nil || shadeSwipe != nil || lightSwipeMaterial != nil || uncalibratedSwipe {
+                            finishGroundSwipe(using: from)
+                        }
+                        return
+                    }
+                    if from.vibrant != to.vibrant, fromLight || toLight {
                         if groundSwipe != nil || shadeSwipe != nil { resetGroundSwipe() }
-                        lightSwipeMaterial = translucent
+                        lightSwipeMaterial = fromLight ? from : to
                         uncalibratedSwipe = false
                         refreshBackdrop()
                         return
@@ -1060,6 +1065,12 @@ final class FloatingSidebarController {
         ground.cancelShadeAnimation()
     }
 
+    private func usesNativeLightBacking(_ pal: SpacePalette) -> Bool {
+        pal.vibrant && !pal.glass
+            && !SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid,
+                                                     lightMaterial: pal.lightMaterial)
+    }
+
     private func calibratedGround(_ pal: SpacePalette) -> SidebarBackdrop? {
         // A one-colour space or a dark gradient on macOS Dark lies on the docked sidebar's ground (#1304).
         SidebarBackdrop.floatingGround(
@@ -1185,9 +1196,7 @@ final class FloatingSidebarController {
     func finishMaterialHandoff(to spaceID: UUID) {
         if lightSwipeMaterial != nil, restingBackdropRefresh != nil {
             let landed = palette()
-            if landed.vibrant, !landed.glass,
-               !SidebarBackdrop.floatingMaterialDark(paletteDark: landed.isDark, overMaterial: landed.solid,
-                                                     lightMaterial: landed.lightMaterial) {
+            if usesNativeLightBacking(landed) {
                 // The live material is already the destination's. Don't wait for
                 // the tint's old timer to reselect the same backing after the tab swap.
                 restingBackdropRefresh?.cancel()

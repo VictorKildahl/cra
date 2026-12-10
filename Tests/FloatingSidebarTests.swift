@@ -19,6 +19,7 @@ enum FloatingSidebarTests {
         groundKeepsItsBlurWhileTheGroupResolves()
         opaqueCoverSurvivesPaletteChanges()
         nativeLightMaterialSurvivesSpaceSwipe()
+        equivalentLightMaterialsDoNotNeedACover()
         backdropReconcilesAfterPageHandoff()
         sharedGroundFollowsAndSettles()
         mixedGroundFinishesAndCancels()
@@ -1178,6 +1179,36 @@ extension FloatingSidebarTests {
         f.land(on: light)
         f.sidebar.finishMaterialHandoff(to: UUID())
         expect(f.sidebar.backdropOpacityReadout == live, "landing on Light does not swap the prepared native material")
+    }
+
+    @MainActor
+    private static func equivalentLightMaterialsDoNotNeedACover() {
+        let f = SwipeFixture()
+        defer { f.close() }
+        // A Space can have dark ink rules yet use the same light material as
+        // its neighbour via the editor's appearance. Match the backing, not the ink.
+        let a = SpacePalette(vibrant: true, solid: true, lightMaterial: true, macOSDark: true)
+        let b = SpacePalette(vibrant: true, isDark: true, solid: true, lightMaterial: true, macOSDark: true)
+        let native = "cover 0.00, page blur off"
+        for (start, end) in [(a, b), (b, a)] {
+            f.palette = start
+            f.sidebar.refreshBackdrop()
+            for progress in [0.02, 0.5, 0.95] {
+                f.track(start, end, at: progress)
+                expect(f.sidebar.backdropOpacityReadout == native, "one live light material stays on during the swipe")
+            }
+            f.land(on: end)
+            expect(f.sidebar.backdropOpacityReadout == native, "the release does not add a timed cover")
+            f.sidebar.finishMaterialHandoff(to: UUID())
+            expect(f.sidebar.backdropOpacityReadout == native, "there is no second backing change when the page arrives")
+        }
+        f.track(b, a, at: 0.5)
+        f.track(b, b, at: 0)
+        expect(f.sidebar.backdropOpacityReadout == native, "reversing a swipe leaves the same material in place")
+        ReduceTransparency.shared.force(true)
+        f.track(a, b, at: 0.5)
+        expect(f.sidebar.backdropOpacityReadout.hasPrefix("cover 1.00"), "the accessibility setting keeps the opaque floor")
+        ReduceTransparency.shared.force(false)
     }
 
     // promise: #1304
