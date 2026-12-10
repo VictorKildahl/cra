@@ -36,6 +36,21 @@ struct LinkTabPlacementTests {
         func slot(below source: UUID, afterEarlierLinks: Bool = true) -> LinkTabPlacement.Slot? {
             LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks) { items[$0] }
         }
+
+        /// A link's tab that `source` opens, as the app opens it: in the slot below `source`, else at the end of Today,
+        /// with `source` as its opener.
+        @discardableResult
+        mutating func open(_ url: String, from source: UUID) -> UUID {
+            let slot = slot(below: source) ?? .init(parent: today, index: items[today]!.children.count)
+            var t = SidebarItem.tab(url, parent: slot.parent)
+            if case .tab(var d) = t.data { d.referrerID = source; t.data = .tab(d) }
+            items[t.id] = t
+            items[slot.parent]!.children.insert(t.id, at: slot.index)
+            return t.id
+        }
+
+        /// The rows of `parent` by their tabs' addresses.
+        func order(_ parent: UUID) -> [String] { items[parent]!.children.map { items[$0]?.tab?.url ?? "?" } }
     }
 
     /// Off unless turned on, for new settings and ones saved before the key existed; kept once on.
@@ -72,6 +87,68 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: source, afterEarlierLinks: false) == .init(parent: s.today, index: 1),
                 "Open Link in New Tab, as before #532: straight under the source")
         #expect(s.slot(below: other) == .init(parent: s.today, index: 4))
+    }
+
+    /// A ⌘-clicks 1 and 2, 1 ⌘-clicks 1a and 1b, and A ⌘-clicks 3: Arc 1.177.0 and Dia 1.60.1 both read A, 1, 1a, 1b, 2,
+    /// 3, one list per tab. A tab's links go after its whole list, the tabs it opened and the tabs those opened. Before,
+    /// the run of tabs A opened itself stopped at 1a, so 3 went in above it.
+    @Test func theSketchCaseReadsAsOneListPerTab() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.open("1", from: a)
+        s.open("2", from: a)
+        s.open("1a", from: one)
+        s.open("1b", from: one)
+        s.open("3", from: a)
+        #expect(s.order(s.today) == ["A", "1", "1a", "1b", "2", "3"])
+    }
+
+    /// A tab that no tab of the list opened ends the list: Arc keeps B below A's list.
+    @Test func anUnrelatedTabEndsTheList() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.tab("1", in: s.today, from: a)
+        s.tab("1a", in: s.today, from: one)
+        s.tab("1b", in: s.today, from: one)
+        s.tab("2", in: s.today, from: a)
+        s.tab("B", in: s.today)
+        #expect(s.slot(below: a) == .init(parent: s.today, index: 5))
+    }
+
+    /// With the list's last tab, 2, closed, A's next link still goes after the list: Arc and Dia read A, 1, 1a, 1b, 3, 3.
+    @Test func afterTheLastLinkClosedTheListStillLinesUp() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.tab("1", in: s.today, from: a)
+        s.tab("1a", in: s.today, from: one)
+        s.tab("1b", in: s.today, from: one)
+        s.tab("3", in: s.today, from: a)
+        #expect(s.slot(below: a) == .init(parent: s.today, index: 5))
+    }
+
+    /// A tab the page opens in front (a target=_blank link, window.open, ⇧⌘-click) goes after the whole list too, with
+    /// "Open background tabs below the current tab" off. Before, it went in after 1, above 1a.
+    @Test func aTabInFrontGoesAfterTheWholeList() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.tab("1", in: s.today, from: a)
+        s.tab("1a", in: s.today, from: one)
+        s.tab("1b", in: s.today, from: one)
+        s.tab("2", in: s.today, from: a)
+        s.tab("3", in: s.today, from: a)
+        #expect(LinkTabPlacement.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: false).first
+                == .belowSource(afterEarlierLinks: true))
+        #expect(s.slot(below: a) == .init(parent: s.today, index: 6))
+    }
+
+    /// A split's panes share one list: a link from the right pane goes after the left pane's, below the split.
+    @Test func aSplitsPanesShareOneList() {
+        var s = Sidebar()
+        let split = s.add(.split(parent: s.today))
+        let left = s.tab("left", in: split), right = s.tab("right", in: split)
+        let l1 = s.open("l1", from: left)
+        let r1 = s.open("r1", from: right)
+        #expect(s.items[s.today]!.children == [split, l1, r1])
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
@@ -189,7 +266,7 @@ struct LinkTabPlacementTests {
             LinkGroupFolder.plan(source: tab, item: { g.s.items[$0] }, folderTitles: [], today: g.s.today, pending: nil)
         }
         #expect(plan(g.louvre) == .none && plan(g.alpha) == .none && plan(g.venus) == .none)
-        #expect(plan(g.linked) == .append(folder: g.links, index: 2))
+        #expect(plan(g.linked) == .append(folder: g.links, index: 1), "after linked's list, which the story it didn't open ends")
     }
 
     /// On cards the link goes where new tabs go in its group, as Settings ▸ Tabs ▸ "New tabs at the top" says (Victor, 5

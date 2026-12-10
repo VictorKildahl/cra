@@ -22,8 +22,9 @@ public enum LinkTabPlacement {
     /// in Today, and a live folder fills itself.
     ///
     /// A tab in a split gets the slot below the split, never a pane of it. With `afterEarlierLinks` the
-    /// slot skips the tabs `source` already opened right below it, so a row of ⌘-clicks reads in the
-    /// order they were clicked; without it each new tab goes straight under `source`.
+    /// slot goes after `source`'s list (`afterList`), so its ⌘-clicks read in the order they were clicked
+    /// and each tab's links line up below it, as in Arc and Dia; without it each new tab goes straight
+    /// under `source`.
     public static func belowSource(_ source: UUID, afterEarlierLinks: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
         guard let tab = item(source), tab.isTab else { return nil }
         var anchor = tab
@@ -42,12 +43,28 @@ public enum LinkTabPlacement {
             hops += 1
         }
         guard cur?.container != nil else { return nil }
-        var index = at + 1
-        if afterEarlierLinks {
-            while index < parent.children.count, item(parent.children[index])?.tab?.referrerID == source { index += 1 }
-        }
+        let index = afterEarlierLinks ? afterList(of: listRoots(of: anchor), in: parent, from: at + 1, item: item) : at + 1
         return Slot(parent: parentID, index: index)
     }
+
+    /// The first index at or after `start` among `parent`'s children past the list of the tabs in `list`. A row is in the
+    /// list when a tab of it was opened by a tab in the list, and then its tabs are in the list too, so a list holds the
+    /// tabs its tabs opened and the tabs those opened: Arc 1.177.0 and Dia 1.60.1 read A, 1, 1a, 1b, 2, 3 when A opens 1
+    /// and 2, 1 opens 1a and 1b, and A opens 3. The first row that isn't in it ends the list. Before, a run of the tabs
+    /// the source opened itself ended at 1a, so 3 went in above it.
+    static func afterList(of list: Set<UUID>, in parent: SidebarItem, from start: Int, item: (UUID) -> SidebarItem?) -> Int {
+        var list = list, index = start
+        while index < parent.children.count, let row = item(parent.children[index]) {
+            let tabs = listRoots(of: row)
+            guard tabs.contains(where: { item($0)?.tab?.referrerID.map(list.contains) == true }) else { break }
+            list.formUnion(tabs)
+            index += 1
+        }
+        return index
+    }
+
+    /// The tabs of a row whose links make one list: a split's panes, else the row itself.
+    static func listRoots(of row: SidebarItem) -> Set<UUID> { row.isSplit ? Set(row.children) : [row.id] }
     /// The slot in `source`'s Tidy Tabs group for a tab a link in it opened, where new tabs go in that group: its
     /// top (`atTop`, Settings' new tabs at the top) or its end. Nil when `source` (or the split it's a pane of)
     /// isn't in a group in Today. With "Open background tabs below the current tab" off, a link from a grouped tab
