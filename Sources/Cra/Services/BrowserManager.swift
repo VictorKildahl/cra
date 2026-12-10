@@ -287,6 +287,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var askOnPageDocumentRead: (id: UUID, context: AskOnPageContext)?
     /// Every tab on screen, in pane order (one entry outside split view).
     private(set) var visibleTabIDs: [UUID] = []
+    private var toolbarAppearanceRevision = 0
     static let visibleVideoPlaybackDidChange = Notification.Name("CraVisibleVideoPlaybackDidChange")
     var isShowingPlayingVideo: Bool { visibleTabIDs.contains { runtimes[$0]?.videoPlaying == true } }
 
@@ -2560,15 +2561,36 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         store.setFaviconKey(id, key)
     }
 
-    /// Arc's toolbar colour (#629): the page's top-right corner once its load ends, not its
+    /// The page can repaint for Light/Dark without loading. Keep the existing tint
+    /// until the newly painted page can be sampled; don't substitute a guessed colour.
+    func websiteAppearanceDidChangeForToolbar() {
+        toolbarAppearanceRevision &+= 1
+        let appearance = toolbarAppearanceRevision
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) { [weak self] in
+            guard let self, self.toolbarAppearanceRevision == appearance else { return }
+            for rt in self.runtimes.values where !rt.discarded {
+                rt.readNavigation = nil
+                rt.toolbarSamplePending = true
+            }
+            for id in self.visibleTabIDs {
+                self.sampleToolbarColor(id, retryUnchanged: true)
+            }
+        }
+    }
+
+    /// The page's top-right corner after navigation or a live Light/Dark repaint, not its
     /// theme-color. A page behind paints nothing, so it waits until it is on screen (show).
-    private func sampleToolbarColor(_ id: UUID) {
-        guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded, visibleTabIDs.contains(id) else { return }
+    private func sampleToolbarColor(_ id: UUID, retryUnchanged: Bool = false) {
+        guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
+              visibleTabIDs.contains(id), !rt.browser.isLoading else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
+        let appearance = toolbarAppearanceRevision
+        let previous = rt.themeColor
         rt.readNavigation = navigation
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
-            guard let self, let rt, self.runtimes[id] === rt else { return }
+            guard let self, let rt, self.runtimes[id] === rt,
+                  self.toolbarAppearanceRevision == appearance else { return }
             // A reading that failed reads nothing, and one that lands after the page moved on isn't its colour. Frame
             // loads don't read a page whose reading started, so it is read again: now if it has settled, else at its
             // load's end, or when it next comes on screen.
@@ -2580,6 +2602,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 return
             }
             self.browser(rt.browser, didReportThemeColor: hex)
+            // Some pages repaint after a JS theme listener or a colour transition.
+            // If we still see the previous colour, give that frame one more chance.
+            if retryUnchanged, hex == previous {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self, weak rt] in
+                    guard let self, let rt, self.runtimes[id] === rt,
+                          self.toolbarAppearanceRevision == appearance,
+                          rt.navigationRevision == revision, rt.browser.navigationStarts == navigation else { return }
+                    rt.toolbarSamplePending = true
+                    self.sampleToolbarColor(id)
+                }
+            }
         }
     }
 
