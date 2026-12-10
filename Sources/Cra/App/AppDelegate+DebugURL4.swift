@@ -499,9 +499,11 @@ extension AppDelegate {
         }
         // powerSaving=0|1: Settings ▸ Advanced ▸ Power saving mode, as its switch sets it (#1068).
         if let v = dict["powerSaving"] { store.settings.powerSavingMode = v == "1"; return true }
-        // powerSavingChoice=off|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the plug.
+        // powerSavingChoice=off|lowBattery|onBattery|always: the picker's choice; onBattery=0|1|mac stands in for the
+        // plug, batteryLevel=<percent>|mac for the charge (#1483).
         if let v = dict["powerSavingChoice"], let choice = PowerSaving(rawValue: v) { store.settings.powerSaving = choice; return true }
         if let v = dict["onBattery"] { PowerSource.shared.force(v == "mac" ? nil : v == "1"); return true }
+        if let v = dict["batteryLevel"] { PowerSource.shared.force(level: Int(v)); return true }
         if let label = dict["animations"] { CraLog.note("animations \(label): \(RunningAnimations.readout())"); return true }
         // docPip=<label>: the Document Picture in Picture windows (Meet's) and whether each is on screen;
         // docPipDrop=left|right|bottom lets the first go half past that edge, as a drag of its top bar does (#702).

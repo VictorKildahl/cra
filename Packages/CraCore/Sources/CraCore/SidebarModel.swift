@@ -849,6 +849,9 @@ public struct AppSettings: Codable, Equatable {
     public var powerSavingMode: Bool = false
     /// With `powerSavingMode` on: only while the Mac runs on its battery (Power saving mode "On battery", #1068).
     public var powerSavingOnBatteryOnly: Bool = false
+    /// With `powerSavingOnBatteryOnly` on: only while the battery is at 20% or lower (Power saving mode "At 20% battery",
+    /// Arc's Battery Saver threshold, #1483).
+    public var powerSavingLowBatteryOnly: Bool = false
     /// GitHub #231, not in Arc (Arc quits on ⌘Q): ⌘Q puts the pages away and Cra stays in the menu
     /// bar, so ⌥⌘N opens a Little Window without a launch. Off, ⌘Q quits as in Arc (MenuBarMode).
     public var keepInMenuBar: Bool = false
@@ -1432,6 +1435,7 @@ extension AppSettings {
         warnBeforeQuitting = try c.decodeIfPresent(Bool.self, forKey: .warnBeforeQuitting) ?? false
         powerSavingMode = try c.decodeIfPresent(Bool.self, forKey: .powerSavingMode) ?? false
         powerSavingOnBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingOnBatteryOnly) ?? false
+        powerSavingLowBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingLowBatteryOnly) ?? false
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true
         autoArchiveToast = (try? c.decodeIfPresent(Bool.self, forKey: .autoArchiveToast)) ?? true
