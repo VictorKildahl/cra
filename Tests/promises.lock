@@ -3117,8 +3117,10 @@
 #1417  Packages/CraCore/Tests/CraCoreTests/SplitPaneSwapTests.swift::twoPanesTradePlacesAndThePlacesKeepTheirWidths  306acee59beb
 #1417  Tests/Scenarios/split-divider-cursor.scenario  911e8ae340e8
 #1417  Tests/Scenarios/split-swap-panes.scenario  9a4978c738bf
+#1420  Tests/FloatingSidebarTests.swift::equivalentLightMaterialsDoNotNeedACover  82fa05885037
 #1420  Tests/FloatingSidebarTests.swift::hiddenSidebarForgetsTheSwipe  6f2f3295837e
 #1420  Tests/FloatingSidebarTests.swift::mixedGroundFinishesAndCancels  a12f33a93333
+#1420  Tests/FloatingSidebarTests.swift::nativeLightMaterialSurvivesSpaceSwipe  0ffed78f4c72
 #1420  Tests/FloatingSidebarTests.swift::sharedGroundFollowsAndSettles  4982caa7143b
 #1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  33a0b2e800af
 #1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  923e1f2ced80
@@ -3126,6 +3128,8 @@
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
 #1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
+#1420  Tests/Scenarios/floating-sidebar-light-handoff.scenario  0f88864e8a5b
+#1420  Tests/Scenarios/floating-sidebar-shared-light.scenario  7ee8fd39f26b
 #1420  Tests/Scenarios/floating-sidebar-swipe-glare.scenario  18988a0ec5e6
 #1420  Tests/Scenarios/floating-sidebar-swipe-ground.scenario  173f6fa78606
 #1420  Tests/Scenarios/space-swipe-backdrop-handoff.scenario  9e0206da7f66

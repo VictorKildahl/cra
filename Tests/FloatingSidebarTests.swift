@@ -1153,6 +1153,7 @@ extension FloatingSidebarTests {
         window.close()
     }
 
+    // promise: #1420
     @MainActor
     private static func nativeLightMaterialSurvivesSpaceSwipe() {
         let f = SwipeFixture()
@@ -1181,6 +1182,7 @@ extension FloatingSidebarTests {
         expect(f.sidebar.backdropOpacityReadout == live, "landing on Light does not swap the prepared native material")
     }
 
+    // promise: #1420
     @MainActor
     private static func equivalentLightMaterialsDoNotNeedACover() {
         let f = SwipeFixture()
