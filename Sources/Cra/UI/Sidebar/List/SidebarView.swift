@@ -253,9 +253,7 @@ final class SidebarView: NSView {
 
     /// cra://debug's readout of the now-playing cards' fill (Ideas #366).
     var debugPlayerFill: String { player.debugFillHex }
-    #if DEBUG
     var debugPlayerLastHiddenFill: String { player.debugLastHiddenFill ?? "none" }
-    #endif
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).

@@ -376,13 +376,11 @@ extension AppDelegate {
                       e.hasNext ? 1 : 0, e.hasVideo ? 1 : 0, np.pictureInPicture.contains(e.id) ? 1 : 0, call)
             }
             if np.entries.isEmpty { NSLog("Cra nowPlaying%@ none", label) }
-            #if DEBUG
             if op == "lastHiddenFill" {
                 NSLog("Cra nowPlaying%@ last-hidden-fill=%@", label,
                       (main.shell.sidebarHost as? SidebarView)?.debugPlayerLastHiddenFill ?? "none")
                 return true
             }
-            #endif
             // The cards' colour: "Cra nowPlaying[<label>] tint=<arc|theme> fill=#RRGGBB" (Ideas #366).
             NSLog("Cra nowPlaying%@ tint=%@ fill=%@", label, store.settings.nowPlayingTint.rawValue,
                   (main.shell.sidebarHost as? SidebarView)?.debugPlayerFill ?? "none")

@@ -211,10 +211,8 @@ final class NowPlayingTrayView: NSView {
     private var observation = 0
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
-    #if DEBUG
     /// The actual last fill of a media card fading out because its page is shown.
     private(set) var debugLastHiddenFill: String?
-    #endif
     /// The number of cards changed: the sidebar gives the list more or less room.
     var onCountChange: (() -> Void)?
     var shownCount: Int { order.count }
@@ -349,9 +347,7 @@ final class NowPlayingTrayView: NSView {
             card.apply(card: a)
         }
         for (id, card) in cards where !ids.contains(id) {
-            #if DEBUG
             if ui.nowPlaying.onScreen.contains(id) { debugLastHiddenFill = card.colors.fillHex }
-            #endif
             cards[id] = nil
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.15
