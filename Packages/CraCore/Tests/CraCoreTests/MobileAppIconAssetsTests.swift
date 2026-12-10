@@ -6,14 +6,14 @@ struct MobileAppIconAssetsTests {
     /// Every icon the iPhone offers is in its asset catalog, as an icon set iOS can switch to and the picture the
     /// pickers show: 1024 px and without an alpha channel, which App Store Connect refuses. Without its set,
     /// `setAlternateIconName` fails and the home screen keeps the old icon (scripts/make-arc-icons.swift --ios and
-    /// scripts/make-app-icons.swift --ios write them). Original is an Icon Composer icon instead
-    /// (originalIsTheMacsIconComposerFileToo).
+    /// scripts/make-app-icons.swift --ios write them). Original, Midnight, Mono and Violet are Icon
+    /// Composer icons instead (the two tests below).
     @Test func everyIconHasItsSetAndPicture() throws {
         let catalog = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("iOS/Cra/Resources/Assets.xcassets")
-        for icon in MobileAppIcon.allCases where icon.alternateName != nil && icon != .original {
+        for icon in MobileAppIcon.allCases where icon.alternateName != nil && !Self.layered.contains(icon) {
             let set = catalog.appendingPathComponent("\(icon.alternateName ?? "AppIcon").appiconset")
             let contents = try String(contentsOf: set.appendingPathComponent("Contents.json"), encoding: .utf8)
             #expect(contents.contains(#""filename" : "AppIcon.png""#) && contents.contains(#""size" : "1024x1024""#), "\(icon)")
@@ -77,6 +77,43 @@ struct MobileAppIconAssetsTests {
         let flat = root.appendingPathComponent("iOS/Cra/Resources/Assets.xcassets/\(name).appiconset")
         #expect(!FileManager.default.fileExists(atPath: flat.path), "a flat \(name).appiconset shadows the adaptive icon")
     }
+
+    /// Midnight, Mono and Violet were flat pictures on the iPhone too (#1399). On the Mac they are composed icons that
+    /// scripts/make-layered-app-icons.py writes at build time; the iPhone's are copies of what it writes, since Xcode
+    /// compiles the .icon files it finds beside the catalog. A copy that differs is an icon the two apps draw differently.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1399"))
+    func midnightMonoAndVioletAreTheMacsComposedIcons() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("cra-phone-icons-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: out) }
+        let generator = Process()
+        generator.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        generator.arguments = [root.appendingPathComponent("scripts/make-layered-app-icons.py").path, out.path]
+        generator.standardOutput = FileHandle.nullDevice
+        try generator.run()
+        generator.waitUntilExit()
+        #expect(generator.terminationStatus == 0)
+        for icon in [MobileAppIcon.midnight, .mono, .violet] {
+            let name = try #require(icon.alternateName)
+            let mac = out.appendingPathComponent("AppIcon-\(icon.rawValue).icon")
+            let phone = root.appendingPathComponent("iOS/Cra/Resources/\(name).icon")
+            let files = try FileManager.default.subpathsOfDirectory(atPath: mac.path).filter { !$0.hasPrefix(".") }
+            #expect(files.contains("icon.json"), "\(icon)")
+            for file in files where !Self.isFolder(mac.appendingPathComponent(file)) {
+                let phoneFile = try? Data(contentsOf: phone.appendingPathComponent(file))
+                #expect(phoneFile == (try Data(contentsOf: mac.appendingPathComponent(file))), "the iPhone's \(name).icon differs from the Mac's at \(file): run scripts/render-app-icon-preview.sh")
+            }
+            let extra = ((try? FileManager.default.subpathsOfDirectory(atPath: phone.path)) ?? []).filter { !$0.hasPrefix(".") && !files.contains($0) }
+            #expect(extra.isEmpty, "the iPhone's \(name).icon carries \(extra)")
+            let flat = root.appendingPathComponent("iOS/Cra/Resources/Assets.xcassets/\(name).appiconset")
+            #expect(!FileManager.default.fileExists(atPath: flat.path), "a flat \(name).appiconset shadows the adaptive icon")
+        }
+    }
+
+    /// The alternates iOS draws from an Icon Composer icon; the rest are pictures.
+    private static let layered: [MobileAppIcon] = [.original, .midnight, .mono, .violet]
 
     private static func isFolder(_ url: URL) -> Bool {
         var folder: ObjCBool = false

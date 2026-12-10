@@ -3054,11 +3054,12 @@
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::originalIsStillGivenToTheDock  a9e0fbb2c3f5
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theLastPickDecidesWhetherItIsRemembered  fc5aac18cdde
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconLayeredTests.swift::theOtherPicksStayPictures  e5bdb1157335
+#1399  Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::midnightMonoAndVioletAreTheMacsComposedIcons  fc9fef992e7f
 #1399  Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::originalIsTheMacsIconComposerFileToo  dc154bc40e26
 #1399  Tests/DockTilePlugInTests.swift::anAutoPickInTheDefaultsShowsTheIconItStandsFor  78fb38bdc99a
 #1399  Tests/Scenarios/app-icon-composer.scenario  59b562de83de
 #1399  Tests/Scenarios/app-icon-layered.scenario  8c699ab0ee2a
-#1399  iOS/CraUITests/BrowserTests.swift::testOriginalIsPickedAsTheAppIcon  ad150c449707
+#1399  iOS/CraUITests/BrowserTests.swift::testLayeredIconsArePickedAsTheAppIcon  57f524a2da14
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aPagesAddressHasNoMagnifier  5502bcbaf2df
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anEmptyFieldReadsSearchBehindAMagnifier  9a04de6581ce
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d

@@ -3446,16 +3446,19 @@ final class AppIconDockTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["icon-segments"].isSelected)
     }
 
-    /// Original is an Icon Composer icon on the iPhone (GitHub #1399), and iOS has to find it in the app as an
-    /// alternate icon. The picker marks what iOS reports, so Original still marked after a relaunch means iOS took it.
+    /// Midnight, Mono, Violet and Original are Icon Composer icons on the iPhone (GitHub #1399), and iOS has to find
+    /// each in the app as an alternate icon. The picker marks what iOS reports, so an icon marked after its pick is one
+    /// iOS took, and Original still marked after a relaunch is the one it kept.
     // promise: #1399
-    func testOriginalIsPickedAsTheAppIcon() {
+    func testLayeredIconsArePickedAsTheAppIcon() {
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
         XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
-        XCTAssertTrue(reveal("original", down: true))
-        app.buttons["icon-original"].tap()
-        acknowledgeIconChange()
-        XCTAssertTrue(app.buttons["icon-original"].isSelected, "Original is marked once picked")
+        for icon in ["midnight", "mono", "violet", "original"] {
+            XCTAssertTrue(reveal(icon, down: true), "\(icon) is in the picker")
+            app.buttons["icon-\(icon)"].tap()
+            acknowledgeIconChange()
+            XCTAssertTrue(app.buttons["icon-\(icon)"].isSelected, "\(icon) is marked once picked")
+        }
 
         app.terminate()
         launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])

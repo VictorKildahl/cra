@@ -11,6 +11,9 @@
 #                                    preview, square and opaque. The iPhone's alternate icon AppIcon-Original is this
 #                                    file too, a copy as Segments' is, so the Home Screen draws it in its Light, Dark,
 #                                    Clear and Tinted styles (GitHub #1399).
+# The iPhone's Midnight, Mono and Violet are Icon Composer icons as well (#1399): copies of the composed icons
+# scripts/make-layered-app-icons.py writes for the Mac, under the names iOS knows them by. Their pictures in the
+# picker stay scripts/make-app-icons.swift --ios's.
 # Every picture is the icon as macOS draws it in the Dock, glass shine included (scripts/render-icon-as-macos.sh);
 # Icon Composer's ictool draws the same file flatter (Victor, 30 Nov 2026). Run it after changing either icon.
 #   scripts/render-app-icon-preview.sh
@@ -67,4 +70,11 @@ mac_tile resources/AppIcon-Original.icon resources/app-icons/original.png
 rm -rf iOS/Cra/Resources/AppIcon-Original.icon
 cp -R resources/AppIcon-Original.icon iOS/Cra/Resources/AppIcon-Original.icon
 echo "iOS/Cra/Resources/AppIcon-Original.icon"
+
+scripts/make-layered-app-icons.py "$TMP/composed" > /dev/null
+for pair in midnight:Midnight mono:Mono violet:Violet; do
+  rm -rf "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+  cp -R "$TMP/composed/AppIcon-${pair%%:*}.icon" "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+  echo "iOS/Cra/Resources/AppIcon-${pair#*:}.icon"
+done
 phone resources/AppIcon-Original.icon "$CATALOG/AppIcon-Original-Preview.imageset/icon.png" 512
