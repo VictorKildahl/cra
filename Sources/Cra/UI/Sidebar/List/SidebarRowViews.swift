@@ -2422,6 +2422,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                                         chevron: chevron, row: self, count: count, hover: hover)
     }
 
+    /// cra://debug?groupNamesAfterHover= (#1479): the name's width back after the pointer came and went.
+    var debugNameAfterHover: String? { model.map { GroupNameHoverReadout.line($0.title, row: self, label: titleLabel) } }
+
     /// cra://debug?folderGlyphs=: "<title>=folder|inside:<pick>|replaced:<pick>", the folder glyph as drawn and the pick it
     /// draws (FolderIconLook), or "<title>=none" while a group's icon on cards takes its place.
     var debugGlyph: String? {
@@ -4017,9 +4020,12 @@ final class GroupHeaderRowView: SidebarRowView {
             buttons = (header.createFolder ? [folder] : []) + (header.close ? [close] : [])
             buttons.forEach(addSubview)
             needsLayout = true
-        } else if !isHovered {
+        } else if !isHovered, !buttons.isEmpty {
             buttons.forEach { $0.removeFromSuperview() }
             buttons = []
+            // The name takes back the room the buttons had: it stayed cut short ("Mu…") until the sidebar was shown
+            // again (#1479).
+            needsLayout = true
         }
     }
 
@@ -4075,6 +4081,9 @@ final class GroupHeaderRowView: SidebarRowView {
         return (m.title, titleLabel.textColor, chevron?.debugTone, box, rest)
     }
 
+    /// cra://debug?groupNamesAfterHover= (#1479): the name's width back after the pointer came and went.
+    var debugNameAfterHover: String? { model.map { GroupNameHoverReadout.line($0.title, row: self, label: titleLabel) } }
+
     /// cra://debug?groupHeaders=: this header as drawn (GroupChevronView.readout), its hover buttons read from the row
     /// with the pointer put on it for the moment of the readout.
     var debugHeader: String? {
@@ -4095,6 +4104,26 @@ final class GroupHeaderRowView: SidebarRowView {
         close?.action()
         isHovered = resting
         return close != nil
+    }
+}
+
+/// cra://debug?groupNamesAfterHover= (#1479): "<title>=kept" when a group header's name is as wide after the pointer came
+/// onto its row and left as before, laid out as AppKit lays it out (only what asked for layout), else "<title>=narrowed".
+@MainActor
+enum GroupNameHoverReadout {
+    static func line(_ title: String, row: SidebarRowView, label: NSTextField) -> String {
+        let resting = row.isHovered
+        row.isHovered = false
+        row.layoutSubtreeIfNeeded()
+        let before = label.frame.width
+        row.isHovered = true
+        row.layoutSubtreeIfNeeded()
+        row.isHovered = false
+        row.layoutSubtreeIfNeeded()
+        let after = label.frame.width
+        row.isHovered = resting
+        row.layoutSubtreeIfNeeded()
+        return "\(title)=" + (after < before - 0.5 ? "narrowed" : "kept")
     }
 }
 

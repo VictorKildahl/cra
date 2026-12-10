@@ -630,6 +630,12 @@ extension AppDelegate {
             CraLog.note("group headers \(label): \(SpaceListView.debugGroupHeaders(ui: main.sidebarUI) ?? "no list")")
             return true
         }
+        // groupNamesAfterHover=<label>: "group names after hover <label>: Reading=kept Project=narrowed …", each folder and
+        // Tidy Tabs header's name after the pointer came onto its row and left: as wide as before, or cut short (#1479).
+        if let label = dict["groupNamesAfterHover"] {
+            CraLog.note("group names after hover \(label): \(SpaceListView.debugGroupNamesAfterHover(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
         // pressGroupClose=<title>: "group close <title>: pressed|no close|no header|no list", the ✕ on that folder's or
         // group's header in the shown list pressed, the pointer put on the row first (Discussion #1104).
         if let title = dict["pressGroupClose"] {

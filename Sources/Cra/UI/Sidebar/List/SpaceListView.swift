@@ -1246,6 +1246,21 @@ final class SpaceListView: NSView, NSDraggingSource {
         return headers.isEmpty ? "none" : headers.joined(separator: " ")
     }
 
+    /// cra://debug?groupNamesAfterHover=: each folder and Tidy Tabs header's name after the pointer came onto it and left
+    /// (GroupNameHoverReadout, #1479).
+    static func debugGroupNamesAfterHover(ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        let names = list.rows.compactMap { r -> String? in
+            switch list.views[r.key] {
+            case let v as FolderRowView: return v.debugNameAfterHover
+            case let v as GroupHeaderRowView: return v.debugNameAfterHover
+            default: return nil
+            }
+        }
+        return names.isEmpty ? "none" : names.joined(separator: " ")
+    }
+
     /// cra://debug?pressGroupClose=: the ✕ on the header of the folder or group called `title` in the shown list pressed.
     static func debugPressGroupClose(ui: SidebarUIState, title: String) -> String {
         guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
