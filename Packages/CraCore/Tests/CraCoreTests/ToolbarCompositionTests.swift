@@ -13,6 +13,18 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.placeholderIsMedium)
     }
 
+    /// The bar's ← → and ↻ read a little heavier than its other glyphs: 15.5 pt medium, where Cra drew them 15 pt
+    /// regular, and 16 pt semibold read too big and 17 pt heavy too bold (Victor's eye on 9 Dec 2026, #1400). The
+    /// sidebar's header draws the same, and its toggle and the site's lock stay regular.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    func theNavigationGlyphsAreBiggerAndHeavier() {
+        #expect(ToolbarComposition.navigationGlyphPointSize == 15.5)
+        #expect(ToolbarComposition.navigationGlyphWeight == .medium)
+        // A narrow sidebar's are smaller with their 28 pt boxes, as Arc's are (#1400).
+        #expect(ToolbarComposition.narrowNavigationGlyphPointSize == 13.5)
+        #expect(ToolbarComposition.narrowNavigationGlyphPointSize < ToolbarComposition.navigationGlyphPointSize)
+    }
+
     typealias T = ToolbarComposition
 
     private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,

@@ -27,6 +27,18 @@ public struct ToolbarComposition: Equatable, Sendable {
     public static let placeholder = "Search or Enter URL…"
     public static let placeholderIsMedium = true
 
+    /// The bar's ← → and ↻ are 15.5 pt medium, where Cra drew them 15 pt regular: 16 pt semibold read a little too big
+    /// and too bold, and 17 pt heavy much too bold (Victor's eye on 9 Dec 2026, #1400). The sidebar's header draws its
+    /// ← → ↻ the same; the toggle stays regular, already as heavy as Arc's, and so does the site's lock.
+    public static let navigationGlyphPointSize: Double = 15.5
+    /// A narrow sidebar's ← → ••• shrink with their 28 pt boxes, as Arc's do: on Victor's capture of both (9 Dec 2026,
+    /// #1400) Arc's ← is 57 px wide beside the toggle and 50 px in the narrowest sidebar, 0.88 of it.
+    public static let narrowNavigationGlyphPointSize: Double = 13.5
+    public static let navigationGlyphWeight: GlyphWeight = .medium
+
+    /// An SF Symbol weight, so the app decides the drawing from CraCore without importing AppKit.
+    public enum GlyphWeight: String, Equatable, Sendable { case regular, medium, semibold, bold, heavy }
+
     /// Reader (#1202, not in Arc): its button while the page has an article (ReaderArticle.offersReader), filled
     /// while Reader is open, and only with Settings' "Show the Reader button" on (#1253).
     public enum ReaderButton: Equatable, Sendable {

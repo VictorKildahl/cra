@@ -42,6 +42,15 @@ struct SidebarHeaderLayoutTests {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.size) == [28, 28, 28])
     }
 
+    /// A floating sidebar sets ← → ••• 3 pt nearer the edge than a docked one, matching Arc's floating sidebar (#1400).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    func aFloatingSidebarsNavSitsCloserToTheEdge() {
+        #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.x) == [74, 102, 130])
+        #expect(SidebarHeaderLayout.navButtons(width: 164, floating: true).map(\.x) == [77, 105, 133])
+        // A docked sidebar keeps Arc's 6 pt, and the regular layout is the same either way.
+        #expect(SidebarHeaderLayout.navButtons(width: 328, floating: true).map(\.x) == [222, 256, 290])
+    }
+
     /// The ••• popover's tones from Arc's "Lab" theme (shadedDark 0.437, 0.336, −0.080):
     /// fill (17, 13, 0) and hovered row (81, 70, 26), within a channel step.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/287"))
