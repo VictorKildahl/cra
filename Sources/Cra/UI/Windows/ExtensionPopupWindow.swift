@@ -513,11 +513,13 @@ final class ExtensionPopupWindow: NSWindow {
     }
 
     /// How `window` stands to this popup, for ExtensionPopupFocus: the popup (this frame or Chrome's bubble), a child
-    /// window of the bubble, or the app-modal dialog in front (the page's alert, confirm or prompt).
+    /// window of the bubble, a sheet on it (macOS's passkey sheet for the popup's page), or the app-modal dialog in
+    /// front (the page's alert, confirm or prompt).
     private func focus(_ window: NSWindow) -> ExtensionPopupFocus.Window {
         let onPopup = { (other: NSWindow?) in other != nil && (other === self.bubble || other === self) }
         return .init(isPopup: onPopup(window), isChildOfPopup: onPopup(window.parent),
-                     isModalDialog: NSApp.modalWindow === window, title: window.title)
+                     isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: onPopup(window.sheetParent),
+                     title: window.title)
     }
 
     /// Where the popover on screen points its arrow (screen), nil while none is (#1379).

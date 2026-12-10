@@ -29,6 +29,9 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// Cra is in front for the window only: none of its other windows is in use.
     public private(set) var inFrontForWindow = false
 
+    /// Cra is coming forward for the window: from the press until the activation has landed.
+    public private(set) var comingForward = false
+
     public init() {}
 
     /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open
@@ -37,17 +40,25 @@ public struct PictureInPictureFront: Equatable, Sendable {
         guard !craActive else { return .none }
         guard !browserWindowElsewhere else { return .stayBehind }
         inFrontForWindow = true
+        comingForward = true
         return .comeForward
     }
 
     /// A click or a key in another of Cra's windows: the user is using Cra.
     public mutating func craUsed() {
         inFrontForWindow = false
+        comingForward = false
     }
 
     /// Cra went behind another app.
     public mutating func craLeft() {
         inFrontForWindow = false
+        comingForward = false
+    }
+
+    /// The activation has landed and the window has the keyboard, so it is the focused window by AppKit's own answer.
+    public mutating func landed() {
+        comingForward = false
     }
 
     /// Cra came forward some other way (⌘⇥, the Dock) with a video in Picture in Picture and a browser window on another
@@ -95,9 +106,13 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// the browser windows (Settings came up over the app the user was in, #1411), and one of Cra's over such a window
     /// and behind the same app, which would otherwise end up under it. In the order they go back: the backmost first,
     /// so each lands over those before it. `stack`: the window server's list, front to back.
-    public static func putBehind(_ windows: [OwnWindow], stack: [StackedWindow], pid: Int32) -> [Behind] {
+    /// `displays`: the displays' bounds, in the stack's coordinates. A window off every one but a sliver stays where it
+    /// is: AeroSpace parks the windows of a workspace left that way, and counts one ordered out as closed, then puts it
+    /// on the workspace in use when it comes back. None given, every window counts as on a display.
+    public static func putBehind(_ windows: [OwnWindow], stack: [StackedWindow], pid: Int32, displays: [CGRect] = []) -> [Behind] {
         let places = windows.filter { $0.shown && !$0.attached && $0.takesKeys }
             .compactMap { w in stack.firstIndex { $0.number == w.number } }
+            .filter { !WindowCoverage.shown(stack[$0].bounds.standardized, on: displays).isEmpty }
         var anchors: [Int: Int] = [:]   // Cra's window's place in the stack: its anchor
         for place in places.sorted(by: >) {
             if let anchor = LittleWindowRaise.anchor(for: stack[place].number, in: stack, pid: pid) {
@@ -122,4 +137,10 @@ public struct PictureInPictureFront: Equatable, Sendable {
     /// Whether a browser window taking the keyboard means the user is back in it (its tab's automatic Picture in
     /// Picture video comes home then). Not while Cra came forward for the window only.
     public var browserKeyIsUse: Bool { !inFrontForWindow }
+
+    /// Whether accessibility clients get the Picture in Picture window as Cra's focused window: while Cra comes forward
+    /// for it. Otherwise they got the browser window AppKit still counts as focused, and AeroSpace, which follows the
+    /// focused window of the app that comes forward, took the user to that window's workspace on a press. Only until the
+    /// activation lands: the window has the keyboard then, and a browser window focused after that is AppKit's answer.
+    public var reportsWindowAsFocused: Bool { comingForward }
 }

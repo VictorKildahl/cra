@@ -22,6 +22,14 @@ struct ExtensionPopupFocusTests {
         #expect(ExtensionPopupFocus.closes(whileModalDialogUp: false))
     }
 
+    /// The popup's page asked for a passkey (a password manager's "Sign in with a passkey"): macOS's passkey sheet
+    /// hangs on the popup as a sheet, not a child window, and takes the keys. Closing the popup then took the sheet and
+    /// the sign-in away with it; Arc keeps the popup up behind the prompt.
+    @Test func itsPagesPasskeySheetKeepsThePopup() {
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(isSheetOnPopup: true)))
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(isSheetOnPopup: true, title: "Cra")))
+    }
+
     @Test func thePopupItsChildWindowsAndItsDevToolsKeepIt() {
         #expect(ExtensionPopupFocus.keepsPopup(for: .init(isPopup: true)))
         #expect(ExtensionPopupFocus.keepsPopup(for: .init(title: "DevTools - chrome-extension://aeblfdkhhhdcdjpifhhbdiojplfjncoa/popup.html")))
