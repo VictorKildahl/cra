@@ -18,6 +18,7 @@ enum FloatingSidebarTests {
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
         opaqueCoverSurvivesPaletteChanges()
+        nativeLightMaterialSurvivesSpaceSwipe()
         backdropReconcilesAfterPageHandoff()
         sharedGroundFollowsAndSettles()
         mixedGroundFinishesAndCancels()
@@ -1149,6 +1150,34 @@ extension FloatingSidebarTests {
         sidebar.hide(animated: false)
         expect(sidebar.backdropOpacityReadout == "no visible cover", "a hidden sidebar does not report a cover")
         window.close()
+    }
+
+    @MainActor
+    private static func nativeLightMaterialSurvivesSpaceSwipe() {
+        let f = SwipeFixture()
+        defer { f.close() }
+        let light = SpacePalette(vibrant: true, solid: true, lightMaterial: true, macOSDark: true)
+        let opaque = f.opaque
+        let live = "cover 0.00, page blur off"
+        let flat = "cover 1.00, page blur off"
+        f.palette = light
+        f.sidebar.refreshBackdrop()
+        expect(f.sidebar.backdropOpacityReadout == live, "a Light theme starts with the native backing")
+        f.track(light, opaque, at: 0.08)
+        expect(f.sidebar.backdropOpacityReadout == live, "departing a Light theme never shows a replacement floor on the first frame")
+        f.track(light, light, at: 0)
+        expect(f.sidebar.backdropOpacityReadout == live, "cancelling the swipe restores the original native material")
+        f.track(light, opaque, at: 0.6)
+        f.land(on: opaque)
+        expect(f.sidebar.backdropOpacityReadout == live, "the native material remains behind a tint still settling to opaque")
+        f.sidebar.finishMaterialHandoff(to: UUID())
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.85))
+        expect(f.sidebar.backdropOpacityReadout == flat, "an opaque destination returns to its resting backing")
+        f.track(opaque, light, at: 0.5)
+        expect(f.sidebar.backdropOpacityReadout == live, "the incoming native material is staged behind the opaque preview")
+        f.land(on: light)
+        f.sidebar.finishMaterialHandoff(to: UUID())
+        expect(f.sidebar.backdropOpacityReadout == live, "landing on Light does not swap the prepared native material")
     }
 
     // promise: #1304
