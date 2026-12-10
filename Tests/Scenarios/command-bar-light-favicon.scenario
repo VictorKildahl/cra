@@ -2,6 +2,7 @@
 # ⌘T's selected row puts its favicon on a white tile, and GitHub's favicon on a dark page is a white octocat:
 # the row showed a plain white square (#755). A light, colourless mark is drawn in the row's colour on the tile
 # instead, as Arc draws its arrow there; a coloured favicon stays as it is.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 cra://open?url=${ORIGIN}/white-mark.html

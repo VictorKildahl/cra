@@ -3,6 +3,7 @@
 # (BrowserExtensionWindowController.closeCurrentItem:). The popup's page has the keyboard (Chrome's bubble), and
 # Cra's Close Tab took the ⌘W and closed the tab under it (#727, from the ⌘E picker). ⌘W again, with no popup,
 # closes the tab as before.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://debug?installExtension=${FIXTURES}/PopupContextExtension
