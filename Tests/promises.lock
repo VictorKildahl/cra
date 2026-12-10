@@ -3235,6 +3235,9 @@
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentActsOnlyOnALowBattery  7638afb5c67b
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery  1d3f581db141
 #1483  Tests/Scenarios/power-saving-low-battery.scenario  b7ca17c732a4
+#1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::noSlideWhileTheMagnifierStays  aa55f4358300
+#1492  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theTextSlidesWhenTheMagnifierComesOrGoes  49049e1d7166
+#1492  Tests/Scenarios/sidebar-address-slide.scenario  eb2540740ed3
 #1493  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedFolderWithTabsInSightOffersArcsMinus  e94c35bbc58e
 #1493  Tests/Scenarios/folder-close-this-folder.scenario  b457c20fc643
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
