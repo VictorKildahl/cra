@@ -22,7 +22,11 @@ wait 2
 snapshot PaneToolbarView toolbar-pinned-developer
 cra://action/toggleDeveloperMode
 wait 1
+# The new pane gets a page before the focus moves: a shortcut that moves to another tab closes the command bar
+# (#1428), and with it an empty new pane.
 cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=right
+expect-log GET /page.html\?n=right
 wait 2
 cra://action/previousSplitPane
 wait 2
