@@ -4042,3 +4042,21 @@ final class RecentTabsTests: BrowserTestCase {
         keep("recent-tabs-private")
     }
 }
+
+/// Block Cookie Banners and a page its consent banner locks (#1466).
+final class CookieBannerScrollTests: BrowserTestCase {
+    // promise: #1466
+    /// The Guardian's consent banner (Sourcepoint) keeps the page from scrolling while it shows. Block Cookie Banners
+    /// hid the banner and left the lock, so only the first screen of the article could be read. The page scrolls now.
+    func testAPageLockedByItsHiddenConsentBannerStillScrolls() {
+        launch(["-CraOpenURL", fixtureBase + "/consent-locked", "-CraSearch", "NO"])
+        waitForPage("Consent Locked")
+        let heading = app.webViews.staticTexts["Consent Locked"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.webViews.staticTexts["Consent Banner: we use cookies"].exists, "the banner is hidden")
+        for _ in 0..<4 { app.webViews.firstMatch.swipeUp() }
+        sleep(2)
+        keep("consent-locked page after scrolling")
+        XCTAssertFalse(heading.isHittable, "scrolled past the heading")
+    }
+}
