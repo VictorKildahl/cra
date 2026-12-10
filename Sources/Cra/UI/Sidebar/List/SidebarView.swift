@@ -956,7 +956,7 @@ final class SidebarTopBarView: NSView {
             let size = t.size.width
             t.frame = NSRect(x: afterLights, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
         }
-        // A floating sidebar sets ← → ••• 3 pt nearer the edge, as Arc's does (#1400).
+        // A narrow floating sidebar sets ← → ••• 2 pt nearer the edge, toward Arc's 3 (#1400).
         let floating = window is FloatingSidebarPanel
         if narrow {
             for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w), floating: floating)) {

@@ -42,8 +42,8 @@ struct SidebarHeaderLayoutTests {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.size) == [28, 28, 28])
     }
 
-    /// A floating sidebar sets ← → ••• 1 pt nearer the edge than a docked one, a third of the 3 pt Arc's floating sidebar
-    /// shows (#1400): 1.5 pt read too far right by eye, and 0.5 pt a little too far left.
+    /// A narrow floating sidebar sets ← → ••• 4 pt in, 2 pt nearer the edge than a docked one, short of the 3 pt Arc's
+    /// floating sidebar shows (#1400): 3 and 4.5 pt in read too far right by eye, 5 and 5.5 pt a little too far left.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
     func aFloatingSidebarsNavSitsCloserToTheEdge() {
         #expect(SidebarHeaderLayout.navButtons(width: 164).map(\.x) == [74, 102, 130])
