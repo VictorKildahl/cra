@@ -53,4 +53,30 @@ import Testing
         #expect(SidebarTones.address(dark: true) == SidebarTones.Tone(white: true, alpha: 0.65))
         #expect(SidebarTones.address(dark: false) == nil)
     }
+
+    /// Switching from a space with a page to an empty one (and back), Arc slides the field's text and magnifier
+    /// across rather than swapping them (#1492, measured frame by frame on the reporter's 60 fps recording): the new
+    /// text starts where the old one stood and moves the 22 pt between the two leadings, ease-out, in 0.11 s.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1492"))
+    func theTextSlidesWhenTheMagnifierComesOrGoes() {
+        let page = SidebarAddressField.reads(address: "claude.ai", hasPage: true)
+        let empty = SidebarAddressField.reads(address: "", hasPage: false)
+        // To "Search...": it starts 22 pt to the left, the magnifier coming in from the field's edge.
+        #expect(SidebarAddressField.slide(from: page, to: empty) == -22)
+        // Back to the address: it starts at "Search..."'s place and the magnifier leaves to the left.
+        #expect(SidebarAddressField.slide(from: empty, to: page) == 22)
+        #expect(SidebarAddressField.slideDuration == 0.11)
+    }
+
+    /// One page to another, or the field first drawn, swaps in place as Arc's does; Reduce Motion swaps too.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1492"))
+    func noSlideWhileTheMagnifierStays() {
+        let a = SidebarAddressField.reads(address: "claude.ai", hasPage: true)
+        let b = SidebarAddressField.reads(address: "github.com", hasPage: true)
+        let empty = SidebarAddressField.reads(address: "", hasPage: false)
+        #expect(SidebarAddressField.slide(from: a, to: b) == nil)
+        #expect(SidebarAddressField.slide(from: empty, to: empty) == nil)
+        #expect(SidebarAddressField.slide(from: nil, to: empty) == nil)
+        #expect(SidebarAddressField.slide(from: a, to: empty, reduceMotion: true) == nil)
+    }
 }

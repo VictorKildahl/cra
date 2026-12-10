@@ -635,6 +635,11 @@ extension MainWindowController {
             CraLog.note("url field shows: " + (sidebar?.debugURLFieldShows ?? "none"))
             return
         }
+        if step == "slides" {
+            // #1492: "<start offset>/<seconds>" per slide since the last readout, or "none".
+            CraLog.note("url field slides: " + (sidebar?.debugTakeURLFieldSlides() ?? "none"))
+            return
+        }
         if step == "look" {
             CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
             return

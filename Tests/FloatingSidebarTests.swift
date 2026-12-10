@@ -40,6 +40,7 @@ enum FloatingSidebarTests {
         sidebar.show()
         expect(sidebar.isShown && shell.sidebarDetached, "show attaches the sidebar to its panel")
         let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
+        spaceMenuHoldsTheFloatingSidebar(window: window, sidebar: sidebar, panel: panel as! FloatingSidebarPanel)
         windowButtonGroup(panel: panel, window: window, sidebar: sidebar)
         lightsFollowTheBrowserWindow(panel: panel, window: window)
         buttonsOutliveTheirWindow()
@@ -174,6 +175,44 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
         print("Floating sidebar: \(checks) checks passed")
+    }
+
+    /// The native menu lives outside the panel's hit region. It owns the sidebar during
+    /// tracking, then briefly hands off to the selected action before pointer rules resume.
+    @MainActor
+    private static func spaceMenuHoldsTheFloatingSidebar(window: NSWindow, sidebar: FloatingSidebarController,
+                                                         panel: FloatingSidebarPanel) {
+        let menu = NSMenu(title: "Space")
+        let unrelated = NSMenu(title: "Unrelated")
+        let pointerOnPage = CGPoint(x: window.frame.width - 80, y: window.frame.height / 2)
+        let originalClock = sidebar.now
+        var time: TimeInterval = 100
+        sidebar.now = { time }
+        defer {
+            sidebar.now = originalClock
+            sidebar.show()
+            drainAnimations()
+        }
+
+        panel.spaceMenuWillOpen(menu)
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "a Space menu keeps the floating sidebar out when the pointer leaves the panel")
+
+        panel.spaceMenuDidClose(unrelated, at: time)
+        time += 1
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "another menu closing cannot cancel Space menu tracking")
+
+        panel.spaceMenuDidClose(menu, at: time)
+        time += 0.10
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "the menu action still has time to open its editor after native tracking ends")
+
+        time += 0.10
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(!sidebar.isShown, "a cancelled Space menu releases the sidebar after the handoff")
+        drainAnimations()
+        expect(!panel.isVisible, "the sidebar panel actually retracts after the handoff")
     }
 
     /// At a page margin narrower than Arc's 5 pt (Ideas #366) the sidebar rests on the page card's edge, with
