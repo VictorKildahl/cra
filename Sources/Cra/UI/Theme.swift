@@ -488,6 +488,7 @@ final class PagedGradientView: NSView {
     private var retireMaterialCover: DispatchWorkItem?
     private var materialCoverLink: CADisplayLink?
     private var materialCoverStart: CFTimeInterval?
+    private var materialCoverClearance = 0.0
     private static let materialClearance: Double = 0.07
     private static let materialFadeDuration: Double = 0.22
     private static let samples = SpaceBackground.sampleCount
@@ -658,6 +659,11 @@ final class PagedGradientView: NSView {
 
         CATransaction.commit()
 
+        // A selected page already has its card attached at this handoff. Begin
+        // fading on the next display frame instead of holding a flat tint over it.
+        // On an empty destination, leave the existing clearance for the old page
+        // window to disappear underneath the chrome.
+        materialCoverClearance = hasLivePage(in: spaceID) ? 0 : Self.materialClearance
         materialCoverStart = nil
         let link = displayLink(target: self, selector: #selector(stepMaterialCover))
         materialCoverLink = link
@@ -676,7 +682,7 @@ final class PagedGradientView: NSView {
         guard let cover = materialCover?.layer else { removeMaterialCover(); return }
         let start = materialCoverStart ?? link.targetTimestamp
         materialCoverStart = start
-        let elapsed = link.targetTimestamp - start - Self.materialClearance
+        let elapsed = link.targetTimestamp - start - materialCoverClearance
         guard elapsed > 0 else { return }
         let t = min(1, elapsed / Self.materialFadeDuration)
         if t >= 1 { removeMaterialCover(); return }
