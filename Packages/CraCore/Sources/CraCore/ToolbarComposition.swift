@@ -39,6 +39,10 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// (Victor's eye, 9 Dec 2026, #1400). Its ••• take bold.
     public static let narrowNavigationGlyphWeight: GlyphWeight = .semibold
     public static let narrowMoreGlyphWeight: GlyphWeight = .bold
+    /// The sidebar's address pill draws its Copy URL, Reader and Extensions glyphs as heavy as the ← → ↻ beside them:
+    /// regular, they read thinner than the navigation (#1475), and the bar's own address field already draws its link
+    /// medium. Their sizes (14 and 15 pt) stay.
+    public static let urlPillGlyphWeight: GlyphWeight = navigationGlyphWeight
 
     /// An SF Symbol weight, so the app decides the drawing from CraCore without importing AppKit.
     public enum GlyphWeight: String, Equatable, Sendable { case regular, medium, semibold, bold, heavy }

@@ -1142,8 +1142,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var actions: SidebarActions?
     /// The Chromium profile folder its pinned extensions are listed for, for their menus' Unpin (#695).
     var pinsProfile = "Default"
-    /// The pill's copy, Reader and Extensions glyphs follow the navigation's weight (#1463).
-    private var accessoryWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
+    /// The pill's copy, Reader and Extensions glyphs take the navigation's weight (#1475).
+    private var accessoryWeight: NSFont.Weight { ToolbarComposition.urlPillGlyphWeight.nsWeight }
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
     /// The magnifier before "Search..." while there's no page (#1400).
