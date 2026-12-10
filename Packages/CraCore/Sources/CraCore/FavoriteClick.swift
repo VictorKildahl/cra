@@ -13,6 +13,11 @@ public enum FavoriteClick: Equatable, Sendable {
 
     private static let relevant: KeyChord.Modifiers = [.shift, .control, .option, .command]
 
+    /// Going back closes the Peeks the favorite opened, a sign-in pop-up's above all (#1460): Arc 1.176.1 shows the
+    /// favorite back on its pinned page with the Peek gone (measured 9 Dec 2026), so whoever signed in there sees the
+    /// favorite signed in. A double-click on its pinned page does nothing, and its Peek stays, as in Arc.
+    public var closesPeeks: Bool { self == .backToPinnedPage }
+
     /// `clickCount` is AppKit's for the release (2 for the second click of a double-click).
     /// `modifiers` is AppKit's `NSEvent.ModifierFlags.rawValue` on the release: ⌘ alone (Caps Lock and
     /// Fn don't count) separates, on every click of a quick run of them.

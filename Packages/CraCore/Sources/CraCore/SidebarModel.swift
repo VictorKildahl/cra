@@ -750,6 +750,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's own, not in Arc (GitHub #971, after Dia), off by default: an open folder and its rows sit on a rounded
     /// card, Dia's tab group card (`SidebarFolderCards`).
     public var folderCards: Bool = false
+    /// Settings ▸ Tabs ▸ "Site icons on folders", on by default, read only on Open folders on cards (Discord, Ady, 9 Dec
+    /// 2026): a folder shows its first tab's site icon there, as in Dia (`GroupIcon`). Off, every folder keeps Arc's
+    /// folder glyph, and only an icon picked for it in Change Icon…, or the emoji Max adds, shows instead.
+    public var siteIconsOnFolders: Bool = true
     /// Settings ▸ Tabs ▸ "More folder icons", Cra's own, not in Arc (Discussion #915), off by default: a folder's Change
     /// Icon… offers emoji, Inside Folder or Replace Folder, and with Apple Intelligence on a row of the symbols it
     /// suggests (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
@@ -1003,6 +1007,9 @@ public struct AppSettings: Codable, Equatable {
     /// Discussion #751, not in Arc: while websites are dark, a page with no dark look of its own is drawn dark too
     /// (DarkWebsites). Off by default.
     public var darkenWebsites: Bool = false
+    /// Sites Dark websites leaves light (#1452): the Site Control Center's Dark Website row and Settings' Sites Kept
+    /// Light (DarkWebsites). nil while none, so settings saved before the list are written as they were.
+    public var lightWebsites: [KeepActiveSite]?
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
@@ -1032,13 +1039,16 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): Arc's 4 by default, up to 8
     /// (FavoritesLayout, TabSize.favoritesPerRow).
     public var favoritesPerRow: Int = FavoritesLayout.arcPerRow
+    /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc), off by default:
+    /// a short last row's tiles share the whole width (FavoritesLayout, TabSize.stretchLastFavoritesRow).
+    public var stretchLastFavoritesRow: Bool = false
     /// Settings ▸ General ▸ "Show the hidden sidebar without waiting", Cra's own, not in Arc (GitHub #1229, as in Zen), off by
     /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
     /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (#293).
     public var revealHiddenSidebarAtOnce: Bool = false
-    /// The three as the sidebar draws them.
+    /// The sidebar's sizes as it draws them.
     public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar,
-                                                    favoritesPerRow: favoritesPerRow) }
+                                          favoritesPerRow: favoritesPerRow, stretchLastFavoritesRow: stretchLastFavoritesRow) }
     /// Settings ▸ Tabs ▸ "Click beside the Library closes it" (not in Arc), off by default: a left click on the page
     /// beside the open Library leaves it, as its back arrow does, and goes no further (LibraryClickBeside).
     public var libraryClickBesideCloses: Bool = false
@@ -1408,6 +1418,7 @@ extension AppSettings {
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
+        siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
         // A color this Cra can't read, such as one a newer Cra adds, is left out, not a settings.json that can't be read.
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []
@@ -1479,6 +1490,7 @@ extension AppSettings {
         edgeToEdgeRoundedCorners = try c.decodeIfPresent(Bool.self, forKey: .edgeToEdgeRoundedCorners) ?? false
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
         darkenWebsites = try c.decodeIfPresent(Bool.self, forKey: .darkenWebsites) ?? false
+        lightWebsites = try? c.decodeIfPresent([KeepActiveSite].self, forKey: .lightWebsites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
@@ -1490,6 +1502,7 @@ extension AppSettings {
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
+        stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false
         revealHiddenSidebarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealHiddenSidebarAtOnce) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
         readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif

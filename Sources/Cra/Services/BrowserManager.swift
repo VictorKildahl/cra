@@ -37,6 +37,8 @@ final class TabRuntime {
     var styledSite: String?
     /// The page's document runs the filter lists' procedural hiding (#845).
     var hasProceduralHiding = false
+    /// The page's document has the kept-light stylesheet: its site is on Dark websites' list (#1452).
+    var keptLight = false
     var progress: Double = 0
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
@@ -2287,7 +2289,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 runtime.boostCanvasFallbackOn = false
                 runtime.boostCSS = ""
                 runtime.hasProceduralHiding = false
+                runtime.keptLight = false
                 applyElementHiding(to: runtime)
+                applyKeptLight(to: runtime)
             }
             shareTheme(id, with: browser)
             applyBoost(to: browser, clearing: false)
@@ -2310,11 +2314,32 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard site != styled, !site.isEmpty else { return }
         runtime.styledSite = site
         applyElementHiding(to: runtime)
+        applyKeptLight(to: runtime)
         applyBoost(to: runtime.browser)
     }
 
     func refreshElementHiding() {
         for runtime in runtimes.values { applyElementHiding(to: runtime) }
+    }
+
+    /// Dark websites' sites kept light (#1452): a page on a listed site opts out of Chromium's force dark with a
+    /// stylesheet from Cra's world (KeptLightPage), and loses it when its site leaves the list or the
+    /// switch goes off. Live, without a reload: Blink repaints when the root's color-scheme changes.
+    private func applyKeptLight(to runtime: TabRuntime) {
+        let css = store.settings.keptLightCSS(url: runtime.browser.currentURL)
+        guard runtime.keptLight || !css.isEmpty else { return }
+        runPageScript(KeptLightPage.script(css), in: runtime.browser)
+        runtime.keptLight = !css.isEmpty
+    }
+
+    /// The list or the switch changed: every open page as its site now stands.
+    func refreshKeptLight() {
+        for runtime in runtimes.values { applyKeptLight(to: runtime) }
+    }
+
+    /// cra://debug?keptLight=state: the open pages that have the stylesheet, by host.
+    var keptLightHosts: [String] {
+        runtimes.values.filter(\.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
     }
 
     private func applyElementHiding(to runtime: TabRuntime) {

@@ -7,6 +7,7 @@
 # main (taking over ones a launcher left open) and lets go of them just before Chromium starts.
 # Here the launcher leaks both (hold-fds). The popup must be Chrome's, in Cra's popup frame, and see the site as
 # its window's active tab; the fallback page window doesn't count.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 hold-fds
 budget rss=900 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}

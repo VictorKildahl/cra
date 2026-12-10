@@ -442,7 +442,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         shell.activeAppearance.onChange = { [weak self] in self?.refreshMaterialActive() }
-        shell.onWindowActiveChange = { [weak self] in self?.floatingSidebar?.refreshBackdrop() }
+        shell.onWindowActiveChange = { [weak self] in
+            guard let self else { return }
+            self.sidebarUI.windowActive = self.shell.windowActive
+            self.floatingSidebar?.refreshBackdrop()
+        }
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
@@ -816,6 +820,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self.toastRestoredTab(tab.id)
         }
         sidebarActions.resetPinnedTab = { [weak self] id in self?.resetPinnedTab(id) }
+        sidebarActions.dropPeeks = { [weak self] id in self?.dropPeeks(from: id) }
         sidebarActions.shareTabInstead = { [weak self] id in self?.shareTabInstead(id) }
         sidebarActions.separatePinnedTab = { [weak self] id in self?.separatePinnedTab(id) }
         sidebarActions.separateFavorite = { [weak self] id in self?.separateFavorite(id) }

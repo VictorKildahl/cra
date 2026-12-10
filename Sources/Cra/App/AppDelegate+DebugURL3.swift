@@ -807,6 +807,9 @@ extension AppDelegate {
                       side(space.theme.shown.isDark), side(m.shell.isDarkTheme), drawn, m.sidebarUI.libraryPage.map { "\($0)" } ?? "-", material,
                       m.window?.isOpaque == false && !(m.shell.vibrancy.isHidden && m.shell.backdropHost.isHidden) ? 1 : 0,
                       space.theme.shown.vibrant ? 1 : 0, space.theme.shown.intensity, m.shell.windowActive ? 1 : 0, ground)
+                // The gradient's first colour on screen, after an inactive window's shift (#1401).
+                NSLog("Cra theme colour %@: space=%@ active=%d top=%@", label, space.title, m.shell.windowActive ? 1 : 0,
+                      (m.shell.backgroundHost as? SpaceBackgroundView)?.topColour ?? "-")
             }
             return true
         }

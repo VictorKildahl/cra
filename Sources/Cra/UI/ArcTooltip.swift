@@ -337,6 +337,8 @@ enum ArcTooltipPlacement {
 
 /// Tracks the pointer over an AppKit control without taking its clicks.
 final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
+    /// For scenarios (#1172): how many anchors have left their window, each one ending its tip's wait.
+    static var debugDetaches = 0
     var text = ""
     var keys: [String] = []
     var followsCursor = false
@@ -381,7 +383,10 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         // Row buttons vanish when the row loses hover; their tip goes with them.
-        if newWindow == nil { MainActor.assumeIsolated { ArcTooltipController.shared.mouseExited(self) } }
+        if newWindow == nil, window != nil {
+            Self.debugDetaches += 1
+            MainActor.assumeIsolated { ArcTooltipController.shared.mouseExited(self) }
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 }

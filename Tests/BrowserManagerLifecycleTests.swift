@@ -357,6 +357,7 @@ enum BrowserManagerLifecycleTests {
         await snapshotCase()
         loadingTabCase()
         themeDataCase()
+        keptLightCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
@@ -1768,6 +1769,41 @@ enum BrowserManagerLifecycleTests {
                "a link's popup on a boosted site gets the boost")
     }
 
+
+    /// Dark websites' sites kept light (#1452): a committed page on a listed site gets the stylesheet that opts it out
+    /// of force dark; a page on another site gets nothing; the list or the switch changing puts it on or takes it off
+    /// the open pages, live, and a page that never had it isn't touched.
+    // promise: #1452
+    @MainActor
+    private static func keptLightCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let listed = manager.ensureRuntime(for: store.createTab(url: "https://light.test/a").id)!
+        let other = manager.ensureRuntime(for: store.createTab(url: "https://other.test/b").id)!
+        let sheets = { (rt: TabRuntime) in rt.browser.isolatedParams.filter { $0.contains("__craKeptLight") } }
+        store.settings.darkenWebsites = true
+        store.settings.keptLightHosts = ["light.test"]
+        manager.browser(listed.browser, didChangeCommittedLoad: true)
+        manager.browser(other.browser, didChangeCommittedLoad: true)
+        expect(sheets(listed).count == 1 && sheets(listed)[0].contains("only light"), "a committed page on a kept-light site gets the stylesheet")
+        expect(sheets(other).isEmpty, "a page on another site gets nothing")
+        expect(manager.keptLightHosts == ["light.test"], "the readout names the page that has it")
+        // The site leaves the list: the open page's sheet is emptied, live; the other page still isn't touched.
+        store.settings.keptLightHosts = []
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 2 && !sheets(listed)[1].contains("only light"), "leaving the list empties the page's sheet")
+        expect(sheets(other).isEmpty && manager.keptLightHosts.isEmpty, "and pages that never had it stay untouched")
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 2, "once emptied, a refresh runs nothing more")
+        // Back on the list, then the switch off: on, then off again.
+        store.settings.keptLightHosts = ["light.test"]
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 3 && sheets(listed)[2].contains("only light"), "joining the list puts it on the open page")
+        store.settings.darkenWebsites = false
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 4 && !sheets(listed)[3].contains("only light"), "Dark websites off takes it off")
+        manager.closeAll()
+    }
 
     /// Arc's "Allow websites to get your theme data" (on by default): each page that commits gets the
     /// space's palette as `--arc-palette-*` variables from Cra's world; off, pages get none.

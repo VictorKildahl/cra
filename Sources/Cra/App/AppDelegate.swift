@@ -431,6 +431,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
             DarkWebsitesSetting.apply(store: store)
         }
+        // …and its sites kept light (#1452): the open pages on them take the stylesheet or lose it.
+        observeChanges(of: { [store] in [store.settings.darkenWebsites ? "on" : "off"] + (store.settings.lightWebsites ?? []).map(\.host) }) { [weak self] _ in
+            for window in self?.mainWindows ?? [] { window.browsers.refreshKeptLight() }
+        }
         // Chromium's Mode in chrome://settings/appearance is the same setting, saved as Cra's so the
         // next launch keeps it (#630).
         CraCEFRuntime.setWebsiteAppearanceChangeHandler { [store] mode in

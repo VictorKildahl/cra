@@ -66,6 +66,28 @@ extension SettingsArt {
         }
     }
 
+    /// Site icons on folders (Discord, Ady): two folders on cards, the open one on its card, each with the site icon of its
+    /// first tab as in Dia, or with the switch off Arc's folder (GroupIcon).
+    static func siteIconsOnFolders(_ on: Bool) -> some View {
+        let t = ArtTint.mint
+        let folder = Color.white.opacity(0.85)
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(favicon: on ? blue : folder, title: 0.5, symbol: on ? nil : "folder", height: 7)
+                VStack(alignment: .leading, spacing: 1) {
+                    ArtTabRow(favicon: on ? green : folder, width: 42, title: 0.55, symbol: on ? nil : "folder", height: 7)
+                    ArtTabRow(favicon: green, width: 42, title: 0.6, selected: true, height: 7)
+                    ArtTabRow(favicon: yellow, width: 42, title: 0.45, height: 7)
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 3.5, style: .continuous).fill(Color.black.opacity(0.07))
+                    .overlay(RoundedRectangle(cornerRadius: 3.5, style: .continuous).stroke(Color.black.opacity(0.1), lineWidth: 0.5)))
+                ArtTabRow(favicon: purple, title: 0.65, height: 7)
+            }
+            .at(18, 3)
+        }
+    }
+
     /// Discussion #1031: a closed folder, a plain row, keeps its loaded tabs in sight under it, the open tab among them
     /// (FolderPeek.shown). They sit one level in, a favicon's width, as the sidebar indents by CraMetrics.indent.
     static var loadedTabsInClosedFolders: some View {
@@ -145,6 +167,37 @@ extension SettingsArt {
                 ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
                 ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
                 ArtTabRow(favicon: purple, width: 34, title: 0.7, height: 6)
+            }
+            .at(24, 3)
+        }
+    }
+
+    /// Discussions #1456 (as in Zen; not in Arc): ten favorites four to a row over two tabs, the last row's two
+    /// tiles stretched across the whole width.
+    static var stretchLastFavoritesRow: some View {
+        let t = ArtTint.mint
+        let logos = [blue, red, yellow, green, purple, blue, red, green, yellow, purple]
+        let gap: CGFloat = 1.6, tileWidth = (34 - 3 * gap) / 4
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 40) {
+                VStack(spacing: gap) {
+                    ForEach(0..<2, id: \.self) { r in
+                        HStack(spacing: gap) {
+                            ForEach(0..<4, id: \.self) { c in
+                                ArtFavorite(logo: logos[r * 4 + c], width: tileWidth, height: 7.5, selected: r == 0 && c == 0)
+                            }
+                        }
+                    }
+                    HStack(spacing: gap) {
+                        ForEach(8..<10, id: \.self) { i in
+                            ArtFavorite(logo: logos[i], width: (34 - gap) / 2, height: 7.5)
+                        }
+                    }
+                }
+                .frame(width: 34)
+                .padding(.bottom, 1)
+                ArtTabRow(favicon: green, width: 34, title: 0.6, selected: true, height: 6)
+                ArtTabRow(favicon: blue, width: 34, title: 0.45, height: 6)
             }
             .at(24, 3)
         }

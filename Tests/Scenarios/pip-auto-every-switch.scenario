@@ -5,6 +5,7 @@
 # video and YouTube both pass six switches, by tab and by the window's Back to Tab); on the third return here Cra is
 # put in that state (cra://debug?pipForget=1), and the video still comes home, then the next switches work as before.
 # promise: #1061
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

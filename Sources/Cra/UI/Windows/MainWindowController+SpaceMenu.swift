@@ -156,7 +156,7 @@ extension MainWindowController {
     /// Settings ▸ Profiles ▸ Create Profile…: the same dialog over Settings, no space ticked.
     func showNewProfileDialog(over window: NSWindow, ticked: Set<UUID> = []) {
         DialogPanel.present(over: window) { close in
-            NewProfileDialog(spaces: profileSpaces, ticked: ticked, onCreate: { [weak self] name, ids in
+            NewProfileDialog(spaces: profileSpaces, ticked: ticked, syncOn: syncOn, onCreate: { [weak self] name, ids in
                 self?.createProfile(name: name, forSpaces: ids)
                 close()
             }, onCancel: close)
@@ -168,7 +168,7 @@ extension MainWindowController {
         guard let window, let space = store.space(id) else { return }
         let store = self.store
         DialogPanel.present(over: window) { close in
-            ChangeProfileDialog(space: space, profiles: store.profiles, defaultName: store.profileName(nil), spaces: profileSpaces, onChange: { p in
+            ChangeProfileDialog(space: space, profiles: store.profiles, defaultName: store.profileName(nil), spaces: profileSpaces, syncOn: syncOn, onChange: { p in
                 store.setProfile(p, forSpace: id)
                 close()
             }, onCreate: { [weak self] name, ids in
@@ -177,6 +177,9 @@ extension MainWindowController {
             }, onCancel: close)
         }
     }
+
+    /// Settings ▸ General ▸ Sync is on (iCloud or a folder): Create a new Profile says the profile syncs (#1453).
+    private var syncOn: Bool { app.composition.sync.location != nil }
 
     /// The spaces a profile can be given to: every space but incognito ones, in sidebar order.
     private var profileSpaces: [Space] { store.orderedSpaces.filter { !store.isIncognito(space: $0.id) } }

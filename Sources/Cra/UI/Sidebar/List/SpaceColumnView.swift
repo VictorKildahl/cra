@@ -922,6 +922,20 @@ final class FavoritesGridView: NSView {
         return "tiles=0"
     }
 
+    /// Scenarios (cra://debug?favoritesLastRow=, Discussions #1456): the shown favorites' last row as drawn,
+    /// "tiles=<n> tile=<w>x<h>" with its leftmost tile's size, or "tiles=0" when no shown grid has a tile.
+    static func debugLastRow(ui: SidebarUIState) -> String? {
+        for grid in all.allObjects where grid.ui === ui {
+            guard grid.window?.isVisible == true, !grid.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = grid.order.compactMap { grid.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard let last = shown.max(by: { $0.frame.minY < $1.frame.minY }) else { continue }
+            let row = shown.filter { abs($0.frame.minY - last.frame.minY) < 0.5 }
+            let first = row.min { $0.frame.minX < $1.frame.minX } ?? last
+            return String(format: "tiles=%d tile=%.0fx%.0f", row.count, first.frame.width, first.frame.height)
+        }
+        return "tiles=0"
+    }
+
     private let spaceID: UUID
     let store: SidebarStore
     let ui: SidebarUIState
@@ -2495,11 +2509,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let cells = model?.cells ?? []
         let i = cellIndex(at: convert(p.locationInWindow, from: nil))
         let id = cells.indices.contains(i) ? cells[i].id : itemID
-        // A double-click on a favorite away from its pinned page goes back there (#264); a ⌘-click
+        // A double-click on a favorite away from its pinned page goes back there (#264) and closes its Peeks, a sign-in
+        // pop-up's (#1460); a ⌘-click
         // separates its page into a new Today tab and keeps the favorite open (#801, Arc 1.174.2). In a
         // split, both act on the pressed pane.
         let away = grid.store.item(id)?.tab.map { $0.url != $0.savedURL } ?? false
-        switch FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue) {
+        let action = FavoriteClick.action(clickCount: event.clickCount, navigatedAway: away, modifiers: event.modifierFlags.rawValue)
+        switch action {
         case .separateFromFavorite:
             grid.ui.clearPicks(anchor: id)
             grid.actions.separateFavorite(id)
@@ -2509,6 +2525,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             grid.store.selectTab(id, window: grid.ui.windowID)
             CraLog.note("favorite double-click: back to pinned page")
             grid.actions.resetPinnedTab(id)
+            if action.closesPeeks { grid.actions.dropPeeks(id) }
         }
     }
 

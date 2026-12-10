@@ -7,6 +7,7 @@ import SwiftUI
 struct TabsPane: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsKeepActiveSites = false
+    @State private var showsKeptLightSites = false
 
     var body: some View {
         @Bindable var store = store
@@ -78,6 +79,11 @@ struct TabsPane: View {
                                                                     range: Double(FavoritesLayout.perRowRange.lowerBound)...Double(FavoritesLayout.perRowRange.upperBound),
                                                                     clamp: { Double(FavoritesLayout.clampedPerRow(Int($0.rounded()))) }, unit: "") })
                 SettingsCardDivider()
+                // Discussions #1456, as in Zen, not in Arc: a short last row of favorites fills the width (TabSize.stretchLastFavoritesRow).
+                SettingsSwitchRow("Stretch the last row of favorites",
+                                  detail: "When the last row of favorites isn’t full, its tiles spread across the whole width, as in Zen, so ten favorites four to a row end in two wide tiles. Off, as in Arc, they keep the other tiles’ width and leave the rest of the row empty.",
+                                  isOn: $store.settings.stretchLastFavoritesRow) { SettingsArt.stretchLastFavoritesRow }
+                SettingsCardDivider()
                 // Discussions #988 (tronic1983), not in Arc: denser favorites, pinned extensions and space dock (TabSize.narrow).
                 SettingsSwitchRow("Fit more in a narrow sidebar",
                                   detail: "Favorites stay four to a row as small squares, pinned extensions sit closer together, and the spaces at the bottom of the sidebar show their icons, smaller, instead of turning into dots. Made for a sidebar under 200 pt wide.",
@@ -87,6 +93,13 @@ struct TabsPane: View {
                 SettingsSwitchRow("Open folders on cards",
                                   detail: "An open folder and its tabs sit on a rounded card, as in Dia, so you can see where the folder ends. A folder open inside it gets a card of its own. A Tidy Tabs group sits on a card too, and opens and closes as a folder does. A folder’s or group’s name has a chevron after it, and a closed one is a plain row. A folder or group takes one of eight colors, or a color of its own, from the top of its menu.",
                                   isOn: $store.settings.folderCards) { SettingsArt.folderCards }
+                SettingsCardDivider()
+                // Discord (Ady, 9 Dec 2026), on cards only: Dia's site icon on a folder, or Arc's folder (GroupIcon).
+                SettingsSwitchRow("Site icons on folders",
+                                  detail: "With Open folders on cards on, a folder shows the site icon of its first tab, as in Dia. Off, every folder keeps Arc’s folder icon. An icon you pick for a folder in Change Icon… shows either way.",
+                                  isOn: $store.settings.siteIconsOnFolders, enabled: store.settings.folderCards) {
+                    SettingsArt.siteIconsOnFolders(store.settings.siteIconsOnFolders)
+                }
                 SettingsCardDivider()
                 // Discussion #1031, not in Arc: Arc keeps only the open tab of a closed folder in sight (FolderPeek.shown).
                 SettingsSwitchRow("Show loaded tabs in closed folders",
@@ -191,6 +204,15 @@ struct TabsPane: View {
                 SettingsSwitchRow("Dark websites",
                                   detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.",
                                   isOn: $store.settings.darkenWebsites) { SettingsArt.darkWebsites }
+                SettingsCardDivider()
+                // #1452, asked on Discord: sites Dark websites leaves light, also the Site Control Center's Dark Website.
+                SettingsPlainRow("Sites kept light", detail: keptLightDetail) {
+                    Button("Sites…") { showsKeptLightSites = true }
+                        .disabled(!store.settings.darkenWebsites)
+                }
+            }
+            .sheet(isPresented: $showsKeptLightSites) {
+                KeepActiveSitesView(list: \.lightWebsiteList, copy: .keptLight).environment(store)
             }
 
             SettingsHeader("Tabs and Favorites").padding(.top, 20)
@@ -265,6 +287,15 @@ struct TabsPane: View {
         }
         .sheet(isPresented: $showsKeepActiveSites) {
             KeepActiveSitesView().environment(store)
+        }
+    }
+
+    private var keptLightDetail: String {
+        let lead = "While Dark websites is on, pages on these sites keep their light look."
+        switch store.settings.lightWebsiteList.count {
+        case 0: return lead
+        case 1: return lead + " 1 site listed."
+        case let n: return lead + " \(n) sites listed."
         }
     }
 

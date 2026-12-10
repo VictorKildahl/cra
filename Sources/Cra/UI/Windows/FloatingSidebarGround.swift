@@ -5,9 +5,21 @@ import AppKit
 /// filters, the black dim and the white lift as ShellView's, or only the dim and the lift for the flat inactive look.
 /// The panel's own material showed through instead, kept active, and came out about 10 levels lighter than Arc's.
 final class FloatingSidebarGround: NSView {
-    private let capture = ShellView.makeBehindWindowCapture()
+    /// No substitute colour (#1461): this capture shares the window's backdrop group, and when the window's blur changed
+    /// shape as a swipe settled (strips around a page card to one), the window server re-resolved the group and the ground
+    /// drew AppKit's flat grey meanwhile, for seconds on a busy Mac (3E3B3A to 636261). Without it the ground keeps its blur.
+    /// The window's own capture keeps the substitute colour, which it needs while it isn't live (#83).
+    private let capture: CALayer? = {
+        let c = ShellView.makeBehindWindowCapture()
+        c?.setValue(false, forKey: "allowsSubstituteColor")
+        return c
+    }()
     private let dim = CALayer()
     private let lift = CALayer()
+    /// Whether its capture draws AppKit's flat substitute colour while the window server resolves it (#1461); nil without one.
+    var substitutesWhileResolving: Bool? {
+        capture.map { ($0.value(forKey: "allowsSubstituteColor") as? Bool) ?? false }
+    }
     /// What it draws now, for cra.log and the readout.
     private(set) var drawn: SidebarBackdrop?
 

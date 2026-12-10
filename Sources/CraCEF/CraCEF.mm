@@ -4141,14 +4141,3 @@ static BOOL CraIsSystemHotKey(NSEvent* event) {
 - (void)cancelTerminate:(id)sender {}
 
 @end
-
-// CraCEF.h: Picture in Picture's overlay goes on with AppKit's exceptions caught (crash-pip-attach-exception).
-NSString *CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place) {
-  @try {
-    [parent addChildWindow:child ordered:place];
-    [child orderFront:nil];
-    return nil;
-  } @catch (NSException *exception) {
-    return [NSString stringWithFormat:@"%@: %@", exception.name, exception.reason];
-  }
-}

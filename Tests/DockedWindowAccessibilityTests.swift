@@ -33,6 +33,7 @@ enum DockedWindowAccessibilityTests {
         movingADockedWindowMovesTheBrowser(browser: browser, page: page)
         detachedWindowIsAWindowAgain(browser: browser, page: page, deep: deep)
         attachingNoWindowIsHarmless(browser: browser)
+        attachThatThrowsIsCaught(browser: browser)
         unseenWindowIsNoWindowManagersWindow()
         focusedWindowCanBePictureInPicture()
 
@@ -126,6 +127,36 @@ enum DockedWindowAccessibilityTests {
         let before = browser.childWindows?.count ?? 0
         attach(browser, sel, nil, NSWindow.OrderingMode.above.rawValue)
         expect((browser.childWindows?.count ?? 0) == before, "attaching no window leaves the children as they were")
+    }
+
+    // promise: crash-child-window-attach-exception
+    /// AppKit orders the parent's whole group again on every addChildWindow, and on macOS 27.0 a sheet's remote view
+    /// threw there: the exception left the attach and Cra quit (the ⌘T bar's shadow going on, a 0.1.65 report). The
+    /// patched addChildWindow catches it for every caller: the child is the parent's but not on screen, the next attach
+    /// shows its window, and craAttachChildWindow still answers what was thrown.
+    @MainActor
+    private static func attachThatThrowsIsCaught(browser: NSWindow) {
+        DockedWindowAccessibility.debugAttachThrows(1)
+        let thrown = window(NSPanel.self, style: [.borderless])
+        thrown.orderOut(nil)
+        browser.addChildWindow(thrown, ordered: .above)
+        expect(thrown.parent === browser, "a throwing attach still makes the child the parent's")
+        expect(!thrown.isVisible, "a throwing attach leaves the child off screen")
+
+        let next = window(NSPanel.self, style: [.borderless])
+        next.orderOut(nil)
+        browser.addChildWindow(next, ordered: .above)
+        expect(next.parent === browser && next.isVisible, "the next attach shows its window")
+
+        DockedWindowAccessibility.debugAttachThrows(1)
+        let tip = window(NSPanel.self, style: [.borderless])
+        tip.orderOut(nil)
+        let answer = craAttachChildWindow(browser, tip, ordered: .above)
+        expect(answer?.contains("attachThrows") == true, "craAttachChildWindow answers the throw the patch caught")
+        expect(!tip.isVisible, "craAttachChildWindow doesn't order a child in after a caught throw")
+        expect(craAttachChildWindow(browser, tip, ordered: .above) == nil && tip.isVisible, "attaching it again shows it")
+        DockedWindowAccessibility.debugAttachThrows(0)
+        for w in [thrown, next, tip] { browser.removeChildWindow(w); w.orderOut(nil) }
     }
 
     // promise: #1008

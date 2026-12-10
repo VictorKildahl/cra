@@ -120,6 +120,13 @@ extension AppDelegate {
             }
             return true
         }
+        // keptLight=state: Dark websites' sites kept light (#1452) and the open pages that have their stylesheet, by host.
+        if dict["keptLight"] != nil {
+            let sites = store.settings.lightWebsiteList.map(\.host).joined(separator: ",")
+            let pages = mainWindows.flatMap(\.browsers.keptLightHosts).joined(separator: ",")
+            CraLog.note("kept light: sites=\(sites.isEmpty ? "none" : sites) pages=\(pages.isEmpty ? "none" : pages)")
+            return true
+        }
         if let name = dict["chromePref"] {
             CraLog.note("chrome pref \(name): " + (CraCEFRuntime.preference(name, forProfile: nil) ?? "none"))
             return true
@@ -559,6 +566,13 @@ extension AppDelegate {
         // favoritesGrid=<label>: "favorites grid <label>: tiles=<n> perRow=<k> tile=<w>x<h>", the shown favorites.
         if let label = dict["favoritesGrid"] {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
+        if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
+        // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
+        if let label = dict["favoritesLastRow"] {
+            CraLog.note("favorites last row \(label): \(FavoritesGridView.debugLastRow(ui: main.sidebarUI) ?? "none")")
             return true
         }
         // spaceDockInk=<label>[&dockProgress=<pages>]: inspect the dock while a gesture is held.

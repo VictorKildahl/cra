@@ -137,9 +137,22 @@ extension AppSettings {
 
     /// When the list closes: each entry as its host alone (`*.` and `.` become the switch), and
     /// the ones that name no host, or repeat one above them, gone.
-    public mutating func tidyKeepActiveSites() {
+    public mutating func tidyKeepActiveSites() { keepActiveSites = KeepActiveSite.tidied(keepActiveSites) }
+
+    /// Dark websites' sites kept light (#1452) as a list Settings edits like the one above: empty while there are
+    /// none, and an empty list saved as nil, so settings.json stays as it was.
+    public var lightWebsiteList: [KeepActiveSite] {
+        get { lightWebsites ?? [] }
+        set { lightWebsites = newValue.isEmpty ? nil : newValue }
+    }
+}
+
+extension KeepActiveSite {
+    /// A list as it closes: each entry as its host alone (`*.` and `.` become the switch), and the ones that name no
+    /// host, or repeat one above them, gone.
+    public static func tidied(_ sites: [KeepActiveSite]) -> [KeepActiveSite] {
         var seen = Set<String>()
-        keepActiveSites = keepActiveSites.compactMap { site in
+        return sites.compactMap { site in
             guard let parsed = KeepActiveSite.parse(site.host) else { return nil }
             let subdomains = parsed.includesSubdomains ?? site.includesSubdomains
             guard seen.insert("\(parsed.host) \(subdomains)").inserted else { return nil }

@@ -150,6 +150,13 @@ extension AppDelegate {
             CraLog.note("library more \(label): " + ((main.shell.sidebarHost as? SidebarView)?.debugLibraryDownloadMore ?? "no sidebar"))
             return true
         }
+        // libraryTipStays=<label> (#1172): over 2.5 s of a running download on Library ▸ Downloads, how many row tips
+        // left the window (each restarts the hovered row's wait) and how many progress reports kept the rows in place.
+        if let label = dict["libraryTipStays"] {
+            guard let sidebar = main.shell.sidebarHost as? SidebarView else { CraLog.note("library tip stays \(label): no sidebar"); return true }
+            sidebar.debugLibraryTipStays { CraLog.note("library tip stays \(label): \($0)") }
+            return true
+        }
         // iconPicker=<label>: whether an icon picker is on screen (a space's, a split's, a tab's or a folder's) and
         // what its search field shows, or "closed" (Esc closes it, IconPickerEscape).
         if let label = dict["iconPicker"] { CraLog.note("icon picker \(label): \(IconPickerEscapeView.readout)"); return true }
@@ -161,6 +168,8 @@ extension AppDelegate {
         }
         // moreFolderIconsOn=1|0: Settings ▸ Tabs ▸ "More folder icons" switched (FolderIconLook).
         if let v = dict["moreFolderIconsOn"] { store.settings.moreFolderIcons = v == "1"; return true }
+        // siteIconsOnFoldersOn=1|0: Settings ▸ Tabs ▸ "Site icons on folders" switched (GroupIcon).
+        if let v = dict["siteIconsOnFoldersOn"] { store.settings.siteIconsOnFolders = v == "1"; return true }
         // folderIconSet=<pick>&id=<uuid>[&replaces=1|0]: a pick in a folder's picker under More folder icons, as the
         // picker makes it: "folder:<name>", an SF Symbol's name, "emoji:<e>" or "none"; replaces= its Inside Folder |
         // Replace Folder. Logs "folder icon set <pick>: <saved pick|none> replaces=0|1".

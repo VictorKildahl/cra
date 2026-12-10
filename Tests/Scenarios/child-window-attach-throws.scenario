@@ -1,0 +1,36 @@
+# promise: crash-child-window-attach-exception
+# On macOS 27.0 a remote view (ViewBridge's NSRemoteView, in a sheet such as an open or save panel) threw while AppKit
+# ordered the window's group again for a child window going on: the ⌘T bar's shadow, attached as the bar became key after
+# a click on the sidebar's New Tab row. The exception left addChildWindow(_:ordered:) and Cra quit (a 0.1.65 crash
+# report; the tooltip and Picture in Picture had done it before). The hook throws at the same place. Every attach in the
+# process goes through Cra's patched addChildWindow, which catches it: the bar opens, Cra stays up, and the shadow is
+# back the next time the bar opens.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# As in the report, the attach that throws is the shadow's, as the bar becomes key. The bar still opens (its shadow
+# shows again whenever the bar next lays it out).
+cra://debug?attachThrows=1&window=SplashPanel
+cra://commandbar
+expect-log Cra window: AppKit threw attaching SplashPanel to CommandBarPanel: NSInternalInconsistencyException: attachThrows
+wait 1
+cra://debug?browserWindows=thrown
+expect-log Cra browser windows thrown: kind=normal .* commandBar=1 
+cra://dismiss
+wait 1
+# The bar's own panel throwing: it still opens, as the panel is ordered front after its attach.
+cra://debug?attachThrows=1&window=CommandBarPanel
+cra://commandbar
+expect-log Cra window: AppKit threw attaching CommandBarPanel to CraWindow: NSInternalInconsistencyException: attachThrows
+wait 1
+cra://debug?commandBarShadow=panel
+expect-log Cra command bar shadow panel: margin=156
+cra://dismiss
+wait 1
+cra://commandbar
+wait 1
+cra://debug?commandBarShadow=again
+expect-log Cra command bar shadow again: margin=156,156,156,156 opacity=0\.48 radius=47 drop=24 below=1$
+reject-log fault:
