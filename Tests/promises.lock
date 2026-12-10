@@ -3061,7 +3061,7 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsMediumAndAnAddressRegular  8dbf1a4393a3
-#1400  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aFloatingSidebarsNavSitsCloserToTheEdge  1d51cf715165
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aFloatingSidebarsNavSitsCloserToTheEdge  cdbaae533b95
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theEmptyBarsPlaceholderIsMedium  8ef41856c538
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theNavigationGlyphsAreBiggerAndHeavier  b3eb01615f5f
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  912296a6d862
