@@ -84,8 +84,8 @@ extension MainWindowController {
             return true
         case .exitFullscreen:
             CraLog.note("window escape: leaves full screen, \(from)")
-            // The hint goes with full screen: it would stay a few seconds where the full-screen window's corner was.
-            toast.dismiss()
+            // The hint goes with full screen, at once as the window starts out (windowWillExitFullScreen): it would
+            // stay a few seconds where the full-screen window's corner was.
             window.toggleFullScreen(nil)
             return true
         }

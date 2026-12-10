@@ -3018,7 +3018,8 @@
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::pressesThePageUsesNeverCount  0dc92796daf6
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::theLibraryClosesFirstOverAPageAndLeavesAtOnceWithout  652bc2edee09
 #1398  Packages/CraCore/Tests/CraCoreTests/WindowFullscreenEscapeTests.swift::theUsersFullScreenSaysHowToLeave  655b90a6dc7a
-#1398  Tests/Scenarios/window-fullscreen-escape.scenario  5a7c91eb1982
+#1398  Tests/Scenarios/window-fullscreen-escape.scenario  71c068be8ca4
+#1398  Tests/ShinyToastTests.swift::aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen  022e0db4c203
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aTileShowsTheIconAsThisMacOSDrawsIt  8658535880d0
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::anAutoPicksIconCanBeReadFromItsID  52f16da4c15f
 #1399  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::everyComposedIconButSegmentsShipsLayered  7d72eeedb0cc

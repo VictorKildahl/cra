@@ -130,7 +130,9 @@ extension MainWindowController {
         (window as? CraWindow)?.fullScreenChanged()
     }
     func windowWillExitFullScreen(_ notification: Notification) {
-        CraLog.note("full screen: leaving")
+        toast.windowWillLeaveFullScreen()
+        // Whether a toast is still over the window as macOS starts drawing its way out (#1398).
+        CraLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
         fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         (window as? CraWindow)?.fullScreenWillExit()
