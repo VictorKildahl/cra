@@ -3,12 +3,12 @@ import SwiftUI
 /// Arc's General tab, then what Cra adds. Arc's has four rows in two cards (Arc 1.172.2): "Automatically update my
 /// Arc", "Warn before quitting", "Previews" with Previews Settings…, and a line sending the search engine, Auto-Archive
 /// and downloads to Profile Settings…. After them come System integration (Dia asks for these in onboarding: default
-/// browser, Dock, login), the Web engine (Chromium or WebKit, not in Arc) and the Tabs cards, which Arc has no tab for. Sync is the first tab and App Icon the Icon tab.
+/// browser, Dock, login) and the settings people change most (TabsPane); the rest are in Advanced (Victor, 10 Dec 2026).
+/// Sync is the first tab and App Icon the Icon tab.
 struct GeneralPane: View {
     let nav: SettingsNavigation
     @Environment(SidebarStore.self) private var store
     @State private var showsPreviews = false
-    @State private var webEngine = PageEngines.defaultEngine
     private let system = SystemIntegration.shared
 
     var body: some View {
@@ -25,8 +25,16 @@ struct GeneralPane: View {
                 }
                 SettingsCardDivider()
                 SettingsCardRow {
-                    Text("Warn before quitting").font(.system(size: 13))
-                        .help(store.settings.keepInMenuBar ? "⌘Q doesn’t quit Cra while it stays in the menu bar (Advanced)." : "⌘Q asks “Quit Cra?” first.")
+                    // Off while Keep Cra in the menu bar is on, which lives in Advanced: say so here rather than leave a
+                    // greyed switch to puzzle over.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Warn before quitting").font(.system(size: 13))
+                        if store.settings.keepInMenuBar {
+                            Text("Off while Cra stays in the menu bar, where ⌘Q leaves it (Advanced ▸ Opening and quitting).")
+                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .help(store.settings.keepInMenuBar ? "⌘Q doesn’t quit Cra while it stays in the menu bar (Advanced)." : "⌘Q asks “Quit Cra?” first.")
                 } trailing: {
                     Toggle("Warn before quitting", isOn: $store.settings.warnBeforeQuitting)
                         .toggleStyle(.arcSwitch).labelsHidden()
@@ -82,16 +90,6 @@ struct GeneralPane: View {
             }
             if let error { SettingsFootnote(error).foregroundStyle(.red) }
 
-            SettingsHeader("Web engine").padding(.top, 20)
-            SettingsFeatureCard {
-                SettingsPlainRow("Engine", detail: webEngine == .chromium
-                                     ? "Pages open in Chromium. Streaming sites like Netflix and Spotify open in WebKit to play protected video."
-                                     : "Pages open in WebKit, Safari’s engine. Extensions don’t run there.",
-                                 trailing: {
-                    WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
-                        .fixedSize()
-                })
-            }
             TabsPane().settingsNested().padding(.top, 20)
         }
         .onAppear { system.refresh() }

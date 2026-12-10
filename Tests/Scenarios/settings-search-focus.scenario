@@ -20,4 +20,4 @@ cra://debug?key=d,2,0
 cra://debug?key=g,5,0
 cra://debug?key=e,14,0
 cra://debug?key=%0D,36,0
-expect-log settings search: showed general, lit Edge to edge
+expect-log settings search: showed general, lit Page edges

@@ -303,6 +303,13 @@ extension AppDelegate {
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
         // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        // settingsRows=<label>&find=<title>|<title>…: "settings rows <label>: <title>=shown|hidden, …", whether the open
+        // Settings pane holds a row by that title (SettingsShownRows; SettingsGate hides rows, 10 Dec 2026).
+        if let label = dict["settingsRows"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings rows \(label): " + titles.map { "\($0)=\(SettingsShownRows.contains($0) ? "shown" : "hidden")" }.joined(separator: ", "))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in

@@ -1,0 +1,49 @@
+# Settings decluttered (Victor, 10 Dec 2026): General keeps what people change, the rest is in Advanced under the
+# same section names, where new tabs go is in Links, and a row that only does something while another setting is on
+# shows only then (SettingsGate). A search that finds a hidden row lights the row it hangs on. The rules are
+# SettingsGateTests; this checks the rows each pane holds (SettingsShownRows).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "folderCards": false}
+cra://open?url=${PAGE}?n=declutter
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/settings
+wait 1
+
+# General: the combined rows, and nothing waiting on a setting that is off.
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsRows=general&find=Tab size|Page edges|Sidebar player|Player with artwork|Show full URL|Site icons on folders|Rounded corners|New tabs at the top|Space header|Engine
+expect-log settings rows general: Tab size=shown, Page edges=shown, Sidebar player=shown, Player with artwork=shown, Show full URL=hidden, Site icons on folders=hidden, Rounded corners=hidden, New tabs at the top=hidden, Space header=hidden, Engine=hidden$
+
+# Folders on cards brings Site icons on folders in under it.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?settingsRows=cards&find=Site icons on folders
+expect-log settings rows cards: Site icons on folders=shown$
+
+# Off again, a search for it lights the switch it hangs on.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?settingsSearch=site icons folders&pick=1
+expect-log settings search: showed general, lit Open folders on cards$
+
+# The toolbar on: Show full URL joins the address bar.
+cra://action/toggleToolbar
+wait 1
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsRows=toolbar&find=Show full URL
+expect-log settings rows toolbar: Show full URL=shown$
+
+# Advanced: the moved sections, the engines together, and Sites kept light waiting for Dark websites.
+cra://debug?settingsPane=advanced
+wait 1
+cra://debug?settingsRows=advanced&find=Space header|Tab card on hover|Show the Reader button|Hide the toolbar until you need it|Dark websites|Sites kept light|Engine|Chrome extensions and DevTools|Restore windows from the last session|Reset pinned tabs when Cra opens
+expect-log settings rows advanced: Space header=shown, Tab card on hover=shown, Show the Reader button=shown, Hide the toolbar until you need it=shown, Dark websites=shown, Sites kept light=hidden, Engine=shown, Chrome extensions and DevTools=shown, Restore windows from the last session=shown, Reset pinned tabs when Cra opens=shown$
+
+# Links: where new tabs go, in one card.
+cra://debug?settingsPane=links
+wait 1
+cra://debug?settingsRows=links&find=New tabs at the top|New Tab button above tabs|Open background tabs below the current tab
+expect-log settings rows links: New tabs at the top=shown, New Tab button above tabs=shown, Open background tabs below the current tab=shown$

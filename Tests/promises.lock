@@ -2765,7 +2765,7 @@
 #1248  iOS/CraUITests/CertificateTests.swift::testTypedLocalhostPrefixedHostOpensOverHTTPS  71a09ccf2f8f
 #1251  Tests/Scenarios/mcp-stroke-counts-pointerdown.scenario  0c45c569dfe9
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::anArticlesButtonFollowsTheSliders  e82169342be1
-#1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theButtonIsASetting  8abdf58715a6
+#1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theButtonIsASetting  57118190f995
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
 #1253  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
 #1262  Tests/Scenarios/tab-hover-card.scenario  8b934e99608a

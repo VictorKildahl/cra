@@ -26,7 +26,7 @@ FILES = [
     ("links", ["Sources/Cra/UI/Settings/LinksPane.swift", "Sources/Cra/UI/Settings/AirTrafficControlView.swift"]),
     ("shortcuts", ["Sources/Cra/UI/Settings/ShortcutsPane.swift"]),
     ("icon", ["Sources/Cra/UI/Settings/AppIconPicker.swift"]),
-    ("advanced", ["Sources/Cra/UI/Settings/AdvancedPane.swift", "Sources/Cra/Perf/PerformancePane.swift"]),
+    ("advanced", ["Sources/Cra/UI/Settings/AdvancedPane.swift", "Sources/Cra/UI/Settings/AdvancedLayoutSections.swift", "Sources/Cra/Perf/PerformancePane.swift"]),
     ("privacy", ["Sources/Cra/UI/Settings/PrivacyPane.swift", "Sources/Cra/UI/Settings/DNSProviderMenu.swift",
                  "Sources/Cra/UI/Settings/FilterListGroupCard.swift"]),
     ("extensions", ["Sources/Cra/UI/Settings/ExtensionsPane.swift", "Sources/Cra/UI/Settings/PluginsPane.swift"]),

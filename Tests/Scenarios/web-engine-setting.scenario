@@ -1,4 +1,4 @@
-# Settings ▸ General ▸ Web engine: Chromium (the default, streaming sites still go to WebKit) or WebKit, in a menu
+# Settings ▸ Advanced ▸ Engine (General ▸ Web engine until 10 Dec 2026): Chromium (the default, streaming sites still go to WebKit) or WebKit, in a menu
 # with each engine's logo before its name. WebKit takes every web page there: a page open in Chromium moves on its
 # next navigation, a new one opens there, and no "plays with Safari's engine" toast says so. The Safari's Engine
 # switch still keeps one site in Chromium. The choice lasts across a relaunch, and Chromium brings ordinary pages
@@ -16,7 +16,7 @@ expect-log protected video state before: prompt none, engine chromium, row Off
 # The menu: Chromium chosen, both logos at 16 pt with 5 pt of room before the name.
 cra://action/settings
 wait 1
-cra://debug?settingsPane=general
+cra://debug?settingsPane=advanced
 wait 1
 cra://debug?webEngine=default
 expect-log web engine default: setting chromium, menu Chromium, items Chromium 21x16,WebKit 21x16$
@@ -59,7 +59,7 @@ relaunch
 wait 2
 cra://action/settings
 wait 1
-cra://debug?settingsPane=general
+cra://debug?settingsPane=advanced
 wait 1
 cra://debug?webEngine=relaunched
 expect-log web engine relaunched: setting webkit, menu WebKit

@@ -298,6 +298,10 @@ struct SettingsSwitchRow<Picture: View, Below: View>: View {
 extension View {
     /// A plain card row under picture rows starts where their text does (10 + 94 + 14 pt in).
     func settingsTextColumn() -> some View { padding(.leading, 94 + 14) }
+
+    /// A row that hangs on the one above it (`SettingsGate`): set in under it, and shown only while that one
+    /// lets it do something.
+    func settingsChild() -> some View { padding(.leading, 24) }
 }
 
 /// A menu under a setting's description: "After: [12 hours]".
@@ -536,6 +540,15 @@ extension View {
 /// What a row's anchor in its pane's scroll view is called (SwiftUI `.id`), so a picked result can be scrolled to.
 private func settingsSearchAnchor(_ title: String) -> String { "settings-row:" + title }
 
+/// The rows the open Settings pane holds, by title, for `cra://debug?settingsRows` (SettingsGate hides rows).
+@MainActor
+enum SettingsShownRows {
+    private(set) static var counts: [String: Int] = [:]
+    static func contains(_ title: String) -> Bool { (counts[title] ?? 0) > 0 }
+    static func appeared(_ title: String) { counts[title, default: 0] += 1 }
+    static func disappeared(_ title: String) { counts[title] = max(0, (counts[title] ?? 0) - 1) }
+}
+
 private struct SettingsSearchTarget: ViewModifier {
     let title: String
     @Environment(\.settingsHighlight) private var highlight
@@ -543,6 +556,8 @@ private struct SettingsSearchTarget: ViewModifier {
     func body(content: Content) -> some View {
         let lit = highlight == title
         content
+            .onAppear { SettingsShownRows.appeared(title) }
+            .onDisappear { SettingsShownRows.disappeared(title) }
             .background {
                 RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous)
                     .fill(Color.settingsBlue.opacity(lit ? 0.18 : 0))

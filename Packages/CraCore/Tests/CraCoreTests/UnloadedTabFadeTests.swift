@@ -62,7 +62,7 @@ struct UnloadedTabFadeTests {
         on.fadeUnloadedTodayTabs = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).fadeUnloadedTodayTabs)
         #expect(UsageStats.reportedSettings.contains("fadeUnloadedTodayTabs"))
-        #expect(SettingsIndex.entries.contains { $0.title == "Fade Today tabs that aren’t loaded" && $0.tab == .general })
+        #expect(SettingsIndex.entries.contains { $0.title == "Fade tabs that aren’t loaded" && $0.tab == .general })
     }
 
     /// Off by default (Arc), kept, reported like every switch, and found by Settings search.
@@ -74,6 +74,6 @@ struct UnloadedTabFadeTests {
         on.fadeUnloadedPinnedTabs = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).fadeUnloadedPinnedTabs)
         #expect(UsageStats.reportedSettings.contains("fadeUnloadedPinnedTabs"))
-        #expect(SettingsIndex.entries.contains { $0.title == "Fade pinned tabs that aren’t loaded" && $0.tab == .general })
+        #expect(SettingsIndex.entries.contains { $0.title == "Fade tabs that aren’t loaded" && $0.tab == .general })
     }
 }

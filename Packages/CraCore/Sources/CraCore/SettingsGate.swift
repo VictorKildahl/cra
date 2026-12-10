@@ -1,0 +1,190 @@
+import Foundation
+
+/// Settings rows that only do something while another setting allows them, and so show only then, indented under
+/// the setting they hang on (Victor, 10 Dec 2026: General had grown to about 50 rows, a dozen of them greyed or doing
+/// nothing). Hidden rather than greyed. Greying stays for rows whose reason sits beside them and which people
+/// should see are off: Privacy's rows under "Send anonymous data to Cra", and Max's switches without Apple
+/// Intelligence. A Settings search that finds a hidden row lights the one it hangs on instead.
+public enum SettingsGate: CaseIterable, Sendable {
+    case siteIconsOnFolders
+    case roundedCorners
+    case toolbarFullURL, toolbarSuggestions, toolbarAutoHide
+    case sitesKeptLight
+    case peekInEveryTab
+    case playerTint, playerArtwork
+    case agentScripts, agentHistory, agentApproves, agentLinger, agentGlow, agentPill, agentCard, agentMark
+
+    /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ Agents).
+    public struct State: Equatable {
+        public var settings: AppSettings
+        public var localAgents: Bool
+
+        public init(settings: AppSettings, localAgents: Bool = false) {
+            self.settings = settings
+            self.localAgents = localAgents
+        }
+    }
+
+    /// The row's title, as its pane writes it (SettingsIndex has it).
+    public var title: String {
+        switch self {
+        case .siteIconsOnFolders: "Site icons on folders"
+        case .roundedCorners: "Rounded corners"
+        case .toolbarFullURL: "Show full URL"
+        case .toolbarSuggestions: "Show suggestions under the toolbar’s address"
+        case .toolbarAutoHide: "Hide the toolbar until you need it"
+        case .sitesKeptLight: "Sites kept light"
+        case .peekInEveryTab: "Peek at links to other sites in every tab"
+        case .playerTint: "Player in the space’s colour"
+        case .playerArtwork: "Player with artwork"
+        case .agentScripts: "Let agents run JavaScript in pages"
+        case .agentHistory: "Let agents read your history"
+        case .agentApproves: "Approve local agents without asking"
+        case .agentLinger: "Keep an agent on screen for"
+        case .agentGlow: "Glow on the page an agent controls"
+        case .agentPill: "Show the pill only on pages the agent works in"
+        case .agentCard: "Agent card in the sidebar"
+        case .agentMark: "Mark in the sidebar"
+        }
+    }
+
+    /// What a search lights while the row is hidden: the row it hangs on, or its section where that is no row
+    /// of its own (the address bar's tiles, the agents' switch).
+    public var parent: String {
+        switch self {
+        case .siteIconsOnFolders: "Open folders on cards"
+        case .roundedCorners: "Page edges"
+        case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: "Address bar"
+        case .sitesKeptLight: "Dark websites"
+        case .peekInEveryTab: "Open a Peek window when clicking on links to other sites"
+        case .playerTint, .playerArtwork: "Sidebar player"
+        case .agentScripts, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentPill, .agentCard, .agentMark:
+            "What agents may do"
+        }
+    }
+
+    /// The row shows: what it changes can happen.
+    public func isOpen(_ state: State) -> Bool {
+        let s = state.settings
+        switch self {
+        case .siteIconsOnFolders: return s.folderCards
+        case .roundedCorners: return s.edgeToEdgeContent
+        case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: return s.addressBarPlacement == .toolbar
+        case .sitesKeptLight: return s.darkenWebsites
+        case .peekInEveryTab: return s.peekLinksToOtherSites
+        case .playerTint, .playerArtwork: return s.sidebarPlayer
+        case .agentScripts, .agentHistory, .agentApproves, .agentLinger, .agentGlow, .agentPill, .agentCard, .agentMark:
+            return state.localAgents
+        }
+    }
+
+    /// The gate of the row with this title, if it has one.
+    public static func gate(titled title: String) -> SettingsGate? {
+        allCases.first { $0.title == title }
+    }
+
+    /// What a picked search result lights: its own row while it shows, the row it hangs on while it is hidden.
+    public static func target(for entry: SettingsEntry, in state: State) -> String? {
+        guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else { return entry.target }
+        return gate.parent
+    }
+}
+
+/// Settings ▸ Advanced ▸ Sidebar ▸ Space header: one menu over the two switches it used to be (`showSpaceHeader`,
+/// SherpaScott on Discord; `showSpaceHeaderOnSingleSpace`, Arc's single-space mode). With the first off the second
+/// only hid the lone space icon, so two switches read as the same thing twice (Victor, 10 Dec 2026). Both keys stay
+/// in settings.json as they were.
+public enum SpaceHeaderChoice: String, CaseIterable, Sendable {
+    /// Above the tabs whatever the number of spaces (Cra's default).
+    case always
+    /// Arc's single-space mode: with one space, its name and its icon at the bottom go.
+    case withTwoOrMoreSpaces
+    /// Never above the tabs; the icons at the bottom stay, since they switch spaces.
+    case never
+
+    public var title: String {
+        switch self {
+        case .always: "Always"
+        case .withTwoOrMoreSpaces: "With two or more spaces"
+        case .never: "Never"
+        }
+    }
+
+    public init(_ settings: AppSettings) {
+        if !settings.showSpaceHeader { self = .never }
+        else { self = settings.showSpaceHeaderOnSingleSpace ? .always : .withTwoOrMoreSpaces }
+    }
+
+    /// Settings with this choice made. Never leaves the single-space switch as it was, so a lone space's icon
+    /// stays or goes as before.
+    public func applied(to settings: AppSettings) -> AppSettings {
+        var s = settings
+        switch self {
+        case .always: s.showSpaceHeader = true; s.showSpaceHeaderOnSingleSpace = true
+        case .withTwoOrMoreSpaces: s.showSpaceHeader = true; s.showSpaceHeaderOnSingleSpace = false
+        case .never: s.showSpaceHeader = false
+        }
+        return s
+    }
+}
+
+/// Settings ▸ General ▸ Memory ▸ "Fade tabs that aren’t loaded": one menu over the two switches it used to be
+/// (`fadeUnloadedPinnedTabs`, `fadeUnloadedTodayTabs`), beside the memory settings that unload them.
+public enum UnloadedTabFadeChoice: String, CaseIterable, Sendable {
+    case off, pinned, today, pinnedAndToday
+
+    public var title: String {
+        switch self {
+        case .off: "Off"
+        case .pinned: "Pinned tabs"
+        case .today: "Today tabs"
+        case .pinnedAndToday: "Pinned and Today"
+        }
+    }
+
+    public init(_ settings: AppSettings) {
+        switch (settings.fadeUnloadedPinnedTabs, settings.fadeUnloadedTodayTabs) {
+        case (false, false): self = .off
+        case (true, false): self = .pinned
+        case (false, true): self = .today
+        case (true, true): self = .pinnedAndToday
+        }
+    }
+
+    public func applied(to settings: AppSettings) -> AppSettings {
+        var s = settings
+        s.fadeUnloadedPinnedTabs = self == .pinned || self == .pinnedAndToday
+        s.fadeUnloadedTodayTabs = self == .today || self == .pinnedAndToday
+        return s
+    }
+}
+
+/// Settings ▸ General ▸ Pages ▸ Page edges: Margin and Edge to edge on one slider, Edge to edge at its zero, as
+/// PageMargin already reads it. Both keys stay as they were; going edge to edge keeps the margin for coming back.
+public enum PageEdges {
+    /// The slider: 0 is Edge to edge, 1–10 the margin.
+    public static let range: ClosedRange<Double> = 0...PageMargin.range.upperBound
+
+    /// Where the slider stands.
+    public static func value(_ settings: AppSettings) -> Double {
+        settings.edgeToEdgeContent ? 0 : PageMargin.clamped(settings.pageMargin)
+    }
+
+    /// Settings with the slider moved to `value`.
+    public static func applied(_ value: Double, to settings: AppSettings) -> AppSettings {
+        var s = settings
+        let v = value.isFinite ? value.rounded() : PageMargin.arc
+        if v < PageMargin.range.lowerBound {
+            s.edgeToEdgeContent = true
+        } else {
+            s.edgeToEdgeContent = false
+            s.pageMargin = PageMargin.clamped(v)
+        }
+        return s
+    }
+
+    /// What the slider's value reads.
+    public static func label(_ settings: AppSettings) -> String {
+        settings.edgeToEdgeContent ? "Edge to edge" : "\(Int(PageMargin.clamped(settings.pageMargin))) pt"
+    }
+}

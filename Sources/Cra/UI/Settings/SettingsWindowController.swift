@@ -72,6 +72,8 @@ final class SettingsNavigation {
     /// The row a picked result went to: its pane scrolls to it and lights it for a moment.
     private(set) var highlight: String?
     private var highlightGeneration = 0
+    /// What decides whether a gated row shows (SettingsGate): a hidden row a search finds lights the one it hangs on.
+    var gateState: () -> SettingsGate.State = { SettingsGate.State(settings: AppSettings()) }
 
     func startSearch() { searching = true }
     func endSearch() {
@@ -83,10 +85,10 @@ final class SettingsNavigation {
     func reveal(_ entry: SettingsEntry) {
         endSearch()
         show(entry.tab)
-        highlight = entry.target
+        highlight = SettingsGate.target(for: entry, in: gateState())
         highlightGeneration += 1
         let generation = highlightGeneration
-        CraLog.note("settings search: showed \(entry.tab.rawValue), lit \(entry.target ?? "nothing")")
+        CraLog.note("settings search: showed \(entry.tab.rawValue), lit \(highlight ?? "nothing")")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self, self.highlightGeneration == generation else { return }
             self.highlight = nil
@@ -142,6 +144,9 @@ final class SettingsWindowController: NSWindowController {
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
                                     styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init(window: window)
+        nav.gateState = { [weak store] in
+            SettingsGate.State(settings: store?.settings ?? AppSettings(), localAgents: MCPServer.shared.enabled)
+        }
         window.title = SettingsTab.first.title(fullName: NSFullUserName())
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true

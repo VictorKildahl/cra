@@ -1,16 +1,16 @@
 import CraCEF
 import SwiftUI
 
-/// Settings ▸ Advanced: Dia's Advanced pane (Automatically update, Address Bar routing, When
-/// quitting) plus Arc's Advanced switches (sound effects, theme data, window dragging, Boosts)
-/// and Cra's own (page engine, import and export). Local agents moved to their own tab, Settings ▸ Agents
-/// (1 Dec 2026). None of them changes how Cra looks, so each is a plain row (name, what it does, control);
-/// About closes the pane.
+/// Settings ▸ Advanced: Arc's Advanced switches (sound effects, theme data, window dragging, Boosts), then the
+/// settings few people change, under General's section names (AdvancedLayoutSections, 10 Dec 2026), then Cra's own
+/// (updates, videos, the command bar, opening and quitting, the page engine, import and export). Local agents moved to
+/// their own tab, Settings ▸ Agents (1 Dec 2026). About closes the pane.
 struct AdvancedPane: View {
     let actions: SettingsActions
     private static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     @Environment(SidebarStore.self) private var store
     @State private var showsSiteEngines = false
+    @State private var webEngine = PageEngines.defaultEngine
 
     var body: some View {
         @Bindable var store = store
@@ -30,12 +30,10 @@ struct AdvancedPane: View {
                 // GitHub #1003, not in Arc: off, a sideways swipe or wheel over the sidebar (a Magic Mouse's drift) switches nothing.
                 SettingsTileRow("Swipe between spaces in the sidebar", symbol: "hand.draw.fill", tile: .blue, isOn: $store.settings.swipeBetweenSpaces)
             }
+            // Arc's second card also held "restore windows" (now under Opening and quitting) and "Show full URL when
+            // Toolbar is enabled" (now General ▸ Address bar, beside the toolbar it changes; Victor, 10 Dec 2026).
             SettingsCard {
-                SettingsTileRow("When opening Cra, restore windows from previous session", symbol: "macwindow", tile: .green, isOn: $store.settings.restoreWindows)
-                SettingsCardDivider()
                 SettingsTileRow("Allow window dragging from the top of webpages", symbol: "rectangle.topthird.inset.filled", tile: .green, isOn: $store.settings.pageTopWindowDrag)
-                SettingsCardDivider()
-                SettingsTileRow("Show full URL when Toolbar is enabled", symbol: "ellipsis.rectangle", tile: .red, isOn: $store.settings.toolbarShowsFullURL)
             }
             .padding(.top, 9)
             SettingsCard {
@@ -60,6 +58,8 @@ struct AdvancedPane: View {
                 Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) }
             }
             .padding(.top, 14)
+
+            AdvancedLayoutSections().settingsNested().padding(.top, 20)
 
             SettingsHeader("Cra").padding(.top, 20)
             SettingsFeatureCard {
@@ -94,15 +94,6 @@ struct AdvancedPane: View {
                     }
                 }
                 .onAppear { updater.lookUpStable() }
-                SettingsCardDivider()
-                SettingsToggleRow("Chrome engine for pages",
-                                  detail: "Pages run on Chromium, with Chrome extensions and Chrome DevTools. Takes effect when Cra restarts.",
-                                  isOn: $store.settings.chromeEngine)
-                SettingsCardDivider()
-                // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
-                SettingsPlainRow("Sites with their own engine",
-                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
-                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
                 SettingsCardDivider()
                 // GitHub #1068, not in Arc: the see-through window's shadow kept macOS redrawing an idle window on some Macs.
                 SettingsPlainRow("Power saving mode",
@@ -157,17 +148,57 @@ struct AdvancedPane: View {
                     .settingsTextColumn()
             }
 
+            // Everything about Cra opening and quitting, together (10 Dec 2026), but Arc's Warn before quitting, which
+            // stays in General where Arc has it.
             SettingsHeader("Opening and quitting").padding(.top, 20)
             SettingsFeatureCard {
+                // Arc's Advanced ▸ "When opening Arc, restore windows from previous session".
+                SettingsToggleRow("Restore windows from the last session",
+                                  detail: "When Cra opens, every window you had open when you quit comes back. Off, only the window you used last opens.",
+                                  isOn: $store.settings.restoreWindows)
+                SettingsCardDivider()
                 // Not in Arc (X DM 7 Nov 2026): Arc opens on the tab in use last.
                 SettingsToggleRow("Start on a new tab",
                                   detail: "When Cra opens, it starts on a new tab instead of the tab you used last.",
                                   isOn: $store.settings.startOnNewTab)
                 SettingsCardDivider()
+                // Not in Arc (Zen's; asked on X, Victor 5 Dec 2026): Arc keeps each pinned tab where it was (PinnedLaunchReset).
+                SettingsToggleRow("Reset pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite starts on its pinned page each time you open Cra, wherever you had browsed to in it. Off, as in Arc, each opens on the page you left it on.",
+                                  isOn: $store.settings.resetPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (asked by a Zen user, GitHub #1283): Arc loads a pinned tab when it's first opened (PinnedLaunchLoad).
+                SettingsToggleRow("Load pinned tabs when Cra opens",
+                                  detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
+                                  isOn: $store.settings.loadPinnedTabsOnLaunch)
+                SettingsCardDivider()
                 // GitHub #231, not in Arc: ⌘Q puts Cra in the menu bar instead of quitting.
                 SettingsToggleRow("Keep Cra in the menu bar",
                                   detail: "⌘Q closes Cra’s windows and pages but leaves it running in the menu bar, so \(newLittleWindow) opens a Little Window at once. Quit it from the menu bar.",
                                   isOn: $store.settings.keepInMenuBar)
+            }
+
+            // The page engines in one place (10 Dec 2026): the default engine was in General, the hosting switch here.
+            SettingsHeader("Engine").padding(.top, 20)
+            SettingsFeatureCard {
+                SettingsPlainRow("Engine", detail: webEngine == .chromium
+                                     ? "Pages open in Chromium. Streaming sites like Netflix and Spotify open in WebKit to play protected video."
+                                     : "Pages open in WebKit, Safari’s engine. Extensions don’t run there.",
+                                 trailing: {
+                    WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
+                        .fixedSize()
+                })
+                SettingsCardDivider()
+                // GitHub #1203, not in Arc: Chromium or Safari's engine for any site, set in its Site Control Center.
+                SettingsPlainRow("Sites with their own engine",
+                                 detail: "Sites you set to Safari’s engine, or back to Chromium, from their site controls or the command bar. Safari’s engine has no Chrome extensions.",
+                                 trailing: { Button("Sites…") { showsSiteEngines = true } })
+                SettingsCardDivider()
+                // `chromeEngine`: Chrome-style page windows rather than embedded views. Its old name, "Chrome engine for
+                // pages", read as the Engine menu above; no usage report had it off (10 Dec 2026).
+                SettingsToggleRow("Chrome extensions and DevTools",
+                                  detail: "Pages in Chromium can run Chrome extensions and dock Chrome’s DevTools. Off, pages run without them. Takes effect when Cra restarts.",
+                                  isOn: $store.settings.chromeEngine)
             }
 
             SettingsHeader("Your data").padding(.top, 20)

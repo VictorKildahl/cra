@@ -3,7 +3,8 @@ import SwiftUI
 /// Arc's Links tab (Arc 1.172.2, GitHub #372): a picture band, a line on Little Windows and the switches that open
 /// one, a rule, a line on Peek and its switches, a rule, and "Choose where links open" with Air Traffic Control…. Cra
 /// puts Air Traffic Control first, under the picture band.
-/// Cra adds "Peek in every tab" to the Peek card and a last card for what "Open Link in New Tab" does. Every switch has
+/// Cra adds "Peek in every tab" to the Peek card and a last card for where new tabs go and what "Open Link in New
+/// Tab" does. Every switch has
 /// a picture of what it does, as the Tabs section's do (Victor, 30 Nov 2026; Pictures/LinksPictures.swift).
 struct LinksPane: View {
     @Environment(SidebarStore.self) private var store
@@ -100,12 +101,14 @@ struct LinksPane: View {
                         SettingsSwitchRow("Open a Peek window when clicking on links to other sites",
                                           detail: "A link from a favorite or pinned tab to another site opens in a Peek, so the tab stays on its own site. This only affects Favorites and Pinned tabs.",
                                           isOn: $store.settings.peekLinksToOtherSites) { SettingsArt.peekLinksToOtherSites }
-                        SettingsCardDivider()
-                        // Cra's addition (#12).
-                        SettingsSwitchRow("Peek at links to other sites in every tab",
-                                          detail: "Today’s tabs open links to other sites in a Peek too, not only favorites and pinned tabs.",
-                                          isOn: $store.settings.peekInEveryTab,
-                                          enabled: store.settings.peekLinksToOtherSites) { SettingsArt.peekInEveryTab }
+                        // Cra's addition (#12), only while the switch above is on (SettingsGate).
+                        if SettingsGate.peekInEveryTab.isOpen(SettingsGate.State(settings: store.settings)) {
+                            SettingsCardDivider()
+                            SettingsSwitchRow("Peek at links to other sites in every tab",
+                                              detail: "Today’s tabs open links to other sites in a Peek too, not only favorites and pinned tabs.",
+                                              isOn: $store.settings.peekInEveryTab) { SettingsArt.peekInEveryTab }
+                                .settingsChild()
+                        }
                         SettingsCardDivider()
                         // Not in Arc (GitHub #380): off by default, Expand makes a new tab as in Arc.
                         SettingsSwitchRow("⌘-click Expand opens in the tab",
@@ -119,9 +122,18 @@ struct LinksPane: View {
                     }
                     .padding(.top, 20)
 
-                    // Not in Arc's tab: what "Open Link in New Tab" does (#276).
+                    // Not in Arc's tab: what "Open Link in New Tab" does (#276), and where new tabs go in the sidebar
+                    // (from General, 10 Dec 2026, so every rule for a new tab's place is in one card).
                     SettingsHeader("New tabs").padding(.top, 20)
                     SettingsFeatureCard {
+                        SettingsSwitchRow("New tabs at the top",
+                                          detail: "A new tab goes above your other tabs instead of below them.",
+                                          isOn: $store.settings.newTabsAtTop) { SettingsArt.newTabsAtTop }
+                        SettingsCardDivider()
+                        SettingsSwitchRow("New Tab button above tabs",
+                                          detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",
+                                          isOn: $store.settings.newTabButtonAtTop) { SettingsArt.newTabButtonAtTop }
+                        SettingsCardDivider()
                         SettingsSwitchRow("Switch to links opened in new tabs",
                                           detail: "“Open Link in New Tab” brings the new tab to the front. Off, the page you’re reading stays in front, as in Arc. ⌘-click opens a link behind the page and ⇧⌘-click switches to it either way.",
                                           isOn: $store.settings.openLinksInForeground) { SettingsArt.switchToLinksInNewTabs }

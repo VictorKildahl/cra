@@ -105,9 +105,12 @@ struct AgentsPane: View {
     }
 
     /// JavaScript, history, auto-approval, how long an agent stays on screen and the glow on its page, each with its
-    /// picture. They wait for the switch.
+    /// picture. They show once the switch is on (SettingsGate, 10 Dec 2026): greyed, eight rows said nothing.
     @ViewBuilder private var access: some View {
         let on = server.enabled
+        if !SettingsGate.agentScripts.isOpen(SettingsGate.State(settings: store.settings, localAgents: on)) {
+            SettingsFootnote("What agents may do shows here once you allow local agents to control Cra.")
+        } else {
         SettingsFeatureCard {
             SettingsSwitchRow("Let agents run JavaScript in pages",
                               detail: "A script can read anything a page holds, including passwords Cra fills in. Agents can also answer a local site’s requests with test data (localhost only).",
@@ -165,6 +168,7 @@ struct AgentsPane: View {
                 }
                 .labelsHidden().fixedSize().disabled(!on)
             }
+        }
         }
     }
 
