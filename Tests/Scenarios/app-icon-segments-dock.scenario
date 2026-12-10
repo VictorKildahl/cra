@@ -9,6 +9,7 @@
 # Segments comes in through the argument domain and appIcon= picks without remembering, so the run never writes the
 # defaults the installed Cra reads. A relaunch drops the argument, so Segments is picked again after each.
 # promise: #739
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 home
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 arg -appIcon

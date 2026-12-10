@@ -1,6 +1,7 @@
 # A process that runs away is named in cra.log, with every live page: a 0.1.44 report showed
 # 14-17 GB and 440-500 % CPU with four tabs, and nothing said which process or page it was.
 # Here one page holds 2.25 GB of buffers, then keeps three cores busy with workers.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=40
 pace 0.5
 

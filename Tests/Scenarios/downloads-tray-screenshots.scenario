@@ -3,6 +3,7 @@
 # Spotlight finds it by macOS's screen-capture mark, so Library ▸ Media's Show Media (off here, as in
 # a new data folder) doesn't hold it back, and no folder is read to list it. The picture goes in the
 # real ~/Pictures (Spotlight doesn't index a throwaway home) and is deleted at the end.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=600 stalls50=5
 cra://debug?fakeScreenshot=Cra%20scenario%20screenshot.png
 expect-log fake screenshot: Cra scenario screenshot.png
