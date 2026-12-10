@@ -10,28 +10,36 @@ public enum ExtensionPopupFocus {
     }
 
     /// A window of Cra's that took focus, or a press, and how it stands to the popup on screen: the popup itself
-    /// (Cra's frame or Chrome's bubble), a child window of the bubble (a select's menu, a permission bubble), or the
-    /// app-modal dialog in front. Chrome shows a popup page's alert(), confirm() and prompt() app-modal (tabs have
-    /// Cra's own sheets), so that dialog is the popup's page asking something.
+    /// (Cra's frame or Chrome's bubble), a child window of the bubble (a select's menu, a permission bubble), a sheet
+    /// on it, or the app-modal dialog in front. Chrome shows a popup page's alert(), confirm() and prompt() app-modal
+    /// (tabs have Cra's own sheets), so that dialog is the popup's page asking something. A sheet on the popup is
+    /// macOS's passkey sheet (navigator.credentials from the popup's page): Chrome presents it on the page's own
+    /// window, which for a popup is the bubble, and a sheet is no child window.
     public struct Window: Equatable, Sendable {
         public var isPopup: Bool
         public var isChildOfPopup: Bool
         public var isModalDialog: Bool
+        public var isSheetOnPopup: Bool
         public var title: String
 
-        public init(isPopup: Bool = false, isChildOfPopup: Bool = false, isModalDialog: Bool = false, title: String = "") {
+        public init(isPopup: Bool = false, isChildOfPopup: Bool = false, isModalDialog: Bool = false,
+                    isSheetOnPopup: Bool = false, title: String = "") {
             self.isPopup = isPopup
             self.isChildOfPopup = isChildOfPopup
             self.isModalDialog = isModalDialog
+            self.isSheetOnPopup = isSheetOnPopup
             self.title = title
         }
     }
 
     /// Whether the popup stays open while `window` takes focus or a press. Its page's alert taking the keys closed
     /// the popup under it: that took the page away while its alert closed, and Chrome focused the page on its way
-    /// out (crash-extension-popup-alert, 0.1.61–0.1.63).
+    /// out (crash-extension-popup-alert, 0.1.61–0.1.63). Its page's passkey sheet taking the keys closed the popup the
+    /// same way, and the sheet with it: a password manager's "Sign in with a passkey" flashed the sheet and lost both
+    /// (0.1.69, since passkeys go through macOS's sheet). Arc keeps the popup up behind the passkey prompt.
     public static func keepsPopup(for window: Window) -> Bool {
-        window.isPopup || window.isChildOfPopup || window.isModalDialog || isDevTools(title: window.title)
+        window.isPopup || window.isChildOfPopup || window.isSheetOnPopup || window.isModalDialog
+            || isDevTools(title: window.title)
     }
 
     /// Whether a request to close the popup (⌘W, a click elsewhere, another window taking focus) closes it now. Not
