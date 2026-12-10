@@ -489,9 +489,9 @@
 #286   Tests/BrowserManagerLifecycleTests.swift::permissionWaitsForItsTabCase  47983328a052
 #286   Tests/Scenarios/permission-waits-for-its-tab.scenario  691141857a65
 #287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::moreMenuTones  27e6344399d8
-#287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::narrowAt208AndDown  023c871849c5
+#287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::narrowAt208AndDown  3e60536e57f6
 #287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::regularDownTo214  38bc61ac3c72
-#287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::switchesBetween212And211  cfcb056accc4
+#287   Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::switchesBetween212And211  6dc10f51f5a7
 #287   Packages/CraCore/Tests/CraCoreTests/SidebarResizeTests.swift::aFastDragDoesNotSnap  735c24749e64
 #287   Packages/CraCore/Tests/CraCoreTests/SidebarResizeTests.swift::hidesUnder82AndComesBack  cbd8e5e53749
 #287   Packages/CraCore/Tests/CraCoreTests/SidebarResizeTests.swift::snapsOnceItReaches228OnTheWayUp  a8688543582d
@@ -2321,7 +2321,7 @@
 #1019  Packages/CraCore/Tests/CraCoreTests/CommandBarProfileScopeTests.swift::aLittleWindowsArchivedPageStaysOnItsProfile  bf414b910017
 #1019  Tests/Scenarios/command-bar-little-archive-profile.scenario  f2015e253783
 #1019  Tests/StoreTests.swift::littleWindowArchiveKeepsItsProfile  9df90b4c0152
-#1021  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSkinnySidebarFoldsReloadIntoMoreAsArcDoes  bedc8dd3bf61
+#1021  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSkinnySidebarFoldsReloadIntoMoreAsArcDoes  e675c063d2b8
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aDownwardGestureStaysWithTheList  8786d8af59ee
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aMouseWheelGoesEventByEvent  675b3bff94a9
 #1022  Packages/CraCore/Tests/CraCoreTests/ScrollGestureAxisTests.swift::aSidewaysGestureGoesOnWholeMomentumIncluded  fd707a25ad66
@@ -3065,7 +3065,7 @@
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theMagnifiersHandleIsShort  a5a03d69ff6d
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsDimmed  13e0750d38d1
 #1400  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::thePlaceholderIsMediumAndAnAddressRegular  8dbf1a4393a3
-#1400  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aFloatingSidebarsNavSitsCloserToTheEdge  6ddec008eac8
+#1400  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::theNarrowHeadersNavSits4ptIn  f8fb64170246
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theEmptyBarsPlaceholderIsMedium  8ef41856c538
 #1400  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theNavigationGlyphsAreBiggerAndHeavier  b3eb01615f5f
 #1400  Tests/Scenarios/sidebar-empty-search-field.scenario  912296a6d862
