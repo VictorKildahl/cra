@@ -28,6 +28,19 @@ public struct SidebarAddressField: Equatable, Sendable {
     public static let glassStroke = 1.4
     public static let glassHandleEnd = 11.15
 
+    /// Arc slides the text and magnifier when the magnifier comes or goes (a space with a page and an empty one,
+    /// GitHub #1492), measured frame by frame on the reporter's 60 fps recording: no fade, the new text starts where
+    /// the old one stood and moves the 22 pt between the two leadings, ease-out, the magnifier riding along and
+    /// clipped at the field's edge. The link and slider buttons come and go at once.
+    public static let slideDuration = 0.11
+
+    /// Where the new text starts, from its own place, as it slides home; nil swaps in place (the magnifier stays,
+    /// the field is first drawn, or Reduce Motion is on). The magnifier moves by the same amount.
+    public static func slide(from old: SidebarAddressField?, to new: SidebarAddressField, reduceMotion: Bool = false) -> Double? {
+        guard let old, old.showsGlass != new.showsGlass, !reduceMotion else { return nil }
+        return old.textLeading - new.textLeading
+    }
+
     /// `searching`: ⌃Space gave the field the keys (SidebarKeyRing, #1387); Arc's reads its placeholder then, with a page open.
     public static func reads(address: String, hasPage: Bool, searching: Bool = false) -> SidebarAddressField {
         hasPage && !searching ? SidebarAddressField(text: address, showsGlass: false, textLeading: 12)
