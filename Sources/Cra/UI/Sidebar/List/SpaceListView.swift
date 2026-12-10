@@ -1082,8 +1082,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             v.alphaValue = 0
         }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = slide ? SidebarListMetrics.gapSlide : SidebarListMetrics.duration
-            ctx.timingFunction = slide ? SidebarListMetrics.gapTiming : SidebarListMetrics.timing
+            let motion = SidebarListMetrics.motion(slide: slide)
+            ctx.duration = motion.duration
+            ctx.timingFunction = motion.timing
             ctx.allowsImplicitAnimation = true
             for row in rows[near] {
                 guard let v = views[row.key] else { continue }
@@ -1108,8 +1109,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
         CATransaction.begin()
         if animated {
-            CATransaction.setAnimationDuration(slide ? SidebarListMetrics.gapSlide : SidebarListMetrics.duration)
-            CATransaction.setAnimationTimingFunction(slide ? SidebarListMetrics.gapTiming : CAMediaTimingFunction(name: .easeInEaseOut))
+            // The rows' own move, curve and all: on ease-in-out a card set off slower than its folder's row, which eases
+            // out, and trailed it whenever the list shifted (#1477).
+            let motion = SidebarListMetrics.motion(slide: slide)
+            CATransaction.setAnimationDuration(motion.duration)
+            CATransaction.setAnimationTimingFunction(motion.timing)
         } else {
             CATransaction.setDisableActions(true)
         }
@@ -1180,6 +1184,22 @@ final class SpaceListView: NSView, NSDraggingSource {
             return "\(list.store.item(id)?.title ?? list.store.item(id)?.tab?.savedTitle ?? "?")+\(Int(r.frame.minX - CraMetrics.rowInset))"
         }
         return (cards.isEmpty ? "none" : cards.joined(separator: " | ")) + " rows: " + (insets.isEmpty ? "none" : insets.joined(separator: ", "))
+    }
+
+    /// cra://debug?folderCardLag= (#1477): how far each card is, as drawn this frame (the layers' presentation), from where
+    /// it sits against its folder's row: 0 while a card moves with its folder. The largest, in points; nil with no card.
+    static func debugFolderCardLag(ui: SidebarUIState) -> CGFloat? {
+        guard let list = all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
+        else { return nil }
+        var worst: CGFloat?
+        for card in list.cardPlan.cards where list.rows.indices.contains(card.first) {
+            let key = list.rows[card.first].key
+            guard let layer = list.cardLayers[key], let row = list.views[key]?.layer else { continue }
+            let drawn = (layer.presentation() ?? layer).frame.minY - (row.presentation() ?? row).frame.minY
+            let lag = abs(drawn - (layer.frame.minY - row.frame.minY))
+            worst = max(worst ?? 0, lag)
+        }
+        return worst
     }
 
     /// cra://debug?groupRows=: each item row of the shown list as "<title> d<depth>", top to bottom, a Tidy Tabs header with
@@ -2774,6 +2794,12 @@ enum SidebarListMetrics {
     /// (28 % of the way at 25 ms, 91 % at 92 ms, 98 % at 108 ms), which is Core Animation's ease-out over 0.125 s.
     static let gapSlide: TimeInterval = 0.125
     static let gapTiming = CAMediaTimingFunction(name: .easeOut)
+
+    /// How the rows move, and the folder cards with them (#971): one duration and one curve, so a card moves as part of
+    /// its folder, as Dia's do, and never trails it (#1477). `slide`: Dia's drag gap.
+    static func motion(slide: Bool) -> (duration: TimeInterval, timing: CAMediaTimingFunction) {
+        slide ? (gapSlide, gapTiming) : (duration, timing)
+    }
 }
 
 /// Dia's gap in the list while a drag is over it on cards (SidebarDragGap): an empty row the pointer passes through.
