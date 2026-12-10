@@ -956,16 +956,14 @@ final class SidebarTopBarView: NSView {
             let size = t.size.width
             t.frame = NSRect(x: afterLights, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
         }
-        // A narrow floating sidebar sets ← → ••• 2 pt nearer the edge, toward Arc's 3 (#1400).
-        let floating = window is FloatingSidebarPanel
+        // A narrow sidebar, docked or floating, sets ← → ••• 4 pt from the edge (#1400, #1472).
         if narrow {
-            for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w), floating: floating)) {
+            for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                 b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
             }
         }
         if compact {
-            // ← → ↻ 2 pt apart (32 pt), or ← → ••• touching (28 pt) when narrow; 6 pt from the
-            // edge, centred on the same line.
+            // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
             if !narrow {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                     b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
@@ -1144,6 +1142,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var actions: SidebarActions?
     /// The Chromium profile folder its pinned extensions are listed for, for their menus' Unpin (#695).
     var pinsProfile = "Default"
+    /// The pill's copy, Reader and Extensions glyphs take the navigation's weight (#1475).
+    private var accessoryWeight: NSFont.Weight { ToolbarComposition.urlPillGlyphWeight.nsWeight }
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
     /// The magnifier before "Search..." while there's no page (#1400).
@@ -1335,7 +1335,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 accessories.append(b)
             case .copyURL:
-                let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: .regular, help: "Copy URL (⇧⌘C)", colors: colors) {}
+                let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: accessoryWeight, help: "Copy URL (⇧⌘C)", colors: colors) {}
                 // Arc confirms a click here in place as well as with the toast; ⇧⌘C only toasts (#361).
                 copy.action = { [weak copy] in
                     actions.performAction("copyURL")
@@ -1345,12 +1345,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 accessories.append(copy)
             case .reader(let open):
                 let tab = tabID
-                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: .regular,
+                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: accessoryWeight,
                                            help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
                 r.active = m.active
                 accessories.append(r)
             case .extensions:
-                let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: .regular, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
+                let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: accessoryWeight, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
                 accessories.append(e)
             default:

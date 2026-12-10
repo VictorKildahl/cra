@@ -22,6 +22,7 @@ extension MainWindowController {
             _ = SystemAppearance.shared.isDark
             _ = TidyTabsService.shared.modelAvailable
             _ = PowerSource.shared.onBattery
+            _ = PowerSource.shared.lowBattery
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -30,11 +31,13 @@ extension MainWindowController {
         }
     }
 
-    /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always or on battery (#1068).
+    /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
+    /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
     func refreshShadow() {
         guard let w = window else { return }
-        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery)
+        let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
+                                                         batteryLevel: PowerSource.shared.batteryLevel)
         let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
         if w.hasShadow != shadow { w.hasShadow = shadow }
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).

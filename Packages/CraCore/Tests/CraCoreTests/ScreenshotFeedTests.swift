@@ -30,14 +30,28 @@ struct ScreenshotFeedTests {
     }
 
     /// Unticking Screenshots in the Library button's "Show media" menu takes them out of the list
-    /// (Arc's source preference); it is ticked by default, and Library ▸ Media's own Show Media
-    /// switch, off by default, doesn't matter.
+    /// (Arc's source preference); it is ticked by default.
     @Test func showMediaScreenshotsTickTurnsItOff() {
         let shots = [shot("Screenshot a.png", minutesAgo: 1)]
-        #expect(ScreenshotFeed.enabled(folders: MediaLibrary.Folder.allCases))
-        #expect(!ScreenshotFeed.enabled(folders: [.desktop, .downloads]))
+        var settings = AppSettings()
+        settings.mediaLibraryEnabled = true
+        #expect(ScreenshotFeed.enabled(settings))
+        settings.mediaFolders = [.desktop, .downloads]
+        #expect(!ScreenshotFeed.enabled(settings))
         #expect(ScreenshotFeed.entries(shots, enabled: false, hidden: [], downloads: [], now: now).isEmpty)
-        #expect(AppSettings().mediaFolders.contains(.screenshots) && !AppSettings().mediaLibraryEnabled)
+        #expect(AppSettings().mediaFolders.contains(.screenshots))
+    }
+
+    /// Arc listed screenshots on the Library button only once Library ▸ Media was on
+    /// (`isOnboardedToMediaPage`), off in a new Arc: until Show Media is pressed, hovering the
+    /// button shows downloads alone, whatever the Screenshots tick says.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1468"))
+    func screenshotsWaitForShowMedia() {
+        var settings = AppSettings()
+        #expect(!settings.mediaLibraryEnabled && settings.mediaFolders.contains(.screenshots))
+        #expect(!ScreenshotFeed.enabled(settings))
+        settings.mediaLibraryEnabled = true
+        #expect(ScreenshotFeed.enabled(settings))
     }
 
     /// A row keeps its id while Spotlight reports the file again, so the list doesn't redraw it as new;

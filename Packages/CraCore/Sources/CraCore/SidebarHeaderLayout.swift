@@ -21,16 +21,17 @@ public enum SidebarHeaderLayout {
 
     public static func isNarrow(width: Double) -> Bool { width < narrowBelow }
 
-    /// A narrow floating sidebar's ← → ••• sit this far in, 2 pt nearer the edge than a docked one's: on Victor's 2x
-    /// capture of Arc's floating sidebar beside Cra's (9 Dec 2026, #1400) Arc's ← starts 3 pt right of Cra's. By eye, 3
-    /// and 4.5 pt in read too far right, 5 and 5.5 pt a little too far left (10 Dec 2026).
-    public static let floatingEdgeInset: Double = 4
+    /// A narrow sidebar's ← → ••• sit this far in, docked or floating, 2 pt nearer the edge than Arc's docked 6 pt, so
+    /// the row stays put when the sidebar floats (#1472). From Victor's 2x capture of Arc's floating sidebar beside
+    /// Cra's (9 Dec 2026, #1400) Arc's ← starts 3 pt right of Cra's. By eye, 3 and 4.5 pt in read too far right, 5 and
+    /// 5.5 pt a little too far left (10 Dec 2026).
+    public static let narrowEdgeInset: Double = 4
 
     /// The nav buttons' boxes, left to right (← → ↻, or ← → ••• when narrow): x and size.
-    public static func navButtons(width: Double, floating: Bool = false) -> [(x: Double, size: Double)] {
+    public static func navButtons(width: Double) -> [(x: Double, size: Double)] {
         let narrow = isNarrow(width: width)
         let size = narrow ? 28.0 : 32.0, gap = narrow ? 0.0 : 2.0
-        let inset = narrow && floating ? floatingEdgeInset : edgeInset
+        let inset = narrow ? narrowEdgeInset : edgeInset
         let first = width - inset - 3 * size - 2 * gap
         return (0..<3).map { (first + Double($0) * (size + gap), size) }
     }

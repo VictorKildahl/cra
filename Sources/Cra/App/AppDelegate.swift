@@ -214,7 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     boosts.compactMap(\.tint?.engineString).last)
         }
         BoostStore.changed = { [weak self] host in for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host) } }
-        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0) }
+        // A window quit in full screen goes back there before it is on screen, as ⌘N's new window does (#1318). Shown
+        // windowed first, it got a Space of its own on macOS 27 that the entry then left behind: a black "Cra" in Mission
+        // Control for each such window, every launch (#1467).
+        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0, restoring: !needsOnboarding) }
         followKeyWindow()
         observeFlippingRows()
         observeUpdateNotice()

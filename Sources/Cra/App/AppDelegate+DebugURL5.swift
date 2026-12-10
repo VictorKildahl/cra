@@ -114,6 +114,13 @@ extension AppDelegate {
             ScreenshotWatcher.writeFakeScreenshot(named: name)
             return true
         }
+        // spotlitScreenshot=<name>: a screenshot as Spotlight reports one, given to the list without Spotlight, which doesn't
+        // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
+        if let name = dict["spotlitScreenshot"] {
+            ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
         // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
         if let label = dict["libraryDownloads"] {
             // &incognito=1: an incognito window's list (#899).

@@ -3446,6 +3446,35 @@ final class AppIconDockTests: BrowserTestCase {
         XCTAssertTrue(app.buttons["icon-segments"].isSelected)
     }
 
+    /// Midnight, Mono, Violet and Original are Icon Composer icons on the iPhone (GitHub #1399), and iOS has to find
+    /// each in the app as an alternate icon. The picker marks what iOS reports, so an icon marked after its pick is one
+    /// iOS took, and Original still marked after a relaunch is the one it kept.
+    // promise: #1399
+    func testLayeredIconsArePickedAsTheAppIcon() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
+        XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
+        for icon in ["midnight", "mono", "violet", "original"] {
+            XCTAssertTrue(reveal(icon, down: true), "\(icon) is in the picker")
+            app.buttons["icon-\(icon)"].tap()
+            acknowledgeIconChange()
+            XCTAssertTrue(app.buttons["icon-\(icon)"].isSelected, "\(icon) is marked once picked")
+        }
+
+        app.terminate()
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraShortcut", "change-icon"])
+        XCTAssertTrue(app.navigationBars["App Icon"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["icon-segments"].isSelected)
+        XCTAssertTrue(reveal("original", down: true))
+        XCTAssertTrue(app.buttons["icon-original"].isSelected, "iOS kept Original as the app's icon")
+        keep("app-icon-picker-original")
+
+        // Back to the app's own icon, so other tests start from it.
+        XCTAssertTrue(reveal("segments", down: false))
+        app.buttons["icon-segments"].tap()
+        acknowledgeIconChange()
+        XCTAssertTrue(app.buttons["icon-segments"].isSelected)
+    }
+
     /// Scrolls the App Icon picker down (or back up) until the icon is on screen to tap.
     private func reveal(_ icon: String, down: Bool) -> Bool {
         let button = app.buttons["icon-\(icon)"]
@@ -4011,5 +4040,23 @@ final class RecentTabsTests: BrowserTestCase {
         let row = app.descendants(matching: .any)["suggestion-0"]
         XCTAssertTrue(row.staticTexts["Second"].waitForExistence(timeout: 10), "the closed tab, though a private tab has its page")
         keep("recent-tabs-private")
+    }
+}
+
+/// Block Cookie Banners and a page its consent banner locks (#1466).
+final class CookieBannerScrollTests: BrowserTestCase {
+    // promise: #1466
+    /// The Guardian's consent banner (Sourcepoint) keeps the page from scrolling while it shows. Block Cookie Banners
+    /// hid the banner and left the lock, so only the first screen of the article could be read. The page scrolls now.
+    func testAPageLockedByItsHiddenConsentBannerStillScrolls() {
+        launch(["-CraOpenURL", fixtureBase + "/consent-locked", "-CraSearch", "NO"])
+        waitForPage("Consent Locked")
+        let heading = app.webViews.staticTexts["Consent Locked"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.webViews.staticTexts["Consent Banner: we use cookies"].exists, "the banner is hidden")
+        for _ in 0..<4 { app.webViews.firstMatch.swipeUp() }
+        sleep(2)
+        keep("consent-locked page after scrolling")
+        XCTAssertFalse(heading.isHittable, "scrolled past the heading")
     }
 }
