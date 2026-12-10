@@ -54,7 +54,7 @@
           "value": {
             "scale": 3.52,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -64,7 +64,7 @@
           "value": {
             "scale": 3.432,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -169,7 +169,7 @@
           "value": {
             "scale": 3.52,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -179,7 +179,7 @@
           "value": {
             "scale": 3.432,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -257,7 +257,7 @@
           "value": {
             "scale": 3.52,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -267,7 +267,7 @@
           "value": {
             "scale": 3.432,
             "translation-in-points": [
-              0.0,
+              17.0,
               0.0
             ]
           }
@@ -355,7 +355,18 @@
       "translucency": {
         "enabled": false,
         "value": 0.3
-      }
+      },
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 1,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        }
+      ]
     }
   ],
   "supported-platforms": {
