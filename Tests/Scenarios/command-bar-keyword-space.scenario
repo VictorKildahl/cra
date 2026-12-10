@@ -1,4 +1,4 @@
-# promise: #944
+# promise: #944 #1478
 # Space after a search engine's keyword scopes the command bar to it, as Chromium's omnibox does, once the profile picked
 # "Space or Tab" on chrome://settings/searchEngines (giladgd, #944: Cra took only Tab whatever it said). A profile that
 # never picked takes Arc's Tab alone (#854), so the settings page shows that. Only a keyword typed out in full and a
