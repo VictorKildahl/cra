@@ -87,11 +87,20 @@ extension MainWindowController {
         // A space imported from Arc opens on the dots Arc's editor shows, not its baked stops (#1330).
         let arcPad = ArcImporter.pad(for: space.theme)
         if let arcPad { CraLog.note("theme editor pad from Arc's file: wheel=\(arcPad.wheel.rawValue) key=\(arcPad.key.joined(separator: ","))") }
-        let editor = SpaceStyleEditor(theme: space.theme, pad: arcPad, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
+        let editor = SpaceStyleEditor(theme: space.theme, pad: arcPad, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { [weak self] pressed in
             let next = store.settings.websiteAppearance.pressedInThemeEditor(pressed)
             guard next != store.settings.websiteAppearance else { return }
             CraLog.note("theme editor appearance \(pressed): View ▸ Appearance \(next.title)")
             store.settings.websiteAppearance = next
+            guard let self else { return }
+            // The preview is already applied. Refresh the native chrome in the
+            // same editor update; the setting observer still updates websites.
+            self.app.stageWebsiteAppearanceChrome(next)
+            self.refreshSpaceAppearance(for: self.focusedSpace)
+            #if DEBUG
+            let material = self.shownLightMaterial.map { $0 ? "light" : "dark" } ?? "unset"
+            CraLog.note("theme editor press \(pressed) material: \(material)")
+            #endif
         }) { theme in
             store.previewTheme(theme, forSpace: id)
         }
