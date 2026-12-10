@@ -34,6 +34,9 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// A narrow sidebar's ← → ••• shrink with their 28 pt boxes, as Arc's do: on Victor's capture of both (9 Dec 2026,
     /// #1400) Arc's ← is 57 px wide beside the toggle and 50 px in the narrowest sidebar, 0.88 of it.
     public static let narrowNavigationGlyphPointSize: Double = 13.5
+    /// Medium reads a little too bold at 13.5 pt beside the 15.5 pt ones, so a narrow sidebar draws its scaled-down
+    /// glyphs regular (Victor's eye, 9 Dec 2026, #1400).
+    public static let narrowNavigationGlyphWeight: GlyphWeight = .regular
     public static let navigationGlyphWeight: GlyphWeight = .medium
 
     /// An SF Symbol weight, so the app decides the drawing from CraCore without importing AppKit.
