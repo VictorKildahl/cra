@@ -45,6 +45,7 @@ enum FloatingSidebarTests {
         lightsFollowTheBrowserWindow(panel: panel, window: window)
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
+        clicksFocusTheWindow(panel: panel, window: window)
 
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
@@ -1114,6 +1115,47 @@ enum FloatingSidebarTests {
         let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
         expect(ground.substitutesWhileResolving == false,
                "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
+    }
+
+    /// GitHub #1491: a click in the floating sidebar of a window in the background brings that window into use, as
+    /// in Arc; the panel doesn't activate the app, and clicks there left it unfocused. Right-clicks too (a context
+    /// menu), not the traffic lights, not once Cra is in use.
+    // promise: #1491
+    @MainActor
+    private static func clicksFocusTheWindow(panel: NSWindow, window: NSWindow) {
+        var focused: [NSWindow] = [], active = false
+        let savedFocus = FloatingSidebarPanel.focusBrowserWindow, savedActive = FloatingSidebarPanel.craIsActive
+        FloatingSidebarPanel.focusBrowserWindow = { focused.append($0) }
+        FloatingSidebarPanel.craIsActive = { active }
+        defer { FloatingSidebarPanel.focusBrowserWindow = savedFocus; FloatingSidebarPanel.craIsActive = savedActive }
+        func press(_ type: NSEvent.EventType, at p: NSPoint) {
+            let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            panel.sendEvent(e)
+        }
+        let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+        press(.leftMouseDown, at: middle)
+        press(.leftMouseUp, at: middle)
+        expect(focused.count == 1 && focused.first === window, "a click in the background sidebar focuses its browser window (#1491)")
+        expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == false,
+               "the press remembers Cra was behind, for a row's click from behind (#1070)")
+        press(.rightMouseDown, at: middle)
+        press(.rightMouseUp, at: middle)
+        expect(focused.count == 2, "a right-click (its context menu) focuses the window too (#1491)")
+        press(.mouseMoved, at: middle)
+        expect(focused.count == 2, "moving over the sidebar doesn't (#1491)")
+        if let close = panel.standardWindowButton(.closeButton), let frame = close.superview {
+            let p = frame.convert(NSPoint(x: close.frame.midX, y: close.frame.midY), to: nil)
+            let frameView = panel.contentView!.superview!
+            var v = frameView.hitTest(frameView.convert(p, from: nil))
+            while let x = v, !(x is FloatingTrafficLights) { v = x.superview }
+            expect(v != nil, "the close button sits in the floating traffic lights")
+        }
+        active = true
+        press(.leftMouseDown, at: middle)
+        press(.leftMouseUp, at: middle)
+        expect(focused.count == 2, "a click once Cra is in use leaves the windows as they are (#1491)")
+        expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == true, "and remembers Cra was in use")
     }
 
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {

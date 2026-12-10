@@ -1600,6 +1600,41 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     @objc(hasKeyAppearance)
     func keyAppearance() -> Bool { WindowLights.appKitKeyAppearance(self) || parent.map(WindowLights.drawActive) == true }
 
+    /// A press in the sidebar while Cra is in the background brings its browser window into use, as Arc's does
+    /// (FloatingSidebarClick, #1491): the panel doesn't activate the app, so clicks there left the window unfocused.
+    /// Before the click is handled, so a context menu or a popover it opens comes up in an app in use. Harnesses
+    /// replace both hooks.
+    static var focusBrowserWindow: (NSWindow) -> Void = { browser in
+        NSApp.activate(ignoringOtherApps: true)
+        browser.makeKey()
+    }
+    static var craIsActive: () -> Bool = { NSApp.isActive }
+    /// Whether Cra was in use when the last press reached the panel, before that press brought it forward: a row's
+    /// click from behind goes by it (PageFirstClick.floatingSidebarClick, #1070), not by an activation already on
+    /// its way.
+    private(set) var craWasActiveAtPress = true
+
+    override func sendEvent(_ event: NSEvent) {
+        let press = [NSEvent.EventType.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        if press { craWasActiveAtPress = Self.craIsActive() }
+        if press, let browser = parent,
+           FloatingSidebarClick.focusesBrowserWindow(isMouseDown: true, craIsActive: craWasActiveAtPress,
+                                                     onTrafficLights: onTrafficLights(event)) {
+            Self.focusBrowserWindow(browser)
+        }
+        super.sendEvent(event)
+    }
+
+    private func onTrafficLights(_ event: NSEvent) -> Bool {
+        guard let frame = contentView?.superview else { return false }
+        var v = frame.hitTest(frame.convert(event.locationInWindow, from: nil))
+        while let view = v {
+            if view is FloatingTrafficLights { return true }
+            v = view.superview
+        }
+        return false
+    }
+
     private static let keyStateChanged = NSSelectorFromString("_windowChangedKeyState")
     private var watchers: [NSObjectProtocol] = []
 
