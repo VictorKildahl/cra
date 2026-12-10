@@ -120,7 +120,8 @@ struct AppIconCatalogTests {
     /// Victor picked "J": solid segments with no glow or blur, and the original logo's overlaps, each the exact shape
     /// where two segments cross, in their colours multiplied (#3b254c, #4a4127, #4c9125) with a glass edge, on top of
     /// the front segment's group (so the icon keeps four groups). Clear and Tinted draw them clear, so those looks keep
-    /// the plain glass.
+    /// the plain glass. Fully opaque, those colours read as near-black dots on the C at Dock size, so they are 35 %
+    /// see-through and the front segment shows through them (Victor, 10 Dec 2026: "feel free to open a pr with the 35%").
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func segmentsIsSolidWithTheLogosOverlaps() throws {
         let json = try Data(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/icon.json"))
         let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any])
@@ -140,6 +141,7 @@ struct AppIconCatalogTests {
             let fills = layer["fill-specializations"] as? [[String: Any]] ?? []
             let light = fills.first { $0["appearance"] == nil }?["value"] as? [String: Any]
             #expect((light?["solid"] as? String).map(Self.hex) == colour, "\(layerName) is \(String(describing: light))")
+            #expect((light?["solid"] as? String).map(Self.opacity) == 0.35, "\(layerName) is \(String(describing: light))")
             let tinted = fills.first { $0["appearance"] as? String == "tinted" }?["value"] as? [String: Any]
             #expect((tinted?["solid"] as? String)?.hasSuffix(",0.00000") == true, "\(layerName) shows in Clear and Tinted")
             let svg = try String(contentsOf: Self.root.appendingPathComponent("resources/AppIcon.icon/Assets/\(layer["image-name"] as? String ?? "")"), encoding: .utf8)
@@ -149,10 +151,11 @@ struct AppIconCatalogTests {
 
     /// The composed icons keep Segments' overlaps (#935): Segments on every other background has them as Cra's own icon
     /// does, and the Violet mark has them in its own colours multiplied, as Segments' are in its colours (Victor, 9 Dec:
-    /// "I want the icon we also had yesterday with the clear overlaps").
+    /// "I want the icon we also had yesterday with the clear overlaps"), as see-through as Segments' own.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/935")) func composedIconsKeepTheOverlaps() throws {
         let out = try Self.generate()
         defer { try? FileManager.default.removeItem(at: out) }
+        var opacities: [String: [Double]] = [:]
         func fills(_ id: String) throws -> [String: String] {
             let json = try Data(contentsOf: out.appendingPathComponent("AppIcon-\(id).icon/icon.json"))
             let icon = try #require(try JSONSerialization.jsonObject(with: json) as? [String: Any], "\(id)")
@@ -161,7 +164,9 @@ struct AppIconCatalogTests {
                 let specs = layer["fill-specializations"] as? [[String: Any]] ?? []
                 let light: [String: Any]? = specs.first(where: { $0["appearance"] == nil })?["value"] as? [String: Any]
                 let solid: String? = light?["solid"] as? String
-                colours[layer["name"] as? String ?? ""] = solid.map { Self.hex($0) }
+                let name = layer["name"] as? String ?? ""
+                colours[name] = solid.map { Self.hex($0) }
+                if name.hasPrefix("overlap"), let solid { opacities[id, default: []].append(Self.opacity(solid)) }
             }
             return colours
         }
@@ -171,6 +176,7 @@ struct AppIconCatalogTests {
         let violet = try fills("violet")
         #expect(violet["overlap-12"] == "5e15d1" && violet["overlap-23"] == "ae0d89" && violet["overlap-34"] == "d92957", "\(violet)")
         #expect(try fills("mono").keys.allSatisfy { !$0.hasPrefix("overlap") }, "Mono is one colour")
+        #expect(opacities == ["segments-blue": [0.35, 0.35, 0.35], "violet": [0.35, 0.35, 0.35]], "\(opacities)")
     }
 
     /// GitHub #1399: Settings ▸ Icon composes the icon from a mark and a background, and every pair but Segments on
@@ -262,6 +268,11 @@ struct AppIconCatalogTests {
         guard parts.count == 2, parts[0] == "srgb" else { return colour }
         return parts[1].split(separator: ",").prefix(3)
             .map { String(format: "%02x", Int((Double($0) ?? 0) * 255 + 0.5)) }.joined()
+    }
+
+    /// The alpha of an Icon Composer "srgb:r,g,b,a" colour.
+    private static func opacity(_ colour: String) -> Double {
+        colour.split(separator: ",").last.flatMap { Double($0) } ?? 1
     }
 
     private static func run(_ tool: String, _ arguments: String...) throws -> (status: Int32, output: String) {
