@@ -44,32 +44,10 @@ extension MainWindowController {
         shell.loadingIndicator.powerSaving = saving
     }
 
-    func refresh() {
-        LinkSummaryPreviewController.shared.validate(windowID: windowID)
-        guard !isTornDown, !isPutAway else { return }
-        let space = focusedSpace
-        shell.syncEmptyCardAfterSwipe(to: space.theme)
-        // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
-        if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
-        // The panel's edge follows its switch where it is out (#1277).
-        if shownFloatingSidebarOutline != store.settings.floatingSidebarOutline {
-            shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
-            floatingSidebar?.refreshBackdrop()
-        }
-        // Settings ▸ Tabs ▸ "Sidebar player" (#1317): the window's player shows its cards, or none.
-        if sidebarUI.nowPlaying.playerOn != store.settings.sidebarPlayer { sidebarUI.nowPlaying.playerOn = store.settings.sidebarPlayer }
-        if SidebarDensitySetting.current != store.settings.tabSize {
-            SidebarDensitySetting.current = store.settings.tabSize
-            SpaceListView.densityChanged()
-            FavoritesGridView.densityChanged()
-            SpaceDockView.densityChanged()
-            NowPlayingIslandCardView.densityChanged()
-        }
+    /// The theme editor updates this part immediately, without rebuilding tabs
+    /// or awaiting Chromium's refresh of its website appearance.
+    func refreshSpaceAppearance(for space: Space) {
         let palette = space.theme.palette
-        // Its extensions belong to the space's profile.
-        if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
-        // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
-        commandBar.follow(space: space.id)
         // refresh runs on every store change (each page title, each window move). A new root
         // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
         // every view, so all of these follow the theme only when it changes. What the root
@@ -95,6 +73,40 @@ extension MainWindowController {
             commandBar.theme = space.theme.shown
             shell.setSpaceTheme(palette)
         }
+    }
+
+    func refresh() {
+        LinkSummaryPreviewController.shared.validate(windowID: windowID)
+        guard !isTornDown, !isPutAway else { return }
+        let space = focusedSpace
+        if let editor = window?.childWindows?.lazy.compactMap({ $0 as? StyleEditorPanel }).first,
+           let origin = editor.openedFromSpaceID, origin != space.id {
+            // A horizontal gesture can still return to its starting Space. Only
+            // a real selection commits and closes that Space's editor, as in Arc.
+            editor.close()
+        }
+        shell.syncEmptyCardAfterSwipe(to: space.theme)
+        // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
+        if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
+        // The panel's edge follows its switch where it is out (#1277).
+        if shownFloatingSidebarOutline != store.settings.floatingSidebarOutline {
+            shownFloatingSidebarOutline = store.settings.floatingSidebarOutline
+            floatingSidebar?.refreshBackdrop()
+        }
+        // Settings ▸ Tabs ▸ "Sidebar player" (#1317): the window's player shows its cards, or none.
+        if sidebarUI.nowPlaying.playerOn != store.settings.sidebarPlayer { sidebarUI.nowPlaying.playerOn = store.settings.sidebarPlayer }
+        if SidebarDensitySetting.current != store.settings.tabSize {
+            SidebarDensitySetting.current = store.settings.tabSize
+            SpaceListView.densityChanged()
+            FavoritesGridView.densityChanged()
+            SpaceDockView.densityChanged()
+            NowPlayingIslandCardView.densityChanged()
+        }
+        // Its extensions belong to the space's profile.
+        if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
+        // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
+        commandBar.follow(space: space.id)
+        refreshSpaceAppearance(for: space)
 
         refreshShadow()
 

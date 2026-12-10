@@ -107,6 +107,7 @@ extension MainWindowController {
         sidebarUI.lastLibraryPage = page
         let opening = sidebarUI.libraryPage == nil
         let resize = !opening && sidebarUI.libraryPage.map(libraryWidth) != libraryWidth(page)
+        if sidebarUI.libraryPage != page { dismissSpaceStyleEditor() }
         withAnimation(.easeOut(duration: 0.05)) { sidebarUI.libraryPage = page }
         if resize {
             shell.sidebarWidth = libraryWidth(page)
@@ -142,6 +143,7 @@ extension MainWindowController {
 
     func closeLibrary() {
         guard sidebarUI.libraryPage != nil else { return }
+        dismissSpaceStyleEditor()
         withAnimation(.easeOut(duration: 0.1)) { sidebarUI.libraryPage = nil }
         shell.sidebarResizable = true
         let width = CGFloat(store.prefs.sidebarWidth)
@@ -671,6 +673,7 @@ extension MainWindowController {
     /// Landed from a hidden sidebar: the floating sidebar is out of sight by now, so the sidebar goes
     /// home and docks with the Library in it, where the swipe left it. Leaving it hides the sidebar again.
     private func landLibraryFromHidden(_ view: LibraryView, page: LibraryPage, width: CGFloat) {
+        dismissSpaceStyleEditor()
         var instant = Transaction()
         instant.disablesAnimations = true
         floatingSidebar?.hide(animated: false)
@@ -923,6 +926,7 @@ extension MainWindowController {
         if target >= 1 {
             let page = sidebarUI.libraryPage ?? sidebarUI.libraryRevealPage
             if sidebarUI.libraryPage == nil {
+                dismissSpaceStyleEditor()
                 sidebarUI.lastLibraryPage = page
                 sidebarUI.downloadsListOpen = false
                 commandBar.close()
@@ -933,6 +937,7 @@ extension MainWindowController {
             width = libraryWidth(page)
         } else {
             if sidebarUI.libraryPage != nil {
+                dismissSpaceStyleEditor()
                 withTransaction(instant) { sidebarUI.libraryPage = nil }
                 shell.sidebarResizable = true
                 currentBrowser?.setFocused(true)

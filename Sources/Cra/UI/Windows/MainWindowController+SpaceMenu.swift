@@ -68,6 +68,10 @@ extension MainWindowController {
         }
     }
 
+    func dismissSpaceStyleEditor() {
+        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first?.close()
+    }
+
     /// Edit Theme Color…: Arc's editor in a panel against the sidebar's edge, at the height of the click (#1196).
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil) {
         showSpaceStyleEditor(space: space, beside: anchor, opener: opener, click: StyleEditorPanel.clickPoint())
@@ -80,18 +84,23 @@ extension MainWindowController {
     /// A click on `opener`, the button that opened it, only closes it again.
     func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil, click: NSPoint?) {
         guard let window else { return }
-        if let open = window.childWindows?.first(where: { $0 is StyleEditorPanel }) { open.close() }
+        dismissSpaceStyleEditor()
         let store = self.store, id = space.id
         var lightCard: (Bool) -> Void = { _ in }
         // The sun and moon are Arc's View ▸ Appearance, websites included: every press sets it (#1144).
         // A space imported from Arc opens on the dots Arc's editor shows, not its baked stops (#1330).
         let arcPad = ArcImporter.pad(for: space.theme)
         if let arcPad { CraLog.note("theme editor pad from Arc's file: wheel=\(arcPad.wheel.rawValue) key=\(arcPad.key.joined(separator: ","))") }
-        let editor = SpaceStyleEditor(theme: space.theme, pad: arcPad, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { pressed in
+        let editor = SpaceStyleEditor(theme: space.theme, pad: arcPad, blursBehind: true, onLightCard: { lightCard($0) }, onAppearance: { [weak self] pressed in
             let next = store.settings.websiteAppearance.pressedInThemeEditor(pressed)
             guard next != store.settings.websiteAppearance else { return }
             CraLog.note("theme editor appearance \(pressed): View ▸ Appearance \(next.title)")
             store.settings.websiteAppearance = next
+            guard let self else { return }
+            // Controls have already reacted to the press. Switch the material
+            // now, rather than one frame after Chromium starts repainting pages.
+            self.app.stageWebsiteAppearanceChrome(next)
+            self.refreshSpaceAppearance(for: self.focusedSpace)
         }) { theme in
             store.previewTheme(theme, forSpace: id)
         }
@@ -115,6 +124,7 @@ extension MainWindowController {
             store.endThemePreview(forSpace: id, keep: true)
         }
         panel.spaceID = id
+        panel.openedFromSpaceID = focusedSpaceID
         // The card is see-through now, so its shadow is drawn only outside it.
         let card = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let shadow = card.fill(Color.black).shadow(color: .black.opacity(0.3), radius: 10, y: 4)
@@ -277,6 +287,8 @@ final class StyleEditorPanel: NSPanel {
     private weak var opener: NSView?
     /// The space whose theme it edits, for cra://debug?themeEditorShown.
     var spaceID: UUID?
+    /// A brush can edit a different Space. Dismiss on navigation from the Space that actually owned the window.
+    var openedFromSpaceID: UUID?
 
     init(contentRect: NSRect, opener: NSView? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
