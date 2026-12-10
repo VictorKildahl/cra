@@ -393,6 +393,7 @@ enum BrowserManagerLifecycleTests {
         await discardCase()
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
+        pageHistoryForgetCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -2311,6 +2312,31 @@ enum BrowserManagerLifecycleTests {
         history.index = 1
         pages.save(history, for: id, now: true)
         expect(writes == 2, "a list that changed is written")
+    }
+
+    // promise: #1476
+    /// ⌘W on a pinned tab on its pinned page forgets the tab's back and forward list (#1476), so its next page loads
+    /// from the server: the file and its .bak go, a save still waiting out its delay never writes it again, and the
+    /// tab has no list to open with.
+    @MainActor
+    private static func pageHistoryForgetCase() {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.appendingPathExtension("bak")) }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/inbox", state: Data("list".utf8), savedAt: Date())
+        pages.save(history, for: id, now: true)
+        history.index = 1
+        pages.save(history, for: id, now: true)
+        expect(FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "a second save keeps a .bak")
+        history.index = 2
+        pages.save(history, for: id)
+        pages.forget(id)
+        Thread.sleep(forTimeInterval: 0.7)
+        waitForPersistenceWrites()
+        expect(!FileManager.default.fileExists(atPath: file.path), "the list's file is gone, the waiting save never wrote it")
+        expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "its .bak too")
+        expect(pages.load(id) == nil, "the tab has no list to open with")
     }
 
     // promise: #214

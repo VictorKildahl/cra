@@ -3205,6 +3205,9 @@
 #1466  Packages/CraCore/Tests/CraCoreTests/MobileCookieBannersTests.swift::pagesThatBlockCookieBannersGetTheStylesheetThatUnlocksScrolling  c98b873ea428
 #1466  iOS/CraUITests/BrowserTests.swift::testAPageLockedByItsHiddenConsentBannerStillScrolls  0372a40a1810
 #1474  Packages/CraCore/Tests/CraCoreTests/MobileAppIconAssetsTests.swift::macDrawnPicturesHaveNoRimOfTheirOwn  61629e05bb21
+#1476  Packages/CraCore/Tests/CraCoreTests/PageHistoryTests.swift::aPinnedTabClosedOnItsPinnedPageForgetsItsHistory  5c34d9559067
+#1476  Tests/BrowserManagerLifecycleTests.swift::pageHistoryForgetCase  47b68b7a45a5
+#1476  Tests/Scenarios/pinned-close-loads-fresh.scenario  232ee6933155
 #1478  Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::arcsSiteSearchTakesTab  5e31efb7e112
 #1478  Tests/Scenarios/command-bar-keyword-space.scenario  50021460a316
 #1478  Tests/Scenarios/command-bar-site-color.scenario  97b80b97ce42
