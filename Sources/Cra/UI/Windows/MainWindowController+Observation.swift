@@ -71,36 +71,11 @@ extension MainWindowController {
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
         }
-        let palette = space.theme.palette
         // Its extensions belong to the space's profile.
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
-        // refresh runs on every store change (each page title, each window move). A new root
-        // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
-        // every view, so all of these follow the theme only when it changes. What the root
-        // views show beyond the palette they observe themselves.
-        // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
-        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
-            || shownMacOSDark != palette.macOSDark {
-            shownTheme = space.theme.shown
-            shownGlass = palette.glass
-            shownLightMaterial = palette.lightMaterial
-            shownMacOSDark = palette.macOSDark
-            // A swipe in the floating sidebar changes space under it (issue #12).
-            floatingSidebar?.refreshBackdrop()
-            shell.isDarkTheme = palette.isDark
-            shell.cardGround = space.theme.emptyCardGround
-            // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
-            // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
-            // alert and popover it presents, and those follow macOS as Arc's do, whatever the
-            // space colour (#171).
-            shell.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
-            // The command bar follows macOS (#187); only its selected row and info badge take the
-            // space's palette, also when the space changes under an open bar.
-            commandBar.theme = space.theme.shown
-            shell.setSpaceTheme(palette)
-        }
+        refreshSpaceAppearance(for: space)
 
         refreshShadow()
 
@@ -215,6 +190,36 @@ extension MainWindowController {
         if CGFloat(store.prefs.sidebarWidth) != lastSidebarWidth {
             lastSidebarWidth = CGFloat(store.prefs.sidebarWidth)
             shell.sidebarWidth = sidebarUI.libraryPage.map { libraryWidth($0) } ?? lastSidebarWidth
+        }
+    }
+
+    /// Apply the current Space material without rebuilding panes or waiting for the website repaint.
+    func refreshSpaceAppearance(for space: Space) {
+        let palette = space.theme.palette
+        // refresh runs on every store change (each page title, each window move). A new root
+        // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
+        // every view, so all of these follow the theme only when it changes. What the root
+        // views show beyond the palette they observe themselves.
+        // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
+        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
+            || shownMacOSDark != palette.macOSDark {
+            shownTheme = space.theme.shown
+            shownGlass = palette.glass
+            shownLightMaterial = palette.lightMaterial
+            shownMacOSDark = palette.macOSDark
+            // A swipe in the floating sidebar changes space under it (issue #12).
+            floatingSidebar?.refreshBackdrop()
+            shell.isDarkTheme = palette.isDark
+            shell.cardGround = space.theme.emptyCardGround
+            // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
+            // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
+            // alert and popover it presents, and those follow macOS as Arc's do, whatever the
+            // space colour (#171).
+            shell.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
+            // The command bar follows macOS (#187); only its selected row and info badge take the
+            // space's palette, also when the space changes under an open bar.
+            commandBar.theme = space.theme.shown
+            shell.setSpaceTheme(palette)
         }
     }
 

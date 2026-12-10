@@ -93,6 +93,8 @@ final class SidebarView: NSView {
     var debugURLFieldState: String { topBar.debugURLFieldState }
     var debugURLFieldShows: String { topBar.debugURLFieldShows }
     var debugURLFieldLook: String { topBar.debugURLFieldLook }
+    /// Scenarios (#1492): the URL field's slides since the last readout.
+    func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -723,6 +725,8 @@ final class SidebarTopBarView: NSView {
     /// Scenarios (#1148): what the field reads.
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
+    func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
+
     /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
     var debugURLFieldLook: String {
         layoutSubtreeIfNeeded()
@@ -1276,6 +1280,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.hasTab = hasTab
         tip.text = url
         let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching)
+        // Arc slides the text across when the magnifier comes or goes (#1492); only a field on screen does.
+        let wasGlass = !glass.isHidden
+        let slide = window == nil || isHiddenOrHasHiddenAncestor || field != nil ? nil
+            : SidebarAddressField.slide(from: shownReads, to: reads,
+                                        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        shownReads = reads
         label.stringValue = reads.text
         label.font = .systemFont(ofSize: 13, weight: reads.textIsMedium ? .medium : .regular)
         textLeading = CGFloat(reads.textLeading)
@@ -1294,6 +1304,69 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         refreshAccessories(animated: false)
         refreshFill()
         needsLayout = true
+        if let slide { slideText(from: CGFloat(slide), glassLeaves: wasGlass && glass.isHidden) }
+    }
+
+    /// What the field read last, for the slide to the next (#1492).
+    private var shownReads: SidebarAddressField?
+    /// Slides still running: the field clips to its rounded edge while one does, as Arc's.
+    private var slidesRunning = 0
+    /// Scenarios (#1492): the slides since the last readout, each "<start offset>/<seconds>".
+    private(set) var debugSlides: [String] = []
+    func debugTakeSlides() -> String {
+        defer { debugSlides = [] }
+        return debugSlides.isEmpty ? "none" : debugSlides.joined(separator: " ")
+    }
+
+    /// The text (and an arriving magnifier) start `dx` from home and slide back, ease-out (#1492). A leaving
+    /// magnifier slides out the same way on a stand-in of its own, so a refresh mid-slide can't cut it short.
+    private func slideText(from dx: CGFloat, glassLeaves: Bool) {
+        layoutSubtreeIfNeeded()
+        guard let pillLayer = layer, let labelLayer = label.layer else { return }
+        let duration = SidebarAddressField.slideDuration
+        debugSlides.append("\(String(format: "%g", Double(dx)))/\(String(format: "%g", duration))")
+        func slide(_ l: CALayer, from: CGFloat, to: CGFloat) {
+            let a = CABasicAnimation(keyPath: "transform.translation.x")
+            a.fromValue = from
+            a.toValue = to
+            a.isAdditive = true
+            a.duration = duration
+            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            a.fillMode = .both
+            l.add(a, forKey: "slide1492")
+        }
+        slidesRunning += 1
+        pillLayer.masksToBounds = true
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self else { return }
+            self.slidesRunning -= 1
+            if self.slidesRunning == 0 { self.layer?.masksToBounds = false }
+        }
+        slide(labelLayer, from: dx, to: 0)
+        if !glass.isHidden { slide(glass, from: dx, to: 0) }
+        if glassLeaves {
+            let ghost = SidebarFieldGlass()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            ghost.frame = glass.frame
+            ghost.contentsScale = glass.contentsScale
+            ghost.strokeColor = glass.strokeColor
+            pillLayer.addSublayer(ghost)
+            CATransaction.commit()
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { ghost.removeFromSuperlayer() }
+            let a = CABasicAnimation(keyPath: "transform.translation.x")
+            a.fromValue = 0
+            a.toValue = -dx
+            a.duration = duration
+            a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            a.fillMode = .forwards
+            a.isRemovedOnCompletion = false
+            ghost.add(a, forKey: "slide1492")
+            CATransaction.commit()
+        }
+        CATransaction.commit()
     }
 
     private func refreshFill() {
