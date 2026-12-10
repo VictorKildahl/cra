@@ -54,12 +54,14 @@ struct SpacePalette {
     /// Added to every channel of the gradient as drawn: an opaque theme in a window that isn't in front, as Arc's
     /// (OpaqueThemeInactive, #1401). Set per window by `shown(windowActive:)`; 0 everywhere else.
     var inactiveShift = 0.0
+    /// The theme's intensity, which sets how far an opaque light theme moves while inactive (OpaqueThemeInactive, #1401).
+    var themeIntensity = 0.5
 
     /// This palette as a window draws it: an opaque theme shifted while the window is inactive (#1401). A see-through
     /// theme changes with its material instead (SidebarBackdrop).
     func shown(windowActive: Bool) -> SpacePalette {
         var p = self
-        p.inactiveShift = OpaqueThemeInactive.shift(opaque: !vibrant, dark: isDark, windowActive: windowActive)
+        p.inactiveShift = OpaqueThemeInactive.shift(opaque: !vibrant, dark: isDark, windowActive: windowActive, intensity: themeIntensity)
         return p
     }
 
@@ -201,6 +203,7 @@ extension SpaceTheme {
         )
         palette.playerGround = playerGround
         palette.texture = texture
+        palette.themeIntensity = intensity
         return palette
     }
 }
