@@ -164,7 +164,7 @@ final class SidebarView: NSView {
     private var lastSpaceID: UUID?
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
-    private var shownPlayerLook: (style: NowPlayingStyle, tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
+    private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
     private var shownLibrary: LibraryPage?
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
@@ -253,6 +253,9 @@ final class SidebarView: NSView {
 
     /// cra://debug's readout of the now-playing cards' fill (Ideas #366).
     var debugPlayerFill: String { player.debugFillHex }
+    #if DEBUG
+    var debugPlayerLastHiddenFill: String { player.debugLastHiddenFill ?? "none" }
+    #endif
     /// cra://debug's readout of the player's cards, front first (Discussion #761).
     var debugPlayerCards: [String] { player.debugCards }
     /// cra://debug?agentCards=<label>: the agent cards in the player's stack, front first (Discussion #1123).
@@ -281,10 +284,11 @@ final class SidebarView: NSView {
             Task { @MainActor in self?.observe() }
         }
         // Reduce transparency recolours the glass player at once, as it does the sidebar (Ady on Discord, 30 Nov 2026).
-        let playerLook = (style: store.settings.nowPlayingStyle, tint: store.settings.nowPlayingTint,
-                          glass: SidebarGlassSetting.shared.isOn, reduceTransparency: ReduceTransparency.shared.isOn)
-        player.setStyle(playerLook.style)
-        let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || space.id != lastSpaceID
+        let playerLook = (tint: store.settings.nowPlayingTint, glass: SidebarGlassSetting.shared.isOn,
+                          reduceTransparency: ReduceTransparency.shared.isOn)
+        player.setStyle(store.settings.nowPlayingStyle)
+        let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
+        let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || changingSpace
             || shownPlayerLook.map { $0 != playerLook } ?? true
         shownTheme = space.theme.shown
         shownPlayerLook = playerLook
@@ -312,12 +316,14 @@ final class SidebarView: NSView {
                                                 reduceTransparency: playerLook.reduceTransparency, floatingLift: floatingLift)
                 }
             }
-            // The default Arc card keeps its dark controls surface across opaque sidebar
-            // themes. Leave the optional theme tint, Island, and glass styling as they were.
-            let darkPlayer = palette.isDark || (playerLook.style == .arc && playerLook.tint == .arc && !palette.glass)
-            player.setTheme(shown.accent ?? shown.colors.first, dark: darkPlayer, tint: playerLook.tint,
+            // The theme observer can run before BrowserManager shows the committed Space's panes.
+            // A card for one of those panes is about to fade: don't repaint it in the new palette.
+            let returningPanes = changingSpace && player.shownCount > 0
+                ? Set(store.visiblePaneTabIDs(in: space.id, window: ui.windowID)) : []
+            player.setTheme(shown.accent ?? shown.colors.first, dark: palette.isDark, tint: playerLook.tint,
                             ground: NSColor(palette.playerGround), glass: glass(floatingLift: nil),
-                            floatingGlass: glass(floatingLift: FloatingSidebarController.glassLift(dark: palette.isDark)))
+                            floatingGlass: glass(floatingLift: FloatingSidebarController.glassLift(dark: palette.isDark)),
+                            retainingColorsFor: returningPanes)
             libraryHost?.palette = palette
             creationHost?.palette = palette
             newSpacePlus.ink = colors.textPrimary

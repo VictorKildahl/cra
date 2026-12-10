@@ -1,5 +1,5 @@
-# The Arc card stays dark when a player survives a swipe into a bright theme.
-# Both appearance controls and the floating sidebar keep the same contrasting glyphs.
+# Arc's card follows the Space palette. Returning to the playing page removes
+# the card; it must keep the bright Space's fill until that fade starts.
 budget rss=900 stalls50=35
 pace 0.3
 seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"websiteAppearance":"dark","nowPlayingTint":"arc","nowPlayingStyle":"arc","translucentSidebar":false,"sidebarSide":"left"}
@@ -29,29 +29,29 @@ cra://open?url=${PAGE}?n=chill
 wait 1
 cra://debug?nowPlaying=state&label=forced-dark
 expect-log Cra nowPlaying\[forced-dark\] card arc h=[0-9]+
-expect-log Cra nowPlaying\[forced-dark\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+expect-log Cra nowPlaying\[forced-dark\] tint=arc fill=#FBFBFE$
 cra://action/appearanceLight
 wait .6
 cra://debug?nowPlaying=state&label=forced-light
 expect-log Cra nowPlaying\[forced-light\] card arc h=[0-9]+
-expect-log Cra nowPlaying\[forced-light\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+expect-log Cra nowPlaying\[forced-light\] tint=arc fill=#FBFBFE$
 cra://debug?themeEditor=1
 wait .5
 cra://debug?themeEditor=appearance:dark
 wait .6
 cra://debug?nowPlaying=state&label=editor-dark
 expect-log Cra nowPlaying\[editor-dark\] card arc h=[0-9]+
-expect-log Cra nowPlaying\[editor-dark\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+expect-log Cra nowPlaying\[editor-dark\] tint=arc fill=#FBFBFE$
 cra://action/toggleSidebar
 wait .8
 cra://debug?floatingSidebar=hold
 wait .6
 cra://debug?nowPlaying=state&label=floating-dark
 expect-log Cra nowPlaying\[floating-dark\] card arc h=[0-9]+
-expect-log Cra nowPlaying\[floating-dark\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+expect-log Cra nowPlaying\[floating-dark\] tint=arc fill=#FBFBFE$
 
-# Back to the Space with the media in front. The default card surface is still dark
-# when its card is hidden, so it does not switch between light and dark at the handoff.
+# Returning to the dark Space changes the tray palette, but not the card that
+# is about to fade. Read that card's own fill, not the now-dark tray default.
 cra://debug?swipe=7,50&holdSwipe=120
 wait 1.8
 cra://debug?currentSpace=reached-source
@@ -60,3 +60,6 @@ cra://debug?nowPlaying=state&label=source-return
 expect-log Cra nowPlaying\[source-return\] 127\.0\.0\.1 playing=1
 expect-log Cra nowPlaying\[source-return\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
 reject-log Cra nowPlaying\[source-return\] card arc
+
+cra://debug?nowPlaying=lastHiddenFill&label=source-return
+expect-log Cra nowPlaying\[source-return\] last-hidden-fill=#FBFBFE$

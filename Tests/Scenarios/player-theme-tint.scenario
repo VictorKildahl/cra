@@ -1,5 +1,5 @@
 # Settings ▸ Tabs ▸ "Player in the space's colour" (Ideas #366, whyady): the now-playing cards take the
-# sidebar's own colour under a selected tab's white instead of the Arc card's dark fill. Off is Arc's, and
+# sidebar's own colour under a selected tab's white instead of Arc's near-white or black. Off is Arc's, and
 # switching it recolours the cards at once on a dark space and a light one, and back.
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -18,4 +18,4 @@ expect-log Cra nowPlaying\[theme-light\] tint=theme fill=#E7E8F6
 cra://debug?nowPlayingTint=arc
 wait 0.5
 cra://debug?nowPlaying=state&label=arc-light
-expect-log Cra nowPlaying\[arc-light\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+expect-log Cra nowPlaying\[arc-light\] tint=arc fill=#FBFBFE
