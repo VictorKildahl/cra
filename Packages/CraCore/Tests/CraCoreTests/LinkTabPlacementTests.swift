@@ -33,8 +33,16 @@ struct LinkTabPlacementTests {
             return add(t)
         }
 
-        func slot(below source: UUID, afterEarlierLinks: Bool = true) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks) { items[$0] }
+        func slot(below source: UUID, afterEarlierLinks: Bool = true,
+                  closed: ((UUID) -> SidebarItem?)? = nil) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, closed: closed) { items[$0] }
+        }
+
+        /// Closes the tab `id`: it leaves its row, and the copy the Archive keeps of it comes back.
+        mutating func close(_ id: UUID) -> SidebarItem {
+            let tab = items.removeValue(forKey: id)!
+            items[tab.parentID!]!.children.removeAll { $0 == id }
+            return tab
         }
 
         /// A link's tab that `source` opens, as the app opens it: in the slot below `source`, else at the end of Today,
@@ -139,6 +147,55 @@ struct LinkTabPlacementTests {
         #expect(LinkTabPlacement.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: false).first
                 == .belowSource(afterEarlierLinks: true))
         #expect(s.slot(below: a) == .init(parent: s.today, index: 6))
+    }
+
+    /// The links of a closed tab stay in its opener's list. A opened 1 and 2, 1 opened 1a and 1b, 1a opened 1ai, and 1
+    /// closed: its copy in the Archive says A opened it, so A's next link goes after 2, not above 1a. With 1a closed too,
+    /// 1ai's copies lead to A through both. Arc and Dia measured a closed last tab only; a middle one is inferred.
+    @Test func aClosedTabsLinksStayInItsOpenersList() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.tab("1", in: s.today, from: a)
+        let oneA = s.tab("1a", in: s.today, from: one)
+        s.tab("1ai", in: s.today, from: oneA)
+        s.tab("1b", in: s.today, from: one)
+        s.tab("2", in: s.today, from: a)
+        var archive = [one: s.close(one)]
+        #expect(s.order(s.today) == ["A", "1a", "1ai", "1b", "2"])
+        #expect(s.slot(below: a, closed: { archive[$0] }) == .init(parent: s.today, index: 5))
+        archive[oneA] = s.close(oneA)
+        #expect(s.slot(below: a, closed: { archive[$0] }) == .init(parent: s.today, index: 4))
+    }
+
+    /// With new tabs at the top, Today reads each page above its links: P2, x, y, then P1, a, b. P1 closed, and its copy
+    /// says no tab opened it, so a and b are P1's and end P2's list. Only when P2 opened P1 are they in it.
+    @Test func anOrphanOfAnotherPageEndsTheList() {
+        var s = Sidebar()
+        let p2 = s.tab("P2", in: s.today)
+        s.tab("x", in: s.today, from: p2)
+        s.tab("y", in: s.today, from: p2)
+        let p1 = s.tab("P1", in: s.today)
+        s.tab("a", in: s.today, from: p1)
+        s.tab("b", in: s.today, from: p1)
+        var archive = [p1: s.close(p1)]
+        #expect(s.slot(below: p2, closed: { archive[$0] }) == .init(parent: s.today, index: 3))
+        if case .tab(var d)? = archive[p1]?.data { d.referrerID = p2; archive[p1]?.data = .tab(d) }
+        #expect(s.slot(below: p2, closed: { archive[$0] }) == .init(parent: s.today, index: 5))
+    }
+
+    /// A closed opener that nothing keeps a copy of (an empty tab, one the Archive let go) ends the list, as before, and
+    /// so do copies whose openers go round in a loop.
+    @Test func aGoneOpenerNothingHoldsEndsTheList() {
+        var s = Sidebar()
+        let a = s.tab("A", in: s.today)
+        let one = s.tab("1", in: s.today, from: a)
+        s.tab("1a", in: s.today, from: one)
+        _ = s.close(one)
+        #expect(s.slot(below: a, closed: { _ in nil }) == .init(parent: s.today, index: 1))
+        #expect(s.slot(below: a) == .init(parent: s.today, index: 1))
+        var looped = SidebarItem.tab("loop", parent: s.today)
+        if case .tab(var d) = looped.data { d.referrerID = looped.id; looped.data = .tab(d) }
+        #expect(s.slot(below: a, closed: { _ in looped }) == .init(parent: s.today, index: 1))
     }
 
     /// A split's panes share one list: a link from the right pane goes after the left pane's, below the split.

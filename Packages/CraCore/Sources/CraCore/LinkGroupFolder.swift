@@ -31,14 +31,16 @@ public enum LinkGroupFolder {
     /// pane of a split there, whose whole split takes the tab's place, as one row (#1339). A pinned tab or a favorite
     /// joins its link group in `today` (the folder's `linkGroupSource`), or gathers `pending`, the tab its last link opened
     /// while that's still loose in Today; with neither, its link opens loose (`.none`) and becomes the pending one. A pane
-    /// of a pinned split and a tab in a folder of its own in Today open as they always have.
+    /// of a pinned split and a tab in a folder of its own in Today open as they always have. `closed` gives a closed tab's
+    /// copy, which says who opened it (`LinkTabPlacement.afterList`).
     public static func plan(source: UUID, item: (UUID) -> SidebarItem?, folderTitles: Set<String>, today: UUID?,
-                            pending: UUID?) -> Plan {
+                            pending: UUID?, closed: ((UUID) -> SidebarItem?)? = nil) -> Plan {
         let row = row(of: source, item: item)
         guard let it = item(row), it.isTab || it.isSplit, let parentID = it.parentID, let parent = item(parentID) else { return .none }
         if parent.isLinkGroup {
             let start = parent.children.firstIndex(of: row).map { $0 + 1 } ?? parent.children.count
-            let index = LinkTabPlacement.afterList(of: LinkTabPlacement.listRoots(of: it), in: parent, from: start, item: item)
+            let index = LinkTabPlacement.afterList(of: LinkTabPlacement.listRoots(of: it), in: parent, from: start, closed: closed,
+                                                   item: item)
             return .append(folder: parentID, index: index)
         }
         if case .today? = parent.container, let at = parent.children.firstIndex(of: row) {

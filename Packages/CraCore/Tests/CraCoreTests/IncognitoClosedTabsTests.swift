@@ -25,6 +25,18 @@ struct IncognitoClosedTabsTests {
         #expect(tabs.reopen(in: two) == nil && tabs.count(in: two) == 0, "a closed window's tabs go with it")
     }
 
+    /// A closed tab is found by its id in any window's list, so a link's place can read who opened it
+    /// (LinkTabPlacement.afterList), as an Archive entry tells it for a tab closed in a normal window.
+    @Test func aClosedTabIsFoundByItsID() {
+        let one = UUID(), two = UUID()
+        var tabs = IncognitoClosedTabs()
+        let a = closed("https://a.example", in: one), b = closed("https://b.example", in: two)
+        tabs.closed(a)
+        tabs.closed(b)
+        #expect(tabs.item(a.id) == a.item && tabs.item(b.id) == b.item)
+        #expect(tabs.item(UUID()) == nil)
+    }
+
     /// A tab with no space to go back to is not kept, and the list keeps only the newest, as Chrome's 25.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1369"))
     func theListKeepsTheNewestAndOnlyTabsOfAWindow() {

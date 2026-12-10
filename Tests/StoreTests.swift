@@ -147,6 +147,7 @@ enum StoreTests {
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
             { pinnedLinkGroupsGather() },
+            { aClosedTabsLinksStayInTheList() },
             { aCommandClickGroupThatGetsAFolderStays() },
             { try arcSplitViewsImportAsSplits() },
             { try arcSpaceWithoutAnIconImportsAsADot() },
@@ -3174,6 +3175,28 @@ enum StoreTests {
         expect(store.item(v4.id)?.parentID == store.item(v5.id)?.parentID && store.item(v5.id)?.parentID.flatMap(store.item)?.title == "Group 1",
                "and the one after gathers it into a new Group 1")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    /// The links of a closed tab stay in its opener's list: A opens 1 and 2, 1 opens 1a and 1b, A opens 3, and 1 closes.
+    /// Its Archive entry says A opened it, so A's next link goes after 3, not above 1a (LinkTabPlacement.afterList).
+    @MainActor
+    private static func aClosedTabsLinksStayInTheList() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Closed opener", emoji: "🔗", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Closed opener") }
+        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        func click(from tab: UUID, _ url: String) -> SidebarItem? {
+            guard let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true) else { return nil }
+            return store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: tab)
+        }
+        let a = store.createTab(url: "https://a.example/", in: sid, select: false)
+        guard let one = click(from: a.id, "https://one.example/"), click(from: a.id, "https://two.example/") != nil,
+              click(from: one.id, "https://one.example/a") != nil, click(from: one.id, "https://one.example/b") != nil,
+              click(from: a.id, "https://three.example/") != nil else { return expect(false, "set up: A's links have a slot below it") }
+        store.archiveTab(one.id, reason: .manual)
+        let at = store.children(of: today).map(\.id).firstIndex(of: a.id) ?? -1
+        let slot = store.linkTabSlot(below: a.id, afterEarlierLinks: true)
+        expect(slot?.parent == today && slot.map { $0.index - at } == 5, "A's next link goes after 1a, 1b, 2 and 3")
     }
 
     /// Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group that gets a folder inside it, by New Folder Inside or

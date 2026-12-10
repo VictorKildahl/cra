@@ -36,6 +36,15 @@ public struct IncognitoClosedTabs: Equatable {
         return last
     }
 
+    /// The tab `id` as it was when it closed, in any window's list: a link's place reads who opened it
+    /// (LinkTabPlacement.afterList), as it reads an Archive entry.
+    public func item(_ id: UUID) -> SidebarItem? {
+        for list in bySpace.values {
+            if let entry = list.last(where: { $0.id == id }) { return entry.item }
+        }
+        return nil
+    }
+
     /// The window showing `space` closed: what was closed in it goes too.
     public mutating func forget(_ space: UUID) { bySpace[space] = nil }
 }
