@@ -134,7 +134,6 @@ final class PictureInPictureChrome {
         }
     }
 
-    /// Cra is no longer in front for the window only: the user is using it, or it went behind.
     /// Back to the video's tab (a double click, or the Back to Tab button): the user is going into Cra, so the window
     /// stops being the focused one before the tab's window takes the keys, and a window manager follows them there.
     func backToTab() {
@@ -142,6 +141,7 @@ final class PictureInPictureChrome {
         actions?.backToTab()
     }
 
+    /// Cra is no longer in front for the window only: the user is using it, or it went behind.
     private func endFront(_ change: (inout PictureInPictureFront) -> Void) {
         guard front.inFrontForWindow else { return }
         change(&front)
