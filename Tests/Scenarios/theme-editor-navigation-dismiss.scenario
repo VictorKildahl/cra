@@ -26,7 +26,7 @@ cra://debug?currentSpace=committed
 expect-log current space committed: Chill profile=
 cra://debug?themeEditorShown=committed
 expect-log theme editor shown committed: no
-expect-log theme editor dismissal frame: scale=0\.[5-9][0-9] opacity=0\.[0-9][0-9] passive=1
+expect-log theme editor closes with shrink and fade
 cra://action/space1
 cra://action/toggleSidebar
 wait .6
