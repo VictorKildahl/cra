@@ -857,6 +857,10 @@ extension MainWindowController {
     }
 
     private func settleLibrary(from r: CGFloat, velocity: CGFloat, to target: CGFloat) {
+        // Arc begins pulling in the editor on a committed release, while the Library is still
+        // moving. Waiting for finishLibrarySwipe left it full-size over an almost-open Library.
+        // A release back to the same surface (a cancelled swipe) keeps the editor.
+        if (target >= 1) != (sidebarUI.libraryPage != nil) { dismissSpaceStyleEditor() }
         libraryMaskTrailFrames = 0
         librarySettleFrames = 0
         let clock = SettleClock(started: CACurrentMediaTime())

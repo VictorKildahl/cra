@@ -41,8 +41,17 @@ cra://debug?hiddenLibraryReveal=lift
 wait .65
 cra://debug?themeEditorShown=library-cancel
 expect-log theme editor shown library-cancel: yes School
-cra://debug?hiddenLibraryReveal=0.96
+cra://debug?hiddenLibraryReveal=0.68
+# Sample early in the settle: the editor is already closing even though the
+# Library has not docked yet. On an aborted gesture above it remained open.
+pace .03
 cra://debug?hiddenLibraryReveal=lift
+wait .12
+cra://debug?themeEditorShown=library-settling
+cra://debug?libraryShown=library-settling
+expect-log theme editor shown library-settling: no
+expect-log library shown library-settling: closed
+pace .3
 wait .65
 cra://debug?themeEditorShown=library-commit
 expect-log theme editor shown library-commit: no
