@@ -11,8 +11,8 @@ cra://open?url=${ORIGIN}/ask.html
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://action/find
+# Asked once Ask on Page can: on GitHub's virtual Mac a question sent before then was dropped (messages=0, 9 Dec 2026).
+until-log cra://debug?askOnPage=ready ask ready: enabled=true canAsk=true
 cra://debug?ask=Please repeat the page, then tell me about StandBy.
-wait 4
 expect-log Ask on Page: the answer repeated the page; asking again
-cra://debug?askOnPage=echo
-expect-log ask echo: enabled=true canAsk=true messages=1 finished=true quotes=1 .*height=[0-9]+$
+until-log cra://debug?askOnPage=echo ask echo: enabled=true canAsk=true messages=1 finished=true quotes=1 .*height=[0-9]+$

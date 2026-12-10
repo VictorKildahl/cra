@@ -3,9 +3,31 @@ import SwiftUI
 /// Settings ▸ Tabs ▸ Memory ▸ "Always keep these sites active" (GitHub #458): Arc's list at
 /// arc://settings/performance, drawn as Air Traffic Control's sheet is. Chrome's dialog adds a typed
 /// address or a site from "Currently open sites"; here Add Site's menu offers both. Each row is the
-/// address, whether its subdomains count, and a remove button.
+/// address, whether its subdomains count, and a remove button. The same sheet edits Dark websites' sites kept
+/// light (#1452), given its list and its words.
 struct KeepActiveSitesView: View {
+    /// What the sheet says: its title and subtitle, what an empty list shows and the note under the list.
+    struct Copy {
+        var title: String
+        var subtitle: String
+        var empty: String
+        var footnote: String
+
+        static let keepActive = Copy(
+            title: "Always keep these sites active",
+            subtitle: "Their tabs stay in memory and keep running while hidden.",
+            empty: "Tabs on the sites you add here are never put to sleep or frozen, however long they stay hidden.",
+            footnote: "“example.com” with its subdomains also covers app.example.com, never notexample.com. The same list is at chrome://settings/performance.")
+        static let keptLight = Copy(
+            title: "Sites kept light",
+            subtitle: "Dark websites leaves their pages as the site draws them.",
+            empty: "Pages on the sites you add here are never drawn dark. The Site Control Center’s Dark Website switch adds and removes the site you’re on.",
+            footnote: "“example.com” with its subdomains also covers app.example.com, never notexample.com.")
+    }
+
     @Environment(SidebarStore.self) private var store
+    var list: WritableKeyPath<AppSettings, [KeepActiveSite]> = \.keepActiveSites
+    var copy = Copy.keepActive
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedSite: UUID?
 
@@ -13,8 +35,8 @@ struct KeepActiveSitesView: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Always keep these sites active").font(.system(size: 13, weight: .bold))
-                    Text("Their tabs stay in memory and keep running while hidden.")
+                    Text(copy.title).font(.system(size: 13, weight: .bold))
+                    Text(copy.subtitle)
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -33,7 +55,7 @@ struct KeepActiveSitesView: View {
             Divider()
             sites
             Divider()
-            Text("“example.com” with its subdomains also covers app.example.com, never notexample.com. The same list is at chrome://settings/performance.")
+            Text(copy.footnote)
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,7 +64,7 @@ struct KeepActiveSitesView: View {
         .padding(.horizontal, 24)
         .frame(width: 508, height: 440)
         .onAppear { DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
-        .onDisappear { store.settings.tidyKeepActiveSites() }
+        .onDisappear { store.settings[keyPath: list] = KeepActiveSite.tidied(store.settings[keyPath: list]) }
     }
 
     /// Chrome's two ways in: an address typed into a new row, or a site a tab has open now.
@@ -69,7 +91,7 @@ struct KeepActiveSitesView: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
                 VStack(spacing: 12) {
-                    ForEach(store.settings.keepActiveSites) { site in
+                    ForEach(store.settings[keyPath: list]) { site in
                         siteRow(site.id).id(site.id)
                     }
                 }
@@ -78,14 +100,14 @@ struct KeepActiveSitesView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay {
-                if store.settings.keepActiveSites.isEmpty {
-                    Text("Tabs on the sites you add here are never put to sleep or frozen, however long they stay hidden.")
+                if store.settings[keyPath: list].isEmpty {
+                    Text(copy.empty)
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 300)
                 }
             }
-            .onChange(of: store.settings.keepActiveSites.last?.id) { _, id in
+            .onChange(of: store.settings[keyPath: list].last?.id) { _, id in
                 guard let id else { return }
                 withAnimation { proxy.scrollTo(id, anchor: .bottom) }
             }
@@ -122,7 +144,7 @@ struct KeepActiveSitesView: View {
         for item in store.allTabs() where !store.isIncognito(item: item.id) {
             // www. dropped: example.com with its subdomains covers www.example.com and the rest.
             guard let url = item.tab?.url, url.hasPrefix("http"), let host = AppSettings.siteKey(for: url),
-                  !store.settings.keepsActive(url: url) else { continue }
+                  !store.settings[keyPath: list].contains(where: { $0.matches(url: url) }) else { continue }
             counts[host, default: 0] += 1
         }
         return counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(20).map(\.key)
@@ -130,21 +152,23 @@ struct KeepActiveSitesView: View {
 
     private func binding<T>(_ id: UUID, _ key: WritableKeyPath<KeepActiveSite, T>) -> Binding<T> {
         Binding(
-            get: { store.settings.keepActiveSites.first { $0.id == id }.map { $0[keyPath: key] } ?? KeepActiveSite(host: "")[keyPath: key] },
+            get: { store.settings[keyPath: list].first { $0.id == id }.map { $0[keyPath: key] } ?? KeepActiveSite(host: "")[keyPath: key] },
             set: { value in
-                guard let i = store.settings.keepActiveSites.firstIndex(where: { $0.id == id }) else { return }
-                store.settings.keepActiveSites[i][keyPath: key] = value
+                guard let i = store.settings[keyPath: list].firstIndex(where: { $0.id == id }) else { return }
+                var sites = store.settings[keyPath: list]
+                sites[i][keyPath: key] = value
+                store.settings[keyPath: list] = sites
             })
     }
 
     private func addSite(_ host: String) {
         let site = KeepActiveSite(host: host)
-        store.settings.keepActiveSites.append(site)
+        store.settings[keyPath: list].append(site)
         if host.isEmpty { focusedSite = site.id }
     }
 
     private func removeSite(_ id: UUID) {
         if focusedSite == id { focusedSite = nil }
-        store.settings.keepActiveSites.removeAll { $0.id == id }
+        store.settings[keyPath: list].removeAll { $0.id == id }
     }
 }

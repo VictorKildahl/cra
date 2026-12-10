@@ -18,7 +18,8 @@ wait 1
 # stood still to jump (until #1069 it went a frame's way, 0-35 %, after standing still through the hold).
 cra://debug?swipe=-30,6&releaseStall=80
 wait 1
-expect-log space settle: the first frame went ([4-9][0-9]|100) % of the way, ([89][0-9]|1[0-9][0-9]) ms after the release
+# Up to 299 ms: GitHub's virtual Mac drew the first frame 196-200 ms after the 80 ms hold (9 Dec 2026).
+expect-log space settle: the first frame went ([4-9][0-9]|100) % of the way, ([89][0-9]|[12][0-9][0-9]) ms after the release
 cra://debug?themeShown=work
 expect-log Cra theme shown work: space=Work
 # And back without a stall.

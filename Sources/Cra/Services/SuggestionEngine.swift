@@ -31,7 +31,7 @@ struct Suggestion: Identifiable, Equatable {
     var loose = false
     /// A search engine's suggestion that is an address (a `.history` row the user may never have visited).
     var fromSearchEngine = false
-    /// A space's row: the space's name, drawn in a pill after "Focus on" with its emoji (`trailing`), as Arc does.
+    /// A space's row: the space's name, drawn in a pill after "Focus on" with its icon, as Arc does.
     var pillName: String? = nil
     /// A site the user may never have been to, whose icon is not asked for (SiteIconQueue): anything but
     /// one of the user's tabs, archived tabs or visited pages.
@@ -265,17 +265,19 @@ final class SuggestionEngine {
     }
 
     /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
-    /// while the bar is open, as it changes the icon of every group (`cards`).
-    private var folderRows: (space: UUID, cards: Bool, rows: [Suggestion])?
+    /// or Site icons on folders while the bar is open, as either changes the icon of every group (`cards`, `siteIcons`).
+    private var folderRows: (space: UUID, cards: Bool, siteIcons: Bool, rows: [Suggestion])?
 
     private func searchableFolders(in space: Space) -> [Suggestion] {
-        let cards = store.settings.folderCards
-        if let folderRows, folderRows.space == space.id, folderRows.cards == cards { return folderRows.rows }
+        let cards = store.settings.folderCards, siteIcons = store.settings.siteIconsOnFolders
+        if let folderRows, folderRows.space == space.id, folderRows.cards == cards, folderRows.siteIcons == siteIcons {
+            return folderRows.rows
+        }
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
                 // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
-                let icon = GroupIcon.shown(folder, item: store.item, cards: cards).commandBar
+                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
                                        title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
                                        url: nil, faviconKey: icon.key,
@@ -285,7 +287,7 @@ final class SuggestionEngine {
         }
         collect(in: space.pinnedContainerID)
         collect(in: space.todayContainerID)
-        folderRows = (space.id, cards, rows)
+        folderRows = (space.id, cards, siteIcons, rows)
         return rows
     }
 
@@ -659,7 +661,7 @@ final class SuggestionEngine {
             let s = max(nameScore(title, triggers: [space.title.lowercased()]), CommandBarRanking.namesSpace(q, name: space.title) ? 68 : 0)
             if s > 0 && space.id != (spaceShown ?? store.focusedSpaceID) {
                 var row = Suggestion(id: "space:\(space.id)", kind: .switchSpace(space.id), title: title,
-                                     subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: space.emoji, score: s)
+                                     subtitle: "Space", url: nil, faviconKey: nil, symbol: nil, trailing: nil, score: s)
                 row.pillName = space.title
                 out.append((row, 0))
             }
@@ -667,7 +669,7 @@ final class SuggestionEngine {
                 let m = nameScore("Move Tab to \(space.title)", triggers: ["move"])
                 if m > 0 {
                     out.append((Suggestion(id: "move:\(space.id)", kind: .moveToSpace(space.id), title: "Move Tab to \(space.title)",
-                                           subtitle: "Space", url: nil, faviconKey: nil, symbol: "arrow.right.square", trailing: space.emoji, score: m - 5), 0))
+                                           subtitle: "Space", url: nil, faviconKey: nil, symbol: "arrow.right.square", trailing: nil, score: m - 5), 0))
                 }
             }
         }
@@ -682,7 +684,7 @@ final class SuggestionEngine {
                     : name.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0.hasPrefix(q) } ? 68 : 0
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5), 0))
+                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))
                 }
             }
         }
@@ -771,6 +773,7 @@ final class SuggestionEngine {
         case .archived(let id) where s.id.hasPrefix("arch:"):
             guard let entry = store.archive.first(where: { $0.id == id }) else { break }
             let spaceName = entry.sourceSpaceID.flatMap { store.space($0)?.title } ?? ""
+            s.spaceID = spaceName.isEmpty ? nil : entry.sourceSpaceID
             s.subtitle = ["Archived \(Self.relative(entry.archivedAt))", spaceName, Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
         case .history where s.id.hasPrefix("hist:"):
             s.subtitle = Self.humanURL(s.url ?? "")

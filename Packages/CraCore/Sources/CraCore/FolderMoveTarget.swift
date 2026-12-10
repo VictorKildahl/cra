@@ -22,7 +22,8 @@ public struct FolderMoveTarget: Equatable, Sendable {
     public var name: String { path.last ?? "" }
 
     /// Arc's row: "Pin to JYSK / Blandet / Release".
-    public var title: String { "Pin to " + path.joined(separator: " / ") }
+    public var title: String { Self.titlePrefix + path.joined(separator: " / ") }
+    public static let titlePrefix = "Pin to "
 
     /// How deep the folder sits in its space's pinned section: 0 at the top, 1 inside a folder, and so on.
     public var depth: Int { max(0, path.count - 2) }

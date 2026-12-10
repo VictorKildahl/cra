@@ -1,0 +1,6 @@
+# promise: #1453
+# Create a new Profile with Sync off keeps Arc's line: profiles are not synced between computers (GitHub #1453).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://action/newProfile
+expect-log new profile dialog: Profiles are \*not synced\* between computers\.$

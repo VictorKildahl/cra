@@ -15,6 +15,9 @@ import Foundation
 ///   names Cra. Chromium pages don't get it: Chromium routes their handlers itself
 ///   (`Cra.mediaSession`, like Arc), which also finds a handler the page registered before a
 ///   wrapper could be in place (the first page of a new tab).
+/// - `outside()` / `seekOutside(i, by, to)`: in a WebKit page, the clocks of the media the page played from
+///   elements it never added to the document (Spotify's track), from the same wrapper, so the sidebar player
+///   reads and moves the track, not the muted clip Spotify loops in the page. Empty in Chromium.
 /// - `drm`, `drmNext()`: the page asked for Widevine (navigator.requestMediaKeySystemAccess), in
 ///   any of its frames: the Site Control Center then offers to play the site in Safari's engine,
 ///   and a mixed site's page (YouTube) is asked about its protected video
@@ -32,19 +35,41 @@ enum PageScript {
     private static let channel = "c" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
 
     /// The page's world in WebKit: the media session wrapper.
+    ///
+    /// It also keeps the last media elements the page told to play, weakly: Spotify plays its track from an element
+    /// it never adds to the page, beside a muted clip that loops in it, so the player could only read the clip. Asked
+    /// `media?`, it answers the clocks of those that are outside the document, newest first (`NowPlayingMedia`), and
+    /// `seek:<index>:<by>:<to>` moves one of them, as the player's bar and skips move an element in the page.
     static let mediaSessionWrapper = """
     (() => {
       const proto = window.MediaSession?.prototype, set = proto?.setActionHandler;
-      if (!set) return;
       const handlers = {};
-      Object.defineProperty(proto, 'setActionHandler', { configurable: true, writable: true,
+      if (set) Object.defineProperty(proto, 'setActionHandler', { configurable: true, writable: true,
         value: { setActionHandler(action, handler) {
           if (handler) handlers[action] = handler; else delete handlers[action];
           return set.call(this, action, handler);
         } }.setActionHandler });
+      const media = window.HTMLMediaElement?.prototype, play = media?.play, played = [];
+      if (play && window.WeakRef) Object.defineProperty(media, 'play', { configurable: true, writable: true,
+        value: { play() {
+          const kept = played.filter(r => { const m = r.deref(); return m && m !== this; });
+          kept.push(new WeakRef(this));
+          played.splice(0, played.length, ...kept.slice(-16));
+          return play.apply(this, arguments);
+        } }.play });
+      const outside = () => played.map(r => r.deref()).filter(m => m && !m.isConnected).reverse();
+      const clock = m => ({ paused: m.paused, ended: m.ended, muted: m.muted, volume: m.volume, currentTime: m.currentTime,
+        duration: isFinite(m.duration) ? m.duration : m.duration === Infinity ? -1 : null, playbackRate: m.playbackRate });
       addEventListener('\(channel)', e => {
-        if (e.detail === '?') return dispatchEvent(new CustomEvent('\(channel)r', { detail: Object.keys(handlers).join(',') }));
-        try { handlers[e.detail]?.({ action: e.detail }); } catch {}
+        const d = e.detail;
+        if (d === '?') return dispatchEvent(new CustomEvent('\(channel)r', { detail: Object.keys(handlers).join(',') }));
+        if (d === 'media?') return dispatchEvent(new CustomEvent('\(channel)m', { detail: JSON.stringify(outside().map(clock)) }));
+        if (typeof d === 'string' && d.startsWith('seek:')) {
+          const [, i, by, to] = d.split(':'), m = outside()[Number(i)];
+          if (m) m.currentTime = Math.max(0, Math.min(isFinite(m.duration) ? m.duration : Infinity, to === 'null' ? m.currentTime + Number(by) : Number(to)));
+          return;
+        }
+        try { handlers[d]?.({ action: d }); } catch {}
       });
     })();
     """
@@ -328,6 +353,14 @@ enum PageScript {
       \(WidevineSignal.isolatedWorld(channel: channel))
       cra.send = action => dispatchEvent(new CustomEvent('\(channel)', { detail: action }));
       cra.query = () => (cra.send('?'), cra.handlers);
+      // What plays outside the document, from the page world's wrapper (Safari's engine only; none in Chromium):
+      // clocks, -1 a live length and null an unknown one, as NowPlayingMedia reads an element.
+      addEventListener('\(channel)m', e => {
+        try { cra.outsideMedia = JSON.parse(e.detail).map(c => ({ ...c, duration: c.duration === -1 ? Infinity : c.duration ?? NaN })); }
+        catch { cra.outsideMedia = []; }
+      });
+      cra.outside = () => (cra.outsideMedia = [], cra.send('media?'), cra.outsideMedia);
+      cra.seekOutside = (i, by, to) => cra.send('seek:' + i + ':' + by + ':' + to);
       if (window.top === window) try {
         const lt = cra.lt = { n: 0, t: 0, d: [] };
         new PerformanceObserver(list => {

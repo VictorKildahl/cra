@@ -1,0 +1,20 @@
+# promise: #1172
+# A running download's speed shows on hover on Library ▸ Downloads (Arc's tip after the pointer rests 1.6 s). Every
+# progress report rebuilt the whole list, many times a second: each rebuild took the hovered row's tip out of the
+# window and started its wait again, so the speed never showed (beOne61, 0.1.66). Progress now refreshes the rows in
+# place: over 2.5 s of a trickling download no row's tip leaves the window, and the row's tip reads the speed.
+home
+budget rss=600 stalls50=8
+cra://open?url=${PAGE}
+wait 2
+cra://open?url=${TRICKLE}/trickle.bin
+wait 4
+cra://debug?downloadState=running
+expect-log download state running: running=true
+cra://debug?libraryButtonClick=bin
+wait 1
+cra://debug?libraryShown=bin
+expect-log library shown bin: downloads
+cra://debug?libraryTipStays=running
+expect-log library tip stays running: detached=0 inPlace=[1-9][0-9]* tip=[0-9.]+ (bytes|KB|MB)/s$
+cra://debug?download=cancel

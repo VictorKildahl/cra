@@ -10,7 +10,7 @@ cra://action/toggleSidebar
 wait 1
 cra://debug?floatingSidebar=1
 wait 1
-expect-log floating sidebar backdrop: dark material, .*edge none$
+expect-log floating sidebar backdrop: dark material, .*edge none(, ground .*)?$
 cra://debug?floatingSidebar=0
 wait 1
 cra://action/toggleSidebar

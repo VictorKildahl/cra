@@ -12,8 +12,9 @@ public enum NowPlayingStyle: String, Codable, Sendable, CaseIterable {
 
 /// What a page's media session (`navigator.mediaSession.metadata`) and its playing media element say, as
 /// PageScript's isolated world reads them (`NowPlayingMedia.script`). Everything is optional: a page without a
-/// media session has only its element's clock, and audio a page made with `new Audio()` and never added has
-/// no element to read.
+/// media session has only its element's clock. Audio a page made with `new Audio()` and never added is read in
+/// Safari's engine, whose page world keeps the elements it was told to play (`window.__cra.outside()`); in
+/// Chromium it has no element to read.
 public struct NowPlayingMedia: Equatable, Sendable {
     public struct Artwork: Equatable, Sendable {
         public var src: String
@@ -52,16 +53,35 @@ public struct NowPlayingMedia: Equatable, Sendable {
         self.paused = paused
     }
 
+    /// Which of a page's media elements the player reads, as a JS function: it takes candidates
+    /// (`{paused, ended, muted, volume, currentTime}`) and answers the index of the one that plays and can be
+    /// heard, else the one that played, hasn't ended and can be heard (paused from the card), else the one that plays, else the
+    /// one that played, else the first; -1 for none. Spotify in Safari's engine plays a muted 7 s clip on a loop in
+    /// the page and the track from an element it never adds: the clip played first, so the player showed its clock
+    /// going 0 to 7 s over and over, and showed it again once the track was paused.
+    public static let choose = """
+    (list => {
+      const playing = x => !x.paused && !x.ended, heard = x => !x.muted && x.volume > 0;
+      let i = list.findIndex(x => playing(x) && heard(x));
+      if (i < 0) i = list.findIndex(x => x.currentTime > 0 && !x.ended && heard(x));
+      if (i < 0) i = list.findIndex(playing);
+      if (i < 0) i = list.findIndex(x => x.currentTime > 0);
+      return list.length ? Math.max(0, i) : -1;
+    })
+    """
+
     /// Run in the page's isolated world: the media session's metadata (DOM objects are shared between worlds)
-    /// and the element that plays, else the one that played, else the first. A page whose media session names no
+    /// and the element `choose` picks among the document's and, in Safari's engine, those playing outside it
+    /// (`window.__cra.outside()`, PageScript: their clocks, a length of -1 for a live one). A page whose media session names no
     /// artwork (Bandcamp sets none) offers its og:image, an album's cover there. A YouTube live stream, whose
     /// element says a finite length, is reported live while YouTube's player shows its Live badge. A JSON string, or "" when there is
     /// neither metadata nor an element. `duration` is -1 for a live stream (Infinity has no JSON).
     public static let script = """
     (() => {
       const md = navigator.mediaSession ? navigator.mediaSession.metadata : null;
-      const media = [...document.querySelectorAll('video,audio')];
-      const m = media.find(x => !x.paused && !x.ended) ?? media.find(x => x.currentTime > 0) ?? media[0];
+      const outside = window.__cra && window.__cra.outside ? window.__cra.outside() : [];
+      const media = [...document.querySelectorAll('video,audio')].concat(outside);
+      const m = media[\(choose)(media)];
       if (!md && !m) return '';
       let art = md && md.artwork ? [...md.artwork].map(a => ({ src: String(a.src || ''), sizes: String(a.sizes || '') })) : [];
       const og = document.querySelector('meta[property="og:image"]');

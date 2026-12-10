@@ -748,7 +748,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// tab.
     private func groupIcon(_ item: SidebarItem, cards: Bool, palette: SpacePalette, incognito: Bool,
                            visible: @autoclosure () -> Bool) -> (icon: GroupIcon, image: NSImage?, flip: Bool) {
-        let shown = GroupIcon.shown(item, item: store.item, cards: cards)
+        let shown = GroupIcon.shown(item, item: store.item, cards: cards, siteIcons: store.settings.siteIconsOnFolders)
         let key: String?
         switch shown {
         case .picked(let k): key = k

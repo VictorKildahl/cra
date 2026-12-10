@@ -1,0 +1,14 @@
+# promise: #1453
+# Create a new Profile with Sync on (reported on Discord, GitHub #1453): the line under the name says the profile syncs to
+# the other Macs and its logins and history don't, not Arc's "Profiles are not synced between computers", which Sync
+# made untrue. iCloud stands in as a folder (CRA_SYNC_ICLOUD_DIR).
+env CRA_SYNC_ICLOUD_DIR=/private/tmp/cra-scenario-1453-icloud
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sync.json {"location": {"iCloud": {}}, "devices": []}
+wait 2
+cra://debug?sync=on
+expect-log sync on: .*
+cra://action/newProfile
+expect-log new profile dialog: Profiles \*sync\* to your other Macs, not their logins or history\.$
+reject-log new profile dialog: Profiles are \*not synced\*

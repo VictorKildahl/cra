@@ -14,4 +14,6 @@ pace 0.15
 repeat 50 cra://action/nextTab
 repeat 50 cra://action/closeTab   # the first page stays
 wait 3
-helpers settle 2
+# Reaped is the point, not how fast: GitHub's virtual Mac still had 11-15 helpers 5 s after the fifty closed, and 10
+# (baseline 7) after 23 s (9 Dec 2026).
+helpers settle 2 40

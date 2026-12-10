@@ -3,6 +3,7 @@
 # and count them occluded. It went by the theme alone (palette.vibrant) and stayed see-through. Active again, the
 # window is see-through. Power saving's shadow follows the window's own opacity: an opaque window keeps the shadow.
 # promise: #1068
+requires layer-backdrop the window goes opaque on the flat fill the CABackdropLayer path draws (WindowOpacity); the material path has no drawn backdrop (9 Dec 2026)
 env CRA_TEST_BACKGROUND=0
 budget rss=900 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

@@ -1,6 +1,7 @@
 # promise: #1420
 # The floating panel blends the material underneath the colour during a Space swipe.
 requires layer-backdrop this scenario checks the calibrated ground
+requires real-mac its smoothness check needs the display's every frame; GitHub's virtual Mac draws about 20 a second, so one step between samples spanned 26-48 of colour against 19 allowed, in both runs of 9 Dec 2026, while the colours were right
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Streaming","emoji":"\ud83c\udf19","theme":{"colors":["#12151B","#1C1811"],"appearance":"dark","intensity":0.25356,"noise":0,"vibrant":true,"key":["#12151B","#1C1811"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Chill","emoji":"\ud83c\udf19","theme":{"colors":["#1C242B","#3A3660"],"appearance":"dark","intensity":0.85,"noise":0.18},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
 cra://debug?systemAppearance=dark
@@ -24,7 +25,7 @@ cra://debug?pagePixel=content&x=20&y=20
 expect-log Cra page pixel content: 255/255/255$
 cra://debug?floatingSidebar=hold
 wait 1
-cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3&verifyTransition=1
+cra://debug?floatingSidebarColourFrames=single-gesture&seconds=2.3&verifyTransition=1&onSwipe=1
 cra://debug?swipe=22,26&holdSwipe=450
 wait 2.5
 expect-log floating sidebar transition single-gesture: pass

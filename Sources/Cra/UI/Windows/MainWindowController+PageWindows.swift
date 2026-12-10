@@ -224,6 +224,7 @@ extension MainWindowController {
             }
         }
         releaseUnfocusedEmbeddedPage()
+        syncVideoSpaceStandIns()
         syncRingPanel()
         if browsers.visibleDevToolsWindows.values.contains(where: { $0.parent === window }) {
             raisePageWindows()
@@ -1012,8 +1013,9 @@ extension MainWindowController {
         // Chrome: Escape leaves a page's element fullscreen, before the page sees the key.
         // Chrome's own handling never got it here: the video stayed fullscreen.
         // Not under the page's keyboard lock: a press is the page's, and holding Esc leaves (Chrome does that).
+        // A page full screen in its own Space has its keys there (MainWindowController+VideoSpaces).
         if event.keyCode == 53, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
-           let id = contentFullscreenTab, let browser = browsers.runtime(for: id)?.browser {
+           let id = contentFullscreenTab ?? videoSpaceTab(of: event.window), let browser = browsers.runtime(for: id)?.browser {
             guard browser.holdsEscapeKey else {
                 browser.exitFullscreen()
                 return true

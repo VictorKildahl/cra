@@ -1,0 +1,68 @@
+# promise: #1452
+# Dark websites on, one site kept light (asked on Discord, GitHub #1452, not in Arc): the Site Control Center's Dark
+# Website switch takes the site out of Chromium's force dark, live and without a reload, and it stays light after one;
+# the switch on again draws it dark again. The site is listed in Settings ▸ General ▸ Pages ▸ Sites kept light.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?pagePixel=darkened&x=20&y=20
+expect-log Cra page pixel darkened: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# The switch is in the Site Control Center while Dark websites is on.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=1
+expect-log site controls settings: .*Dark Website, On
+cra://debug?siteControlsPress=Dark Website, On
+wait 2
+cra://debug?keptLight=state
+expect-log kept light: sites=127\.0\.0\.1 pages=127\.0\.0\.1$
+# White again, without a reload.
+cra://debug?pagePixel=kept-light&x=20&y=20
+expect-log Cra page pixel kept-light: 255/255/255$
+cra://debug?siteControlsRead=2
+expect-log site controls settings: .*Dark Website, Off
+# Closed: the toolbar button toggles it.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=closed
+expect-log site controls: closed
+# A new document on the site gets it as it commits.
+cra://debug?pageJS=location.reload()
+wait 3
+cra://debug?pagePixel=kept-light-reloaded&x=20&y=20
+expect-log Cra page pixel kept-light-reloaded: 255/255/255$
+# Remembered: after a restart the site is still on the list and opens light.
+relaunch
+cra://debug?darkWebsites=state
+expect-log dark websites setting: on pref=true$
+cra://open?url=${ORIGIN}/dark-websites-light.html?relaunched
+wait 3
+cra://debug?keptLight=state
+expect-log kept light: sites=127\.0\.0\.1 pages=.*127\.0\.0\.1
+cra://debug?pagePixel=kept-light-relaunched&x=20&y=20
+expect-log Cra page pixel kept-light-relaunched: 255/255/255$
+# A page with a dark look of its own on the same site keeps its navy.
+cra://open?url=${ORIGIN}/dark-websites-own.html
+wait 2
+cra://debug?pagePixel=own&x=20&y=20
+expect-log Cra page pixel own: (29|3[0-2])/5[6-9]/9[3-7]$
+# The switch on again: the light page is dark again, live.
+cra://open?url=${ORIGIN}/dark-websites-light.html?again
+wait 2
+cra://debug?pagePixel=light-again&x=20&y=20
+expect-log Cra page pixel light-again: 255/255/255$
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsPress=Dark Website, Off
+wait 2
+cra://debug?keptLight=state
+expect-log kept light: sites=none pages=none$
+cra://debug?pagePixel=dark-again&x=20&y=20
+expect-log Cra page pixel dark-again: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
+# The list is in Settings ▸ General ▸ Pages, found by Settings search.
+cra://debug?settingsSearch=sites kept light&pick=1
+expect-log settings search: "sites kept light" found [1-9][0-9]*, first general / Sites kept light

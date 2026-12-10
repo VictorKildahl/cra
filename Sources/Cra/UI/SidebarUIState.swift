@@ -86,6 +86,10 @@ final class SidebarUIState {
     /// Cra is the frontmost app (Arc darkens the sidebar header's glyphs then).
     var appActive = true
 
+    /// The window draws its active look (ShellView.windowActive, SidebarBackdrop.windowActive): an opaque theme's
+    /// gradient shifts while it is false, as Arc's does (#1401).
+    var windowActive = true
+
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
 
@@ -368,6 +372,8 @@ final class SidebarActions {
     var shareCra: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }
     var resetPinnedTab: (UUID) -> Void = { _ in }
+    /// Close the Peeks a tab opened (a favorite going back to its pinned page, #1460).
+    var dropPeeks: (UUID) -> Void = { _ in }
     /// Arc's "Share this tab instead" on a row (TabSharing): the call shares that tab, which shows.
     var shareTabInstead: (UUID) -> Void = { _ in }
     var separatePinnedTab: (UUID) -> Void = { _ in }

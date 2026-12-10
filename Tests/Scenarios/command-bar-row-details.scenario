@@ -7,7 +7,9 @@ seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true,
 cra://open?url=${PAGE}?n=first
 expect-log loaded 127\.0\.0\.1
 cra://open?url=${PAGE}?n=closed
-expect-log loaded 127\.0\.0\.1
+# Its own title, not "loaded", which the first tab's line already matched: closed before it loaded, the tab was archived
+# without "Fixture" in its title (GitHub's virtual Mac, 9 Dec 2026).
+until-log cra://debug?tabTitle=closing tab title closing: Fixture closed$
 cra://action/closeTab
 cra://open?url=${PAGE}?n=third
 wait 2

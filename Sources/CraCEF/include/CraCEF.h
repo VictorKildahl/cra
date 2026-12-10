@@ -834,8 +834,19 @@ CRA_EXPORT @interface CraApplication : CRA_APPLICATION_SUPERCLASS
 /// `[parent addChildWindow:child ordered:place]` and `[child orderFront:nil]`, with an Objective-C exception AppKit
 /// raises while it orders the windows caught: on a macOS 27.0 beta a remote view threw there as Cra's Picture in
 /// Picture overlay went on, and Cra quit (crash-pip-attach-exception). Swift can't catch it. Returns the exception's
-/// name and reason, or nil when nothing threw. Implemented next to each engine's bridge (ChromiumEngine.m, CraCEF.mm).
+/// name and reason, or nil when nothing threw, also when the throw was caught by the patched addChildWindow below.
+/// Implemented in ChildWindowAttach.m, which both engines build.
 FOUNDATION_EXTERN NSString *_Nullable CraAttachChildWindow(NSWindow *parent, NSWindow *child, NSWindowOrderingMode place)
     NS_SWIFT_NAME(craAttachChildWindow(_:_:ordered:));
+
+/// Calls `original`, NSWindow's own `addChildWindow:ordered:`, with an exception AppKit raises while it orders the
+/// parent's group caught, and returns its name and reason (nil when nothing threw). AppKit orders every window of the
+/// group again on each attach; on macOS 27.0 a sheet's remote view (ViewBridge's NSRemoteView, in an open or save
+/// panel) threw there, whichever child was going on, and Cra quit (crash-child-window-attach-exception). The patched
+/// addChildWindow (DockedWindowAccessibility) calls this, so every attach in the process, Chrome's included, is caught.
+/// The child is then the parent's but not on screen.
+FOUNDATION_EXTERN NSString *_Nullable CraCallAttachChildWindow(IMP original, NSWindow *parent, NSWindow *_Nullable child,
+                                                               NSInteger place)
+    NS_SWIFT_NAME(craCallAttachChildWindow(_:_:_:_:));
 
 NS_ASSUME_NONNULL_END

@@ -189,9 +189,87 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (Discord #ideas, 9 Dec 2026, not in Arc): the video's
+    /// page goes into a window of its own and stays there, playing, while other tabs and spaces are shown in the
+    /// browser window; Esc brings it back into its tab, and ⌘W on its tab closes its Space. The decision is
+    /// FullscreenVideoSpacesTests; the scenario half is fullscreen-video-own-space.
+    @MainActor
+    private static func fullscreenVideoOwnSpaceCase() {
+        let store = SidebarStore()
+        let pane = NSView()
+        let container = NSView()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: container)
+        manager.paneHost = { _ in pane }
+        let observer = Observer()
+        manager.delegate = observer
+        store.settings.autoPictureInPicture = true
+        store.settings.fullscreenVideosOwnSpace = true
+        let video = store.createTab(url: "https://example.test/video").id
+        manager.show(video, focus: false)
+        let page = manager.runtime(for: video)!.browser
+        manager.browser(page, didChangeFullscreen: true)
+        expect(observer.videoSpaces.map(\.opens) == [true] && observer.fullscreenChanges.isEmpty,
+               "the video's page goes into a Space of its own, and the browser window doesn't go full screen")
+        expect(page.containerView.superview === observer.videoSpaceHost, "the page is in its Space's window")
+
+        let other = store.createTab(url: "https://example.test/other").id
+        manager.show(other, focus: false)
+        expect(page.exitFullscreenRequests == 0 && observer.fullscreenChanges.isEmpty,
+               "another tab shown in the browser window leaves the video full screen in its Space")
+        expect(!page.hasPending("Runtime.evaluate"), "and asks it for no Picture in Picture: it is on screen")
+        expect(page.containerView.superview === observer.videoSpaceHost && !page.containerView.isHidden,
+               "its page stays in its Space's window, shown")
+        manager.show([other], focused: other, focus: false, autoPictureInPicture: false)
+        manager.windowVisibilityChanged(covered: true)
+        expect(page.exitFullscreenRequests == 0 && !page.hasPending("Runtime.evaluate"),
+               "a space switch, or its Space covering the browser window, leaves it there too")
+        manager.windowVisibilityChanged(covered: false)
+
+        manager.show(video, focus: false)
+        expect(page.containerView.superview === observer.videoSpaceHost,
+               "its tab shown again doesn't take the page out of its Space: the card stands in for it")
+
+        // Esc or the player's button: the page leaves its full screen and comes back into its shown tab.
+        manager.browser(page, didChangeFullscreen: false)
+        expect(observer.videoSpaces.last.map { !$0.opens && $0.tab == video && $0.pageStays } == true,
+               "its Space closes as the page leaves its full screen")
+        manager.bringPageHome(video)
+        expect(page.containerView.superview === pane && !page.containerView.isHidden, "and the page is back in its tab's pane")
+
+        // Its Space's window left full screen another way (its green button): the page leaves its full screen too.
+        manager.browser(page, didChangeFullscreen: true)
+        manager.show(other, focus: false)
+        manager.videoSpaceLeft(video)
+        expect(page.exitFullscreenRequests == 1, "leaving the Space's full screen takes the page out of its own")
+        expect(page.containerView.superview === container && page.containerView.isHidden,
+               "and the page goes back into its hidden tab")
+
+        // ⌘W on its tab: the Space closes with it.
+        manager.show(video, focus: false)
+        manager.browser(page, didChangeFullscreen: true)
+        manager.show(other, focus: false)
+        _ = manager.release(video)
+        expect(observer.videoSpaces.last.map { !$0.opens && $0.tab == video && !$0.pageStays } == true
+               && observer.fullscreenChanges.isEmpty,
+               "a tab closed or moved away closes its video's Space, and the browser window is left as it was")
+        page.close()
+
+        // Off, as in Arc: the browser window takes the page full screen.
+        store.settings.fullscreenVideosOwnSpace = false
+        let arc = store.createTab(url: "https://example.test/arc").id
+        manager.show(arc, focus: false)
+        let arcPage = manager.runtime(for: arc)!.browser
+        let spaces = observer.videoSpaces.count
+        manager.browser(arcPage, didChangeFullscreen: true)
+        expect(observer.videoSpaces.count == spaces && observer.fullscreenChanges.last.map { $0.fullscreen && $0.tab == arc } == true,
+               "with the setting off the window goes full screen with the page")
+        manager.closeAll()
+    }
+
     @MainActor
     static func main() async {
         mainDocumentLoadingCase()
+        fullscreenVideoOwnSpaceCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
         askedPageCloseCase()
@@ -279,6 +357,7 @@ enum BrowserManagerLifecycleTests {
         await snapshotCase()
         loadingTabCase()
         themeDataCase()
+        keptLightCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
@@ -1690,6 +1769,41 @@ enum BrowserManagerLifecycleTests {
                "a link's popup on a boosted site gets the boost")
     }
 
+
+    /// Dark websites' sites kept light (#1452): a committed page on a listed site gets the stylesheet that opts it out
+    /// of force dark; a page on another site gets nothing; the list or the switch changing puts it on or takes it off
+    /// the open pages, live, and a page that never had it isn't touched.
+    // promise: #1452
+    @MainActor
+    private static func keptLightCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let listed = manager.ensureRuntime(for: store.createTab(url: "https://light.test/a").id)!
+        let other = manager.ensureRuntime(for: store.createTab(url: "https://other.test/b").id)!
+        let sheets = { (rt: TabRuntime) in rt.browser.isolatedParams.filter { $0.contains("__craKeptLight") } }
+        store.settings.darkenWebsites = true
+        store.settings.keptLightHosts = ["light.test"]
+        manager.browser(listed.browser, didChangeCommittedLoad: true)
+        manager.browser(other.browser, didChangeCommittedLoad: true)
+        expect(sheets(listed).count == 1 && sheets(listed)[0].contains("only light"), "a committed page on a kept-light site gets the stylesheet")
+        expect(sheets(other).isEmpty, "a page on another site gets nothing")
+        expect(manager.keptLightHosts == ["light.test"], "the readout names the page that has it")
+        // The site leaves the list: the open page's sheet is emptied, live; the other page still isn't touched.
+        store.settings.keptLightHosts = []
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 2 && !sheets(listed)[1].contains("only light"), "leaving the list empties the page's sheet")
+        expect(sheets(other).isEmpty && manager.keptLightHosts.isEmpty, "and pages that never had it stay untouched")
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 2, "once emptied, a refresh runs nothing more")
+        // Back on the list, then the switch off: on, then off again.
+        store.settings.keptLightHosts = ["light.test"]
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 3 && sheets(listed)[2].contains("only light"), "joining the list puts it on the open page")
+        store.settings.darkenWebsites = false
+        manager.refreshKeptLight()
+        expect(sheets(listed).count == 4 && !sheets(listed)[3].contains("only light"), "Dark websites off takes it off")
+        manager.closeAll()
+    }
 
     /// Arc's "Allow websites to get your theme data" (on by default): each page that commits gets the
     /// space's palette as `--arc-palette-*` variables from Cra's world; off, pages get none.
@@ -4749,6 +4863,15 @@ private final class Observer: BrowserManagerDelegate {
     var fullscreenChanges: [(fullscreen: Bool, tab: UUID)] = []
     func browserManager(fullscreen: Bool, tabID: UUID) { fullscreenChanges.append((fullscreen, tabID)) }
     func browserManager(exclusiveAccessToast toast: ExclusiveAccessNotice.Toast, tabID: UUID) {}
+    var videoSpaces: [(opens: Bool, tab: UUID, pageStays: Bool)] = []
+    /// Where the window puts a page that goes into its own Space.
+    let videoSpaceHost = NSView()
+    func browserManager(videoSpaceOpens tabID: UUID, page: NSView) {
+        videoSpaces.append((true, tabID, true))
+        page.removeFromSuperview()
+        videoSpaceHost.addSubview(page)
+    }
+    func browserManager(videoSpaceCloses tabID: UUID, pageStays: Bool) { videoSpaces.append((false, tabID, pageStays)) }
     func browserManagerDevToolsHost(for tabID: UUID) -> NSView? { nil }
     func browserManagerDevToolsChanged() {}
     var devToolsKeys: [UUID] = []

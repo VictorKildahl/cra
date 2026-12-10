@@ -14,12 +14,6 @@ enum SidebarMenus {
         MenuItems.add(menu, title, enabled: enabled, on: on, run)
     }
 
-    @discardableResult
-    private static func add(_ menu: NSMenu, _ title: SpaceMenuTitle.Value, enabled: Bool = true, on: Bool? = nil,
-                            _ run: @escaping () -> Void) -> NSMenuItem {
-        MenuItems.add(menu, title, enabled: enabled, on: on, run)
-    }
-
     /// A row for a KeyBindings command, with its shortcut (MenuItems.add(_:action:)).
     @discardableResult
     private static func add(_ menu: NSMenu, action id: String, _ title: String? = nil, enabled: Bool = true, on: Bool? = nil,
@@ -105,7 +99,8 @@ enum SidebarMenus {
                 case .color: colorRow(menu, item, list: list)
                 case .rename: add(menu, "Rename…") { ui.renamingID = id }
                 case .changeIcon:
-                    let showsIcon = GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: true)
+                    let showsIcon = GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: true,
+                                                           siteIcons: store.settings.siteIconsOnFolders)
                     add(menu, "Change Icon…") { if showsIcon { list.showGroupIconPicker(id) } else { list.showFolderIconPicker(id) } }
                 case .pin:
                     // A Blank Window has no Pinned to go to, and a live folder in a group never moves into Today.
@@ -268,7 +263,7 @@ enum SidebarMenus {
         let sub = submenu(menu, "Move to")
         let own = ids.first.flatMap { store.spaceID(ofItem: $0) }
         for s in store.orderedSpaces {
-            add(sub, SpaceMenuTitle.plain(s.labeled), on: s.id == own) {
+            MenuItems.add(sub, space: s, on: s.id == own) {
                 guard s.id != own else { return }
                 for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
             }
@@ -352,7 +347,7 @@ enum SidebarMenus {
                     let sub = submenu(menu, title)
                     let own = store.spaceID(ofItem: ids[0])
                     for s in store.orderedSpaces {
-                        add(sub, SpaceMenuTitle.plain(s.labeled), on: s.id == own) {
+                        MenuItems.add(sub, space: s, on: s.id == own) {
                             guard s.id != own else { return }
                             for id in ids { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
                             ui.clearPicks()
@@ -567,7 +562,7 @@ enum SidebarMenus {
         let spaces = submenu(menu, "Move to")
         for space in store.orderedSpaces {
             let current = store.isInSpace(id, space.id)
-            add(spaces, SpaceMenuTitle.plain(space.labeled), on: current) {
+            MenuItems.add(spaces, space: space, on: current) {
                 if !current { store.moveTab(id, toSpace: space.id, window: ui.windowID) }
             }
         }
@@ -719,7 +714,7 @@ enum SidebarMenus {
         let spaces = submenu(menu, "Move to")
         for s in store.orderedSpaces {
             let current = store.isInSpace(id, s.id)
-            add(spaces, SpaceMenuTitle.plain(s.labeled), on: current) {
+            MenuItems.add(spaces, space: s, on: current) {
                 if !current { store.moveTab(id, toSpace: s.id, window: ui.windowID) }
             }
         }

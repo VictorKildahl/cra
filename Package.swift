@@ -53,7 +53,7 @@ let package = Package(
             name: "CraCEF",
             path: "Sources/CraCEF",
             exclude: ["CraCEF.mm", "CraContentBlocker.h"],
-            sources: ["ChromiumEngine.m"],
+            sources: ["ChromiumEngine.m", "ChildWindowAttach.m"],
             publicHeadersPath: "include",
             linkerSettings: [
                 // Weak, as Sparkle below: `Cra --mcp`, the agents' stdio bridge (MCPConnection.bridge), needs neither, and an

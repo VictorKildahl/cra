@@ -38,7 +38,7 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
               let spaceID = item.representedObject as? UUID,
               let space = app.store.space(spaceID) else { return false }
         // Validation can follow an icon edit while the menu is open; fetch the current icon again.
-        item.image = SpaceMenuIcon.image(for: space)
+        item.setVisibleImage(SpaceMenuIcon.image(for: space))
         return true
     }
 
@@ -57,7 +57,7 @@ final class SpacesMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         item.target = self
         if let shortcutID = row.shortcutID { item.showShortcut(of: shortcutID) }
         let title = SpaceMenuTitle.plain(space.title)
-        item.image = SpaceMenuIcon.image(for: space)
+        item.setVisibleImage(SpaceMenuIcon.image(for: space))
         SpaceMenuTitle.apply(title, to: item)
         // The menu bar follows the browser window in use. A Little Window leaves that window in
         // use; a standalone window has its own Space and therefore checks no normal Space row.

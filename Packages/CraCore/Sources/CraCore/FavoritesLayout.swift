@@ -16,6 +16,10 @@ import CoreGraphics
 /// side by side, however wide the sidebar. Set to 5–8, the grid is the narrow sidebar's (32 pt tiles at least, 6 pt
 /// apart, square while narrower than tall, no evening out of the rows) with that many columns at most, as many as the
 /// width fits: a 230 pt sidebar fits five, Arc's widest (500 pt) eight.
+///
+/// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default,
+/// `TabSize.stretchLastFavoritesRow`): a short last row's tiles share the whole width, with the grid's gap and row
+/// height, so 4 + 4 + 2 ends in two half-width tiles. The full rows and the grid's height stay as they are.
 public struct FavoritesLayout: Equatable {
     public static let tileHeight: CGFloat = 47
     public static let gap: CGFloat = 8
@@ -65,7 +69,16 @@ public struct FavoritesLayout: Equatable {
 
     public var rows: Int { (count + columns - 1) / columns }
 
+    /// A full row's tile; a stretched short last row's is `tileWidth(inRow:)`.
     public var tileWidth: CGFloat { (width - CGFloat(columns - 1) * spacing) / CGFloat(columns) }
+
+    /// A tile's width in `row`: the grid's, or a short last row's share of the whole width with Stretch the last row
+    /// of favorites on (Discussions #1456).
+    public func tileWidth(inRow row: Int) -> CGFloat {
+        let tiles = count - row * columns
+        guard size.stretchLastFavoritesRow, row == rows - 1, tiles < columns else { return tileWidth }
+        return (width - CGFloat(tiles - 1) * spacing) / CGFloat(tiles)
+    }
 
     /// The tiles' height, 0 with no favorites.
     public var gridHeight: CGFloat {
@@ -73,8 +86,8 @@ public struct FavoritesLayout: Equatable {
     }
 
     public func frame(at index: Int) -> CGRect {
-        let n = columns, cw = tileWidth
-        let r = index / n, c = index % n
+        let n = columns
+        let r = index / n, c = index % n, cw = tileWidth(inRow: r)
         // Arc puts each tile on a half point (84.75 → 85 at 347 pt).
         let x = (CGFloat(c) * (cw + spacing) * 2).rounded() / 2
         return CGRect(x: x, y: CGFloat(r) * (rowHeight + spacing), width: cw, height: rowHeight)
@@ -86,7 +99,7 @@ public struct FavoritesLayout: Equatable {
     public func slot(at point: CGPoint) -> Int {
         guard count > 0 else { return 0 }
         let row = min(max(Int(((point.y + spacing / 2) / (rowHeight + spacing)).rounded(.down)), 0), rows - 1)
-        let column = min(max(Int(((point.x + spacing / 2) / (tileWidth + spacing)).rounded(.down)), 0), columns - 1)
+        let column = min(max(Int(((point.x + spacing / 2) / (tileWidth(inRow: row) + spacing)).rounded(.down)), 0), columns - 1)
         return min(row * columns + column, count - 1)
     }
 

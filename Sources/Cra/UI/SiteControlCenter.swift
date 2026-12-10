@@ -261,6 +261,12 @@ final class SiteControlCenterView: NSView {
             rowsSpec.insert(("shield.fill", "Ad Blocking", active ? "On" : "Off · Reload page",
                              active, { store.settings.toggleFilters(on: host) }), at: 1)
         }
+        // Dark websites on (#1452, asked on Discord, not in Arc): whether this site is drawn dark, or kept light as the
+        // site draws it. Settings ▸ General ▸ Pages lists the sites kept light. WebKit pages aren't darkened.
+        if store.settings.darkenWebsites, protectedMedia == nil, AppSettings.filterHost(url) != nil {
+            let dark = !store.settings.keepsLight(url: url)
+            rowsSpec.append(("moon.fill", "Dark Website", dark ? "On" : "Off", dark, { store.settings.toggleDarkWebsite(url: url) }))
+        }
         // A page that plays DRM, or one in WebKit: which engine plays this site, or for a mixed
         // site (YouTube) its protected videos or just this one (docs/protected-media.md).
         if let row = safariEngine {
