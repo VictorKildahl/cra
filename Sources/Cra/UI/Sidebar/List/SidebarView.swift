@@ -1144,6 +1144,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var actions: SidebarActions?
     /// The Chromium profile folder its pinned extensions are listed for, for their menus' Unpin (#695).
     var pinsProfile = "Default"
+    /// The pill's copy, Reader and Extensions glyphs follow the navigation's weight (#1463).
+    private var accessoryWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
     /// The magnifier before "Search..." while there's no page (#1400).
@@ -1335,7 +1337,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 }
                 accessories.append(b)
             case .copyURL:
-                let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: .regular, help: "Copy URL (⇧⌘C)", colors: colors) {}
+                let copy = SidebarGlyphButton(symbol: "link", size: 28, height: 28, iconSize: 14, weight: accessoryWeight, help: "Copy URL (⇧⌘C)", colors: colors) {}
                 // Arc confirms a click here in place as well as with the toast; ⇧⌘C only toasts (#361).
                 copy.action = { [weak copy] in
                     actions.performAction("copyURL")
@@ -1345,12 +1347,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 accessories.append(copy)
             case .reader(let open):
                 let tab = tabID
-                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: .regular,
+                let r = SidebarGlyphButton(symbol: open ? "doc.plaintext.fill" : "doc.plaintext", size: 28, height: 28, iconSize: 14, weight: accessoryWeight,
                                            help: open ? "Hide Reader (⌥⌘R)" : "Show Reader (⌥⌘R)", colors: colors) { actions.toggleReader(tab) }
                 r.active = m.active
                 accessories.append(r)
             case .extensions:
-                let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: .regular, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
+                let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: accessoryWeight, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
                 accessories.append(e)
             default:
