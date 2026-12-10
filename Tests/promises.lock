@@ -1106,7 +1106,7 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTabInAFolderGetsItsSlotInTheFolder  9a2b0dca7861
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTodayTabsLinkGoesRightBelowIt  a6bc1f337c9b
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
-#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  a0bd1c2da8e9
+#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  6bef99d73214
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
 #532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  83ed42a1c9bd
 #532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87

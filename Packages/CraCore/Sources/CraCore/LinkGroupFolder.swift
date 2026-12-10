@@ -10,14 +10,15 @@ import Foundation
 ///
 /// A pinned tab's or a favorite's links (#999, brady-sewall), measured on Dia 1.58.2 the same evening: the tab stays where
 /// it is. Its first ⌘-clicked link opens as a loose tab where new tabs go; the second makes "Group N" in that tab's place,
-/// holding it and then the new one; later ones go to the group's end. The group goes at one tab like any other, and
+/// holding it and then the new one; later ones go after the list of the newest tab it opened there
+/// (`LinkTabPlacement.listEnd`), as Dia's group reads 1, 1a, 1b, 2, 3. The group goes at one tab like any other, and
 /// the tab left over is no longer waiting for a second link: the next link starts again with a loose tab.
 public enum LinkGroupFolder {
     public enum Plan: Equatable, Sendable {
         /// Not grouped: the tab goes where a background link's tab goes anyway (`LinkTabPlacement`).
         case none
         /// Into the link group `source` is in, at `index`: after the list of `source`'s row (`LinkTabPlacement.afterList`),
-        /// or a pinned tab's or a favorite's group's end.
+        /// or for a pinned tab's or a favorite's group after the list of the newest tab it opened there (`listEnd`).
         case append(folder: UUID, index: Int)
         /// A new folder named `name` at `index` among `parent`'s children (where `source`'s row is now), that row moved
         /// into it: `source`, or the split it is a pane of (`row(of:)`).
@@ -49,7 +50,8 @@ public enum LinkGroupFolder {
         guard it.isTab, isPinnedOrFavorite(parent, item: item), let today, let todayItem = item(today) else { return .none }
         for id in todayItem.children {
             if let group = item(id), group.isLinkGroup, group.linkGroupSource == source {
-                return .append(folder: id, index: group.children.count)
+                let index = LinkTabPlacement.listEnd(of: [source], in: id, closed: closed, item: item) ?? group.children.count
+                return .append(folder: id, index: index)
             }
         }
         guard let pending, item(pending)?.isTab == true, let at = todayItem.children.firstIndex(of: pending) else { return .none }

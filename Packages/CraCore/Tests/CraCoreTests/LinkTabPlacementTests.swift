@@ -5,18 +5,21 @@ import Testing
 /// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532): a link's tab goes
 /// right below the tab it came from in Today, after the ones that tab opened before.
 struct LinkTabPlacementTests {
-    /// A small sidebar: Today with tabs, a folder and a split, and Pinned with one tab.
+    /// A small sidebar: Today with tabs, a folder and a split, Pinned with one tab, and Favorites.
     struct Sidebar {
         var items: [UUID: SidebarItem] = [:]
-        let today: UUID, pinned: UUID
+        let today: UUID, pinned: UUID, favorites: UUID
 
         init() {
             let space = UUID()
             let t = SidebarItem.container(.today(spaceID: space)), p = SidebarItem.container(.pinned(spaceID: space))
+            let f = SidebarItem.container(.favorites(spaceID: space))
             today = t.id
             pinned = p.id
+            favorites = f.id
             items[t.id] = t
             items[p.id] = p
+            items[f.id] = f
         }
 
         @discardableResult
@@ -27,15 +30,16 @@ struct LinkTabPlacementTests {
         }
 
         @discardableResult
-        mutating func tab(_ url: String, in parent: UUID, from referrer: UUID? = nil) -> UUID {
+        mutating func tab(_ url: String, in parent: UUID, from referrer: UUID? = nil, created: Date? = nil) -> UUID {
             var t = SidebarItem.tab(url, parent: parent)
             if case .tab(var d) = t.data { d.referrerID = referrer; t.data = .tab(d) }
+            if let created { t.createdAt = created }
             return add(t)
         }
 
-        func slot(below source: UUID, afterEarlierLinks: Bool = true,
+        func slot(below source: UUID, afterEarlierLinks: Bool = true, today: UUID? = nil,
                   closed: ((UUID) -> SidebarItem?)? = nil) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, closed: closed) { items[$0] }
+            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today, closed: closed) { items[$0] }
         }
 
         /// Closes the tab `id`: it leaves its row, and the copy the Archive keeps of it comes back.
@@ -49,7 +53,7 @@ struct LinkTabPlacementTests {
         /// with `source` as its opener.
         @discardableResult
         mutating func open(_ url: String, from source: UUID) -> UUID {
-            let slot = slot(below: source) ?? .init(parent: today, index: items[today]!.children.count)
+            let slot = slot(below: source, today: today) ?? .init(parent: today, index: items[today]!.children.count)
             var t = SidebarItem.tab(url, parent: slot.parent)
             if case .tab(var d) = t.data { d.referrerID = source; t.data = .tab(d) }
             items[t.id] = t
@@ -208,6 +212,53 @@ struct LinkTabPlacementTests {
         #expect(s.items[s.today]!.children == [split, l1, r1])
     }
 
+    /// A pinned tab's links open in Today: the first where new tabs go, and each later one after the list of the newest
+    /// row it opened there, as a Today tab's do. Arc 1.177.0 reads 1, 1a, 1b, 2, 3 in Today for a pinned A, and for one in
+    /// a pinned folder; a favorite is inferred to follow it. Before, each of their links went where new tabs go.
+    @Test func aPinnedTabsLinksLineUpInToday() {
+        for container in [\Sidebar.pinned, \Sidebar.favorites] {
+            var s = Sidebar()
+            let p = s.tab("P", in: s[keyPath: container])
+            #expect(s.slot(below: p, today: s.today) == nil, "the first link goes where new tabs go")
+            let one = s.open("1", from: p)
+            s.open("2", from: p)
+            s.open("1a", from: one)
+            s.open("1b", from: one)
+            s.open("3", from: p)
+            #expect(s.order(s.today) == ["1", "1a", "1b", "2", "3"])
+        }
+    }
+
+    /// A pinned tab that stays open for days, a mail tab say, keeps older lists in Today. Its next link goes after the
+    /// newest row it opened there, by when that row was made: with new tabs at the top (n1 above the old list o1, o2)
+    /// and at the bottom (n1 below it), so a new session's links don't join an old list. Rows made in the same second,
+    /// as they read after a relaunch, go by their place: the lower one is the newer.
+    @Test func aPinnedTabsLinksFollowItsNewestListInToday() {
+        let early = Date(timeIntervalSince1970: 1_800_000_000), late = early.addingTimeInterval(3_600)
+        var on = Sidebar()
+        let p = on.tab("P", in: on.pinned)
+        on.tab("n1", in: on.today, from: p, created: late)
+        on.tab("X", in: on.today, created: late)
+        on.tab("o1", in: on.today, from: p, created: early)
+        on.tab("o2", in: on.today, from: p, created: early)
+        #expect(on.slot(below: p, today: on.today) == .init(parent: on.today, index: 1))
+
+        var off = Sidebar()
+        let q = off.tab("P", in: off.pinned)
+        off.tab("o1", in: off.today, from: q, created: early)
+        off.tab("o2", in: off.today, from: q, created: early)
+        off.tab("X", in: off.today, created: late)
+        off.tab("n1", in: off.today, from: q, created: late)
+        #expect(off.slot(below: q, today: off.today) == .init(parent: off.today, index: 4))
+
+        var tie = Sidebar()
+        let r = tie.tab("P", in: tie.pinned)
+        tie.tab("a", in: tie.today, from: r, created: early)
+        tie.tab("Y", in: tie.today, created: early)
+        tie.tab("b", in: tie.today, from: r, created: early)
+        #expect(tie.slot(below: r, today: tie.today) == .init(parent: tie.today, index: 3))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
     func aTabInAFolderGetsItsSlotInTheFolder() {
         var s = Sidebar()
@@ -361,7 +412,9 @@ struct LinkTabPlacementTests {
         }
     }
 
-    /// Pinned tabs, favorites and live folders keep no slot: their links open where new tabs go.
+    /// Live folders keep no slot, and nor do pinned tabs and favorites outside Today: their links open where new tabs go.
+    /// Given the space's Today, a pinned tab's later links line up there after its list (#532 kept every one of them with
+    /// the new tabs; Arc 1.177.0 lines them up), and Open Link in New Tab, straight under the source, still has no slot.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
     func outsideTodayThereIsNoSlot() {
         var s = Sidebar()
@@ -374,6 +427,9 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: fed) == nil)
         #expect(s.slot(below: UUID()) == nil, "a source tab that's gone")
         #expect(s.slot(below: s.today) == nil, "only a tab is a source")
+        s.tab("https://one.com", in: s.today, from: pinnedTab)
+        #expect(s.slot(below: pinnedTab, today: s.today) == .init(parent: s.today, index: 2), "after the link it opened in Today")
+        #expect(s.slot(below: pinnedTab, afterEarlierLinks: false, today: s.today) == nil)
     }
 
     /// A page's new tab Chromium makes in front of it (a plain click on a target=_blank link, window.open from a click,

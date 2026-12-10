@@ -960,9 +960,13 @@ extension SidebarStore {
         return tab
     }
 
-    /// Where a tab a link in `source` opens goes when it goes below `source` (`LinkTabPlacement`, #532).
-    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkTabPlacement.Slot? {
-        LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, closed: { self.closedTab($0) }) { self.items[$0] }
+    /// Where a tab a link in `source` opens goes when it goes below `source` (`LinkTabPlacement`, #532). A pinned tab's or a
+    /// favorite's later links line up in the Today of `space`, the space `source` was in when the link opened (a favorite
+    /// every space shares is in the window's), else of the space it is in now.
+    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool, space: UUID? = nil) -> LinkTabPlacement.Slot? {
+        let today = (space ?? spaceID(ofItem: source)).flatMap { spaces[$0]?.todayContainerID }
+        return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today,
+                                            closed: { self.closedTab($0) }) { self.items[$0] }
     }
 
     /// A closed tab as it was when it closed: its Archive entry, or an Incognito window's closed tab. A link's place reads

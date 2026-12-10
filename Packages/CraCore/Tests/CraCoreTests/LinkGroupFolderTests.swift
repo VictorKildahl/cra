@@ -41,6 +41,13 @@ struct LinkGroupFolderTests {
         }
 
         @discardableResult
+        mutating func tab(_ url: String, in parent: UUID, from referrer: UUID? = nil) -> UUID {
+            var t = SidebarItem.tab(url, parent: parent)
+            if case .tab(var d) = t.data { d.referrerID = referrer; t.data = .tab(d) }
+            return add(t)
+        }
+
+        @discardableResult
         mutating func click(_ url: String, from source: UUID) -> UUID {
             var link = SidebarItem.tab(url, parent: nil)
             if case .tab(var d) = link.data { d.referrerID = source; link.data = .tab(d) }
@@ -105,6 +112,24 @@ struct LinkGroupFolderTests {
         c.click("3", from: a)
         let group = try #require(c.items[a]?.parentID)
         #expect(c.order(group) == ["A", "1", "1a", "1b", "2", "3"])
+    }
+
+    /// A pinned tab's ⌘-click group (#999) lines up its links as a Today tab's group does: the pinned tab's next link goes
+    /// after the list of the newest tab it opened in the group, not at the group's end past Z, a tab it didn't open.
+    @Test func aPinnedTabsGroupLinesUpItsLinks() {
+        var c = Clicks(space: space)
+        let p = c.tab("P", in: c.pinned)
+        var group = SidebarItem.folder("Group 1", parent: c.today)
+        group.linkGroup = true
+        group.linkGroupSource = p
+        let g = c.add(group)
+        let one = c.tab("1", in: g, from: p)
+        c.tab("2", in: g, from: p)
+        c.tab("Z", in: g)
+        c.click("1a", from: one)
+        c.click("1b", from: one)
+        c.click("3", from: p)
+        #expect(c.order(g) == ["1", "1a", "1b", "2", "3", "Z"])
     }
 
     /// A plain folder's tabs and the panes of a split in one aren't grouped, nor a pinned split's panes, whose links don't
