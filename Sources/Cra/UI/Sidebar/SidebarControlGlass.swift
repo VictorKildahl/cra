@@ -16,7 +16,7 @@ final class SidebarControlGlass {
         return percent > 0 ? CGFloat(percent / 100) : nil
     }
 
-    private var background: NSView?
+    private(set) var background: NSView?
 
     func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil) {
         #if compiler(>=6.2)
@@ -33,8 +33,10 @@ final class SidebarControlGlass {
                 glass.wantsLayer = true
                 // Below the host's badge, hover and magnifier layers as well as its subviews.
                 glass.layer?.zPosition = -0.5
-                host.addSubview(glass, positioned: .below, relativeTo: nil)
                 background = glass
+            }
+            if glass.superview !== host {
+                host.addSubview(glass, positioned: .below, relativeTo: nil)
             }
             if glass.alphaValue != opacity { glass.alphaValue = opacity }
             let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua

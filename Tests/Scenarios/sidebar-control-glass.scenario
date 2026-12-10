@@ -37,6 +37,16 @@ until-log cra://debug?sidebarControlMaterials=pinned&row=n=first pinned: (tab=gl
 cra://open?url=${PAGE}?n=second
 until-log cra://debug?sidebarControlMaterials=second&row=n=second second: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
 until-log cra://debug?sidebarControlMaterials=previous&row=n=first previous: tab=flat fill=(clear|hover)
+# The sidebar host moves into a separate panel when revealed at the window edge.
+cra://debug?translucentSidebar=on
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+until-log cra://debug?sidebarControlMaterials=floating-row&row=n=second floating-row: (tab=glass@35 fill=selected .*panel=floating supported=true|tab=flat fill=selected .*panel=floating supported=false)
+until-log cra://debug?sidebarControlMaterials=floating-controls floating-controls: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+cra://action/toggleSidebar
+until-log cra://debug?sidebarControlMaterials=redocked&row=n=second redocked: .*panel=docked
 cra://debug?sidebarGlassOpacity=0
 until-log cra://debug?sidebarControlMaterials=zero-tab&row=n=second zero-tab: tab=flat fill=selected
 cra://debug?sidebarGlassOpacity=100
@@ -51,3 +61,13 @@ cra://action/addSplitView
 cra://navigate?url=${PAGE}?n=split
 cra://debug?liquidGlassSidebarControls=on
 until-log cra://debug?sidebarControlMaterials=active-split active-split: .* (supported=true split=glass@100|supported=false split=flat)
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+until-log cra://debug?sidebarControlMaterials=floating-split floating-split: .* (supported=true split=glass@100|supported=false split=flat)
+# Reuse the selection material across a split and a single row at a new slider setting.
+cra://debug?sidebarGlassOpacity=65
+cra://debug?selectTab=n=first
+until-log cra://debug?sidebarControlMaterials=single-again&row=n=first single-again: (tab=glass@65 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+until-log cra://debug?sidebarControlMaterials=unselected-split unselected-split: .* split=flat
+cra://debug?selectTab=n=split
+until-log cra://debug?sidebarControlMaterials=split-again split-again: .* (supported=true split=glass@65|supported=false split=flat)

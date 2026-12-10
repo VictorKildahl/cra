@@ -468,29 +468,13 @@ extension AppDelegate {
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
         if let v = dict["liquidGlassSidebarControls"] { store.settings.liquidGlassSidebarControls = v == "on"; return true }
+        if let v = dict["sidebarGlassActiveOnly"] { store.settings.sidebarGlassActiveOnly = v == "on"; return true }
         if let value = dict["sidebarGlassOpacity"].flatMap(Double.init) {
             store.settings.sidebarGlassOpacity = AppSettings.clampedSidebarGlassOpacity(value)
             return true
         }
         if let label = dict["sidebarControlMaterials"] {
-            func material(_ host: NSView?) -> String {
-                guard let host else { return "hidden" }
-                #if compiler(>=6.2)
-                if #available(macOS 26, *), let glass = host.subviews.first(where: { $0 is NSGlassEffectView }) {
-                    return "glass@\(Int((glass.alphaValue * 100).rounded()))"
-                }
-                #endif
-                return "flat"
-            }
-            if let part = dict["row"] {
-                let row = main.debugTabRow(part)
-                CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
-            } else {
-                let favorite = ViewSnapshot.find("FavoriteTileView", in: main.window)
-                let address = ViewSnapshot.find("SidebarURLPill", in: main.window)
-                let split = ViewSnapshot.find("SplitRowView", in: main.window)
-                CraLog.note("sidebar control materials \(label): favorite=\(material(favorite)) address=\(material(address)) supported=\(SidebarControlGlass.isSupported) split=\(material(split))")
-            }
+            main.readSidebarControlMaterials(label, row: dict["row"], countTiles: dict["tiles"] != nil, onscreen: dict["onscreen"] != nil)
             return true
         }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).

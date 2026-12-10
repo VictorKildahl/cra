@@ -1,0 +1,67 @@
+# Glass follows the selected sidebar item. The address field gets it during in-place editing.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true}
+cra://debug?reduceTransparency=off
+# With no open page the New Tab row itself owns the selection.
+cra://action/newTab
+until-log cra://debug?sidebarControlMaterials=empty-new-tab empty-new-tab: .* (supported=true .*newTab=glass@65|supported=false .*newTab=flat)
+cra://debug?key=%1B,53,0
+cra://debug?hover=NewTabRowView
+until-log cra://debug?newTabRow=hover-only new tab row hover-only: fill=hover ink=secondary lifted=0 hovered=1
+until-log cra://debug?sidebarControlMaterials=hover-only hover-only: .*newTab=flat
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1
+cra://action/favoriteTab
+cra://open?url=${PAGE}?n=two
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=favorite&tiles=1 favorite: (glass tiles=1/2 supported=true|glass tiles=0/2 supported=false)
+until-log cra://debug?sidebarControlMaterials=resting resting: favorite=.* address=flat
+# The New Tab placeholder takes the selection until the command bar closes.
+cra://action/newTab
+until-log cra://debug?commandBarRows=new-tab command bar rows new-tab: open=1 mode=newTab
+until-log cra://debug?sidebarControlMaterials=new-tab&tiles=1 new-tab: glass tiles=0/2
+until-log cra://debug?sidebarControlMaterials=new-tab-active new-tab-active: .* (supported=true .*newTab=glass@65|supported=false .*newTab=flat)
+cra://debug?sidebarGlassActiveOnly=off
+until-log cra://debug?sidebarControlMaterials=new-tab-full new-tab-full: .* (supported=true .*newTab=glass@65|supported=false .*newTab=flat)
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=new-tab-zero new-tab-zero: .*newTab=flat
+cra://debug?sidebarGlassOpacity=65
+cra://debug?sidebarGlassActiveOnly=on
+cra://debug?key=%1B,53,0
+until-log cra://debug?sidebarControlMaterials=new-tab-dismissed new-tab-dismissed: .*newTab=flat
+until-log cra://debug?sidebarControlMaterials=cancel-new-tab&tiles=1 cancel-new-tab: (glass tiles=1/2 supported=true|glass tiles=0/2 supported=false)
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing http://127\.0\.0\.1:.* command bar closed
+until-log cra://debug?sidebarControlMaterials=editing editing: favorite=.* (address=glass@65 supported=true|address=flat supported=false)
+cra://debug?urlFieldEdit=escape:${PAGE}
+until-log cra://debug?sidebarControlMaterials=ended ended: favorite=.* address=flat
+cra://open?url=${PAGE}?n=single
+until-log cra://debug?sidebarControlMaterials=single&row=n=single single: (tab=glass@65 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+until-log cra://debug?sidebarControlMaterials=no-favorite&tiles=1 no-favorite: glass tiles=0/2
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=split
+until-log cra://debug?sidebarControlMaterials=split split: favorite=flat address=flat (supported=true split=glass@65|supported=false split=flat)
+cra://debug?selectTab=n=one
+until-log cra://debug?sidebarControlMaterials=reselected&tiles=1 reselected: (glass tiles=1/2 supported=true|glass tiles=0/2 supported=false)
+until-log cra://debug?sidebarControlMaterials=old-split old-split: favorite=.* address=flat supported=.* split=flat
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero&tiles=1 zero: glass tiles=0/2
+cra://debug?sidebarGlassOpacity=35
+cra://debug?sidebarGlassActiveOnly=off
+until-log cra://debug?sidebarControlMaterials=all&tiles=1 all: (glass tiles=2/2 supported=true|glass tiles=0/2 supported=false)
+until-log cra://debug?sidebarControlMaterials=all-controls all-controls: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+# A favorited split is one tile, whichever pane currently has focus.
+cra://debug?sidebarGlassActiveOnly=on
+cra://debug?selectTab=n=split
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=right-pane&tiles=1 right-pane: (glass tiles=1/3 supported=true|glass tiles=0/3 supported=false)
+cra://debug?selectTab=n=single
+until-log cra://debug?sidebarControlMaterials=left-pane&tiles=1 left-pane: (glass tiles=1/3 supported=true|glass tiles=0/3 supported=false)
+# Disabling glass also removes its two dependent rows from Settings search.
+cra://debug?liquidGlassSidebarControls=off
+cra://debug?settingsSearch=glass opacity
+expect-log settings search: "glass opacity" found 0$
+cra://debug?settingsSearch=glass on active items only
+expect-log settings search: "glass on active items only" found 0$
+cra://debug?settingsSearch=liquid glass sidebar controls
+expect-log settings search: "liquid glass sidebar controls" found 1, first general / Liquid Glass sidebar controls

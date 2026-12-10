@@ -14,6 +14,11 @@ final class SpaceColumnView: NSView {
     private let favorites: FavoritesGridView
     private let header: SpaceHeaderView
     private let list: SpaceListView
+    func prepareControlGlass(_ prepare: Bool) {
+        favorites.preparesControlGlass = prepare
+        list.preparesControlGlass = prepare
+    }
+
     /// How far SpacePagerView holds the favorites left of their place (see holdFavorites).
     private var favoritesShift: CGFloat = 0
 
@@ -750,6 +755,12 @@ enum MenuItems {
 /// over the tiles in a grid of their own (PinnedExtensionGrid), as in Arc.
 final class FavoritesGridView: NSView {
     private static let all = NSHashTable<FavoritesGridView>.weakObjects()
+    var preparesControlGlass = false {
+        didSet {
+            guard preparesControlGlass != oldValue else { return }
+            for tile in tiles.values { tile.refreshGlass() }
+        }
+    }
 
     /// `cra://debug?favoritesDropTarget=<label>` (#1095): what a tab dragged to the middle of the focused space's
     /// "Add to Favorites" strip is offered to, as AppKit picks it: the frontmost view there that takes sidebar items.
@@ -1075,7 +1086,9 @@ final class FavoritesGridView: NSView {
             favoritesID = space.favoritesContainerID
             standalone = store.isStandalone(space: spaceID)
             closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
-            let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
+            let activeOnly = store.settings.sidebarGlassActiveOnly
+            let newTabSelected = activeOnly && ui.newTabPlaceholderActive && store.focusedSpaceID(window: ui.windowID) == spaceID
+            let glassOpacity = newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
@@ -1114,7 +1127,7 @@ final class FavoritesGridView: NSView {
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
-                                                          glassOpacity: glassOpacity,
+                                                          glassOpacity: activeOnly && open == nil ? nil : glassOpacity,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
                                                           agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
@@ -2173,7 +2186,32 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         if let url = liveCalendarURL, let store = grid?.store {
             LiveCalendarClient.shared.watch(favorite: url, profilePath: store.profilePath(item: itemID))
         }
+        refreshGlass()
         refresh()
+    }
+
+    private struct GlassStyle: Equatable {
+        var opacity: CGFloat
+        var dark: Bool
+        var tint: String?
+        var customColor: Bool
+    }
+    private var glassStyle: GlassStyle?
+
+    func refreshGlass() {
+        guard grid?.preparesControlGlass == true, let m = model, let opacity = m.glassOpacity else {
+            if glassStyle != nil {
+                glassBackground.remove()
+                glassStyle = nil
+            }
+            return
+        }
+        let tint = m.tileColor ?? m.openCell.flatMap { id in m.cells.first { $0.id == id }?.rimColor }
+        let style = GlassStyle(opacity: opacity, dark: tileIsDark, tint: tint, customColor: m.tileColor != nil)
+        guard style != glassStyle else { return }
+        glassStyle = style
+        glassBackground.show(in: self, opacity: opacity, dark: style.dark,
+                             tint: tint.map { NSColor(hex: $0).withAlphaComponent(style.customColor ? 0.65 : 0.20) })
     }
 
     /// Share the tile's effective tone with its note overlay.
@@ -2199,14 +2237,6 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                 : NSColor(hovering ? palette.pillHoverFill : palette.pillFill)
             layer?.backgroundColor = fill.cgColor
             shade.backgroundColor = NSColor.clear.cgColor
-        }
-        if let opacity = m.glassOpacity {
-            let selectedCell = m.cells.first { $0.id == m.openCell }
-            let tint = m.tileColor ?? (m.selected ? selectedCell?.rimColor : nil)
-            glassBackground.show(in: self, opacity: opacity, dark: dark,
-                                 tint: tint.map { NSColor(hex: $0).withAlphaComponent(m.tileColor == nil ? 0.20 : 0.65) })
-        } else {
-            glassBackground.remove()
         }
         if m.logoOutline {
             let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first

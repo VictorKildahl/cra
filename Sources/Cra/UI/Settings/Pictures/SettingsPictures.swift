@@ -294,18 +294,18 @@ extension SettingsArt {
     }
 
     /// A miniature of the address field, four Favorites and the active tab.
-    static var liquidGlassSidebarControls: some View {
+    static func liquidGlassSidebarControls(activeOnly: Bool) -> some View {
         let t = ArtTint.lavender
         let logos = [blue, red, green, purple]
         return ArtCanvas(tint: t) {
             ArtSidebar(tint: t) {
                 ArtLights().padding(.bottom, 1)
                 ArtTabRow(width: 46, title: 0.65, symbol: "magnifyingglass", ink: t.ink, height: 8)
-                    .background(glassSurface(opacity: 1))
+                    .background(glassSurface(opacity: activeOnly ? 0 : 1))
                 HStack(spacing: 2) {
                     ForEach(logos.indices, id: \.self) { i in
                         ArtFavorite(logo: logos[i], width: 10, height: 9)
-                            .overlay(glassRim(opacity: 1))
+                            .overlay(glassRim(opacity: activeOnly ? 0 : 1))
                     }
                 }
                 ArtTabRow(favicon: yellow, title: 0.65, height: 9)

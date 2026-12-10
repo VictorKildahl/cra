@@ -1,0 +1,36 @@
+# One shared favorite in four spaces. The current page and its immediate neighbors keep
+# native glass ready for a swipe. A long jump releases the pages it passed once settled.
+budget rss=850 stalls50=30
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"sharedFavorites":true,"liquidGlassSidebarControls":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://action/favoriteTab
+cra://action/newSpace
+cra://debug?spaceCreation=type:Two
+cra://debug?spaceCreation=create
+until-log cra://debug?currentSpace=created-Two current space created-Two: Two profile=
+cra://action/newSpace
+cra://debug?spaceCreation=type:Three
+cra://debug?spaceCreation=create
+until-log cra://debug?currentSpace=created-Three current space created-Three: Three profile=
+cra://action/newSpace
+cra://debug?spaceCreation=type:Four
+cra://debug?spaceCreation=create
+until-log cra://debug?currentSpace=created-Four current space created-Four: Four profile=
+until-log cra://debug?sidebarControlMaterials=edge&tiles=1 edge: (glass tiles=2/4 supported=true|glass tiles=0/4 supported=false)
+# Reverse a long jump in flight. Every page that is actually onscreen still needs its glass.
+pace 0.15
+cra://action/space1
+cra://action/space4
+cra://debug?sidebarControlMaterials=reverse&tiles=1&onscreen=1
+expect-log reverse: (glass tiles=(1/1|2/2) supported=true|glass tiles=0/[12] supported=false)
+wait 0.7
+pace 0.2
+cra://action/space1
+until-log cra://debug?currentSpace=first current space first: Personal profile=
+until-log cra://debug?sidebarControlMaterials=jump&tiles=1 jump: (glass tiles=2/4 supported=true|glass tiles=0/4 supported=false)
+cra://action/nextSpace
+until-log cra://debug?sidebarControlMaterials=middle&tiles=1 middle: (glass tiles=3/4 supported=true|glass tiles=0/4 supported=false)
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero&tiles=1 zero: glass tiles=0/4

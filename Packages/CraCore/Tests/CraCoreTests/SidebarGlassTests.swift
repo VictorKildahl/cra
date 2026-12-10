@@ -75,6 +75,18 @@ struct SidebarGlassTests {
         #expect(!saved.translucentSidebar)
     }
 
+    @Test func activeOnlyGlassIsOptionalAndRemembersItsValue() throws {
+        #expect(!AppSettings().sidebarGlassActiveOnly)
+        let decoder = JSONDecoder()
+        var settings = try decoder.decode(AppSettings.self, from: Data(#"{"liquidGlassSidebarControls":true}"#.utf8))
+        #expect(!settings.sidebarGlassActiveOnly)
+        settings.sidebarGlassActiveOnly = true
+        settings.liquidGlassSidebarControls = false
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.sidebarGlassActiveOnly)
+        #expect(!saved.liquidGlassSidebarControls)
+    }
+
     @Test func glassOpacityDefaultsTo65AndRemembersItsValue() throws {
         let decoder = JSONDecoder()
         func load(_ json: String) throws -> AppSettings {

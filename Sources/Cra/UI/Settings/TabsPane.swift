@@ -138,14 +138,19 @@ struct TabsPane: View {
                 SettingsSwitchRow("Liquid Glass sidebar controls",
                                   detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
                                   isOn: $store.settings.liquidGlassSidebarControls,
-                                  enabled: SidebarControlGlass.isSupported) { SettingsArt.liquidGlassSidebarControls }
-                SettingsCardDivider()
-                SettingsFeatureRow("Glass opacity",
-                                   detail: "At 0%, sidebar controls use their usual backgrounds.",
-                                   picture: { SettingsArt.glassOpacity(glassEnabled ? store.settings.sidebarGlassOpacity : 0) },
-                                   trailing: { SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
-                                                                    clamp: AppSettings.clampedSidebarGlassOpacity,
-                                                                    enabled: glassEnabled, unit: "%") })
+                                  enabled: SidebarControlGlass.isSupported) { SettingsArt.liquidGlassSidebarControls(activeOnly: false) }
+                if glassEnabled {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Glass on active items only",
+                                      detail: "Show glass on the selected Favorite or tab, and on the sidebar address bar while editing it.",
+                                      isOn: $store.settings.sidebarGlassActiveOnly) { SettingsArt.liquidGlassSidebarControls(activeOnly: true) }
+                    SettingsCardDivider()
+                    SettingsFeatureRow("Glass opacity",
+                                       detail: "At 0%, sidebar controls use their usual backgrounds.",
+                                       picture: { SettingsArt.glassOpacity(store.settings.sidebarGlassOpacity) },
+                                       trailing: { SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
+                                                                        clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%") })
+                }
                 SettingsCardDivider()
                 // GitHub #1277, not in Arc: opt out of the line drawn by default for #1219.
                 SettingsSwitchRow("Floating sidebar outline",

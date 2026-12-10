@@ -958,15 +958,15 @@ class SidebarRowView: NSView {
     }
 
     func setSelectionGlass(_ opacity: CGFloat?) {
-        guard let opacity, decor.combine == nil else {
+        guard let opacity, let list, list.preparesControlGlass, decor.combine == nil else {
             if let selectionGlass {
-                selectionGlass.remove()
+                if let list { list.returnSelectionGlass(selectionGlass) } else { selectionGlass.remove() }
                 self.selectionGlass = nil
                 fillLayer.zPosition = 0
             }
             return
         }
-        let glass = selectionGlass ?? SidebarControlGlass()
+        let glass = selectionGlass ?? list.takeSelectionGlass()
         selectionGlass = glass
         // The ordinary selection fill sits underneath the glass, with regional hover and text above it.
         fillLayer.zPosition = -1
@@ -1051,6 +1051,7 @@ class SidebarRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLayer.isHidden = true
+        selectionGlass?.background?.isHidden = true
         if wide != size {
             setFrameSize(wide)
             needsLayout = true
@@ -1063,6 +1064,7 @@ class SidebarRowView: NSView {
             needsLayout = true
             layoutSubtreeIfNeeded()
         }
+        selectionGlass?.background?.isHidden = false
         fillLayer.isHidden = false
         CATransaction.commit()
         return rep
@@ -1074,7 +1076,9 @@ class SidebarRowView: NSView {
         decor = d
         if d.growBox != old.growBox { growBox(sliding: animated) }
         let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
-        for v in subviews where v !== combineView { animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha) }
+        for v in subviews where v !== combineView && v !== selectionGlass?.background {
+            animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha)
+        }
         if let badge = d.badge {
             let v = badgeView ?? DropBadgeView()
             if badgeView == nil {
@@ -1763,6 +1767,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if mark == .glow, agentGlow == nil {
             // Under the row's fill: the open row's white covers its middle, as in Toni's mockup.
             let glow = AgentRowGlowLayer()
+            glow.zPosition = -2  // Below the ordinary selection fill and its optional glass.
             layer?.insertSublayer(glow, at: 0)
             agentGlow = glow
         }
@@ -3191,10 +3196,12 @@ final class NewTabRowView: SidebarRowView {
     /// While the ⌘T bar is open Arc draws this row as the open one: the selected tab's fill,
     /// shadow and text.
     private var active = false
+    private var glassOpacity: CGFloat?
 
-    func apply(active: Bool) {
-        guard active != self.active else { return }
+    func apply(active: Bool, glassOpacity: CGFloat?) {
+        guard active != self.active || glassOpacity != self.glassOpacity else { return }
         self.active = active
+        self.glassOpacity = glassOpacity
         refreshColors()
         refreshBackground()
     }
@@ -3236,6 +3243,7 @@ final class NewTabRowView: SidebarRowView {
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(look.lifted)
+        setSelectionGlass(glassOpacity)
     }
 
     override func hoverChanged() {

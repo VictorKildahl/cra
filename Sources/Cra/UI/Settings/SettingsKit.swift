@@ -509,9 +509,9 @@ struct SettingsPointsSlider: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 32, alignment: .trailing)
         }
+        .accessibilityElement(children: .combine)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
-        .accessibilityElement(children: .combine)
     }
 }
 
