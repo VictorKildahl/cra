@@ -25,7 +25,7 @@ cra://action/space1
 cra://action/space4
 cra://debug?sidebarControlMaterials=reverse&tiles=1&onscreen=1
 expect-log reverse: (glass tiles=(1/1|2/2) supported=true|glass tiles=0/[12] supported=false)
-wait 0.7
+until-log cra://debug?currentSpace=reverse-settled&settled=1 current space reverse-settled: Four profile=.* settled=true$
 pace 0.2
 cra://action/space1
 until-log cra://debug?currentSpace=first current space first: Personal profile=

@@ -75,6 +75,23 @@ struct SidebarGlassTests {
         #expect(!saved.translucentSidebar)
     }
 
+    @Test func controlGlassRequiresOptInAndSystemSupport() {
+        var settings = AppSettings()
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == nil)
+        settings.liquidGlassSidebarControls = true
+        #expect(settings.effectiveSidebarGlassOpacity(supported: false, reduceTransparency: false) == nil)
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: true) == nil)
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == 0.65)
+    }
+
+    @Test(arguments: [(-5.0, nil), (0, nil), (34.7, 0.35), (125, 1), (.nan, 0.65)] as [(Double, Double?)])
+    func controlGlassUsesTheClampedPercentage(percent: Double, expected: Double?) {
+        var settings = AppSettings()
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassOpacity = percent
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == expected)
+    }
+
     @Test func activeOnlyGlassIsOptionalAndRemembersItsValue() throws {
         #expect(!AppSettings().sidebarGlassActiveOnly)
         let decoder = JSONDecoder()

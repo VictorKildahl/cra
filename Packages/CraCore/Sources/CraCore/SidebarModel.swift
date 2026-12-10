@@ -1024,6 +1024,14 @@ public struct AppSettings: Codable, Equatable {
     public static func clampedSidebarGlassOpacity(_ value: Double) -> Double {
         value.isFinite ? min(100, max(0, value.rounded())) : defaultSidebarGlassOpacity
     }
+
+    /// A nil opacity leaves controls on their usual backgrounds.
+    public func effectiveSidebarGlassOpacity(supported: Bool, reduceTransparency: Bool) -> Double? {
+        guard supported, liquidGlassSidebarControls, !reduceTransparency else { return nil }
+        let percent = Self.clampedSidebarGlassOpacity(sidebarGlassOpacity)
+        return percent > 0 ? percent / 100 : nil
+    }
+
     /// GitHub #1219 draws a white hairline inside the dark floating sidebar; GitHub #1277 asks to turn it off.
     /// On by default so the line stays as it is until someone changes the setting.
     public var floatingSidebarOutline: Bool = true

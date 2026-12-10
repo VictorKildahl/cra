@@ -11,9 +11,8 @@ final class SidebarControlGlass {
     }
 
     static func opacity(in settings: AppSettings) -> CGFloat? {
-        guard isSupported, settings.liquidGlassSidebarControls, !ReduceTransparency.shared.isOn else { return nil }
-        let percent = AppSettings.clampedSidebarGlassOpacity(settings.sidebarGlassOpacity)
-        return percent > 0 ? CGFloat(percent / 100) : nil
+        let opacity = settings.effectiveSidebarGlassOpacity(supported: isSupported, reduceTransparency: ReduceTransparency.shared.isOn)
+        return opacity.map { CGFloat($0) }
     }
 
     private(set) var background: NSView?
