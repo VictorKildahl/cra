@@ -2244,6 +2244,16 @@ final class SpaceListView: NSView, NSDraggingSource {
         closeTabs(store.tabs(under: id).map(\.id))
     }
 
+    /// Arc's − on a closed folder, "Close This Folder" (#1493): the tabs it keeps in sight under it, the rows the list
+    /// draws there (FolderPeek.shown: its peeked tabs, and its loaded ones with "Show loaded tabs in closed folders" on),
+    /// close as closeTabs closes them, so a pinned one goes back inside, still pinned, and the folder stays closed.
+    func closeTabsInSight(of folder: UUID) {
+        let shown = FolderPeek.shown(peeked: store.peekedTabs(in: folder).map(\.id), showsLoaded: store.settings.showLoadedTabsInClosedFolders,
+                                     isLoaded: ui.awakeTabIDs.contains) { store.tabs(under: folder).map(\.id) }
+        CraLog.note("close this folder: \(shown.count) tab\(shown.count == 1 ? "" : "s")")
+        closeTabs(shown)
+    }
+
     func listMenu() -> NSMenu? { SidebarMenus.spaceList(self) }
 
     // MARK: Drag source

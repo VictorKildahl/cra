@@ -3235,6 +3235,8 @@
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentActsOnlyOnALowBattery  7638afb5c67b
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery  1d3f581db141
 #1483  Tests/Scenarios/power-saving-low-battery.scenario  b7ca17c732a4
+#1493  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedFolderWithTabsInSightOffersArcsMinus  e94c35bbc58e
+#1493  Tests/Scenarios/folder-close-this-folder.scenario  b457c20fc643
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
