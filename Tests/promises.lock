@@ -3199,6 +3199,11 @@
 #1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::theDenseGridStretchesToo  802b5a78c64e
 #1456  Packages/CraCore/Tests/CraCoreTests/StretchLastFavoritesRowTests.swift::theSettingIsOffByDefault  0eda4b81122b
 #1456  Tests/Scenarios/stretch-last-favorites-row.scenario  c580a5d3b70f
+#1459  Packages/CraCore/Tests/CraCoreTests/SavePanelHostTests.swift::aFullScreenWindowOnAnotherSpaceIsPassedOverForTheWindowInFront  bcebcc09e3e7
+#1459  Packages/CraCore/Tests/CraCoreTests/SavePanelHostTests.swift::theWindowInFrontKeepsThePanelAndOneWithASheetGetsAPanelBesideIt  d495ffea9a8d
+#1459  Packages/CraCore/Tests/CraCoreTests/SavePanelHostTests.swift::withNoWindowOnTheSpaceInFrontThePanelOpensOnItsOwn  205a07ce03f4
+#1459  Tests/Scenarios/little-window-download-save-panel.scenario  2c84de7eeb18
+#1459  Tests/TidyDownloadsServiceTests.swift::savePanelGoesOnTheLittleWindow  76ff5307e565
 #1460  Packages/CraCore/Tests/CraCoreTests/FavoriteClickTests.swift::goingBackClosesItsPeeks  f4ec44d8a57a
 #1460  Tests/Scenarios/favorite-double-click-closes-peek.scenario  bbfaf98e60fa
 #1461  Tests/FloatingSidebarTests.swift::groundKeepsItsBlurWhileTheGroupResolves  634d63a2561b
