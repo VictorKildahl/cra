@@ -506,7 +506,7 @@ struct LinkTabPlacementTests {
         #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: true)
                 == [.belowSource(afterEarlierLinks: false)])
         #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: true, standalone: false)
-                == [.belowSource(afterEarlierLinks: false)])
+                == [.belowSource(afterEarlierLinks: true)], "in front of the page too, as a page's own new tab in front")
         #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: false, standalone: false,
                                afterEarlierLinks: true) == [.belowSource(afterEarlierLinks: true)])
         #expect(place(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false),
