@@ -537,6 +537,10 @@ built release app with a test profile. Note anything that fails in the release's
     passkey in iCloud Keychain (macOS asks once to let Cra use passkeys from iCloud Keychain); it then shows in the
     Passwords app, Authenticate signs in with it, and a site where the Mac already has an iCloud passkey (saved
     from Safari) signs in with that one. Needs Touch ID and the user's iCloud account.
+  - Passkey from an extension's popup: in a password manager extension whose popup offers "Sign in with a passkey"
+    (any popup that calls navigator.credentials.get), the click shows macOS's passkey sheet on the popup, and the
+    popup stays open behind it until the sheet is answered or cancelled, as in Arc. It closed with the sheet in
+    0.1.69. Needs the signed build: the sheet comes only with the web-browser passkey entitlement.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
   - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional
