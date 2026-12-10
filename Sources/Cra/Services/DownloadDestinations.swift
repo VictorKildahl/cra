@@ -32,7 +32,8 @@ enum DownloadDestinations {
         answers.forEach { $0(file) }
     }
 
-    static var downloadsFolder: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0] }
+    /// The user's Downloads folder, or a test run's (CRA_TEST_DOWNLOADS_DIR, scripts/scenario.sh).
+    static var downloadsFolder: URL { DownloadsFolder.current }
 
     /// The profile a Chromium profile folder belongs to; nil is Default (and off the record).
     static func profileID(profilePath: String?) -> UUID? {

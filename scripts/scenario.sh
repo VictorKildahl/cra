@@ -57,7 +57,7 @@
 #   hold-fds                    Cra starts with descriptors 3 and 4 already open (/dev/null), as a launcher that leaks
 #                               them, or macOS's own files opened before Chromium starts, leave them: where Chrome's
 #                               --remote-debugging-pipe has to go (#752)
-#   home                        a throwaway home folder, so downloads stay out of ~/Downloads
+#   home                        a throwaway home folder (every run downloads into its Downloads, with or without it)
 #   data-symlink                Cra's data folder given as a symbolic link to it (a folder moved to another disk, #906)
 #   crash-report <file>         copied into the throwaway home's Library/Logs/DiagnosticReports
 #                               before launch, as macOS leaves one (needs home)
@@ -340,11 +340,14 @@ LOG="$DATA/cra.log"
 STARTED="$OUT/started"
 touch "$STARTED"
 # The scenario's own data files, environment and home folder.
-app_env=(env)
+# Downloads land in the data folder's home/Downloads in every run, not only with `home`: a test copy never saves into
+# the real ~/Downloads of whoever runs it (DownloadsFolder in CraCore; away.bin and here.bin, 9 Dec 2026). A scenario's
+# own `env CRA_TEST_DOWNLOADS_DIR=` comes later and wins.
+mkdir -p "$DATA/home/Downloads"
+app_env=(env CRA_TEST_DOWNLOADS_DIR="$DATA/home/Downloads")
 while read -r _ seed json; do echo "$json" > "$DATA/$seed"; done < <(grep '^seed ' "$FILE")
 while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 if grep -q '^home$' "$FILE"; then
-  mkdir -p "$DATA/home/Downloads"
   app_env+=(CFFIXED_USER_HOME="$DATA/home")
 fi
 # data-symlink: Cra is given a symbolic link to its data folder, as when the folder was moved to another disk and a
