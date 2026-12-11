@@ -80,15 +80,15 @@ struct GroupIconTests {
         return s
     }
 
-    /// On cards, a group in Today: the icon picked first; a ⌘-click group shows the tab clicked from, in it or pinned;
-    /// any other group its first tab as that tab's row shows it, its own icon too, through a split or a group inside it;
-    /// a group with no tab and nothing picked is empty. None of them shows a folder.
+    /// On cards, a group in Today: the icon picked first; any other group, a ⌘-click group too, its first tab as that
+    /// tab's row shows it, its own icon too, through a split or a group inside it; a group with no tab and nothing picked
+    /// is empty. None of them shows a folder.
     @Test func onCardsAGroupInTodayShowsALogoOrItsPickedIconNeverAFolder() {
         let s = sidebar(), all = lookup(s.items)
         func shown(_ g: SidebarItem) -> GroupIcon { GroupIcon.shown(g, item: all, cards: true) }
         #expect(shown(s.trip) == .picked("custom-emoji-trip"))
         #expect(shown(s.group1) == .tab(s.source.id, key: "search.example"))
-        #expect(shown(s.group2) == .tab(s.pinnedSource.id, key: "news.example"))
+        #expect(shown(s.group2) == .tab(s.group2.children[0], key: "a.example"))
         #expect(shown(s.project) == .tab(s.pane.id, key: "custom-emoji-docs"))
         #expect(shown(s.design) == .tab(s.designTab.id, key: "figma.example"))
         #expect(shown(s.empty) == .empty)
@@ -183,10 +183,20 @@ struct GroupIconTests {
         #expect(GroupEmoji.takes(s.design, item: all, cards: true), "the emoji Max adds is a pick of its own")
     }
 
-    /// A picked icon wins over a ⌘-click group's tab; a ⌘-click group whose pinned tab is gone shows its first tab; one
-    /// that is no longer a ⌘-click group, renamed or given a group inside it, shows its first tab as any group does.
-    @Test func aCommandClickGroupShowsTheTabClickedFrom() {
+    /// A ⌘-click group of a pinned tab's or a favorite's links shows its first link, as any group shows its first tab:
+    /// the pinned tab or favorite is not in the group, so its logo (Gmail's, with its unread count) names none of its
+    /// pages, and Dia 1.61.0 shows no site's logo on such a group either. A picked icon wins; a group whose pinned tab is
+    /// gone, or that is no longer a ⌘-click group, shows its first tab as well.
+    @Test func aCommandClickGroupOfAPinnedTabOrFavoriteShowsItsFirstLink() {
         let s = sidebar(), all = lookup(s.items), first = s.group2.children[0]
+        #expect(GroupIcon.shown(s.group2, item: all, cards: true) == .tab(first, key: "a.example"))
+        var favorites = SidebarItem.container(.favorites(spaceID: UUID()))
+        let mail = tab("mail.example", parent: favorites.id)
+        favorites.children = [mail.id]
+        var fromFavorite = s.group2
+        fromFavorite.linkGroupSource = mail.id
+        #expect(GroupIcon.shown(fromFavorite, item: lookup(s.items + [favorites, mail]), cards: true)
+                == .tab(first, key: "a.example"))
         var picked = s.group2
         picked.groupIconKey = "custom-emoji-picked"
         #expect(GroupIcon.shown(picked, item: all, cards: true) == .picked("custom-emoji-picked"))
@@ -208,7 +218,7 @@ struct GroupIconTests {
         }
         #expect(bar(s.trip) == "custom-emoji-trip globe")
         #expect(bar(s.design) == "figma.example globe")
-        #expect(bar(s.group2) == "news.example globe")
+        #expect(bar(s.group2) == "a.example globe")
         #expect(bar(s.empty) == "- square.dashed")
         #expect(bar(s.work) == "custom-emoji-work globe")
         for g in [s.live, s.reading] { #expect(bar(g) == "- folder", "\(g.title ?? "")") }
@@ -217,7 +227,7 @@ struct GroupIconTests {
     }
 
     /// A group whose first tab is an easel shows Easel's glyph, as the easel's row does, and the icon picked for the
-    /// easel once one is; so does a ⌘-click group of an easel's links.
+    /// easel once one is; a ⌘-click group of an easel's links shows its first link, as any ⌘-click group does.
     @Test func anEaselShowsAsItsRowDoes() {
         var today = SidebarItem.container(.today(spaceID: UUID()))
         var group = SidebarItem.folder("Sketches", parent: today.id)
@@ -232,7 +242,7 @@ struct GroupIconTests {
         today.children = [group.id, links.id]
         let items = [today, group, page, links, a, b]
         #expect(GroupIcon.shown(group, item: lookup(items + [easel]), cards: true) == .easel(easel.id))
-        #expect(GroupIcon.shown(links, item: lookup(items + [easel]), cards: true) == .easel(easel.id))
+        #expect(GroupIcon.shown(links, item: lookup(items + [easel]), cards: true) == .tab(a.id, key: "b.example"))
         if var d = easel.tab {
             d.customIconKey = "custom-emoji-plan"
             easel.data = .tab(d)

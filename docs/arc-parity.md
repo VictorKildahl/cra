@@ -163,7 +163,7 @@ holds tabs from two or more sites gets one emoji, once, that the Mac's Apple Int
 titles, two seconds after, so the pages have their titles. The model gets the titles and nothing else, and nothing
 leaves the Mac. Tabs that join or leave later do not change it, an icon the person picks in Change Icon… replaces it,
 and a group that held two sites when Cra started, or when the switch came on, is not new. A ⌘-click group, a Tidy Tabs
-group and a live folder get none: they show the tab clicked from or keep their glyph. A folder in Pinned gets none
+group and a live folder get none: they show their first tab or keep their glyph. A folder in Pinned gets none
 there, where it shows its first tab's logo; let go in Today it is a new group there, and so is a ⌘-click group that
 becomes the person's, by a name typed or a group put inside it. Without Apple Intelligence a group shows its first
 tab's logo (`GroupEmoji`, `GroupEmojiService`, scenarios tab-group-emoji and tab-group-emoji-off).
@@ -311,9 +311,12 @@ at the group's top, open, its name ready to type, with each closed group around 
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
 then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today or in Pinned shows a
 site's logo, not a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
-folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too, and for a ⌘-click group the
-tab clicked from, the pinned tab or favorite whose links it holds; a group with nothing in it shows a dashed square
-(`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same icon. The icon picked is
+folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too; a group with nothing in it
+shows a dashed square (`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same
+icon. A ⌘-click group shows its first tab too: the tab clicked from when a Today tab started it, and its first link when
+a pinned tab or a favorite did, not that tab's logo, as the tab is not in the group. Dia 1.61.0 shows its plain group
+glyph, no site's logo, on a ⌘-click group from a pinned tile or a Today tab (measured 11 Dec 2026); Arc 1.177.0 makes no
+⌘-click group, and opens the links loose at the top of Today. The icon picked is
 saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
 goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
 when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
