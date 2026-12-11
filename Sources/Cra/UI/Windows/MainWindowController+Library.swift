@@ -299,7 +299,11 @@ extension MainWindowController {
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
                                               revealedByKey: FloatingSidebarKeepOut.revealHolds(since: self?.floatingRevealedAt, now: Date(),
                                                                                                 pointer: f?.pointer ?? NSEvent.mouseLocation,
-                                                                                                panelFrame: f?.panelWindow?.frame))
+                                                                                                panelFrame: f?.panelWindow?.frame),
+                                              // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487).
+                                              popoverOpen: f?.panelWindow?.childWindows?.contains {
+                                                  $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow"
+                                              } == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.

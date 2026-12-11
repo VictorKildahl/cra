@@ -1,0 +1,36 @@
+# promise: #1487
+# A popover the floating sidebar opens (Change Space Icon…'s picker, from the header or above the space's icon at the
+# bottom) is wider than the sidebar, so its right part lies past where the pointer sends the sidebar away. The sidebar
+# went as the pointer crossed its edge and took the popover with it, so an icon on the right could never be picked.
+# Like Edit Theme Color… (#1144) and the Site Control Center (#531), the popover keeps it out now; once the popover
+# closes (a pick, Esc, a click elsewhere) the pointer decides again.
+budget rss=800 stalls50=20
+cra://open?url=${PAGE}?n=popover
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=state:shown
+expect-log floating sidebar shown: out$
+cra://debug?listMenu=picker&run=Change%20Space%20Icon%E2%80%A6
+wait 1
+cra://debug?iconPicker=open
+expect-log icon picker open: shown
+# The pointer leaves the sidebar for the popover's part beside it: both stay.
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:away
+expect-log floating sidebar away: out$
+cra://debug?iconPicker=away
+expect-log icon picker away: shown
+# Esc closes the picker; then the pointer away sends the sidebar back.
+cra://debug?key=%1B,53,0
+wait 1
+cra://debug?iconPicker=closed
+expect-log icon picker closed: closed
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:gone
+expect-log floating sidebar gone: in$
