@@ -3259,6 +3259,9 @@
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::whoKeepsThePage  198f626d063e
 #1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  f21ddd80ae30
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aSpaceWithNoNameIsSpace  e484979b1e32
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::saysWhereTheTabWent  810d48523b2d
+#1503  Tests/Scenarios/pin-tab-toast.scenario  f9444e575866
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -2718,16 +2718,18 @@ final class SpaceListView: NSView, NSDraggingSource {
                 if f < 0.25 { target = before }
                 else if f >= 0.75 { target = store.isExpanded(rid) ? .insert(parent: rid, index: 0) : after }
                 else { target = .into(rid) }
-            } else if middle && isTab && item.isTab {
+            } else if middle && isTab && item.isTab && SplitDropPicks.fit(group.count, into: 1, limit: store.splitPaneLimit) {
                 // Arc combines two tabs into a split wherever the target sits (#191), in the
                 // target's place: on a pinned tab it is a pinned split (#180). Only after a rest on
-                // the row (#942); passing over it reorders.
+                // the row (#942); passing over it reorders. Picked tabs go in together, so more than
+                // the split holds reorder instead (SplitDropPicks).
                 holding = rid
                 var hold = splitHold
                 target = hold.over(rid, at: now) ? .split(with: rid, leading: p.x < r.frame.midX) : (f < 0.5 ? before : after)
             } else if middle && isTab && item.isSplit {
-                // A full split takes no more (#498): Arc's four, or eight with more panes on.
-                target = item.children.count < store.splitPaneLimit ? .into(rid) : nil
+                // A full split takes no more (#498): Arc's four, or eight with more panes on. Picked tabs go in
+                // together or not at all (SplitDropPicks).
+                target = SplitDropPicks.fit(group.count, into: item.children.count, limit: store.splitPaneLimit) ? .into(rid) : nil
             } else if middle && !combines {
                 // Arc 1.173.1 takes nothing on a tab's middle (measured: no line, no tab, the tab kept its page).
                 target = nil

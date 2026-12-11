@@ -1,0 +1,52 @@
+# Tabs picked with ⌘-click and dragged onto a tab's middle all go into the split it makes, in sidebar order, on the side
+# they were let go; onto a split's row they all go in as panes. Picks that the split cannot all take go in nowhere: on a
+# split's row nothing happens, and on a tab's middle they reorder as a drop on its lower half does. Open in Split View on
+# picked tabs takes them all, or is dimmed past four (#386). Before, only the dragged tab went into the split and the
+# other picks stayed where they were (SplitDropPicks).
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-28T09:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": ["B0000000-0000-0000-0000-000000000001"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103", "B0000000-0000-0000-0000-000000000104", "B0000000-0000-0000-0000-000000000105", "D0000000-0000-0000-0000-000000000201", "B0000000-0000-0000-0000-000000000106", "B0000000-0000-0000-0000-000000000109", "B0000000-0000-0000-0000-000000000110", "B0000000-0000-0000-0000-000000000111", "B0000000-0000-0000-0000-000000000112"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000001", "parentID": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=pinned", "savedURL": "http://127.0.0.1/page.html?n=pinned", "savedTitle": "Pinned"}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=alpha", "savedURL": "http://127.0.0.1/page.html?n=alpha", "savedTitle": "Alpha"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=beta", "savedURL": "http://127.0.0.1/page.html?n=beta", "savedTitle": "Beta"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=gamma", "savedURL": "http://127.0.0.1/page.html?n=gamma", "savedTitle": "Gamma"}}}}, {"id": "B0000000-0000-0000-0000-000000000104", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=delta", "savedURL": "http://127.0.0.1/page.html?n=delta", "savedTitle": "Delta"}}}}, {"id": "B0000000-0000-0000-0000-000000000105", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=epsilon", "savedURL": "http://127.0.0.1/page.html?n=epsilon", "savedTitle": "Epsilon"}}}}, {"id": "B0000000-0000-0000-0000-000000000107", "parentID": "D0000000-0000-0000-0000-000000000201", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=eta", "savedURL": "http://127.0.0.1/page.html?n=eta", "savedTitle": "Eta"}}}}, {"id": "B0000000-0000-0000-0000-000000000108", "parentID": "D0000000-0000-0000-0000-000000000201", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=theta", "savedURL": "http://127.0.0.1/page.html?n=theta", "savedTitle": "Theta"}}}}, {"id": "D0000000-0000-0000-0000-000000000201", "parentID": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000107", "B0000000-0000-0000-0000-000000000108"], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"split": {"_0": {}}}}, {"id": "B0000000-0000-0000-0000-000000000106", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=zeta", "savedURL": "http://127.0.0.1/page.html?n=zeta", "savedTitle": "Zeta"}}}}, {"id": "B0000000-0000-0000-0000-000000000109", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=iota", "savedURL": "http://127.0.0.1/page.html?n=iota", "savedTitle": "Iota"}}}}, {"id": "B0000000-0000-0000-0000-000000000110", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=kappa", "savedURL": "http://127.0.0.1/page.html?n=kappa", "savedTitle": "Kappa"}}}}, {"id": "B0000000-0000-0000-0000-000000000111", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=lambda", "savedURL": "http://127.0.0.1/page.html?n=lambda", "savedTitle": "Lambda"}}}}, {"id": "B0000000-0000-0000-0000-000000000112", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-28T09:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=mu", "savedURL": "http://127.0.0.1/page.html?n=mu", "savedTitle": "Mu"}}}}]}
+wait 2
+# Beta and Gamma picked; Alpha, the open tab, picked first and then let go.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000103&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101&mods=1048576
+wait 0.5
+# Beta rests on Delta's middle and is let go right of its centre: Delta, then Beta and Gamma.
+cra://debug?reorder=tab&drag=B0000000-0000-0000-0000-000000000102&path=B0000000-0000-0000-0000-000000000104:0.5&apply=1
+expect-log reorder tab: ticks=[0-9]+ places=split$
+cra://debug?todayOrder=tab
+expect-log today order tab: \S*n=alpha \| \[\S*n=delta \+ \S*n=beta \+ \S*n=gamma\] \| \S*n=epsilon \| \[\S*n=eta \+ \S*n=theta\] \| \S*n=zeta \| \S*n=iota \| \S*n=kappa \| \S*n=lambda \| \S*n=mu$
+# Alpha, Epsilon and Zeta picked: the split of two takes two more of Arc's four, not three. Nothing happens.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000105&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000106&mods=1048576
+wait 0.5
+cra://debug?reorder=many&drag=B0000000-0000-0000-0000-000000000105&path=D0000000-0000-0000-0000-000000000201:0.5&apply=1
+expect-log reorder many: ticks=[0-9]+ places=none$
+# Alpha let go: Epsilon and Zeta go in as its third and fourth panes.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101&mods=1048576
+wait 0.5
+cra://debug?reorder=row&drag=B0000000-0000-0000-0000-000000000105&path=D0000000-0000-0000-0000-000000000201:0.5&apply=1
+expect-log reorder row: ticks=[0-9]+ places=into$
+cra://debug?todayOrder=row
+expect-log today order row: \S*n=alpha \| \[\S*n=delta \+ \S*n=beta \+ \S*n=gamma\] \| \[\S*n=eta \+ \S*n=theta \+ \S*n=epsilon \+ \S*n=zeta\] \| \S*n=iota \| \S*n=kappa \| \S*n=lambda \| \S*n=mu$
+# Iota, Kappa, Lambda and Mu picked: with Alpha they would make five panes. On Alpha's middle they go below it.
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000109
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000110&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000111&mods=1048576
+wait 0.5
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000112&mods=1048576
+wait 0.5
+cra://debug?reorder=five&drag=B0000000-0000-0000-0000-000000000109&path=B0000000-0000-0000-0000-000000000101:0.5&apply=1
+expect-log reorder five: ticks=[0-9]+ places=insert 1$
+cra://debug?todayOrder=five
+expect-log today order five: \S*n=alpha \| \S*n=iota \| \S*n=kappa \| \S*n=lambda \| \S*n=mu \| \[\S*n=delta \+ \S*n=beta \+ \S*n=gamma\] \| \[\S*n=eta \+ \S*n=theta \+ \S*n=epsilon \+ \S*n=zeta\]$
