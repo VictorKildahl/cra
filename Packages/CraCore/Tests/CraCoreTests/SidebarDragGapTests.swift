@@ -245,8 +245,8 @@ struct SidebarDragGapTests {
     }
 
     /// A drag of several picked tabs floats them as one stack with their count, as Arc and Dia show it: the row in
-    /// front, a card behind it for each further tab, two at most, and the count in a badge on the row's top right
-    /// corner. One tab floats its row alone, with no count.
+    /// front, one card behind it, two once 5 or more fold, and the count in a badge on the row's top right corner. One
+    /// tab floats its row alone, with no count.
     @Test func severalPickedTabsFloatAsOneStackWithTheirCount() {
         let row = CGSize(width: 304, height: 38)
         #expect(Gap.stack(row: row, count: 1, label: 7) == nil)
@@ -254,18 +254,38 @@ struct SidebarDragGapTests {
         let two = Gap.stack(row: row, count: 2, label: 7)
         #expect(two?.cards == [CGRect(x: 4, y: 4, width: 304, height: 38)])
 
+        // Three tabs: one card behind, 4 pt further right and down.
         guard let three = Gap.stack(row: row, count: 3, label: 7) else { Issue.record("no stack"); return }
-        // Back first, each 4 pt further right and down.
-        #expect(three.cards == [CGRect(x: 8, y: 8, width: 304, height: 38), CGRect(x: 4, y: 4, width: 304, height: 38)])
+        #expect(three.cards == two?.cards)
         // One digit: a round badge, 6 pt past the row's top right corner.
         #expect(three.badge == CGRect(x: 304 + 6 - 18, y: -6, width: 18, height: 18))
-        #expect(three.frame == CGRect(x: 0, y: -6, width: 312, height: 52))
+        #expect(three.frame == CGRect(x: 0, y: -6, width: 310, height: 48))
+        #expect(Gap.stack(row: row, count: 4, label: 7) == three)
 
-        // Twelve tabs show two cards behind, as three do, and a badge wide enough for "12".
+        // Five fold: two cards behind, back first, each 4 pt further right and down.
+        guard let five = Gap.stack(row: row, count: 5, label: 7) else { Issue.record("no stack"); return }
+        #expect(five.cards == [CGRect(x: 8, y: 8, width: 304, height: 38), CGRect(x: 4, y: 4, width: 304, height: 38)])
+        #expect(five.badge == three.badge)
+        #expect(five.frame == CGRect(x: 0, y: -6, width: 312, height: 52))
+
+        // Twelve tabs show two cards behind, as five do, and a badge wide enough for "12".
         guard let twelve = Gap.stack(row: row, count: 12, label: 13.4) else { Issue.record("no stack"); return }
-        #expect(twelve.cards == three.cards)
+        #expect(twelve.cards == five.cards)
         #expect(twelve.badge.width == 24 && twelve.badge.maxX == three.badge.maxX)
-        #expect(twelve.frame == three.frame)
+        #expect(twelve.frame == five.frame)
+    }
+
+    /// The stack's row names what it carries, not only the pressed tab: the picked tabs in list order, the order they
+    /// land in. Up to 4 by their titles, "B, C, D"; 5 or more fold, and it names the first and counts the rest, "B and
+    /// 11 more". One tab shows its own title.
+    @Test func theStackNamesItsPickedTabsAndFoldedNamesTheFirstAndCountsTheRest() {
+        #expect(Gap.stackTitle([]) == nil)
+        #expect(Gap.stackTitle(["B"]) == nil)
+        #expect(Gap.stackTitle(["B", "C"]) == "B, C")
+        #expect(Gap.stackTitle(["B", "C", "D"]) == "B, C, D")
+        #expect(Gap.stackTitle(["B", "C", "D", "G"]) == "B, C, D, G")
+        #expect(Gap.stackTitle(["B", "C", "D", "G", "H"]) == "B and 4 more")
+        #expect(Gap.stackTitle("BCDEFGHIJKLM".map(String.init)) == "B and 11 more")
     }
 
     /// Dia's floating row: the row's fill at rest, its middle 9 pt above the pointer, in the width and indent of the

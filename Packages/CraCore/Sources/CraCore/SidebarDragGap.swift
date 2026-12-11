@@ -195,7 +195,7 @@ public enum SidebarDragGap {
     public static func floatingHeight(row: CGFloat) -> CGFloat { max(0, row - 2) }
 
     /// A drag of several items floats them as one stack with their count, as Arc and Dia show a drag of picked tabs:
-    /// the floating row in front, a card behind it for each further item, two at most, each `stackStep` further right
+    /// the floating row in front, one card behind it, two once the items fold (`folds`), each `stackStep` further right
     /// and down, and the count in a badge on the row's top right corner, `badgeOut` past it. In points, y down, from the
     /// floating row's top left: `frame` is the whole picture around the row, `cards` the cards behind it, back first.
     public struct Stack: Equatable, Sendable {
@@ -217,12 +217,22 @@ public enum SidebarDragGap {
     public static func stack(row: CGSize, count: Int, label: CGFloat) -> Stack? {
         guard count > 1 else { return nil }
         let front = CGRect(origin: .zero, size: row)
-        let cards = (1...min(count - 1, 2)).reversed().map { k in
+        let cards = (1...(folds(count) ? 2 : 1)).reversed().map { k in
             front.offsetBy(dx: CGFloat(k) * stackStep, dy: CGFloat(k) * stackStep)
         }
         let width = max(badgeHeight, label.rounded(.up) + 10)
         let badge = CGRect(x: row.width + badgeOut - width, y: -badgeOut, width: width, height: badgeHeight)
         return Stack(frame: cards.reduce(front.union(badge)) { $0.union($1) }, cards: cards, badge: badge)
+    }
+
+    /// The words a stack's row shows in its title's place, for the picked items' titles in list order, the order they
+    /// land in: up to `foldAfter` it names each, "B, C, D"; once they fold it names the first and counts the rest,
+    /// "B and 11 more", as a pull request's card counts the failing checks it leaves out. nil for one item, which shows
+    /// its own title.
+    public static func stackTitle(_ titles: [String]) -> String? {
+        guard titles.count > 1 else { return nil }
+        guard folds(titles.count) else { return titles.joined(separator: ", ") }
+        return "\(titles[0]) and \(titles.count - 1) more"
     }
 
     /// The widths the floating row's fill can take while the gap moves, widest first, each once, so the row can be

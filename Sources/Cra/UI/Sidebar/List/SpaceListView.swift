@@ -160,6 +160,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         var fillLeading: CGFloat
         var rowHeight: CGFloat
         var count: Int
+        /// The words the row's shots show in its title's place in a stack (SidebarDragGap.stackTitle); nil when they
+        /// show its own title.
+        var title: String?
         var shots: [(width: CGFloat, rep: NSBitmapImageRep)]
         /// Where it floats now, in the list `over`: the x and width of its level.
         var level: CGRect
@@ -474,6 +477,13 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// A row's model: its own, or built now from the store (#618).
     private func content(of row: Row) -> Content { row.eager ?? model(row) ?? .newTab(active: false) }
 
+    /// A tab's title as its row shows it. Arc's tidy titles: a known site's page shows a shorter title unless the tab
+    /// has a name.
+    private static func shownTitle(_ item: SidebarItem) -> String {
+        guard item.title == nil, let tab = item.tab else { return item.displayTitle }
+        return TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url)
+    }
+
     private func build() -> Built? {
         guard let space = store.space(spaceID) else { return nil }
         let palette = space.theme.palette
@@ -657,8 +667,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Tidy Tab Titles' rename: "Double-click to rename" under the new name for a few seconds.
                 let tidyRename = tidyEffects[item.id]
                 let subtitle = tidyRename != nil ? TidyTitlesService.subtitle : tab.sidebarSubtitle(developerMode: developerMode)
-                // Arc's tidy titles: a known site's page shows a shorter title unless the tab has a name.
-                let title = item.title == nil ? TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url) : item.displayTitle
+                let title = Self.shownTitle(item)
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil
                     ? row.parent.flatMap { store.liveFolder(containing: $0) }?.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon } : nil
                 return .tab(TabRowModel(
@@ -1816,8 +1825,9 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
     /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill>
-    /// [stack=<count> cards=<cards> badge=<badge>] [key=<key>|rows=<drawn>/<rows> kept=<views>]] line=none", where pitch
-    /// is the gap with the space above it and moved lists the rows drawn away from their place at rest; box is a closed
+    /// [stack=<count> cards=<cards> badge=<badge> [title="<words>"]] [key=<key>|rows=<drawn>/<rows> kept=<views>]]
+    /// line=none", where pitch is the gap with the space above it and moved lists the rows drawn away from their place
+    /// at rest; box is a closed
     /// folder's box grown over the gap, the GroupColor its fill is drawn in ("other" for none of its own) and how long
     /// its last change of height slid; float is where Dia's floating row floats at the gap's level, its edges from the
     /// list's left and right and its height, and the fill its image shows there, with picked tabs' stack
@@ -1875,7 +1885,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// under the row's top edge in its middle, where the row draws nothing over the fill: "selected" for the open tab's
     /// look, the GroupColor of a folder's or group's box, "clear", "other", or "unshot" when the row was not drawn at
     /// that level's width. Picked tabs' stack adds " stack=<count> cards=<cards behind the row> badge=<red|clear|other>",
-    /// the badge read from the image 3 pt in from its left end, where its digits leave the fill.
+    /// the badge read from the image 3 pt in from its left end, where its digits leave the fill, and ` title="<words>"`,
+    /// the words the row was drawn with in its title's place (SidebarDragGap.stackTitle).
     private func debugFloatingFill(_ f: FloatingRow, level: (frame: CGRect, depth: Int)) -> String {
         guard let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return "unshot" }
         let stack = Self.floatingStack(f, width: level.frame.width)
@@ -1885,6 +1896,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let stack else { return fill }
         let seen = debugPixel(image, at: CGPoint(x: top.x + stack.badge.minX + 3, y: top.y + stack.badge.midY))
         return fill + " stack=\(f.count) cards=\(stack.cards.count) badge=" + Self.debugMatch(seen, NSColor.systemRed, named: "red")
+            + (f.title.map { " title=\"\($0)\"" } ?? "")
     }
 
     /// The fill a floating image shows at `probe`, in points from its top left: "selected" for the open tab's look, the
@@ -2429,9 +2441,14 @@ final class SpaceListView: NSView, NSDraggingSource {
             if !widths.contains(where: { abs($0 - box.width) < 0.5 }) { widths.append(box.width) }
             let level = CGRect(x: row.frame.minX + box.minX, y: 0, width: box.width, height: box.height)
             // From the row's key: a scenario's second kept drag finds the row lifted out of `rows`.
-            let count = if case .item(let id) = row.key { ui.group(for: id, in: store).count } else { 1 }
+            let picks: [UUID] = if case .item(let id) = row.key { ui.group(for: id, in: store) } else { [] }
+            // A stack's row names the picked tabs in its title's place while it is shot, then shows its own again.
+            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+            let own = words.flatMap(row.swapTitle)
+            let shots = widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } }
+            if let own { _ = row.swapTitle(own) }
             let float = FloatingRow(header: header, color: color, fillLeading: row.fillLeading, rowHeight: row.bounds.height,
-                                    count: count, shots: widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } },
+                                    count: max(1, picks.count), title: own == nil ? nil : words, shots: shots,
                                     level: level, began: level)
             if let image = floatingRowImage(float, width: box.width, depth: depth) {
                 Self.floating = FloatingDrag(row: float, over: self)

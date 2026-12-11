@@ -683,8 +683,9 @@ extension AppDelegate {
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
         // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
         // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
-        // badge=red|clear|other] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap on Open folders
-        // on cards, or "none line=shown|none". stack= is picked tabs' stack with their count.
+        // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
+        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
+        // words its row shows in its title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
