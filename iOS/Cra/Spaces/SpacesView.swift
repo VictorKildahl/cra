@@ -87,8 +87,8 @@ final class SpacesModel: ObservableObject {
 /// Arc Search's Spaces view (Victor's screenshots of 1.49, 13 Nov, iPhone 16 Pro Max): the
 /// desktop's Spaces, one a page, each in its colour: the Space's name and a close disc, its pinned
 /// tabs and folders (shut until tapped), a line, Today; the Spaces' icons in a bar along the
-/// bottom. In dark mode the sheet is a dark shade of the Space's colour
-/// (`MobileSpaces.darkSheetStyle`), in light mode a soft tint (`MobileSpaces.sheetStyle`).
+/// bottom. The sheet is the colour the Mac's sidebar shows for the Space's theme (#1446): on macOS Dark in dark
+/// mode (`MobileSpaces.darkSheetStyle`), on macOS Light in light mode (`MobileSpaces.sheetStyle`).
 struct SpacesView: View {
     @ObservedObject var model: SpacesModel
     @Environment(\.colorScheme) private var scheme
@@ -188,6 +188,7 @@ struct SpacesView: View {
                 .padding(.leading, Metrics.side)
                 .padding(.trailing, 70)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityValue(LaunchOptions.value("CraSheetColourReadout") == "YES" ? palette.readout : "")
                 .accessibilityIdentifier("space-title")
         }
     }
@@ -335,18 +336,24 @@ struct SpacesView: View {
         var closeDisc: Color
         var closeGlyph: Color
         var lightText: Bool
+        /// `-CraSheetColourReadout YES`: the sheet's colours as the title's value for a UI test (#1446): top, bottom
+        /// and text in dark mode, the fill and text in light.
+        var readout = ""
     }
 
     private func palette(for space: MobileSpaces.SpaceView?) -> Palette {
         func color(_ hex: String) -> Color { UIColor(hex: hex).map(Color.init) ?? .clear }
-        if scheme == .dark, let dark = space.flatMap({ MobileSpaces.darkSheetStyle(colors: $0.colors) }) {
+        // Dark: the Mac's sidebar as it shows on macOS Dark, its gradient top to bottom, with its text and folders (#1446).
+        if scheme == .dark, let dark = space.map({ MobileSpaces.darkSheetStyle(theme: $0.theme) }) {
+            let ink: Color = dark.lightText ? .white : .black
             return Palette(
                 background: AnyView(LinearGradient(colors: [color(dark.top), color(dark.bottom)], startPoint: .top, endPoint: .bottom)),
                 bar: color(dark.bar), barEdge: color(dark.title).opacity(0.3),
                 title: color(dark.title), text: color(dark.text),
                 folderFront: color(dark.folderFront), folderBack: color(dark.folderBack), folderEdge: color(dark.folderEdge),
-                headerFill: color(dark.top), placeholder: Color.white.opacity(0.16),
-                closeDisc: color(dark.closeDisc), closeGlyph: color(dark.top), lightText: true)
+                headerFill: color(dark.top), placeholder: ink.opacity(dark.lightText ? 0.16 : 0.12),
+                closeDisc: color(dark.closeDisc), closeGlyph: color(dark.closeGlyph), lightText: dark.lightText,
+                readout: "\(dark.top) \(dark.bottom) \(dark.text)")
         }
         // Light: the Mac's sidebar as it shows on macOS Light, with its text and Arc's folder tones (#1446).
         let style = space.map { MobileSpaces.sheetStyle(theme: $0.theme) }
@@ -360,7 +367,8 @@ struct SpacesView: View {
             folderFront: style.map { color($0.folderFront) } ?? ink.opacity(0.45),
             folderBack: style.map { color($0.folderBack) } ?? ink.opacity(0.25),
             folderEdge: style.map { color($0.folderEdge) } ?? ink.opacity(0.6), headerFill: fill,
-            placeholder: ink.opacity(0.12), closeDisc: ink.opacity(0.12), closeGlyph: ink.opacity(0.5), lightText: light)
+            placeholder: ink.opacity(0.12), closeDisc: ink.opacity(0.12), closeGlyph: ink.opacity(0.5), lightText: light,
+            readout: style.map { "\($0.fill) \($0.text)" } ?? "")
     }
 }
 
