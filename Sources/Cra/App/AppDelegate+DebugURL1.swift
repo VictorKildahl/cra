@@ -584,6 +584,8 @@ extension AppDelegate {
         if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return true }
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
+        // edgeToEdgeSetting=on|off: Settings ▸ General ▸ Pages ▸ Edge to edge (#1521's slimmest split gap).
+        if let v = dict["edgeToEdgeSetting"] { store.settings.edgeToEdgeContent = v == "on"; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.

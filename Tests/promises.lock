@@ -3300,6 +3300,15 @@
 #1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theCoverDimsAsMacOSDoes  c28aadbaf0ab
 #1519  Tests/Scenarios/floating-sidebar-dialog-on-window.scenario  9e25b3000b0d
 #1519  Tests/Scenarios/floating-sidebar-sheet-dims.scenario  243e3e4c8f6d
+#1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::arcsGapAtArcsMargin  dfcfe130452a
+#1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::edgeToEdgeTakesTheSlimmestGap  d517ce05e526
+#1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::theGapFollowsTheMargin  8c79308aa0cb
+#1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::thePillFitsTheSlimmestGap  cd915a5def7d
+#1521  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::thePillShowsAtRestAndBrightensHovered  c2aa3a3f256b
+#1521  Tests/Scenarios/split-gap-and-glow.scenario  834083f63481
+#1522  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::noGlowElsewhere  df99cbab435e
+#1522  Packages/CraCore/Tests/CraCoreTests/SplitPaneLookTests.swift::theFocusedPaneGlowsOnADarkSpace  9a4c19e2bb9c
+#1522  Tests/Scenarios/split-gap-and-glow.scenario  834083f63481
 #1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::onlyAPickFromAnotherSpaceIsRinged  68f79a02b8af
 #1526  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theRingGoesWhenTheSelectionLeavesItsTab  40d357241d1a
 #1526  Tests/Scenarios/tab-switcher-all-spaces.scenario  b5befa94ecac

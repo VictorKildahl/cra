@@ -536,6 +536,13 @@ No decompiler, so property names and types are observed; the algorithms are infe
   `SplitViewBottomDraggerHandleView` for vertical layouts adds `handle: .dragger | .scrimLoader` and
   `isContentBelowLoading` (the handle doubles as a loading scrim). ARCUI ships a plain
   `SplitViewControllerDefaultDraggerHandleView`.
+- [O] Arc 1.177 (offline, 2x window captures, Victor's light yellow space and JYSK's dark theme, 11 Dec 2026, #1521
+  #1522): the vertical divider's pill is 2 × 24 pt, centred in the 10 pt gap, shown at rest as white 18 % (light) /
+  22 % (dark) and 40 % / 53 % with the pointer on the gap. The focused pane of a split on a dark space has a white
+  glow round its card outside the ring: a Gaussian edge of 50 % with a sigma of about 8 pt (0.24 at 1 px, 0.20 at
+  2 pt, 0.145 at 5 pt, 0.09 at 8.5 pt over the window's background); the light space shows none. Cra:
+  SplitPaneLook, PageMargin.splitGap (the gap follows Cra's margin setting, which Arc doesn't have),
+  CardShadowView.Look.glow.
 
 ### Drag and drop (how a split is created with the mouse)
 - [O] `SplitViewController` is both `NSDraggingSource` and `NSDraggingDestination` (draggingEntered/Updated/

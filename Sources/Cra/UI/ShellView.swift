@@ -143,6 +143,8 @@ final class ShellView: NSView {
     var isDarkTheme = false {
         didSet {
             for c in paneCards { c.isDark = isDarkTheme }
+            for h in handles { h.darkSpace = isDarkTheme }
+            if isDarkTheme != oldValue { updateFocusRings() }
             refreshLoadingInk()
         }
     }
@@ -220,6 +222,8 @@ final class ShellView: NSView {
     var pageMargin = PageMargin.arc { didSet { if pageMargin != oldValue { needsLayout = true } } }
     /// The card's inset from the window's edges as it stands: 0 where it fills the window.
     var cardInset: CGFloat { CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fillsWindow)) }
+    /// The gap between split panes: Arc's 10 pt at Arc's margin, thinner with the margin (#1521).
+    var splitGap: CGFloat { CGFloat(PageMargin.splitGap(margin: pageMargin, fillsWindow: fillsWindow)) }
     /// Settings ▸ Sidebar on the right (GitHub #464): the window's layout in a mirror (SidebarSide).
     var sidebarSide: SidebarSide = .left {
         didSet {
@@ -776,6 +780,7 @@ final class ShellView: NSView {
         }
         while handles.count < max(0, paneCards.count - 1) {
             let h = SplitDraggerHandleView(frame: .zero)
+            h.darkSpace = isDarkTheme
             let index = handles.count
             h.onDragBegan = { [weak self] in self?.beginPaneDrag(index) }
             h.onDrag = { [weak self] d in self?.dragPane(index, delta: d) }
@@ -854,6 +859,8 @@ final class ShellView: NSView {
             case .shared: .systemYellow
             }
             if c.focusRing != ring { c.focusRing = ring }
+            c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
+                                             darkSpace: isDarkTheme)
         }
     }
 
@@ -904,6 +911,7 @@ final class ShellView: NSView {
         }
         if let stacks, stacks.isStacked {
             var layout = SplitStackLayout(ids: stacks.order, stacks: stacks, orientation: orientation, containerSize: size)
+            layout.gap = splitGap
             layout.backingScaleFactor = window?.backingScaleFactor ?? 2
             layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
             return layout.compute()
@@ -916,6 +924,7 @@ final class ShellView: NSView {
             return gridLayout(panes.map(\.id), orientation: orientation, size: size, factors: gridFactors).compute()
         }
         var layout = SplitPaneLayout(panes: panes, orientation: orientation, containerSize: size)
+        layout.gap = splitGap
         layout.backingScaleFactor = window?.backingScaleFactor ?? 2
         layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
         return layout.compute()
@@ -923,6 +932,7 @@ final class ShellView: NSView {
 
     private func gridLayout(_ ids: [UUID], orientation: SplitOrientation, size: CGSize, factors: SplitGridFactors) -> SplitGridLayout {
         var layout = SplitGridLayout(ids: ids, orientation: orientation, containerSize: size, factors: factors)
+        layout.gap = splitGap
         layout.backingScaleFactor = window?.backingScaleFactor ?? 2
         layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
         return layout
@@ -1066,7 +1076,8 @@ final class ShellView: NSView {
     private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
-            let layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+            var layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+            layout.gap = splitGap
             let dividers = layout.compute().dividers
             guard dividers.indices.contains(index) else { return nil }
             let moved = layout.draggingSnap(dividers[index], by: delta)
@@ -1081,7 +1092,8 @@ final class ShellView: NSView {
             return (moved.snapped, { [weak self] in self?.gridFactors = moved.factors })
         }
         let panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: dragStartFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
-        let layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+        var layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+        layout.gap = splitGap
         let moved = layout.dragging(dividerAfter: index, by: delta)
         return (moved.snapped, { [weak self] in self?.paneFactors = moved.factors })
     }
