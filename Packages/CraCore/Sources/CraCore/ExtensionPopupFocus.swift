@@ -20,16 +20,29 @@ public enum ExtensionPopupFocus {
         public var isChildOfPopup: Bool
         public var isModalDialog: Bool
         public var isSheetOnPopup: Bool
+        /// A sheet on the browser window the popup hangs from (#1498: the passkey sheet may go there rather than on
+        /// the bubble, when Chrome anchors macOS's prompt on the page's top-level window).
+        public var isSheetOnPopupsWindow: Bool
+        /// The bundle of the window's class: macOS's own passkey prompt comes from AuthenticationServices (#1498).
+        public var classBundle: String
         public var title: String
 
         public init(isPopup: Bool = false, isChildOfPopup: Bool = false, isModalDialog: Bool = false,
-                    isSheetOnPopup: Bool = false, title: String = "") {
+                    isSheetOnPopup: Bool = false, isSheetOnPopupsWindow: Bool = false, classBundle: String = "",
+                    title: String = "") {
             self.isPopup = isPopup
             self.isChildOfPopup = isChildOfPopup
             self.isModalDialog = isModalDialog
             self.isSheetOnPopup = isSheetOnPopup
+            self.isSheetOnPopupsWindow = isSheetOnPopupsWindow
+            self.classBundle = classBundle
             self.title = title
         }
+    }
+
+    /// macOS's credential prompts (the passkey sheet, iCloud Keychain's) and the view service windows that host them.
+    public static func isSystemCredentialPrompt(classBundle: String) -> Bool {
+        classBundle.hasPrefix("com.apple.AuthenticationServices") || classBundle == "com.apple.ViewBridge"
     }
 
     /// Whether the popup stays open while `window` takes focus or a press. Its page's alert taking the keys closed
@@ -37,8 +50,11 @@ public enum ExtensionPopupFocus {
     /// out (crash-extension-popup-alert, 0.1.61–0.1.63). Its page's passkey sheet taking the keys closed the popup the
     /// same way, and the sheet with it: a password manager's "Sign in with a passkey" flashed the sheet and lost both
     /// (0.1.69, since passkeys go through macOS's sheet). Arc keeps the popup up behind the passkey prompt.
+    /// 0.1.70 kept it for a sheet on the bubble only, and a password manager's popup still went (#1498): the prompt
+    /// may hang on the popup's browser window, or come as a window of AuthenticationServices' own, so both keep it too.
     public static func keepsPopup(for window: Window) -> Bool {
         window.isPopup || window.isChildOfPopup || window.isSheetOnPopup || window.isModalDialog
+            || window.isSheetOnPopupsWindow || isSystemCredentialPrompt(classBundle: window.classBundle)
             || isDevTools(title: window.title)
     }
 

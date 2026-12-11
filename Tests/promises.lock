@@ -3244,6 +3244,9 @@
 #1492  Tests/Scenarios/sidebar-address-slide.scenario  eb2540740ed3
 #1493  Packages/CraCore/Tests/CraCoreTests/TabGroupHeaderTests.swift::aClosedFolderWithTabsInSightOffersArcsMinus  e94c35bbc58e
 #1493  Tests/Scenarios/folder-close-this-folder.scenario  b457c20fc643
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::otherFrameworksWindowsStillCloseIt  8878c5a40c15
+#1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::thePasskeyPromptKeepsThePopupWhereverItHangs  d079dcbf8102
+#1498  Tests/Scenarios/extension-popup-close-reason.scenario  3b1a2f830a3b
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::whoKeepsThePage  198f626d063e
 #1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  f21ddd80ae30
