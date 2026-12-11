@@ -1,0 +1,16 @@
+# promise: #1503
+# Pin/Unpin Tab (⌘D) says where the tab went in Arc's toast, the one "Cannot Add New Pane" uses: "Pinned Tab to
+# <space>", then "Un-Pinned Tab from <space>" (Arc 1.177's strings). Until #1503 the tab moved without a word.
+# cra://action/pinTab runs what ⌘D and Tabs ▸ Pin Tab run.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=pin-toast
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?toastShown=pinned
+expect-log toast shown pinned: yes 'Pinned Tab to Personal'
+cra://action/pinTab
+wait 0.5
+cra://debug?toastShown=unpinned
+expect-log toast shown unpinned: yes 'Un-Pinned Tab from Personal'
