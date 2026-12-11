@@ -11,6 +11,7 @@ final class SpaceListView {
         var windowID: UUID
         var picked: [UUID] = []
         func group(for id: UUID, in store: SidebarStore) -> [UUID] { picked.isEmpty ? [id] : picked }
+        mutating func clearPicks() { picked = [] }
     }
     let store: SidebarStore
     var ui: DropUI

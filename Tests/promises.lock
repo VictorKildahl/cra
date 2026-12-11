@@ -1106,7 +1106,7 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTabInAFolderGetsItsSlotInTheFolder  9a2b0dca7861
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTodayTabsLinkGoesRightBelowIt  a6bc1f337c9b
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
-#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  a0bd1c2da8e9
+#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  6bef99d73214
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
 #532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  83ed42a1c9bd
 #532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87
@@ -2904,7 +2904,7 @@
 #1338  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::commandZTakesBackANewGroupWithTheWholeSplit  45648d85bc9b
 #1338  Tests/Scenarios/tab-group-new-group-split.scenario  9688db88b7a5
 #1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aPanesTitleTellsItsSplitsGroup  2fa55ecebbc7
-#1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aSplitsPaneGroupsTheWholeSplit  83f1dfdef7af
+#1339  Packages/CraCore/Tests/CraCoreTests/LinkGroupFolderTests.swift::aSplitsPaneGroupsTheWholeSplit  a2ea50570098
 #1339  Tests/Scenarios/link-group-split-command-click.scenario  5484dad19e6c
 #1339  Tests/TidyGroupNamesServiceTests.swift::aPanesLateTitleNamesTheGroup  5e12a15c80db
 #1339  Tests/TidyGroupNamesServiceTests.swift::aSplitsPanesCountForTheName  bfd14fc5c89f
@@ -3259,6 +3259,9 @@
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::whoKeepsThePage  198f626d063e
 #1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  f21ddd80ae30
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aSpaceWithNoNameIsSpace  e484979b1e32
+#1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::saysWhereTheTabWent  810d48523b2d
+#1503  Tests/Scenarios/pin-tab-toast.scenario  f9444e575866
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

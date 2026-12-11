@@ -1,0 +1,59 @@
+# With "Group links you ⌘-click" on, a ⌘-click group reads one list per tab, as Dia 1.60.1's group does: a ⌘-clicks one
+# and two, one ⌘-clicks 1a and 1b, and a ⌘-clicks three, and the group reads a, one, 1a, 1b, two, three. Each tab's
+# links go after its list in the group, not at the group's end, which read a, one, two, 1a, 1b, three. The order is
+# CraCore's (LinkGroupFolderTests aGroupReadsAsOneListPerTab); this checks that the engine's ⌘-click reaches it.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "groupCommandClickedLinks": true, "backgroundTabsBelowCurrent": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=a
+expect-log n=a HTTP
+wait 1
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=a \| \S+n=other$
+
+# a ⌘-clicks one, which makes the group in a's place, and two.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=one',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed one'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed one"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=one HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=two',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed two'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed two"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=two HTTP
+wait 1
+cra://debug?todayOrder=a
+expect-log today order a: Group 1\{\S+n=a , \S+n=one , \S+n=two\} \| \S+n=other$
+
+# one ⌘-clicks 1a and 1b: right below one in the group, above two.
+cra://debug?selectTab=n=one
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1a',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed 1a'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1a"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1a HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1b',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed 1b'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1b"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1b HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: Group 1\{\S+n=a , \S+n=one , \S+n=1a , \S+n=1b , \S+n=two\} \| \S+n=other$
+
+# a ⌘-clicks three: after a's whole list, at the group's end here.
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=three',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed three'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed three"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=three HTTP
+wait 1
+cra://debug?todayOrder=sketch
+expect-log today order sketch: Group 1\{\S+n=a , \S+n=one , \S+n=1a , \S+n=1b , \S+n=two , \S+n=three\} \| \S+n=other$
+reject-log fault:

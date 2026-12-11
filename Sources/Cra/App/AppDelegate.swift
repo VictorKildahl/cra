@@ -2553,8 +2553,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "pinTab":
             // With other tabs picked along with the open one, they all go (#1018).
             if let c = current, !main.isBlank {
+                let was = store.isPinned(c)
                 let picks = main.sidebarUI.group(for: c, in: store)
                 if picks.count > 1 { store.togglePinned(picks, following: c) } else { store.togglePinned(c) }
+                // Arc's toast says where it went (#1503).
+                if store.isPinned(c) != was {
+                    let title = store.spaceID(ofItem: c).flatMap { store.space($0)?.title } ?? ""
+                    main.showToast(PinTabToast.text(pinned: !was, spaceTitle: title))
+                }
             }
         case "favoriteTab":
             if let c = current, !main.isBlank { store.isFavorite(c) ? store.removeFromFavorites(c) : store.addToFavorites(c) }

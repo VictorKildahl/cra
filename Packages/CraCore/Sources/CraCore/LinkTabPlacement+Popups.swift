@@ -36,14 +36,14 @@ extension LinkTabPlacement {
     /// a group goes where new tabs go in that group on either engine. Before, Safari's engine put it right below its source,
     /// as the page menu puts one. Any other (the page menu's Open Link in New Tab, View Source, a Peek's link, a blocked
     /// pop-up) goes into its ⌘-click group when it opens behind the page, then right below its source: after the tabs that
-    /// source opened before with `afterEarlierLinks`, which nil gives only behind the page with "Open background tabs below
-    /// the current tab" on (#532).
+    /// source opened before with `afterEarlierLinks`, which nil gives with "Open background tabs below the current tab" on
+    /// (#532), in front of the page too, as a page's own new tab in front lines up.
     public static func linkTabSlots(pagesNewTab: Bool, background: Bool, backgroundTabsBelowCurrent: Bool, standalone: Bool,
                                     afterEarlierLinks: Bool? = nil) -> [PopupSlot] {
         if pagesNewTab {
             return popupSlots(background: background, backgroundTabsBelowCurrent: backgroundTabsBelowCurrent, standalone: standalone)
         }
-        let below = PopupSlot.belowSource(afterEarlierLinks: afterEarlierLinks ?? (background && backgroundTabsBelowCurrent))
+        let below = PopupSlot.belowSource(afterEarlierLinks: afterEarlierLinks ?? backgroundTabsBelowCurrent)
         return background && !standalone ? [.linkGroup, below] : [below]
     }
 }
