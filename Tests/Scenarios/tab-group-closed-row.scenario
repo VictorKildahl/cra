@@ -14,7 +14,8 @@ cra://debug?selectTab=n=overview
 expect-log n=overview HTTP
 wait 1
 cra://debug?groupHeaders=off
-expect-log group headers off: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=1 hover=none\]
+# Project is closed with Fixture overview open in sight: Arc's − (Close This Folder, #1493) in place of the count.
+expect-log group headers off: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=0 hover=minus\]
 expect-log group headers off: .*Reading\[arc icon=0 semibold 13 h32 chevron=none count=0 hover=folder\.badge\.plus,xmark\]
 cra://debug?folderPreview=F0000000-0000-0000-0000-000000000001
 wait 1
@@ -85,7 +86,7 @@ expect-log group rows relaunched: .*Reading d0 glyph=closed, Fixture loose d0$
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?groupHeaders=back
-expect-log group headers back: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=1 hover=none\]
+expect-log group headers back: .*Project\[arc icon=1\+dots medium 12 h32 chevron=none count=0 hover=minus\]
 expect-log group headers back: .*Reading\[arc icon=0 semibold 13 h32 chevron=none count=0 hover=folder\.badge\.plus,xmark\]
 
 # On again, Reading is closed as it was. The + row of its preview opens ⌘T's bar for Reading, and Today's New Tab row
