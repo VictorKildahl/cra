@@ -30,4 +30,8 @@ public enum TabSwitcherKeys {
 /// which #1526 asked about. A click in the sidebar takes the ring away.
 public enum TabSwitcherRing {
     public static func rings(changedSpace: Bool) -> Bool { changedSpace }
+    /// The ring stays on a tab only while that tab is the selected one: ⌃Tab, ⌘1 or anything else that selects
+    /// another tab takes it away, so none is left behind on the tab the keys came from (#1526). A folder the command
+    /// bar revealed is never selected, so its ring stays until a click.
+    public static func stays(on ringed: UUID, isTab: Bool, selected: UUID?) -> Bool { !isTab || ringed == selected }
 }
