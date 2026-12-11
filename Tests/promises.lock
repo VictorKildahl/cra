@@ -2347,7 +2347,11 @@
 #1042  Tests/Scenarios/easel-appearance.scenario  75072ee97bbc
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::aWindowThatLostKeyIsLookedAtAgain  b78b83ec16dc
 #1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageRecheckTests.swift::theWindowsInFrontDecideNotMacOSsOcclusion  adc390b5babc
+#1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::coveredLeavesNothing  4c393526173a
+#1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::manyLeftoversAreCounted  198ae2aeb16a
+#1043  Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::namesWhatIsLeftInSight  77da67f4fff6
 #1043  Tests/Scenarios/pip-window-covered-late.scenario  1c33a525e972
+#1043  Tests/Scenarios/window-coverage-detail.scenario  fcd0d5beaa0f
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aCallWaitsForAVideoComingHomeToCloseItsWindow  adfed536f95f
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::aSpaceSwitchOpensItWhenAskedTo  fbed28697699
 #1044  Packages/CraCore/Tests/CraCoreTests/AutoPictureInPictureMomentTests.swift::anAgentAttachedToACallRespectsItsVisibilityWhileAway  3e1f86a2d109

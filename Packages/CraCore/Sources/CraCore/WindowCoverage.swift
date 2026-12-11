@@ -30,12 +30,17 @@ public enum WindowCoverage {
     /// `displays`: the displays' bounds; only the part of the window on them can be seen. None given, all of it counts.
     public static func isCovered(frame: CGRect, onScreen: Bool, above: [Above], displays: [CGRect] = []) -> Bool {
         guard onScreen else { return true }
+        return leftInSight(frame: frame, above: above, displays: displays).isEmpty
+    }
+
+    /// The parts of the window on the displays that no drawn window of another app lies over.
+    static func leftInSight(frame: CGRect, above: [Above], displays: [CGRect]) -> [CGRect] {
         var left = shown(frame.standardized, on: displays)
         for w in above where !w.isOwnPart && w.alpha > 0 {
             left = left.flatMap { subtract(w.frame.standardized, from: $0) }
-            if left.isEmpty { return true }
+            if left.isEmpty { break }
         }
-        return left.isEmpty
+        return left
     }
 
     /// The parts of `frame` on the displays, without slivers; all of it when no displays are given. Empty for a window
@@ -261,5 +266,26 @@ public enum WindowCoverage {
                        inFront: above.count, ownParts: above.filter(\.isOwnPart).count,
                        seeThrough: above.filter { $0.alpha <= 0 }.count, overlapping: overlapping,
                        offDisplays: own.onScreen && !displays.isEmpty && shown(own.frame.standardized, on: displays).isEmpty)
+    }
+
+    /// For cra.log beside the summary (#1043): the window's frame, what is left of it in sight (the largest part, and how
+    /// many more), and the frames of the other apps' drawn windows over it, e.g. "window 0,33 1728x1084, left in sight:
+    /// 0,33 1728x8, over it: Orca@0 0,41 1728x1076". A window reported fully covered yet "not covered" names its strip.
+    public static func detail(window: [String: Any]?, inFront: [[String: Any]], pid: Int32, displays: [CGRect] = [],
+                              isOwnPart: (Int) -> Bool) -> String {
+        guard let own = window.flatMap(Listed.init) else { return "window not listed" }
+        let listed = inFront.compactMap(Listed.init)
+        let above = listed.map { w in
+            Above(frame: w.frame, alpha: coversNothing(w) ? 0 : w.alpha, isOwnPart: w.ownerPID == pid && isOwnPart(w.number))
+        }
+        func text(_ r: CGRect) -> String {
+            let r = r.standardized
+            return String(format: "%g,%g %gx%g", r.minX, r.minY, r.width, r.height)
+        }
+        let left = leftInSight(frame: own.frame, above: above, displays: displays).sorted { $0.width * $0.height > $1.width * $1.height }
+        let leftText = left.first.map { text($0) + (left.count > 1 ? " +\(left.count - 1) more" : "") } ?? "none"
+        let over = listed.filter { $0.ownerPID != pid && $0.alpha > 0 && !coversNothing($0) && $0.frame.intersects(own.frame) }
+            .map { "\($0.owner.isEmpty ? "pid \($0.ownerPID)" : $0.owner)@\($0.layer) \(text($0.frame))" }
+        return "window \(text(own.frame)), left in sight: \(leftText), over it: \(over.isEmpty ? "nothing" : over.joined(separator: " "))"
     }
 }

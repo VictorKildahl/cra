@@ -26,7 +26,12 @@ extension AppDelegate {
         // pageScale=<factor> pinch-zooms the front tab's page as a trackpad does; pageScale=read:<label> logs its
         // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
-        if dict["windowCoverage"] != nil { CraLog.note(main.windowCoverageReadout()); return true }
+        if dict["windowCoverage"] != nil {
+            CraLog.note(main.windowCoverageReadout())
+            // And its detail: frame, what is left in sight, the frames over it (#1043).
+            if let w = main.window { CraLog.note("window coverage detail: \(MainWindowController.coverageDetail(of: w))") }
+            return true
+        }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
         if let mode = dict["missionControl"] { main.debugMissionControl(mode); return true }
         // littleBreakNextShow=hide|size: the next Little Window to come up leaves its page hidden or laid out at its
