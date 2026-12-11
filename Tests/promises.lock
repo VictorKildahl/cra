@@ -2768,7 +2768,7 @@
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theButtonIsASetting  8abdf58715a6
 #1253  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarsURLFieldHasItToo  7432cb32c764
 #1253  Tests/Scenarios/reader-mode.scenario  f0a49fbea3fc
-#1262  Tests/Scenarios/tab-hover-card.scenario  8b934e99608a
+#1262  Tests/Scenarios/tab-hover-card.scenario  67c391d0826a
 #1266  Tests/Scenarios/sidebar-resize-folder-cards.scenario  09900206641b
 #1269  Tests/Scenarios/extension-normal-window.scenario  ec1963ef66d7
 #1275  Packages/CraCore/Tests/CraCoreTests/PictureInPictureFrontTests.swift::aPressWithABrowserWindowOnAnotherSpaceLeavesCraBehind  46a74e33038b
