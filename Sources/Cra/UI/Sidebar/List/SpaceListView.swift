@@ -1607,6 +1607,21 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?splitPaneButtons=<label>, #1539): the first shown split row, hovered, as its panes in order,
+    /// each "<title> <xmark|separate|none>".
+    static func debugSplitPaneButtons(ui: SidebarUIState) -> [SplitCellView]? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            let splits = l.views.values.compactMap { $0 as? SplitRowView }.filter { !$0.isHiddenOrHasHiddenAncestor }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            guard let row = splits.first else { continue }
+            if l.hovered !== row { l.debugHover(row) }
+            w.contentView?.layoutSubtreeIfNeeded()
+            return row.cells
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?sidebarRowMetrics=<label>, Discussions #637): two tabs one under the other in the
     /// shown list, as "row=<height> pitch=<top to top> corner=<the row's>", so Tab height is measured on
     /// the rows drawn, not on the constants. Nil without two such rows.

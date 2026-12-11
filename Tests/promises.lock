@@ -3327,6 +3327,8 @@
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd
 #1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
+#1539  Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::optionSeparatesPane  63a05a4324bd
+#1539  Tests/Scenarios/split-pane-option-separate.scenario  becc7a949a78
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
 #1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
 #1543  Tests/Scenarios/command-bar-manage-passwords.scenario  ee8df9a55e84

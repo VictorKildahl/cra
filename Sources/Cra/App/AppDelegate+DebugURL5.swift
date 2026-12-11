@@ -556,6 +556,19 @@ extension AppDelegate {
             TestGesture.click(at: p, in: w, modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0))
             return true
         }
+        // splitPaneButtons=<label>: the first split row in the sidebar with the pointer on it, as "split pane buttons <label>: <title>
+        // <xmark|separate|none> | …", what each pane's button draws (⌥ turns ✕ into Arc's separate button, #1539).
+        // press=<n>&mods=<modifier bits>: then the n-th pane's button pressed with those keys held (a background copy's
+        // window turns down a posted first click on it, as on every sidebar button).
+        if let label = dict["splitPaneButtons"] {
+            guard let cells = SpaceListView.debugSplitPaneButtons(ui: main.sidebarUI) else { CraLog.note("split pane buttons \(label): none"); return true }
+            CraLog.note("split pane buttons \(label): " + cells.map(\.debugReadout).joined(separator: " | "))
+            if let n = dict["press"].flatMap(Int.init), cells.indices.contains(n - 1) {
+                let mods = NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0)
+                cells[n - 1].pressButton(option: mods.contains(.option))
+            }
+            return true
+        }
         // dividerCursor=<label>: the real pointer on a split's first divider, as a hand uses it (#1417): a click on the left
         // pane's page (so the page window is key, as it is while you read), then onto the divider in steps, then a drag
         // 100 pt right, back to 8 pt from the middle (the 50/50 snap) and far left past the left pane's minimum. Logs
