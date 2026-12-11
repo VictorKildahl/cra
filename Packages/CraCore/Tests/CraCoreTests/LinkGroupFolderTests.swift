@@ -114,6 +114,23 @@ struct LinkGroupFolderTests {
         #expect(c.order(group) == ["A", "1", "1a", "1b", "2", "3"])
     }
 
+    /// In a ⌘-click group too: A ⌘-clicks 1 and 2, 1 ⌘-clicks 1a and 1b, A ⌘-clicks 3, and 1 closes. 1a and 1b then end
+    /// A's list, so A's next link goes right below A, as Arc 1.177.0 puts it in Today. Dia 1.60.1's group puts it after 3.
+    @Test func aClosedTabsLinksEndItsOpenersListInAGroup() throws {
+        var c = Clicks(space: space)
+        let a = c.add(.tab("A", parent: c.today))
+        let one = c.click("1", from: a)
+        c.click("2", from: a)
+        c.click("1a", from: one)
+        c.click("1b", from: one)
+        c.click("3", from: a)
+        let group = try #require(c.items[a]?.parentID)
+        c.items[group]!.children.removeAll { $0 == one }
+        c.items[one] = nil
+        c.click("3*", from: a)
+        #expect(c.order(group) == ["A", "3*", "1a", "1b", "2", "3"])
+    }
+
     /// A pinned tab's ⌘-click group (#999) lines up its links as a Today tab's group does: the pinned tab's next link goes
     /// after the list of the newest tab it opened in the group, not at the group's end past Z, a tab it didn't open.
     @Test func aPinnedTabsGroupLinesUpItsLinks() {

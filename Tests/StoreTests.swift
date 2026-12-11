@@ -147,7 +147,7 @@ enum StoreTests {
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
             { pinnedLinkGroupsGather() },
-            { aClosedTabsLinksStayInTheList() },
+            { aClosedTabsLinksEndItsOpenersList() },
             { pinnedLinkTabsLineUpInToday() },
             { aCommandClickGroupThatGetsAFolderStays() },
             { try arcSplitViewsImportAsSplits() },
@@ -3178,10 +3178,11 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
     }
 
-    /// The links of a closed tab stay in its opener's list: A opens 1 and 2, 1 opens 1a and 1b, A opens 3, and 1 closes.
-    /// Its Archive entry says A opened it, so A's next link goes after 3, not above 1a (LinkTabPlacement.afterList).
+    /// A opens 1 and 2, 1 opens 1a and 1b, A opens 3, and 1 closes. 1a and 1b are no longer in A's list, so A's next
+    /// link goes right below A, above them, as Arc 1.177.0 puts it (LinkTabPlacement.afterList). Its Archive entry, which
+    /// says A opened 1, doesn't keep them in the list.
     @MainActor
-    private static func aClosedTabsLinksStayInTheList() {
+    private static func aClosedTabsLinksEndItsOpenersList() {
         let store = AppComposition(clock: ManualScheduler()).store
         let sid = store.createSpace(title: "Closed opener", emoji: "🔗", focus: false).id
         guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Closed opener") }
@@ -3197,7 +3198,7 @@ enum StoreTests {
         store.archiveTab(one.id, reason: .manual)
         let at = store.children(of: today).map(\.id).firstIndex(of: a.id) ?? -1
         let slot = store.linkTabSlot(below: a.id, afterEarlierLinks: true)
-        expect(slot?.parent == today && slot.map { $0.index - at } == 5, "A's next link goes after 1a, 1b, 2 and 3")
+        expect(slot?.parent == today && slot.map { $0.index - at } == 1, "A's next link goes right below A, above 1a")
     }
 
     /// A pinned tab's links line up in its space's Today, as Arc 1.177.0 reads them: the first goes where new tabs go, and

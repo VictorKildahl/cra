@@ -965,14 +965,7 @@ extension SidebarStore {
     /// every space shares is in the window's), else of the space it is in now.
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool, space: UUID? = nil) -> LinkTabPlacement.Slot? {
         let today = (space ?? spaceID(ofItem: source)).flatMap { spaces[$0]?.todayContainerID }
-        return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today,
-                                            closed: { self.closedTab($0) }) { self.items[$0] }
-    }
-
-    /// A closed tab as it was when it closed: its Archive entry, or an Incognito window's closed tab. A link's place reads
-    /// who opened it, so the links of a closed tab stay in its opener's list (`LinkTabPlacement.afterList`).
-    func closedTab(_ id: UUID) -> SidebarItem? {
-        archive.first { $0.id == id }?.item ?? closedIncognito.item(id)
+        return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today) { self.items[$0] }
     }
 
     /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
@@ -1508,8 +1501,7 @@ extension SidebarStore {
         guard settings.groupCommandClickedLinks, let sid = spaceID(ofItem: source), !isIncognito(space: sid) else { return nil }
         let titles = Set(items.values.compactMap { $0.isFolder && spaceID(ofItem: $0.id) == sid ? $0.title : nil })
         switch LinkGroupFolder.plan(source: source, item: { self.items[$0] }, folderTitles: titles,
-                                    today: spaces[sid]?.todayContainerID, pending: linkTabsWaitingForASecond[source],
-                                    closed: { self.closedTab($0) }) {
+                                    today: spaces[sid]?.todayContainerID, pending: linkTabsWaitingForASecond[source]) {
         case .none:
             return nil
         case .append(let folder, let index):
