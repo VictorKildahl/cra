@@ -71,7 +71,7 @@
 <circle cx="515" cy="286.3" r="1.141" fill="white" fill-opacity="0.246"/>
 <circle cx="873.7" cy="537.2" r="1.994" fill="white" fill-opacity="0.725"/>
 <circle cx="816" cy="493.7" r="1.732" fill="white" fill-opacity="0.564"/>
-<g transform="translate(512 512) scale(1.1) translate(-500.5 -512)"><g filter="url(#filter10_ddd_27_357)">
+<g transform="translate(500.5 512) scale(1.1) translate(-500.5 -512)"><g filter="url(#filter10_ddd_27_357)">
 <use xlink:href="#stroke1_27_357" fill="white"/>
 <mask id="stroke2_27_357" maskUnits="userSpaceOnUse" x="304.6" y="562.8" width="424" height="215" fill="black">
 <rect fill="white" x="304.6" y="562.8" width="424" height="215"/>

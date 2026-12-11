@@ -42,12 +42,12 @@ let icons: [String: String] = [
         .replacingOccurrences(of: sand, with: ##"<stop offset="0" stop-color="#2c2e36"/><stop offset="1" stop-color="#16171b"/>"##)
         .replacingOccurrences(of: "mix-blend-mode:multiply", with: "mix-blend-mode:normal"),
     // The shadow follows the 12-wide ribbons here, not the 19-wide white edge.
-    "mono": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a84f8"/><stop offset="1" stop-color="#2f58d8"/></linearGradient></defs><rect width="64" height="64" rx="14.3" fill="url(#t)"/><g transform="translate(6.88 3.84) scale(0.88)">"##
+    "mono": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a84f8"/><stop offset="1" stop-color="#2f58d8"/></linearGradient></defs><rect width="64" height="64" rx="14.3" fill="url(#t)"/><g transform="translate(5.79 3.84) scale(0.88)">"##
         + shadow.replacingOccurrences(of: #"stroke-width="19""#, with: #"stroke-width="12""#) + monoRibbons + "</g></svg>",
     // Arc's flat #100146 tile, with the edge in the #220a7e of the rim round Arc's mark. The
     // ribbons are isolated, so multiply darkens only where they overlap; against the dark
     // edge it would turn them almost black.
-    "violet": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14.3" fill="#100146"/><g transform="translate(6.88 3.84) scale(0.88)">"##
+    "violet": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14.3" fill="#100146"/><g transform="translate(5.79 3.84) scale(0.88)">"##
         + shadow + edge.replacingOccurrences(of: ##"stroke="#fff""##, with: ##"stroke="#220a7e""##)
         + #"<g style="isolation:isolate">"# + violetRibbons + "</g></g></svg>",
 ]
