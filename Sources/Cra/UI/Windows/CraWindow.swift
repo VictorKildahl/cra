@@ -185,6 +185,13 @@ final class CraWindow: NSWindow {
         // sees it, and the page would make it Escape before the menu's Stop Loading.
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? MainWindowController)?.takeOverFromAgent() == true { return }
+        // ⌥⌘⌫ in the home page's search deletes the selected visited page, as the ⌘T bar's panel does (#779): the field
+        // editor never turns it into a command.
+        if event.type == .keyDown, SuggestionDeletion.isShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue),
+           let main = windowController as? MainWindowController, main.homeShown, main.homePage.searching, main.commandBar.isOpen {
+            _ = main.commandBar.delete()
+            return
+        }
         // Esc or a click outside a sidebar ⌃Space slid out sends it back (#1094); a click goes on to what it hit.
         if [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type),
            (windowController as? MainWindowController)?.endKeyRevealIfAsked(by: event) == true { return }

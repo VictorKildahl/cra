@@ -66,6 +66,21 @@ final class SystemIntegration {
         return isDefaultBrowser
     }
 
+    /// Gives web links back to `app` (the home page's Switch Back, after a week's try); macOS confirms as for Cra.
+    @discardableResult
+    func makeDefaultBrowser(_ app: URL) async -> Bool {
+        do {
+            try await NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: "http")
+            if NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)?.standardizedFileURL != app.standardizedFileURL {
+                try await NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: "https")
+            }
+        } catch {
+            NSLog("Cra: default browser not given back: \(error.localizedDescription)")
+        }
+        refresh()
+        return !isDefaultBrowser
+    }
+
     /// Puts Cra's tile next to the current default browser's (Dia's DockClient
     /// order: beforeDefaultBrowser / afterDefaultBrowser) and restarts the Dock.
     @discardableResult

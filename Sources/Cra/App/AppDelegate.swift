@@ -1633,7 +1633,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "commandbar":
             // With the bar already open a new query is the next keystroke, not a new session.
             if !(main.commandBar.isOpen && q("query") != nil) { main.openCommandBar(q("mode") == "edit" ? .editURL : .newTab) }
-            if let text = q("query") { main.commandBar.setQuery(text) }
+            if let text = q("query") {
+                // With New tab opens ▸ Home Page the New Tab's bar opens a turn later: the query goes in then.
+                if main.homeTabBarPending { main.afterHomeTabBar = { [weak main] in main?.commandBar.setQuery(text) } } else { main.commandBar.setQuery(text) }
+            }
         case "action":
             perform(String(u.path.dropFirst()))
         case "navigate":
@@ -2419,7 +2422,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeTab":
             // Arc: "Close current tab or window". With the command bar open over a tab, ⌘W closes the bar,
             // as Escape does, and the tab stays (#497); a window with no tab closes, bar and all (#644).
-            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil)
+            // On the home page the bar is the page's own search, so the tab goes at once.
+            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil,
+                                           barInPage: main.commandBarOnHome)
             CraLog.note("close tab: \(target.rawValue)")
             switch target {
             case .commandBar: main.commandBar.close()

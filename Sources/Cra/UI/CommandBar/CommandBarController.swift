@@ -118,6 +118,11 @@ final class CommandBarController {
     /// How the bar is closing, read by `onClose`: a pick, or a dismissal (Esc, its ✕, a click past it). Add Split
     /// View's empty pane goes with a dismissed bar (EmptyPaneBar, #1226).
     private(set) var closing: EmptyPaneBar.Closing = .dismissed
+
+    /// Open on the home page: it lists nothing until something is typed (CraCore HomePage.listsRows). Set before `open`.
+    var quietUntilTyped = false
+    /// Set while Escape closes the bar (HomePage.escapeClosesTab).
+    var closingByEscape = false
 }
 
 extension CommandBarController {
@@ -166,6 +171,18 @@ extension CommandBarController {
         focusedSpaceID = space
         engine.spaceChanged()
         if scope == .tabs { update(query: query, allowCompletion: allowCompletion) } else { relist() }
+    }
+
+    /// Open on the home page: it lists nothing until something is typed (CraCore HomePage.listsRows), so the site cards
+    /// under it stay in view. Set before `open`.
+    private var quiet: Bool { quietUntilTyped && !HomePage.listsRows(query: query, scoped: scope != nil) }
+
+    /// Text typed on the home page before the bar was open: it goes in with the caret after it, so typing goes on.
+    func typeIn(_ text: String) {
+        fieldText = text
+        fieldTextSelected = false
+        fieldTextVersion += 1
+        update(query: text, allowCompletion: true)
     }
 
     /// Replace the typed text (scripting / tests).
@@ -313,6 +330,13 @@ extension CommandBarController {
         pushFieldText("")
     }
 
+    /// The home page's Tabs and Actions chips (Search Scopes): the bar, just opened, in that scope.
+    func openScoped(_ to: CommandBarScope) {
+        scopeTyped = ""
+        scope = to
+        pushFieldText("")
+    }
+
     /// Backspace on the empty scoped field: back to what was typed, the hint showing again.
     func leaveScope() {
         guard scope != nil else { return }
@@ -408,6 +432,7 @@ extension CommandBarController {
 
     /// The row Return runs and the text it takes, nil when it runs nothing.
     private var target: (Suggestion?, String)? {
+        if quiet { return nil }
         let selected = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex] : nil
         // No tab or action matched: Return has nowhere to go, and neither scope searches the web.
         if scope == .tabs || scope == .actions, selected == nil { return nil }
@@ -515,6 +540,10 @@ extension CommandBarController {
     private func listed(_ r: SuggestionResult) -> SuggestionResult {
         hoverGate.listChanged(pointerAt: NSEvent.mouseLocation)
         var r = r
+        if quiet {
+            r.items = []
+            r.inlineCompletion = nil
+        }
         r.items = r.items.map(inWindow)
         return r
     }
@@ -538,6 +567,14 @@ extension CommandBarController {
         guard LittleBarRows.action(for: row, in: window, tabsScope: tabsScope) == .loadInWindow, let url = s.url, !url.isEmpty else { return s }
         return Suggestion(id: s.id, kind: .history, title: s.title, subtitle: SuggestionEngine.humanURL(url), url: url,
                           faviconKey: s.faviconKey, symbol: s.symbol, trailing: nil, score: s.score, loose: s.loose)
+    }
+
+    /// Escape on the field (no scope to leave): the bar closes, and the home page's New Tab with nothing typed closes
+    /// with it (HomePage.escapeClosesTab).
+    func escape() {
+        closingByEscape = true
+        defer { closingByEscape = false }
+        close()
     }
 
     func close() { close(for: .dismissed) }

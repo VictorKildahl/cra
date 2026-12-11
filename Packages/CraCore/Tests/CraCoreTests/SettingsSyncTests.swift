@@ -408,6 +408,26 @@ struct SettingsSyncTests {
         #expect(merged.toolbarDefaultMigrated, "a migration never runs again because of a synced file")
     }
 
+    /// Review, 11 Dec 2026: the home page's Default Browser bar is about this Mac: a week's try started on another Mac (with
+    /// its path to the browser to go back to) or its snooze never arrives here, nor does the version this Mac updated to;
+    /// the cards and switches do sync.
+    @Test func theHomePagesDefaultBrowserStateStaysOnEachMac() {
+        var mine = AppSettings()
+        mine.homePage.defaultBrowserSnoozedUntil = Date(timeIntervalSince1970: 1_800_000_000)
+        mine.homePage.noteUpdate(to: "1.0.0")
+        var remote = AppSettings()
+        remote.homePage.defaultBrowserTrial = DefaultBrowserTrial(started: Date(timeIntervalSince1970: 1_799_000_000),
+                                                                  previousApp: "/Applications/Google Chrome.app")
+        remote.homePage.noteUpdate(to: "0.1.70")
+        remote.homePage.greeting = true
+        remote.homePage.add(FrequentSites.Site(host: "a.com", url: "https://a.com/", title: "A"))
+        let merged = mine.applyingSynced(remote)
+        #expect(merged.homePage.defaultBrowserTrial == nil)
+        #expect(merged.homePage.defaultBrowserSnoozedUntil == mine.homePage.defaultBrowserSnoozedUntil)
+        #expect(merged.homePage.whatsNewVersion == "1.0.0")
+        #expect(merged.homePage.greeting && merged.homePage.pinnedSites.map(\.host) == ["a.com"])
+    }
+
     @Test func aBundleSummaryCountsSpacesAndTabs() {
         var doc = SidebarDocument.fresh()
         let space = doc.spaces[0]

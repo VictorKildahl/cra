@@ -688,3 +688,65 @@ struct ArtPopoverShape: Shape {
         return p
     }
 }
+
+// MARK: New tab opens (Settings ▸ Tabs)
+
+extension SettingsArt {
+    /// ⌘T opens Arc's command bar over the page: the page dimmed, the bar with its rows in the middle.
+    static var newTabCommandBar: some View {
+        let t = ArtTint.sky
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 5, width: 40).padding(.leading, 4).padding(.top, 5)
+                    Color.black.opacity(0.12)
+                    VStack(alignment: .leading, spacing: 1.6) {
+                        HStack(spacing: 1.5) {
+                            ArtSymbol(name: "magnifyingglass", size: 3.2, color: t.ink, weight: .bold)
+                            Capsule().fill(ArtTint.line).frame(width: 14, height: 1.6)
+                        }
+                        .frame(height: 4.5)
+                        Rectangle().fill(ArtTint.faint).frame(width: 28, height: 0.5)
+                        ForEach(0..<3, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 0.8).fill(i == 0 ? t.ink.opacity(0.85) : ArtTint.faint).frame(width: 28, height: 2.6)
+                        }
+                    }
+                    .padding(2)
+                    .background(RoundedRectangle(cornerRadius: 1.8, style: .continuous).fill(Color.white).artLift(1.2))
+                    .at(10, 9)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+
+    /// ⌘T opens a New Tab with the home page: the Cra mark, the search box and a row of sites on the empty card.
+    static var newTabHomePage: some View {
+        let t = ArtTint.mint
+        let sites: [Color] = [Color(hex: "#F4B400"), Color(hex: "#4285F4"), Color(hex: "#DB4437"), Color(hex: "#0F9D58")]
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, selected: 0) {
+                VStack(spacing: 2.6) {
+                    Circle().fill(t.ink.opacity(0.85)).frame(width: 5, height: 5)
+                    HStack(spacing: 1.5) {
+                        ArtSymbol(name: "magnifyingglass", size: 3.2, color: t.ink, weight: .bold)
+                        Capsule().fill(ArtTint.line).frame(width: 13, height: 1.6)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 2)
+                    .frame(width: 32, height: 5.5)
+                    .background(RoundedRectangle(cornerRadius: 1.5, style: .continuous).fill(Color.white).artLift(1))
+                    HStack(spacing: 2) {
+                        ForEach(sites.indices, id: \.self) { i in
+                            RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(Color.black.opacity(0.05)).frame(width: 5.5, height: 5.5)
+                                .overlay(Circle().fill(sites[i]).frame(width: 2.6, height: 2.6))
+                        }
+                    }
+                }
+                .frame(width: 50, height: 42)
+                .background(t.theme.opacity(0.12))
+            }
+            .at(9, 5)
+        }
+    }
+}
