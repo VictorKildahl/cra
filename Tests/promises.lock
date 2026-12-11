@@ -3173,9 +3173,11 @@
 #1444  Tests/Scenarios/safe-browsing-launch-update.scenario  32baa132ce57
 #1445  Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::loadedBackgroundPinnedTabArchives  52f520fb318e
 #1445  Tests/Scenarios/pinned-row-close-buttons.scenario  f4dfebe1b35d
+#1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::darkSheetIsTheMacsSidebarColour  31279fe67be0
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::folderRowsCarryTheMacsIcon  349ffa0e4d2b
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::lightSheetIsTheMacsSidebarColour  f73f69c48ff9
 #1446  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsMoreFolderIconsSwitchIsRead  3df591fc682b
+#1446  iOS/CraUITests/BrowserTests.swift::testTheDarkSheetIsTheMacsSidebarColour  8630453c3654
 #1446  iOS/CraUITests/BrowserTests.swift::testTheMacsFolderIconsShowInTheSpaces  db9f20502e70
 #1447  Packages/CraCore/Tests/CraCoreTests/WidevineFailureTests.swift::aSessionClosedBeforeAnyLicenceWorkedIsAFailure  3c42c061bcfb
 #1447  Tests/Scenarios/widevine-fails.scenario  e3050da39bb2
@@ -3352,6 +3354,7 @@ crash-webkit-tab-closed-entering-fullscreen Packages/CraCore/Tests/CraCoreTests/
 crash-webkit-tab-closed-entering-fullscreen Tests/Scenarios/webkit-tab-closed-entering-fullscreen.scenario  73cc1d6fe93b
 crash-website-appearance-closed-page Tests/Scenarios/website-appearance-after-hidden-page.scenario  f0dbb8f6431b
 crash-webstore-install-double-report Tests/Scenarios/web-store-install-copy-reloads.scenario  bb32e7100ecc
+crash-window-layout-exception Tests/ExceptionDiagnosticsTests.swift::aViewThatThrowsInLayoutIsNamedInTheReport  723750796caa
 crash-zen-favicon-size Tests/StoreTests.swift::zenFaviconSize  ede0eb368f2a
 web-extension-open-popup Tests/Scenarios/extension-open-popup.scenario  423bc87e4291
 web-page-cast-dialog Tests/Scenarios/page-cast-dialog.scenario  110e46383658

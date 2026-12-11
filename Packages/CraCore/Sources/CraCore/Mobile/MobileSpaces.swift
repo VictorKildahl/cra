@@ -237,87 +237,16 @@ extension MobileSpaces {
         /// The Space's name, and the rows' text.
         public var title: String
         public var text: String
-        /// The close button's disc; its cross takes `top`.
+        /// The close button's disc.
         public var closeDisc: String
         /// A folder's front, its back (with the tab), and the edge round both.
         public var folderFront: String
         public var folderBack: String
         public var folderEdge: String
-    }
-
-    /// Arc Search in dark mode draws a Space's sheet in shades of the Space's colour whose
-    /// perceived lightness is the same whatever the colour. Victor's screenshots of 13 Nov show it
-    /// for a yellow Space and Arc's default blue one: in OKLCH the sheet's top is L 0.32 in both,
-    /// its bottom 0.32, the close disc 0.515, the rows' text 0.97, a folder's front 0.47 and its
-    /// edge 0.95, each with a small fixed chroma (a folder's front as vivid as the colour allows at
-    /// its lightness). The name, the bar and a folder's back are the yellow Space's (a themed Space;
-    /// the blue one is Arc's no-theme default, a little dimmer there). Only the hue is the Space's: its most colourful
-    /// colour's, turned by what the yellow Space showed (the bottom a little warmer). A grey
-    /// Space stays grey.
-    public static func darkSheetStyle(colors: [String]) -> DarkSheetStyle? {
-        let shades = colors.compactMap(HexColor.components).map(OKLCH.init)
-        guard let base = shades.max(by: { $0.c < $1.c }) else { return nil }
-        let tint: Double = base.c < 0.01 ? 0 : 1
-        func shade(_ l: Double, _ c: Double, _ turn: Double) -> String {
-            OKLCH(l: l, c: c * tint, h: base.h + turn).hex
-        }
-        return DarkSheetStyle(
-            top: shade(0.322, 0.038, 11),
-            bottom: shade(0.321, 0.049, -9),
-            bar: shade(0.404, 0.08, -4.5),
-            title: shade(0.927, 0.092, 12.5),
-            text: shade(0.97, 0.024, 11),
-            closeDisc: shade(0.515, 0.048, 6),
-            folderFront: shade(0.47, 0.3, 4.5),
-            folderBack: shade(0.794, 0.162, 2),
-            folderEdge: shade(0.948, 0.065, 8.5))
-    }
-
-    /// OKLCH: perceived lightness 0...1, chroma, hue in degrees. Colours outside sRGB lose chroma
-    /// until they fit.
-    struct OKLCH {
-        var l: Double, c: Double, h: Double
-
-        init(l: Double, c: Double, h: Double) { (self.l, self.c, self.h) = (l, c, h) }
-
-        init(_ rgb: (r: Double, g: Double, b: Double)) {
-            func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
-            let r = linear(rgb.r), g = linear(rgb.g), b = linear(rgb.b)
-            let lc = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-            let mc = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-            let sc = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-            l = 0.2104542553 * lc + 0.7936177850 * mc - 0.0040720468 * sc
-            let a = 1.9779984951 * lc - 2.4285922050 * mc + 0.4505937099 * sc
-            let bb = 0.0259040371 * lc + 0.7827717662 * mc - 0.8086757660 * sc
-            c = (a * a + bb * bb).squareRoot()
-            h = (atan2(bb, a) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
-        }
-
-        private static func rgb(l: Double, c: Double, h: Double) -> (Double, Double, Double) {
-            let a = c * cos(h * .pi / 180), b = c * sin(h * .pi / 180)
-            let lc = pow(l + 0.3963377774 * a + 0.2158037573 * b, 3)
-            let mc = pow(l - 0.1055613458 * a - 0.0638541728 * b, 3)
-            let sc = pow(l - 0.0894841775 * a - 1.2914855480 * b, 3)
-            return (4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
-                    -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
-                    -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc)
-        }
-
-        var hex: String {
-            var chroma = c
-            var value = Self.rgb(l: l, c: chroma, h: h)
-            func fits(_ v: (Double, Double, Double)) -> Bool { [v.0, v.1, v.2].allSatisfy { $0 >= -0.0005 && $0 <= 1.0005 } }
-            while !fits(value), chroma > 0 {
-                chroma = max(0, chroma - 0.002)
-                value = Self.rgb(l: l, c: chroma, h: h)
-            }
-            func byte(_ v: Double) -> Int {
-                let clamped = min(1, max(0, v))
-                let encoded = clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * pow(clamped, 1 / 2.4) - 0.055
-                return Int((encoded * 255).rounded())
-            }
-            return String(format: "#%02X%02X%02X", byte(value.0), byte(value.1), byte(value.2))
-        }
+        /// White text over the sheet (a dark theme, or one too dark for its ink), else the theme's ink.
+        public var lightText: Bool
+        /// The close button's cross.
+        public var closeGlyph: String
     }
 
     /// Hue in degrees, saturation and lightness 0...1.

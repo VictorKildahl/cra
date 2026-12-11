@@ -3,7 +3,7 @@
 <g filter="url(#filter0_dii_27_15)">
 <path d="M100 396C100 292.4 100 240.6 120.2 201C137.9 166.2 166.2 137.9 201 120.2C240.6 100 292.4 100 396 100H628C731.6 100 783.4 100 823 120.2C857.8 137.9 886.1 166.2 903.8 201C924 240.6 924 292.4 924 396V628C924 731.6 924 783.4 903.8 823C886.1 857.8 857.8 886.1 823 903.8C783.4 924 731.6 924 628 924H396C292.4 924 240.6 924 201 903.8C166.2 886.1 137.9 857.8 120.2 823C100 783.4 100 731.6 100 628V396Z" fill="#F5F4E2"/>
 </g>
-<g transform="translate(512 512) scale(1.1) translate(-500.5 -512)"><g filter="url(#filter1_dd_27_15)">
+<g transform="translate(500.5 512) scale(1.1) translate(-500.5 -512)"><g filter="url(#filter1_dd_27_15)">
 <use xlink:href="#stroke0_27_15" fill="white"/>
 <mask id="stroke1_27_15" fill="white">
 <use xlink:href="#stroke0_27_15"/>
