@@ -6,6 +6,9 @@
 # its green button does the same, and ⌘W on the tab closes the Space with it. Off, the window goes full screen with
 # the page, as in Arc (page-fullscreen-close-tab). The decision is FullscreenVideoSpacesTests; the harness half is
 # BrowserManagerLifecycleTests.fullscreenVideoOwnSpaceCase.
+# Each way out leaves no window behind: the Space's window outlived the browser window's hold on it and never heard its
+# way out of full screen end, so it stayed, black and empty, where the tab's card was (#1538).
+# promise: #1538
 requires screen
 # Cra has to come to the front to have a key window; a page only takes focus in a key window.
 env CRA_TEST_BACKGROUND=0
@@ -62,7 +65,7 @@ expect-log page back in its tab from its own Space
 wait 3
 cra://debug?videoSpace=home
 expect-log video space home: main0 spaces=0 standIns=0 window fullscreen=0
-expect-log video space home: key=main
+expect-log video space home: key=main .*videoWindows=0$
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'home:'+location.search+' '+!!document.fullscreenElement+' '+(document.getElementById('v').getBoundingClientRect().width>0)"}
 expect-log Cra cdp Runtime.evaluate .*"value":"home:\?n=video false true"
 cra://debug?fullScreenSpaces=home
@@ -81,6 +84,7 @@ expect-log video space: left by the user, the page comes back into its tab
 wait 3
 cra://debug?videoSpace=left
 expect-log video space left: main0 spaces=0 standIns=0 window fullscreen=0
+expect-log video space left: key=.*videoWindows=0$
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'left:'+!!document.fullscreenElement"}
 expect-log Cra cdp Runtime.evaluate .*"value":"left:false"
 
@@ -95,6 +99,7 @@ expect-log video space: closes, the page went with its tab
 wait 3
 cra://debug?videoSpace=closed
 expect-log video space closed: main0 spaces=0 standIns=0 window fullscreen=0
+expect-log video space closed: key=.*videoWindows=0$
 cra://debug?fullScreenSpaces=closed
 expect-log full screen spaces closed: extra=[-0-9]+ windows=0 browser=1
 reject-log fault:

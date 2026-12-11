@@ -17,6 +17,12 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     /// Closing on the page's word: the way out of full screen is ours, not the user's.
     private var closing = false
     private var notified = false
+    /// Going into full screen: a toggle now would be dropped, so a close waits for the way in to end.
+    private var entering = false
+    /// Itself, from `close()` until the window has closed. The browser window lets go of it as the page comes home, and
+    /// the window's delegate is weak: without this, nothing heard the way out of full screen end, and the window stayed
+    /// behind, black and empty, where the tab's card was (#1538).
+    private var leaving: VideoSpaceWindow?
     let toast = ShinyToast()
     private let content = VideoSpaceContent()
     /// The browser window's space's colours, for the toast.
@@ -41,6 +47,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
         // Auxiliary while it opens, so it shows over a browser window that is itself full screen (#277); primary for
         // its own Space as it goes full screen, as a Little Window's page does.
         window.collectionBehavior = [.fullScreenAuxiliary]
+        window.identifier = Self.identifier
         window.delegate = self
     }
 
@@ -63,12 +70,17 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     func close() {
         guard !closing else { return }
         closing = true
+        leaving = self
+        if entering { return }
         if window.styleMask.contains(.fullScreen) {
             window.toggleFullScreen(nil)
         } else {
             window.close()
         }
     }
+
+    /// Every video Space's window, for the readout that counts those still on screen (#1538).
+    static let identifier = NSUserInterfaceItemIdentifier("cra.videoSpace")
 
     /// The page is still here: none of the browser window's places has taken it.
     var holdsPage: Bool { page.map { $0.isDescendant(of: content) } ?? false }
@@ -86,7 +98,12 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
 
     // MARK: NSWindowDelegate
 
+    func windowWillEnterFullScreen(_ notification: Notification) { entering = true }
+
     func windowDidEnterFullScreen(_ notification: Notification) {
+        entering = false
+        // The page went home while the window was on its way in: now it can come out.
+        if closing { window.toggleFullScreen(nil); return }
         CraLog.note("video space: full screen")
         focusPage()
         // Arc's "To exit full screen, press ⎋.", as when a page takes the browser window full screen.
@@ -96,8 +113,16 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        entering = false
         CraLog.note("video space: full screen failed")
+        if closing { window.close(); return }
         left()
+    }
+
+    /// macOS kept the window in full screen: it closes from there rather than stay, empty, on its Space.
+    func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        CraLog.note("video space: leaving full screen failed")
+        if closing { window.close() }
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
@@ -112,6 +137,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         toast.dismiss()
         left()
+        leaving = nil
     }
 }
 

@@ -700,7 +700,8 @@ extension AppDelegate {
         }
         // videoSpace=<label>: each browser window's video Spaces (Settings ▸ Advanced ▸ "Full-screen videos in their own
         // Space"): `video space <label>: main<i> spaces=<n> standIns=<cards> window fullscreen=<0|1> <tab> fullscreen=<0|1>
-        // key=<0|1> page=<0|1>`, then the window that is key. `&go=1` presses the stand-in's Go to Video for the shown tab,
+        // key=<0|1> page=<0|1>`, then the window that is key and how many video Spaces' windows are on screen in all, those
+        // on their way out included (`videoWindows=<n>`; one left behind stayed black and empty, #1538). `&go=1` presses the stand-in's Go to Video for the shown tab,
         // `&exit=1` its Exit Full Screen, `&leave=1` takes the first Space's window out of full screen as its green button does.
         if let label = dict["videoSpace"] {
             guard let m = main else { return true }
@@ -713,7 +714,8 @@ extension AppDelegate {
             }
             let key = NSApp.keyWindow
             let keyName = key.map { k in m.videoSpaceTab(of: k) != nil ? "video" : mainWindows.contains { $0.window === k } ? "main" : String(describing: type(of: k)) } ?? "none"
-            CraLog.note("video space \(label): key=\(keyName) shownTab=\(shown.map { String($0.uuidString.prefix(8)) } ?? "-")")
+            let videoWindows = NSApp.windows.filter { $0.identifier == VideoSpaceWindow.identifier && $0.isVisible }.count
+            CraLog.note("video space \(label): key=\(keyName) shownTab=\(shown.map { String($0.uuidString.prefix(8)) } ?? "-") videoWindows=\(videoWindows)")
             return true
         }
         // sidebarColour=<label>: what the window server shows at the middle of the docked sidebar, "RRGGBB", the colour a
