@@ -95,10 +95,26 @@ extension LittleWindowController {
         if hasPage { focusPage() }
     }
 
+    /// macOS puts a window leaving its own full screen on the desktop Space when it came from another window's
+    /// full-screen Space, and ordering it in again doesn't move it. A child window shares its parent's Space, so
+    /// attaching it to the browser window it came from and detaching it again takes it back there (#277).
+    private func rejoin(_ host: NSWindow) {
+        guard let window, host.isVisible, host.styleMask.contains(.fullScreen) else { return }
+        window.orderOut(nil)
+        host.orderFront(nil)
+        host.addChildWindow(window, ordered: .above)
+        host.removeChildWindow(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
     /// Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
     func windowDidExitFullScreen(_ notification: Notification) {
         guard let window, (notification.object as? NSWindow) === window else { return }
         if !isPeek { window.collectionBehavior.remove(.fullScreenPrimary) }
+        if let host = fullScreenHost {
+            fullScreenHost = nil
+            rejoin(host)
+        }
         guard pageFullscreen else { return }
         pageFullscreen = false
         syncFloatingBar()
