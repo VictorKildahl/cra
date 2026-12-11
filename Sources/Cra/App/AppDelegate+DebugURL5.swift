@@ -131,6 +131,9 @@ extension AppDelegate {
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
+        // screenshotQuery=<label>: "screenshot query <label>: scope=<folders> values=<attributes> results=<n> read=<n>",
+        // where Spotlight looks for screenshots, the dates it gathers with its results, and how many of them the list read.
+        if let label = dict["screenshotQuery"] { ScreenshotWatcher.shared.logQuery(label); return true }
         // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
         if let label = dict["libraryDownloads"] {
             // &incognito=1: an incognito window's list (#899).
@@ -673,8 +676,9 @@ extension AppDelegate {
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
-        // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
-        // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
+        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards), as a drag would, resting
+        // `hold` seconds at each (Arc's split wait unless given; 0 passes over without stopping, #942);
+        // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
         // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
@@ -707,9 +711,11 @@ extension AppDelegate {
             return true
         }
         if let label = dict["reorder"] {
-            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID?, f: CGFloat)? in
                 let parts = step.split(separator: ":")
-                guard parts.count == 2, let id = UUID(uuidString: String(parts[0])), let f = Double(parts[1]) else { return nil }
+                guard parts.count == 2, let f = Double(parts[1]) else { return nil }
+                if parts[0] == "gap" { return (nil, CGFloat(f)) }
+                guard let id = UUID(uuidString: String(parts[0])) else { return nil }
                 return (id, CGFloat(f))
             }
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),

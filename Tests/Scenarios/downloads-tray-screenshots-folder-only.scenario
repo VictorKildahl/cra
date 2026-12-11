@@ -1,0 +1,23 @@
+# Spotlight looks for screenshots only in the folders Arc watches for files with the screen-capture mark: the system's
+# screenshot folder (Screenshot ▸ Options ▸ Save to), the Desktop, Documents and Downloads. Looking in the whole home
+# folder, it also found every frame a screen recorder saved with the mark (25,265 in one day), and listing them held the
+# main thread for 8 to 17 s at a time. The run names ~/Movies its screenshot folder; the marked picture goes in
+# ~/Pictures, outside those folders, and stays out of the list. cra://debug?screenshotQuery= says where the query looks,
+# the dates it gathers with its results (reading a date from a result's item instead asks Spotlight once per result, on
+# the main thread), and how many results the list read.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "mediaLibraryEnabled": true}
+env CRA_TEST_SCREENSHOT_DIR=~/Movies
+budget rss=600 stalls50=5
+until-log cra://debug?screenshotQuery=start screenshot query start: scope=/[^,]+/Movies,/[^,]+/Desktop,/[^,]+/Documents,/[^,]+/Downloads values=
+reject-log screenshot query start: scope=.*(kMDQueryScopeHome|/Pictures)
+cra://debug?fakeScreenshot=Cra%20scenario%20screenshot%20elsewhere.png
+expect-log fake screenshot: Cra scenario screenshot elsewhere.png
+# Spotlight's live update can take half a minute: ask once a second for 45 s, as downloads-tray-screenshots-off does.
+pace 1
+repeat 45 cra://debug?downloadsList=elsewhere
+pace 0.2
+expect-log downloads list elsewhere:
+reject-log downloads list elsewhere: .*screenshot:Cra scenario screenshot elsewhere.png
+cra://debug?screenshotQuery=end
+expect-log screenshot query end: scope=/[^,]+/Movies,/[^,]+/Desktop,/[^,]+/Documents,/[^,]+/Downloads values=kMDItemFSCreationDate,kMDItemFSContentChangeDate results=[0-9]+ read=[0-9]+
+cra://debug?fakeScreenshot=-Cra%20scenario%20screenshot%20elsewhere.png

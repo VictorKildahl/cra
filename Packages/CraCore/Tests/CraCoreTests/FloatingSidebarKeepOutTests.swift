@@ -20,6 +20,12 @@ import Testing
         #expect(FloatingSidebarKeepOut(siteControlsOpen: true).staysOut(now: now))
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1487")) func aPopoverFromItKeepsIt() {
+        // Change Space Icon…'s picker is 272 pt wide over a 264 pt sidebar: its right part lies past the leave line.
+        #expect(FloatingSidebarKeepOut(panelFrame: panel, popoverOpen: true).staysOut(now: now))
+        #expect(!FloatingSidebarKeepOut(panelFrame: panel, popoverOpen: false).staysOut(now: now), "closed, the pointer decides")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/531")) func waitsForThePopupItAskedFor() {
         let awaited = FloatingSidebarKeepOut(panelFrame: panel, popupAwaitedUntil: now.addingTimeInterval(FloatingSidebarKeepOut.popupWait))
         #expect(awaited.staysOut(now: now))
