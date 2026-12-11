@@ -731,8 +731,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             ctx.duration = LittleCard.fadeDuration
             window.animator().alphaValue = 0
         } completionHandler: { [weak self] in
-            guard let self else { return }
-            self.closeWindow()
+            MainActor.assumeIsolated { self?.closeWindow() }
         }
     }
 
