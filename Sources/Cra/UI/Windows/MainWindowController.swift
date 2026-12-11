@@ -934,6 +934,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showExtensionsMenu = { [weak self] in self?.showToolbarExtensionsMenu() }
         sidebarActions.showTranslate = { [weak self] id, anchor in self?.showTranslate(id, from: anchor) }
         sidebarActions.showBlockedPopups = { [weak self] id, anchor in self?.showBlockedPopups(id, from: anchor) }
+        // A press on the sidebar's empty space closes the Site Control Center itself (#1514): reported as staying open
+        // on macOS 27, where only a click on the page closed it; AppKit's transient close did it on 26.
+        sidebarActions.pressEmptySpace = { [weak self] in
+            guard let self, self.siteControlCenter.isShown else { return }
+            CraLog.note("site controls closed by a press on the sidebar's empty space")
+            self.siteControlCenter.close()
+        }
         sidebarActions.paneRunExtension = { [weak self] pane, id in
             guard let self else { return }
             self.focusPaneNow(pane)

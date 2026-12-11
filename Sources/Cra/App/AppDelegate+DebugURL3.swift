@@ -196,6 +196,16 @@ extension AppDelegate {
             CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
+        // field's Site Control Center button: "sidebar sliders point: <x> <y>", top-left screen points.
+        if dict["sidebarSliders"] == "point" {
+            guard let button = (main.shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen, !button.isEmpty,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("sidebar sliders point: none"); return true
+            }
+            CraLog.note("sidebar sliders point: \(Int(button.midX)) \(Int(top - button.midY))")
+            return true
+        }
         // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
         // to right): "pane middle point: <x> <y>", top-left screen points.
         if let n = dict["paneMiddle"].flatMap(Int.init) {
