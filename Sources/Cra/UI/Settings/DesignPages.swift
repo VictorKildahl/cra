@@ -14,6 +14,7 @@ struct DesignAddressBarPage: View {
         let gate = SettingsGate.State(settings: store.settings)
         SettingsCardPane {
             // Where the address bar goes is General's: its two pictures lead that tab (Victor, 11 Dec 2026).
+            // So the toolbar-only rows below sit flush, not indented: their parent isn't on this page.
             SettingsFeatureCard {
                 // GitHub #344, not in Arc: Arc's address opens its address panel on a click (#663).
                 // It applies to the toolbar's address as well (Discord #help, 25 Nov).
@@ -27,7 +28,6 @@ struct DesignAddressBarPage: View {
                     SettingsSwitchRow("Show suggestions under the toolbar’s address",
                                       detail: "Clicking the toolbar’s address or pressing \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") edits the address right where it is, with suggestions dropping down under it. Off, as in Arc, the command bar opens in the middle of the window.",
                                       isOn: $store.settings.suggestionsUnderToolbarAddress) { SettingsArt.toolbarSuggestions }
-                        .settingsChild()
                 }
                 SettingsCardDivider()
                 // Not in Arc (#1253), which has no Reader on the Mac: the button is off until asked for.
@@ -40,7 +40,6 @@ struct DesignAddressBarPage: View {
                     SettingsSwitchRow("Show full URL",
                                       detail: "The toolbar shows the page’s whole address, with its path, instead of only the site. As in Arc, off by default.",
                                       isOn: $store.settings.toolbarShowsFullURL) { SettingsArt.toolbarFullURL }
-                        .settingsChild()
                 }
             }
         }
