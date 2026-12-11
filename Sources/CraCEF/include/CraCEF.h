@@ -849,4 +849,21 @@ FOUNDATION_EXTERN NSString *_Nullable CraCallAttachChildWindow(IMP original, NSW
                                                                NSInteger place)
     NS_SWIFT_NAME(craCallAttachChildWindow(_:_:_:_:));
 
+/// Crash reports name the Objective-C exception that stopped Cra (crash-window-layout-exception): takes over AppKit's
+/// +[NSApplication _crashOnException:] and ends the app with the exception's name, reason and thrown-at frames as its
+/// termination reason, which macOS puts in the report (`termination.reasons`). NO when AppKit's method is missing or
+/// changed, and nothing is taken over. Implemented in ExceptionDiagnostics.m, which both engines build.
+FOUNDATION_EXTERN BOOL CraInstallExceptionDiagnostics(void) NS_SWIFT_NAME(craInstallExceptionDiagnostics());
+
+/// The text the crash report gets for `exception`: name, reason (400 characters at most), and the frames from the one
+/// that raised as image+offset, as many whole ones as fit in 1023 bytes.
+FOUNDATION_EXTERN NSString *CraFatalExceptionDescription(NSException *exception)
+    NS_SWIFT_NAME(craFatalExceptionDescription(_:));
+
+/// Keeps `exception`'s text for the termination reason, and writes it to stderr.
+FOUNDATION_EXTERN void CraRecordFatalException(NSException *exception) NS_SWIFT_NAME(craRecordFatalException(_:));
+
+/// The text kept for the termination reason (NULL before any exception was recorded).
+FOUNDATION_EXTERN const char *_Nullable CraRecordedFatalException(void) NS_SWIFT_NAME(craRecordedFatalException());
+
 NS_ASSUME_NONNULL_END

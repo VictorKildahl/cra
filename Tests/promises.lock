@@ -3352,6 +3352,7 @@ crash-webkit-tab-closed-entering-fullscreen Packages/CraCore/Tests/CraCoreTests/
 crash-webkit-tab-closed-entering-fullscreen Tests/Scenarios/webkit-tab-closed-entering-fullscreen.scenario  73cc1d6fe93b
 crash-website-appearance-closed-page Tests/Scenarios/website-appearance-after-hidden-page.scenario  f0dbb8f6431b
 crash-webstore-install-double-report Tests/Scenarios/web-store-install-copy-reloads.scenario  bb32e7100ecc
+crash-window-layout-exception Tests/ExceptionDiagnosticsTests.swift::aViewThatThrowsInLayoutIsNamedInTheReport  723750796caa
 crash-zen-favicon-size Tests/StoreTests.swift::zenFaviconSize  ede0eb368f2a
 web-extension-open-popup Tests/Scenarios/extension-open-popup.scenario  423bc87e4291
 web-page-cast-dialog Tests/Scenarios/page-cast-dialog.scenario  110e46383658
