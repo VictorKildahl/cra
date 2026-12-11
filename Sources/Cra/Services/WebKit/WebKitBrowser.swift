@@ -640,10 +640,18 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         @unknown default: kinds = 16
         }
         let port = origin.port == 0 ? "" : ":\(origin.port)"
+        let site = "\(origin.protocol)://\(origin.host)\(port)"
         guard let delegate else { return decisionHandler(.deny) }
-        delegate.browser(self, requestsPermissionForOrigin: "\(origin.protocol)://\(origin.host)\(port)", kinds: kinds) { allowed in
+        // Cra drops a request whose tab closes, or whose page is unloaded, before anyone chose, as Chromium's pages
+        // allow; WebKit stops the app when its handler goes unanswered (crash-webkit-camera-request-dropped). A
+        // dropped request answers no.
+        let name = incognitoPage ? "(incognito)" : CraLog.host(site)
+        let answer = AnswerOnce(fallback: false, dropped: {
+            CraLog.note("WebKit page: \(name) \(PermissionAsk.kindNames(kinds)) went unanswered → denied")
+        }, answer: { (allowed: Bool) in
             DispatchQueue.main.async { decisionHandler(allowed ? .grant : .deny) }
-        }
+        })
+        delegate.browser(self, requestsPermissionForOrigin: site, kinds: kinds) { answer($0) }
     }
 
     // MARK: Focus, zoom, find, sound

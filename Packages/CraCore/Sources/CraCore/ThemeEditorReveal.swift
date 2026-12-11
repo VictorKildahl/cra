@@ -45,6 +45,19 @@ public enum ThemeEditorReveal {
     }
 }
 
+/// Close in the direction of the opening point, but become transparent while
+/// still card-shaped. Collapsing all the way to zero made the last frames a stripe.
+public enum ThemeEditorDismissal {
+    public static let duration: TimeInterval = 0.20
+    public static let endScale: CGFloat = 0.56
+
+    public static func sample(at time: TimeInterval) -> (scale: CGFloat, opacity: CGFloat) {
+        let t = CGFloat(min(1, max(0, time / duration)))
+        let eased = t * t * (3 - 2 * t)
+        return (1 - (1 - endScale) * eased, (1 - eased) * (1 - 0.32 * eased))
+    }
+}
+
 /// Where Arc's theme editor (Edit Theme Color…) stands in its window: at the height of the click that opened it (#1196).
 ///
 /// The reporter's three screenshots of Arc on #1196 (6 Dec 2026, a 1205 pt tall window, the sidebar's menu opened

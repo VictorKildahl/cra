@@ -187,6 +187,8 @@ protocol BrowserManagerDelegate: AnyObject {
     /// The status bubble's text (a hovered link's URL, "" when the pointer leaves it) and the tab whose page shows it.
     func browserManager(statusMessage: String, tabID: UUID?)
     func browserManager(findState state: AskOnPage.FindState)
+    /// The page `tabID` loaded after its load ended the find bar's search there (FindAfterLoad): the bar may search it again.
+    func browserManager(findPageLoaded tabID: UUID)
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
     func browserManager(fullscreen: Bool, tabID: UUID)
@@ -249,6 +251,7 @@ protocol BrowserManagerDelegate: AnyObject {
 }
 
 extension BrowserManagerDelegate {
+    func browserManager(findPageLoaded tabID: UUID) {}
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
@@ -281,12 +284,18 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var askOnPageFocusRevision: UInt = 0
     private(set) var findState = AskOnPage.FindState()
     private var findOwner: AskOnPageContext?
+    /// The tab whose page load ended the find bar's search, until that load ends.
+    private var findAfterLoad = FindAfterLoad()
     /// One current document's type probe, never page text or a URL-wide cache.
     var askOnPageDocument: AskOnPageDocumentSnapshot?
     var askOnPageQuoteOperation: AskOnPageQuoteOperation?
     var askOnPageDocumentRead: (id: UUID, context: AskOnPageContext)?
     /// Every tab on screen, in pane order (one entry outside split view).
     private(set) var visibleTabIDs: [UUID] = []
+    private var toolbarAppearanceRevision = 0
+    // Allow the engine to paint first, then give sites that animate their theme one more look.
+    private static let toolbarAppearancePaintDelay: TimeInterval = 0.20
+    private static let toolbarAppearanceRetryDelay: TimeInterval = 0.55
     static let visibleVideoPlaybackDidChange = Notification.Name("CraVisibleVideoPlaybackDidChange")
     var isShowingPlayingVideo: Bool { visibleTabIDs.contains { runtimes[$0]?.videoPlaying == true } }
 
@@ -2176,7 +2185,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
-        if findOwner?.tabID == id { stopFinding(false) }
+        if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
         // A quiet page that navigates leaves the player; a playlist moving on keeps its card.
@@ -2197,7 +2206,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
-        if loading, findOwner?.tabID == id { stopFinding(false) }
+        if loading, findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
@@ -2216,6 +2225,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[id]?.progress = 0
             // A new tab's grace for client-side redirects starts when its first web page has loaded.
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
+            if findAfterLoad.loadEnded(id) { delegate?.browserManager(findPageLoaded: id) }
         }
         if !loading { scheduleHistorySave(id) }
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
@@ -2560,15 +2570,36 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         store.setFaviconKey(id, key)
     }
 
-    /// Arc's toolbar colour (#629): the page's top-right corner once its load ends, not its
+    /// The page can repaint for Light/Dark without loading. Keep the existing tint
+    /// until the newly painted page can be sampled; don't substitute a guessed colour.
+    func websiteAppearanceDidChangeForToolbar() {
+        toolbarAppearanceRevision &+= 1
+        let appearance = toolbarAppearanceRevision
+        clock.after(Self.toolbarAppearancePaintDelay) { [weak self] in
+            guard let self, self.toolbarAppearanceRevision == appearance else { return }
+            for rt in self.runtimes.values where !rt.discarded {
+                rt.readNavigation = nil
+                rt.toolbarSamplePending = true
+            }
+            for id in self.visibleTabIDs {
+                self.sampleToolbarColor(id, retryUnchanged: true)
+            }
+        }
+    }
+
+    /// The page's top-right corner after navigation or a live Light/Dark repaint, not its
     /// theme-color. A page behind paints nothing, so it waits until it is on screen (show).
-    private func sampleToolbarColor(_ id: UUID) {
-        guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded, visibleTabIDs.contains(id) else { return }
+    private func sampleToolbarColor(_ id: UUID, retryUnchanged: Bool = false) {
+        guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
+              visibleTabIDs.contains(id), !rt.browser.isLoading else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
+        let appearance = toolbarAppearanceRevision
+        let previous = rt.themeColor
         rt.readNavigation = navigation
         ToolbarSampler.sample(rt.browser, background: { [weak rt] in rt?.backgroundColor }) { [weak self, weak rt] hex in
-            guard let self, let rt, self.runtimes[id] === rt else { return }
+            guard let self, let rt, self.runtimes[id] === rt,
+                  self.toolbarAppearanceRevision == appearance else { return }
             // A reading that failed reads nothing, and one that lands after the page moved on isn't its colour. Frame
             // loads don't read a page whose reading started, so it is read again: now if it has settled, else at its
             // load's end, or when it next comes on screen.
@@ -2580,6 +2611,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 return
             }
             self.browser(rt.browser, didReportThemeColor: hex)
+            // Some pages repaint after a JS theme listener or a colour transition.
+            // If we still see the previous colour, give that frame one more chance.
+            if retryUnchanged, hex == previous {
+                self.clock.after(Self.toolbarAppearanceRetryDelay) { [weak self, weak rt] in
+                    guard let self, let rt, self.runtimes[id] === rt,
+                          self.toolbarAppearanceRevision == appearance,
+                          rt.navigationRevision == revision, rt.browser.navigationStarts == navigation else { return }
+                    rt.toolbarSamplePending = true
+                    self.sampleToolbarColor(id)
+                }
+            }
         }
     }
 
@@ -2610,6 +2652,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func prepareFind(_ query: String, matchCase: Bool = false, purpose: AskOnPage.FindPurpose = .ordinary) -> AskOnPage.FindRequest? {
         guard let owner = findPageContext() else { stopFinding(false); return nil }
         if findOwner != owner { stopFinding(false); findOwner = owner }
+        findAfterLoad.searched()
         let previous = findState
         let request = findState.begin(query, matchCase: matchCase, purpose: purpose)
         if previous.request != request { retireAskOnPageQuote() }
@@ -2901,7 +2944,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // goes. The order is CraCore's (LinkTabPlacement.linkTabSlots).
         var slot = inGroup, grouped = inGroup
         if slot == nil, let source {
-            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.linkTabSlots(
+            (slot, grouped) = firstLinkTabSlot(from: source, space: effectiveSourceSpace, trying: LinkTabPlacement.linkTabSlots(
                 pagesNewTab: pagesNewTab, background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
                 standalone: standalone, afterEarlierLinks: afterEarlierLinks))
         }
@@ -2973,7 +3016,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
         if let source {
-            (slot, grouped) = firstLinkTabSlot(from: source, trying: LinkTabPlacement.popupSlots(
+            (slot, grouped) = firstLinkTabSlot(from: source, space: effectiveSourceSpace, trying: LinkTabPlacement.popupSlots(
                 background: background, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent, standalone: standalone))
         }
         let tab = store.createTab(url: url, in: sourceSpace, select: !background, parent: slot?.parent, index: slot?.index,
@@ -2989,8 +3032,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// The slot for a link's tab from `source`: the first of `kinds` that gives one, each asked once and in order (asking can
-    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group gave it.
-    private func firstLinkTabSlot(from source: UUID, trying kinds: [LinkTabPlacement.PopupSlot])
+    /// note a link for its ⌘-click group), and that slot again as `grouped` when the ⌘-click group gave it. `space` is
+    /// `source`'s, whose Today a pinned tab's or a favorite's later links line up in.
+    private func firstLinkTabSlot(from source: UUID, space: UUID, trying kinds: [LinkTabPlacement.PopupSlot])
         -> (slot: LinkTabPlacement.Slot?, grouped: LinkTabPlacement.Slot?) {
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
@@ -2999,7 +3043,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             case .linkGroup:
                 grouped = store.linkGroupSlot(for: source)
                 slot = grouped
-            case .belowSource(let afterEarlierLinks): slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks)
+            case .belowSource(let afterEarlierLinks):
+                slot = store.linkTabSlot(below: source, afterEarlierLinks: afterEarlierLinks, space: space)
             case .sourcesTabGroup: slot = store.linkTabGroupSlot(for: source)
             }
         }

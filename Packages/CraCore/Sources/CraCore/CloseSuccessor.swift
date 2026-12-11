@@ -1,7 +1,9 @@
 /// The tab shown after the selected one closes (GitHub #105, #1443). Arc 1.171, offline copy driven through its menus,
 /// 2 Nov 2026, and Arc 1.176.1, 9 Dec 2026:
+/// - A Today tab first hands over by its links (Arc 1.177, Dia 1.60, 10 Dec 2026): ⌘W on it after a ⌘-click in it shows
+///   the first tab a link opened, and ⌘W on that tab goes back to it, also after other tabs were shown.
 /// - Arc goes back to the tab shown just before, if that one still has a page: not when it was closed (a pinned tab ⌘W
-///   unloaded) or hasn't loaded since launch, nor to the tab the closed one was opened from. Only that one tab counts in
+///   unloaded) or hasn't loaded since launch, nor to the pinned tab the closed one was opened from. Only that one tab counts in
 ///   Arc. Cra walks further back (Victor, 9 Dec 2026, #1443, Cra's own): through the tabs the window showed before,
 ///   newest first, to the first that still has a page in the same space, as a Favorite's ⌘W does in Arc (#870). So
 ///   pinned P1 → pinned P2 → new tab, close it → P2, close P2 → P1, where Arc shows nothing. "Shown before" is per
@@ -11,13 +13,23 @@
 ///   above first, loaded or not: an open folder's tabs count, a closed folder's don't. A pinned
 ///   tab or favorite hands over to nothing, and so does the last tab.
 public enum CloseSuccessor {
+    /// Before the walk back, a Today tab hands over by its links, as Arc 1.177 and Dia 1.60 do (10 Dec 2026): to the first
+    /// tab a link in it opened (a ⌘-click), else to the tab whose link opened it, also after other tabs were shown. Each
+    /// counts only as a row of `list` that `counts`, so a pinned tab or Favorite, which has no `list`, walks back as before,
+    /// and so does a tab a pinned tab opened (Arc 1.171, #105).
+    ///
     /// - Parameters:
+    ///   - opened: the tabs links in `closing` opened (TabData.referrerID), in the order they opened.
+    ///   - openedFrom: the tab whose link opened `closing`.
     ///   - shownBefore: the tabs this window showed before `closing`, newest first (ShownTabs).
     ///   - counts: whether a tab is one to go back to: still open, in the same space, with its page loaded and not a
     ///     Favorite closed with ⌘W (`counts(hasPage:closedWithCmdW:)`).
     ///   - list: the Today tabs shown as rows, top to bottom, `closing` among them; empty for a
     ///     pinned tab.
-    public static func next<ID: Equatable>(closing: ID, shownBefore: [ID], counts: (ID) -> Bool, list: [ID]) -> ID? {
+    public static func next<ID: Equatable>(closing: ID, opened: [ID] = [], openedFrom: ID? = nil, shownBefore: [ID],
+                                           counts: (ID) -> Bool, list: [ID]) -> ID? {
+        let byLink = opened + (openedFrom.map { [$0] } ?? [])
+        if let link = byLink.first(where: { $0 != closing && list.contains($0) && counts($0) }) { return link }
         if let back = shownBefore.first(where: { $0 != closing && counts($0) }) { return back }
         guard let i = list.firstIndex(of: closing) else { return nil }
         if i > 0 { return list[i - 1] }

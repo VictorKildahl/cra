@@ -242,7 +242,14 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         if darkWebsites {
             controller.addUserScript(WKUserScript(source: MobileDarkWebsites.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        if cookieBannerStylesheet {
+            controller.addUserScript(WKUserScript(source: MobileCookieBanners.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
     }
+
+    /// Whether this tab's pages get the cookie banners' stylesheet (`MobileCookieBanners`): set with the block lists for
+    /// each page the tab goes to, before it starts.
+    private var cookieBannerStylesheet = false
 
     func load(_ address: String) {
         guard let url = URL(string: address) else { return }
@@ -261,6 +268,11 @@ final class WebPage: NSObject, WKNavigationDelegate, WKUIDelegate, UIScrollViewD
         if site != unblockedSite { unblockedSite = nil }
         let options = unblockedSite == nil ? siteOptions(url?.host) : nil
         ContentBlocker.shared.apply(options, to: webView.configuration.userContentController)
+        // Hidden banners whose page stays locked get scrolling back (#1466).
+        if MobileCookieBanners.addsStylesheet(options) != cookieBannerStylesheet {
+            cookieBannerStylesheet.toggle()
+            installScripts()
+        }
     }
 
     /// Reports the address of every request that fails, from every frame. Requests stopped by a

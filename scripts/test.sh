@@ -71,6 +71,7 @@ if [ "${1:-}" != core ]; then
   suite "Peek dismiss panel" scripts/test-peek-dim-panel.sh
   suite "Shiny toast" scripts/test-shiny-toast.sh
   suite "Docked window accessibility" scripts/test-docked-window-accessibility.sh
+  suite "Exception diagnostics" scripts/test-exception-diagnostics.sh
   suite "Window content grabber" scripts/test-window-content-grabber.sh
   suite "5-Second Previews copy" scripts/test-link-summary-share.sh
   suite "5-Second Previews card" scripts/test-link-summary-panel.sh
@@ -104,6 +105,7 @@ if [ "${1:-}" != core ]; then
   suite "Command bar glyph" scripts/test-command-bar-glyph.sh
   suite "Command bar address selection" scripts/test-field-editor-selection.sh
   suite "Command bar typing undo" scripts/test-field-typing-undo.sh
+  suite "No AutoFill panel over fields" scripts/test-autofill-heuristics.sh
   suite "Folder glyph" scripts/test-folder-glyph.sh
   suite "Arc glass" scripts/test-arc-glass.sh
   suite "Tidy title layout" scripts/test-tidy-title-layout.sh

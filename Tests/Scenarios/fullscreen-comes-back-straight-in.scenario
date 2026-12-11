@@ -1,0 +1,36 @@
+# A window quit in full screen (#426), or put away in full screen by "Keep Cra in the menu bar" (#231), comes back
+# straight into full screen: it goes there before anything of it shows, as ⌘N's new window does (#1318), so it is never
+# on screen windowed. The open tab's page window, ordered in as a child, took the window on screen with it ahead of the
+# launch's own showWindow, so the entry comes before the first refresh. 0.1.69 showed it windowed and took it into full
+# screen a moment later; on macOS 27 the windowed window got a Space of its own that the entry left behind, a black
+# "Cra" in Mission Control for each window, every launch (#1467).
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+# promise: #1467
+requires screen
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "keepInMenuBar": true}
+cra://open?url=${PAGE}?n=full
+wait 3
+cra://debug?fullscreen=1
+wait 4
+relaunch
+wait 6
+expect-log full screen ask: entering before the window shows
+cra://debug?windowState=relaunched
+expect-log window state relaunched: main0 fullscreen=1 visible=1
+cra://debug?quit=menu
+wait 4
+expect-log menu bar: quit keeps Cra in the menu bar
+cra://debug?browserWindows=away
+expect-log browser windows away: count=0
+cra://action/newWindow
+wait 5
+expect-log menu bar: browser windows back
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1 visible=1
+# Neither came up windowed to be asked in once shown.
+reject-log full screen ask: entering \(
+reject-log full screen: window shown windowed
+reject-log full screen ask: shows first
+cra://debug?fullscreen=0
+wait 3

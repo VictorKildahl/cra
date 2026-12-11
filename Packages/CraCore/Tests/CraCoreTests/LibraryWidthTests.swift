@@ -53,6 +53,14 @@ struct LibraryPageTests {
         #expect(LibraryWidth.page(window: 1728, library: 417, tabSidebar: nil, inset: 10) == 1708)
     }
 
+    @Test(arguments: [10.0, 0.0])
+    func pageDoesNotGrowPastItsRestingWidthAsHiddenLibraryCloses(inset: Double) {
+        let window = 1280.0
+        for library in [417.0, 15, 10, 8, 2, 0] {
+            #expect(LibraryWidth.page(window: window, library: library, tabSidebar: nil, inset: inset) == window - 2 * inset)
+        }
+    }
+
     /// A tab sidebar wider than the Library: the page fills what the Library leaves, no gap.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/340"))
     func narrowerLibraryLeavesNoGap() {

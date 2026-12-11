@@ -120,7 +120,8 @@
 #   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
-# HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there.
+# HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there,
+# and /fresh with a page titled "fresh <n>", n the times the server has answered it, that a browser must ask about again.
 # ${FIXTURES}, ${ORIGIN} (that server's http://127.0.0.1:<port>, which also answers a POST with 204,
 # logs it to server.log and keeps its body in posts/), ${PAGE} (Tests/Fixtures/Pages/page.html from a local server, so it has a host
 # for developer mode and tab sleep), ${WEBKIT} (that server as http://localhost:<port>, a host the
@@ -419,6 +420,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = f"<title>signed in as {html.escape(user)}</title>ok".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # /fresh: a page that changes on the server, as an inbox does, that browsers keep but must ask about again
+        # (no-cache): titled with how many times the server has answered it, so a scenario sees whether a page
+        # came from the server or from the cache.
+        if self.path.startswith("/fresh"):
+            Handler.fresh = getattr(Handler, "fresh", 0) + 1
+            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

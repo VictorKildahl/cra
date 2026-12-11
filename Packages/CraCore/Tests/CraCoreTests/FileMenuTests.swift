@@ -26,6 +26,14 @@ struct FileMenuTests {
         #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: false) == .window)
     }
 
+    /// Victor, 5 Dec 2026: on a new tab's home page ⌘W took two presses, the first closing only the page's search. The
+    /// bar there is the page's own search field, not a bar over the tab, so ⌘W closes the tab at once.
+    @Test func closeTabOnTheHomePagesSearchClosesTheTabAtOnce() {
+        #expect(FileMenu.closeTab(commandBarOpen: true, tabSelected: true, barInPage: true) == .tab)
+        #expect(FileMenu.closeTab(commandBarOpen: true, tabSelected: true, barInPage: false) == .commandBar)
+        #expect(FileMenu.closeTab(commandBarOpen: true, tabSelected: false, barInPage: true) == .window)
+    }
+
     @Test func spaceAndFolderLiveElsewhere() {
         // Arc: Spaces ▸ New Space…, Tabs ▸ New Folder….
         #expect(!FileMenu.sections.joined().contains("newSpace"))

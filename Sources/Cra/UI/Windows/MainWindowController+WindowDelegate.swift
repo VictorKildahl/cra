@@ -165,10 +165,12 @@ extension MainWindowController {
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
-        } else if let toast = WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) {
-            // The user's own full screen (#1398): Arc says how to leave it, as for a page's.
-            CraLog.note("window notice: \(toast.text)")
-            showToast(toast.text)
+        } else if WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) != nil,
+                  let keys = app.bindings.exitKeys {
+            // The user's own full screen (#1398): Arc says how to leave it, as for a page's, with Exit's keys (#1512).
+            let text = ExitShortcut.entryText(keys: keys)
+            CraLog.note("window notice: \(text)")
+            showToast(text)
         }
         runAfterFullScreen()
         holdSidebarOpenIfEmpty()
@@ -660,9 +662,21 @@ extension MainWindowController {
     func bringBack() {
         guard isPutAway else { return }
         isPutAway = false
+        // Called as the window is about to show (browserWindowWillShow). One that was in full screen goes there first, before
+        // the refresh's page window takes it on screen windowed, in a Space macOS 27 then leaves behind (#1467).
+        if enterFullScreenBeforeShowing() { return refresh() }
         refresh()
-        // Called as the window is about to show (browserWindowWillShow).
         DispatchQueue.main.async { [weak self] in self?.enterSavedFullScreen() }
+    }
+
+    /// Toggles full screen on a window not on screen yet that is meant to be there, so AppKit puts it straight in its
+    /// full-screen Space when anything orders it in (#1318, #1467). False: nothing to do, or an entry is under way.
+    func enterFullScreenBeforeShowing() -> Bool {
+        guard !isTornDown, let window, !window.isVisible, asksBeforeShowing(window) else { return false }
+        CraLog.note("full screen ask: entering before the window shows")
+        restoringFullScreen = true
+        window.toggleFullScreen(nil)
+        return true
     }
 
     /// A window that was in full screen when Cra quit (or went to the menu bar) goes back into it
@@ -709,14 +723,16 @@ extension MainWindowController {
         }
     }
 
-    /// A new window from one in full screen (#528) goes there before it is shown, so it comes up in its full-screen Space
+    /// A new window from one in full screen (#528), or one quit in full screen (#426, #1467), goes there before it is shown, so it comes up in its full-screen Space
     /// at once, as in Safari and Chrome. Shown windowed first, on macOS 27.2.1 it got a Space of its own that the entry
     /// half a second later left behind ("Fullscreen" in Mission Control), with a two-step animation (GitHub #1318). `then`
     /// runs once it is there (⌘N's command bar). An entry AppKit fails is tried again with the window shown (#1289).
     func showInFullScreen(then: (() -> Void)? = nil) {
-        guard !isTornDown, let window, !window.isVisible,
-              fullScreenEntry.askBeforeShowing(wantsFullScreen: store.window(windowID).fullScreen,
-                                               inFullScreen: window.styleMask.contains(.fullScreen)) else {
+        guard !isTornDown, let window, !window.isVisible, asksBeforeShowing(window) else {
+            if store.window(windowID).fullScreen, let window, !window.styleMask.contains(.fullScreen), !fullScreenEntry.entering {
+                // cra.log says why a window meant for full screen shows first (#1467).
+                CraLog.note("full screen ask: shows first (\(window.isVisible ? "already on screen" : "torn down"))")
+            }
             showWindow(nil)
             enterSavedFullScreen(then: then)
             return
@@ -737,6 +753,13 @@ extension MainWindowController {
         window.toggleFullScreen(nil)
         showWindow(nil)
         CraLog.note("full screen: window shown \(window.styleMask.contains(.fullScreen) ? "in full screen" : "windowed")")
+    }
+
+    /// Whether the window, not on screen yet, goes into full screen before it shows: it is meant to be there (a new window
+    /// from one in full screen, one quit or put away in full screen) and no entry is under way.
+    private func asksBeforeShowing(_ window: NSWindow) -> Bool {
+        fullScreenEntry.askBeforeShowing(wantsFullScreen: store.window(windowID).fullScreen,
+                                         inFullScreen: window.styleMask.contains(.fullScreen))
     }
 
     /// Scenarios (#1289): how many of Cra's own full-screen entries AppKit fails, as macOS 27 failed ⌘N's

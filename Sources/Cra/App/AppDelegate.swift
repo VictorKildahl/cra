@@ -75,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !bootstrapped else { return }
         bootstrapped = true
         NSApp.setActivationPolicy(.regular)
+        // A crash on an Objective-C exception names it in the report: macOS 27 drops it from views that throw in
+        // layout (crash-window-layout-exception).
+        if !craInstallExceptionDiagnostics() { CraLog.note("crash reports: AppKit's _crashOnException: changed, exceptions go unnamed") }
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
         DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
@@ -214,7 +217,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     boosts.compactMap(\.tint?.engineString).last)
         }
         BoostStore.changed = { [weak self] host in for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host) } }
-        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0) }
+        // A window quit in full screen goes back there before it is on screen, as ⌘N's new window does (#1318). Shown
+        // windowed first, it got a Space of its own on macOS 27 that the entry then left behind: a black "Cra" in Mission
+        // Control for each such window, every launch (#1467).
+        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0, restoring: !needsOnboarding) }
         followKeyWindow()
         observeFlippingRows()
         observeUpdateNotice()
@@ -397,6 +403,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
 
+    /// The window material and editor controls can change in the same frame.
+    /// Chromium still receives its preference through the observer; updating all
+    /// its pages must not hold up the chrome on the first frame of an editor press.
+    func stageWebsiteAppearanceChrome(_ appearance: WebsiteAppearance) {
+        SystemAppearance.shared.setForced(appearance.forcesDark)
+        let native = appearance.forcesDark.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
+        if NSApp.appearance?.name != native?.name { NSApp.appearance = native }
+    }
+
     /// Third-party ad and tracker blocking (Settings > Privacy, Dia's onboarding
     /// checkbox). The bundled list (resources/blocklist) and the lists added in Settings (#507)
     /// are read off the main thread; the switch and the lists follow the settings live, no restart.
@@ -417,16 +432,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // View ▸ Appearance: pages, and the browser itself as in Arc (its windows, menus, command bar
         // and Auto space themes follow NSApp's appearance), before the first window is made (#362).
         observeChanges(of: { [store] in store.settings.websiteAppearance }) { [weak self] appearance in
+            self?.stageWebsiteAppearanceChrome(appearance)
             CraCEFRuntime.setWebsiteAppearance(appearance.chromiumMode)
-            NSApp.appearance = appearance.forcesDark.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
-            // And every space's sidebar, its own Light or Dark included, as Arc's one setting does (#700).
-            SystemAppearance.shared.setForced(appearance.forcesDark)
             self?.mainWindows.forEach { $0.refresh() }
         }
         // Pages in Safari's engine see the websites' Light or Dark, as Chromium's do, not the space's colour (#1449).
+        // A live repaint can change the page's actual top edge without navigation.
+        var previousPagesDark: Bool?
         observeChanges(of: { [store] in
             store.settings.websiteAppearance.pagesDark(macDark: SystemAppearance.shared.macOSDark)
-        }) { WebKitBrowser.pagesDark = $0 }
+        }) { [weak self] dark in
+            let previous = previousPagesDark
+            previousPagesDark = dark
+            WebKitBrowser.pagesDark = dark
+            guard let previous, previous != dark else { return }
+            self?.mainWindows.forEach { $0.browsers.websiteAppearanceDidChangeForToolbar() }
+        }
         // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
         observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
             DarkWebsitesSetting.apply(store: store)
@@ -1612,7 +1633,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "commandbar":
             // With the bar already open a new query is the next keystroke, not a new session.
             if !(main.commandBar.isOpen && q("query") != nil) { main.openCommandBar(q("mode") == "edit" ? .editURL : .newTab) }
-            if let text = q("query") { main.commandBar.setQuery(text) }
+            if let text = q("query") {
+                // With New tab opens ▸ Home Page the New Tab's bar opens a turn later: the query goes in then.
+                if main.homeTabBarPending { main.afterHomeTabBar = { [weak main] in main?.commandBar.setQuery(text) } } else { main.commandBar.setQuery(text) }
+            }
         case "action":
             perform(String(u.path.dropFirst()))
         case "navigate":
@@ -2398,7 +2422,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeTab":
             // Arc: "Close current tab or window". With the command bar open over a tab, ⌘W closes the bar,
             // as Escape does, and the tab stays (#497); a window with no tab closes, bar and all (#644).
-            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil)
+            // On the home page the bar is the page's own search, so the tab goes at once.
+            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil,
+                                           barInPage: main.commandBarOnHome)
             CraLog.note("close tab: \(target.rawValue)")
             switch target {
             case .commandBar: main.commandBar.close()
@@ -2528,8 +2554,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "pinTab":
             // With other tabs picked along with the open one, they all go (#1018).
             if let c = current, !main.isBlank {
+                let was = store.isPinned(c)
                 let picks = main.sidebarUI.group(for: c, in: store)
                 if picks.count > 1 { store.togglePinned(picks, following: c) } else { store.togglePinned(c) }
+                // Arc's toast says where it went (#1503).
+                if store.isPinned(c) != was {
+                    let title = store.spaceID(ofItem: c).flatMap { store.space($0)?.title } ?? ""
+                    main.showToast(PinTabToast.text(pinned: !was, spaceTitle: title))
+                }
             }
         case "favoriteTab":
             if let c = current, !main.isBlank { store.isFavorite(c) ? store.removeFromFavorites(c) : store.addToFavorites(c) }
@@ -2666,6 +2698,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).
     func showShortcutSettings(_ action: String) {
+        CraLog.note("settings: Shortcuts on \(action)")
         showSettingsWindow()
         settingsController?.showShortcut(action)
     }

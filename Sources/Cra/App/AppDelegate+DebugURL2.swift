@@ -19,6 +19,8 @@ extension AppDelegate {
         if let g = dict["boostDrag"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             BoostEditorController.shared.debugDrag(x: g[0], y: g[1]); return true
         }
+        // boostHeader=<name>: the boost renamed, then where the header's Done and Undo sit in the panel.
+        if let n = dict["boostHeader"] { BoostEditorController.shared.debugHeader(name: n); return true }
         // boostFonts=1: how far each font cell's "Aa" sits from the cell's middle (#478).
         if dict["boostFonts"] != nil { BoostFontCell.debugMeasure(); return true }
         // portraitCapture=<label>: "portrait capture <label>: shown=… background=… watermark=… image=WxH", Capture in

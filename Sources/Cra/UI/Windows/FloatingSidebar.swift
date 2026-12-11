@@ -293,7 +293,7 @@ final class FloatingSidebarController {
     /// another app came to the front. It goes unless something keeps it out. The sidebar button and the
     /// window's own actions call `hide` and don't ask.
     func requestAutomaticHide() {
-        guard isShown, !staysShown(), !heldOut else { return }
+        guard isShown, panel?.keepsSidebarForSpaceMenu(at: now()) != true, !staysShown(), !heldOut else { return }
         hide(animated: true)
     }
 
@@ -851,6 +851,9 @@ final class FloatingSidebarController {
     private var groundSwipe: GroundSwipe?
     private var shadeSwipe: SidebarBackdrop?
     private var uncalibratedSwipe = false
+    // Keep the already-live light material behind the moving tint. The opaque
+    // endpoint covers it without replacing the native blur with a pale fill.
+    private var lightSwipeMaterial: SpacePalette?
     private var groundSettle: DispatchWorkItem?
     private var restingBackdropRefresh: DispatchWorkItem?
     private var groundHandoffPending = false
@@ -872,6 +875,25 @@ final class FloatingSidebarController {
             coverFade = nil
             if progress > 0 {
                 let a = renderedGround(from), b = renderedGround(to)
+                if a == nil, b == nil, !from.glass, !to.glass, !ReduceTransparency.shared.isOn {
+                    let fromLight = usesNativeLightBacking(from), toLight = usesNativeLightBacking(to)
+                    if fromLight && toLight {
+                        // Only the tint changes. Inserting a flat cover here made
+                        // the page's material return a second time after the swipe.
+                        if groundSwipe != nil || shadeSwipe != nil || lightSwipeMaterial != nil || uncalibratedSwipe {
+                            finishGroundSwipe(using: from)
+                        }
+                        return
+                    }
+                    if from.vibrant != to.vibrant, fromLight || toLight {
+                        if groundSwipe != nil || shadeSwipe != nil { resetGroundSwipe() }
+                        lightSwipeMaterial = fromLight ? from : to
+                        uncalibratedSwipe = false
+                        refreshBackdrop()
+                        return
+                    }
+                }
+                lightSwipeMaterial = nil
                 if let a, let b, a.source == b.source {
                     groundSettle?.cancel()
                     groundSettle = nil
@@ -911,6 +933,10 @@ final class FloatingSidebarController {
                 }
             }
             if groundSwipe != nil || shadeSwipe != nil { finishGroundSwipe() }
+            if lightSwipeMaterial != nil {
+                lightSwipeMaterial = nil
+                refreshBackdrop()
+            }
             // Even two uncalibrated themes can reveal the page while their tints slide past each other.
             if uncalibratedSwipe != (progress > 0) {
                 uncalibratedSwipe = progress > 0
@@ -919,7 +945,7 @@ final class FloatingSidebarController {
             return
         }
         guard settling, groundSettle == nil else { return }
-        if uncalibratedSwipe {
+        if uncalibratedSwipe || lightSwipeMaterial != nil {
             // The tint is still moving after the fingers lift. Keep the opaque
             // backing until the tint settles, even when returning to the same Space.
             if restingBackdropRefresh == nil { refreshAfterGroundSettles(velocity: velocity) }
@@ -978,6 +1004,7 @@ final class FloatingSidebarController {
             let heldColor = self.uncalibratedSwipe && !self.opaqueCover.isHidden
                 ? self.opaqueCover.layer?.backgroundColor : nil
             self.uncalibratedSwipe = false
+            self.lightSwipeMaterial = nil
             self.refreshBackdrop()
             if let heldColor, self.opaqueCover.isHidden, !self.blur.isHidden,
                !ReduceTransparency.shared.isOn, !self.palette().glass {
@@ -1033,8 +1060,15 @@ final class FloatingSidebarController {
         groundSwipe = nil
         shadeSwipe = nil
         uncalibratedSwipe = false
+        lightSwipeMaterial = nil
         ground.layer?.removeAnimation(forKey: Self.groundSettleKey)
         ground.cancelShadeAnimation()
+    }
+
+    private func usesNativeLightBacking(_ pal: SpacePalette) -> Bool {
+        pal.vibrant && !pal.glass
+            && !SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid,
+                                                     lightMaterial: pal.lightMaterial)
     }
 
     private func calibratedGround(_ pal: SpacePalette) -> SidebarBackdrop? {
@@ -1076,8 +1110,9 @@ final class FloatingSidebarController {
         let reduce = ReduceTransparency.shared.isOn
         let mixedGround = groundSwipe.flatMap { renderedGround($0.calibrated) }
         let mix = mixedGround == nil ? nil : groundSwipe
-        let material = mix?.base ?? pal
-        let docked = shadeSwipe ?? mixedGround ?? renderedGround(pal)
+        let preparedLight = !pal.glass && !reduce ? lightSwipeMaterial : nil
+        let material = preparedLight ?? mix?.base ?? pal
+        let docked = shadeSwipe ?? mixedGround ?? (preparedLight == nil ? renderedGround(pal) : nil)
         let dark = SidebarBackdrop.floatingMaterialDark(paletteDark: material.isDark, overMaterial: material.solid, lightMaterial: material.lightMaterial)
         let glassOverPage = material.glass && !reduce
         let amount = glassOverPage ? Self.glassLift(dark: dark)
@@ -1159,6 +1194,17 @@ final class FloatingSidebarController {
     /// cra://debug?floatingSidebarColour=<label> (#1304): what the window server shows a quarter of the way up the panel,
     /// over the bottom of the list (an empty patch in a short space), "RRGGBB", with the ground drawn under the colour.
     func finishMaterialHandoff(to spaceID: UUID) {
+        if lightSwipeMaterial != nil, restingBackdropRefresh != nil {
+            let landed = palette()
+            if usesNativeLightBacking(landed) {
+                // The live material is already the destination's. Don't wait for
+                // the tint's old timer to reselect the same backing after the tab swap.
+                restingBackdropRefresh?.cancel()
+                restingBackdropRefresh = nil
+                lightSwipeMaterial = nil
+                refreshBackdrop(using: landed)
+            }
+        }
         if groundSettle != nil {
             // Leave the running blend alone. Another Space can take over before it ends,
             // so retire it against the most recent content actually handed off.
@@ -1514,6 +1560,28 @@ class FloatingSidebarPanelBase: NSPanel {
 final class FloatingSidebarShadowPanel: FloatingSidebarPanelBase {}
 
 final class FloatingSidebarPanel: FloatingSidebarPanelBase {
+    // AppKit may stop tracking before delivering the selected row action. The editor
+    // takes over from this brief hold when it appears; cancellation otherwise expires.
+    private static let spaceMenuHandoffDelay: TimeInterval = 0.18
+
+    private weak var trackingSpaceMenu: NSMenu?
+    private var spaceMenuHandoffUntil: TimeInterval = 0
+
+    func keepsSidebarForSpaceMenu(at time: TimeInterval) -> Bool {
+        trackingSpaceMenu != nil || time < spaceMenuHandoffUntil
+    }
+
+    func spaceMenuWillOpen(_ menu: NSMenu) {
+        trackingSpaceMenu = menu
+        spaceMenuHandoffUntil = 0
+    }
+
+    func spaceMenuDidClose(_ menu: NSMenu, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard trackingSpaceMenu === menu else { return }
+        trackingSpaceMenu = nil
+        spaceMenuHandoffUntil = time + Self.spaceMenuHandoffDelay
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
@@ -1531,6 +1599,41 @@ final class FloatingSidebarPanel: FloatingSidebarPanelBase {
     /// its browser window is in use: the sidebar looks part of the window in use, as it is.
     @objc(hasKeyAppearance)
     func keyAppearance() -> Bool { WindowLights.appKitKeyAppearance(self) || parent.map(WindowLights.drawActive) == true }
+
+    /// A press in the sidebar while Cra is in the background brings its browser window into use, as Arc's does
+    /// (FloatingSidebarClick, #1491): the panel doesn't activate the app, so clicks there left the window unfocused.
+    /// Before the click is handled, so a context menu or a popover it opens comes up in an app in use. Harnesses
+    /// replace both hooks.
+    static var focusBrowserWindow: (NSWindow) -> Void = { browser in
+        NSApp.activate(ignoringOtherApps: true)
+        browser.makeKey()
+    }
+    static var craIsActive: () -> Bool = { NSApp.isActive }
+    /// Whether Cra was in use when the last press reached the panel, before that press brought it forward: a row's
+    /// click from behind goes by it (PageFirstClick.floatingSidebarClick, #1070), not by an activation already on
+    /// its way.
+    private(set) var craWasActiveAtPress = true
+
+    override func sendEvent(_ event: NSEvent) {
+        let press = [NSEvent.EventType.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        if press { craWasActiveAtPress = Self.craIsActive() }
+        if press, let browser = parent,
+           FloatingSidebarClick.focusesBrowserWindow(isMouseDown: true, craIsActive: craWasActiveAtPress,
+                                                     onTrafficLights: onTrafficLights(event)) {
+            Self.focusBrowserWindow(browser)
+        }
+        super.sendEvent(event)
+    }
+
+    private func onTrafficLights(_ event: NSEvent) -> Bool {
+        guard let frame = contentView?.superview else { return false }
+        var v = frame.hitTest(frame.convert(event.locationInWindow, from: nil))
+        while let view = v {
+            if view is FloatingTrafficLights { return true }
+            v = view.superview
+        }
+        return false
+    }
 
     private static let keyStateChanged = NSSelectorFromString("_windowChangedKeyState")
     private var watchers: [NSObjectProtocol] = []

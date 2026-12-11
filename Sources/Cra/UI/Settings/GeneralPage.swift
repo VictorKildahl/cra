@@ -2,7 +2,7 @@ import SwiftUI
 
 // Settings ▸ General: the big choices, on one short page (Victor, 11 Dec 2026: "the default settings out in a general
 // tab, like the engine, address bar"): where the address bar goes, Cra as the default browser, the web and search
-// engines, and how Cra opens. Everything past them sits on the page of what it changes.
+// engines, what ⌘T opens, and how Cra opens. Everything past them sits on the page of what it changes.
 
 /// Settings ▸ General.
 struct GeneralPage: View {
@@ -28,6 +28,21 @@ struct GeneralPage: View {
             }
             .settingsSearchTarget("Address bar")
             SettingsFootnote("\(KeyBindingRegistry.shared.action("toggleToolbar")?.primary?.display ?? "⇧⌘D") in any window, or the View menu’s Show Toolbar, switches it too. Design ▸ Address bar has the rest.")
+
+            // Victor, 4 Dec 2026, after Dia (not in Arc): what ⌘T opens (CraCore HomePage). A window with no tab shows the
+            // home page either way.
+            SettingsHeader("New tab opens").padding(.top, 20)
+            SettingsFeatureCard {
+                HStack(spacing: 12) {
+                    ForEach(NewTabOpens.allCases, id: \.self) { choice in
+                        NewTabOpensTile(choice: choice, selection: $store.settings.newTabOpens)
+                    }
+                }
+                .padding(.top, 12)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity)
+            }
+            SettingsFootnote("A window or space with no tab shows the home page either way: a search that works as the command bar does. Right-click the page to add your own sites under it.")
 
             SettingsHeader("Browsing").padding(.top, 20)
             SettingsFeatureCard {
@@ -111,5 +126,43 @@ struct AddressBarTile: View {
         .accessibilityLabel("\(placement.title): the address bar \(placement.detail.lowercased())")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { selection = placement }
+    }
+}
+
+/// One of "New tab opens"'s two choices: a picture of what ⌘T does, its name and a line under it.
+private struct NewTabOpensTile: View {
+    let choice: NewTabOpens
+    @Binding var selection: NewTabOpens
+
+    private static let scale: CGFloat = 1.7
+    private static let ringWidth: CGFloat = 2.5
+    private static let ringGap: CGFloat = 3
+
+    private var title: String { choice == .commandBar ? "Command Bar" : "Home Page" }
+    private var detail: String { choice == .commandBar ? "Over the page, as in Arc" : "A New Tab with search, as in Dia" }
+
+    var body: some View {
+        let selected = selection == choice
+        VStack(spacing: 4) {
+            Group { if choice == .commandBar { SettingsArt.newTabCommandBar } else { SettingsArt.newTabHomePage } }
+                .scaleEffect(Self.scale, anchor: .topLeading)
+                .frame(width: 88 * Self.scale, height: 56 * Self.scale, alignment: .topLeading)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+                // The chosen one: the App Icon picker's ring in Settings' blue, a gap out from the picture (Victor, 11 Dec
+                // 2026: a line on the picture's edge didn't show which was picked).
+                .padding(Self.ringGap + Self.ringWidth)
+                .overlay(RoundedRectangle(cornerRadius: 8 + Self.ringGap + Self.ringWidth, style: .continuous)
+                    .strokeBorder(Color.settingsBlue, lineWidth: Self.ringWidth)
+                    .opacity(selected ? 1 : 0))
+            Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+            Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selection = choice } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title): ⌘T opens \(choice == .commandBar ? "the command bar over the page" : "a New Tab with the home page")")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { selection = choice }
     }
 }

@@ -29,6 +29,14 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.navigationGlyphWeight == .medium)
     }
 
+    /// The sidebar's address pill: Copy URL, Reader and Extensions take the navigation's medium, where they were regular
+    /// and read thinner than the ← → ↻ beside them (PR #1475, after #1400 made the navigation medium).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
+    func theAddressPillsButtonsTakeTheNavigationsWeight() {
+        #expect(ToolbarComposition.urlPillGlyphWeight == .medium)
+        #expect(ToolbarComposition.urlPillGlyphWeight == ToolbarComposition.navigationGlyphWeight)
+    }
+
     typealias T = ToolbarComposition
 
     private func bar(_ kind: T.Kind, split: Bool = false, sidebar: Bool = false, focused: Bool = true, hovered: Bool = false,

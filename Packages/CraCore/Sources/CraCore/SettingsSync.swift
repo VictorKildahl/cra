@@ -366,6 +366,11 @@ public extension AppSettings {
         s.chromeEngine = chromeEngine
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames
+        // The home page's Default Browser bar is about this Mac (its week's try names an app here), and so is the version
+        // it updated to; the cards and switches sync.
+        s.homePage.defaultBrowserTrial = homePage.defaultBrowserTrial
+        s.homePage.defaultBrowserSnoozedUntil = homePage.defaultBrowserSnoozedUntil
+        s.homePage.whatsNewVersion = homePage.whatsNewVersion
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true

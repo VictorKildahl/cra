@@ -1,0 +1,29 @@
+# promise: #1499
+# A tab open in two windows: the second window selecting it takes its page, and the first shows it blurred, as Arc
+# does. Once the second window switches to another tab, the first shows the page again at once. Cra kept the blur for
+# as long as the second window held the page in the background. The rule is CraCore PageElsewhere
+# (PageElsewhereTests); this is the wiring: the windows' live and blurred pages.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-30T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}]}
+pace 0.5
+wait 2
+cra://debug?selectTab=n=one
+wait 2
+cra://debug?pagesElsewhere=start
+expect-log pages elsewhere start: w0 live=n=one blurred=-$
+
+# The second window, in use, selects the first window's tab: it takes the page, the first window blurs it.
+cra://action/newWindow
+wait 2
+cra://debug?selectTab=n=one&window=1
+wait 2
+cra://debug?pagesElsewhere=taken
+expect-log pages elsewhere taken: w0 live=- blurred=n=one \| w1 live=n=one blurred=-$
+
+# It switches to another tab: the first window has the page back, unblurred.
+cra://debug?selectTab=n=two&window=1
+wait 2
+cra://debug?pagesElsewhere=switched
+expect-log pages elsewhere switched: w0 live=n=one blurred=- \| w1 live=n=two blurred=-$
+reject-log fault:

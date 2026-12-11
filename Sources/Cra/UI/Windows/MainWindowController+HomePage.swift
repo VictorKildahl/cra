@@ -1,0 +1,436 @@
+import AppKit
+
+/// The home page in a browser window (CraCore HomePage): which card shows it, its sites, the bar on its box, and the
+/// New Tab Settings ▸ Tabs ▸ "New tab opens" ▸ Home Page makes.
+extension MainWindowController {
+    /// The page's own box or a key opened its search: not a new tab, so the page doesn't play in again.
+    func openHomeSearchFromPage() {
+        homeSearchFromPage = true
+        defer { homeSearchFromPage = false }
+        openCommandBar(.newTab)
+    }
+
+    func makeHomePage() -> HomePageView {
+        let page = HomePageView(favicons: app.favicons)
+        // A click or a key while the search is already open in the page goes on with it, not a new one.
+        page.onSearch = { [weak self] in
+            guard let self else { return }
+            if self.commandBar.isOpen, let field = self.homePage.search?.field {
+                self.window?.makeFirstResponder(field)
+                return
+            }
+            self.openHomeSearchFromPage()
+        }
+        page.onType = { [weak self] text in
+            guard let self else { return }
+            if !(self.commandBar.isOpen && self.homePage.searching) { self.openHomeSearchFromPage() }
+            if self.commandBar.isOpen { self.commandBar.typeIn(text) }
+        }
+        page.onOpen = { [weak self] site, mods in self?.openHomeSite(site, modifiers: mods) }
+        page.onHide = { [weak self] site in
+            guard let self, !self.store.settings.homeHiddenSites.contains(site.host) else { return }
+            self.store.settings.homeHiddenSites.append(site.host)
+        }
+        page.otherTabs = { [weak self] in
+            guard let self else { return [] }
+            return self.store.recentTabs(in: self.focusedSpaceID, limit: 13, window: self.windowID)
+                .filter { $0 != self.selectedTabID }
+                .compactMap { id in
+                    guard let item = self.store.item(id), !item.isEmptyTab, let tab = item.tab else { return nil }
+                    return (id, tab.savedTitle.isEmpty ? SuggestionEngine.humanURL(tab.url) : tab.savedTitle, self.app.favicons.image(for: tab.url))
+                }
+        }
+        page.onSwitchTab = { [weak self] id in
+            guard let self else { return }
+            if self.commandBar.isOpen { self.commandBar.close() }
+            self.store.selectTab(id, window: self.windowID)
+        }
+        page.extrasData = { [weak self] in self?.homeExtrasData() ?? HomeExtrasData() }
+        page.onExtra = { [weak self] action in self?.homeExtra(action) }
+        page.onOpenFile = { [weak self] in
+            guard let self, let window = self.window else { return }
+            if self.commandBar.isOpen { self.commandBar.close() }
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = true
+            panel.canChooseDirectories = false
+            panel.allowsMultipleSelection = false
+            panel.beginSheetModal(for: window) { [weak self] response in
+                guard let self, response == .OK, let url = panel.url else { return }
+                if self.selectedTab?.isEmptyTab == true {
+                    if self.selectedTabID == self.homeTabID { self.homeTabID = nil }
+                    self.loadInSelectedTab(url.absoluteString)
+                } else {
+                    self.store.createTab(url: url.absoluteString, window: self.windowID)
+                }
+            }
+        }
+        return page
+    }
+
+    /// After the panes are set: the home page goes in the card that has nothing to show, or comes out of it. A New Tab
+    /// ⌘T made and the person left while it was still empty closes.
+    func syncHomePage(panes: [UUID], inSplit: Bool) {
+        // An empty tab on its own that this window didn't make this launch (one restored from before quitting) is a New
+        // Tab all the same: it closes when left, and Escape closes it (review, 11 Dec 2026).
+        if homeTabID == nil, !inSplit, let id = selectedTabID, panes == [id], store.item(id)?.isEmptyTab == true { homeTabID = id }
+        if let id = homeTabID {
+            // Moved to another window, or made a pane of a split (Add Split View): no longer this window's New Tab to close.
+            let elsewhere = app.mainWindows.contains { $0 !== self && $0.selectedTabID == id }
+            if store.item(id)?.isEmptyTab != true || elsewhere || store.splitContaining(id) != nil {
+                homeTabID = nil
+            } else if HomePage.closesLeftTab(homeTab: id, selected: selectedTabID, stillEmpty: true) {
+                homeTabID = nil
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.store.item(id)?.isEmptyTab == true, self.selectedTabID != id, self.store.splitContaining(id) == nil,
+                          !self.app.mainWindows.contains(where: { $0 !== self && $0.selectedTabID == id }) else { return }
+                    self.closeTab(id)
+                }
+            }
+        }
+        let lone = panes.count == 1 ? store.item(panes[0]) : nil
+        let shows = HomePage.shows(panes: panes.count, noTab: panes.isEmpty, emptyTab: lone?.isEmptyTab == true, inSplit: inSplit)
+        let card = shows ? shell.paneCards.first : nil
+        for c in shell.paneCards where c !== card && c.homeView != nil { c.homeView = nil; c.homeDim = nil }
+        let wasShown = homeShown
+        homeShown = card != nil
+        guard let card else {
+            // The page went (a site loaded, another space): its search goes with it.
+            if wasShown, homePage.searching, commandBar.isOpen { commandBar.close() }
+            return
+        }
+        let page = homePage
+        if card.homeView !== page { card.homeView = page }
+        let colors = focusedSpace.theme.shown.colors
+        // New Tab ▸ Home Page on a dark appearance: the card darkens the space's colour, so the page stays dark on a light
+        // theme too and the light around the bar reads white (Victor, 10 Dec 2026).
+        let dimmed = HomePage.dimsCard(newTabPage: store.settings.newTabOpens == .homePage, onTab: !panes.isEmpty,
+                                       appearanceLight: card.emptyCardIsLight)
+        card.homeDim = dimmed ? HomePage.dimmedAlpha(colors: colors) : nil
+        page.light = HomePage.drawsLight(appearanceLight: card.emptyCardIsLight, colors: colors, dimmed: dimmed)
+        page.ground = HomePage.ground(colors: colors, appearanceLight: card.emptyCardIsLight, dimmed: dimmed)
+        page.palette = colors.map { NSColor(hex: $0) }
+        page.sites = homeSites(fresh: !wasShown)
+        card.layoutSubtreeIfNeeded()
+        // The version Cra just updated to: its What's New line stays until dismissed, past this launch.
+        if let updated = SoftwareUpdater.shared.updatedTo, store.settings.homePage.whatsNewVersion != updated {
+            store.settings.homePage.noteUpdate(to: updated)
+        }
+        // The extras gather again when what they show changed in another window, or the space did (its name in the
+        // greeting); a page that just came in gathers them as it appears.
+        let extrasKey = homeExtrasInputs()
+        if wasShown, extrasKey != homeExtrasKey { page.extrasChanged() }
+        homeExtrasKey = extrasKey
+        if !wasShown {
+            // An icon stored since the cards were made (a site visited meanwhile) shows.
+            page.refreshIcons()
+            homeExtrasState.shows += 1
+            let key = "\(focusedSpaceID)|\(selectedTabID?.uuidString ?? "none")"
+            page.appear(first: homeIntroSeen.insert(key).inserted)
+        }
+        // The page takes the keys when nothing else has them, so typing starts a search.
+        if !wasShown, !commandBar.isOpen, let window, window.isKeyWindow,
+           window.firstResponder == nil || window.firstResponder === window {
+            window.makeFirstResponder(page)
+        }
+    }
+
+    /// The sites added to the row (HomeSites.row); worked out again when they change.
+    private func homeSites(fresh: Bool) -> [FrequentSites.Site] {
+        let space = focusedSpace
+        let choices = store.settings.homePage
+        guard choices.sites, !homeIsPrivate else {
+            homeSitesKey = ""
+            return []
+        }
+        let key = "\(space.id)|" + choices.pinnedSites.map { "\($0.host)=\($0.url)=\($0.title)" }.joined(separator: ",") + "|"
+            + choices.siteOrder.joined(separator: ",")
+        if key == homeSitesKey, !fresh { return homePage.sites }
+        homeSitesKey = key
+        // Only the sites added (Victor, 11 Dec 2026): none from history, so nothing until one is added.
+        return HomeSites.row(added: choices.pinnedSites, order: choices.siteOrder)
+    }
+
+    /// ⌘T with Home Page chosen: a New Tab, selected; the bar opens on its box once the card shows it.
+    func openHomeTab() {
+        let tab = store.createTab(url: "", window: windowID)
+        homeTabID = tab.id
+        homeTabBarPending = true
+        refresh()
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.homeTabBarPending = false
+            let then = self.afterHomeTabBar
+            self.afterHomeTabBar = nil
+            guard self.selectedTabID == tab.id else { return }
+            self.openCommandBar(.newTab)
+            then?()
+        }
+    }
+
+    /// The bar closed. Escape with nothing typed on the New Tab closes the tab, so ⌘T then Escape leaves things as they
+    /// were; otherwise the page takes the keys back.
+    func homeBarClosed(escaped: Bool, typed: String) {
+        let wasOnHome = commandBarOnHome
+        commandBarOnHome = false
+        guard wasOnHome else { return }
+        if escaped, let id = homeTabID, selectedTabID == id, store.item(id)?.isEmptyTab == true,
+           HomePage.escapeClosesTab(onHomeTab: true, typed: typed) {
+            homeTabID = nil
+            closeTab(id)
+            return
+        }
+        // The keys back to the page, unless a click gave them to something else in the window (the sidebar's address
+        // edited in place, a rename): the search closing must not take them from it (review, 11 Dec 2026).
+        if homeShown, let window, window.isKeyWindow, keysAreFree(in: window) { window.makeFirstResponder(homePage) }
+    }
+
+    /// Nothing in `window` holds the keys but the window itself, the home page or what was its search's field.
+    private func keysAreFree(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder, responder !== window else { return true }
+        var view = responder as? NSView
+        if let editor = responder as? NSTextView, editor.isFieldEditor { view = editor.delegate as? NSView }
+        guard let view else { return true }
+        return view.window !== window || view === homePage || view.isDescendant(of: homePage)
+    }
+
+    /// A tile: the site in the New Tab on screen, else in a new tab; ⌘ (or a middle click, or Open in New Tab) behind.
+    func openHomeSite(_ site: FrequentSites.Site, modifiers: NSEvent.ModifierFlags) {
+        if commandBar.isOpen { commandBar.close() }
+        if modifiers.contains(.command) {
+            store.createTab(url: site.url, select: false, window: windowID)
+            return
+        }
+        if selectedTab?.isEmptyTab == true {
+            if selectedTabID == homeTabID { homeTabID = nil }
+            loadInSelectedTab(site.url)
+            return
+        }
+        store.createTab(url: site.url, window: windowID)
+    }
+
+    /// cra://debug?homePage=<label> (scenario home-page): whether the window shows the page, on what, the bar and
+    /// where it sits against the box, and the tiles.
+    var debugHomePage: String {
+        guard homeShown else { return "shown=0 bar=\(commandBar.isOpen ? 1 : 0)" }
+        let on = selectedTabID == nil ? "none" : selectedTabID == homeTabID ? "newtab" : "emptytab"
+        let page = homePage
+        // The bar's field has the keys in the page (its editor is first responder), and no panel is up.
+        var inPage = "-"
+        if commandBar.isOpen, let s = page.search {
+            inPage = s.field.currentEditor() != nil && openCommandPanel?.isVisible != true ? "1" : "0"
+        }
+        let summary = page.debugSummary
+        let tiles = summary["tiles"] as? [[String: Any]] ?? []
+        let box = summary["box"] as? [Double] ?? [0, 0, 0, 0]
+        return "shown=1 on=\(on) light=\(page.light ? 1 : 0) "
+            + "box=\(Int(box[2]))x\(Int(box[3])) bar=\(commandBar.isOpen ? 1 : 0) "
+            + "onBox=\(commandBarOnHome ? 1 : 0) inPage=\(inPage) rows=\(page.search?.rows ?? 0) keys=\(window?.firstResponder === page ? 1 : 0) "
+            + "tiles=\(tiles.compactMap { $0["host"] as? String }.joined(separator: ","))"
+    }
+
+    /// cra://debug?homePageGround=<label> (scenario home-page-light-ground): the dark veil the card takes with New Tab ▸
+    /// Home Page on a dark appearance ("-" for Arc's empty card), whether the page draws light, the card's colour and the
+    /// space's colour as the mark and the light take it (HomeMark.vivid).
+    var debugHomeGround: String {
+        guard homeShown, let card = shell.paneCards.first(where: { $0.homeView != nil }) else { return "shown=0" }
+        let fill = card.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }
+        let rgba = fill.map { String(format: "%d,%d,%d,%.2f", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()),
+                                            Int(($0.blueComponent * 255).rounded()), $0.alphaComponent) } ?? "-"
+        let accent = homePage.view.accent.usingColorSpace(.sRGB).map {
+            String(format: "#%02X%02X%02X", Int(($0.redComponent * 255).rounded()), Int(($0.greenComponent * 255).rounded()), Int(($0.blueComponent * 255).rounded()))
+        } ?? "-"
+        return "dim=\(card.homeDim.map { String(format: "%.2f", $0) } ?? "-") light=\(homePage.light ? 1 : 0) card=\(rgba) accent=\(accent)"
+    }
+
+    /// cra://debug?homePageCards=<label> (scenario home-page): the cards laid out, how many can't be seen, and how far
+    /// the row's middle is from the bar's.
+    var debugHomeCards: String {
+        guard homeShown else { return "shown=0" }
+        let s = homePage.debugSummary
+        return "cards=\(s["cardsShown"] as? Int ?? -1) faded=\(s["cardsFaded"] as? Int ?? -1) offset=\(s["cardsOffset"] as? Int ?? -1)"
+    }
+
+    /// cra://debug?homePageDefault=<label> (scenario home-page): the Default Browser bar at the page's foot (none, ask,
+    /// trialEnded) and whether Cra opens the Mac's links.
+    var debugHomeDefault: String {
+        guard homeShown else { return "shown=0" }
+        let s = homePage.debugSummary
+        return "bar=\(s["defaultBar"] as? String ?? "-") isDefault=\(SystemIntegration.shared.isDefaultBrowser ? 1 : 0)"
+    }
+}
+
+/// The home page's extras between showings (MainWindowController.homeExtrasState).
+@MainActor
+final class HomeExtrasState {
+    /// How often the page has gathered its extras: the tip turns over with it.
+    var shows = 0
+    /// cra://debug?homePagePreview=whatsNew,ask|trialEnded,iPhone: extras shown made up, to see their look while
+    /// nothing real asks for them. Empty: none.
+    var preview: Set<String> = []
+    /// What the preview was last set to: picking a What's New design brings its preview back after its × or a click.
+    var previewed: Set<String> = []
+}
+
+// MARK: The home page's extras (CraCore HomeExtra)
+
+extension MainWindowController {
+    /// What every extra shows now, as AppSettings.homePage switches them.
+    func homeExtrasData() -> HomeExtrasData {
+        var d = HomeExtrasData()
+        let choices = store.settings.homePage
+        let preview = homeExtrasState.preview
+        let now = app.composition.clock.now
+        d.choices = choices
+        d.greeting = HomeGreeting.text(hour: Calendar.current.component(.hour, from: now))
+        let space = focusedSpace
+        d.spaceTitle = [space.emoji, space.title].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
+        // What's new: after an update, until dismissed.
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let shownVersion = preview.contains("whatsNew") ? version : HomeWhatsNew.version(updatedTo: SoftwareUpdater.shared.updatedTo, choices: choices)
+        if let updated = shownVersion, !updated.isEmpty {
+            d.whatsNew = .init(caption: "Updated", symbol: "sparkles", title: "Cra \(updated)", detail: "See what's new",
+                               sample: SoftwareUpdater.shared.updatedTo == nil)
+            d.whatsNewVersion = updated
+        }
+        // Default browser: the bar at the foot (Dia's), while another browser opens the Mac's links or a week's try runs.
+        if preview.contains("trialEnded") {
+            d.defaultBar = .trialEnded(previous: "Safari")
+        } else if preview.contains("ask") {
+            d.defaultBar = .ask
+        } else if homeIsPrivate {
+            // An incognito or Blank Window asks nothing of the kind.
+            d.defaultBar = .none
+        } else {
+            let system = SystemIntegration.shared
+            let previous = choices.defaultBrowserTrial?.previousApp.map {
+                FileManager.default.displayName(atPath: $0).replacingOccurrences(of: ".app", with: "")
+            } ?? system.defaultBrowserName
+            d.defaultBar = HomeDefaultBrowser.bar(isDefault: system.isDefaultBrowser, snoozedUntil: choices.defaultBrowserSnoozedUntil,
+                                                  trial: choices.defaultBrowserTrial, previousName: previous, now: now)
+        }
+        // No Show Removed Sites: with only added sites on the row, a removed one has nothing to come back from.
+        d.removedSites = 0
+        d.isPrivate = homeIsPrivate
+        // The first showing (shows is 1 by then) gets the list's first tip.
+        d.tip = HomeTips.tip(max(0, homeExtrasState.shows - 1)) { KeyBindingRegistry.shared.action($0)?.primary?.caps }
+        return d
+    }
+
+    /// An incognito or Blank Window (or an incognito space): no sites, no theme to edit, no Default Browser bar.
+    var homeIsPrivate: Bool { isStandalone || store.isIncognito(space: focusedSpaceID) }
+
+    /// What the extras show depends on: the space, the choices, whether Cra is the default browser, the hour.
+    func homeExtrasInputs() -> String {
+        let hour = Calendar.current.component(.hour, from: app.composition.clock.now)
+        return "\(focusedSpaceID)|\(store.settings.homePage)|\(SystemIntegration.shared.isDefaultBrowser)|\(hour)|\(homeIsPrivate)"
+    }
+
+    func homeExtra(_ action: HomeExtraAction) {
+        if case .editTheme(let button) = action {
+            guard !homeIsPrivate else { return }
+            showSpaceStyleEditor(space: focusedSpace, above: button, opener: button, click: StyleEditorPanel.clickPoint())
+            return
+        }
+        switch action {
+        case .open(let url):
+            openHomeSite(FrequentSites.Site(host: URL(string: url)?.host ?? url, url: url, title: url), modifiers: [])
+        case .whatsNew:
+            SoftwareUpdater.shared.openReleaseNotes()
+        case .dismissWhatsNew(let version):
+            homeExtrasState.preview.remove("whatsNew")
+            store.settings.homePage.whatsNewDismissed = version
+            homePage.extrasChanged()
+        case .setDefault:
+            if commandBar.isOpen { commandBar.close() }
+            homeExtrasState.preview.subtract(["ask", "trialEnded"])
+            Task { @MainActor [weak self] in
+                // Cra chosen outright: a week's try left from before ends with it.
+                if await SystemIntegration.shared.makeDefaultBrowser() { self?.store.settings.homePage.choseCraAsDefault() }
+                if self?.homeShown == true { self?.homePage.extrasChanged() }
+            }
+        case .tryDefault:
+            if commandBar.isOpen { commandBar.close() }
+            homeExtrasState.preview.subtract(["ask", "trialEnded"])
+            let previous = SystemIntegration.shared.defaultBrowserURL?.path
+            Task { @MainActor [weak self] in
+                // The week starts only once macOS has made Cra the default; declining leaves things as they were.
+                guard await SystemIntegration.shared.makeDefaultBrowser(), let self else { return }
+                self.store.settings.homePage.defaultBrowserTrial = DefaultBrowserTrial(started: self.app.composition.clock.now,
+                                                                                       previousApp: previous)
+                if self.homeShown { self.homePage.extrasChanged() }
+            }
+        case .dismissDefault:
+            // Away for a week, then it asks again: it can't be switched off.
+            homeExtrasState.preview.subtract(["ask", "trialEnded"])
+            store.settings.homePage.defaultBrowserSnoozedUntil = HomeDefaultBrowser.snooze(from: app.composition.clock.now)
+            store.settings.homePage.defaultBrowserTrial = nil
+            homePage.extrasChanged()
+        case .keepDefault:
+            homeExtrasState.preview.subtract(["ask", "trialEnded"])
+            store.settings.homePage.defaultBrowserTrial = nil
+            homePage.extrasChanged()
+        case .switchBack:
+            homeExtrasState.preview.subtract(["ask", "trialEnded"])
+            let previous = store.settings.homePage.defaultBrowserTrial?.previousApp.map { URL(fileURLWithPath: $0) }
+            store.settings.homePage.defaultBrowserTrial = nil
+            store.settings.homePage.defaultBrowserSnoozedUntil = HomeDefaultBrowser.snooze(from: app.composition.clock.now)
+            homePage.extrasChanged()
+            if let previous {
+                Task { @MainActor [weak self] in
+                    await SystemIntegration.shared.makeDefaultBrowser(previous)
+                    if self?.homeShown == true { self?.homePage.extrasChanged() }
+                }
+            }
+        case .pin(let site):
+            store.settings.homePage.pinnedSites = store.settings.homePage.pinnedSites.filter { $0.host != site.host } + [site]
+            refreshHomeSites()
+        case .unpin(let site):
+            store.settings.homePage.pinnedSites = store.settings.homePage.pinnedSites.filter { $0.host != site.host }
+            refreshHomeSites()
+        case .reorder(let hosts):
+            store.settings.homePage.siteOrder = hosts
+            refreshHomeSites()
+        case .toggle(let extra):
+            let on = !store.settings.homePage.shows(extra)
+            store.settings.homePage.set(extra, on)
+            refreshHomeSites()
+            homePage.extrasChanged()
+        case .addWebsite(let url, let name):
+            guard let site = HomePage.site(typed: url, name: name), store.settings.homePage.canAdd(site) else { NSSound.beep(); return }
+            store.settings.homePage.add(site)
+            store.settings.homeHiddenSites.removeAll { $0 == site.host }
+            refreshHomeSites()
+            homePage.extrasChanged()
+        case .editSite(let old, let url, let name):
+            guard let site = HomePage.site(typed: url, name: name) else { NSSound.beep(); return }
+            let e = HomeSites.edit(old, to: site, row: homePage.sites.map(\.host), pinned: store.settings.homePage.pinnedSites,
+                                   hidden: store.settings.homeHiddenSites)
+            store.settings.homePage.pinnedSites = e.pinned
+            store.settings.homePage.siteOrder = e.order
+            store.settings.homeHiddenSites = e.hidden
+            refreshHomeSites()
+            homePage.extrasChanged()
+        case .removeSite(let site):
+            let r = HomeSites.remove(site, pinned: store.settings.homePage.pinnedSites, hidden: store.settings.homeHiddenSites)
+            store.settings.homePage.pinnedSites = r.pinned
+            store.settings.homeHiddenSites = r.hidden
+            refreshHomeSites()
+            homePage.extrasChanged()
+        case .moveSite(let host, let step):
+            guard let order = HomeSites.move(host, by: step, in: homePage.sites.map(\.host)) else { return }
+            store.settings.homePage.siteOrder = order
+            refreshHomeSites()
+        case .showRemovedSites:
+            store.settings.homeHiddenSites = []
+            refreshHomeSites()
+            homePage.extrasChanged()
+        case .editTheme:
+            break
+        }
+    }
+
+    private func refreshHomeSites() {
+        homeSitesKey = ""
+        if homeShown { homePage.sites = homeSites(fresh: true) }
+    }
+}

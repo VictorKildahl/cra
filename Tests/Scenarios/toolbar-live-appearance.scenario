@@ -1,0 +1,13 @@
+# The visible address bar follows the page's actual top edge across live appearance changes.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":true}
+cra://action/appearanceLight
+cra://open?url=${ORIGIN}/toolbar-live-appearance.html
+until-log cra://debug?toolbarColor=initial-light toolbar colour initial-light: bar=F6F8FA$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.toolbarDocumentToken='kept'"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"
+cra://action/appearanceDark
+until-log cra://debug?toolbarColor=live-dark toolbar colour live-dark: bar=161B22$
+cra://action/appearanceLight
+until-log cra://debug?toolbarColor=live-light toolbar colour live-light: bar=F6F8FA$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.toolbarDocumentToken"}
+expect-log Cra cdp Runtime.evaluate .*"value":"kept"

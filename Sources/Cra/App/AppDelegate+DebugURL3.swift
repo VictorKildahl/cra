@@ -182,14 +182,15 @@ extension AppDelegate {
         // of the way across: "page top point: <x> <y>", top-left screen points. toolbarZoom then says whether it zoomed.
         // sidebarEmpty=point (#722): where scenario.sh's `click sidebar-empty` presses, in the docked sidebar's empty
         // space a third of the way up from its bottom, a spot only the sidebar itself takes: "sidebar empty point: <x> <y>".
+        // The floating sidebar's too, in its panel (#1491).
         if dict["sidebarEmpty"] == "point" {
             let host = main.shell.sidebarHost
-            guard let w = main.window, host.window === w, !host.isHidden, let frame = w.contentView?.superview,
-                  let top = NSScreen.screens.first?.frame.maxY else {
+            guard let w = main.window, let hw = host.window, hw === w || hw.parent === w, !host.isHidden,
+                  let frame = hw.contentView?.superview, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("sidebar empty point: none"); return true
             }
             let inWindow = host.convert(NSPoint(x: host.bounds.midX, y: host.isFlipped ? host.bounds.maxY - host.bounds.height / 3 : host.bounds.minY + host.bounds.height / 3), to: nil)
-            let onScreen = w.convertPoint(toScreen: inWindow)
+            let onScreen = hw.convertPoint(toScreen: inWindow)
             let hit = frame.hitTest(frame.convert(inWindow, from: nil))
             CraLog.note("sidebar empty hit: \(hit.map { String(describing: type(of: $0)) } ?? "nil")")
             CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
@@ -582,6 +583,18 @@ extension AppDelegate {
         // whether its scroller shows (#1319: a short list kept a taller sidebar's height and showed a legacy knob).
         if let label = dict["listHeight"] {
             CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
+            return true
+        }
+        // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
+        // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
+        // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header
+        // and the rows above it in place, and only the rows below move up.
+        if let to = dict["listScroll"] {
+            if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
+            return true
+        }
+        if let r = dict["listRow"], let id = UUID(uuidString: r) {
+            CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
             return true
         }
         // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before

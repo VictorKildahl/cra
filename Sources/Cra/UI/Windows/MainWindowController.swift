@@ -95,6 +95,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarOverDeveloperBar = false
     /// The empty split pane the open bar is filling (Add Split View): it closes with the bar when nothing is picked (#1226).
     var commandBarEmptyPane: UUID?
+    /// The home page (CraCore HomePage), made the first time a card shows it.
+    lazy var homePage: HomePageView = makeHomePage()
+    /// Whether a card shows the home page now.
+    var homeShown = false
+    /// The New Tab ⌘T made for the home page, until it gets a page or closes.
+    var homeTabID: UUID?
+    /// The bar is open in the home page, its field and rows drawn there, not in the middle of the window.
+    var commandBarOnHome = false
+    /// What the home page's sites were worked out for (space, history size, hidden sites).
+    var homeSitesKey = ""
+    /// The home page's extras between showings: Today's Tabs' line and how often the page showed (the tip).
+    let homeExtrasState = HomeExtrasState()
+    /// The tabs (and "none") the home page has played in for: it plays in once each.
+    var homeIntroSeen: Set<String> = []
+    /// Set while the home page's own box or a key opens its search (not ⌘T).
+    var homeSearchFromPage = false
+    /// What a ⌘T with New tab opens ▸ Home Page still has to do once its New Tab's bar is open a turn later (⌥⌘G's
+    /// ChatGPT scope, cra://commandbar's query).
+    var afterHomeTabBar: (() -> Void)?
+    /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
+    var homeTabBarPending = false
+    /// The home page's extras as last gathered: the space and choices they were for (they gather again on a change).
+    var homeExtrasKey = ""
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
@@ -153,7 +176,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// A new window's size with nothing to go by.
     static let defaultSize = CGSize(width: 1400, height: 880)
 
-    init(app: AppDelegate, session: WindowSession) {
+    /// `restoring`: a window brought back by a launch, which goes into full screen before anything of it shows if it was
+    /// quit there (#1467).
+    init(app: AppDelegate, session: WindowSession, restoring: Bool = false) {
         self.app = app
         windowID = session.id
         isIncognito = session.isIncognito
@@ -404,6 +429,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         observePressesThatClose()
         installFloatingSidebar()
         observeStore()
+        // Before the first refresh: the open tab's page window, ordered in as a child of this one, takes it on screen with
+        // it, windowed, ahead of the launch's showWindow (#1467).
+        if restoring { _ = enterFullScreenBeforeShowing() }
         refresh()
         shell.onDevToolsFrame = { [weak self] rect in
             guard let self, let id = self.browsers.visibleTabID else { return }
@@ -1357,6 +1385,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard overlay.findVisible else { return }
         overlay.findMatchCount = state.count
         overlay.findActiveMatch = state.activeMatch
+    }
+
+    /// A link loaded another page under the open find bar: the bar searches it for its words, as typing them would.
+    func browserManager(findPageLoaded tabID: UUID) {
+        guard FindAfterLoad.searchesAgain(loaded: tabID, barShown: overlay.findVisible, barTab: findTabID,
+                                          shownTab: browsers.visibleTabID, query: overlay.findQuery,
+                                          findsWhileTyping: askOnPage.findsWhileTyping) else { return }
+        find(overlay.findQuery, forward: true)
     }
 
     func browserManager(findAction action: CraFindAction) {

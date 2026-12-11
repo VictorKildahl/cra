@@ -1,0 +1,22 @@
+# promise: #1476
+# ⌘W on the open pinned tab (Close and Keep Pinned) closes its page and puts it back on its pinned page, as Arc closes
+# the tab: clicked again, the pinned page loads from the server. Cra kept the back and forward list it had saved for
+# the tab, which ended on the pinned page, and opened the page with it, and Chromium loads a restored page from its
+# cache without asking the server: an inbox pinned as a tab showed what it had at ⌘W until ⌘R. /fresh is such a page,
+# titled with how many times the server answered it.
+budget rss=600 stalls50=8
+cra://open?url=${PAGE}?n=other
+wait 2
+cra://open?url=${ORIGIN}/fresh?n=pinned
+expect-log GET /fresh\?n=pinned
+cra://action/pinTab
+wait 2.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'pinned ' + document.title"}
+expect-log "value":"pinned fresh 1"
+cra://action/closeTab
+wait 1.5
+cra://debug?selectTab=n=pinned
+wait 2.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'reopened ' + document.title"}
+expect-log "value":"reopened fresh 2"
+cra://debug?checkStore=1

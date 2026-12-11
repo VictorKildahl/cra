@@ -4156,6 +4156,15 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
 - Cra: `ThemeEditorReveal` (the spring, the anchor at the click's height) and `ThemeEditorCard` (the theme at 0.42
   over the HUD material, 27 + 0.52 × backdrop, leaves Arc's 0.3), scenario `theme-editor-reveal`.
 
+## Theme editor dismissal on navigation (10 Dec 2026)
+
+- [O live] Frame-by-frame review of the reporter's Arc recordings: during a committed Space
+  swipe, the card starts closing around 3.15 s in the clip and is gone by 3.32 s (about 170 ms).
+  In the Library clip it is already closing as the Library moves in, around 5.83–5.96 s (about
+  130 ms). These times bracket the visible motion; they are not configured animation durations.
+- [O live] The card shrinks toward its leading, sidebar-side opening point and fades before
+  disappearing, with no narrow residual strip.
+
 ## The theme editor's presets and commit (Arc 1.171, 4 Nov 2026, issue #170, asset catalog + strings)
 - [O static] The swatches are named colours in `ARCClients_BaseAssets.bundle`'s Assets.car (`assetutil --info`),
   four groups of nine: ColorPickerBrand1–9, Drab1–9, Pastel1–9, Greyscale1–9, defined in sRGB, extended linear

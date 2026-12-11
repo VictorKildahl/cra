@@ -1996,7 +1996,7 @@ struct MobileSpacesTests {
         #expect(spaces[0].rows[1].kind == .folder(open: false))
         #expect(spaces[0].rows[2].kind == .todayHeader)
         #expect(spaces[1].rows.isEmpty)
-        #expect(spaces[0].colors == SpaceTheme.presets[0].colors)
+        #expect(spaces[0].colors == SpaceTheme.firstSpace.colors)
         let opened = MobileSpaces.spaces(in: document, openFolders: [folder])
         #expect(opened[0].rows.map(\.title) == ["Inbox", "Work", "Docs", "Today", "news.example"])
         #expect(opened[0].rows.map(\.depth) == [0, 0, 1, 0, 0])
@@ -3081,26 +3081,76 @@ struct MobileSpacesSheetTests {
         #expect(FolderSymbol.star.ionicon == "\u{f53b}")
     }
 
-    /// In dark mode Arc Search draws a Space's sheet in shades of its colour at fixed perceived
-    /// lightness (OKLCH), the hue the Space's own.
-    @Test func darkModeShadesTheSpacesColour() throws {
-        let cream = try #require(MobileSpaces.darkSheetStyle(colors: ["#F4F1EA", "#E6DCC8"]))
-        // Arc's, measured in Victor's IMG_1900–1902: #3A341B to #433013, bar #5F4307, name #F8E8A0,
-        // rows #FDF7DF, close disc #756843; folder front #6F5600, back #E9B300, edge #FCEDBC.
-        #expect([cream.top, cream.bottom, cream.bar, cream.title, cream.text, cream.closeDisc] ==
-                ["#39331C", "#422F14", "#5F4307", "#F8E8A0", "#FAF5E4", "#726747"])
-        #expect([cream.folderFront, cream.folderBack, cream.folderEdge] == ["#705700", "#E9B303", "#FDEEBD"])
-        // A muted purple Space gets the same perceived lightness as Arc's blue one (IMG_1904: top
-        // #313044, close disc #64637D, folder front #1F2AFF, rows #F2F3FF) in its own hue.
-        let purple = try #require(MobileSpaces.darkSheetStyle(colors: ["#6F5F7F", "#646172"]))
-        #expect(purple.top == "#3C2D40")
-        #expect(purple.closeDisc == "#71607B")
-        #expect(purple.folderFront == "#8500B7")
-        #expect(purple.text == "#FCF1FF")
-        // A grey Space has no hue to keep: neutral shades, not a made-up colour.
-        let grey = try #require(MobileSpaces.darkSheetStyle(colors: ["#808080"]))
-        #expect(grey.top == "#333333")
-        #expect(MobileSpaces.darkSheetStyle(colors: []) == nil)
+    /// In dark mode the sheet is the Mac's sidebar as macOS Dark shows it, over a black window behind, not Arc Search's
+    /// shades of the theme's most colourful colour at one fixed lightness: a many-coloured theme changed hue, a muted
+    /// one got a vivid folder and the gradient's other colours were lost (#1446, Brady's Personal Space, 11 Dec).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1446"))
+    func darkSheetIsTheMacsSidebarColour() {
+        // An opaque dark theme at full intensity is its own colours, as on the Mac: the top its first colour, the
+        // bottom on its way to the second (Arc Search's shades made the top #2B3036 and the bottom #362E2D).
+        let inkTheme = SpaceTheme(colors: ["#1C242B", "#3A3660"], intensity: 1, noise: 0, appearance: "dark")
+        let ink = MobileSpaces.darkSheetStyle(theme: inkTheme)
+        #expect(ink.top == "#1C242B")
+        #expect(Self.distance(ink.bottom, "#3A3660") < Self.distance(ink.top, "#3A3660"))
+        // A one-colour navy on Dark: what Arc's sidebar read over a black window on macOS Dark (42/60/86, 28 Nov 2026).
+        var navy = SpaceTheme(colors: ["#26456B"], intensity: 1, noise: 0, appearance: "dark")
+        navy.solid = true
+        #expect(Self.distance(MobileSpaces.darkSheetStyle(theme: navy).top, "#2A3C56") <= 6)
+        // A muted theme stays muted: its folder isn't the vivid #8500B7 Arc Search's shades gave it.
+        let muted = MobileSpaces.darkSheetStyle(theme: SpaceTheme(colors: ["#6F5F7F", "#646172"], intensity: 1, noise: 0, appearance: "dark"))
+        #expect(muted.top == "#6F5F7F")
+        #expect(Self.saturation(muted.folderFront) <= Self.saturation("#6F5F7F") + 0.05)
+        // Three colours: the top is the first one's, not the most colourful one's (the orange).
+        let sunset = MobileSpaces.darkSheetStyle(theme: SpaceTheme(colors: ["#3B1F5C", "#C2410C", "#F59E0B"], intensity: 1, noise: 0, appearance: "dark"))
+        #expect(sunset.top == "#3B1F5C")
+        // Lower intensity pulls an opaque dark theme toward black, as the Mac's sidebar does.
+        #expect(MobileSpaces.darkSheetStyle(theme: SpaceTheme(colors: ["#3A3660"], intensity: 0.5, noise: 0, appearance: "dark")).top == "#302D4F")
+        // Auto shows its dark half, as macOS Dark does.
+        let auto = SpaceTheme(light: SpaceTheme(colors: ["#F8D558"], intensity: 1, noise: 0, appearance: "light"),
+                              dark: SpaceTheme(colors: ["#010220"], intensity: 1, noise: 0, appearance: "dark"))
+        #expect(MobileSpaces.darkSheetStyle(theme: auto).top == "#010220")
+        // A Light theme stays light on macOS Dark, with the Mac's ink and folder tones on it.
+        let parchment = MobileSpaces.darkSheetStyle(theme: SpaceTheme(colors: ["#F4F1EA", "#E6DCC8"], intensity: 1, noise: 0, appearance: "light"))
+        #expect(parchment.top == "#F4F1EA")
+        #expect(!parchment.lightText)
+        #expect(parchment.text == SpaceTheme.ink("#F4F1EA").hex)
+        #expect(parchment.folderFront == FolderTones(themeColor: "#F4F1EA", dark: false).front.hex)
+        // Whatever the theme, the name and rows read on the sheet: a dark theme's white text, a light one's ink, and the
+        // other one where the Mac's own pick wouldn't read (a pale grey saved as Dark).
+        var lilac = SpaceTheme(colors: ["#C7CAFF", "#FFE5E5"], intensity: 0.25, noise: 0, appearance: "light")
+        lilac.vibrant = true
+        for theme in [inkTheme, navy, lilac, SpaceTheme(colors: ["#E0E0E0"], intensity: 1, noise: 0, appearance: "dark"),
+                      SpaceTheme(colors: ["#E5383B"], intensity: 0.9, noise: 0, appearance: "light")] {
+            let style = MobileSpaces.darkSheetStyle(theme: theme)
+            #expect(Self.contrast(style.text, style.top) >= 4.5, "\(theme.colors)")
+            #expect(Self.contrast(style.text, style.bottom) >= 4.5, "\(theme.colors)")
+        }
+    }
+
+    private static func rgb(_ hex: String) -> RGB {
+        let c = HexColor.components(hex) ?? (0, 0, 0)
+        return RGB(c.r, c.g, c.b)
+    }
+
+    /// The largest channel difference, in 1/255.
+    private static func distance(_ a: String, _ b: String) -> Double {
+        let (x, y) = (rgb(a), rgb(b))
+        return max(abs(x.r - y.r), abs(x.g - y.g), abs(x.b - y.b)) * 255
+    }
+
+    /// WCAG 2 contrast ratio, 1 to 21.
+    private static func contrast(_ a: String, _ b: String) -> Double {
+        func lum(_ c: RGB) -> Double {
+            func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+        }
+        let (x, y) = (lum(rgb(a)), lum(rgb(b)))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    private static func saturation(_ hex: String) -> Double {
+        let c = rgb(hex)
+        return SpaceTheme.hsb(c.r, c.g, c.b).s
     }
 }
 

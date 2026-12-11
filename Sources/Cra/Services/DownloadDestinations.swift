@@ -89,12 +89,7 @@ enum DownloadDestinations {
                     DispatchQueue.main.async { done() }
                 }
             }
-            // On the window the download came from: a page's Chrome-style window is a child of
-            // it. Cra in the background has no key or main window: the frontmost of its own.
-            var window = NSApp.keyWindow ?? NSApp.mainWindow
-                ?? NSApp.orderedWindows.first { $0.isVisible && $0.parent == nil && $0.canBecomeMain }
-            while let parent = window?.parent { window = parent }
-            if let window, window.isVisible, window.attachedSheet == nil {
+            if let window = sheetWindow() {
                 panel.beginSheetModal(for: window, completionHandler: finish)
             } else {
                 panel.begin(completionHandler: finish)
@@ -109,6 +104,30 @@ enum DownloadDestinations {
         guard let destination else { completion(nil); return }
         let preparation = (service ?? .shared).prepareDestination(destination.path, replacing: replacing)
         Task { @MainActor in completion(await preparation.value ? destination : nil) }
+    }
+
+    /// The window the save panel is a sheet on (SavePanelHost), or nil for a panel of its own. On the window the download
+    /// came from: a page's Chrome-style window is a child of it. Cra in the background has no key or main window, as
+    /// after a click in a Little Window, a panel that doesn't bring Cra forward: then its own front to back. A window
+    /// full screen on another Space is passed over: a sheet on it brought that Space forward over the Little Window the
+    /// download started in (#1459).
+    static func sheetWindow() -> NSWindow? {
+        var seen = Set<ObjectIdentifier>()
+        let asked: [NSWindow] = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }
+            // Front to back, panels too: orderedWindows leaves panels out, and a Little Window is one.
+            + NSApp.windows.filter { $0.isVisible && $0.parent == nil && $0.canBecomeMain }.sorted { $0.orderedIndex < $1.orderedIndex }
+        let windows = asked
+            .map { (w: NSWindow) -> NSWindow in
+                var root = w
+                while let parent = root.parent { root = parent }
+                return root
+            }
+            .filter { seen.insert(ObjectIdentifier($0)).inserted }
+        let candidates = windows.map {
+            SavePanelHost.Candidate(visible: $0.isVisible, onActiveSpace: $0.isOnActiveSpace, hasSheet: $0.attachedSheet != nil)
+        }
+        guard case let .sheet(on: i) = SavePanelHost.pick(candidates) else { return nil }
+        return windows[i]
     }
 
     /// Save panels one at a time: a second download asks once the first panel has closed.

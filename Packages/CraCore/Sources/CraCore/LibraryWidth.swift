@@ -38,6 +38,9 @@ public enum LibraryWidth {
     /// is never laid out again in a narrow column (#340). A Library narrower than the tab sidebar
     /// leaves no gap: the page fills what it leaves.
     public static func page(window: Double, library: Double, tabSidebar: Double?, inset: Double) -> Double {
-        max(window - (tabSidebar ?? inset) - inset, window - library - inset)
+        // When the Library comes from a hidden sidebar, the page stops following its
+        // edge once it reaches the inset. Keep its resting width so the far edge stays put.
+        guard let tabSidebar else { return window - 2 * inset }
+        return max(window - tabSidebar - inset, window - library - inset)
     }
 }

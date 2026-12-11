@@ -1,0 +1,68 @@
+# Arc's − on a closed folder, "Close This Folder" (#1493, from Discussion #1337 by gdHabits; Arc 1.177.0 measured 10 Dec
+# 2026): a closed folder that keeps tabs in sight under it shows a − under the pointer, where a tab's own − sits, and a
+# click closes those tabs as each one's − would. They stay pinned in the folder, the folder stays closed, and its glyph
+# loses the dots. Open, or closed with nothing in sight, the folder shows no − (its tab count while closed). With
+# Settings ▸ General ▸ "Show loaded tabs in closed folders" on (Cra's own, #1031) the loaded tabs it keeps in sight close
+# the same way. The decision is CraCore's (TabGroupHeaderTests); this is the wiring: the row's button and what it closes.
+# The − is pressed on its row with the pointer put on it (cra://debug?pressGroupClose=), its header read the same way.
+# promise: #1493
+budget rss=900 stalls50=20
+port 47193
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-10T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000004"],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47193/page.html?n=overview","savedTitle":"Fixture overview","savedURL":"http://127.0.0.1:47193/page.html?n=overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47193/page.html?n=mock","savedTitle":"Fixture mock","savedURL":"http://127.0.0.1:47193/page.html?n=mock"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47193/page.html?n=pin","savedTitle":"Fixture pin","savedURL":"http://127.0.0.1:47193/page.html?n=pin"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-10T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47193/page.html?n=loose","savedTitle":"Fixture loose","savedURL":"http://127.0.0.1:47193/page.html?n=loose"}}}}]}
+wait 3
+
+# Fixture overview opens while Project is open: an open folder has no −.
+cra://debug?selectTab=n=overview
+expect-log n=overview HTTP
+wait 1
+cra://debug?groupHeaders=open
+expect-log group headers open: .*Project\[arc icon=1 medium \d+ h\d+ chevron=none count=0 hover=none\]
+
+# Closed while Fixture overview is open, it keeps the tab in sight under it, its glyph with Arc's dots, and the pointer
+# shows the − in place of the tab count.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?closedFolderTabs=peeked
+expect-log closed folder tabs peeked: Project: Fixture overview shown loaded, Fixture mock hidden$
+cra://debug?groupHeaders=peeked
+expect-log group headers peeked: .*Project\[arc icon=1\+dots medium \d+ h\d+ chevron=none count=0 hover=minus\]
+
+# Pressed: Fixture overview closes and goes back inside, still pinned in Project; the folder stays closed, the dots go,
+# and the pointer shows the tab count again.
+cra://debug?pressGroupClose=Project
+expect-log group close Project: pressed
+wait 1
+cra://debug?closedFolderTabs=closed
+expect-log closed folder tabs closed: Project: Fixture overview hidden, Fixture mock hidden$
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: Project\{\S+n=overview , \S+n=mock\} \| \S+n=pin$
+cra://debug?groupHeaders=closed
+expect-log group headers closed: .*Project\[arc icon=1 medium \d+ h\d+ chevron=none count=1 hover=none\]
+
+# "Show loaded tabs in closed folders" on: Fixture mock loads with Project open, the open tab goes to Fixture loose, and
+# Project closes keeping the loaded tab in sight. The − closes it too; Fixture loose stays open.
+cra://debug?showLoadedTabsInClosedFolders=on
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?selectTab=n=mock
+expect-log n=mock HTTP
+wait 1
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?closedFolderTabs=loaded
+expect-log closed folder tabs loaded: Project: Fixture overview hidden, Fixture mock shown loaded$
+cra://debug?groupHeaders=loaded
+expect-log group headers loaded: .*Project\[arc icon=1\+dots medium \d+ h\d+ chevron=none count=0 hover=minus\]
+cra://debug?pressGroupClose=Project
+expect-log group close Project: pressed
+wait 1
+cra://debug?closedFolderTabs=loaded-closed
+expect-log closed folder tabs loaded-closed: Project: Fixture overview hidden, Fixture mock hidden$
+cra://debug?selectedTab=after
+expect-log selected tab after: \S+n=loose$

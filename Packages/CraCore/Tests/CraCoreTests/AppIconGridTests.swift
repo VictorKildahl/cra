@@ -93,6 +93,84 @@ struct AppIconGridTests {
         }
     }
 
+    /// Where each icon's C sits side to side, as 0.1.70 drew it. A C is open on its right, so the eye centres its round
+    /// part, not its outline: its outline sits left of the tile's middle (Victor, 11 Dec 2026, on 0.1.70's Dock icon:
+    /// "directly in the center"). 8b9ffc721 centred the outline instead and every C looked too far right. Offsets are px on
+    /// the 512 px picture, outline centre minus tile centre. The Dock icons are measured as macOS draws them, against the
+    /// same icon with every group hidden; the flat pictures against their tile, taken row by row from its two sides.
+    @Test func everyCSitsWhereItLooksCentred() throws {
+        let dock: [String: Double] = ["AppIcon.icon": -7, "AppIcon-Original.icon": -7]
+        for (icon, expected) in dock.sorted(by: { $0.key < $1.key }) {
+            let work = FileManager.default.temporaryDirectory.appendingPathComponent("cra-icon-centre-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: work) }
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let bare = work.appendingPathComponent(icon)
+            try FileManager.default.copyItem(at: Self.root.appendingPathComponent("resources/\(icon)"), to: bare)
+            let json = bare.appendingPathComponent("icon.json")
+            var document = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: json)) as? [String: Any])
+            document["groups"] = (document["groups"] as? [[String: Any]] ?? []).map { group in
+                var hidden = group
+                hidden["hidden"] = true
+                return hidden
+            }
+            try JSONSerialization.data(withJSONObject: document).write(to: json)
+            let drawn = try #require(try Self.drawAsMacOS(Self.root.appendingPathComponent("resources/\(icon)"), to: work.appendingPathComponent("drawn.png")))
+            let tile = try #require(try Self.drawAsMacOS(bare, to: work.appendingPathComponent("tile.png")))
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(tile))
+            var from = 512, to = -1
+            for y in 0..<512 { for x in tileFrom...tileTo {
+                let i = (y * 512 + x) * 4
+                guard tile[i + 3] > 250 else { continue }
+                if (0..<3).map({ abs(Int(drawn[i + $0]) - Int(tile[i + $0])) }).reduce(0, +) > 90 { from = min(from, x); to = max(to, x) }
+            } }
+            #expect(to > from, "no C in \(icon)")
+            let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off - expected) <= 1.5, "\(icon)'s C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+        let flat: [String: Double] = ["segments": -7, "midnight": -7, "violet": -7, "mono": -7, "colorful": -6.5,
+                                      "canary": -6.5, "candy": -6, "schoolbook": -6, "early-birds": -6]
+        for (id, expected) in flat.sorted(by: { $0.key < $1.key }) {
+            let pixels = try #require(Self.rgba(Self.root.appendingPathComponent("resources/app-icons/\(id).png")), "\(id).png is missing")
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(pixels))
+            let inset = 28, left = tileFrom + inset, right = tileTo - inset
+            var from = 512, to = -1
+            for y in (tileFrom + inset)..<(tileTo - inset) {
+                let a = (y * 512 + left) * 4, b = (y * 512 + right) * 4
+                for x in left...right {
+                    let i = (y * 512 + x) * 4, k = Double(x - left) / Double(right - left)
+                    let off = (0..<3).map { c in abs(Double(pixels[i + c]) - (Double(pixels[a + c]) * (1 - k) + Double(pixels[b + c]) * k)) }
+                    if off.reduce(0, +) > 75 { from = min(from, x); to = max(to, x) }
+                }
+            }
+            #expect(to > from, "no C in \(id).png")
+            let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off - expected) <= 2, "\(id).png's C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+    }
+
+    private static let root = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    /// An Icon Composer icon as macOS draws it in the Dock, 512 px, RGBA (scripts/render-icon-as-macos.sh).
+    private static func drawAsMacOS(_ icon: URL, to png: URL) throws -> [UInt8]? {
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("scripts/render-icon-as-macos.sh")
+        process.arguments = [icon.path, png.path, "512"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 ? rgba(png) : nil
+    }
+
+    /// The first and last column of a 512 px picture's opaque tile.
+    private static func opaqueColumns(_ pixels: [UInt8]) -> (Int, Int)? {
+        let columns = (0..<512).filter { x in (0..<512).contains { y in pixels[(y * 512 + x) * 4 + 3] > 250 } }
+        guard let first = columns.first, let last = columns.last else { return nil }
+        return (first, last)
+    }
+
     /// A 512 px picture's RGBA bytes.
     private static func rgba(_ url: URL) -> [UInt8]? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

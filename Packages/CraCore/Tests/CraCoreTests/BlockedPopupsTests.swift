@@ -94,8 +94,8 @@ struct BlockedPopupsTests {
               work: "w | p1 | p2 | p3"),
         .init(setting: true, page: .afterLinks, routed: ["p2"], today: "a | page | l1 | l2 | p1 | p3 | z", work: "p2 | w"),
         .init(setting: true, newTabsAtTop: false, page: .pinned, routed: ["p1"], today: "a | z | p2 | p3", work: "w | p1"),
-        // Only p1 stays with the page: it goes straight below it, as one pop-up alone does.
-        .init(setting: true, page: .afterLinks, routed: ["p2", "p3"], today: "a | page | p1 | l1 | l2 | z", work: "p2 | p3 | w"),
+        // Only p1 stays with the page: it lines up after the page's links, as one pop-up alone does.
+        .init(setting: true, page: .afterLinks, routed: ["p2", "p3"], today: "a | page | l1 | l2 | p1 | z", work: "p2 | p3 | w"),
         // The setting off: straight below the page, before its earlier links, as before.
         .init(setting: false, page: .today, today: "a | page | p1 | p2 | p3 | z"),
         .init(setting: false, page: .afterLinks, today: "a | page | p1 | p2 | p3 | l1 | l2 | z"),
@@ -126,6 +126,8 @@ struct BlockedPopupsTests {
     struct Opened: Sendable {
         var setting: Bool
         var hasSlot = true
+        /// The page is a pinned tab or a favorite, whose pop-ups line up in Today with the setting on.
+        var pinnedPage = false
         var newTabsAtTop = true
         var popups = ["p1", "p2", "p3"]
         var routed: [String] = []
@@ -141,19 +143,23 @@ struct BlockedPopupsTests {
         .init(setting: true, hasSlot: false, newTabsAtTop: false, order: ["p1 after*", "p2 after", "p3 after"]),
         .init(setting: false, hasSlot: false, order: ["p3", "p2", "p1*"]),
         .init(setting: false, hasSlot: false, newTabsAtTop: false, order: ["p1*", "p2", "p3"]),
-        .init(setting: true, routed: ["p1", "p2", "p3"], order: ["p3", "p2", "p1*"]),
-        .init(setting: true, newTabsAtTop: false, routed: ["p1", "p2", "p3"], order: ["p1*", "p2", "p3"]),
+        // A pinned page's pop-ups line up in Today after its list, first to last, with the setting on.
+        .init(setting: true, hasSlot: false, pinnedPage: true, order: ["p1 after*", "p2 after", "p3 after"]),
+        .init(setting: false, hasSlot: false, pinnedPage: true, order: ["p3", "p2", "p1*"]),
+        // With the setting on, every pop-up lines up after the page's list, however many stay with the page.
+        .init(setting: true, routed: ["p1", "p2", "p3"], order: ["p3 after", "p2 after", "p1 after*"]),
+        .init(setting: true, newTabsAtTop: false, routed: ["p1", "p2", "p3"], order: ["p1 after*", "p2 after", "p3 after"]),
         .init(setting: true, routed: ["p2"], order: ["p1 after*", "p3 after", "p2 after"]),
-        .init(setting: true, routed: ["p2", "p3"], order: ["p3", "p2", "p1*"]),
-        .init(setting: true, popups: ["p1"], order: ["p1*"]),
-        .init(setting: true, hasSlot: false, popups: ["p1"], order: ["p1*"]),
+        .init(setting: true, routed: ["p2", "p3"], order: ["p1 after*", "p3 after", "p2 after"]),
+        .init(setting: true, popups: ["p1"], order: ["p1 after*"]),
+        .init(setting: true, hasSlot: false, popups: ["p1"], order: ["p1 after*"]),
     ]
 
     @Test(arguments: openedCases)
     func openingsAreInThePagesOrder(_ c: Opened) {
         let picked = c.popups.enumerated().map { BlockedPopups.Popup(id: $0.offset, url: "https://\($0.element).example/") }
         let route = { (url: String) in c.routed.contains { url == "https://\($0).example/" } ? UUID() : nil }
-        let got = BlockedPopups.openings(picked, backgroundTabsBelowCurrent: c.setting, pageHasSlot: c.hasSlot,
+        let got = BlockedPopups.openings(picked, backgroundTabsBelowCurrent: c.setting, pageHasSlot: c.hasSlot, pinnedPage: c.pinnedPage,
                                          newTabsAtTop: c.newTabsAtTop, routedSpace: route).map {
             String($0.popup.url.dropFirst("https://".count).prefix { $0 != "." })
                 + ($0.afterEarlierLinks ? " after" : "") + ($0.shown ? "*" : "")
@@ -161,12 +167,13 @@ struct BlockedPopupsTests {
         #expect(got == c.order)
     }
 
-    /// One pop-up picked, from the menu or alone in Open All, keeps its place: with the setting on and
-    /// links the page opened before, straight below the page, as a link opened in front goes.
-    @Test func onePickedPopupGoesStraightBelowThePage() {
+    /// One pop-up picked, from the menu or alone in Open All, with the setting on and links the page
+    /// opened before, lines up after those links, as a link opened in front now goes. It went straight
+    /// below the page, above them.
+    @Test func onePickedPopupLinesUpAfterThePagesLinks() {
         var sidebar = OpenAllSidebar(page: .afterLinks)
         #expect(sidebar.openAll(["p1"], setting: true, newTabsAtTop: true, routed: []) == ["p1"])
-        #expect(sidebar.today == "a | page | p1 | l1 | l2 | z")
+        #expect(sidebar.today == "a | page | l1 | l2 | p1 | z")
     }
 
     @Test func mismatchedListsPairByIndex() {
@@ -200,7 +207,8 @@ struct BlockedPopupsTests {
 
 extension BlockedPopupsTests.Opened: CustomTestStringConvertible {
     var testDescription: String {
-        "setting \(setting ? "on" : "off"), \(hasSlot ? "slot" : "no slot"), new tabs at the \(newTabsAtTop ? "top" : "bottom"), "
+        "setting \(setting ? "on" : "off"), \(hasSlot ? "slot" : "no slot")\(pinnedPage ? ", pinned page" : ""), "
+            + "new tabs at the \(newTabsAtTop ? "top" : "bottom"), "
             + popups.joined(separator: " ") + (routed.isEmpty ? "" : ", \(routed.joined(separator: " ")) routed")
     }
 }
@@ -219,8 +227,11 @@ extension BlockedPopupsTests.Case: CustomTestStringConvertible {
 private struct OpenAllSidebar {
     private var s: LinkTabPlacementTests.Sidebar
     private let page: UUID, workToday: UUID, workSpace = UUID()
+    /// A pinned tab or a favorite, as `SidebarStore.isPinned` says.
+    private let pinnedPage: Bool
 
     init(page place: BlockedPopupsTests.Case.Page) {
+        pinnedPage = place == .pinned || place == .favorite
         var s = LinkTabPlacementTests.Sidebar()
         let workToday = s.add(.container(.today(spaceID: workSpace)))
         s.tab(Self.url("w"), in: workToday)
@@ -255,12 +266,14 @@ private struct OpenAllSidebar {
     mutating func openAll(_ names: [String], setting: Bool, newTabsAtTop: Bool, routed: Set<String>) -> [String] {
         let picked = names.enumerated().map { BlockedPopups.Popup(id: $0.offset, url: Self.url($0.element)) }
         let workSpace = workSpace, route = { (url: String) in routed.contains(Self.name(url)) ? workSpace : nil }
-        let pageHasSlot = LinkTabPlacement.belowSource(page, afterEarlierLinks: false) { s.items[$0] } != nil
+        let today = s.today
+        let pageHasSlot = LinkTabPlacement.belowSource(page, afterEarlierLinks: false, today: today) { s.items[$0] } != nil
         var shown: [String] = []
-        for o in BlockedPopups.openings(picked, backgroundTabsBelowCurrent: setting, pageHasSlot: pageHasSlot,
+        for o in BlockedPopups.openings(picked, backgroundTabsBelowCurrent: setting, pageHasSlot: pageHasSlot, pinnedPage: pinnedPage,
                                         newTabsAtTop: newTabsAtTop, routedSpace: route) {
             let routedHere = route(o.popup.url) != nil
-            let slot = routedHere ? nil : LinkTabPlacement.belowSource(page, afterEarlierLinks: o.afterEarlierLinks) { s.items[$0] }
+            let slot = routedHere ? nil
+                : LinkTabPlacement.belowSource(page, afterEarlierLinks: o.afterEarlierLinks, today: today) { s.items[$0] }
             let parent = slot?.parent ?? (routedHere ? workToday : s.today)
             var tab = SidebarItem.tab(o.popup.url, parent: parent)
             if case .tab(var d) = tab.data { d.referrerID = page; tab.data = .tab(d) }
