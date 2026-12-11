@@ -34,6 +34,15 @@ public struct PictureInPictureFront: Equatable, Sendable {
 
     public init() {}
 
+    /// On ordinary desktops, honor the existing Mission Control setting without changing it.
+    /// Full-screen windows retain the stricter protection: they previously pulled Cra back even
+    /// after the PiP was made key. An unset preference means macOS's default (switch spaces).
+    public static func preventsPiPActivation(hasWindowOnAnotherSpace: Bool, hasFullscreenWindowOnAnotherSpace: Bool,
+                                             switchesSpaceOnActivation: Bool?, leftButton: Bool) -> Bool {
+        guard hasWindowOnAnotherSpace else { return false }
+        return !leftButton || hasFullscreenWindowOnAnotherSpace || switchesSpaceOnActivation != false
+    }
+
     /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open
     /// on another Space.
     public mutating func pressed(craActive: Bool, browserWindowElsewhere: Bool = false) -> Step {

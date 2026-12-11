@@ -52,6 +52,29 @@ struct PictureInPictureFrontTests {
         #expect(front.pressed(craActive: false, browserWindowElsewhere: false) == .comeForward)
     }
 
+    @Test
+    func regularDesktopPiPActivationRequiresAnExplicitLeftClickAndNoAutomaticSpaceSwitch() {
+        for prefersSwitch in [nil, true, false] as [Bool?] {
+            for fullscreen in [false, true] {
+                for left in [false, true] {
+                    let blocked = PictureInPictureFront.preventsPiPActivation(
+                        hasWindowOnAnotherSpace: true, hasFullscreenWindowOnAnotherSpace: fullscreen,
+                        switchesSpaceOnActivation: prefersSwitch, leftButton: left)
+                    #expect(blocked == (!left || fullscreen || prefersSwitch != false))
+                    var front = PictureInPictureFront()
+                    #expect(front.pressed(craActive: false, browserWindowElsewhere: blocked)
+                            == (blocked ? .stayBehind : .comeForward))
+                    #expect(!front.raisesBrowserWindowComingForward(videoOut: true, pointerDown: false,
+                                                                     craWindowOnScreen: false, browserWindowElsewhere: true)
+                            || blocked)
+                }
+            }
+        }
+        #expect(!PictureInPictureFront.preventsPiPActivation(hasWindowOnAnotherSpace: false,
+                                                             hasFullscreenWindowOnAnotherSpace: false,
+                                                             switchesSpaceOnActivation: nil, leftButton: true))
+    }
+
     /// ⌘⇥ back to Cra in full screen on another Space with its video in Picture in Picture: the browser window comes
     /// forward (macOS took the window on every Space for Cra's and left the desktop on screen). A press on the Picture
     /// in Picture window, another Cra window on screen, no video out or no window elsewhere: macOS decides, as before.

@@ -209,8 +209,11 @@ enum TestGesture {
     /// is the touch-down's scroll cancelled (#573). AppKit hands events only to a window that is
     /// ordered in.
     static func pinch(_ steps: [CGFloat], at point: NSPoint, in window: NSWindow) {
+        // Events carrying a window number start in screen coordinates; AppKit converts
+        // their location back into that window. The unaddressed scroll stays window-local.
+        let screenPoint = window.convertPoint(toScreen: point)
         let magnify = { (phase: TrackpadPhase, m: Double) in
-            if let e = trackpadMagnify(phase, by: m, at: point, to: window) { NSApp.sendEvent(e) }
+            if let e = trackpadMagnify(phase, by: m, at: screenPoint, to: window) { NSApp.sendEvent(e) }
         }
         trackpadScroll(.mayBegin, at: point).map(window.sendEvent)
         magnify(.mayBegin, 0)
