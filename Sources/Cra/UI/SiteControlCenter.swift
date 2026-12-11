@@ -269,7 +269,7 @@ final class SiteControlCenterView: NSView {
             && (store.settings.darkenWebsites || (pagesDark && DarkWebsitesSetting.engineSupportsAdaptiveDark))
         if showsDarkWebsiteRow {
             let dark = store.settings.darkensSite(url: url)
-            rowsSpec.append(("moon.fill", "Dark Website", dark ? "On" : "Off", dark, { store.settings.toggleDarkWebsite(url: url) }))
+            rowsSpec.append(("moon.fill", "Dark Website", dark ? "On" : "Off", dark, { store.settings.toggleAdaptiveDarkWebsite(url: url) }))
         }
         // A page that plays DRM, or one in WebKit: which engine plays this site, or for a mixed
         // site (YouTube) its protected videos or just this one (docs/protected-media.md).

@@ -2493,7 +2493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "toggleDarkWebsiteForSite":
             let url = keyLittleWindow.map { $0.hasPage ? $0.currentURL : nil } ?? store.selectedTab?.tab?.url
             if let url, AdaptiveDarkPolicy.siteHost(of: url) != nil {
-                store.settings.toggleDarkWebsite(url: url)
+                store.settings.toggleAdaptiveDarkWebsite(url: url)
             }
         case "essentialShortcuts":
             EssentialShortcutsWindow.shared.show(bindings: bindings) { [weak self] in

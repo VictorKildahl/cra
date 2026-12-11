@@ -184,26 +184,32 @@ extension AppSettings {
         return AdaptiveDarkPolicy.Plan(dark: dark, everywhere: darkenWebsites, sites: sites, lightSubdomainHosts: lightSubdomains)
     }
 
-    /// Toggles Adaptive Dark Mode for `url`'s site:
-    /// - When global `darkenWebsites` is ON: toggles the site in `lightWebsites` (preserving `#1452` behavior and
-    ///   Settings ▸ Sites kept light), and clears any stale `adaptiveDarkSites` entry for that host.
-    /// - When global `darkenWebsites` is OFF: toggles an exact-host opt-in (`true`) in `adaptiveDarkSites`; toggling
-    ///   back to default forgets the site.
+    /// The Site Control Center's Dark Website row (#1452): on a site that is darkened, the site (without `www.`,
+    /// with its subdomains) joins `lightWebsites`; on one kept light, every entry that keeps it so leaves. Pages
+    /// with no web host change nothing. nil stays nil while the list is empty, so settings.json is as it was.
     public mutating func toggleDarkWebsite(url: String) {
+        guard let host = AppSettings.filterHost(url) else { return }
+        if let exactHost = AdaptiveDarkPolicy.siteHost(of: url), var overrides = adaptiveDarkSites {
+            overrides.removeValue(forKey: exactHost)
+            adaptiveDarkSites = overrides.isEmpty ? nil : overrides
+        }
+        var sites = lightWebsites ?? []
+        if keepsLight(url: url) {
+            sites.removeAll { $0.matches(url: url) }
+        } else {
+            let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            sites.append(KeepActiveSite(host: site, includesSubdomains: true))
+        }
+        lightWebsites = sites.isEmpty ? nil : sites
+    }
+
+    /// Toggles Adaptive Dark Mode for `url`'s site across both global modes:
+    /// - When global `darkenWebsites` is ON: delegates to `toggleDarkWebsite(url:)` (`lightWebsites`).
+    /// - When global `darkenWebsites` is OFF: toggles an exact-host opt-in (`true`) in `adaptiveDarkSites`;
+    ///   toggling back to default forgets the site (`nil` when empty).
+    public mutating func toggleAdaptiveDarkWebsite(url: String) {
         if darkenWebsites {
-            guard let host = AppSettings.filterHost(url) else { return }
-            if let exactHost = AdaptiveDarkPolicy.siteHost(of: url), var overrides = adaptiveDarkSites {
-                overrides.removeValue(forKey: exactHost)
-                adaptiveDarkSites = overrides.isEmpty ? nil : overrides
-            }
-            var sites = lightWebsites ?? []
-            if keepsLight(url: url) {
-                sites.removeAll { $0.matches(url: url) }
-            } else {
-                let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-                sites.append(KeepActiveSite(host: site, includesSubdomains: true))
-            }
-            lightWebsites = sites.isEmpty ? nil : sites
+            toggleDarkWebsite(url: url)
             return
         }
         guard let host = AdaptiveDarkPolicy.siteHost(of: url) else { return }

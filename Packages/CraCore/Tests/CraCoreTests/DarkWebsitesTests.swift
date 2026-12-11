@@ -100,19 +100,19 @@ struct DarkWebsitesTests {
         #expect(settings.darkWebsiteSiteChoice(url: "https://docs.example/") == .default)
         #expect(!settings.darkensSite(url: "https://docs.example/"))
 
-        settings.toggleDarkWebsite(url: "https://docs.example/page")
+        settings.toggleAdaptiveDarkWebsite(url: "https://docs.example/page")
         #expect(settings.adaptiveDarkSites == ["docs.example": true])
         #expect(settings.darkWebsiteSiteChoice(url: "https://docs.example/") == .on)
         #expect(settings.darkensSite(url: "https://docs.example/"))
 
         // Toggling again returns to default and clears the map to nil.
-        settings.toggleDarkWebsite(url: "https://docs.example/other")
+        settings.toggleAdaptiveDarkWebsite(url: "https://docs.example/other")
         #expect(settings.adaptiveDarkSites == nil)
         #expect(settings.darkWebsiteSiteChoice(url: "https://docs.example/") == .default)
         #expect(!settings.darkensSite(url: "https://docs.example/"))
 
         // Non-http(s) URLs are ignored.
-        settings.toggleDarkWebsite(url: "cra://settings")
+        settings.toggleAdaptiveDarkWebsite(url: "cra://settings")
         #expect(settings.adaptiveDarkSites == nil)
     }
 
