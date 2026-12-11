@@ -1,0 +1,47 @@
+# promise: #1459
+# As reported on Discord: the browser window full screen on its own Space (or another display), a Little Window on the
+# desktop, "Ask where to save each file" on, and a download from the Little Window. Cra put the save panel as a sheet on
+# its frontmost window, the full-screen one, which brought that Space forward. The panel now goes on the Little
+# Window, on the Space in front, and the full-screen window stays where it is (SavePanelHost).
+# The browser window goes full screen in front, a swipe goes back to the desktop with the Little Window, which `desktop`
+# checks, and another app comes forward. It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}, "downloadLocations": {"Default": {"askWhereToSave": true}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=file://${FIXTURES}/Pages/downloads.html
+wait 3
+# Smaller than a full screen, so the swipe below can tell the full-screen window left (scripts/hid-key/key.m).
+cra://debug?littleFrame=200,120,800,560
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?fullscreen=1
+wait 5
+space previous
+wait 3
+# Another app in front, as when the Little Window opened from a link clicked there: Cra isn't the active app, and a
+# click in the Little Window, a panel that doesn't bring Cra forward, keeps it that way.
+cra://debug?deactivate=1
+wait 3
+cra://debug?windowState=desktop
+expect-log window state desktop: main0 fullscreen=1 visible=1 onSpace=0
+expect-log window state desktop: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+
+# A click on a link that downloads, as the page's user would.
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&target=little&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+wait 2
+cra://debug?windowState=asked
+expect-log window state asked: main0 fullscreen=1 visible=1 onSpace=0 .* sheet=0
+expect-log window state asked: little0 fullscreen=0 primary=0 visible=1 onSpace=1 .* sheet=1
+cra://debug?endSheets=1
+wait 2
+cra://debug?windowState=after
+expect-log window state after: main0 fullscreen=1 visible=1 onSpace=0 .* sheet=0
+expect-log window state after: little0 fullscreen=0 primary=0 visible=1 onSpace=1 .* sheet=0

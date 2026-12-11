@@ -1,0 +1,28 @@
+# promise: #1401
+# How far an opaque light theme moves while its window is inactive follows the theme's intensity, as Arc's does: offline
+# Arc 1.176.1 (10 Dec 2026), one space per intensity, lifted every channel by 22 at intensity 0.2 and by 6 at 1, whatever
+# the colours (OpaqueThemeInactive.lightLifts). Cra lifted every opaque theme by the colourless theme's 12.5, so a faint
+# theme stayed too deep behind another app and a full one went too pale. themeShown logs the gradient's first colour.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Faint","emoji":"☀️","theme":{"colors":["#CDCDFC","#FFE5E5"],"intensity":0.2,"noise":0,"appearance":"light","accent":"#C8CAFF"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-09T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Full","emoji":"🌕","theme":{"colors":["#CDCDFC","#FFE5E5"],"intensity":1,"noise":0,"appearance":"light","accent":"#C8CAFF"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-09T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?systemAppearance=light
+wait 1
+cra://debug?themeShown=faint-active
+expect-log Cra theme colour faint-active: space=Faint active=1 top=229/229/253$
+cra://action/space2
+wait 1
+cra://debug?themeShown=full-active
+expect-log Cra theme colour full-active: space=Full active=1 top=205/205/252$
+cra://debug?deactivate=full
+expect-log deactivated full: active=0
+wait 1
+cra://debug?themeShown=full-inactive
+expect-log Cra theme colour full-inactive: space=Full active=0 top=21[01]/21[01]/255$
+cra://action/space1
+cra://debug?deactivate=faint
+expect-log deactivated faint: active=0
+wait 1
+cra://debug?themeShown=faint-inactive
+expect-log Cra theme colour faint-inactive: space=Faint active=0 top=25[01]/25[01]/255$
+cra://debug?systemAppearance=system

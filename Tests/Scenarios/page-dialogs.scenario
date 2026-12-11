@@ -1,6 +1,7 @@
 # promise: #574 #951
 # A page's alert, confirm and prompt attach to the Cra window that owns the page.
 # A second profile and a Little Window must each receive their own dialog and answer.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=1000 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

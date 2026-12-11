@@ -132,6 +132,21 @@ struct SiteSearchTests {
         #expect(SiteSearch(proxied).color == nil)
     }
 
+    /// Arc's Site Search (romainherubel, #1478, with Arc's YouTube picture): typing the start of a site and pressing Tab
+    /// scopes the bar to it, the pill in the site's colour, and the search goes to the site's own results. A site search
+    /// added on chrome://settings/searchEngines ▸ Site search takes Tab by its shortcut the same way, as in Arc.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1478"))
+    func arcsSiteSearchTakesTab() {
+        let youtube = SiteSearch.match("youtube", completion: nil)
+        #expect(youtube?.name == "YouTube" && youtube?.color == "#FF0000")
+        #expect(youtube?.hint == "Search YouTube")
+        #expect(youtube?.searchURL("Yaeji - With a Hammer") == "https://www.youtube.com/results?search_query=Yaeji%20-%20With%20a%20Hammer")
+        #expect(SiteSearch.match("you", completion: nil)?.name == "YouTube")
+        let added = SiteSearch.match("wda", completion: nil, keywords: [Self.wiki])
+        #expect(added?.name == "Wikipedia DA")
+        #expect(added?.searchURL("Arc") == "https://da.wikipedia.org/w/index.php?search=Arc")
+    }
+
     /// Arc's own list keeps its `%s` URLs.
     @Test func arcsSitesStillSearch() {
         #expect(SiteSearch.match("twit", completion: "twitch.tv")?.host == "twitter.com")

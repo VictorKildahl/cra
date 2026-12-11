@@ -518,6 +518,20 @@ final class ShinyToast {
         CATransaction.commit()
     }
 
+    /// The window is about to leave full screen: a toast that goes on its time goes now, with no fade, and a toast
+    /// that stays (onClose) stays. macOS draws the window's way out with the child windows it still has, and a
+    /// toast in the middle of dismiss()'s fade showed as a small dark square where the hint was (#1398).
+    func windowWillLeaveFullScreen() {
+        guard isShown, !persistent else { return }
+        hide?.cancel()
+        hide = nil
+        onTap = nil
+        pill.removeAllAnimations()
+        setOpacity(0)
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+
     /// Arc builds it from the space's background (ShinyToastBackgroundBasedPalette): the theme's hue,
     /// pale with black text on a light theme, deep with white text on a dark one, a little darker
     /// at the bottom, outlined darker still. Fitted to one Arc theme of each kind (2 Nov 2026, sRGB):

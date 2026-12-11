@@ -33,6 +33,23 @@ struct DownloadLocationTests {
         #expect(s.downloadLocations.isEmpty)
     }
 
+    /// Test runs (scripts/scenario.sh) name a Downloads folder of their own, so a test copy never saves into the real
+    /// ~/Downloads (away.bin and here.bin landed there, 9 Dec 2026). Anything but an absolute path is ignored.
+    @Test func aTestRunsDownloadsFolderReplacesTheUsers() {
+        let key = DownloadsFolder.environmentKey
+        #expect(key == "CRA_TEST_DOWNLOADS_DIR")
+        #expect(DownloadsFolder.url(environment: [:], system: downloads) == downloads)
+        #expect(DownloadsFolder.url(environment: [key: "/private/tmp/run/home/Downloads"], system: downloads).path == "/private/tmp/run/home/Downloads")
+        #expect(DownloadsFolder.url(environment: [key: ""], system: downloads) == downloads)
+        #expect(DownloadsFolder.url(environment: [key: "relative/Downloads"], system: downloads) == downloads)
+        // A profile without a folder of its own saves there.
+        let run = DownloadsFolder.url(environment: [key: "/private/tmp/run/home/Downloads"], system: downloads)
+        #expect(DownloadLocation().folderURL(downloads: run) { _ in true } == run)
+        // This process's reads its own environment.
+        let system = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        #expect(DownloadsFolder.current == DownloadsFolder.url(environment: ProcessInfo.processInfo.environment, system: system))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/190")) func aMissingFolderFallsBackToDownloads() {
         let l = DownloadLocation(folder: "/Volumes/Unplugged")
         #expect(l.folderURL(downloads: downloads) { _ in false } == downloads)

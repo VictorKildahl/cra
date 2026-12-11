@@ -57,9 +57,9 @@ def ids():
     return [icon_id(m, b) for m in MARKS for b in BACKGROUNDS if (m, b) != ("segments", "sand")]
 
 
-def srgb(hex_colour):
+def srgb(hex_colour, opacity=1):
     r, g, b = (int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return f"srgb:{r:.5f},{g:.5f},{b:.5f},1.00000"
+    return f"srgb:{r:.5f},{g:.5f},{b:.5f},{opacity:.5f}"
 
 
 def layers(icon):
@@ -129,6 +129,11 @@ def mono(icon, background):
     icon["groups"] = [group]
 
 
+# How solid Segments' overlaps are in resources/AppIcon.icon: opaque, the multiplied colours are near-black dots on the
+# C at Dock size (#935).
+OVERLAP_OPACITY = 0.35
+
+
 def multiplied(a, b):
     """Two ribbons' colours multiplied: the colour Segments' overlaps have where those two cross (#935)."""
     return "#" + "".join(f"{round(int(a[i:i + 2], 16) * int(b[i:i + 2], 16) / 255):02x}" for i in (1, 3, 5))
@@ -143,7 +148,8 @@ def violet(icon, background):
     for layer in layers(icon):
         name = layer["name"]
         if name in colours:
-            set_default_fill(layer, {"solid": srgb(colours[name])})
+            opacity = OVERLAP_OPACITY if name.startswith("overlap") else 1
+            set_default_fill(layer, {"solid": srgb(colours[name], opacity)})
         elif name == "bubble" and background == "violet":
             set_default_fill(layer, {"solid": srgb("#220a7e")})
 
