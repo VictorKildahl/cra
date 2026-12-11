@@ -235,6 +235,7 @@ final class DialogPanel: NSPanel {
         let host = NSHostingView(rootView: content)
         contentView = host
         setContentSize(host.fittingSize)
+        let parent = parent.map(Self.host(for:))
         owner = parent
         if let parent {
             parentObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: parent, queue: .main) { [weak self] _ in
@@ -243,6 +244,12 @@ final class DialogPanel: NSPanel {
         } else {
             center()
         }
+    }
+
+    /// The window a sheet asked for over `window` hangs on: a child panel's browser window (the floating sidebar's, #1519).
+    static func host(for window: NSWindow) -> NSWindow {
+        guard DialogHost.hangsOnParent(isPanel: window is NSPanel, hasParent: window.parent != nil), let parent = window.parent else { return window }
+        return parent
     }
 
     func show() {
@@ -283,7 +290,7 @@ final class DialogPanel: NSPanel {
 
     @discardableResult
     static func present<Content: View>(over parent: NSWindow, _ content: (@escaping () -> Void) -> Content) -> Bool {
-        guard parent.attachedSheet == nil else { return false }
+        guard host(for: parent).attachedSheet == nil else { return false }
         var panel: DialogPanel?
         let window = DialogPanel(over: parent, content: content { panel?.close() })
         panel = window

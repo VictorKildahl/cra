@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 /// What a key does while the tab switcher is open with ⌃ held (Arc's ModalItemSwitcher).
@@ -22,5 +23,22 @@ struct TabSwitcherKeysTests {
         #expect(TabSwitcherKeys.action(keyCode: 36, shift: false) == .commit)    // Return
         #expect(TabSwitcherKeys.action(keyCode: 76, shift: false) == .commit)    // Enter
         #expect(TabSwitcherKeys.action(keyCode: 0, shift: false) == nil)         // A
+    }
+}
+
+struct TabSwitcherRingTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func onlyAPickFromAnotherSpaceIsRinged() {
+        #expect(TabSwitcherRing.rings(changedSpace: true), "⌃⌥Tab into another space: Arc's ring on the tab it lands on")
+        #expect(!TabSwitcherRing.rings(changedSpace: false), "⌃Tab within the space: the selection marks it")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theRingGoesWhenTheSelectionLeavesItsTab() {
+        let ringed = UUID(), other = UUID()
+        #expect(TabSwitcherRing.stays(on: ringed, isTab: true, selected: ringed), "still on the tab it landed on")
+        #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: other), "⌃Tab or ⌘1 on: no ring left behind on the old tab")
+        #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: nil), "no tab selected: nothing to ring")
+        #expect(TabSwitcherRing.stays(on: ringed, isTab: false, selected: other), "a folder the command bar revealed keeps its ring")
     }
 }

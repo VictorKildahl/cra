@@ -29,6 +29,7 @@ extension LittleWindowController {
 
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        fullScreenHost = nil  // closed in its video's full screen, macOS can still report it leaving: it stays closed
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
         closeCapture()
         stopBarLook()
@@ -95,10 +96,43 @@ extension LittleWindowController {
         if hasPage { focusPage() }
     }
 
-    /// Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
+    /// macOS puts a window leaving its own full screen on the desktop Space when it came from another window's
+    /// full-screen Space, and ordering it in again doesn't move it. Ordered out and added again as a child of a
+    /// browser window on screen, it goes to that window's Space and stays there once detached (#277). It brings that
+    /// Space forward with the keyboard when Cra is in front or it had the keys (it or one of its child panels; a
+    /// non-activating panel, the Little Window included, can be key without Cra in front); a page leaving full screen
+    /// while another app is in front doesn't take that app's keyboard. While its full screen ends, Cra often has no
+    /// key window at all, so the keys alone don't tell.
+    private func rejoin(_ browserWindow: NSWindow) {
+        guard let window else { return }
+        guard browserWindow.isVisible, browserWindow.styleMask.contains(.fullScreen) else {
+            CraLog.note("little rejoin: skipped, the browser window is \(browserWindow.isVisible ? "no longer full screen" : "hidden")")
+            return
+        }
+        var key = NSApp.keyWindow
+        while let parent = key?.parent { key = parent }
+        let forward = NSApp.isActive || key === window
+        let level = window.level  // a child takes its parent's level and keeps it once detached: Stay On Top stays
+        window.orderOut(nil)
+        if forward { browserWindow.orderFront(nil) }
+        browserWindow.addChildWindow(window, ordered: .above)
+        browserWindow.removeChildWindow(window)
+        window.level = level
+        if forward { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
+        rejoinPage()
+        CraLog.note("little rejoin: back over the browser window forward=\(forward ? 1 : 0) level=\(level.rawValue)")
+    }
+
+    /// Its page's full screen, taken while it sat over a full-screen browser window, ended: back over that window if
+    /// it is still on screen in full screen (#277). Left with the green button or ⌃⌘F while a video was fullscreen:
+    /// the page leaves too.
     func windowDidExitFullScreen(_ notification: Notification) {
         guard let window, (notification.object as? NSWindow) === window else { return }
         if !isPeek { window.collectionBehavior.remove(.fullScreenPrimary) }
+        if let browserWindow = fullScreenHost {
+            fullScreenHost = nil
+            rejoin(browserWindow)
+        }
         guard pageFullscreen else { return }
         pageFullscreen = false
         syncFloatingBar()

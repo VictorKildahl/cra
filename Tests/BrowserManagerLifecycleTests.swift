@@ -49,6 +49,18 @@ enum BrowserManagerLifecycleTests {
         expect(manager.visibleTabID(ofPageView: NSView()) == nil, "a view of no page on screen is no tab's")
     }
 
+    /// A page window.open made and its opener holds stays the page Chromium made, wherever Cra shows it (a tab, a pinned
+    /// tab's Peek), so the opener can still drive it: Lexware Office sends its print page on to the PDF (#1530). A page
+    /// that is no tab's any more keeps nothing.
+    // promise: #1530
+    @MainActor
+    private static func openedPageKeptCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
+        expect(manager.browser(live, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a tab's page keeps the page it opened and holds (#1530)")
+        expect(!manager.browser(closed, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a closed page's opens nothing to keep")
+    }
+
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own
     /// last click had ⌥⌘, not a click made with other keys while ⌥⌘ are down by the time Chromium asks.
     // promise: #373
@@ -328,6 +340,7 @@ enum BrowserManagerLifecycleTests {
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
+        openedPageKeptCase(manager, live: replacement.browser, closed: old.browser)
 
         let retainedID = store.createTab(url: "https://example.test/retained").id
         weak var retainedBrowser = manager.ensureRuntime(for: retainedID)?.browser
@@ -1232,6 +1245,17 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A target=_blank link's page is Chromium's, asked for with the referrer its click gives it; popupHostForURL puts it
+    /// in the Peek (#1545: a pinned Reddit tab's comment picture, loaded afresh by the Peek, came back as the comment).
+    // promise: #1545
+    @MainActor
+    private static func newTabLinkPageCase(_ manager: BrowserManager, _ page: CraBrowser, _ store: SidebarStore, _ observer: Observer) {
+        let peeks = observer.peekLinks.count
+        expect(!manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.count == peeks,
+               "a target=_blank link is left to Chromium, which makes its page, and no Peek loads it afresh")
+    }
+
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (after Dia): a Shift-click the store places at the end of the page's
     /// group (SidebarStore.groupLinkClickSlot, decided by CraCore's GroupLinkClick) opens the link as a tab in that slot,
     /// behind the page, and no Peek. One it doesn't place, and a click that isn't a Shift-click, go to the Peek as before.
@@ -1257,9 +1281,10 @@ enum BrowserManagerLifecycleTests {
         let end = SidebarStore.LinkSlot(parent: UUID(), index: 4)
         store.groupLinkClick = end
         store.groupLinkClickRequests = []
-        expect(manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
-               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/new-tab",
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/plain", shiftClick: false, newTab: false)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/plain",
                "a click that isn't a Shift-click never asks the store, and stays the Peek's")
+        newTabLinkPageCase(manager, page, store, observer)
 
         let peeks = observer.peekLinks.count
         expect(manager.browser(page, opensPeekForURL: "https://example.test/in-group", shiftClick: true, newTab: false),

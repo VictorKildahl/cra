@@ -551,6 +551,8 @@ extension MainWindowController {
         // The window's saved choice and what Toggle Sidebar's row says it does next (#1171).
         CraLog.note("floating sidebar \(step) saved: \(sidebarVisible ? "docked" : "hidden"), "
                     + "page fullscreen=\(shell.contentFullscreen ? 1 : 0), menu: \(sidebarToggle.shows ? "Show" : "Hide") Sidebar")
+        // Under a sheet on the window: dimmed, and a click on it reaches the cover, not a row (#1519).
+        CraLog.note("floating sidebar \(step) sheet: \(floatingSidebar?.sheetCoverReadout ?? "no controller")")
     }
 
     func debugSiteControlsRead(label: String = "1") { siteControlCenter.debugRead(label: label) }

@@ -16,18 +16,146 @@ enum PictureInPictureOverlayTests {
     static func main() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
+        videoFillsTheRoundedClipWithoutScalingControls()
+        centreHighlightsFollowThePointerOnlyOutsidePinch()
+        pinchAddressCanBelongToAnOverlayTooltip()
         aPinchOnItsOwnResizes()
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
+        aBackgroundPinchStaysWithTheVideoThatItStartedOn()
+        retryingMotion("a pinch settles") { aPinchSettlesInBothDirections() }
+        pinchKeepsThePointUnderThePointer()
+        retryingMotion("a docked pinch") { aDockedPinchMovesAndReturnsToTheSameCorner() }
+        interruptingACornerReturnKeepsTheCorner()
+        liftingAfterHoldingStillDoesNotBounce()
+        aCancelledPinchDoesNotBounce()
+        cancellingAnOverflowReturnsInside()
         restingFingersThatDontPinchLeaveTheWindow()
         playbackKeysGoToTheVideo()
         hardwareArrowsSeek()
         aSwipeLetGoStaysAndAFlickGoesToACorner()
+        aPointerMoveEndsASwipeWhoseLiftWasLost()
         anAttachThatThrowsIsTriedAgain()
         anAttachThatKeepsThrowingGivesChromiumItsWindowBack()
         aButtonEventIsQueuedForTheWindow()
         clicksAndKeysCanFollowTheFrontWindow()
         print("Picture in Picture overlay: \(checks) checks passed")
+    }
+
+    @MainActor
+    private static func videoFillsTheRoundedClipWithoutScalingControls() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        let initialFrame = target.frame
+        for size in [NSSize(width: 350, height: 197), NSSize(width: 630, height: 353),
+                     NSSize(width: 200, height: 355)] {
+            target.setContentSize(size)
+            let frame = target.frame
+            PictureInPictureChrome.cropVideoSurface(in: target)
+            guard let view = target.contentView, let layer = view.layer else {
+                fatalError("PiP must have a video layer")
+            }
+            let scale = layer.sublayerTransform.m11
+            expect(layer.masksToBounds && layer.cornerRadius == 6 && layer.cornerCurve == .continuous,
+                   "the video itself is clipped to the rounded frame")
+            expect(scale == layer.sublayerTransform.m22 && scale > 1 && scale < 1.045,
+                   "the crop is centered, small and aspect preserving")
+            for axis in [view.bounds.width, view.bounds.height] {
+                expect((axis - 4) * scale >= axis, "a 2 pt Chromium gutter is cropped on either side")
+            }
+            expect(target.frame == frame, "changing the crop does not move or resize PiP")
+            expect(overlay.controls.layer?.sublayerTransform.m11 == 1, "the hover controls aren't zoomed")
+        }
+        target.setFrame(initialFrame, display: false)
+    }
+
+    @MainActor
+    private static func centreHighlightsFollowThePointerOnlyOutsidePinch() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        target.setContentSize(NSSize(width: 640, height: 360))
+        overlay.setFrame(target.frame, display: false)
+        let controls = overlay.controls
+        let simulatedPointer = NSPoint(x: 100, y: 100)
+        controls.pointerLocationOnScreen = { simulatedPointer }
+        controls.needsLayout = true
+        controls.layoutSubtreeIfNeeded()
+        func centrePoints() -> [NSPoint] {
+            controls.subviews.compactMap { view in
+                guard let button = view as? PictureInPictureButton, !button.isHidden,
+                      !button.managesOwnHover else { return nil }
+                return controls.convert(NSPoint(x: button.frame.midX, y: button.frame.midY), to: nil)
+            }
+        }
+        let points = centrePoints()
+        controls.debugShow()
+        expect(controls.playbackControlsVisible, "controls are visible before pinching")
+        expect(points.count == 3, "all centre controls are visible")
+        for point in points {
+            controls.refreshCentreHover(atWindowPoint: point)
+            expect(controls.centreHoverCount == 1, "normal hovering shows only the disc under the pointer")
+        }
+        send(magnify(.began), to: overlay)
+        expect(controls.centreHoverCount == 0, "starting a pinch immediately clears the old highlight")
+        expect(!controls.playbackControlsVisible && controls.layer?.opacity == 0,
+               "pinching hides the buttons, scrubber and dimmer together")
+        send(magnify(.changed, 0.06), to: overlay)
+        for point in centrePoints() {
+            controls.pointerMoved(atWindowPoint: point, onScreen: simulatedPointer)
+            expect(controls.centreHoverCount == 0 && !controls.playbackControlsVisible,
+                   "pointer events during pinch cannot show or highlight the controls")
+        }
+        send(magnify(.ended), to: overlay)
+        waitForPinch(on: overlay)
+        controls.refreshCentreHover(atWindowPoint: .zero)
+        expect(controls.centreHoverCount == 0, "no highlight remains away from the buttons after zoom")
+        if let point = centrePoints().first {
+            let resting = simulatedPointer
+            controls.pointerMoved(atWindowPoint: point, onScreen: resting)
+            expect(!controls.playbackControlsVisible, "resize events from a stationary pointer keep PiP clean")
+            controls.pointerMoved(atWindowPoint: point, onScreen: NSPoint(x: resting.x + 3, y: resting.y))
+            expect(controls.playbackControlsVisible && controls.centreHoverCount == 1,
+                   "a fresh pointer move after settling restores ordinary hover")
+        }
+        send(magnify(.began), to: overlay)
+        send(magnify(.cancelled), to: overlay)
+        if let point = centrePoints().first {
+            let resting = simulatedPointer
+            controls.pointerMoved(atWindowPoint: point, onScreen: NSPoint(x: resting.x + 3, y: resting.y))
+            expect(controls.playbackControlsVisible && controls.centreHoverCount == 1,
+                   "cancelling does not leave subsequent pointer moves disabled")
+        }
+    }
+
+    @MainActor
+    private static func pinchAddressCanBelongToAnOverlayTooltip() {
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        let controls = overlay.controls
+        controls.debugShow()
+        let tips = controls.subviews.flatMap(\.subviews).compactMap { $0 as? ArcTooltipAnchorView }
+        expect(tips.count == 6 && tips.allSatisfy { $0.allowsPresentation() },
+               "normal PiP hover can show tooltips")
+        let tip = NSPanel(contentRect: target.frame.insetBy(dx: 20, dy: 20),
+                          styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        tip.ignoresMouseEvents = true
+        overlay.addChildWindow(tip, ordered: .above)
+        let middle = NSPoint(x: target.frame.midX, y: target.frame.midY)
+        let outside = NSPoint(x: target.frame.maxX + 5, y: target.frame.midY)
+        expect(PictureInPictureOverlayView.ownsMagnifyAddress(tip, overlay: overlay, target: target, at: middle),
+               "a click-through tooltip belonging to this PiP does not block a pinch")
+        expect(!PictureInPictureOverlayView.ownsMagnifyAddress(tip, overlay: overlay, target: target, at: outside),
+               "don't pick up a gesture outside the video just because a tip extends there")
+        overlay.removeChildWindow(tip)
+        tip.orderOut(nil)
+        expect(!PictureInPictureOverlayView.ownsMagnifyAddress(tip, overlay: overlay, target: target, at: middle),
+               "an unrelated window cannot take the PiP gesture")
+        send(magnify(.began), to: overlay)
+        expect(tips.allSatisfy { !$0.allowsPresentation() && $0.withdrawals > 0 },
+               "starting a pinch cancels existing and delayed tooltips")
+        send(magnify(.cancelled), to: overlay)
+        expect(tips.allSatisfy { !$0.allowsPresentation() },
+               "tooltips cannot appear again while the controls are hidden")
     }
 
     /// A pinch with no other event around it: the window grows in the video's shape and the size
@@ -39,6 +167,7 @@ enum PictureInPictureOverlayTests {
         send(magnify(.began), to: overlay)
         for _ in 0..<3 { send(magnify(.changed, 0.1), to: overlay) }
         send(magnify(.ended), to: overlay)
+        waitForPinch(on: overlay)
         expect(target.frame.width == (start.width * 1.331).rounded(), "pinched open 1.331×: \(start.size) → \(target.frame.size)")
         expect(abs(target.frame.width / target.frame.height - 16.0 / 9) < 0.01, "kept 16:9: \(target.frame.size)")
         expect(remembered() == target.frame, "the size is kept for the next video")
@@ -59,15 +188,18 @@ enum PictureInPictureOverlayTests {
         send(magnify(.mayBegin), to: overlay)
         send(magnify(.began), to: overlay)
         for _ in 0..<3 { send(magnify(.changed, 0.1), to: overlay) }
+        spin(until: 0.6) { target.frame.width == (start.width * 1.331).rounded() }
         expect(target.frame.width == (start.width * 1.331).rounded(), "follows the fingers while they pinch: \(start.size) → \(target.frame.size)")
         send(magnify(.ended), to: overlay)
         send(scroll(.cancelled), to: overlay)
+        waitForPinch(on: overlay)
         expect(target.frame.width == (start.width * 1.331).rounded(), "pinched open 1.331× after resting fingers: \(start.size) → \(target.frame.size)")
         expect(abs(target.frame.midX - start.midX) <= 1 && abs(target.frame.midY - start.midY) <= 1, "grew around its centre: \(start) → \(target.frame)")
         expect(remembered() == target.frame, "the pinched size is kept for the next video")
         // The debug hook's pinch, the same sequence: nothing was left holding the window.
         let open = target.frame
-        TestGesture.pinch([-0.2], at: middle(of: overlay), in: overlay)
+        pinchUsingLogicalDeltas([-0.2], at: middle(of: overlay), in: overlay)
+        waitForPinch(on: overlay)
         expect(target.frame.width == (open.width * 0.8).rounded(), "cra://debug?pipPinch's pinch closes it: \(open.size) → \(target.frame.size)")
         close(target, overlay)
     }
@@ -82,7 +214,8 @@ enum PictureInPictureOverlayTests {
         let (target, overlay) = pip()
         let start = target.frame
         forget()
-        TestGesture.pinch([0.1, 0.1, 0.1], at: middle(of: overlay), in: overlay)
+        pinchUsingLogicalDeltas([0.1, 0.1, 0.1], at: middle(of: overlay), in: overlay)
+        waitForPinch(on: overlay)
         expect(target.frame.width == (start.width * 1.331).rounded(), "a pinch the app is handed opens it 1.331×: \(start.size) → \(target.frame.size)")
         expect(remembered() == target.frame, "and the size is kept")
         // A magnify addressed to another window is left to that window.
@@ -94,6 +227,78 @@ enum PictureInPictureOverlayTests {
         }
         expect(target.frame == opened, "another window's pinch leaves it: \(target.frame)")
         other.close()
+        close(target, overlay)
+    }
+
+    @MainActor
+    private static func aBackgroundPinchStaysWithTheVideoThatItStartedOn() {
+        let (target, overlay) = pip()
+        let view = overlay.contentView as! PictureInPictureOverlayView
+        let start = target.frame
+        let onVideo = NSPoint(x: start.midX, y: start.midY)
+        let elsewhere = NSPoint(x: start.maxX + 30, y: start.midY)
+        expect(!NSApp.isActive, "background test never brings the browser to the front")
+
+        @discardableResult
+        func deliver(_ phase: Phase, _ amount: Double, _ point: NSPoint, visible: Bool = true) -> Bool {
+            view.routeMagnify(magnify(phase, amount)!, at: point, hitTest: { _, _, _ in visible })
+        }
+
+        // A gesture elsewhere, or over an app covering the video, must not resize PiP.
+        deliver(.began, 0, elsewhere)
+        deliver(.changed, 0.3, onVideo)
+        deliver(.ended, 0, onVideo)
+        deliver(.began, 0, onVideo, visible: false)
+        deliver(.changed, 0.3, onVideo)
+        deliver(.ended, 0, onVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame == start, "unrelated magnifies leave the video untouched")
+
+        deliver(.began, 0, onVideo)
+        deliver(.changed, 0.25, onVideo)
+        deliver(.ended, 0, elsewhere)
+        waitForPinch(on: overlay)
+        expect(target.frame.width == (start.width * 1.25).rounded(), "background pinch grows the video")
+        deliver(.began, 0, onVideo)
+        deliver(.changed, -0.2, onVideo)
+        deliver(.ended, 0, elsewhere)
+        waitForPinch(on: overlay)
+        expect(target.frame.width == start.width, "background pinch can shrink again without a stuck gesture")
+        // A gesture whose lift was delivered to the old Space must not capture
+        // an unrelated pinch or prevent a new one on the visible video.
+        deliver(.began, 0, onVideo)
+        deliver(.changed, 0.1, onVideo)
+        view.spaceChanged()
+        waitForPinch(on: overlay)
+        let afterSwitch = target.frame.width
+        deliver(.changed, 0.4, elsewhere)
+        deliver(.ended, 0, elsewhere)
+        expect(target.frame.width == afterSwitch, "old Space gesture cannot continue after the switch")
+        deliver(.began, 0, onVideo)
+        deliver(.changed, 0.1, onVideo)
+        deliver(.ended, 0, elsewhere)
+        waitForPinch(on: overlay)
+        expect(target.frame.width == (afterSwitch * 1.1).rounded(), "pinch works after the Space switch")
+        // A new desktop may deliver the changed phase without the preceding
+        // began phase. Recover only over the visible video, not after a
+        // confirmed begin on another window or over an occluded PiP.
+        view.spaceChanged()
+        let settled = target.frame
+        let beforeRecovery = settled.width
+        let outsideResizedVideo = NSPoint(x: settled.maxX + 30, y: settled.midY)
+        let insideResizedVideo = NSPoint(x: settled.midX, y: settled.midY)
+        expect(!deliver(.began, 0, outsideResizedVideo), "a begin outside PiP is not routed")
+        expect(!deliver(.changed, 0.2, insideResizedVideo), "a gesture that began outside stays outside PiP")
+        deliver(.ended, 0, insideResizedVideo)
+        expect(!deliver(.changed, 0.2, insideResizedVideo, visible: false), "a partial gesture under a covering window is not routed")
+        expect(!deliver(.changed, 0.2, insideResizedVideo), "do not steal a partial gesture after the cover goes away")
+        deliver(.ended, 0, insideResizedVideo)
+        expect(!view.hasPinchMotion && target.frame.width == beforeRecovery, "a partial gesture outside or covered does not resize")
+        deliver(.changed, -0.1, insideResizedVideo)
+        deliver(.ended, 0, outsideResizedVideo)
+        waitForPinch(on: overlay)
+        expect(target.frame.width == (beforeRecovery * 0.9).rounded(), "first changed phase can resize visible PiP after desktop switch")
+        expect(!NSApp.isActive && !overlay.isKeyWindow, "pinch leaves the foreground and keyboard alone")
         close(target, overlay)
     }
 
@@ -143,6 +348,16 @@ enum PictureInPictureOverlayTests {
         let chrome = PictureInPictureChrome.shared
         chrome.pressed(on: overlay, craActive: true)
         expect(!chrome.isInFrontForWindow, "a press with Cra in front doesn't start bringing Cra forward (#741)")
+        let (secondTarget, secondOverlay) = pip()
+        chrome.desktopActivationBlocked = { _ in true }
+        chrome.pressed(on: secondOverlay, craActive: false, leftButton: false)
+        expect(!secondOverlay.isKeyWindow, "right click does not give the video focus across a desktop")
+        chrome.pressed(on: secondOverlay, craActive: false)
+        expect(!chrome.isInFrontForWindow, "clicking PiP on another desktop never activates the browser (#1275)")
+        expect(secondOverlay.styleMask.contains(.nonactivatingPanel), "gesture focus stays on a non-activating panel")
+        expect(secondOverlay.firstResponder === secondOverlay.contentView, "a click on another desktop assigns the PiP gesture responder")
+        chrome.desktopActivationBlocked = nil
+        close(secondTarget, secondOverlay)
         chrome.actions = nil
         close(target, overlay)
     }
@@ -165,52 +380,85 @@ enum PictureInPictureOverlayTests {
         expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
     }
 
-    /// Two fingers move the window; let go with them still, it rests where they left it, as Arc's
-    /// does. Flicked (the trackpad's momentum begins as they lift), it flies into the corner it was
-    /// heading for. Before #886 every lift threw it into a corner. (The window only moves on the
-    /// display link, which isn't run here: the flight's target is where the lift sends it.)
+    /// Two fingers move the window; let go with them still (a slow swipe, or a fast one held before the lift), it rests
+    /// where they left it, as Arc's does. Flicked, it flies into the corner it was heading for, in all four directions,
+    /// also when no momentum event comes (or momentum is the only release signal). Before #886 every lift threw it into
+    /// a corner. (The window only moves on the display link, which isn't run here: the flight's target is where the
+    /// lift sends it.)
     // promise: #886
     @MainActor
     private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
+        let cases: [(Double, Double, Bool, Bool, Bool, PictureInPictureThrow.Corner?)] = [
+            (-3.0, -2.0, true, false, false, .none),
+            (-26, -18, false, true, false, .none),
+            (0, 27, false, false, false, PictureInPictureThrow.Corner.topRight),
+            (0, -27, false, false, false, .bottomRight),
+            (27, 0, false, false, false, .topLeft),
+            (-27, 0, false, false, true, .topRight),
+            (24, -23, false, false, false, .bottomLeft)
+        ]
+        for (dx, dy, slow, hold, momentumOnly, corner) in cases {
+            let (target, overlay) = pip()
+            defer { close(target, overlay) }
+            guard let view = overlay.contentView as? PictureInPictureOverlayView,
+                  let screen = target.screen ?? NSScreen.main else { return expect(false, "swipe fixture") }
+            let start = target.frame, visible = screen.visibleFrame
+            let point = overlay.convertPoint(toScreen: middle(of: overlay))
+            let base = ProcessInfo.processInfo.systemUptime - 1
+            func hand(_ phase: Phase?, at t: Double, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) {
+                guard let cg = TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: point)?.cgEvent else {
+                    return expect(false, "AppKit reads a scroll")
+                }
+                cg.timestamp = UInt64((base + t) * 1_000_000_000)
+                guard let e = NSEvent(cgEvent: cg) else { return expect(false, "AppKit reads timed scroll") }
+                view.scrollWheel(with: e)
+            }
+            hand(.mayBegin, at: 0)
+            hand(.began, at: 0.008)
+            for i in 1...5 { hand(.changed, at: 0.008 + Double(i) * 0.01, dx: dx, dy: dy) }
+            if momentumOnly { hand(nil, at: 0.063, dx: dx, dy: dy, momentum: 1) }
+            else { hand(.ended, at: hold ? 0.19 : 0.063) }
+            let goal: CGPoint
+            if let corner {
+                goal = PictureInPictureThrow.frame(in: corner, size: start.size, visible: visible, margin: 10).origin
+            } else {
+                let aim = start.offsetBy(dx: -dx * 5, dy: dy * 5)
+                goal = PictureInPictureThrow.rest(aim, size: start.size, visible: visible, margin: 10).origin
+            }
+            expect(view.flightTarget == goal,
+                   "swipe (\(dx),\(dy)) slow=\(slow) hold=\(hold) momentumOnly=\(momentumOnly) aims at \(goal), got \(String(describing: view.flightTarget))")
+        }
+    }
+
+    /// Reproduce the interruption: a real overlay starts following the scroll, but the
+    /// scrolling view never receives the fingers' lift. The next input is ordinary mouse motion.
+    @MainActor
+    private static func aPointerMoveEndsASwipeWhoseLiftWasLost() {
         let (target, overlay) = pip()
-        forget()
-        guard let view = overlay.contentView as? PictureInPictureOverlayView else { return expect(false, "the overlay's view") }
+        defer { close(target, overlay) }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView,
+              let original = CGEvent(source: nil)?.location else { return expect(false, "pointer recovery fixture") }
+        defer {
+            _ = CGWarpMouseCursorPosition(original)
+            _ = CGAssociateMouseAndMouseCursorPosition(1)
+        }
         let start = target.frame
-        // The fingers rest on the window's middle: events at that point on screen, where the window follows them
-        // from (`PictureInPictureThrow`'s pointer, which keeps the window on screen), handed to its view. A point in
-        // the window's own coordinates read as a screen position put the pointer near the Dock on a small screen,
-        // and the swipe stopped there (CI, 30 Nov).
-        let onScreen = overlay.convertPoint(toScreen: middle(of: overlay))
-        func gesture(_ phase: Phase?, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) -> NSEvent? {
-            TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: onScreen)
+        let point = overlay.convertPoint(toScreen: middle(of: overlay))
+        for (phase, dx) in [(Phase.mayBegin, 0.0), (.changed, -60.0)] {
+            if let e = TestGesture.trackpadScroll(phase, dx: dx, at: point) { view.scrollWheel(with: e) }
         }
-        func hand(_ e: NSEvent?) {
-            guard let e else { return expect(false, "AppKit reads the scroll") }
-            view.scrollWheel(with: e)
+        spin(until: 0.6) { target.frame.minX > start.minX + 5 }
+        expect(target.frame.minX > start.minX + 5, "an unfinished swipe moves the window before losing its lift")
+        expect(view.flightTarget == nil, "the swipe has not been released yet")
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        guard let cg = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                               mouseCursorPosition: CGPoint(x: point.x + 80, y: top - point.y), mouseButton: .left) else {
+            return expect(false, "ordinary pointer movement event")
         }
-        // Synthesized scrolls aren't inverted from the device: the window goes against the deltas.
-        func swipe() {
-            guard let touch = gesture(.mayBegin), let at = touch.cgEvent?.location else { return expect(false, "AppKit reads the touch") }
-            let top = NSScreen.screens.first?.frame.maxY ?? 0
-            expect(NSPoint(x: at.x, y: top - at.y) == onScreen, "the fingers rest on the middle of the PiP window: \(at)")
-            hand(touch)
-            hand(gesture(.began))
-            for _ in 0..<5 { hand(gesture(.changed, dx: -30, dy: -20)) }
-            hand(gesture(.ended))
-        }
-        swipe()
-        expect(view.flightTarget == CGPoint(x: start.minX + 150, y: start.minY - 100),
-               "let go, it rests where the fingers left it: \(start.origin) → \(String(describing: view.flightTarget))")
-        swipe()
-        // AppKit's sendEvent drops a made-up momentum scroll that no window-server gesture leads to;
-        // a trackpad's reaches the view under the pointer, which is where it is handed here.
-        guard let momentum = gesture(nil, dx: -30, dy: -20, momentum: 1) else { return expect(false, "AppKit reads the momentum") }
-        expect(momentum.momentumPhase == .began, "the momentum begins: \(momentum.momentumPhase)")
-        view.scrollWheel(with: momentum)
-        let v = NSScreen.main?.visibleFrame ?? .zero
-        expect(view.flightTarget == CGPoint(x: v.maxX - 10 - start.width, y: v.minY + 10),
-               "flicked right and down, it flies into the bottom right corner: \(String(describing: view.flightTarget))")
-        close(target, overlay)
+        cg.setIntegerValueField(.mouseEventDeltaX, value: 20)
+        guard let move = NSEvent(cgEvent: cg) else { return expect(false, "AppKit reads ordinary motion") }
+        NSApp.sendEvent(move)
+        expect(view.flightTarget != nil, "ordinary pointer motion recovers an interrupted PiP swipe")
     }
 
     // MARK: Helpers
@@ -312,6 +560,192 @@ enum PictureInPictureOverlayTests {
         target.close()
     }
 
+    @MainActor
+    private static func waitForPinch(on overlay: PictureInPictureOverlay) {
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else {
+            return expect(false, "PiP overlay has a gesture view")
+        }
+        // Do not sample the next gesture against a spring that still has frames to go
+        // when the hosted runner is busy. A spring that never ends also fails here.
+        spin(until: 3) { !view.hasPinchMotion }
+        expect(!view.hasPinchMotion, "the previous pinch finished settling")
+    }
+
+    @MainActor
+    private static func aPinchSettlesInBothDirections() {
+        for delta: CGFloat in [0.24, -0.22] {
+            let (target, overlay) = pip()
+            let start = target.frame, width = (start.width * (1 + delta)).rounded()
+            forget()
+            let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            send(magnify(.began), to: overlay)
+            send(magnify(.changed, delta), to: overlay)
+            var travelled = Set<CGFloat>()
+            let lift = Date().addingTimeInterval(0.07)
+            while Date() < lift {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.006))
+                if target.frame.width != start.width, target.frame.width != width { travelled.insert(target.frame.width) }
+                expect(overlay.frame == target.frame && overlay.controls.bounds.size == target.frame.size && overlay.controls.dimmerFrame == overlay.controls.bounds,
+                       "video and dimmer reach every frame together")
+            }
+            motion(reduceMotion || travelled.count >= 2, "the window eases while the fingers are still down")
+            send(magnify(.ended), to: overlay)
+            let limit = Date().addingTimeInterval(0.40)
+            var overshoot: CGFloat = 0
+            while Date() < limit {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.006))
+                let shown = target.frame
+                overshoot = max(overshoot, (shown.width - width) * (delta > 0 ? 1 : -1))
+                expect(abs(shown.midX - start.midX) <= 1, "the centre is unchanged during the settle")
+                expect(overlay.frame == shown && overlay.controls.dimmerFrame == overlay.controls.bounds,
+                       "video and dimmer finish the pinch together")
+            }
+            expect(overshoot <= 5, "a small settle, not a second resize")
+            expect(target.frame.width == width && remembered() == target.frame, "the original logical size settles and is saved")
+            close(target, overlay)
+        }
+    }
+
+    @MainActor
+    private static func pinchKeepsThePointUnderThePointer() {
+        let (target, overlay) = pip()
+        let start = target.frame
+        let point = NSPoint(x: start.width * 0.83, y: start.height * 0.59)
+        let aim = NSPoint(x: start.minX + point.x, y: start.minY + point.y)
+        pinchUsingLogicalDeltas([0.24, 0.14], at: point, in: overlay)
+        waitForPinch(on: overlay)
+        let grown = target.frame
+        expect(grown.width > start.width && abs(grown.minX + 0.83 * grown.width - aim.x) <= 1
+               && abs(grown.minY + 0.59 * grown.height - aim.y) <= 1,
+               "an off-centre pinch keeps the video point beneath the pointer: \(start) → \(grown)")
+        expect(overlay.frame == grown && overlay.controls.dimmerFrame == overlay.controls.bounds, "dimmer follows the pointer-centred resize too")
+        close(target, overlay)
+    }
+
+    @MainActor
+    private static func aDockedPinchMovesAndReturnsToTheSameCorner() {
+        let v = NSScreen.main!.visibleFrame
+        let margin: CGFloat = 10
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for right in [false, true] {
+            for top in [false, true] {
+                for delta in [0.46, -0.36] {
+                    let (target, overlay) = pip()
+                    let w: CGFloat = 448, h: CGFloat = 252
+                    let x = right ? v.maxX - margin - w : v.minX + margin
+                    let y = top ? v.maxY - margin - h : v.minY + margin
+                    target.setFrameOrigin(NSPoint(x: x, y: y))
+                    let final = (w * (1 + delta)).rounded()
+                    var drift: CGFloat = 0, overshoot: CGFloat = 0
+                    var crossedSide = false, crossedVertical = false
+                    var positionMovedAfterWidthSettled = false
+                    var previous = target.frame
+                    pinchUsingLogicalDeltas([delta], at: middle(of: overlay), in: overlay)
+                    let deadline = Date().addingTimeInterval(0.42)
+                    while Date() < deadline {
+                        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                        let f = target.frame
+                        let dx = right ? v.maxX - f.maxX : f.minX - v.minX
+                        let dy = top ? v.maxY - f.maxY : f.minY - v.minY
+                        drift = max(drift, abs(dx - margin), abs(dy - margin))
+                        crossedSide = crossedSide || dx < -2
+                        crossedVertical = crossedVertical || dy < -2
+                        let spill = NSRect(x: v.minX - PictureInPicturePinch.trackpadSideSpill, y: v.minY - PictureInPicturePinch.trackpadVerticalSpill,
+                                           width: v.width + 2 * PictureInPicturePinch.trackpadSideSpill,
+                                           height: v.height + 2 * PictureInPicturePinch.trackpadVerticalSpill)
+                        expect(spill.contains(f), "edge travel stays bounded until the frame returns")
+                        if f.width == final && previous.width == final && f.origin != previous.origin {
+                            positionMovedAfterWidthSettled = true
+                        }
+                        previous = f
+                        overshoot = max(overshoot, (f.width - final) * (delta > 0 ? 1 : -1))
+                    }
+                    if !reduceMotion {
+                        motion(drift >= (delta < 0 ? 12 : 4), "the frame itself moves during the pinch: \(drift) pt")
+                        if delta < 0 {
+                            motion(positionMovedAfterWidthSettled, "the frame returns after its width has settled")
+                        } else {
+                            motion(crossedSide, "the live window can momentarily cross a side edge")
+                            motion(crossedVertical, "the live window can momentarily cross its top or bottom work-area edge")
+                        }
+                    }
+                    let f = target.frame
+                    let endX = right ? v.maxX - f.maxX : f.minX - v.minX
+                    let endY = top ? v.maxY - f.maxY : f.minY - v.minY
+                    expect(abs(endX - margin) <= 1 && abs(endY - margin) <= 1, "the frame returns to the original corner")
+                    expect(overshoot <= 5, "docked pinch rebounds no more than 5 pt: \(overshoot) pt")
+                    motion(reduceMotion || overshoot > 0, "docked pinch has one restrained rebound: \(overshoot) pt")
+                    expect(target.frame.width == final, "docked pinch settles at the requested width")
+                    close(target, overlay)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private static func interruptingACornerReturnKeepsTheCorner() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let v = NSScreen.main!.visibleFrame
+        let (target, overlay) = pip()
+        let margin: CGFloat = 10
+        target.setFrameOrigin(NSPoint(x: v.maxX - margin - target.frame.width,
+                                       y: v.maxY - margin - target.frame.height))
+        pinchUsingLogicalDeltas([-0.34], at: middle(of: overlay), in: overlay)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        let duringReturn = target.frame
+        expect(v.maxX - duringReturn.maxX > margin + 6, "the return is in progress")
+        pinchUsingLogicalDeltas([0.14], at: middle(of: overlay), in: overlay)
+        expect(target.frame == duringReturn, "a second pinch takes over without a jump")
+        waitForPinch(on: overlay)
+        expect(abs(target.frame.maxX - (v.maxX - margin)) <= 1 &&
+               abs(target.frame.maxY - (v.maxY - margin)) <= 1, "the second pinch returns to the original corner")
+        close(target, overlay)
+    }
+
+    @MainActor
+    private static func liftingAfterHoldingStillDoesNotBounce() {
+        let (target, overlay) = pip()
+        send(magnify(.began), to: overlay)
+        send(magnify(.changed, 0.21), to: overlay)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let rest = target.frame
+        send(magnify(.ended), to: overlay)
+        spin(until: 0.22) { target.frame != rest }
+        expect(target.frame == rest && remembered() == rest, "lifting still fingers must not invent a bounce")
+        close(target, overlay)
+    }
+
+    @MainActor
+    private static func aCancelledPinchDoesNotBounce() {
+        let (target, overlay) = pip()
+        send(magnify(.began), to: overlay)
+        send(magnify(.changed, 0.25), to: overlay)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.06))
+        let rest = target.frame
+        send(magnify(.cancelled), to: overlay)
+        spin(until: 0.24) { target.frame != rest }
+        expect(target.frame == rest && remembered() == rest, "a cancelled pinch stays where it stopped")
+        close(target, overlay)
+    }
+
+    @MainActor
+    private static func cancellingAnOverflowReturnsInside() {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let visible = NSScreen.main!.visibleFrame
+        let (target, overlay) = pip()
+        defer { close(target, overlay) }
+        target.setFrame(CGRect(x: visible.minX + 10, y: visible.minY + 10, width: 448, height: 252), display: false)
+        overlay.setFrame(target.frame, display: false)
+        send(magnify(.began), to: overlay)
+        send(magnify(.changed, 0.46), to: overlay)
+        spin(until: 0.3) { target.frame.minY < visible.minY - 2 }
+        expect(target.frame.minY < visible.minY - 2, "the native window crosses the bottom while the fingers are down")
+        send(magnify(.cancelled), to: overlay)
+        waitForPinch(on: overlay)
+        expect(visible.contains(target.frame) && remembered() == target.frame,
+               "cancelling returns inside before saving the frame")
+    }
+
     /// The frame the overlay kept for the next video (`PictureInPictureChrome.remember`), in the
     /// test's data folder.
     private static func remembered() -> NSRect? {
@@ -377,7 +811,15 @@ enum PictureInPictureOverlayTests {
     }
 
     @MainActor private static var at = NSPoint.zero
-    @MainActor private static func magnify(_ phase: Phase, _ m: Double = 0) -> NSEvent? { TestGesture.trackpadMagnify(phase, by: m, at: at) }
+    private static func rawMagnification(for logical: Double) -> Double {
+        pow(1 + logical, 1 / Double(PictureInPicturePinch.trackpadGain)) - 1
+    }
+    @MainActor private static func magnify(_ phase: Phase, _ m: Double = 0) -> NSEvent? {
+        TestGesture.trackpadMagnify(phase, by: rawMagnification(for: m), at: at)
+    }
+    @MainActor private static func pinchUsingLogicalDeltas(_ deltas: [CGFloat], at point: NSPoint, in overlay: NSWindow) {
+        TestGesture.pinch(deltas.map { CGFloat(rawMagnification(for: Double($0))) }, at: point, in: overlay)
+    }
     @MainActor private static func scroll(_ phase: Phase) -> NSEvent? { TestGesture.trackpadScroll(phase, at: at) }
 
     /// The event through the overlay window's `sendEvent`, at the overlay's middle.
@@ -389,6 +831,30 @@ enum PictureInPictureOverlayTests {
         let hit = overlay.contentView?.superview?.hitTest(e.locationInWindow)
         expect(hit.map { $0.isDescendant(of: overlay.contentView!) } == true, "the event lands on the overlay: \(e.locationInWindow)")
         overlay.sendEvent(e)
+    }
+
+    /// What a pinch's spring shows on the way (it eases, crosses an edge, rebounds) is seen only in the frames the display
+    /// link delivers in a fraction of a second, and a busy Mac (test.sh's parallel suites, another build) drops them while
+    /// the window still ends where it should. Those checks are `motion`: a run of the case that misses one is tried again,
+    /// and only a case that misses it three times fails. Where the window ends, its size and its bounds stay `expect`.
+    private static var missedMotion: [String]?
+    private static func motion(_ condition: Bool, _ message: String) {
+        guard missedMotion != nil else { return expect(condition, message) }
+        checks += 1
+        if !condition { missedMotion?.append(message) }
+    }
+
+    @MainActor
+    private static func retryingMotion(_ name: String, _ body: () -> Void) {
+        var missed: [String] = []
+        for _ in 1...3 {
+            missedMotion = []
+            body()
+            missed = missedMotion ?? []
+            missedMotion = nil
+            if missed.isEmpty { return }
+        }
+        expect(false, "\(name), three times: \(missed.joined(separator: "; "))")
     }
 
     private static func expect(_ condition: Bool, _ message: String) {

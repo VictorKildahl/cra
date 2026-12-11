@@ -86,6 +86,7 @@
 #                               about what the pointer outside it does (#531)
 #   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
+#   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
 #   click pane <n>              a real click the same way on the middle of the n-th split pane's page, from 1 (#1226)
 #   click pip                   a real click the same way on the Picture in Picture window, clear of its buttons (#1411)
 #   click row <id> [move]       a real click the same way on the middle of the sidebar row (or favorite) for that item; with `move`
@@ -424,12 +425,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        # /picture: a picture host as Reddit's preview.redd.it is (#1545): asked with the page it was clicked on as the
+        # referrer, the picture; asked with none (an address loaded afresh), a redirect to the comment it's in.
+        if self.path.startswith("/picture"):
+            ref = self.headers.get("Referer", "")
+            print(f"picture: referred by {ref}" if ref else "picture: no referrer", flush=True)
+            if not ref:
+                self.send_response(302)
+                self.send_header("Location", "/page.html?n=comment-page")
+                self.end_headers()
+                return
+            body = b"<title>the picture</title><img alt=picture>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         # /fresh: a page that changes on the server, as an inbox does, that browsers keep but must ask about again
         # (no-cache): titled with how many times the server has answered it, so a scenario sees whether a page
-        # came from the server or from the cache.
+        # came from the server or from the cache; tall enough to scroll.
         if self.path.startswith("/fresh"):
             Handler.fresh = getattr(Handler, "fresh", 0) + 1
-            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}".encode()
+            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}<div style=height:5000px></div>".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Cache-Control", "no-cache")
@@ -829,6 +847,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
+        sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
         row) ask="rowPoint=${3:-}"; mark="row point:" ;;
         pip) ask="pipPoint=1"; mark="pip point:" ;;

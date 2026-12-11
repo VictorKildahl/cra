@@ -530,6 +530,23 @@ extension AppDelegate {
             w.close()
             return true
         }
+        // dialogOverFloating=<label> (#1519): the floating sidebar's Delete Live Folder confirmation for the space's first Today
+        // tab, asked from the sidebar's panel as its menu does, then which window the sheet hangs on and whether the
+        // browser window kept its frame: "dialog over floating <label>: on=browser frame kept=1". Answer it with answerDialog.
+        if let label = dict["dialogOverFloating"] {
+            guard let panel = main.floatingSidebar?.panelWindow, let window = main.window,
+                  let item = store.tabs(under: store.focusedSpace.todayContainerID).first else {
+                CraLog.note("dialog over floating \(label): no floating sidebar"); return true
+            }
+            let before = window.frame
+            SidebarMenus.confirmDeleteLiveFolder(item, store: store, in: panel)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let sheet = AppDialog.presented?.window?.sheetParent
+                let on = sheet === window ? "browser" : sheet === panel ? "panel" : sheet == nil ? "none" : "other"
+                CraLog.note("dialog over floating \(label): on=\(on) frame kept=\(window.frame == before ? 1 : 0)")
+            }
+            return true
+        }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and
         // what the button copied (#356: the share warning before a link is copied).
         if let button = dict["answerDialog"] {

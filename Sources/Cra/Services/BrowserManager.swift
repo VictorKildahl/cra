@@ -1109,7 +1109,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// Shown again: Chromium loads a discarded page when it becomes visible; Cra.load starts it
-    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait.
+    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait. Either load asks
+    /// the server whether the page changed while it slept (#1533, cra-returning-page-loads-fresh.patch).
     private func wake(_ id: UUID, _ rt: TabRuntime) {
         guard rt.discarded else { return }
         rt.discarded = false
@@ -3288,10 +3289,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if visible.contains(id) { show(visible, focused: focused, focus: hadFocus || focused == id) }
     }
 
+    /// A page this tab's page opened with window.open and holds on to (no features, no noopener) stays the page Chromium
+    /// made, wherever it goes: a tab, or from a pinned tab a Peek (`popupHostForURL`, PeekTrigger.popUpPeeks, as a
+    /// sign-in pop-up's, #1371). Opened afresh in a Peek, the opener's handle pointed at a page that was gone, so Lexware
+    /// Office's print view, which sends the page it opened on to the PDF 1.5 s later, stayed on its placeholder (#1530).
+    func browser(_ browser: CraBrowser, keepsOpenedPageForURL url: String) -> Bool { tabID(of: browser) != nil }
+
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
+        // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
+        // Peek, if the link peeks (PeekPage.engineMakes, #1545).
+        if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
     }
 

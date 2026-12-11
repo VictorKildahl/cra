@@ -87,9 +87,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PowerSource.shared.start()
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
-        // A browser window on another Space (in full screen there): coming forward would take the user to it (#1275).
-        PictureInPictureChrome.shared.browserWindowElsewhere = { [unowned self] in
-            mainWindows.contains { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+        // Take focus for PiP on an ordinary desktop only if Mission Control is already
+        // configured not to switch Spaces on activation. Keep #1275's full-screen protection.
+        PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] leftButton in
+            let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+            let fullscreen = elsewhere.contains {
+                $0.window?.styleMask.contains(.fullScreen) == true || store.window($0.windowID).fullScreen
+            }
+            let globalSettings = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
+            let switchesSpace = globalSettings?["AppleSpacesSwitchOnActivate"] as? Bool
+            return PictureInPictureFront.preventsPiPActivation(hasWindowOnAnotherSpace: !elsewhere.isEmpty,
+                                                               hasFullscreenWindowOnAnotherSpace: fullscreen,
+                                                               switchesSpaceOnActivation: switchesSpace,
+                                                               leftButton: leftButton)
         }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
         // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026), and with those

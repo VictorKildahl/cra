@@ -3251,6 +3251,7 @@ final class SpaceListDocument: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     private var press = WindowDragGesture(source: "sidebar empty space")
     override func mouseDown(with event: NSEvent) {
+        list?.actions.pressEmptySpace()
         guard event.clickCount == 2, let list else { return press.begin(event) }
         _ = press.finish()
         CraLog.note("sidebar empty space double-click: new tab")

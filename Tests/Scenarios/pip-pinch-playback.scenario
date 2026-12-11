@@ -1,0 +1,19 @@
+# A canvas-stream video keeps the same playing PiP session while the user pinches in and out.
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"v.requestPictureInPicture().then(()=>{window.pipStart=v.currentTime;window.pipLeaves=0;v.addEventListener('leavepictureinpicture',()=>window.pipLeaves++);return 'pip:playing'})","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:playing"
+cra://debug?pipSize=0.30
+expect-log pip: resized to
+cra://debug?pip=crop-before
+expect-log Cra pip crop-before: windows=1 .* videoCrop=1
+cra://debug?pipPinch=0.14,0.12
+expect-log pip: pinched [0-9]+×[0-9]+ → [0-9]+×[0-9]+
+wait 0.3
+cra://debug?pipPinch=-0.10,-0.10
+wait 0.5
+cra://debug?pip=crop-after
+expect-log Cra pip crop-after: windows=1 .* videoCrop=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'same playing PiP: ' + [document.pictureInPictureElement===v, !v.paused, pipLeaves===0, v.currentTime>pipStart+0.4].every(Boolean)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"same playing PiP: true"

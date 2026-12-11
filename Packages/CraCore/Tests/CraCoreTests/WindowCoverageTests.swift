@@ -284,3 +284,32 @@ import Testing
 extension WindowCoverageTests.Case: CustomTestStringConvertible {
     var testDescription: String { name }
 }
+
+/// #1043 came back on 0.1.70: Orca over the whole of Cra's window, "over it: Orca@0", yet "not covered", and the log
+/// didn't say which part of the window was still in sight. The detail line names the window's frame, what is left of it
+/// in sight and the frames of the windows over it.
+struct WindowCoverageDetailTests {
+    typealias T = WindowCoverageTests
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func namesWhatIsLeftInSight() {
+        var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 41, width: 1728, height: 1076))
+        orca["kCGWindowOwnerName"] = "Orca"
+        let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
+                                      inFront: [T.info(T.host, pid: T.pid, T.main, alpha: 0), orca],
+                                      pid: T.pid, isOwnPart: { $0 == T.host })
+        #expect(d == "window 0,33 1728x1084, left in sight: 0,33 1728x8, over it: Orca@0 0,41 1728x1076")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func coveredLeavesNothing() {
+        var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 25, width: 1728, height: 1092))
+        orca["kCGWindowOwnerName"] = "Orca"
+        let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [orca], pid: T.pid, isOwnPart: { _ in false })
+        #expect(d == "window 0,33 1728x1084, left in sight: none, over it: Orca@0 0,25 1728x1092")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func manyLeftoversAreCounted() {
+        let a = T.info(501, pid: T.other, CGRect(x: 100, y: 100, width: 100, height: 100))
+        let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main), inFront: [a], pid: T.pid, isOwnPart: { _ in false })
+        #expect(d.hasPrefix("window 0,33 1728x1084, left in sight: 0,200 1728x917 +3 more, over it: pid 911@0 100,100 100x100"))
+    }
+}
