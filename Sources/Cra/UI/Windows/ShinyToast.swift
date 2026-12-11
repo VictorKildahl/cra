@@ -79,6 +79,24 @@ final class ShinyToast {
     /// Between two buttons.
     static let buttonSpacing: CGFloat = 6
     /// A toast that stays until it is closed: an ✕ at its end, a round wash like the text button's.
+    /// Arc's accessory under the toast: "Edit the shortcut ↗" under the full-screen hint (#1512, tonibiocic's Arc 1.177
+    /// picture in Discussion #1511, measured against the 42 pt toast): a capsule of the toast's own fill, about 18 pt tall,
+    /// its right edge 12 pt in from the toast's, 2 pt under it; 9.5 pt semibold text 8 pt in, a ↗ 5 pt after it, 9 pt
+    /// to the end. It goes with the toast (its spring and pulse) and runs its action like the toast's button.
+    private let accessoryPill = CAGradientLayer()
+    private let accessoryLabel = CATextLayer()
+    private let accessoryGlyph = CALayer()
+    private var accessory: Action?
+    static let accessoryFont = NSFont.systemFont(ofSize: 9.5, weight: .semibold)
+    static let accessoryHeight: CGFloat = 18
+    static let accessoryGap: CGFloat = 2
+    static let accessoryInset: CGFloat = 12
+    static let accessoryLead: CGFloat = 8
+    static let accessoryTrail: CGFloat = 9
+    static let accessoryGlyphGap: CGFloat = 5
+    static let accessoryGlyphSize = CGSize(width: 7, height: 7)
+    /// How far below the pill the panel reaches for the accessory (0 without one).
+    private var below: CGFloat = 0
     private let closeButton = CALayer()
     private let closeGlyph = CALayer()
     private var persistent = false
@@ -153,6 +171,17 @@ final class ShinyToast {
         closeGlyph.contentsGravity = .center
         closeButton.addSublayer(closeGlyph)
         pill.addSublayer(closeButton)
+        accessoryPill.cornerCurve = .continuous
+        accessoryPill.borderWidth = 1
+        accessoryLabel.font = Self.accessoryFont
+        accessoryLabel.fontSize = Self.accessoryFont.pointSize
+        accessoryLabel.alignmentMode = .left
+        accessoryPill.addSublayer(accessoryLabel)
+        accessoryGlyph.contentsGravity = .resizeAspect
+        accessoryPill.addSublayer(accessoryGlyph)
+        accessoryPill.isHidden = true
+        // In the pill's own layer, below its bounds, so the toast's spring and pulse carry it.
+        pill.addSublayer(accessoryPill)
         view.layer?.addSublayer(pill)
         view.onHover = { [weak self] inside in self?.hovered(inside) }
         view.onClick = { [weak self] point in self?.clicked(at: point) }
@@ -163,13 +192,26 @@ final class ShinyToast {
     /// What the toast says now (`cra://debug?toastShown`).
     private(set) var text = ""
     /// The pill on the screen, without the panel's margin (`cra://debug?toastFrame`).
-    var frame: NSRect { panel.frame.insetBy(dx: Self.margin, dy: Self.margin) }
+    var frame: NSRect {
+        let f = panel.frame.insetBy(dx: Self.margin, dy: Self.margin)
+        return NSRect(x: f.minX, y: f.minY + below, width: f.width, height: f.height - below)
+    }
+
+    /// The panel's frame for the pill at `local` (window coordinates): the margin all round, and room under it for the
+    /// accessory.
+    private func panelFrame(_ local: NSRect, in window: NSWindow) -> NSRect {
+        let room = NSRect(x: local.minX, y: local.minY - below, width: local.width, height: local.height + below)
+        return window.convertToScreen(room.insetBy(dx: -Self.margin, dy: -Self.margin))
+    }
+
+    /// A point in the panel's view, in the pill's coordinates.
+    private func pillPoint(_ point: NSPoint) -> NSPoint { NSPoint(x: point.x - Self.margin, y: point.y - Self.margin - below) }
 
     /// A click on the middle of the pill through the event queue, as the pointer's (cra://debug?clickToast=1,
     /// scenario background-tab-toast). False when no toast is up to take it.
     func testClick() -> Bool {
         guard isShown, !panel.ignoresMouseEvents else { return false }
-        TestGesture.click(at: NSPoint(x: Self.margin + pill.bounds.width / 2, y: Self.margin + pill.bounds.height / 2), in: panel)
+        TestGesture.click(at: NSPoint(x: Self.margin + pill.bounds.width / 2, y: Self.margin + below + pill.bounds.height / 2), in: panel)
         return true
     }
 
@@ -181,7 +223,7 @@ final class ShinyToast {
                                          window: NSRect(origin: .zero, size: window.frame.size))
         // The window cuts it more or less than before: laid out again, its text ending in "…" or whole again.
         if local.width != pill.bounds.width, let colors { return layOut(page: page, in: window, colors: colors) }
-        panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
+        panel.setFrame(panelFrame(local, in: window), display: false)
     }
 
     /// Shows `text` at the top right of `page` (window coordinates) over `window`'s pages.
@@ -190,16 +232,20 @@ final class ShinyToast {
     /// `onClose`: the toast stays until its ✕ is pressed (or its action runs), and this is told
     /// then; something Cra has to be sure the user saw. Without it, the toast goes on its time.
     /// `second`: another text button after `action`'s (neither with a glyph).
-    func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil, page: NSRect,
-              in window: NSWindow, theme: SpaceTheme, onClose: (() -> Void)? = nil, onTap: (() -> Void)? = nil) {
-        show(text, keyCap: keyCap, action: action, second: second, page: page, in: window, colors: Self.colors(theme), onClose: onClose, onTap: onTap)
+    func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil,
+              accessory: Action? = nil, page: NSRect, in window: NSWindow, theme: SpaceTheme, onClose: (() -> Void)? = nil,
+              onTap: (() -> Void)? = nil) {
+        show(text, keyCap: keyCap, action: action, second: second, accessory: accessory, page: page, in: window,
+             colors: Self.colors(theme), onClose: onClose, onTap: onTap)
     }
 
-    /// `keyCap`: `text`, then the keys in a cap, then `after` (no button with it). `onTap`: the whole
-    /// toast is a button that runs it.
-    func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil, page: NSRect,
-              in window: NSWindow, colors: Colors, onClose: (() -> Void)? = nil, onTap: (() -> Void)? = nil) {
+    /// `keyCap`: `text`, then the keys in a cap, then `after` (no button with it). `accessory`: Arc's link under the
+    /// toast (with a cap too). `onTap`: the whole toast is a button that runs it.
+    func show(_ text: String, keyCap: (keys: String, after: String)? = nil, action: Action? = nil, second: Action? = nil,
+              accessory: Action? = nil, page: NSRect, in window: NSWindow, colors: Colors, onClose: (() -> Void)? = nil,
+              onTap: (() -> Void)? = nil) {
         self.action = action
+        self.accessory = accessory
         self.second = action?.symbol == nil ? action.flatMap { _ in second } : nil
         self.onTap = onTap
         persistent = onClose != nil
@@ -250,14 +296,15 @@ final class ShinyToast {
         let local = ToastPlacement.frame(size: CGSize(width: wantedWidth, height: height), page: page,
                                          window: NSRect(origin: .zero, size: window.frame.size))
         let width = local.width, cut = wantedWidth - local.width
-        panel.setFrame(window.convertToScreen(local.insetBy(dx: -Self.margin, dy: -Self.margin)), display: false)
+        below = accessory == nil ? 0 : Self.accessoryGap + Self.accessoryHeight
+        panel.setFrame(panelFrame(local, in: window), display: false)
         let scale = window.backingScaleFactor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         // Anchored at the top centre, where Arc's toast grows from.
         pill.anchorPoint = CGPoint(x: 0.5, y: 1)
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-        pill.position = CGPoint(x: Self.margin + width / 2, y: Self.margin + height)
+        pill.position = CGPoint(x: Self.margin + width / 2, y: Self.margin + below + height)
         // Top to bottom (a layer's y runs up).
         pill.colors = [colors.bottom.cgColor, colors.top.cgColor]
         pill.borderColor = colors.outline.cgColor
@@ -334,6 +381,28 @@ final class ShinyToast {
             let line = ceil(Self.buttonFont.ascender - Self.buttonFont.descender)
             secondLabel.frame = CGRect(x: 0, y: (Self.buttonHeight - line) / 2, width: secondWidth, height: line)
         }
+        accessoryPill.isHidden = accessory == nil
+        if let accessory {
+            let textWidth = ceil((accessory.title as NSString).size(withAttributes: [.font: Self.accessoryFont]).width)
+            let g = Self.accessoryGlyphSize
+            let w = Self.accessoryLead + textWidth + Self.accessoryGlyphGap + g.width + Self.accessoryTrail
+            let h = Self.accessoryHeight
+            accessoryPill.frame = CGRect(x: width - Self.accessoryInset - w, y: -Self.accessoryGap - h, width: w, height: h)
+            accessoryPill.cornerRadius = h / 2
+            accessoryPill.colors = [colors.bottom.cgColor, colors.top.cgColor]
+            accessoryPill.borderColor = colors.outline.cgColor
+            let line = ceil(Self.accessoryFont.ascender - Self.accessoryFont.descender)
+            accessoryLabel.frame = CGRect(x: Self.accessoryLead, y: (h - line) / 2, width: textWidth, height: line)
+            accessoryLabel.string = accessory.title
+            accessoryLabel.foregroundColor = colors.text.cgColor
+            accessoryLabel.contentsScale = scale
+            let config = NSImage.SymbolConfiguration(pointSize: 8, weight: .bold).applying(.init(paletteColors: [colors.text]))
+            accessoryGlyph.contents = NSImage(systemSymbolName: "arrow.up.right", accessibilityDescription: nil)?.withSymbolConfiguration(config)
+            accessoryGlyph.contentsScale = scale
+            accessoryGlyph.frame = CGRect(x: Self.accessoryLead + textWidth + Self.accessoryGlyphGap, y: (h - g.height) / 2,
+                                          width: g.width, height: g.height)
+            buttonTint = colors.text
+        }
         closeButton.isHidden = !persistent
         if persistent {
             let s = Self.closeSize
@@ -347,10 +416,11 @@ final class ShinyToast {
             buttonTint = colors.text
         }
         CATransaction.commit()
-        let clickable = action != nil || persistent || onTap != nil
+        let clickable = action != nil || accessory != nil || persistent || onTap != nil
         panel.ignoresMouseEvents = !clickable
-        view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height)
-        view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height)
+        view.handRect = onTap == nil ? .zero : NSRect(x: Self.margin, y: Self.margin + below, width: width, height: height)
+        // With an accessory, the room under the pill is the toast's too.
+        view.hitRect = !clickable ? .zero : NSRect(x: Self.margin, y: Self.margin, width: width, height: height + below)
     }
 
     private func scheduleHide() {
@@ -364,7 +434,7 @@ final class ShinyToast {
 
     /// The pointer on a toast with a button holds it up; leaving starts its time again.
     private func hovered(_ inside: Bool) {
-        guard isShown, action != nil || persistent || onTap != nil else { return }
+        guard isShown, action != nil || accessory != nil || persistent || onTap != nil else { return }
         if persistent {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
@@ -388,12 +458,14 @@ final class ShinyToast {
         let wash = buttonTint.withAlphaComponent(inside ? 0.16 : 0.1).cgColor
         button.backgroundColor = wash
         secondButton.backgroundColor = wash
+        // The accessory keeps the toast's fill; under the pointer its text is a shade brighter.
+        accessoryLabel.opacity = inside ? 1 : 0.92
     }
 
     /// The ✕'s round fill follows the pointer onto it and off it.
     private func moved(to point: NSPoint) {
         guard isShown, persistent else { return }
-        let local = NSPoint(x: point.x - Self.margin, y: point.y - Self.margin)
+        let local = pillPoint(point)
         let over = closeButton.frame.insetBy(dx: -4, dy: -4).contains(local)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -404,7 +476,12 @@ final class ShinyToast {
     /// `point` in the content view: the button runs its action and the toast goes.
     private func clicked(at point: NSPoint) {
         guard isShown else { return }
-        let local = NSPoint(x: point.x - Self.margin, y: point.y - Self.margin)
+        let local = pillPoint(point)
+        if let accessory, !accessoryPill.isHidden, accessoryPill.frame.insetBy(dx: -4, dy: -2).contains(local) {
+            dismiss()
+            accessory.run()
+            return
+        }
         if persistent, closeButton.frame.insetBy(dx: -4, dy: -4).contains(local) {
             let closed = onClose
             dismiss()
@@ -440,16 +517,17 @@ final class ShinyToast {
     /// The buttons' titles and whether the ✕ shows, for a scenario: "Once|Always|✕".
     var debugButtons: String {
         guard isShown else { return "" }
-        return ([action?.title, second?.title].compactMap { $0 } + (persistent ? ["✕"] : [])).joined(separator: "|")
+        return ([action?.title, second?.title, accessory.map { $0.title + " ↗" }].compactMap { $0 } + (persistent ? ["✕"] : []))
+            .joined(separator: "|")
     }
 
     /// A scenario presses the button with that title ("✕" for the close button), as a click would.
     func debugPress(_ title: String) -> Bool {
         guard isShown else { return false }
         let frame = title == "✕" && persistent ? closeButton.frame : title == action?.title ? button.frame
-            : title == second?.title ? secondButton.frame : nil
+            : title == second?.title ? secondButton.frame : title == accessory?.title ? accessoryPill.frame : nil
         guard let frame else { return false }
-        clicked(at: NSPoint(x: frame.midX + Self.margin, y: frame.midY + Self.margin))
+        clicked(at: NSPoint(x: frame.midX + Self.margin, y: frame.midY + Self.margin + below))
         return true
     }
 

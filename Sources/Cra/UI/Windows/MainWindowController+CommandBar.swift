@@ -433,13 +433,14 @@ extension MainWindowController {
     }
 
     /// Arc's toast at the top right of the page (ShinyToast): Cra's confirmations.
+    /// `accessory`: Arc's link under the toast ("Edit the shortcut ↗" under the full-screen hint, #1512).
     func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
-                   onTap: (() -> Void)? = nil) {
+                   accessory: ShinyToast.Action? = nil, onTap: (() -> Void)? = nil) {
         guard let window else { return }
         let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
         slowResponseToastTab = nil
         protectedVideoPromptUp = false
-        toast.show(text, keyCap: keyCap, action: action, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
+        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
     }
 
     /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),

@@ -165,10 +165,12 @@ extension MainWindowController {
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
-        } else if let toast = WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) {
-            // The user's own full screen (#1398): Arc says how to leave it, as for a page's.
-            CraLog.note("window notice: \(toast.text)")
-            showToast(toast.text)
+        } else if WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) != nil,
+                  let keys = app.bindings.exitKeys {
+            // The user's own full screen (#1398): Arc says how to leave it, as for a page's, with Exit's keys (#1512).
+            let text = ExitShortcut.entryText(keys: keys)
+            CraLog.note("window notice: \(text)")
+            showToast(text)
         }
         runAfterFullScreen()
         holdSidebarOpenIfEmpty()
