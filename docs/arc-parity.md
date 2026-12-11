@@ -307,6 +307,9 @@ moves by one row, not by a row per tab. Folded, the drop is found on the list as
 (`SidebarDragGap.folds`, `SidebarDragGap.stack`, `SidebarDragGap.stackTitle`, scenario sidebar-drag-picked-stack). Here
 Cra differs from both: Arc 1.177 keeps the picked rows in place under a stack
 with the count, and Dia 1.60.1 floats the pressed row alone with the count (measured 10 Dec 2026, with 3 picked tabs).
+Off cards the drag is Arc's: the same stack with its count and its words floats on the row's own drag card, the picked
+rows stay in place, dimmed, no gap opens, and Arc's line shows where they land (`SidebarDragGap.look`, scenario
+sidebar-drag-picked-stack).
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
