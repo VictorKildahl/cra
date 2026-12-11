@@ -159,8 +159,9 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     func rootContainer(of: UUID) -> TestRoot? { nil }
     /// The slot below a link's source tab (#532); CraCore's LinkTabPlacementTests pin where it is.
     struct LinkSlot { let parent: UUID; let index: Int }
-    /// The slots asked for, in order, each answered with `linkSlot` (nil: where new tabs go).
-    var linkSlotRequests: [(source: UUID, afterEarlierLinks: Bool)] = []
+    /// The slots asked for, in order, each answered with `linkSlot` (nil: where new tabs go), with the space whose Today a
+    /// pinned tab's or a favorite's later links line up in.
+    var linkSlotRequests: [(source: UUID, afterEarlierLinks: Bool, space: UUID?)] = []
     var linkSlot: LinkSlot?
     /// Settings ▸ Links ▸ "Group links you ⌘-click" (#999) is off in these tests: no link is grouped.
     func linkGroupSlot(for source: UUID) -> LinkSlot? { nil }
@@ -174,8 +175,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         return groupLinkClick
     }
 
-    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool) -> LinkSlot? {
-        linkSlotRequests.append((source, afterEarlierLinks))
+    func linkTabSlot(below source: UUID, afterEarlierLinks: Bool, space: UUID? = nil) -> LinkSlot? {
+        linkSlotRequests.append((source, afterEarlierLinks, space))
         return linkSlot
     }
     /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup), or on cards where new tabs go in any group (inGroup): the sources

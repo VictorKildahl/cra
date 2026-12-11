@@ -1,0 +1,66 @@
+# A pinned tab's ⌘-clicked links line up in Today as Arc 1.177.0 reads them: pin ⌘-clicks one and two, one ⌘-clicks 1a
+# and 1b, and pin ⌘-clicks three, and Today reads one, 1a, 1b, two, three above the tab other. The first link opens where
+# new tabs go, the top of Today; each later one goes after the list of the newest tab pin opened there. "Open background
+# tabs below the current tab" is on. The order is CraCore's (LinkTabPlacementTests aPinnedTabsLinksLineUpInToday) and the
+# store's (StoreTests pinnedLinkTabsLineUpInToday); this checks that the engine's ⌘-click reaches them.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "backgroundTabsBelowCurrent": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=other
+expect-log n=other HTTP
+cra://open?url=${PAGE}?n=pin
+expect-log n=pin HTTP
+wait 1
+cra://action/pinTab
+wait 1
+cra://debug?todayOrder=pinned
+expect-log today order pinned: \S+n=other$
+
+# pin ⌘-clicks one, which goes where new tabs go, and two, which goes after it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=one',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed one'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed one"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=one HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=two',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed two'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed two"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=two HTTP
+wait 1
+cra://debug?todayOrder=two
+expect-log today order two: \S+n=one \| \S+n=two \| \S+n=other$
+cra://debug?selectedTab=still
+expect-log selected tab still: \S+n=pin$
+
+# one ⌘-clicks 1a and 1b: right below one.
+cra://debug?selectTab=n=one
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1a',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed 1a'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1a"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1a HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1b',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed 1b'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1b"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1b HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=other$
+
+# pin ⌘-clicks three: after two, the newest tab it opened in Today. Before, it went to the top.
+cra://debug?selectTab=n=pin
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=three',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed three'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed three"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=three HTTP
+wait 1
+cra://debug?todayOrder=sketch
+expect-log today order sketch: \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=three \| \S+n=other$
+cra://debug?selectedTab=pinned
+expect-log selected tab pinned: \S+n=pin$
+reject-log fault:

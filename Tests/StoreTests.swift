@@ -147,6 +147,8 @@ enum StoreTests {
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
             { pinnedLinkGroupsGather() },
+            { aClosedTabsLinksEndItsOpenersList() },
+            { pinnedLinkTabsLineUpInToday() },
             { aCommandClickGroupThatGetsAFolderStays() },
             { try arcSplitViewsImportAsSplits() },
             { try arcSpaceWithoutAnIconImportsAsADot() },
@@ -3174,6 +3176,52 @@ enum StoreTests {
         expect(store.item(v4.id)?.parentID == store.item(v5.id)?.parentID && store.item(v5.id)?.parentID.flatMap(store.item)?.title == "Group 1",
                "and the one after gathers it into a new Group 1")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    /// A opens 1 and 2, 1 opens 1a and 1b, A opens 3, and 1 closes. 1a and 1b are no longer in A's list, so A's next
+    /// link goes right below A, above them, as Arc 1.177.0 puts it (LinkTabPlacement.afterList). Its Archive entry, which
+    /// says A opened 1, doesn't keep them in the list.
+    @MainActor
+    private static func aClosedTabsLinksEndItsOpenersList() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Closed opener", emoji: "🔗", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Closed opener") }
+        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        func click(from tab: UUID, _ url: String) -> SidebarItem? {
+            guard let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true) else { return nil }
+            return store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: tab)
+        }
+        let a = store.createTab(url: "https://a.example/", in: sid, select: false)
+        guard let one = click(from: a.id, "https://one.example/"), click(from: a.id, "https://two.example/") != nil,
+              click(from: one.id, "https://one.example/a") != nil, click(from: one.id, "https://one.example/b") != nil,
+              click(from: a.id, "https://three.example/") != nil else { return expect(false, "set up: A's links have a slot below it") }
+        store.archiveTab(one.id, reason: .manual)
+        let at = store.children(of: today).map(\.id).firstIndex(of: a.id) ?? -1
+        let slot = store.linkTabSlot(below: a.id, afterEarlierLinks: true)
+        expect(slot?.parent == today && slot.map { $0.index - at } == 1, "A's next link goes right below A, above 1a")
+    }
+
+    /// A pinned tab's links line up in its space's Today, as Arc 1.177.0 reads them: the first goes where new tabs go, and
+    /// with P ⌘-clicking 1 and 2, 1 ⌘-clicking 1a and 1b, and P ⌘-clicking 3, Today reads 1, 1a, 1b, 2, 3.
+    @MainActor
+    private static func pinnedLinkTabsLineUpInToday() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Pinned links", emoji: "📌", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Pinned links") }
+        let p = store.createTab(url: "https://pinned.example/", in: sid, pinned: true, select: false)
+        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        func click(from tab: UUID, _ url: String) -> UUID {
+            let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true)
+            return store.createTab(url: url, in: sid, select: false, parent: slot?.parent, index: slot?.index, referrer: tab).id
+        }
+        expect(store.linkTabSlot(below: p.id, afterEarlierLinks: true) == nil, "the first link goes where new tabs go")
+        let one = click(from: p.id, "https://one.example/")
+        let two = click(from: p.id, "https://two.example/")
+        let oneA = click(from: one, "https://one.example/a"), oneB = click(from: one, "https://one.example/b")
+        let three = click(from: p.id, "https://three.example/")
+        let order = store.children(of: today).map(\.id)
+        let at = order.firstIndex(of: one) ?? order.endIndex
+        expect(Array(order[at...].prefix(5)) == [one, oneA, oneB, two, three], "Today reads 1, 1a, 1b, 2, 3")
     }
 
     /// Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group that gets a folder inside it, by New Folder Inside or
