@@ -1,0 +1,20 @@
+# promise: #1519
+# A confirmation asked for from the floating sidebar (Delete Live Folder, a share warning) hangs on the browser window,
+# as Arc's does, not on the sidebar's narrow panel: there AppKit widened the panel's window to fit the sheet, so the
+# browser window shrank from full size, and the sheet flickered with the panel as the pointer went over it, too fast to
+# click (GitHub #1519, ikoshura, 0.1.70).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=floating-dialog
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?dialogOverFloating=delete
+wait 2
+expect-log dialog over floating delete: on=browser frame kept=1
+cra://debug?answerDialog=Cancel
+expect-log dialog Delete your .* Live Folder\? answered Cancel
+cra://debug?floatingSidebar=release

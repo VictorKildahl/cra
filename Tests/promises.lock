@@ -3283,6 +3283,9 @@
 #1514  Tests/Scenarios/sidebar-click-closes-site-controls.scenario  1fa1da09b120
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
+#1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
+#1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
+#1519  Tests/Scenarios/floating-sidebar-dialog-on-window.scenario  9e25b3000b0d
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::aPreviewStillHangingFromAHiddenSidebarIsTakenAway  82e79dd2decf
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::offScreenItGoesWithoutAFade  7b134ee4c8a2
 #1527  Tests/Scenarios/folder-preview-floating-hide.scenario  27538f7b7b26
