@@ -9,6 +9,10 @@ final class CommandTextField {
     let controller: CommandBarController
     let field: NSTextField
     private let coordinator: Coordinator
+    /// A placeholder of the host's own in place of the bar's (the home page keeps its "Search or enter address").
+    var placeholderOverride: NSAttributedString? {
+        didSet { if let p = placeholderOverride { field.placeholderAttributedString = p } }
+    }
 
     init(controller: CommandBarController) {
         self.controller = controller
@@ -27,12 +31,13 @@ final class CommandTextField {
     }
 
     func update() {
-        Self.update(field, controller: controller, coordinator: coordinator)
+        if let p = placeholderOverride, field.placeholderAttributedString != p { field.placeholderAttributedString = p }
+        Self.update(field, controller: controller, coordinator: coordinator, keepsPlaceholder: placeholderOverride != nil)
         // A completion needs the field's editor, which exists once the field is first responder
         // (made so on the next turn when the bar opens): apply what is pending again then.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            Self.update(self.field, controller: self.controller, coordinator: self.coordinator)
+            Self.update(self.field, controller: self.controller, coordinator: self.coordinator, keepsPlaceholder: self.placeholderOverride != nil)
         }
     }
 
@@ -64,9 +69,10 @@ final class CommandTextField {
         ])
     }
 
-    private static func update(_ field: NSTextField, controller: CommandBarController, coordinator coord: Coordinator) {
+    private static func update(_ field: NSTextField, controller: CommandBarController, coordinator coord: Coordinator,
+                               keepsPlaceholder: Bool = false) {
         // Runs on every keystroke: rebuild the placeholder only when its text changes.
-        if field.placeholderAttributedString?.string != controller.placeholder {
+        if !keepsPlaceholder, field.placeholderAttributedString?.string != controller.placeholder {
             field.placeholderAttributedString = placeholder(controller.placeholder, size: field.font?.pointSize ?? 18)
         }
         if coord.appliedVersion != controller.fieldTextVersion {
@@ -214,7 +220,7 @@ final class CommandTextField {
                 controller.commitInSplit()
                 return true
             case #selector(NSResponder.cancelOperation(_:)):
-                if controller.scope != nil { controller.cancelScope() } else { controller.close() }
+                if controller.scope != nil { controller.cancelScope() } else { controller.escape() }
                 return true
             case #selector(NSResponder.insertTab(_:)) where controller.enterScope():
                 return true

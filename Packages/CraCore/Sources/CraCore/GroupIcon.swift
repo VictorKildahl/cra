@@ -24,10 +24,11 @@ public enum GroupIcon: Equatable, Sendable {
     ///    group starts with.
     /// 1. The icon saved on the group, `groupIconKey`. An emoji picked for the group by any means is saved there, so it
     ///    shows by this rule and a later pick replaces it.
-    /// 2. For a ⌘-click group, the tab clicked from: the pinned tab or favorite whose links it holds
-    ///    (`linkGroupSource`), or else its first tab, which is the tab clicked from when a Today tab started it.
-    /// 3. Its first tab, in sidebar order, the first in a split or in a group inside it too.
-    /// With `siteIcons` off (Site icons on folders) rules 2 and 3 give Arc's folder, as an empty group does.
+    /// 2. Its first tab, in sidebar order, the first in a split or in a group inside it too. A ⌘-click group shows its
+    ///    first tab too: the tab clicked from when a Today tab started it, its first link when a pinned tab or a favorite
+    ///    did. That pinned tab or favorite is not in the group, so its logo would name none of the group's pages, and
+    ///    Dia 1.61.0 shows no site's logo on such a group either.
+    /// With `siteIcons` off (Site icons on folders) rule 2 gives Arc's folder, as an empty group does.
     /// A tab shows as its own row does: an easel with no icon picked shows Easel's glyph. Only a folder or a ⌘-click
     /// group in Today or in Pinned, at any depth, and only on cards; anything else is `.folder`. Change Icon… on a group
     /// that shows one of these opens a tab's Emoji | Icon picker, whose pick is the group's icon.
@@ -47,7 +48,7 @@ public enum GroupIcon: Equatable, Sendable {
 
     /// A pick in a group's Change Icon… on cards (#1426).
     public enum Choice: Equatable, Sendable {
-        /// The picker's Remove: the icon the group starts with again, its first tab's logo (rule 2 or 3 of `shown`).
+        /// The picker's Remove: the icon the group starts with again, its first tab's logo (rule 2 of `shown`).
         case logo
         /// Arc's folder glyph, the folder that opens and closes.
         case folder
@@ -68,7 +69,7 @@ public enum GroupIcon: Equatable, Sendable {
         return old == group.groupIconKey ? nil : old
     }
 
-    /// What `group` shows without the folder picked: rules 1 to 3 of `shown`.
+    /// What `group` shows without the folder picked: rules 1 and 2 of `shown`.
     static func logo(_ group: SidebarItem, item: (UUID) -> SidebarItem?, cards: Bool, siteIcons: Bool) -> GroupIcon {
         guard cards, group.isFolder, !group.isLiveFolder, !group.isTabGroup else { return .folder }
         switch section(of: group, item: item) {
@@ -77,7 +78,6 @@ public enum GroupIcon: Equatable, Sendable {
         }
         if let key = group.groupIconKey { return .picked(key) }
         guard siteIcons else { return .folder }
-        if group.isLinkGroup, let source = group.linkGroupSource.flatMap(item), let t = source.tab { return row(source.id, t) }
         guard let first = firstTab(in: group, item: item), let t = first.tab else { return .empty }
         return row(first.id, t)
     }

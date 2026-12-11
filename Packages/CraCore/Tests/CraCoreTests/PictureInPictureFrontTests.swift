@@ -78,6 +78,33 @@ struct PictureInPictureFrontTests {
                                                        browserWindowElsewhere: true))
     }
 
+    /// A link from another app opens in Little Cra on that app's Space, with a video in Picture in Picture and the browser
+    /// window in full screen on another Space: the Little Window is Cra's window on screen, so the browser window stays
+    /// where it is, and so does the user. Other panels still don't count, nor a Little Window macOS doesn't show here.
+    @Test func aLittleWindowOnScreenKeepsTheBrowserWindowOnItsSpace() {
+        let little = PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: true, takesMain: true, panel: true,
+                                                               littleWindow: true, pictureInPicture: false)
+        #expect(little)
+        #expect(!PictureInPictureFront().raisesBrowserWindowComingForward(videoOut: true, pointerDown: false,
+                                                                          craWindowOnScreen: little, browserWindowElsewhere: true))
+        // A browser window or Settings, as before.
+        #expect(PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: true, takesMain: true, panel: false,
+                                                          littleWindow: false, pictureInPicture: false))
+        // A command bar or a menu, the Picture in Picture window (on every Space).
+        #expect(!PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: true, takesMain: true, panel: true,
+                                                           littleWindow: false, pictureInPicture: false))
+        #expect(!PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: true, takesMain: true, panel: true,
+                                                           littleWindow: false, pictureInPicture: true))
+        // A Little Window on another Space, or not shown.
+        #expect(!PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: false, takesMain: true, panel: true,
+                                                           littleWindow: true, pictureInPicture: false))
+        #expect(!PictureInPictureFront.isCraWindowOnScreen(shown: false, onActiveSpace: true, takesMain: true, panel: true,
+                                                           littleWindow: true, pictureInPicture: false))
+        // A Peek never becomes main: it is part of its browser window, which counts on its own.
+        #expect(!PictureInPictureFront.isCraWindowOnScreen(shown: true, onActiveSpace: true, takesMain: false, panel: true,
+                                                           littleWindow: true, pictureInPicture: false))
+    }
+
     /// Settings open and another app in front: the press brought Cra forward with only its browser windows put behind
     /// that app, and Settings came up over it. Every window of Cra's that app covers stays behind, and goes back in the
     /// backmost first, so they keep their order among themselves.

@@ -193,7 +193,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "allowAppleEventsJavaScript", "perfHidesSiteNames",
         "autoHideToolbar", "autoHideLittleWindowToolbar", "autoHidePeekToolbar", "commandBarSiteColor", "sidebarSide", "edgeToEdgeRoundedCorners", "pageMargin", "darkenWebsites", "translucentSidebar", "floatingSidebarOutline", "nowPlayingTint", "nowPlayingStyle", "sidebarPlayer", "commandBarRecentRows", "commandBarRows",
         "sidebarDensity", "tabHeight", "tabTextSize", "showSpaceHeader", "folderCards", "siteIconsOnFolders", "moreFolderIcons", "groupCommandClickedLinks", "switchTabsFromBehind", "fadeUnloadedPinnedTabs", "fadeUnloadedTodayTabs", "resetPinnedTabsOnLaunch", "loadPinnedTabsOnLaunch", "suggestionsUnderToolbarAddress", "showReaderButton", "showLoadedTabsInClosedFolders", "swipeBetweenSpaces", "autoPictureInPictureOnSpaceSwitch", "narrowSidebar", "favoritesPerRow", "stretchLastFavoritesRow", "revealHiddenSidebarAtOnce", "tabHoverCard",
-        "sidePanelHeaderAbove", "extensionPopupsAttachedToIcon", "appLinks", "libraryClickBesideCloses", "optionShiftClickOpensTabInGroup",
+        "sidePanelHeaderAbove", "extensionPopupsAttachedToIcon", "appLinks", "libraryClickBesideCloses", "optionShiftClickOpensTabInGroup", "newTabOpens",
         "readerFont", "readerTextSize", "readerWidth", "readerTheme",
     ]
 
@@ -204,7 +204,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "developerHosts", "disabledDefaultDeveloperHosts", "ignoreCacheHosts", "autoPictureInPictureSites", "keepActiveSites", "linkRoutes", "mediaFolders", "mediaHidden",
         "downloadLocations", "newDocumentApps", "profileAutoArchive", "hasSeenImportPrompt", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated", "splitStacksDefaultMigrated",
         "autoArchiveDays", "sendAnonymousData", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
-        "recentGroupColors",
+        "recentGroupColors", "homeHiddenSites", "homePage",
     ]
 
     public static func changedSettings(_ settings: AppSettings) -> [String: String] {

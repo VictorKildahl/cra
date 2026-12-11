@@ -40,6 +40,20 @@ public enum CommandBarClosing: Equatable, Sendable {
         craActive && takesKeysBack(secondsOpen: secondsOpen, byClick: byClick)
     }
 
+    /// What takes the keys when Cra comes back to the front with the bar still open (GitHub #551).
+    public enum ComingBack: Equatable, Sendable {
+        /// The bar's panel, brought to the front over its window.
+        case panel
+        /// The home page's search field: the bar drawn in the page has no panel to bring back.
+        case pageField
+    }
+
+    /// Where the keys go when Cra comes back with the bar open: to its field in the page when the bar is the home page's
+    /// own search (its panel was never placed, and brought to the front it showed in the screen's corner), else to its panel.
+    public static func keysOnCraBack(barInPage: Bool) -> ComingBack {
+        barInPage ? .pageField : .panel
+    }
+
     /// True when the bar's window takes the keys back and focuses its page. Never from another
     /// window that took them (GitHub #429): Arc leaves them where the click put them.
     public var barsWindowTakesKeys: Bool {

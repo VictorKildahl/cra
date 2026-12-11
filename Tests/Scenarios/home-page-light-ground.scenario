@@ -1,0 +1,62 @@
+# The home page draws light or dark by how light its ground is drawn (Victor, 10 Dec 2026). With New Tab ▸ Home Page on a
+# dark appearance the card lays #121212 at half or more over the space's colour, so the page stays dark on a pale theme
+# too and the light around the bar reads white: navy and pale draw dark on it, the pale space's veil darker (white text
+# needs it). A space on Light keeps the white card and draws light. With New Tab ▸ Command Bar a window with no tab keeps
+# Arc's empty card: a pale theme on a space set to Dark keeps its pale colours under the faint veil, and the page there is
+# light (dark text, a light search box). A black space keeps a grey mark and light, not a red one.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000003","A0000000-0000-0000-0000-000000000004"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Navy","emoji":"\ud83c\udfa8","theme":{"colors":["#1B2A4A","#1B2A4A"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#1B2A4A","solid":true,"key":["#1B2A4A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Pale","emoji":"\ud83c\udfa8","theme":{"colors":["#F2EAE4","#F2EAE4"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#F2EAE4","solid":true,"key":["#F2EAE4"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000003","title":"Green","emoji":"\ud83c\udfa8","theme":{"colors":["#2E8B57","#2E8B57"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#2E8B57","solid":true,"key":["#2E8B57"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000031","pinnedContainerID":"C0000000-0000-0000-0000-000000000032","todayContainerID":"C0000000-0000-0000-0000-000000000033","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000004","title":"Black","emoji":"\ud83c\udfa8","theme":{"colors":["#1A1A1A","#1A1A1A"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#1A1A1A","solid":true,"key":["#1A1A1A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000041","pinnedContainerID":"C0000000-0000-0000-0000-000000000042","todayContainerID":"C0000000-0000-0000-0000-000000000043","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000031","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000032","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000033","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000003"}}}}},{"id":"C0000000-0000-0000-0000-000000000041","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000042","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}},{"id":"C0000000-0000-0000-0000-000000000043","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000004"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePage=navy
+expect-log home page navy: shown=1 on=none light=0 
+cra://debug?homePageGround=navy
+expect-log home page ground navy: dim=0\.50 light=0 card=18,18,18,0\.50
+cra://action/space2
+wait 1
+cra://debug?homePageGround=pale
+expect-log home page ground pale: dim=0\.5[1-9] light=0 card=18,18,18,0\.5[1-9]
+cra://action/space3
+wait 1
+cra://debug?homePageGround=green
+expect-log home page ground green: dim=- light=1 card=255,255,255,0\.65
+cra://debug?newTabOpens=commandBar
+expect-log new tab opens: commandBar
+cra://action/space2
+wait 1
+cra://debug?homePageGround=pale-commandbar
+expect-log home page ground pale-commandbar: dim=- light=1 card=255,255,255,0\.35
+cra://action/space1
+wait 1
+cra://debug?homePageGround=navy-commandbar
+expect-log home page ground navy-commandbar: dim=- light=0 card=255,255,255,0\.
+cra://debug?newTabOpens=homePage
+expect-log new tab opens: homePage
+cra://debug?homePageGround=navy-again
+expect-log home page ground navy-again: dim=0\.50 light=0 card=18,18,18,0\.50 accent=#[0-9A-F]{6}
+# A black space's mark and light stay grey (Victor, 10 Dec 2026: a pink C on #1A1A1A): its colour has no hue to push.
+cra://action/space4
+wait 1
+cra://debug?homePageGround=black
+expect-log home page ground black: dim=0\.50 light=0 card=18,18,18,0\.50 accent=#ADADAD
+# A New Tab keeps its look when Settings goes to Command Bar while it's open (Victor, 11 Dec 2026: its background changed).
+cra://action/space1
+wait 1
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newTab
+wait 2
+cra://debug?homePage=newtab
+expect-log home page newtab: shown=1 on=newtab
+cra://debug?homePageGround=newtab
+expect-log home page ground newtab: dim=0\.50 light=0 card=18,18,18,0\.50
+cra://debug?newTabOpens=commandBar
+wait 1
+cra://debug?homePageGround=newtab-commandbar
+expect-log home page ground newtab-commandbar: dim=0\.50 light=0 card=18,18,18,0\.50
+# ⌘T there is Arc's bar over the page now (Victor, 11 Dec 2026: it stayed on the New Tab's own search).
+cra://action/newTab
+wait 1
+cra://debug?homePage=newtab-commandbar-cmdt
+expect-log home page newtab-commandbar-cmdt: shown=1 on=newtab .* bar=1 onBox=0 inPage=-

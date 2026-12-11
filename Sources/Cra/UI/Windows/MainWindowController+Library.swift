@@ -318,7 +318,9 @@ extension MainWindowController {
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()
         }
-        f.didHide = { [weak self] in
+        f.didHide = { [weak self, weak f] in
+            // A folder's preview hanging from it goes with it, not back with the next reveal (#1527).
+            FolderPreviewController.shared.hostGoesAway(f?.panelWindow)
             self?.floatingOpenedByKey = false
             self?.floatingRevealedAt = nil
         }

@@ -73,6 +73,16 @@ public struct PictureInPictureFront: Equatable, Sendable {
         videoOut && !pointerDown && !inFrontForWindow && !craWindowOnScreen && browserWindowElsewhere
     }
 
+    /// Whether one of Cra's windows is its window on the Space on screen, for raisesBrowserWindowComingForward: shown on
+    /// that Space, one AppKit can make main, and not the Picture in Picture window, which is on every Space. Panels (a
+    /// command bar, a menu) don't count, but a Little Window does: it is a panel so it can open over another app's
+    /// full-screen Space (#186). Counted as none, a link from another app opened Little Cra there with a video out, Cra
+    /// brought its browser window forward as it came forward, and macOS left the Little Window for that window's Space.
+    public static func isCraWindowOnScreen(shown: Bool, onActiveSpace: Bool, takesMain: Bool, panel: Bool,
+                                           littleWindow: Bool, pictureInPicture: Bool) -> Bool {
+        shown && onActiveSpace && takesMain && !pictureInPicture && (!panel || littleWindow)
+    }
+
     /// One of Cra's windows as Cra comes forward for the Picture in Picture window.
     public struct OwnWindow: Equatable, Sendable {
         public var number: Int

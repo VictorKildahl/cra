@@ -61,6 +61,7 @@ or Arc-only service), per CONTRIBUTING.md.
 | Max: Instant Links | ⌘T, Settings ▸ Max | done | Shift-Return on a search in ⌘T, on the Mac's Apple Intelligence (#407): the "Searching the web for you…" row with Arc's spinning flower, then the top Google results as tabs, a split or a folder, placed as Arc places them. Only the queries leave the Mac, to the search engine. Differences: counts the phrase states are honoured (Arc ignores them), only the top result opens otherwise (Arc often opens every result on the page), a split holds at most 4 panes, a model that fails falls back to searching the phrase as typed, and there is no Brave fallback: when Google's page can't be read Cra opens Google's results page for that search (one tab, whatever the count), and an incognito space or another engine opens that engine's results page, one per search (arc-reverse-engineering.md). |
 | Max: ChatGPT in the Command Bar, New ChatGPT Message ⌥⌘G | ⌘T, ⌥⌘G, Settings ▸ Max | done | Victor asked for it as in Arc (#828, 27 Nov 2026). Off by default; "chatg" + Tab scopes ⌘T to ChatGPT ("Ask ChatGPT  Tab", pill in Arc's #75A99C, "Send a Message…"), a question gets the "Ask ChatGPT" row third, ⌥⌘G opens the bar scoped (the plain bar when off). The message opens chatgpt.com/?q= as a new tab, as a site search does; Cra itself sends nothing to OpenAI. Measured live on Arc 1.174 (arc-reverse-engineering.md). Arc 1.174's own Return in that scope opened nothing in two tries (presumably a remote gate), so where it opens follows Arc's other site searches. |
 | Focus on a space from the command bar | ⌘T, typing a space's name | done, plus word starts (Cra's own) | Arc lists "Focus on <space>" when the typed text starts the space's whole name. Seen in Arc on 5 Dec 2026: "RT" lists the web search first and Focus on RT second, and "RT " (a space after the name) lists Focus on RT first; with spaces RNDM and RNDM EU, "RNDM" lists both after the search, and "RNDM " lists the exact name first. Cra lists the row first and selects it once two letters name a space, with or without the space after it (#911), also before a tab whose address the text completes; before a command the text names ("library", Open Library…) only with a space after whole words of the name ("library ", but not "print " for Printing). Cra goes past Arc: each typed word starts a word of the name, in order, from its first word, so "lo s" and "lo spac ne" find LONG SPACE NEME. A word from inside the name ("space") never puts that space first, so a search that shares a word with a space keeps Return. With several matches the exact name wins, then the shortest (`CommandBarRanking.leadingSpace` and `firstRow`, scenario command-bar-space-first). |
+| Empty card / New Tab: the home page (*Cra's own, after Dia*) | a window with no tab, ⌘T | done | Victor asked for it (4 Dec 2026): Arc leaves the card of a window with no tab blank. Cra draws its home page there (`HomePage`): a search and, once turned on, a row of the sites added to it (right-click ▸ Add Website…; only those, nothing from history, centred however few: `HomeSites.row`, Victor 11 Dec 2026), drawn as Rise, Victor's pick of five (5 Dec 2026): the Cra mark rising from behind a tall bar, a light round the bar, the sites as a row of small cards under it (`RiseLayout`, `HomeMark`; springs in `HomeMotion`). A click, a letter typed or ⌘T opens the window's own command bar in the page: its field takes the keys there and its rows grow in the page, no panel. Settings ▸ General ▸ "New tab opens": Command Bar (Arc's, the default) or Home Page, where ⌘T makes a New Tab that shows the page, as Dia's ⌘T does; Escape with nothing typed closes it, and a New Tab left empty closes when another tab is selected. A split's empty pane keeps Arc's bar. Scenario `home-page`. |
 
 ## 2. Menu bar and shortcuts
 
@@ -162,7 +163,7 @@ holds tabs from two or more sites gets one emoji, once, that the Mac's Apple Int
 titles, two seconds after, so the pages have their titles. The model gets the titles and nothing else, and nothing
 leaves the Mac. Tabs that join or leave later do not change it, an icon the person picks in Change Icon… replaces it,
 and a group that held two sites when Cra started, or when the switch came on, is not new. A ⌘-click group, a Tidy Tabs
-group and a live folder get none: they show the tab clicked from or keep their glyph. A folder in Pinned gets none
+group and a live folder get none: they show their first tab or keep their glyph. A folder in Pinned gets none
 there, where it shows its first tab's logo; let go in Today it is a new group there, and so is a ⌘-click group that
 becomes the person's, by a name typed or a group put inside it. Without Apple Intelligence a group shows its first
 tab's logo (`GroupEmoji`, `GroupEmojiService`, scenarios tab-group-emoji and tab-group-emoji-off).
@@ -227,6 +228,12 @@ Cra's own, not in Arc: Settings ▸ General ▸ "Reopen tabs without switching t
 open; a tab closed while open comes back open. Off, Cra does what Arc does: whatever ⇧⌘T or ⌘Z brings back opens
 (`ReopenClosedTab.Decision.selects`, StoreTests `reopenClosedTabKeepingTheSelection`, scenario
 reopen-closed-tab-unselected). Which tab closed unopened isn't saved, so after a relaunch every tab comes back open.
+
+Cra follows Dia 1.60.1 here, not Arc 1.177: after one ⌘W on tabs picked with ⌘/⇧-click, one ⇧⌘T or ⌘Z brings back all of
+them, each in its place. Arc brings them back one per press. They come back as the ⌘W found them: the tab that was in front
+is in front again, and all of them are picked, so a second ⌘W closes them together again (Cra's own: which tab Dia puts in
+front, and whether it picks them, isn't measured). The picks aren't saved, so after a relaunch they come back one per press
+(`ReopenClosedPicks`, scenario reopen-closed-tab-picks).
 
 Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026): Settings ▸ Tabs ▸ "Fit more in a narrow
 sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
@@ -299,6 +306,17 @@ high, 2 pt more than the row's own fill, and in the width and indent of the leve
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
 on into another Space's list at the sidebar's edge or into another window's sidebar (scenario
 sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
+Picked tabs float as one stack with their count: the pressed row in front, a card behind it, and a red badge with the
+count on its top right corner, and the row names the picked tabs in list order in its title's place, "B, C, D". Up to 4
+leave the list and open a gap as tall as all of them, as in Dia; 5 or more fold into the stack, as in Arc: two cards
+sit behind the row, it names the first and counts the rest, "B and 11 more", and their gap is one row tall, so the list
+moves by one row, not by a row per tab. Folded, the drop is found on the list as it is drawn with the picks folded
+(`SidebarDragGap.folds`, `SidebarDragGap.stack`, `SidebarDragGap.stackTitle`, scenario sidebar-drag-picked-stack). Here
+Cra differs from both: Arc 1.177 keeps the picked rows in place under a stack
+with the count, and Dia 1.60.1 floats the pressed row alone with the count (measured 10 Dec 2026, with 3 picked tabs).
+Off cards the drag is Arc's: the same stack with its count and its words floats on the row's own drag card, the picked
+rows stay in place, dimmed, no gap opens, and Arc's line shows where they land (`SidebarDragGap.look`, scenario
+sidebar-drag-picked-stack).
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
@@ -310,9 +328,12 @@ at the group's top, open, its name ready to type, with each closed group around 
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
 then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today or in Pinned shows a
 site's logo, not a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
-folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too, and for a ⌘-click group the
-tab clicked from, the pinned tab or favorite whose links it holds; a group with nothing in it shows a dashed square
-(`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same icon. The icon picked is
+folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too; a group with nothing in it
+shows a dashed square (`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same
+icon. A ⌘-click group shows its first tab too: the tab clicked from when a Today tab started it, and its first link when
+a pinned tab or a favorite did, not that tab's logo, as the tab is not in the group. Dia 1.61.0 shows its plain group
+glyph, no site's logo, on a ⌘-click group from a pinned tile or a Today tab (measured 11 Dec 2026); Arc 1.177.0 makes no
+⌘-click group, and opens the links loose at the top of Today. The icon picked is
 saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
 goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
 when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives

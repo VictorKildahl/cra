@@ -1049,6 +1049,10 @@ class SidebarRowView: NSView {
         return rep
     }
 
+    /// A stack's floating row names its picked tabs in its title's place (SidebarDragGap.stackTitle): the row shows
+    /// `title` and gives back the title it showed, to put back after its shots. nil for a row with no title to swap.
+    func swapTitle(_ title: String) -> String? { nil }
+
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
@@ -1318,6 +1322,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     var tidyTitleLayout: TidyTitleLayout {
         layoutSubtreeIfNeeded()
         return TidyTitleLayout(label: titleLabel, inset: SidebarText.inset)
+    }
+
+    override func swapTitle(_ title: String) -> String? {
+        let shown = titleLabel.stringValue
+        titleLabel.stringValue = title
+        return shown
     }
 
     func apply(_ m: TabRowModel) {
@@ -4267,8 +4277,8 @@ final class GroupChevronView: NSView {
 /// cra://debug?groupIcons=: "<title>=<icon>", a folder header's icon named from the picture its row draws, not from the
 /// rule that chose it (GroupIcon), so a scenario checks what shows: "folder" for Arc's glyph, "empty" for an empty
 /// group's slot, "globe" for the globe drawn while no picture is on hand, "picked:<emoji|symbol|image>" for the picture of
-/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the tab a ⌘-click group's links
-/// came from, else the first tab in the group with that picture), and "other" for a picture of none of them.
+/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the first tab in the group with
+/// that picture), and "other" for a picture of none of them.
 @MainActor
 enum GroupIconReadout {
     static func line(_ title: String, group: UUID, glyph: NSView, favicon: SidebarFaviconView?, row: NSView,
@@ -4283,8 +4293,7 @@ enum GroupIconReadout {
             let kinds = [(TabCustomIcon.emojiPrefix, "emoji"), (TabCustomIcon.symbolPrefix, "symbol")]
             return "\(title)=picked:" + (kinds.first { key.hasPrefix($0.0) }?.1 ?? "image")
         }
-        let source = item.isLinkGroup ? item.linkGroupSource.flatMap { list.store.item($0) } : nil
-        for tab in (source.map { [$0] } ?? []) + list.store.tabs(under: group) {
+        for tab in list.store.tabs(under: group) {
             guard let t = tab.tab else { continue }
             let drawn: NSImage?
             switch GroupIcon.row(tab.id, t) {
