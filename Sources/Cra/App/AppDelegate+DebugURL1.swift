@@ -686,6 +686,8 @@ extension AppDelegate {
         if let v = dict["folderCardsOn"] { store.settings.folderCards = v == "1"; return true }
         // optionShiftClickInGroupOn=1|0: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" switched.
         if let v = dict["optionShiftClickInGroupOn"] { store.settings.optionShiftClickOpensTabInGroup = v == "1"; return true }
+        // groupCommandClickedLinksOn=1|0: Settings ▸ Links ▸ "Group links you ⌘-click" switched.
+        if let v = dict["groupCommandClickedLinksOn"] { store.settings.groupCommandClickedLinks = v == "1"; return true }
         // newTabsAtTopOn=1|0: Settings ▸ Tabs ▸ "New tabs at the top" switched.
         if let v = dict["newTabsAtTopOn"] { store.settings.newTabsAtTop = v == "1"; return true }
         if let label = dict["folderCards"] {

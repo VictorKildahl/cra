@@ -197,6 +197,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var lastRenaming: UUID?
     /// The active row at the last build: a change scrolls the new one into view.
     private var lastActive: RowKey?
+    /// A tab made behind the page since the last build, whose row the next build scrolls into view (showOpenedTab).
+    private var openedBehind: UUID?
     let autoscroller = DragAutoscroller()
     let edgePager = SidebarEdgePager()
     private static let all = NSHashTable<SpaceListView>.weakObjects()
@@ -2149,22 +2151,38 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// A tab made behind the page (a ⌘-click, a middle click, ⌘Return in the command bar): the shown list brings its row,
+    /// or its closed group's, into view at its next build, and the selection stays, as Arc 1.177 and Dia 1.61 do
+    /// (SidebarReveal).
+    static func showOpenedTab(_ id: UUID, ui: SidebarUIState) {
+        guard let list = shownList(ui: ui) else { return }
+        list.openedBehind = id
+        list.scheduleSync()
+    }
+
     /// Arc 1.171 (1 Nov 2026) brings whatever becomes active into view, whatever made it so: ⌘T's
     /// New Tab row, the tab a commit opens, the tab Escape goes back to, Next Tab, a tab picked
-    /// anywhere. It scrolls as little as shows the whole row, which lands on the top or bottom
-    /// edge, and not at all when the row already shows, so a scroll by hand stays put.
+    /// anywhere. Arc 1.177 does the same for a tab made behind the page (showOpenedTab). It scrolls
+    /// as little as shows the whole row, which lands on the top or bottom edge, and not at all when
+    /// the row already shows, so a scroll by hand stays put (SidebarReveal).
     private func revealActiveRow() {
-        let key = activeRowKey()
-        defer { lastActive = key }
-        guard let key, key != lastActive, showsNewTab, ui.listDrop == nil,
+        let active = activeRowKey()
+        let opened = openedBehind.flatMap { id in
+            SidebarReveal.shownItem(for: id, parent: { store.item($0)?.parentID },
+                                    hasRow: { item in rows.contains { $0.key == .item(item) } })
+        }
+        defer {
+            lastActive = active
+            openedBehind = nil
+        }
+        guard showsNewTab,
+              let key = SidebarReveal.row(active: active, lastActive: lastActive, openedBehind: opened.map(RowKey.item),
+                                          dragging: ui.listDrop != nil),
               let row = rows.first(where: { $0.key == key }) else { return }
         let clip = scrollView.contentView
         let visible = clip.bounds
-        guard visible.height > 0 else { return }
-        var y: CGFloat
-        if row.frame.minY < visible.minY { y = row.frame.minY } else if row.frame.maxY > visible.maxY { y = row.frame.maxY - visible.height } else { return }
-        y = min(max(0, y), max(0, document.frame.height - visible.height))
-        guard abs(y - visible.minY) > 0.5 else { return }
+        guard let y = SidebarReveal.origin(top: row.frame.minY, bottom: row.frame.maxY, shownTop: visible.minY,
+                                           shownHeight: visible.height, documentHeight: document.frame.height) else { return }
         guard window != nil else {
             clip.setBoundsOrigin(NSPoint(x: 0, y: y))
             scrollView.reflectScrolledClipView(clip)

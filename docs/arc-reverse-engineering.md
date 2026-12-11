@@ -3362,6 +3362,16 @@ where Arc's is flat [U].
   for a new-tab bar (not ⌘L, not an empty split pane) and cleared when the bar closes, before a commit selects
   its tab. Settings ▸ Tabs "Show the New Tab button above tabs" defaults on; settings saved by 0.1.15–0.1.23
   (always off) move to on once (`newTabButtonDefaultMigrated`).
+- [O] A tab made behind the page is brought into view too (Arc 1.177.0 and Dia 1.61.0, 11 Dec 2026, 100 Today
+  tabs, the first selected, the list scrolled to its end by real wheel events, then a real ⌘-click in the page). Arc
+  put the new tab right below the first one and scrolled up about 3,280 pt, animated, from 0.07 s to 0.36 s after
+  the press, until the new row sat at the list's top edge; the first tab stayed selected, one row above, out of
+  sight. Dia put both in a new link group and scrolled to the list's top in about the same time. Arc's names:
+  `SidebarScrollToItemRequest`, `scrollToSidebarItem`, `isTrackingOrAnimatingScrollPosition`.
+- Cra: `MainWindowController.toastBackgroundTab` asks the shown list for the row (`SpaceListView.showOpenedTab`)
+  while the sidebar is out and the tab is in the space the window shows; `revealActiveRow` brings it into view at
+  the next rebuild the same way, a new active row first. With "Group links you ⌘-click" on, the new tab's row shows,
+  or its group's while the group is closed. CraCore `SidebarReveal` holds the decision and the math.
 
 ## The page area before a page paints (Arc 1.171, 1 Nov 2026, issue #46, 90–120 fps app-only recordings)
 
