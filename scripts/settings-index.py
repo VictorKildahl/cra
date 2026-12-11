@@ -15,18 +15,27 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "Packages/CraCore/Sources/CraCore/SettingsIndex+Entries.swift")
 
-# The file each tab's rows are written in, in SettingsTab's order.
+# The files each tab's rows are written in, in SettingsTab's order, and for a tab with pages each page's
+# (SettingsPage's order, as "tab/page").
 FILES = [
     ("sync", ["Sources/Cra/UI/Settings/MemberCardView.swift", "Sources/Cra/UI/Settings/SyncSection.swift"]),
-    ("general", ["Sources/Cra/UI/Settings/GeneralPane.swift", "Sources/Cra/UI/Settings/TabsPane.swift",
-                 "Sources/Cra/UI/Settings/KeepActiveSitesView.swift"]),
     ("profiles", ["Sources/Cra/UI/Settings/ProfilesPane.swift"]),
-    ("max", ["Sources/Cra/UI/Settings/MaxPane.swift"]),
-    ("agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", ("Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Agents that asked"), "Sources/Cra/UI/Settings/MCPAgentTiles.swift", ("Sources/Cra/UI/Settings/CommandLineRow.swift", "Command line")]),
-    ("links", ["Sources/Cra/UI/Settings/LinksPane.swift", "Sources/Cra/UI/Settings/AirTrafficControlView.swift"]),
+    ("design/addressBar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignAddressBarPage")]),
+    ("design/sidebar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignSidebarPage")]),
+    ("design/pages", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignPagesPage")]),
+    ("design/appIcon", ["Sources/Cra/UI/Settings/AppIconPicker.swift"]),
+    ("design/commandBar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignCommandBarPage")]),
+    ("tabs/previews", [("Sources/Cra/UI/Settings/TabsLinksPages.swift", "", "struct PreviewsPage")]),
+    ("tabs/behavior", [("Sources/Cra/UI/Settings/TabsLinksPages.swift", "", "struct BehaviorPage"),
+                       "Sources/Cra/UI/Settings/AirTrafficControlView.swift"]),
+    ("tabs/newTabs", [("Sources/Cra/UI/Settings/TabsLinksPages.swift", "", "struct NewTabsPage")]),
+    ("tabs/views", ["Sources/Cra/UI/Settings/LinksPane.swift"]),
+    ("ai/max", ["Sources/Cra/UI/Settings/MaxPane.swift"]),
+    ("ai/agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", ("Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Agents that asked"), "Sources/Cra/UI/Settings/MCPAgentTiles.swift", ("Sources/Cra/UI/Settings/CommandLineRow.swift", "Command line")]),
     ("shortcuts", ["Sources/Cra/UI/Settings/ShortcutsPane.swift"]),
-    ("icon", ["Sources/Cra/UI/Settings/AppIconPicker.swift"]),
-    ("advanced", ["Sources/Cra/UI/Settings/AdvancedPane.swift", "Sources/Cra/UI/Settings/AdvancedLayoutSections.swift", "Sources/Cra/Perf/PerformancePane.swift"]),
+    ("system/about", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemAboutPage")]),
+    ("system/environment", [("Sources/Cra/UI/Settings/SystemPages.swift", "", "struct SystemEnvironmentPage"), "Sources/Cra/UI/Settings/KeepActiveSitesView.swift"]),
+    ("system/reports", ["Sources/Cra/Perf/PerformancePane.swift"]),
     ("privacy", ["Sources/Cra/UI/Settings/PrivacyPane.swift", "Sources/Cra/UI/Settings/DNSProviderMenu.swift",
                  "Sources/Cra/UI/Settings/FilterListGroupCard.swift"]),
     ("extensions", ["Sources/Cra/UI/Settings/ExtensionsPane.swift", "Sources/Cra/UI/Settings/PluginsPane.swift"]),
@@ -59,8 +68,16 @@ def entries():
     out = []
     for tab, files in FILES:
         for item in files:
-            path, section = item if isinstance(item, tuple) else (item, "")
+            if isinstance(item, tuple):
+                path, section, *only = item
+            else:
+                path, section, only = item, "", []
             src = open(os.path.join(ROOT, path), encoding="utf-8").read()
+            if only:
+                # One view of a file with several: from its declaration to the next top-level declaration.
+                start = src.index(only[0])
+                nxt = re.search(r"\n(?:private |fileprivate )?(?:struct|enum|extension|final class|class) ", src[start + 1:])
+                src = src[start:start + 1 + nxt.start()] if nxt else src[start:]
             marks = []
             for m in HEADER.finditer(src):
                 marks.append((m.start(), "header", text(m.group(1)), m.end()))
@@ -110,8 +127,10 @@ def render(rows) -> str:
         "extension SettingsIndex {",
         "    public static let entries: [SettingsEntry] = [",
     ]
-    for tab, section, title, detail, marked in rows:
-        lines.append(f"        SettingsEntry(tab: .{tab}, section: {swift(section)}, title: {swift(title)}, "
+    for place, section, title, detail, marked in rows:
+        tab, _, page = place.partition("/")
+        where = f"tab: .{tab}, page: .{page}" if page else f"tab: .{tab}"
+        lines.append(f"        SettingsEntry({where}, section: {swift(section)}, title: {swift(title)}, "
                      f"detail: {swift(detail)}, marked: {'true' if marked else 'false'}),")
     lines += ["    ]", "}", ""]
     return "\n".join(lines)
@@ -121,9 +140,21 @@ def check_tabs():
     src = open(os.path.join(ROOT, "Packages/CraCore/Sources/CraCore/SettingsTab.swift"), encoding="utf-8").read()
     cases = re.search(r"\bcase (sync[^\n]*)", src).group(1)
     tabs = [c.strip() for c in cases.split(",")]
+    page_enum = src[src.index("public enum SettingsPage"):]
+    page_enum = page_enum[:page_enum.index("public var id")]
+    pages = [c.strip() for line in re.findall(r"^\s*case ([^\n]*)", page_enum, re.M) for c in line.split(",")]
+    tab_of = {}
+    body = src[src.index("public var tab: SettingsTab {"):]
+    for names, tab in re.findall(r"case ([.\w, ]+): return \.(\w+)", body[:body.index("public var title")]):
+        for n in names.split(","):
+            tab_of[n.strip().lstrip(".")] = tab
+    want = []
+    for t in tabs:
+        mine = [p for p in pages if tab_of.get(p) == t]
+        want += [f"{t}/{p}" for p in mine] if mine else [t]
     known = [t for t, _ in FILES]
-    if tabs != known:
-        print(f"settings-index: Settings' tabs are {tabs}, the index knows {known}; add the new tab's files to FILES")
+    if want != known:
+        print(f"settings-index: Settings' tabs and pages are {want}, the index knows {known}; add the new one's files to FILES")
         sys.exit(1)
 
 

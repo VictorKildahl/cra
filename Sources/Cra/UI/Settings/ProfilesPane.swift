@@ -132,17 +132,6 @@ struct ProfilesPane: View {
                     }
                     .labelsHidden().fixedSize()
                 }
-                // GitHub #1422, not in Arc: Arc's "Auto archived N tabs" toast always shows (AutoArchiveNotice). Moved from
-                // General (10 Dec 2026) to the timer it reports on, and shown only while this profile archives. It is one
-                // switch for every profile.
-                if archive.wrappedValue != .never {
-                    SettingsCardDivider()
-                    SettingsCardRow { Text("Show a toast when tabs are archived").font(.system(size: 13)) } trailing: {
-                        Toggle("Show a toast when tabs are archived", isOn: $store.settings.autoArchiveToast)
-                            .toggleStyle(.arcSwitch).labelsHidden()
-                    }
-                    .help("After tabs you haven’t used are archived, a toast says how many; clicking it opens the Archive. One switch for every profile.")
-                }
                 SettingsCardDivider()
                 // Arc's "New documents": the app the command bar's "New …" command opens (#375).
                 SettingsCardRow { Text("New documents").font(.system(size: 13)).fixedSize() } trailing: { documentPicker(profileID) }

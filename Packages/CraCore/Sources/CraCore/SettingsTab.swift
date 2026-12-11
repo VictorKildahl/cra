@@ -1,15 +1,16 @@
 import Foundation
 
-/// The tabs of Settings, in Arc's order (Arc 1.172.2, measured 11 Nov 2026: Account, General, Profiles,
-/// Max, Links, Shortcuts, Icon, Advanced, in a toolbar over a 684 × 650 pt window). Cra has no account;
-/// its first tab (the member card, sync and Share Cra) takes Account's place and, like Arc's, carries the
-/// user's first name. Its raw value stays `sync`, the name `settingsPane=` and scenarios use. Privacy and Extensions,
-/// which Arc has no tab for, follow Advanced. Agents (connecting Claude, Codex, Cursor and the others to Cra over MCP)
-/// was a section at the foot of Advanced until 1 Dec 2026, where people didn't find it; it sits beside Max, the
-/// other tab about AI, among the first (Victor, 2 Dec 2026), and Arc's own tabs keep Arc's order around it. Tabs, Plugins and Performance are no tabs of their own: their rows sit in General,
-/// Extensions and Advanced.
+/// The tabs of Settings, after Pacct's layout (Discord #general, 11 Dec 2026, a UX designer's mockups Victor asked
+/// for): the user's own tab, Profiles, Design, Tabs & Links, AI, Shortcuts, System, Privacy and Extensions. The tabs
+/// that hold many settings split them into pages, listed down the left of the window as macOS's System Settings
+/// does, so no page is a wall of switches. General and Advanced are gone: every setting sits with what it changes.
+///
+/// Until then Settings had Arc's tabs (Arc 1.172.2, measured 11 Nov 2026: Account, General, Profiles, Max, Links,
+/// Shortcuts, Icon, Advanced) with Agents, Privacy and Extensions added. Cra has no account; its first tab (the
+/// member card, sync and Share Cra) takes Account's place and carries the user's first name. Its raw value stays
+/// `sync`, the name `settingsPane=` and scenarios use.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case sync, general, profiles, max, agents, links, shortcuts, icon, advanced, privacy, extensions
+    case sync, profiles, design, tabs, ai, shortcuts, system, privacy, extensions
 
     public var id: String { rawValue }
 
@@ -28,31 +29,105 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public func title(fullName: String) -> String {
         switch self {
         case .sync: return fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Cra"
-        case .general: return "General"
         case .profiles: return "Profiles"
-        case .max: return "Max"
-        case .links: return "Links"
+        case .design: return "Design"
+        case .tabs: return "Tabs & Links"
+        case .ai: return "AI"
         case .shortcuts: return "Shortcuts"
-        case .icon: return "Icon"
-        case .advanced: return "Advanced"
+        case .system: return "System"
         case .privacy: return "Privacy"
         case .extensions: return "Extensions"
-        case .agents: return "Agents"
         }
     }
 
-    /// The tab a pane name opens. Names are `cra://debug?settingsPane=` values and what "Search Settings…"
-    /// asks for: the eleven panes of the sidebar window (general, tabs, links, max, privacy, profiles,
-    /// extensions, plugins, shortcuts, performance, advanced) and the tabs' own names. "mcp" opens Agents.
+    /// The pages down the left of the tab, in order; none for a tab that is one page.
+    public var pages: [SettingsPage] { SettingsPage.allCases.filter { $0.tab == self } }
+}
+
+/// A page of a tab that has several, listed down the left of the window (Pacct's mockups, 11 Dec 2026).
+public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
+    // Design: how Cra looks.
+    case addressBar, sidebar, pages, appIcon, commandBar
+    // Tabs & Links: what tabs and links do.
+    case previews, behavior, newTabs, views
+    // AI.
+    case max, agents
+    // System: Cra on this Mac.
+    case about, environment, reports
+
+    public var id: String { rawValue }
+
+    public var tab: SettingsTab {
+        switch self {
+        case .addressBar, .sidebar, .pages, .appIcon, .commandBar: return .design
+        case .previews, .behavior, .newTabs, .views: return .tabs
+        case .max, .agents: return .ai
+        case .about, .environment, .reports: return .system
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .addressBar: return "Address bar"
+        case .sidebar: return "Sidebar"
+        case .pages: return "Pages"
+        case .appIcon: return "App icon"
+        case .commandBar: return "Command bar"
+        case .previews: return "Previews"
+        case .behavior: return "Behavior"
+        case .newTabs: return "New tabs"
+        case .views: return "Views"
+        case .max: return "Max"
+        case .agents: return "Agents"
+        case .about: return "About"
+        case .environment: return "Environment"
+        case .reports: return "Reports"
+        }
+    }
+}
+
+/// Where Settings is: a tab, and its page when it has pages.
+public struct SettingsPlace: Hashable, Sendable {
+    public let tab: SettingsTab
+    public let page: SettingsPage?
+
+    /// The tab on `page`, or on its first page when it has pages and none is named.
+    public init(_ tab: SettingsTab, page: SettingsPage? = nil) {
+        self.tab = tab
+        self.page = page.flatMap { $0.tab == tab ? $0 : nil } ?? tab.pages.first
+    }
+
+    public init(_ page: SettingsPage) {
+        self.tab = page.tab
+        self.page = page
+    }
+
+    /// "design/sidebar", or the tab's name alone for a tab with no pages: what `cra://debug` reports.
+    public var name: String { page.map { "\(tab.rawValue)/\($0.rawValue)" } ?? tab.rawValue }
+
+    /// The place a pane name opens. Names are `cra://debug?settingsPane=` values: a tab ("design"), a page
+    /// ("sidebar"), both ("design/sidebar"), or a name Settings had before. The sidebar window's eleven panes
+    /// (general, tabs, links, max, privacy, profiles, extensions, plugins, shortcuts, performance, advanced) and
+    /// Arc's tabs (general, icon, advanced) open what holds their rows now; "mcp" opens Agents.
     public init?(pane: String) {
+        let parts = pane.split(separator: "/", maxSplits: 1).map(String.init)
+        if parts.count == 2 {
+            guard let tab = SettingsTab(rawValue: parts[0]), let page = SettingsPage(rawValue: parts[1]),
+                  page.tab == tab else { return nil }
+            self.init(page)
+            return
+        }
+        if let tab = SettingsTab(rawValue: pane) { self.init(tab); return }
+        if let page = SettingsPage(rawValue: pane) { self.init(page); return }
         switch pane {
-        case "tabs": self = .general
-        case "plugins": self = .extensions
-        case "performance": self = .advanced
-        case "mcp": self = .agents
-        default:
-            guard let tab = SettingsTab(rawValue: pane) else { return nil }
-            self = tab
+        case "general": self.init(.addressBar)
+        case "advanced": self.init(.about)
+        case "performance": self.init(.reports)
+        case "links": self.init(.views)
+        case "icon": self.init(.appIcon)
+        case "mcp": self.init(.agents)
+        case "plugins": self.init(.extensions)
+        default: return nil
         }
     }
 }

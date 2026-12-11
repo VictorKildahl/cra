@@ -380,7 +380,7 @@ its own and never writes the daily Cra's. They are read at launch. A test instan
 `CRA_WEBKIT_HOSTS=<host,host>` (the scenarios list `localhost`) and `CRA_MIXED_HOSTS=<host,host>`
 (its own mixed sites; `protected-video-prompt` lists `127.0.0.1`).
 
-**Settings ▸ Advanced ▸ Engine** (not in Arc; in General until 10 Dec 2026) is a menu with each engine's logo: Chromium, the
+**Settings ▸ System ▸ Environment ▸ Web engine** (not in Arc; in General until 11 Dec 2026) is a menu with each engine's logo: Chromium, the
 default, is everything above; WebKit opens every http(s) page in WebKit
 (`ProtectedMediaSites.defaultEngine`), streaming sites included, and leaves only what Chromium alone
 shows (`chrome://`, `file:`, `about:`) in Chromium. The Safari's Engine switch still keeps a site in

@@ -224,7 +224,7 @@ struct ToolbarReaderTests {
         on.showReaderButton = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).showReaderButton)
         #expect(UsageStats.reportedSettings.contains("showReaderButton"))
-        #expect(SettingsIndex.entries.contains { $0.title == "Show the Reader button" && $0.tab == .advanced })
+        #expect(SettingsIndex.entries.contains { $0.title == "Show the Reader button" && $0.page == .addressBar })
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1202"))

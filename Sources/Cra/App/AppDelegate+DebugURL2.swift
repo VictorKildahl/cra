@@ -346,14 +346,14 @@ extension AppDelegate {
             return true
         }
         // settingsPane=max: Settings opened on that tab (the old pane names open the tab that holds them).
-        if let p = dict["settingsPane"].flatMap(SettingsTab.init(pane:)) {
+        if let p = dict["settingsPane"].flatMap(SettingsPlace.init(pane:)) {
             showSettingsWindow(on: p)
             return true
         }
         // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
         // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
         if dict["shareCra"] != nil {
-            showSettingsWindow(on: .sync)
+            showSettingsWindow(on: SettingsPlace(.sync))
             settingsController?.showShareCra()
             return true
         }

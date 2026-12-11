@@ -53,6 +53,6 @@ struct PinnedLaunchResetTests {
         on.resetPinnedTabsOnLaunch = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).resetPinnedTabsOnLaunch)
         #expect(UsageStats.reportedSettings.contains("resetPinnedTabsOnLaunch"))
-        #expect(SettingsIndex.entries.contains { $0.title == "Reset pinned tabs when Cra opens" && $0.tab == .advanced })
+        #expect(SettingsIndex.entries.contains { $0.title == "Reset pinned tabs when Cra opens" && $0.page == .behavior })
     }
 }

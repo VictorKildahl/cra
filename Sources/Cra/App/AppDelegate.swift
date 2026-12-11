@@ -2456,7 +2456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "essentialShortcuts":
             EssentialShortcutsWindow.shared.show(bindings: bindings) { [weak self] in
                 self?.showSettingsWindow()
-                self?.settingsController?.show(.shortcuts)
+                self?.settingsController?.show(SettingsPlace(.shortcuts))
             }
         case "revealData": NSWorkspace.shared.activateFileViewerSelecting([AppPaths.supportDir])
         // Arc's Release Notes (#1025): Cra's, in a new tab, from the Help menu or the ⌘T bar.
@@ -2587,7 +2587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             normal.showWindow(nil)
             normal.showShareCra()
         case "importData": main.showImport()
-        case "connectAgent": showSettingsWindow(on: .agents)
+        case "connectAgent": showSettingsWindow(on: SettingsPlace(.agents))
         case "rebuildArcProfiles": ArcProfileRebuilder.run(store: store) { [weak self] in self?.relaunch() }
         case "setDefaultBrowser": Task { await SystemIntegration.shared.makeDefaultBrowser() }
         case "checkForUpdates": SoftwareUpdater.shared.checkForUpdates(nil)
@@ -2659,9 +2659,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Settings opened on `tab` (the command bar's Search Settings… opens Profiles, where the engine and the
     /// suggestions switch are since #372; it opened Advanced before, #314).
-    func showSettingsWindow(on tab: SettingsTab) {
+    func showSettingsWindow(on place: SettingsPlace) {
         showSettingsWindow()
-        settingsController?.show(tab)
+        settingsController?.show(place)
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).

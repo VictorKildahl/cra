@@ -3,7 +3,8 @@ import Foundation
 import Testing
 
 /// Settings decluttered (Victor, 10 Dec 2026): rows that do nothing unless another setting is on show only then,
-/// two-switch pairs became one menu, Margin and Edge to edge one slider, and General keeps what people change.
+/// two-switch pairs became one menu, Margin and Edge to edge one slider, and since Pacct's layout (11 Dec 2026) no
+/// page is a wall of switches.
 struct SettingsGateTests {
     private func state(_ change: (inout AppSettings) -> Void = { _ in }, agents: Bool = false) -> SettingsGate.State {
         var s = AppSettings()
@@ -11,14 +12,15 @@ struct SettingsGateTests {
         return SettingsGate.State(settings: s, localAgents: agents)
     }
 
-    /// Each gated row is a real row in the index, and what it hangs on is a row or section on the same tab, so a
-    /// search can light it.
+    /// Each gated row is a real row in the index, and what it hangs on is a row or section on the page a search
+    /// goes to while the row is hidden (its own, or the gate's parentPage), so the search can light it.
     @Test(arguments: SettingsGate.allCases)
     func gatesNameRealRows(gate: SettingsGate) throws {
         let row = try #require(SettingsIndex.entries.first { $0.title == gate.title && $0.marked }, "\(gate.title) is a row")
-        let sameTab = SettingsIndex.entries.filter { $0.tab == row.tab }
-        #expect(sameTab.contains { $0.target == gate.parent || $0.section == gate.parent },
-                "\(gate.parent) is on \(row.tab) with \(gate.title)")
+        let place = gate.parentPage.map(SettingsPlace.init) ?? row.place
+        let there = SettingsIndex.entries.filter { $0.place == place }
+        #expect(there.contains { $0.target == gate.parent || $0.section == gate.parent },
+                "\(gate.parent) is on \(place.name) for \(gate.title)")
     }
 
     /// With defaults, the rows whose setting is on by default show, the others wait.
@@ -47,11 +49,23 @@ struct SettingsGateTests {
 
     /// A search for a hidden row lights the one it hangs on; shown, it lights itself; rows with no gate are as before.
     @Test func searchLightsTheParentOfAHiddenRow() {
-        let row = SettingsEntry(tab: .general, section: "Folders", title: "Site icons on folders", detail: "", marked: true)
-        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = false }) == "Open folders on cards")
-        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = true }) == "Site icons on folders")
-        let plain = SettingsEntry(tab: .general, section: "Memory", title: "Free memory when the Mac runs short", detail: "", marked: true)
-        #expect(SettingsGate.target(for: plain, in: state()) == plain.title)
+        let row = SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Site icons on folders", detail: "", marked: true)
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = false }).highlight == "Open folders on cards")
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = false }).place == SettingsPlace(.sidebar))
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = true }).highlight == "Site icons on folders")
+        let plain = SettingsEntry(tab: .system, page: .environment, section: "Memory", title: "Free memory when the Mac runs short", detail: "", marked: true)
+        #expect(SettingsGate.target(for: plain, in: state()).highlight == plain.title)
+        #expect(SettingsGate.target(for: plain, in: state()).place == SettingsPlace(.environment))
+    }
+
+    /// Hide the toolbar until you need it is on Design ▸ Pages; hidden, a search for it goes to Address bar, where the
+    /// toolbar is turned on.
+    @Test func aHiddenRowsParentCanBeOnAnotherPage() {
+        let row = SettingsEntry(tab: .design, page: .pages, section: "", title: "Hide the toolbar until you need it", detail: "", marked: true)
+        let hidden = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .sidebar })
+        #expect(hidden.place == SettingsPlace(.addressBar) && hidden.highlight == "Address bar")
+        let shown = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .toolbar })
+        #expect(shown.place == SettingsPlace(.pages) && shown.highlight == row.title)
     }
 
     /// "edge" (settings-search-focus.scenario types it) finds the one slider Margin and Edge to edge became.
@@ -60,12 +74,13 @@ struct SettingsGateTests {
         #expect(SettingsSearch.results(for: "margin").first?.title == "Page edges")
     }
 
-    /// General stays short: Arc's rows plus what people change (about a fifth of the rows it had). A new row there
-    /// should come with usage that earns it; Advanced takes the rest.
-    @Test func generalStaysShort() {
-        // Rows, not their section headers (a header is a marked entry with no section of its own).
-        let rows = SettingsIndex.entries.filter { $0.tab == .general && $0.marked && !$0.section.isEmpty }
-        #expect(rows.count <= 24, "General has \(rows.count) rows: \(rows.map(\.title))")
+    /// No page is a wall: General had about 50 rows on one page (10 Dec 2026). A page that grows past this splits
+    /// in two, as Design's and Tabs & Links' did.
+    @Test(arguments: SettingsTab.allCases.flatMap { tab in tab.pages.isEmpty ? [SettingsPlace(tab)] : tab.pages.map(SettingsPlace.init) })
+    func noPageIsAWall(place: SettingsPlace) {
+        // Rows and section headers alike: both are lines a reader goes past.
+        let rows = SettingsIndex.entries.filter { $0.place == place && $0.marked }
+        #expect(rows.count <= 30, "\(place.name) has \(rows.count) rows: \(rows.map(\.title))")
     }
 
     @Test func spaceHeaderChoice() {

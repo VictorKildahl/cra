@@ -63,6 +63,15 @@ public enum SettingsGate: CaseIterable, Sendable {
         }
     }
 
+    /// The page the row it hangs on is on, when that isn't the row's own: Hide the toolbar until you need it sits on
+    /// Design ▸ Pages, beside the page it gives the toolbar's room to, and the toolbar is turned on on Address bar.
+    public var parentPage: SettingsPage? {
+        switch self {
+        case .toolbarAutoHide: .addressBar
+        default: nil
+        }
+    }
+
     /// The row shows: what it changes can happen.
     public func isOpen(_ state: State) -> Bool {
         let s = state.settings
@@ -83,14 +92,17 @@ public enum SettingsGate: CaseIterable, Sendable {
         allCases.first { $0.title == title }
     }
 
-    /// What a picked search result lights: its own row while it shows, the row it hangs on while it is hidden.
-    public static func target(for entry: SettingsEntry, in state: State) -> String? {
-        guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else { return entry.target }
-        return gate.parent
+    /// Where a picked search result goes and what it lights: its own page and row while the row shows, the row it
+    /// hangs on, on that row's page, while it is hidden.
+    public static func target(for entry: SettingsEntry, in state: State) -> (place: SettingsPlace, highlight: String?) {
+        guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else {
+            return (entry.place, entry.target)
+        }
+        return (gate.parentPage.map(SettingsPlace.init) ?? entry.place, gate.parent)
     }
 }
 
-/// Settings ▸ Advanced ▸ Sidebar ▸ Space header: one menu over the two switches it used to be (`showSpaceHeader`,
+/// Settings ▸ Design ▸ Sidebar ▸ Space header: one menu over the two switches it used to be (`showSpaceHeader`,
 /// SherpaScott on Discord; `showSpaceHeaderOnSingleSpace`, Arc's single-space mode). With the first off the second
 /// only hid the lone space icon, so two switches read as the same thing twice (Victor, 10 Dec 2026). Both keys stay
 /// in settings.json as they were.
@@ -128,8 +140,8 @@ public enum SpaceHeaderChoice: String, CaseIterable, Sendable {
     }
 }
 
-/// Settings ▸ General ▸ Memory ▸ "Fade tabs that aren’t loaded": one menu over the two switches it used to be
-/// (`fadeUnloadedPinnedTabs`, `fadeUnloadedTodayTabs`), beside the memory settings that unload them.
+/// Settings ▸ Tabs & Links ▸ Behavior ▸ "Fade tabs that aren’t loaded": one menu over the two switches it used to be
+/// (`fadeUnloadedPinnedTabs`, `fadeUnloadedTodayTabs`).
 public enum UnloadedTabFadeChoice: String, CaseIterable, Sendable {
     case off, pinned, today, pinnedAndToday
 
@@ -159,7 +171,7 @@ public enum UnloadedTabFadeChoice: String, CaseIterable, Sendable {
     }
 }
 
-/// Settings ▸ General ▸ Pages ▸ Page edges: Margin and Edge to edge on one slider, Edge to edge at its zero, as
+/// Settings ▸ Design ▸ Pages ▸ Page edges: Margin and Edge to edge on one slider, Edge to edge at its zero, as
 /// PageMargin already reads it. Both keys stay as they were; going edge to edge keeps the margin for coming back.
 public enum PageEdges {
     /// The slider: 0 is Edge to edge, 1–10 the margin.
