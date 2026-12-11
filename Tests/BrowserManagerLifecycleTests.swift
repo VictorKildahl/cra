@@ -49,6 +49,18 @@ enum BrowserManagerLifecycleTests {
         expect(manager.visibleTabID(ofPageView: NSView()) == nil, "a view of no page on screen is no tab's")
     }
 
+    /// A page window.open made and its opener holds stays the page Chromium made, wherever Cra shows it (a tab, a pinned
+    /// tab's Peek), so the opener can still drive it: Lexware Office sends its print page on to the PDF (#1530). A page
+    /// that is no tab's any more keeps nothing.
+    // promise: #1530
+    @MainActor
+    private static func openedPageKeptCase(_ manager: BrowserManager, live: CraBrowser, closed: CraBrowser) {
+        expect(manager.browser(live, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a tab's page keeps the page it opened and holds (#1530)")
+        expect(!manager.browser(closed, keepsOpenedPageForURL: "https://example.test/print-placeholder"),
+               "a closed page's opens nothing to keep")
+    }
+
     /// Arc's ⌥⌘-click opens a link in a Little Window (#373): only when the switch is on and the page's own
     /// last click had ⌥⌘, not a click made with other keys while ⌥⌘ are down by the time Chromium asks.
     // promise: #373
@@ -328,6 +340,7 @@ enum BrowserManagerLifecycleTests {
         await optionClickSplitCase(manager, observer, live: replacement.browser, closed: old.browser, tab: id)
         pageViewTabCase(manager, replacement, tab: id)
         optionCommandLittleWindowCase(manager, store, observer, live: replacement.browser, closed: old.browser, tab: id)
+        openedPageKeptCase(manager, live: replacement.browser, closed: old.browser)
 
         let retainedID = store.createTab(url: "https://example.test/retained").id
         weak var retainedBrowser = manager.ensureRuntime(for: retainedID)?.browser
