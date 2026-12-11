@@ -94,6 +94,9 @@ final class SpaceColumnView: NSView {
         favorites.layer?.add(still, forKey: Self.holdKey)
     }
 
+    /// The favorites' copy on this page shows (a settle hides the ones on pages it crosses, #1488).
+    var showsFavorites: Bool { !favorites.isHidden && favorites.alphaValue > 0 && favorites.frame.height > 1 }
+
     func endFavoritesHold() { favorites.layer?.removeAnimation(forKey: Self.holdKey) }
 
     /// How far right of their place the favorites show now, mid-hold.
