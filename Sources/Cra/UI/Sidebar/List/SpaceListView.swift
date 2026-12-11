@@ -344,9 +344,17 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// had its height): the document follows, or a short list kept a taller sidebar's height, overflowed, and showed
     /// a legacy knob nearly as tall as the sidebar (#1319).
     private func fitDocumentHeight() {
-        let height = SidebarListHeight.document(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
+        let height = documentHeight
         if document.frame.height != height { document.setFrameSize(NSSize(width: document.frame.width, height: height)) }
         showScrollerIfOverflowing()
+    }
+
+    /// The document's height for the rows as laid out, never shorter than the bottom of what the list shows: a group or
+    /// folder that closes near the end leaves the rows above it in place (SidebarListHeight.document).
+    private var documentHeight: CGFloat {
+        let clip = scrollView.contentView.bounds
+        return SidebarListHeight.document(contentBottom: contentBottom, visible: clip.height, shownTop: clip.minY,
+                                          current: document.frame.height)
     }
 
     /// For cra://debug?listHeight: the shown space's list, its document's height against the list's, and whether the
@@ -361,6 +369,37 @@ final class SpaceListView: NSView, NSDraggingSource {
             + " scrolls=\(list.document.frame.height > clip + 0.5 ? "yes" : "no")"
             + " scroller=\(list.scrollView.hasVerticalScroller && scroller?.isHidden == false ? "shown" : "hidden")"
             + " legacy=\(scroller?.scrollerStyle == .legacy ? "yes" : "no")" + knob
+    }
+
+    /// For cra://debug?listScroll=end|top: the shown space's list scrolled to its document's end or its top at once, as
+    /// the scroll hook moves a clip view (TestGesture.scroll). False when no list shows.
+    static func debugScroll(toEnd: Bool, ui: SidebarUIState) -> Bool {
+        guard let list = shownList(ui: ui) else { return false }
+        let clip = list.scrollView.contentView
+        let y = toEnd ? list.document.frame.height - clip.bounds.height : 0
+        clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: NSPoint(x: 0, y: y), size: clip.bounds.size)).origin)
+        list.scrollView.reflectScrolledClipView(clip)
+        return true
+    }
+
+    /// Where each row read by cra://debug?listRow= showed last, by item.
+    private static var debugRowTops: [UUID: CGFloat] = [:]
+
+    /// For cra://debug?listRow=<id>: where the row for `id` shows in the shown space's list, from the list's top edge,
+    /// how far it moved since the last readout of it, the list's scroll, whether that is the document's end, and how much
+    /// taller the document is kept than its rows and Arc's space after them (SidebarListHeight.document), e.g.
+    /// `top=212 moved=-4 origin=371 end=yes held=74`.
+    static func debugRowReadout(_ id: UUID, ui: SidebarUIState) -> String {
+        guard let list = shownList(ui: ui) else { return "no list" }
+        guard let row = list.rows.first(where: { $0.key == .item(id) }) else { return "no row" }
+        let clip = list.scrollView.contentView.bounds
+        let top = list.placed(row).minY - clip.minY
+        let moved = debugRowTops[id].map { String(format: "%.0f", top - $0) } ?? "none"
+        debugRowTops[id] = top
+        let fit = SidebarListHeight.document(contentBottom: list.contentBottom, visible: clip.height)
+        let end = clip.minY >= list.document.frame.height - clip.height - 0.5
+        return String(format: "top=%.0f moved=", top) + moved + String(format: " origin=%.0f end=", clip.minY)
+            + (end ? "yes" : "no") + String(format: " held=%.0f", list.document.frame.height - fit)
     }
 
     // MARK: Model
@@ -1011,7 +1050,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let todayTop = rows.indices.contains(pinnedCount) ? rows[pinnedCount].frame.maxY : y
         todayFrame = NSRect(x: CraMetrics.rowInset, y: todayTop, width: inner, height: max(0, y - todayTop))
         contentBottom = y
-        let height = SidebarListHeight.document(contentBottom: y, visible: scrollView.contentView.bounds.height)
+        let height = documentHeight
         let docWidth = legacyScrollerShown ? scrollView.contentView.frame.width : width
         if document.frame.size != NSSize(width: docWidth, height: height) {
             document.frame = NSRect(x: 0, y: 0, width: docWidth, height: height)
@@ -1406,6 +1445,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Scrolling
 
     @objc private func scrolled() {
+        // The room that kept the rows in place when rows left near the end (documentHeight) goes as the list scrolls up.
+        fitDocumentHeight()
         if abs(scrollView.contentView.bounds.minY - materializedAt) > 120 { materialize() }
         if !scrolling {
             scrolling = true
@@ -2716,16 +2757,18 @@ final class SpaceListView: NSView, NSDraggingSource {
                 if f < 0.25 { target = before }
                 else if f >= 0.75 { target = store.isExpanded(rid) ? .insert(parent: rid, index: 0) : after }
                 else { target = .into(rid) }
-            } else if middle && isTab && item.isTab {
+            } else if middle && isTab && item.isTab && SplitDropPicks.fit(group.count, into: 1, limit: store.splitPaneLimit) {
                 // Arc combines two tabs into a split wherever the target sits (#191), in the
                 // target's place: on a pinned tab it is a pinned split (#180). Only after a rest on
-                // the row (#942); passing over it reorders.
+                // the row (#942); passing over it reorders. Picked tabs go in together, so more than
+                // the split holds reorder instead (SplitDropPicks).
                 holding = rid
                 var hold = splitHold
                 target = hold.over(rid, at: now) ? .split(with: rid, leading: p.x < r.frame.midX) : (f < 0.5 ? before : after)
             } else if middle && isTab && item.isSplit {
-                // A full split takes no more (#498): Arc's four, or eight with more panes on.
-                target = item.children.count < store.splitPaneLimit ? .into(rid) : nil
+                // A full split takes no more (#498): Arc's four, or eight with more panes on. Picked tabs go in
+                // together or not at all (SplitDropPicks).
+                target = SplitDropPicks.fit(group.count, into: item.children.count, limit: store.splitPaneLimit) ? .into(rid) : nil
             } else if middle && !combines {
                 // Arc 1.173.1 takes nothing on a tab's middle (measured: no line, no tab, the tab kept its page).
                 target = nil

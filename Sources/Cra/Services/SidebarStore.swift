@@ -1790,19 +1790,22 @@ extension SidebarStore {
     /// GitHub #191, #180): the two become one split in the target's place, so a drop on a pinned tab
     /// makes a pinned split, inside its folder if it has one. Both tabs move into it, the dropped
     /// one on the side it was dropped; nothing is copied. The dropped tab first moves next to the
-    /// target the way any drop there would move it (pinning or unpinning it).
+    /// target the way any drop there would move it (pinning or unpinning it). `picks`: the tabs
+    /// picked with it, in sidebar order, the dropped one among them; they all go in on that side, in
+    /// that order (SplitDropPicks), and the dropped tab's pane is the focused one.
     @discardableResult
-    func combineIntoSplit(_ draggedID: UUID, onto targetID: UUID, leading: Bool) -> SidebarItem? {
-        guard draggedID != targetID, items[draggedID]?.isTab == true, let target = items[targetID], target.isTab,
+    func combineIntoSplit(_ draggedID: UUID, picks: [UUID]? = nil, onto targetID: UUID, leading: Bool) -> SidebarItem? {
+        let panes = SplitDropPicks.panes(picks: picks ?? [draggedID], onto: targetID, leading: leading)
+        let dragged = panes.filter { $0 != targetID }
+        guard draggedID != targetID, dragged.allSatisfy({ items[$0]?.isTab == true }), let target = items[targetID], target.isTab,
               let parentID = target.parentID, items[parentID]?.isSplit == false, !isFavorite(targetID) else {
-            return createSplit(with: leading ? [draggedID, targetID] : [targetID, draggedID], at: targetID)
+            return createSplit(with: panes, at: targetID)
         }
-        if items[draggedID]?.parentID != parentID {
-            moveItem(draggedID, to: parentID, index: items[parentID]?.children.firstIndex(of: targetID))
-            guard items[draggedID]?.parentID == parentID else { return nil }
+        for id in dragged where items[id]?.parentID != parentID {
+            moveItem(id, to: parentID, index: items[parentID]?.children.firstIndex(of: targetID))
+            guard items[id]?.parentID == parentID else { return nil }
         }
-        guard let split = createSplit(with: leading ? [draggedID, targetID] : [targetID, draggedID], at: targetID, inPlace: true),
-              var sd = split.split else { return nil }
+        guard let split = createSplit(with: panes, at: targetID, inPlace: true), var sd = split.split else { return nil }
         // Arc focuses the dropped tab's pane (the ring and the full toolbar are on it).
         sd.focusTabID = draggedID
         items[split.id]?.data = .split(sd)
