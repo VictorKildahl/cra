@@ -393,10 +393,13 @@ tab, which moves it to Today as ⌘D does), Add to Favorites for Dia's bookmark,
 the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. Under the
 name the card shows the page's host in the glyphs' grey, as Dia 1.60 does (a 2x capture of 5 Dec 2026:
 "en.wikipedia.org" under "Arc (web browser)"), under a name of two lines too, and a page with no host gets no line.
-The card is 198 × 91 pt, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
-lines; it comes 0.25 s after the pointer rests and goes 0.15 s after it leaves the row and the card, the timing of
-Arc's Previews card, since Dia's isn't measured. A pinned tab with a Previews card keeps that card, and the row keeps
-Arc's close button and shows no name tip while the card is up (`TabHoverCard`, scenario tab-hover-card).
+The card is 91 pt tall, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
+lines. It is as wide as the name and the site with 14 pt on each side, 168 pt at least and 198 pt at most, where a
+longer name takes two lines and a longer site is cut, as Dia 1.61 does (measured 11 Dec 2026). Dia 1.61 also puts the
+page's icon left of the name, and Cra's card has none. The card comes 0.25 s after the pointer rests and goes 0.15 s
+after it leaves the row and the card, the timing of Arc's Previews card, since Dia's isn't measured. A pinned tab with
+a Previews card keeps that card, and the row keeps Arc's close button and shows no name tip while the card is up
+(`TabHoverCard`, scenario tab-hover-card).
 
 ## 5. Animations and styling
 
