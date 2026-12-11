@@ -1120,6 +1120,7 @@ final class FavoritesGridView: NSView {
             standalone = store.isStandalone(space: spaceID)
             closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
             let activeOnly = store.settings.sidebarGlassActiveOnly
+            let monochromeTint = store.settings.usesMonochromeFavoriteGlass
             let newTabSelected = activeOnly && ui.newTabPlaceholderActive && store.focusedSpaceID(window: ui.windowID) == spaceID
             let glassOpacity = newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
@@ -1161,6 +1162,7 @@ final class FavoritesGridView: NSView {
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
                                                           glassOpacity: activeOnly && open == nil ? nil : glassOpacity,
+                                                          monochromeGlass: monochromeTint && open != nil && glassOpacity != nil,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
                                                           agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
@@ -1836,6 +1838,7 @@ struct FavoriteTileModel: Equatable {
     var unread: Bool
     var focus: Bool
     var glassOpacity: CGFloat?
+    var monochromeGlass = false
     /// Settings ▸ Tabs "Outline the open favorite in its logo’s colors" (off: Arc's rim in the icon's main colour, #1048).
     var logoOutline = false
     /// A Peek open or waiting on one of the favorite's panes: the peeked page's favicon, worn as
@@ -2246,7 +2249,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             }
             return
         }
-        let tint = m.tileColor ?? m.openCell.flatMap { id in m.cells.first { $0.id == id }?.rimColor }
+        let tint = m.monochromeGlass ? nil : (m.tileColor ?? m.openCell.flatMap { id in m.cells.first { $0.id == id }?.rimColor })
         let style = GlassStyle(opacity: opacity, dark: tileIsDark, tint: tint, customColor: m.tileColor != nil)
         guard style != glassStyle else { return }
         glassStyle = style
@@ -2257,6 +2260,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     /// Share the tile's effective tone with its note overlay.
     var tileIsDark: Bool {
         guard let m = model, let palette else { return false }
+        if m.monochromeGlass && grid?.preparesControlGlass == true { return palette.isDark }
         return m.tileColor.flatMap(HexColor.luminance).map { $0 < 0.5 } ?? palette.isDark
     }
 
@@ -2266,7 +2270,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let colors = SidebarColors(palette)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let hex = m.tileColor {
+        let monochrome = m.monochromeGlass && glassStyle != nil
+        if monochrome {
+            layer?.backgroundColor = colors.selectedFill.cgColor
+            shade.backgroundColor = NSColor.clear.cgColor
+        } else if let hex = m.tileColor {
             layer?.backgroundColor = NSColor(hex: hex).cgColor
             shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
         } else {
@@ -2297,8 +2305,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.colors = dia + [dia[0]]
             rim.opacity = 0.9
         }
-        rim.isHidden = !m.selected && !agentRim
-        let glassOpacity = m.selected && !agentRim ? glassStyle?.opacity : nil
+        rim.isHidden = (!m.selected || monochrome) && !agentRim
+        let glassOpacity = m.selected && !agentRim && !monochrome ? glassStyle?.opacity : nil
         // The glass sits at -0.5. Keep the colored outline beneath it and the agent mark above it.
         rim.zPosition = glassOpacity == nil ? 5 : -0.75
         updateInnerRim(glassOpacity: glassOpacity)

@@ -157,6 +157,12 @@ struct TabsPane: View {
                     SettingsSwitchRow("Glass on active items only",
                                       detail: "Show glass on the selected Favorite or tab, and on the sidebar address bar while editing it.",
                                       isOn: $store.settings.sidebarGlassActiveOnly) { SettingsArt.liquidGlassSidebarControls(activeOnly: true) }
+                    if store.settings.sidebarGlassActiveOnly {
+                        SettingsCardDivider()
+                        SettingsSwitchRow("Monochrome tint on glass",
+                                          detail: "Give the selected Favorite the same neutral fill as the selected tab and hide its colored outline.",
+                                          isOn: $store.settings.sidebarGlassMonochromeTint) { SettingsArt.liquidGlassSidebarControls(activeOnly: true) }
+                    }
                     SettingsCardDivider()
                     SettingsFeatureRow("Glass opacity",
                                        detail: "At 0%, sidebar controls use their usual backgrounds.",

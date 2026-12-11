@@ -702,7 +702,8 @@ extension MainWindowController {
             }
             let tiles = roots.flatMap { Self.views(FavoriteTileView.self, in: $0) }
             let count = tiles.filter { material($0).hasPrefix("glass@") }.count
-            CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported)")
+            let rims = tiles.filter { $0.rimReadout != nil }.count
+            CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported) rims=\(rims)")
         } else if let part = row {
             let row = debugTabRow(part)
             CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")

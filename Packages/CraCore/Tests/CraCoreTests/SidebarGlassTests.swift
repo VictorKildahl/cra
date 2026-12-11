@@ -104,6 +104,25 @@ struct SidebarGlassTests {
         #expect(!saved.liquidGlassSidebarControls)
     }
 
+    @Test func monochromeFavoriteTintRequiresActiveOnlyGlassAndRemembersItsValue() throws {
+        let decoder = JSONDecoder()
+        var settings = try decoder.decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.sidebarGlassMonochromeTint)
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassActiveOnly = true
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        settings.sidebarGlassMonochromeTint = true
+        #expect(settings.usesMonochromeFavoriteGlass)
+        settings.liquidGlassSidebarControls = false
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassActiveOnly = false
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.sidebarGlassMonochromeTint)
+        #expect(UsageStats.reportedSettings.contains("sidebarGlassMonochromeTint"))
+    }
+
     @Test func glassOpacityDefaultsTo65AndRemembersItsValue() throws {
         let decoder = JSONDecoder()
         func load(_ json: String) throws -> AppSettings {

@@ -350,13 +350,17 @@ private struct SettingsSearchField: View {
 }
 
 extension SettingsNavigation {
-    private static let entriesWithoutGlassTweaks = SettingsIndex.entries.filter {
+    private static let entriesWithoutMonochromeTint = SettingsIndex.entries.filter {
+        $0.tab != .general || $0.title != "Monochrome tint on glass"
+    }
+    private static let entriesWithoutGlassTweaks = entriesWithoutMonochromeTint.filter {
         $0.tab != .general || !["Glass on active items only", "Glass opacity"].contains($0.title)
     }
 
     var results: [SettingsEntry] {
         let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
-        return SettingsSearch.results(for: query, in: glassEnabled ? SettingsIndex.entries : Self.entriesWithoutGlassTweaks)
+        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutGlassTweaks) }
+        return SettingsSearch.results(for: query, in: store.settings.sidebarGlassActiveOnly ? SettingsIndex.entries : Self.entriesWithoutMonochromeTint)
     }
     var selectedResult: SettingsEntry? {
         let r = results

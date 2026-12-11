@@ -1,6 +1,6 @@
 # Glass follows the selected sidebar item. The address field gets it during in-place editing.
 budget rss=900 stalls50=40
-seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true,"liquidGlassSidebarControls":true,"sidebarGlassActiveOnly":true,"sidebarGlassMonochromeTint":true}
 cra://debug?reduceTransparency=off
 # With no open page the New Tab row itself owns the selection.
 cra://action/newTab
@@ -14,7 +14,9 @@ expect-log loaded 127\.0\.0\.1
 cra://action/favoriteTab
 cra://open?url=${PAGE}?n=two
 cra://action/favoriteTab
-until-log cra://debug?sidebarControlMaterials=favorite&tiles=1 favorite: (glass tiles=1/2 supported=true|glass tiles=0/2 supported=false)
+until-log cra://debug?sidebarControlMaterials=favorite&tiles=1 favorite: (glass tiles=1/2 supported=true rims=0|glass tiles=0/2 supported=false rims=1)
+# The open Favorite uses the dark space's selected-tab fill; older systems keep the usual flat Favorite.
+until-log cra://debug?favoriteFills=mono Cra favorite fills mono: tile[0-9]+ #FFFFFF 0\.(13|51)$
 until-log cra://debug?sidebarControlMaterials=resting resting: favorite=.* address=flat
 # The New Tab placeholder takes the selection until the command bar closes.
 cra://action/newTab
@@ -45,11 +47,14 @@ cra://debug?selectTab=n=one
 until-log cra://debug?sidebarControlMaterials=reselected&tiles=1 reselected: (glass tiles=1/2 supported=true|glass tiles=0/2 supported=false)
 until-log cra://debug?sidebarControlMaterials=old-split old-split: favorite=.* address=flat supported=.* split=flat
 cra://debug?sidebarGlassOpacity=0
-until-log cra://debug?sidebarControlMaterials=zero&tiles=1 zero: glass tiles=0/2
+until-log cra://debug?sidebarControlMaterials=zero&tiles=1 zero: glass tiles=0/2 supported=.* rims=1
+until-log cra://debug?favoriteFills=mono-zero Cra favorite fills mono-zero: tile[0-9]+ #FFFFFF 0\.51$
 cra://debug?sidebarGlassOpacity=35
 cra://debug?sidebarGlassActiveOnly=off
-until-log cra://debug?sidebarControlMaterials=all&tiles=1 all: (glass tiles=2/2 supported=true|glass tiles=0/2 supported=false)
+until-log cra://debug?sidebarControlMaterials=all&tiles=1 all: (glass tiles=2/2 supported=true|glass tiles=0/2 supported=false) rims=1
 until-log cra://debug?sidebarControlMaterials=all-controls all-controls: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+cra://debug?settingsSearch=monochrome tint on glass
+expect-log settings search: "monochrome tint on glass" found 0$
 # A favorited split is one tile, whichever pane currently has focus.
 cra://debug?sidebarGlassActiveOnly=on
 cra://debug?selectTab=n=split
@@ -57,7 +62,7 @@ cra://action/favoriteTab
 until-log cra://debug?sidebarControlMaterials=right-pane&tiles=1 right-pane: (glass tiles=1/3 supported=true|glass tiles=0/3 supported=false)
 cra://debug?selectTab=n=single
 until-log cra://debug?sidebarControlMaterials=left-pane&tiles=1 left-pane: (glass tiles=1/3 supported=true|glass tiles=0/3 supported=false)
-# Disabling glass also removes its two dependent rows from Settings search.
+# Disabling glass also removes the dependent rows from Settings search.
 cra://debug?liquidGlassSidebarControls=off
 cra://debug?settingsSearch=glass opacity
 expect-log settings search: "glass opacity" found 0$
