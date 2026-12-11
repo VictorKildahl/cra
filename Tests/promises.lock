@@ -1292,7 +1292,7 @@
 #585   Tests/Scenarios/webkit-pip-opted-out.scenario  dfaa5069ce4f
 #586   Tests/ContentBlockerTests.swift::redditLoadsWithBlockingOn  0d6d22a3bcab
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::aFramesRequestCountsForItsPage  0922d6cc3626
-#588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoAtHomeIsMixed  4049d1725619
+#588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoAtHomeIsMixed  d5277a730acc
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoPageIsItsPlayPath  652264e70a77
 #588   Packages/CraCore/Tests/CraCoreTests/ProtectedVideosTests.swift::fandangoSessionCookiesAreCopied  141115c66d55
 #588   Tests/Scenarios/widevine-in-a-frame.scenario  6cfe915f3c8e
@@ -3297,6 +3297,7 @@
 #1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
 #1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
+#1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
