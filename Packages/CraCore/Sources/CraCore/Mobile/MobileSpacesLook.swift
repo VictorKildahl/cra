@@ -41,6 +41,43 @@ extension MobileSpaces {
                           folderEdge: tones.outline.hex, folderFront: tones.front.hex, folderBack: tones.back.hex)
     }
 
+    /// The Spaces sheet in dark mode in the colours the Mac's sidebar shows on macOS Dark (#1446, Brady): the theme's
+    /// own colour, saturation and gradient, top to bottom as the sidebar runs (`SpaceTheme.sidebarOnDark`). Before,
+    /// it was Arc Search's fixed shades of the theme's most colourful hue at one lightness, so an ink theme came out
+    /// lilac and a muted one vivid. Text and folders are the Mac's for the theme's appearance; a theme too pale or
+    /// too dark for that text at 4.5:1 takes the other side's, so every theme stays readable.
+    public static func darkSheetStyle(theme: SpaceTheme) -> DarkSheetStyle {
+        let shown = theme.resolved(systemDark: true)
+        let (top, bottom) = shown.sidebarOnDark
+        let source = shown.accent ?? shown.colors.first ?? "#DDDDDD"
+        let white = RGB.white.mixed(with: top, 0.08)
+        let ink = SpaceTheme.ink(source)
+        func worst(_ text: RGB) -> Double { min(contrast(text, top), contrast(text, bottom)) }
+        let lightText = worst(shown.isDark ? white : ink) >= 4.5 ? shown.isDark : worst(white) > worst(ink)
+        if lightText {
+            let panels = top.mixed(with: .white, 0.14)
+            return DarkSheetStyle(top: top.hex, bottom: bottom.hex, bar: bottom.mixed(with: .white, 0.06).hex,
+                                  title: white.hex, text: white.hex, closeDisc: top.mixed(with: .white, 0.18).hex,
+                                  folderFront: panels.hex, folderBack: panels.hex, folderEdge: top.mixed(with: .white, 0.85).hex,
+                                  lightText: true, closeGlyph: top.hex)
+        }
+        let tones = FolderTones(themeColor: source, dark: false)
+        return DarkSheetStyle(top: top.hex, bottom: bottom.hex, bar: bottom.mixed(with: .black, 0.06).hex,
+                              title: ink.hex, text: ink.hex, closeDisc: top.mixed(with: .black, 0.12).hex,
+                              folderFront: tones.front.hex, folderBack: tones.back.hex, folderEdge: tones.outline.hex,
+                              lightText: false, closeGlyph: top.mixed(with: .black, 0.5).hex)
+    }
+
+    /// WCAG 2's contrast ratio, 1 to 21.
+    static func contrast(_ a: RGB, _ b: RGB) -> Double {
+        func luminance(_ c: RGB) -> Double {
+            func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b)
+        }
+        let (x, y) = (luminance(a), luminance(b))
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
     /// A folder row's icon, as the Mac draws it (`FolderIconLook`): its Change Icon… pick inside the folder or in its
     /// place, and its White or Black glyph colour.
     public struct FolderLook: Equatable {
@@ -98,6 +135,43 @@ extension SpaceTheme {
             return over(blur, alpha: alpha)
         }
         return stop
+    }
+
+    /// The Mac's sidebar on macOS Dark over a black window behind (the phone's dark mode has no desktop of its own),
+    /// opaque: its top, and its bottom-left corner in a 1440 × 900 window, where the 45° gradient has run about half
+    /// its length. The same sums as `sidebarTopOnLight`, with the stops `SpacePalette` makes (one colour gets a
+    /// second, pulled 0.15 further) and the material macOS Dark draws them over: over black only its lift is left.
+    /// Call it on a resolved theme.
+    public var sidebarOnDark: (top: RGB, bottom: RGB) {
+        let dark = isDark
+        let base = colors.isEmpty ? ["#DDDDDD"] : colors
+        let pull = vibrant || solid ? 0 : (1 - intensity) * (dark ? 0.35 : 0.6)
+        func pulled(_ hex: String, _ amount: Double) -> RGB {
+            let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
+            return RGB(c.r, c.g, c.b).mixed(with: dark ? .black : .white, max(0, min(1, amount)))
+        }
+        var stops = base.map { pulled($0, pull) }
+        if stops.count == 1 { stops.append(pulled(base[0], pull + 0.15)) }
+        let ground: Double, alphaTop: Double, alphaBottom: Double
+        if drawnOverMaterial {
+            let material: SidebarBackdrop = usesLightMaterial(systemDark: true) ? .solidActiveLight
+                : drawnOverDarkGradientMaterial ? .solidActiveDarkGradient : solid ? .solidActiveDarkOneColour : .solidActive
+            ground = material.liftTop
+            (alphaTop, alphaBottom) = (Self.solidAlpha(intensity: intensity), Self.solidAlpha(intensity: intensity))
+        } else if vibrant {
+            ground = dark ? 0.287 : 0.35
+            alphaTop = dark ? max(0.35, min(0.9, intensity * 2.2)) : min(0.95, intensity * 1.70)
+            alphaBottom = dark ? max(0.35, min(0.9, intensity * 2.2)) : min(0.95, intensity * 2.35)
+        } else {
+            (ground, alphaTop, alphaBottom) = (0, 1, 1)
+        }
+        let n = stops.count
+        let drawn = stops.enumerated().map { i, c in
+            SpaceGradient.RGBA(r: c.r, g: c.g, b: c.b, a: alphaTop + (alphaBottom - alphaTop) * Double(i) / Double(n - 1))
+        }
+        func opaque(_ c: SpaceGradient.RGBA) -> RGB { RGB(ground, ground, ground).mixed(with: RGB(c.r, c.g, c.b), c.a) }
+        let corner = SpaceGradient.position(x: 0, y: 900, width: 1440, height: 900)
+        return (opaque(drawn[0]), opaque(SpaceGradient.color(drawn, at: corner)))
     }
 
     /// Arc's light-theme ink: the colour at 13.5 % of its brightness, a touch more saturated.
