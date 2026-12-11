@@ -458,34 +458,20 @@ final class SidebarGlyphButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    /// A repeated press (clickCount > 1) that AppKit sent here although another view is under it now, and that view.
-    private weak var passedOn: NSView?
-
-    /// AppKit sends the second and later presses of a multi-click to the view that took its first, without hitting
-    /// again. A row's × that faded out on the first press got them, and closed nothing: the next tab's × had slid under
-    /// the pointer, as in Arc, where each rapid click archives the tab under it (#1347). Such a press goes on to the
-    /// view under it now.
-    private func viewUnder(_ event: NSEvent) -> NSView? {
-        guard event.clickCount > 1, let frameView = window?.contentView?.superview,
-              let hit = frameView.hitTest(frameView.convert(event.locationInWindow, from: nil)), hit !== self else { return nil }
-        return hit
-    }
+    /// A repeated press that belongs to the view under the pointer now (#1347), and one that came back from it.
+    private let repeatPress = RepeatPress()
 
     override func mouseDown(with event: NSEvent) {
-        passedOn = viewUnder(event)
-        if let passedOn { return passedOn.mouseDown(with: event) }
+        if repeatPress.down(event, owner: self) { return }
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) { return }
         if turnsOnPress, enabled { glyph.pressTurn(true) }
     }
     override func mouseDragged(with event: NSEvent) {
-        if let passedOn { return passedOn.mouseDragged(with: event) }
+        if repeatPress.dragged(event) { return }
         if turnsOnPress, enabled { glyph.pressTurn(hitArea.contains(convert(event.locationInWindow, from: nil))) }
     }
     override func mouseUp(with event: NSEvent) {
-        if let view = passedOn {
-            passedOn = nil
-            return view.mouseUp(with: event)
-        }
+        if repeatPress.up(event) { return }
         if turnsOnPress { glyph.pressTurn(false) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }

@@ -2917,6 +2917,7 @@
 #1344  Tests/Scenarios/history-sync-promo-hidden.scenario  a7e7aea5c575
 #1346  Packages/CraCore/Tests/CraCoreTests/BoostZapTests.swift::theOverlayIsBuiltWithoutHTMLStrings  64c44efff87b
 #1346  Tests/Scenarios/zap-trusted-types.scenario  403f6ee77ad4
+#1347  Tests/RepeatPressTests.swift::aRepeatedPressGoesToTheViewUnderIt  6c4c6c1eaa72
 #1347  Tests/Scenarios/rapid-tab-close.scenario  76d0bcbbef99
 #1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::readerModeTakesSummarizesSlotWithoutTheModel  b7ba242c6a0b
 #1353  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theReaderModeTileTicksOnPressOnly  e9cad19a2e89
@@ -3353,6 +3354,7 @@ crash-quit-file-guard Tests/Scenarios/quit-file-stream-guard.scenario  bf220ed2f
 crash-quit-file-promise Tests/Scenarios/quit-stale-file-promise.scenario  02349637f8af
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aFoldersNamesComeBackWhole  f48519809fa1
 crash-readdir-name-overread Packages/CraCore/Tests/CraCoreTests/DirectoryEntryTests.swift::aShortEntryAtTheEndOfTheBufferIsReadOnlyAsFarAsItsName  86b75bf5608b
+crash-sidebar-button-press-loop Tests/RepeatPressTests.swift::aPressTheViewUnderHandsBackStops  32ff9cabab86
 crash-sign-in-dialog-tab-closed Tests/Scenarios/page-dialog-sign-in-tab-closed.scenario  d3ee757e488c
 crash-sw-postmessage-bfcache Tests/Scenarios/sw-postmessage-bfcache.scenario  fa628b4399d5
 crash-system-profile-downloads Tests/Scenarios/system-profile-downloads.scenario  a8ec794b1a21
