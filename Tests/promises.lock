@@ -3262,6 +3262,15 @@
 #1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aSpaceWithNoNameIsSpace  e484979b1e32
 #1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::saysWhereTheTabWent  810d48523b2d
 #1503  Tests/Scenarios/pin-tab-toast.scenario  f9444e575866
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::anotherKeyTakesItsPlace  34e0818e1029
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::escapeByDefault  ebb46b55b84d
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::neverLookedUpAsACommand  f73d994de30e
+#1512  Packages/CraCore/Tests/CraCoreTests/ExitShortcutTests.swift::noKeysNothingExitsByKey  1e47f4567b52
+#1512  Tests/KeyBindingsTests.swift::exitKeys  62d6f477915c
+#1512  Tests/Scenarios/peek-exit-shortcut.scenario  131e4f0e86f3
+#1512  Tests/Scenarios/window-fullscreen-edit-shortcut.scenario  975682646460
+#1512  Tests/Scenarios/window-fullscreen-exit-rebound.scenario  75cedae334b0
+#1512  Tests/ShinyToastTests.swift::theHintsAccessoryHangsUnderItAndRunsItsAction  b4bf16f0ebbd
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

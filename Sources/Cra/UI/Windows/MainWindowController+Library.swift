@@ -64,8 +64,8 @@ extension MainWindowController {
     @discardableResult
     func escapeLeavesWindowFullscreen(_ event: NSEvent?, origin: WindowFullscreenEscape.Origin, from: String,
                                       inLibrary: Bool = false) -> Bool {
-        guard let window, let event, event.type == .keyDown,
-              PeekEscapePresses.isEscape(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) else { return false }
+        // Arc's Exit, ⎋ unless the user gave it other keys (#1512).
+        guard let window, let event, event.type == .keyDown, app.bindings.isExit(event) else { return false }
         let shown = WindowFullscreenEscape.Window(fullscreen: window.styleMask.contains(.fullScreen),
                                                   pageFullscreen: contentFullscreenTab != nil || pageFullscreenWindow.enteredForPage,
                                                   libraryShown: libraryInOrComing, pageShown: browsers.visibleTabID != nil,
@@ -79,8 +79,11 @@ extension MainWindowController {
             CraLog.note("window escape: ignored on the way in or out of full screen, \(from)")
             return true
         case .offerAgain:
-            CraLog.note("window notice: \(WindowFullscreenEscape.againKeys) \(WindowFullscreenEscape.againText), \(from)")
-            showToast("", keyCap: (WindowFullscreenEscape.againKeys, WindowFullscreenEscape.againText))
+            let keys = app.bindings.exitKeys ?? WindowFullscreenEscape.againKeys
+            CraLog.note("window notice: \(keys) \(WindowFullscreenEscape.againText), \(from)")
+            // Arc's accessory under the hint opens Settings ▸ Shortcuts on Exit (#1512).
+            let edit = ShinyToast.Action(title: ExitShortcut.editTitle) { [weak self] in self?.app.showShortcutSettings(ExitShortcut.id) }
+            showToast("", keyCap: (keys, WindowFullscreenEscape.againText), accessory: edit)
             return true
         case .exitFullscreen:
             CraLog.note("window escape: leaves full screen, \(from)")

@@ -1,0 +1,40 @@
+# promise: #1512
+# The window's full screen follows Arc's Exit shortcut, ⎋ unless the user gives it other keys (Settings ▸ Shortcuts).
+# Given ⌃E, the toast on the way in says "press ⌃E", the hint's cap is ⌃E, and two ⌃E the page leaves alone leave full
+# screen; plain ⎋ is only the page's. Until #1512 Esc was the only key.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed keybindings.json {"exit":[{"key":"e","modifiers":262144}]}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=rebound
+expect-log GET /features.html\?n=rebound
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=user
+expect-log window state user: main0 fullscreen=1
+expect-log window notice: To exit full screen, press ⌃E\.$
+
+# ⎋ is the page's alone now.
+cra://debug?key=%1B,53,0&page=1
+wait 1
+cra://debug?key=%1B,53,0&page=1
+wait 2
+cra://debug?windowState=esc
+expect-log window state esc: main0 fullscreen=1
+reject-log window notice: ⎋ again
+
+# ⌃E: the hint, then out.
+cra://debug?key=e,14,262144&page=1
+wait 1
+expect-log window notice: ⌃E again to exit fullscreen, the page left it
+cra://debug?key=e,14,262144&page=1
+wait 3
+cra://debug?windowState=out
+expect-log window state out: main0 fullscreen=0

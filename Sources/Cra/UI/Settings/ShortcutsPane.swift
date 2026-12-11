@@ -327,6 +327,7 @@ enum ShortcutDescriptions {
         "toggleToolbar": "Show or hide the toolbar above the page.",
         "readerMode": "Show the page’s article alone as clean text, or go back to the page.",
         "stop": "Stop loading the page.",
+        ExitShortcut.id: ExitShortcut.summary,
         "reload": "Reload the page.",
         "hardReload": "Reload the page, ignoring cached content.",
         "clearCache": "Clear the browser cache and reload the page.",
