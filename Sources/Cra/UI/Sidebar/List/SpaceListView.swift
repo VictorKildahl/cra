@@ -1637,8 +1637,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// played and each place it ended on ("none" over its own place), or nil when the row isn't shown.
     /// `apply`: the last place is then dropped on, as `performDrop` does. `keep`: the drag stays over the last place,
     /// so the list draws it (Dia's gap on cards, the line off them) until `debugDropKept`. While Dia's gap moves the
-    /// rows, a step's `f` is of the row at rest, where the drop is found.
-    static func debugReorder(_ itemID: UUID, path: [(row: UUID, f: CGFloat)], hold: TimeInterval = SidebarSplitHold.delay,
+    /// rows, a step's `f` is of the row at rest, where the drop is found; a step with no row is `f` of the way down
+    /// the gap as drawn, where a pointer that follows the gap is.
+    static func debugReorder(_ itemID: UUID, path: [(row: UUID?, f: CGFloat)], hold: TimeInterval = SidebarSplitHold.delay,
                              apply: Bool = false, option: Bool = false, keep: Bool = false,
                              ui: SidebarUIState) -> (ticks: Int, places: [String])? {
         for l in all.allObjects where l.ui === ui {
@@ -1691,8 +1692,12 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Scenarios: where a drag over the row of `id` is, `f` of the way down it, in the list: on the row at rest while
-    /// Dia's gap moves the rows apart. nil when the list does not show it.
-    private func debugDragPoint(_ id: UUID, f: CGFloat) -> NSPoint? {
+    /// Dia's gap moves the rows apart. With no `id`, `f` of the way down Dia's gap as drawn. nil when the list does not
+    /// show it.
+    private func debugDragPoint(_ id: UUID?, f: CGFloat) -> NSPoint? {
+        guard let id else {
+            return rows.first { $0.key == .gap }.map { NSPoint(x: $0.frame.midX, y: $0.frame.minY + $0.frame.height * f) }
+        }
         if let rest = restRows?.first(where: { $0.itemID == id })?.frame {
             return NSPoint(x: rest.midX, y: rest.minY + rest.height * f)
         }
@@ -2694,6 +2699,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let half = CraMetrics.rowSpacing / 2
         var target: SidebarListDrop.Target?
         var holding: UUID?
+        // Over the dragged rows themselves: the drop would leave them where they are.
+        var overOwn = false
         defer { if id != SidebarListDrop.link { _ = splitHold.over(holding, at: now) } }
 
         if let r = items.first(where: { p.y >= $0.frame.minY - half && p.y < $0.frame.maxY + half }),
@@ -2704,6 +2711,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             let after = SidebarListDrop.Target.insert(parent: parent, index: r.index + 1)
             if group.contains(rid) || isInside(rid, id) {
                 target = nil
+                overOwn = true
             } else if item.isFolder {
                 if f < 0.25 { target = before }
                 else if f >= 0.75 { target = store.isExpanded(rid) ? .insert(parent: rid, index: 0) : after }
@@ -2732,6 +2740,21 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // The New Tab row may lead Today, so its first tab, not the section, marks the top.
                 let firstToday = items.first { $0.parent == space.todayContainerID }?.frame.minY ?? todayFrame.minY
                 target = .insert(parent: space.todayContainerID, index: p.y < firstToday ? 0 : store.children(of: space.todayContainerID).count)
+            }
+        }
+
+        // On cards, a drop on an open folder's card as drawn goes in that folder, as Dia's box takes it
+        // (SidebarDragGap.keep): the gap moves the card off the rows at rest, and the card's pad holds no row.
+        if folderCards && combines && !cardPlan.cards.isEmpty {
+            let place: UUID? = switch target {
+            case .insert(let parent, _)?: parent
+            case .into(let folder)?: folder
+            case .split(let tab, _)?: tab
+            case nil: overOwn ? id : nil
+            }
+            if let place, let kept = SidebarDragGap.keep(pointerY: p.y, plan: cardPlan, frames: rows.map(\.frame), items: rows.map(\.itemID),
+                                                         inside: { place == $0 || isInside(place, $0) }) {
+                target = .insert(parent: kept.folder, index: kept.end == .top ? 0 : store.item(kept.folder)?.children.count ?? 0)
             }
         }
 

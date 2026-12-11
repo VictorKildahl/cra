@@ -1,6 +1,9 @@
 # Unticking Screenshots in the Library button's "Show media" menu keeps screenshots out of the
-# downloads list (Arc's source preference for its Library button), with Library ▸ Media on.
+# downloads list (Arc's source preference for its Library button), with Library ▸ Media on. The
+# picture goes in ~/Pictures, named the screenshot folder here, as Spotlight looks only in the folders
+# Arc watches (the screenshot folder, the Desktop, Documents and Downloads).
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "mediaLibraryEnabled": true, "mediaFolders": ["desktop", "downloads"]}
+env CRA_TEST_SCREENSHOT_DIR=~/Pictures
 budget rss=600 stalls50=5
 cra://debug?fakeScreenshot=Cra%20scenario%20screenshot%20off.png
 expect-log fake screenshot: Cra scenario screenshot off.png

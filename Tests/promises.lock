@@ -3235,6 +3235,8 @@
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentActsOnlyOnALowBattery  7638afb5c67b
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery  1d3f581db141
 #1483  Tests/Scenarios/power-saving-low-battery.scenario  b7ca17c732a4
+#1487  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aPopoverFromItKeepsIt  b58f4416011a
+#1487  Tests/Scenarios/floating-sidebar-popover-keeps.scenario  3fa674b4987b
 #1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::aJumpPastTheNextSpaceHoldsEveryPageItCrosses  1e958318a8a1
 #1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::aPageWithOtherFavoritesOnTheWayLetsTheTilesGo  41aaa5f61f41
 #1488  Packages/CraCore/Tests/CraCoreTests/SpaceSettleFavoritesTests.swift::theNextSpaceAsBefore  d0265bd10966

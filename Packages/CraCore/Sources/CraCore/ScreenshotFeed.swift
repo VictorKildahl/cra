@@ -15,6 +15,74 @@ public enum ScreenshotFeed {
     /// How long a screenshot stays in the list: the ones taken in the last day.
     public static let window: TimeInterval = 24 * 60 * 60
 
+    /// Where Spotlight looks for screenshots.
+    public enum Scope: Equatable, Sendable {
+        case home
+        case folders([String])
+    }
+
+    /// The folders Arc watches for files with the screen-capture mark (Arc 1.177.0's FileQueryClient, whose sources
+    /// are the screenshot folder, the Desktop, Documents and Downloads): the system's screenshot folder (Screenshot ▸
+    /// Options ▸ Save to, the Desktop by default), then the Desktop, Documents and Downloads, each once, and only those
+    /// that are there. The whole home folder also holds every frame a screen recorder saved with the mark: 25,265 in
+    /// one day, and listing them held the main thread for seconds. The home folder is left only for when none of them
+    /// is known or there, as Spotlight given a folder that does not exist returns every screen capture of the home
+    /// folder anyway.
+    public static func scope(screenshotFolder: String?, desktop: String?, documents: String?, downloads: String?,
+                             isFolder: (String) -> Bool) -> Scope {
+        var folders: [String] = []
+        for folder in [screenshotFolder, desktop, documents, downloads].compactMap({ $0 })
+        where !folders.contains(folder) && isFolder(folder) {
+            folders.append(folder)
+        }
+        return folders.isEmpty ? .home : .folders(folders)
+    }
+
+    /// The date attributes the watcher's query gathers with its results (NSMetadataQuery.valueListAttributes). An
+    /// update reads every result's date: from the query's value list that asks Spotlight nothing, where an
+    /// NSMetadataItem's value(forAttribute:) asks Spotlight once per result, a synchronous round trip on the main thread.
+    public static let createdAttribute = "kMDItemFSCreationDate"
+    public static let changedAttribute = "kMDItemFSContentChangeDate"
+    public static let valueListAttributes = [createdAttribute, changedAttribute]
+    /// The path, which the value list doesn't give (it comes back nil) and an NSMetadataItem carries itself.
+    public static let pathAttribute = "kMDItemPath"
+
+    /// The most results an update reads a path for: the list shows the newest few.
+    public static let readLimit = 100
+
+    /// The shots an update reads from Spotlight's `count` results: every result's date through `listed` (the query's
+    /// value list, `valueListAttributes` only), then, newest first as Spotlight's results come in no order, each path
+    /// through `item` (the result's NSMetadataItem) until `limit` paths the list can show. A hidden, dotted, other kind
+    /// of or downloaded file takes no place, so newer ones never push out an older screenshot the list shows. A day of
+    /// a screen recorder's frames then costs about `limit` path reads and `limit` rows for the list to look for on
+    /// disk, not one of each per frame.
+    public static func shots(count: Int, limit: Int = readLimit, hidden: Set<String>, downloaded: Set<String>,
+                             listed: (String, Int) -> Any?, item: (String, Int) -> Any?) -> [Shot] {
+        let dates = (0..<count).map { i in
+            listed(createdAttribute, i) as? Date ?? listed(changedAttribute, i) as? Date ?? .distantPast
+        }
+        var found: [Shot] = []
+        for i in dates.indices.sorted(by: { dates[$0] != dates[$1] ? dates[$0] > dates[$1] : $0 < $1 }) {
+            if found.count == limit { break }
+            guard let path = item(pathAttribute, i) as? String, listable(path, hidden: hidden, downloaded: downloaded)
+            else { continue }
+            found.append(Shot(path: path, date: dates[i]))
+        }
+        return found
+    }
+
+    /// The environment variable in which a test run names its screenshot folder (a scenario's `env` line), so a test
+    /// copy finds its marked picture without writing to the Desktop, which macOS asks about first.
+    public static let folderEnvironmentKey = "CRA_TEST_SCREENSHOT_DIR"
+
+    /// The screenshot folder: the system's, or the one a test run names in `folderEnvironmentKey` (`~` is the home
+    /// folder, as the system's own setting writes it).
+    public static func folder(environment: [String: String], system: String?) -> String? {
+        guard let named = environment[folderEnvironmentKey].map({ ($0 as NSString).expandingTildeInPath }),
+              named.hasPrefix("/") else { return system }
+        return named
+    }
+
     /// Screenshots and recordings as the system saves them (Screenshot ▸ Options ▸ format).
     static let extensions: Set<String> = ["png", "jpg", "jpeg", "heic", "heif", "tiff", "tif", "gif", "pdf", "bmp",
                                           "mov", "mp4"]
@@ -47,14 +115,20 @@ public enum ScreenshotFeed {
         var seen = Set<String>()
         return shots
             .filter { shot in
-                let name = (shot.path as NSString).lastPathComponent
                 let age = now.timeIntervalSince(shot.date)
-                return extensions.contains((name as NSString).pathExtension.lowercased()) && !name.hasPrefix(".")
-                    && age >= -60 && age <= window && !hidden.contains(shot.path) && !downloaded.contains(shot.path)
+                return listable(shot.path, hidden: hidden, downloaded: downloaded) && age >= -60 && age <= window
                     && seen.insert(shot.path).inserted
             }
             .sorted { $0.date != $1.date ? $0.date < $1.date : $0.path < $1.path }
             .map { DownloadList.Entry(id: id(for: $0.path), path: $0.path, date: $0.date) }
+    }
+
+    /// A file the list can show: of a screenshot's kind, not dotted (the system's file while it is still being written),
+    /// not hidden, and not already listed as a download.
+    static func listable(_ path: String, hidden: Set<String>, downloaded: Set<String>) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        return extensions.contains((name as NSString).pathExtension.lowercased()) && !name.hasPrefix(".")
+            && !hidden.contains(path) && !downloaded.contains(path)
     }
 
     /// One id per path, the same every time (FNV-1a over the path, spread over 16 bytes).
