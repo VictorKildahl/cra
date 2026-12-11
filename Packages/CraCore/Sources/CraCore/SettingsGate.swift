@@ -63,11 +63,12 @@ public enum SettingsGate: CaseIterable, Sendable {
         }
     }
 
-    /// The page the row it hangs on is on, when that isn't the row's own: Hide the toolbar until you need it sits on
-    /// Design ▸ Pages, beside the page it gives the toolbar's room to, and the toolbar is turned on on Address bar.
-    public var parentPage: SettingsPage? {
+    /// Where the row it hangs on is, when that isn't the row's own page: the toolbar is turned on by General's address
+    /// bar pictures, while its rows sit on Design ▸ Address bar and (Hide the toolbar until you need it, beside the
+    /// page it gives the toolbar's room to) Design ▸ Pages.
+    public var parentPlace: SettingsPlace? {
         switch self {
-        case .toolbarAutoHide: .addressBar
+        case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: SettingsPlace(.general)
         default: nil
         }
     }
@@ -98,7 +99,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         guard let target = entry.target, let gate = gate(titled: target), !gate.isOpen(state) else {
             return (entry.place, entry.target)
         }
-        return (gate.parentPage.map(SettingsPlace.init) ?? entry.place, gate.parent)
+        return (gate.parentPlace ?? entry.place, gate.parent)
     }
 }
 

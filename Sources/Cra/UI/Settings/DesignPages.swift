@@ -5,7 +5,7 @@ import SwiftUI
 // change how Cra looks a picture of it, the way Arc's Max pane draws a feature. A row that only does something while
 // another setting is on shows only then, set in under it (SettingsGate).
 
-/// Design ▸ Address bar: onboarding's two layout pictures, then what the address does.
+/// Design ▸ Address bar: what the address does. Where it goes is on General.
 struct DesignAddressBarPage: View {
     @Environment(SidebarStore.self) private var store
 
@@ -13,19 +13,7 @@ struct DesignAddressBarPage: View {
         @Bindable var store = store
         let gate = SettingsGate.State(settings: store.settings)
         SettingsCardPane {
-            // #305: onboarding's "Choose where the address bar goes". Arc keeps it in View ▸ Show Toolbar.
-            SettingsFeatureCard {
-                HStack(spacing: 12) {
-                    ForEach(AddressBarPlacement.allCases, id: \.self) { placement in
-                        AddressBarTile(placement: placement, selection: $store.settings.addressBarPlacement)
-                    }
-                }
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity)
-            }
-            .settingsSearchTarget("Address bar")
-            SettingsFootnote("\(KeyBindingRegistry.shared.action("toggleToolbar")?.primary?.display ?? "⇧⌘D") in any window, or the View menu’s Show Toolbar, switches it too.")
+            // Where the address bar goes is General's: its two pictures lead that tab (Victor, 11 Dec 2026).
             SettingsFeatureCard {
                 // GitHub #344, not in Arc: Arc's address opens its address panel on a click (#663).
                 // It applies to the toolbar's address as well (Discord #help, 25 Nov).
@@ -55,7 +43,6 @@ struct DesignAddressBarPage: View {
                         .settingsChild()
                 }
             }
-            .padding(.top, 12)
         }
     }
 }
@@ -364,31 +351,3 @@ private struct PageEdgesSlider: View {
     }
 }
 
-/// One of the two address bar layouts: onboarding's picture (Dia's TabLayout artwork) with a
-/// ring when picked, its name and where that puts the address bar underneath.
-private struct AddressBarTile: View {
-    let placement: AddressBarPlacement
-    @Binding var selection: AddressBarPlacement
-    @Environment(\.colorScheme) private var scheme
-
-    private static let width: CGFloat = 150
-
-    var body: some View {
-        let selected = selection == placement
-        let k = Self.width / 230
-        VStack(spacing: 4) {
-            LayoutArt(toolbar: placement == .toolbar, selected: selected, dark: scheme == .dark)
-                .frame(width: 230, height: 180)
-                .scaleEffect(k, anchor: .topLeading)
-                .frame(width: 230 * k, height: 180 * k, alignment: .topLeading)
-            Text(placement.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
-            Text(placement.detail).font(.system(size: 11)).foregroundStyle(.secondary)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selection = placement } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(placement.title): the address bar \(placement.detail.lowercased())")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { selection = placement }
-    }
-}

@@ -15,6 +15,11 @@ cra://debug?settingsPane=profiles
 wait 1
 cra://debug?windowState=profiles
 expect-log window state profiles: settings visible=1 front=1 tab=profiles size=864x650 resizable=0
+# General is back as a tab of its own, one page of the big choices (Victor, 11 Dec 2026).
+cra://debug?settingsPane=general
+wait 1
+cra://debug?windowState=general
+expect-log window state general: settings visible=1 front=1 tab=general size=864x650 resizable=0
 # A tab with pages opens on its first; a page by its name opens its tab.
 cra://debug?settingsPane=design
 wait 1

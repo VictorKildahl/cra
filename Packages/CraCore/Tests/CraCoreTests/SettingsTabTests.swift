@@ -1,13 +1,14 @@
 import CraCore
 import Testing
 
-/// Settings' tabs and pages, after Pacct's mockups (Discord #general, 11 Dec 2026): nine tabs, and the four that hold
-/// many settings split into pages listed down the left. Until then they were Arc 1.172.2's eight tabs (Account,
+/// Settings' tabs and pages, after Pacct's mockups (Discord #general, 11 Dec 2026): his nine tabs with General back
+/// for the big choices (Victor, 11 Dec 2026), and the four that hold many settings split into pages listed down the
+/// left. Until then they were Arc 1.172.2's eight tabs (Account,
 /// General, Profiles, Max, Links, Shortcuts, Icon, Advanced) with Agents, Privacy and Extensions.
 struct SettingsTabTests {
     @Test func pacctsTabsInHisOrder() {
-        #expect(SettingsTab.allCases == [.sync, .profiles, .design, .tabs, .ai, .shortcuts, .system, .privacy, .extensions])
-        #expect(SettingsTab.allCases.map(\.title) == ["Cra", "Profiles", "Design", "Tabs & Links", "AI", "Shortcuts", "System", "Privacy", "Extensions"])
+        #expect(SettingsTab.allCases == [.sync, .general, .profiles, .design, .tabs, .ai, .shortcuts, .system, .privacy, .extensions])
+        #expect(SettingsTab.allCases.map(\.title) == ["Cra", "General", "Profiles", "Design", "Tabs & Links", "AI", "Shortcuts", "System", "Privacy", "Extensions"])
         #expect(SettingsTab.first == .sync, "Cra has no account: the member card and sync take the first place")
     }
 
@@ -16,7 +17,7 @@ struct SettingsTabTests {
         #expect(SettingsTab.tabs.pages == [.previews, .behavior, .newTabs, .views])
         #expect(SettingsTab.ai.pages == [.max, .agents])
         #expect(SettingsTab.system.pages == [.about, .environment, .reports])
-        for tab in [SettingsTab.sync, .profiles, .shortcuts, .privacy, .extensions] { #expect(tab.pages.isEmpty, "\(tab)") }
+        for tab in [SettingsTab.sync, .general, .profiles, .shortcuts, .privacy, .extensions] { #expect(tab.pages.isEmpty, "\(tab)") }
         #expect(SettingsPage.allCases.allSatisfy { $0.tab.pages.contains($0) })
         #expect(Set(SettingsPage.allCases.map(\.title)).count == SettingsPage.allCases.count)
     }
@@ -39,7 +40,7 @@ struct SettingsTabTests {
         #expect(SettingsPlace(pane: "system/reports") == SettingsPlace(.reports))
         #expect(SettingsPlace(pane: "design/reports") == nil, "a page of another tab")
         #expect(SettingsPlace(pane: "sync") == SettingsPlace(.sync), "links and scenarios still name it sync")
-        #expect(SettingsPlace(pane: "general") == SettingsPlace(.addressBar))
+        #expect(SettingsPlace(pane: "general") == SettingsPlace(.general))
         #expect(SettingsPlace(pane: "advanced") == SettingsPlace(.about))
         #expect(SettingsPlace(pane: "performance") == SettingsPlace(.reports))
         #expect(SettingsPlace(pane: "links") == SettingsPlace(.views))

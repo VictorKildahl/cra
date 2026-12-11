@@ -19,6 +19,7 @@ OUT = os.path.join(ROOT, "Packages/CraCore/Sources/CraCore/SettingsIndex+Entries
 # (SettingsPage's order, as "tab/page").
 FILES = [
     ("sync", ["Sources/Cra/UI/Settings/MemberCardView.swift", "Sources/Cra/UI/Settings/SyncSection.swift"]),
+    ("general", ["Sources/Cra/UI/Settings/GeneralPage.swift"]),
     ("profiles", ["Sources/Cra/UI/Settings/ProfilesPane.swift"]),
     ("design/addressBar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignAddressBarPage")]),
     ("design/sidebar", [("Sources/Cra/UI/Settings/DesignPages.swift", "", "struct DesignSidebarPage")]),

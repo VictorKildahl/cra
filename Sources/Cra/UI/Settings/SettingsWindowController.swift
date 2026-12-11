@@ -29,6 +29,7 @@ extension SettingsTab {
         case .sync:
             return NSImage(systemSymbolName: "person.crop.square.filled.and.at.rectangle", accessibilityDescription: nil) != nil
                 ? "person.crop.square.filled.and.at.rectangle" : "person.crop.square"
+        case .general: return "switch.2"
         case .profiles: return "person"
         case .design: return "paintbrush"
         case .tabs: return "macwindow.on.rectangle"
@@ -287,6 +288,7 @@ struct SettingsRoot: View {
         case nil:
             switch nav.tab {
             case .sync: SyncPane(nav: nav, actions: actions)
+            case .general: GeneralPage()
             case .profiles: ProfilesPane(nav: nav, actions: actions)
             case .shortcuts: ShortcutsPane(nav: nav, actions: actions)
             case .privacy: PrivacyPane(actions: actions)

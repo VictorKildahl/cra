@@ -79,25 +79,10 @@ struct SystemAboutPage: View {
                 .onAppear { updater.lookUpStable() }
             }
 
-            // Everything about Cra opening and quitting, together: Arc's General (Warn before quitting) and Advanced
-            // (restore windows, window dragging) rows with what Dia asks in onboarding (default browser, Dock, login).
-            SettingsHeader("Startup").padding(.top, 20)
+            // Cra opening and quitting, past General's default browser, login and restored windows: Arc's General (Warn
+            // before quitting) and Advanced (window dragging) rows with Dia's onboarding Dock question.
+            SettingsHeader("Opening and quitting").padding(.top, 20)
             SettingsFeatureCard {
-                SettingsPlainRow("Default browser",
-                                 detail: system.isDefaultBrowser
-                                     ? "Links you click in other apps open in Cra."
-                                     : "Links you click in other apps open in \(system.defaultBrowserName ?? "another browser"). Cra works best as your default browser.",
-                                 trailing: {
-                    if system.isDefaultBrowser {
-                        Label("Default", systemImage: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(.secondary)
-                    } else {
-                        Button(system.isPromptingDefault ? "Confirm in the Dialog…" : "Make Default") {
-                            Task { await system.makeDefaultBrowser() }
-                        }
-                        .disabled(system.isPromptingDefault)
-                    }
-                })
-                SettingsCardDivider()
                 SettingsPlainRow("Dock",
                                  detail: system.isInDock ? "Cra is in the Dock." : "Keep Cra in the Dock to open it with one click.",
                                  trailing: {
@@ -107,20 +92,6 @@ struct SystemAboutPage: View {
                         Button("Add to Dock") { if !system.addToDock() { error = "Cra could not be added to the Dock." } }
                     }
                 })
-                SettingsCardDivider()
-                SettingsToggleRow("Open Cra at login",
-                                  detail: "Cra opens by itself when you log in to your Mac.",
-                                  isOn: Binding(get: { system.launchesAtLogin }, set: { error = system.setLaunchAtLogin($0) }))
-                SettingsCardDivider()
-                // Arc's Advanced ▸ "When opening Arc, restore windows from previous session".
-                SettingsToggleRow("Restore windows from the last session",
-                                  detail: "When Cra opens, every window you had open when you quit comes back. Off, only the window you used last opens.",
-                                  isOn: $store.settings.restoreWindows)
-                SettingsCardDivider()
-                // Not in Arc (X DM 7 Nov 2026): Arc opens on the tab in use last.
-                SettingsToggleRow("Start on a new tab",
-                                  detail: "When Cra opens, it starts on a new tab instead of the tab you used last.",
-                                  isOn: $store.settings.startOnNewTab)
                 SettingsCardDivider()
                 // Arc's Advanced ▸ "Allow window dragging from the top of webpages".
                 SettingsToggleRow("Allow window dragging from the top of webpages",
@@ -160,7 +131,6 @@ struct SystemEnvironmentPage: View {
     @Environment(SidebarStore.self) private var store
     @State private var showsSiteEngines = false
     @State private var showsKeepActiveSites = false
-    @State private var webEngine = PageEngines.defaultEngine
 
     var body: some View {
         @Bindable var store = store
@@ -178,17 +148,9 @@ struct SystemEnvironmentPage: View {
                 SettingsTileRow("Swipe between spaces in the sidebar", symbol: "hand.draw.fill", tile: .blue, isOn: $store.settings.swipeBetweenSpaces)
             }
 
-            // The page engines in one place.
+            // The page engines past General's Engine menu.
             SettingsHeader("Web engine").padding(.top, 20)
             SettingsFeatureCard {
-                SettingsPlainRow("Engine", detail: webEngine == .chromium
-                                     ? "Pages open in Chromium. Streaming sites like Netflix and Spotify open in WebKit to play protected video."
-                                     : "Pages open in WebKit, Safari’s engine. Extensions don’t run there.",
-                                 trailing: {
-                    WebEngineMenu(engine: Binding(get: { webEngine }, set: { webEngine = $0; PageEngines.setDefaultEngine($0) }))
-                        .fixedSize()
-                })
-                SettingsCardDivider()
                 // `chromeEngine`: Chrome-style page windows rather than embedded views. Its old name, "Chrome engine for
                 // pages", read as the Engine menu above; no usage report had it off (10 Dec 2026).
                 SettingsToggleRow("Chrome extensions and DevTools",

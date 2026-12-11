@@ -13,11 +13,11 @@ struct SettingsGateTests {
     }
 
     /// Each gated row is a real row in the index, and what it hangs on is a row or section on the page a search
-    /// goes to while the row is hidden (its own, or the gate's parentPage), so the search can light it.
+    /// goes to while the row is hidden (its own, or the gate's parentPlace), so the search can light it.
     @Test(arguments: SettingsGate.allCases)
     func gatesNameRealRows(gate: SettingsGate) throws {
         let row = try #require(SettingsIndex.entries.first { $0.title == gate.title && $0.marked }, "\(gate.title) is a row")
-        let place = gate.parentPage.map(SettingsPlace.init) ?? row.place
+        let place = gate.parentPlace ?? row.place
         let there = SettingsIndex.entries.filter { $0.place == place }
         #expect(there.contains { $0.target == gate.parent || $0.section == gate.parent },
                 "\(gate.parent) is on \(place.name) for \(gate.title)")
@@ -58,12 +58,12 @@ struct SettingsGateTests {
         #expect(SettingsGate.target(for: plain, in: state()).place == SettingsPlace(.environment))
     }
 
-    /// Hide the toolbar until you need it is on Design ▸ Pages; hidden, a search for it goes to Address bar, where the
-    /// toolbar is turned on.
+    /// Hide the toolbar until you need it is on Design ▸ Pages; hidden, a search for it goes to General's Address bar,
+    /// where the toolbar is turned on.
     @Test func aHiddenRowsParentCanBeOnAnotherPage() {
         let row = SettingsEntry(tab: .design, page: .pages, section: "", title: "Hide the toolbar until you need it", detail: "", marked: true)
         let hidden = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .sidebar })
-        #expect(hidden.place == SettingsPlace(.addressBar) && hidden.highlight == "Address bar")
+        #expect(hidden.place == SettingsPlace(.general) && hidden.highlight == "Address bar")
         let shown = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .toolbar })
         #expect(shown.place == SettingsPlace(.pages) && shown.highlight == row.title)
     }

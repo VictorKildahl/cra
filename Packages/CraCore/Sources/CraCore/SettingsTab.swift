@@ -1,16 +1,18 @@
 import Foundation
 
 /// The tabs of Settings, after Pacct's layout (Discord #general, 11 Dec 2026, a UX designer's mockups Victor asked
-/// for): the user's own tab, Profiles, Design, Tabs & Links, AI, Shortcuts, System, Privacy and Extensions. The tabs
-/// that hold many settings split them into pages, listed down the left of the window as macOS's System Settings
-/// does, so no page is a wall of switches. General and Advanced are gone: every setting sits with what it changes.
+/// for): the user's own tab, General, Profiles, Design, Tabs & Links, AI, Shortcuts, System, Privacy and Extensions.
+/// The tabs that hold many settings split them into pages, listed down the left of the window as macOS's System
+/// Settings does, so no page is a wall of switches. General is one short page of the big choices (the default
+/// browser, where the address bar goes, the web and search engines, how Cra opens; Victor, 11 Dec 2026); Advanced is
+/// gone, every other setting sits with what it changes.
 ///
 /// Until then Settings had Arc's tabs (Arc 1.172.2, measured 11 Nov 2026: Account, General, Profiles, Max, Links,
 /// Shortcuts, Icon, Advanced) with Agents, Privacy and Extensions added. Cra has no account; its first tab (the
 /// member card, sync and Share Cra) takes Account's place and carries the user's first name. Its raw value stays
 /// `sync`, the name `settingsPane=` and scenarios use.
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
-    case sync, profiles, design, tabs, ai, shortcuts, system, privacy, extensions
+    case sync, general, profiles, design, tabs, ai, shortcuts, system, privacy, extensions
 
     public var id: String { rawValue }
 
@@ -29,6 +31,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public func title(fullName: String) -> String {
         switch self {
         case .sync: return fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Cra"
+        case .general: return "General"
         case .profiles: return "Profiles"
         case .design: return "Design"
         case .tabs: return "Tabs & Links"
@@ -120,7 +123,6 @@ public struct SettingsPlace: Hashable, Sendable {
         if let tab = SettingsTab(rawValue: pane) { self.init(tab); return }
         if let page = SettingsPage(rawValue: pane) { self.init(page); return }
         switch pane {
-        case "general": self.init(.addressBar)
         case "advanced": self.init(.about)
         case "performance": self.init(.reports)
         case "links": self.init(.views)
