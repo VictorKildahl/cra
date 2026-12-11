@@ -3320,6 +3320,8 @@
 #1546  Packages/CraCore/Tests/CraCoreTests/PointerInsideTests.swift::aVisibleRectAsBigAsTheWindowStillEndsAtTheView  f3c79489d6de
 #1546  Packages/CraCore/Tests/CraCoreTests/PointerInsideTests.swift::theShadeFollowsWhereThePointerIs  5721aa1d5176
 #1546  Tests/Scenarios/hover-follows-resting-pointer.scenario  8919d7e15ac2
+#1549  Packages/CraCore/Tests/CraCoreTests/ScriptletsTests.swift::quotesOnlyGoWhenTheyWrapTheWholeArgument  93429df26ac9
+#1549  Tests/Scenarios/filter-quoted-json-argument.scenario  1096c8702e94
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

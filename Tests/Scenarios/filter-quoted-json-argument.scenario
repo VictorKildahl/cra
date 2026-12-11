@@ -1,0 +1,20 @@
+# promise: #1549
+# uBlock filters' Outlook.com rule puts "features":[ back with two flags in front, the replacement starting with a
+# quote that doesn't wrap the whole argument. Cra read that quote as an opening one and dropped it and the next, so
+# the rewritten startup data read features:[…, not JSON, and Outlook.com stopped at "Something went wrong"
+# (CallMeAl3x, #1549). The rule here is the list's, on a page that boots from JSON it fetches.
+port 47549
+arg --host-resolver-rules=MAP mail.example 127.0.0.1
+pace 0.5
+cra://debug?personalFilters=mail.example%23%23%2Bjs%28trusted-rpfr%2C%20%2F%22features%22%3A%5C%5B%2F%2C%20%22features%22%3A%5B%22ads-shutdown-nativeAds%22%5C%2C%22ads-shutdown-displayAds%22%5C%2C%2C%20%2Fstartup-data%5C.json%2F%29
+expect-log block lists: .*, 1 scriptlets
+wait 2
+cra://open?url=http://mail.example:47549/startup-data.html?n=1
+expect-log loaded mail\.example \(HTTP 200\)
+# The fixture answers before a new tab has its document-start scripts (youtube-ads-standard): the check runs on the
+# next load.
+cra://debug?cdp=Page.reload&params={}
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'boot:'+window.boot"}
+expect-log Cra cdp Runtime.evaluate .*"value":"boot:ok:ads-shutdown-nativeAds ads-shutdown-displayAds mail"
+reject-log fault:
