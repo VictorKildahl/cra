@@ -1,0 +1,36 @@
+# promise: #277
+# A Little Window opened over a full-screen browser window, its page's video put in full screen
+# and taken out again: the Little Window goes back over the browser window on that window's Space,
+# where it was before the video, not onto the desktop Space (#277, the case kept open there).
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 visible=1 onSpace=1 layout=1
+
+cra://debug?externalURL=${PAGE}?n=video
+wait 3
+cra://debug?windowState=over
+expect-log window state over: main0 fullscreen=1 visible=1 onSpace=1
+expect-log window state over: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+wait 3
+cra://debug?windowState=video
+expect-log window state video: little0 fullscreen=1 primary=1
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+until-log cra://debug?windowState=video-left window state video-left: main0 fullscreen=1 visible=1 onSpace=1
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1 visible=1 onSpace=1
+expect-log window state back: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+cra://action/closeLittleWindows
+wait 2
+
+cra://debug?fullscreen=0
+wait 3
+reject-log fault:
