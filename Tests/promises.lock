@@ -3235,6 +3235,9 @@
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentActsOnlyOnALowBattery  7638afb5c67b
 #1483  Packages/CraCore/Tests/CraCoreTests/PowerSavingTests.swift::atTwentyPercentIsKeptSoAnOlderCraReadsOnBattery  1d3f581db141
 #1483  Tests/Scenarios/power-saving-low-battery.scenario  b7ca17c732a4
+#1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aLongAddressFadesBeforeTheButtons  d366638bf17e
+#1489  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::aShortAddressHasNoFade  80993d10079f
+#1489  Tests/Scenarios/sidebar-address-fade.scenario  6fe52dcf3712
 #1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::aClickInTheBackgroundFocusesTheWindow  8667b7d3b7ea
 #1491  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarClickTests.swift::onlyAPressInTheBackgroundAwayFromTheLights  085b48f45b37
 #1491  Tests/FloatingSidebarTests.swift::clicksFocusTheWindow  9137b8e860d8

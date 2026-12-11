@@ -95,6 +95,8 @@ final class SidebarView: NSView {
     var debugURLFieldLook: String { topBar.debugURLFieldLook }
     /// Scenarios (#1492): the URL field's slides since the last readout.
     func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
+    /// Scenarios (#1489): the fade over a long address.
+    var debugURLFieldFade: String { topBar.debugURLFieldFade }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -733,6 +735,7 @@ final class SidebarTopBarView: NSView {
     var debugURLFieldShows: String { pill.isHidden ? "hidden" : pill.shownText }
 
     func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
+    var debugURLFieldFade: String { pill.isHidden ? "hidden" : pill.debugFade }
 
     /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
     var debugURLFieldLook: String {
@@ -1229,7 +1232,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         wantsLayer = true
         layer?.cornerRadius = 10
         layer?.cornerCurve = .continuous
-        label.lineBreakMode = .byTruncatingMiddle
+        // Arc shows an address's start and fades it out before the buttons, no "…" (#1489, SidebarAddressField.fade).
+        label.lineBreakMode = .byClipping
         addSubview(label)
         glass.isHidden = true
         layer?.addSublayer(glass)
@@ -1474,12 +1478,41 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let lh = label.intrinsicContentSize.height
         let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
+        refreshFade(room: max(0, right - x))
         tip.frame = NSRect(x: 0, y: 0, width: right, height: h)
         field?.frame = label.frame
         if !translateLine.isHidden {
             let tw = min(translateLine.fittingWidth, max(0, right - x))
             translateLine.frame = NSRect(x: x, y: CGFloat(TranslateURLLine.lineBaseline) - translateLine.baselineFromTop, width: tw, height: 17)
         }
+    }
+
+    /// The fade over the end of an address too long for the field, from the text's left edge (#1489).
+    private(set) var shownFade: ClosedRange<Double>?
+    private let fadeMask = CAGradientLayer()
+    /// Scenarios (#1489): "fade=<start>-<end> room=<room>", "fade=none room=<room>" when the address fits.
+    var debugFade: String {
+        layoutSubtreeIfNeeded()
+        let room = max(0, label.frame.width - 2 * SidebarText.inset)
+        let fmt = { (v: Double) in String(format: "%g", v) }
+        return "fade=\(shownFade.map { "\(fmt($0.lowerBound))-\(fmt($0.upperBound))" } ?? "none") room=\(fmt(Double(room)))"
+    }
+
+    private func refreshFade(room: CGFloat) {
+        let drawn = (label.stringValue as NSString).size(withAttributes: [.font: label.font ?? .systemFont(ofSize: 13)]).width
+        shownFade = SidebarAddressField.fade(textWidth: Double(drawn), room: Double(room))
+        guard let fade = shownFade, label.bounds.width > 0 else { label.layer?.mask = nil; return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fadeMask.frame = label.bounds
+        fadeMask.startPoint = CGPoint(x: 0, y: 0.5)
+        fadeMask.endPoint = CGPoint(x: 1, y: 0.5)
+        let w = label.bounds.width, inset = SidebarText.inset
+        fadeMask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor]
+        fadeMask.locations = [0, NSNumber(value: Double((inset + CGFloat(fade.lowerBound)) / w)),
+                              NSNumber(value: Double((inset + CGFloat(fade.upperBound)) / w)), 1]
+        label.layer?.mask = fadeMask
+        CATransaction.commit()
     }
 
     override func updateTrackingAreas() {

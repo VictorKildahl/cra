@@ -635,6 +635,11 @@ extension MainWindowController {
             CraLog.note("url field shows: " + (sidebar?.debugURLFieldShows ?? "none"))
             return
         }
+        if step == "fade" {
+            // #1489: "fade=<start>-<end> room=<room>" from the text's left edge, or "fade=none".
+            CraLog.note("url field fade: " + (sidebar?.debugURLFieldFade ?? "none"))
+            return
+        }
         if step == "slides" {
             // #1492: "<start offset>/<seconds>" per slide since the last readout, or "none".
             CraLog.note("url field slides: " + (sidebar?.debugTakeURLFieldSlides() ?? "none"))

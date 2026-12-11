@@ -79,4 +79,20 @@ import Testing
         #expect(SidebarAddressField.slide(from: nil, to: empty) == nil)
         #expect(SidebarAddressField.slide(from: a, to: empty, reduceMotion: true) == nil)
     }
+
+    /// An address longer than the field shows its start and fades out before the link button, as Arc's (#1489):
+    /// 16 pt of fade ending 2 pt short of the button. Cra cut it in the middle ("theo…t.com").
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1489"))
+    func aLongAddressFadesBeforeTheButtons() {
+        #expect(SidebarAddressField.fade(textWidth: 130, room: 75) == 57...73)
+        #expect(SidebarAddressField.fadeWidth == 16 && SidebarAddressField.fadeEndsBeforeButtons == 2)
+    }
+
+    /// One that fits needs no fade; a field with almost no room fades from its start.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1489"))
+    func aShortAddressHasNoFade() {
+        #expect(SidebarAddressField.fade(textWidth: 60, room: 75) == nil)
+        #expect(SidebarAddressField.fade(textWidth: 75, room: 75) == nil)
+        #expect(SidebarAddressField.fade(textWidth: 80, room: 10) == 0...8)
+    }
 }

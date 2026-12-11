@@ -41,6 +41,21 @@ public struct SidebarAddressField: Equatable, Sendable {
         return old.textLeading - new.textLeading
     }
 
+    /// An address too long for the field: Arc shows its start and fades it out before the link button, no "…"
+    /// (GitHub #1489; Cra cut it in the middle, "theo…t.com"). Measured on the reporter's 60 fps recording of Arc's
+    /// field (1.91 px a point): full ink until about 16 pt before the end, a straight fade to nothing that ends about
+    /// 2 pt short of the first button.
+    public static let fadeWidth = 16.0
+    public static let fadeEndsBeforeButtons = 2.0
+
+    /// Where the fade starts and ends, from the text's left edge, when the text is wider than its `room` (from the
+    /// text's left edge to the first button, or the field's end); nil when it fits, which needs none.
+    public static func fade(textWidth: Double, room: Double) -> ClosedRange<Double>? {
+        guard textWidth > room else { return nil }
+        let end = max(0, room - fadeEndsBeforeButtons)
+        return max(0, end - fadeWidth)...end
+    }
+
     /// `searching`: ⌃Space gave the field the keys (SidebarKeyRing, #1387); Arc's reads its placeholder then, with a page open.
     public static func reads(address: String, hasPage: Bool, searching: Bool = false) -> SidebarAddressField {
         hasPage && !searching ? SidebarAddressField(text: address, showsGlass: false, textLeading: 12)
