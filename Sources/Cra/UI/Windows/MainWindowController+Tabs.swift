@@ -23,6 +23,11 @@ extension MainWindowController {
         let action = SidebarClose.commandW(anyToday: ids.contains { !store.isPinned($0) })
         // The open tab goes last so closing it doesn't hop through tabs about to close.
         let open = selectedTabID
+        // One ⇧⌘T or ⌘Z then brings back all of them, each at its place, with the open one in front and all of them picked,
+        // as the ⌘W found them (ReopenClosedPicks).
+        if action == .archive {
+            store.keepClosedPicks(ids.flatMap { store.isPinned($0) ? store.paneTabIDs(for: $0) : [$0] }, front: open)
+        }
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
                 closeTab(id, asking: true, commandW: true)

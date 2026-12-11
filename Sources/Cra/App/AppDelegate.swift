@@ -2256,10 +2256,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
     /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
     /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once. In an
-    /// Incognito window it brings back the tab closed there last, kept in memory only (#1369).
+    /// Incognito window it brings back the tab closed there last, kept in memory only (#1369). After one ⌘W on picked tabs
+    /// it brings all of them back as the ⌘W found them: picked, with the one in front in front (ReopenClosedPicks).
     func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
         let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
         let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
+        // The picks of one ⌘W come back picked, so a second ⌘W closes them together again (ReopenClosedPicks).
+        let picks = store.takeReopenedPicks()
+        if !picks.isEmpty {
+            main.sidebarUI.clearPicks(anchor: store.selectedTabID(window: main.windowID))
+            main.sidebarUI.multiSelection = picks
+        }
         if case .peek(let url, let tabID)? = outcome {
             main.closedPeek = nil
             if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
