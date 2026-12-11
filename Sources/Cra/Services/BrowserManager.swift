@@ -1109,7 +1109,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// Shown again: Chromium loads a discarded page when it becomes visible; Cra.load starts it
-    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait.
+    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait. Either load asks
+    /// the server whether the page changed while it slept (#1533, cra-returning-page-loads-fresh.patch).
     private func wake(_ id: UUID, _ rt: TabRuntime) {
         guard rt.discarded else { return }
         rt.discarded = false

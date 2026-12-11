@@ -427,10 +427,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         # /fresh: a page that changes on the server, as an inbox does, that browsers keep but must ask about again
         # (no-cache): titled with how many times the server has answered it, so a scenario sees whether a page
-        # came from the server or from the cache.
+        # came from the server or from the cache; tall enough to scroll.
         if self.path.startswith("/fresh"):
             Handler.fresh = getattr(Handler, "fresh", 0) + 1
-            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}".encode()
+            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}<div style=height:5000px></div>".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.send_header("Cache-Control", "no-cache")
