@@ -29,7 +29,8 @@ extension BrowserManager {
         // the window's space: each one reads the page's space as it was when Open All began.
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
         let openings = BlockedPopups.openings(picked, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
-                                              pageHasSlot: store.linkTabSlot(below: id, afterEarlierLinks: false) != nil,
+                                              pageHasSlot: store.linkTabSlot(below: id, afterEarlierLinks: false, space: space) != nil,
+                                              pinnedPage: store.isPinned(id),
                                               newTabsAtTop: store.settings.newTabsAtTop,
                                               routedSpace: { self.linkRouteSpace($0, from: id, sourceSpace: space) })
         for o in openings {

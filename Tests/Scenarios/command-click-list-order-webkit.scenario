@@ -1,0 +1,72 @@
+# The ⌘-click list order on Safari's engine: a ⌘-clicks one and two, one ⌘-clicks 1a and 1b, and a ⌘-clicks three, and
+# Today reads a, one, 1a, 1b, two, three, as on Chromium (command-click-list-order) and in Arc 1.177.0 and Dia 1.60.1. A
+# link a page on Safari's engine opens in a new tab tries the slots a Chromium page's new tab tries
+# (LinkTabPlacement.linkTabSlots), so it reaches the same list rule. ${WEBKIT} pages run in WebKit (a Chromium page
+# answers 'userAgentData' in navigator with true). WebKit hands Cra no keys for a page script's click, and a posted click
+# never reaches a WebKit page behind other windows (tab-group-link-end-webkit), so Cra comes to the front and the
+# ⌘-clicks go through the app's event queue, as the pointer's do, on a link over the whole page. "Open background tabs
+# below the current tab" is on.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes a click in one.
+env CRA_TEST_BACKGROUND=0
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false,"backgroundTabsBelowCurrent":true}
+cra://debug?windowSize=1200x800
+cra://debug?activate=1
+wait 1
+cra://open?url=${WEBKIT}/page.html?n=a
+expect-log n=a HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine a '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine a webkit"
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=a$
+
+# a ⌘-clicks one and two: below a, the first one first.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=one',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',a.onclick=e=>{window.k=(e.isTrusted?'trusted':'script')+(e.metaKey?' meta':'')},document.body.append(a),'placed one'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed one"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=one HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'click one '+window.k"}
+expect-log Cra cdp Runtime.evaluate .*"value":"click one trusted meta"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=two',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed two'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed two"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=two HTTP
+wait 1
+cra://debug?todayOrder=a
+expect-log today order a: \S+n=a \| \S+n=one \| \S+n=two$
+
+# one, on Safari's engine too, ⌘-clicks 1a and 1b: right below one, above two.
+cra://debug?selectTab=n=one
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine one '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine one webkit"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=1a',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed 1a'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1a"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1a HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=1b',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed 1b'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1b"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1b HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=a \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two$
+
+# a ⌘-clicks three: after a's whole list.
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${WEBKIT}/page.html?n=three',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed three'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed three"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=three HTTP
+wait 1
+cra://debug?todayOrder=sketch
+expect-log today order sketch: \S+n=a \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=three$
+cra://debug?selectedTab=sketch
+expect-log selected tab sketch: \S+n=a$
+reject-log fault:

@@ -18,36 +18,77 @@ public enum LinkTabPlacement {
     }
 
     /// The slot below `source` for a tab a link in it opened, or nil when the tab goes where new tabs
-    /// go (`newTabsAtTop`). Only a tab in Today has a slot: a pinned tab's or a favorite's links open
-    /// in Today, and a live folder fills itself.
+    /// go (`newTabsAtTop`). A live folder fills itself. A pinned tab's or a favorite's links open in
+    /// Today, the space's (`today`): the first where new tabs go, each later one after its list there
+    /// (`listEnd`), as Arc 1.177.0 lines them up. Without `today` they all go where new tabs go.
     ///
     /// A tab in a split gets the slot below the split, never a pane of it. With `afterEarlierLinks` the
-    /// slot skips the tabs `source` already opened right below it, so a row of ⌘-clicks reads in the
-    /// order they were clicked; without it each new tab goes straight under `source`.
-    public static func belowSource(_ source: UUID, afterEarlierLinks: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
+    /// slot goes after `source`'s list (`afterList`), so its ⌘-clicks read in the order they were clicked
+    /// and each tab's links line up below it, as in Arc and Dia; without it each new tab goes straight
+    /// under `source`.
+    public static func belowSource(_ source: UUID, afterEarlierLinks: Bool, today: UUID? = nil,
+                                   item: (UUID) -> SidebarItem?) -> Slot? {
         guard let tab = item(source), tab.isTab else { return nil }
         var anchor = tab
         if let p = anchor.parentID, let split = item(p), split.isSplit { anchor = split }
         guard let parentID = anchor.parentID, let parent = item(parentID),
               let at = parent.children.firstIndex(of: anchor.id) else { return nil }
-        // Up to the root: Today, outside any live folder.
+        // Up to the root: Today, outside any live folder, or Pinned or Favorites, whose links line up in `today`.
         var cur: SidebarItem? = parent, hops = 0
         while let c = cur, hops < 64 {
             if c.isLiveFolder { return nil }
             if let kind = c.container {
-                guard case .today = kind else { return nil }
+                guard case .today = kind else {
+                    guard afterEarlierLinks, let today,
+                          let index = listEnd(of: listRoots(of: anchor), in: today, item: item) else { return nil }
+                    return Slot(parent: today, index: index)
+                }
                 break
             }
             cur = c.parentID.flatMap(item)
             hops += 1
         }
         guard cur?.container != nil else { return nil }
-        var index = at + 1
-        if afterEarlierLinks {
-            while index < parent.children.count, item(parent.children[index])?.tab?.referrerID == source { index += 1 }
-        }
+        let index = afterEarlierLinks ? afterList(of: listRoots(of: anchor), in: parent, from: at + 1, item: item) : at + 1
         return Slot(parent: parentID, index: index)
     }
+
+    /// The first index at or after `start` among `parent`'s children past the list of the tabs in `list`. A row is in the
+    /// list when a tab of it was opened by a tab in the list, and then its tabs are in the list too, so a list holds the
+    /// tabs its tabs opened and the tabs those opened: Arc 1.177.0 and Dia 1.60.1 read A, 1, 1a, 1b, 2, 3 when A opens 1
+    /// and 2, 1 opens 1a and 1b, and A opens 3. The first row that isn't in it ends the list. Before, a run of the tabs
+    /// the source opened itself ended at 1a, so 3 went in above it. A row whose opener closed isn't in the list: with 1
+    /// closed, A's next link goes right below A, above 1a and 1b, as Arc 1.177.0 puts it (Dia 1.60.1 puts it after 3).
+    static func afterList(of list: Set<UUID>, in parent: SidebarItem, from start: Int, item: (UUID) -> SidebarItem?) -> Int {
+        var list = list, index = start
+        while index < parent.children.count, let row = item(parent.children[index]) {
+            let tabs = listRoots(of: row)
+            guard tabs.contains(where: { item($0)?.tab?.referrerID.map(list.contains) == true }) else { break }
+            list.formUnion(tabs)
+            index += 1
+        }
+        return index
+    }
+
+    /// Where the next link of `roots`, a pinned tab or a favorite (or a split's panes there), goes among `container`'s
+    /// children: after the list of the newest row there that one of `roots` opened, so its later links line up as a Today
+    /// tab's do. Nil when they opened none there: the first link goes where new tabs go. Newest by `createdAt`, the lower
+    /// row on a tie (a relaunch reads times to the second), so a long-lived pinned tab's old list in Today doesn't take
+    /// this session's links, whether new tabs go at the top or at the bottom.
+    static func listEnd(of roots: Set<UUID>, in container: UUID, item: (UUID) -> SidebarItem?) -> Int? {
+        guard let parent = item(container) else { return nil }
+        var newest: (index: Int, row: SidebarItem)?
+        for (index, id) in parent.children.enumerated() {
+            guard let row = item(id), listRoots(of: row).contains(where: { item($0)?.tab?.referrerID.map(roots.contains) == true })
+            else { continue }
+            if newest.map({ row.createdAt.isAtOrAfter($0.row.createdAt) }) ?? true { newest = (index, row) }
+        }
+        guard let newest else { return nil }
+        return afterList(of: roots.union(listRoots(of: newest.row)), in: parent, from: newest.index + 1, item: item)
+    }
+
+    /// The tabs of a row whose links make one list: a split's panes, else the row itself.
+    static func listRoots(of row: SidebarItem) -> Set<UUID> { row.isSplit ? Set(row.children) : [row.id] }
     /// The slot in `source`'s Tidy Tabs group for a tab a link in it opened, where new tabs go in that group: its
     /// top (`atTop`, Settings' new tabs at the top) or its end. Nil when `source` (or the split it's a pane of)
     /// isn't in a group in Today. With "Open background tabs below the current tab" off, a link from a grouped tab
