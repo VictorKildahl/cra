@@ -82,13 +82,14 @@ cra://debug?split=s
 expect-log split s: panes=\S*n=two \| \S*n=one selected=\S*n=one
 
 # A longer name of one line: the card grows to fit it, between 168 and 198 pt. It was 198 pt for every name. The page
-# has a favicon, and the card shows it left of the name.
-cra://open?url=${PAGE}?n=of+one+wide+line%26icon=1
+# has a favicon, and the card shows it left of the name. It is served from localhost: the pages after it are on 127.0.0.1
+# and have none, and Cra shows a host's favicon for every page of that host.
+cra://open?url=${WEBKIT}/page.html?n=of+one+wide+line%26icon=1
 wait 3
 cra://debug?tabHoverCardRow=n=of+one
 wait 0.5
 cra://debug?tabHoverCard=wider
-expect-log tab hover card wider: 1(69|[78]\d|9[0-7])x91 dy=-?\d+ site=127\.0\.0\.1 icon=favicon buttons=
+expect-log tab hover card wider: 1(69|[78]\d|9[0-7])x91 dy=-?\d+ site=localhost icon=favicon buttons=
 
 # A name of two lines still shows its host under it, in a card one 16 pt line taller, 198 pt wide.
 cra://open?url=${PAGE}?n=with+a+name+long+enough+to+take+two+lines+of+the+card
