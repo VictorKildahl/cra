@@ -141,7 +141,6 @@ struct BehaviorPage: View {
                     SettingsCardDivider()
                     SettingsTileRow("Also when you switch to another space", symbol: "square.stack", tile: .purple,
                                     isOn: $store.settings.autoPictureInPictureOnSpaceSwitch)
-                        .settingsChild()
                 }
             }
             .padding(.top, 9)

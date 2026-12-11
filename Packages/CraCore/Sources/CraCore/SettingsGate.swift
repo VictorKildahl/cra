@@ -1,8 +1,8 @@
 import Foundation
 
-/// Settings rows that only do something while another setting allows them, and so show only then, indented under
-/// the setting they hang on (Victor, 10 Dec 2026: General had grown to about 50 rows, a dozen of them greyed or doing
-/// nothing). Hidden rather than greyed. Greying stays for rows whose reason sits beside them and which people
+/// Settings rows that only do something while another setting allows them, and so show only then, right under the
+/// setting they hang on and lined up with it, not set in (Victor, 10 Dec 2026: General had grown to about 50 rows, a
+/// dozen of them greyed or doing nothing; 11 Dec: set-in rows read as misaligned). Hidden rather than greyed. Greying stays for rows whose reason sits beside them and which people
 /// should see are off: Privacy's rows under "Send anonymous data to Cra", and Max's switches without Apple
 /// Intelligence. A Settings search that finds a hidden row lights the one it hangs on instead.
 public enum SettingsGate: CaseIterable, Sendable {

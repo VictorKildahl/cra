@@ -3,7 +3,7 @@ import SwiftUI
 // Settings ▸ Design: how Cra looks, in pages down the left (Pacct's mockups, Discord #general, 11 Dec 2026): Address
 // bar, Sidebar, Pages, App icon and Command bar. Every setting has a line saying what it changes, and the ones that
 // change how Cra looks a picture of it, the way Arc's Max pane draws a feature. A row that only does something while
-// another setting is on shows only then, set in under it (SettingsGate).
+// another setting is on shows only then, right under it and lined up with it (SettingsGate, SettingsRowLayout).
 
 /// Design ▸ Address bar: what the address does. Where it goes is on General.
 struct DesignAddressBarPage: View {
@@ -161,7 +161,6 @@ struct DesignSidebarPage: View {
                                       isOn: $store.settings.siteIconsOnFolders) {
                         SettingsArt.siteIconsOnFolders(store.settings.siteIconsOnFolders)
                     }
-                    .settingsChild()
                 }
                 SettingsCardDivider()
                 // Discussion #1031, not in Arc: Arc keeps only the open tab of a closed folder in sight (FolderPeek.shown).
@@ -189,7 +188,6 @@ struct DesignSidebarPage: View {
                                       detail: "The player takes your space’s colour, like a selected tab, instead of Arc’s white or black. With a translucent sidebar it is glass either way.",
                                       isOn: Binding(get: { store.settings.nowPlayingTint == .theme },
                                                     set: { store.settings.nowPlayingTint = $0 ? .theme : .arc })) { SettingsArt.nowPlayingTint }
-                        .settingsChild()
                 }
                 if SettingsGate.playerArtwork.isOpen(gate) {
                     SettingsCardDivider()
@@ -198,7 +196,6 @@ struct DesignSidebarPage: View {
                                       detail: "The player becomes a slim bar with the artwork, title and artist of what’s playing. Hover it for a progress bar and 15-second skips.",
                                       isOn: Binding(get: { store.settings.nowPlayingStyle == .island },
                                                     set: { store.settings.nowPlayingStyle = $0 ? .island : .arc })) { SettingsArt.nowPlayingIsland }
-                        .settingsChild()
                 }
             }
         }
@@ -236,7 +233,6 @@ struct DesignPagesPage: View {
                     SettingsSwitchRow("Rounded corners",
                                       detail: "Edge to edge, pages keep rounded corners, still with no margin or shadow around them. In a split every page is rounded.",
                                       isOn: $store.settings.edgeToEdgeRoundedCorners) { SettingsArt.edgeToEdgeRounded }
-                        .settingsChild()
                 }
                 // Not in Arc (#404): the toolbar floats over the page (ToolbarAutoHide). Only with the toolbar on.
                 if SettingsGate.toolbarAutoHide.isOpen(gate) {
@@ -256,7 +252,6 @@ struct DesignPagesPage: View {
                     SettingsFeatureRow("Sites kept light", detail: keptLightDetail,
                                        picture: { SettingsArt.sitesKeptLight },
                                        trailing: { Button("Sites…") { showsKeptLightSites = true } })
-                    .settingsChild()
                 }
             }
             .sheet(isPresented: $showsKeptLightSites) {

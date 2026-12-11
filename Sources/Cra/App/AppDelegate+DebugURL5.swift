@@ -339,6 +339,13 @@ extension AppDelegate {
             }.joined(separator: ", "))
             return true
         }
+        // settingsLayout=<label>: "settings layout <label>: ok" when every shown row of the open Settings page starts at the
+        // page's left edge and no card mixes rows with and without pictures, the rows out of line otherwise.
+        if let label = dict["settingsLayout"] {
+            let problems = SettingsRowLayout.problems()
+            CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in

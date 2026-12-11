@@ -38,13 +38,16 @@ struct LinksPane: View {
                                           isOn: $store.settings.autoHideLittleWindowToolbar) { SettingsArt.autoHideLittleWindowToolbar }
                         SettingsCardDivider()
                         // Arc: "Archive Little Arcs after:" 1 hour, 6 hours (default), 12 hours.
-                        SettingsCardRow { Text("Archive Little Windows after:").font(.system(size: 13)) } trailing: {
-                            Picker("Archive Little Windows after", selection: $store.settings.littleWindowArchiveAfter) {
-                                ForEach(LittleWindowArchive.allCases, id: \.self) { Text($0.label).tag($0) }
-                            }
-                            .labelsHidden().fixedSize()
-                        }
-                        .settingsTextColumn()
+                        // Its picture, not text among the card's pictures (Victor, 11 Dec 2026).
+                        SettingsFeatureRow("Archive Little Windows after",
+                                           detail: "A Little Window you haven’t used for this long closes by itself. A Peek stays with its tab.",
+                                           picture: { SettingsArt.littleWindowArchive },
+                                           trailing: {
+                                               Picker("Archive Little Windows after", selection: $store.settings.littleWindowArchiveAfter) {
+                                                   ForEach(LittleWindowArchive.allCases, id: \.self) { Text($0.label).tag($0) }
+                                               }
+                                               .labelsHidden().fixedSize()
+                                           })
                     }
                     .padding(.top, 20)
 
@@ -66,7 +69,6 @@ struct LinksPane: View {
                             SettingsSwitchRow("Peek at links to other sites in every tab",
                                               detail: "Today’s tabs open links to other sites in a Peek too, not only favorites and pinned tabs.",
                                               isOn: $store.settings.peekInEveryTab) { SettingsArt.peekInEveryTab }
-                                .settingsChild()
                         }
                         SettingsCardDivider()
                         // Not in Arc (GitHub #380): off by default, Expand makes a new tab as in Arc.

@@ -352,6 +352,16 @@ extension AppDelegate {
             showSettingsWindow(on: p)
             return true
         }
+        // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
+        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
+            var frame = w.frame
+            frame.origin.y += frame.height - h
+            frame.size.height = h
+            w.setFrame(frame, display: true)
+            CraLog.note("settings height \(Int(w.frame.height))")
+            return true
+        }
         // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
         // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
         if dict["shareCra"] != nil {

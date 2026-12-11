@@ -101,7 +101,8 @@ private extension View {
 /// Rounded card behind grouped rows.
 struct SettingsCard<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { VStack(spacing: 0) { content }.settingsCardLook() }
+    @State private var id = UUID()
+    var body: some View { VStack(spacing: 0) { content }.settingsCardLook().environment(\.settingsCardID, id) }
 }
 
 /// One card row: label on the left, control on the right, 36 pt tall.
@@ -118,6 +119,7 @@ struct SettingsCardRow<Leading: View, Trailing: View>: View {
         .padding(.horizontal, SettingsMetrics.cardRowInset)
         .padding(.vertical, 10)
         .frame(minHeight: SettingsMetrics.cardRowHeight)
+        .settingsRowLayout(nil, pictured: false)
     }
 }
 
@@ -157,7 +159,8 @@ struct SettingsFootnote: View {
 /// The card around rows with a picture (Arc's Max card); the same look as every card.
 struct SettingsFeatureCard<Content: View>: View {
     @ViewBuilder let content: Content
-    var body: some View { VStack(spacing: 0) { content }.settingsCardLook() }
+    @State private var id = UUID()
+    var body: some View { VStack(spacing: 0) { content }.settingsCardLook().environment(\.settingsCardID, id) }
 }
 
 /// Arc frames each Max picture in white: 3 pt round an 88×56 tile with 5 pt corners.
@@ -222,6 +225,7 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
         }
         .padding(.horizontal, SettingsMetrics.cardRowInset)
         .padding(.vertical, hasPicture ? 10 : 9)
+        .settingsRowLayout(title, pictured: hasPicture)
         .settingsSearchTarget(title)
     }
 }
@@ -301,15 +305,6 @@ struct SettingsSwitchRow<Picture: View, Below: View>: View {
                 .opacity(enabled ? 1 : 0.5)
         }, below: { below })
     }
-}
-
-extension View {
-    /// A plain card row under picture rows starts where their text does (10 + 94 + 14 pt in).
-    func settingsTextColumn() -> some View { padding(.leading, 94 + 14) }
-
-    /// A row that hangs on the one above it (`SettingsGate`): set in under it, and shown only while that one
-    /// lets it do something.
-    func settingsChild() -> some View { padding(.leading, 24) }
 }
 
 /// A menu under a setting's description: "After: [12 hours]".
@@ -392,6 +387,7 @@ struct SettingsSwitchLine<Note: View>: View {
                 .toggleStyle(.arcSwitch).labelsHidden()
                 .disabled(!enabled).opacity(enabled ? 1 : 0.5)
         }
+        .environment(\.settingsRowTitle, title)
         .settingsSearchTarget(title)
     }
 }
@@ -470,6 +466,7 @@ struct SettingsTileRow: View {
         } trailing: {
             Toggle(title, isOn: $isOn).toggleStyle(.arcSwitch).labelsHidden()
         }
+        .environment(\.settingsRowTitle, title)
         .settingsSearchTarget(title)
     }
 }
@@ -562,6 +559,65 @@ enum SettingsShownRows {
     static func hasPicture(_ title: String) -> Bool { (pictured[title] ?? 0) > 0 }
     static func pictureAppeared(_ title: String) { pictured[title, default: 0] += 1 }
     static func pictureDisappeared(_ title: String) { pictured[title] = max(0, (pictured[title] ?? 0) - 1) }
+}
+
+// MARK: - Row layout (cra://debug?settingsLayout)
+
+private struct SettingsCardIDKey: EnvironmentKey { static let defaultValue: UUID? = nil }
+
+extension EnvironmentValues {
+    /// The card a row sits in, so `SettingsRowLayout` can tell a card's rows apart from the next card's.
+    var settingsCardID: UUID? {
+        get { self[SettingsCardIDKey.self] }
+        set { self[SettingsCardIDKey.self] = newValue }
+    }
+    /// The title a SettingsCardRow goes by in `SettingsRowLayout`, set by the row kind built on it (SettingsTileRow).
+    var settingsRowTitle: String? {
+        get { self[SettingsRowTitleKey.self] }
+        set { self[SettingsRowTitleKey.self] = newValue }
+    }
+}
+
+private struct SettingsRowTitleKey: EnvironmentKey { static let defaultValue: String? = nil }
+
+/// Where each shown card row starts and whether it carries a picture, for `cra://debug?settingsLayout`
+/// (SettingsRowAlignment says what is out of line).
+@MainActor
+enum SettingsRowLayout {
+    private(set) static var rows: [UUID: SettingsLaidOutRow] = [:]
+    static func set(_ id: UUID, _ row: SettingsLaidOutRow) { rows[id] = row }
+    static func remove(_ id: UUID) { rows[id] = nil }
+    static func problems() -> [String] { SettingsRowAlignment.problems(in: Array(rows.values)) }
+}
+
+private struct SettingsRowLayoutProbe: ViewModifier {
+    let title: String?
+    let pictured: Bool
+    @Environment(\.settingsCardID) private var card
+    @Environment(\.settingsRowTitle) private var rowTitle
+    @State private var id = UUID()
+    @State private var minX: CGFloat?
+
+    private var row: (CGFloat) -> SettingsLaidOutRow {
+        { SettingsLaidOutRow(title: title ?? rowTitle, card: card, pictured: pictured, minX: Double($0)) }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { x in
+                minX = x
+                SettingsRowLayout.set(id, row(x))
+            }
+            .onAppear { if let minX { SettingsRowLayout.set(id, row(minX)) } }
+            .onDisappear { SettingsRowLayout.remove(id) }
+    }
+}
+
+extension View {
+    /// Records the row for `SettingsRowLayout`: where it starts on the page and whether it has a picture.
+    func settingsRowLayout(_ title: String?, pictured: Bool) -> some View {
+        modifier(SettingsRowLayoutProbe(title: title, pictured: pictured))
+    }
 }
 
 private struct SettingsSearchTarget: ViewModifier {
