@@ -380,8 +380,12 @@ enum PictureInPictureOverlayTests {
         expect(skips == [-15, 15], "hardware arrows seek by 15 seconds in either direction")
     }
 
-    /// Distinguish slow placement, releasing after a hold, and fast throws to all four corners,
-    /// including when no momentum event is delivered (or it is the only release signal).
+    /// Two fingers move the window; let go with them still (a slow swipe, or a fast one held before the lift), it rests
+    /// where they left it, as Arc's does. Flicked, it flies into the corner it was heading for, in all four directions,
+    /// also when no momentum event comes (or momentum is the only release signal). Before #886 every lift threw it into
+    /// a corner. (The window only moves on the display link, which isn't run here: the flight's target is where the
+    /// lift sends it.)
+    // promise: #886
     @MainActor
     private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
         let cases: [(Double, Double, Bool, Bool, Bool, PictureInPictureThrow.Corner?)] = [

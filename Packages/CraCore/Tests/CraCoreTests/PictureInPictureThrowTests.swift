@@ -245,4 +245,19 @@ struct PictureInPictureLiftTests {
         #expect(r == CGRect(x: 655, y: 431, width: 400, height: 225))
     }
 
+    /// Only fingers still moving fast as they lift are a flick: moved just as fast and held still before the lift, or
+    /// moved slowly, the window stays where they left it, as Arc 1.174.3's does.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
+    func onlyFingersMovingFastAtTheLiftAreAFlick() {
+        let window = CGRect(x: 936, y: 634, width: 782, height: 440)
+        var s = PictureInPictureThrow(frame: window, at: 0)
+        var t = 0.0
+        for _ in 0..<6 { t += 1.0 / 120; _ = s.move(dx: -26, dy: -18, at: t) }
+        #expect(s.releaseVelocity(at: t) != nil, "lifted while moving fast")
+        #expect(s.releaseVelocity(at: t + 0.13) == nil, "held still, then lifted")
+        var slow = PictureInPictureThrow(frame: window, at: 0)
+        t = 0
+        for _ in 0..<6 { t += 1.0 / 120; _ = slow.move(dx: -3, dy: -2, at: t) }
+        #expect(slow.releaseVelocity(at: t) == nil, "a slow swipe")
+    }
 }
