@@ -260,6 +260,13 @@ extension AppDelegate {
         }
         // clickToast=1: a click on the toast up now, through the event queue as the pointer's (#543).
         if dict["clickToast"] == "1" { main.clickToastForTest(); return true }
+        // toastButtons=<label>: the toast's buttons, "Edit the shortcut ↗" for the accessory under it (#1512), or "none".
+        // toastPress=<title>: presses that button as a click would.
+        if let label = dict["toastButtons"] {
+            CraLog.note("toast buttons \(label): \(main.toast.isShown && !main.toast.debugButtons.isEmpty ? main.toast.debugButtons : "none")")
+            return true
+        }
+        if let title = dict["toastPress"] { CraLog.note("toast press \(title): \(main.toast.debugPress(title) ? 1 : 0)"); return true }
         // toastShown=<label>: whether a toast is up in the front window (#543: a click leaves it up): "yes" or "no",
         // then, when up, a second line with its words ("yes '110%'", #856). Two lines, so both `yes$` and the words match.
         if let label = dict["toastShown"] {

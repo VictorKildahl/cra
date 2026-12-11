@@ -53,9 +53,35 @@ enum KeyBindingsTests {
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
         notifyMeCommand(registry)
+        exitKeys(registry)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    // promise: #1512
+    /// Arc's Exit is ⎋ by default and is never found as a command by its keys (a Peek and full screen read it); given ⌃E,
+    /// ⎋ is no longer Exit and the toasts show ⌃E; with no keys, nothing exits by key and the toasts say no keys.
+    @MainActor
+    static func exitKeys(_ registry: KeyBindingRegistry) {
+        func press(_ key: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags) -> NSEvent? {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)
+        }
+        guard let esc = press(KeyChord.escape, 53, []), let controlE = press("e", 14, [.control]) else {
+            return expect(false, "set up: key events")
+        }
+        expect(registry.action(ExitShortcut.id)?.name == "Exit", "Exit is a command in Settings ▸ Shortcuts")
+        expect(registry.isExit(esc), "⎋ is Exit by default")
+        expect(registry.exitKeys == "⎋", "the toasts show ⎋ (\(registry.exitKeys ?? "nil"))")
+        expect(registry.action(for: esc)?.id != ExitShortcut.id, "⎋ never finds Exit as a command")
+        registry.setShortcuts([Shortcut("e", [.control])], for: ExitShortcut.id)
+        expect(registry.isExit(controlE) && !registry.isExit(esc), "given ⌃E, ⌃E is Exit and ⎋ is not")
+        expect(registry.exitKeys == "⌃E", "the toasts show ⌃E (\(registry.exitKeys ?? "nil"))")
+        registry.setShortcuts([], for: ExitShortcut.id)
+        expect(!registry.isExit(esc) && registry.exitKeys == nil, "with no keys nothing exits by key")
+        registry.resetShortcuts(for: ExitShortcut.id)
+        expect(registry.isExit(esc), "reset, ⎋ is Exit again")
     }
 
     /// Notify Me's command has no menu item and no shortcut of its own and the words people reach for.

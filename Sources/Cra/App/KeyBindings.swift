@@ -156,9 +156,19 @@ extension KeyBindingRegistry {
     /// to the page and to the other commands.
     func action(for event: NSEvent) -> KeyAction? {
         guard let press = Shortcut.press(event) else { return nil }
-        return KeyChord.first(in: actions, chords: { self.offers($0.id) ? $0.shortcuts : [] }, press: press,
-                              typable: KeyboardLayoutCharacters.types)
+        // Exit's keys are read where it acts (a Peek, the window's full screen), never as a command's (#1512).
+        return KeyChord.first(in: actions, chords: { self.offers($0.id) && ExitShortcut.isLookedUpByKey($0.id) ? $0.shortcuts : [] },
+                              press: press, typable: KeyboardLayoutCharacters.types)
     }
+
+    /// Arc's Exit (#1512): whether `event` is its keys (⎋ unless the user gave it others; none, nothing exits by key).
+    func isExit(_ event: NSEvent) -> Bool {
+        guard let press = Shortcut.press(event) else { return false }
+        return ExitShortcut.matches(press, chords: action(ExitShortcut.id)?.shortcuts ?? [], typable: KeyboardLayoutCharacters.types)
+    }
+
+    /// The keys the full-screen toasts show for Exit, nil when it has none.
+    var exitKeys: String? { ExitShortcut.keys(action(ExitShortcut.id)?.shortcuts ?? []) }
 
     func actions(in section: MenuSection) -> [KeyAction] { actions.filter { $0.section == section } }
 
@@ -246,6 +256,10 @@ extension KeyBindingRegistry {
             KeyAction(id: "readerMode", name: "Show Reader", section: .view, shortcuts: [Shortcut("r", cmdOpt)],
                       triggers: ["reader", "reader mode", "reading mode", "reader view", "article", "read"], symbol: "doc.plaintext"),
             KeyAction(id: "stop", name: "Stop Loading", section: .view, shortcuts: [Shortcut(".", cmd)], inCommandBar: false),
+            // Arc's View ▸ Exit (#1512): no menu row here, whose ⎋ would come before the page's; a Peek and the window's
+            // full screen read its keys (ExitShortcut).
+            KeyAction(id: ExitShortcut.id, name: ExitShortcut.name, section: .none, shortcuts: [ExitShortcut.defaultChord],
+                      triggers: ExitShortcut.triggers, inCommandBar: false),
             KeyAction(id: "reload", name: "Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmd)], triggers: ["refresh", "reload"]),
             KeyAction(id: "hardReload", name: "Force Refresh the Page", section: .view, shortcuts: [Shortcut("r", cmdShift)]),
             // Arc's command bar (1.171): "clear" lists both, cache first, with a trash glyph.

@@ -2697,6 +2697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).
     func showShortcutSettings(_ action: String) {
+        CraLog.note("settings: Shortcuts on \(action)")
         showSettingsWindow()
         settingsController?.showShortcut(action)
     }
