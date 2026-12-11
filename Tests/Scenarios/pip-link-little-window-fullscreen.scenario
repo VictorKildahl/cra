@@ -1,0 +1,38 @@
+# Cra in full screen with a video playing, the desktop on screen and another app in front: the video goes into the
+# system's Picture in Picture window. A link from another app opens in Little Cra there, and the desktop stays on screen
+# with the Little Window, as in Arc. The Little Window is Cra's window on that Space, so Cra doesn't bring its browser
+# window forward (#1280's ⌘⇥ back, which pip-cmd-tab-back-fullscreen covers), and macOS doesn't go to its Space.
+# Leaves the screen to a full-screen Space with a real key through the window server, so it needs the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=60
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "defaultLinkDestination": {"littleWindow": {}}}
+cra://debug?windowSize=1200x800
+cra://open?url=${WEBKIT}/media.html
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>v.play().then(()=>'playing'))(document.querySelector('video'))","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"playing"
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 visible=1 onSpace=1
+
+# The swipe to the desktop: macOS puts the app whose window is there in front, and the video goes into Picture in Picture.
+space previous
+wait 3
+expect-log enters Picture in Picture
+cra://debug?windowState=desktop
+expect-log window state desktop: main0 fullscreen=1 visible=1 onSpace=0
+
+# The link from another app: Little Cra on the desktop, and the browser window stays on its Space.
+cra://debug?externalURL=${PAGE}?n=link
+wait 4
+cra://debug?windowState=after
+expect-log window state after: main0 fullscreen=1 visible=1 onSpace=0
+expect-log window state after: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+expect-log coming forward: browser window on another Space stays .*on screen \S*LittleWindow
+reject-log coming forward: browser window on another Space comes forward
