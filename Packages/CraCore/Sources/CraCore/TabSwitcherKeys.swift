@@ -23,3 +23,11 @@ public enum TabSwitcherKeys {
         }
     }
 }
+
+/// Arc's keyboard ring (systemYellow under black dashes) on the tab a switcher picks: only when showing it took a change
+/// of space, where the sidebar under the pointer is a new one and the selection alone doesn't say which row it is
+/// (GitHub #12). ⌃Tab stays in its space and never rings; ⌃⌥Tab (#467) rings the tab it brings from another space,
+/// which #1526 asked about. A click in the sidebar takes the ring away.
+public enum TabSwitcherRing {
+    public static func rings(changedSpace: Bool) -> Bool { changedSpace }
+}

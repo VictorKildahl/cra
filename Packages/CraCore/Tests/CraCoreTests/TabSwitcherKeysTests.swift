@@ -24,3 +24,11 @@ struct TabSwitcherKeysTests {
         #expect(TabSwitcherKeys.action(keyCode: 0, shift: false) == nil)         // A
     }
 }
+
+struct TabSwitcherRingTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func onlyAPickFromAnotherSpaceIsRinged() {
+        #expect(TabSwitcherRing.rings(changedSpace: true), "⌃⌥Tab into another space: Arc's ring on the tab it lands on")
+        #expect(!TabSwitcherRing.rings(changedSpace: false), "⌃Tab within the space: the selection marks it")
+    }
+}

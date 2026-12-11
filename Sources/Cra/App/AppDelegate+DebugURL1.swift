@@ -645,6 +645,13 @@ extension AppDelegate {
             CraLog.note("sidebar key ring \(label): \(main.keyRingReadout)")
             return true
         }
+        // switcherRing=<label>: the tab a switcher pick rang (Arc's keyboard ring, #12), by its page's query,
+        // "switcher ring <label>: ?n=home-a" or "none" (#1526: ⌃⌥Tab into another space rings it, ⌃Tab never does).
+        if let label = dict["switcherRing"] {
+            let ringed = main.sidebarUI.keyboardFocusID.flatMap { store.item($0)?.tab }.map { URL(string: $0.url)?.query.map { "?" + $0 } ?? $0.url }
+            CraLog.note("switcher ring \(label): \(ringed ?? "none")")
+            return true
+        }
         // developerRow=<label>: the shown list's first developer-mode tab, "row=<h> subtitle=shown|hidden inside=1|0
         // ring=1|0", whether its lines sit inside the row's fill at this Tab height and Text size (#1174).
         if let label = dict["developerRow"] {
