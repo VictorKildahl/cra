@@ -657,13 +657,20 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-")")
             }
+            // overMain: in front of the browser windows, both on this Space (window server order, panels included);
+            // shown: Little Windows and Peeks on screen, closed ones too, which `little<i>` no longer lists (#277).
+            let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
+            let frontMain = mainWindows.compactMap { $0.window.flatMap { order.firstIndex(of: $0.windowNumber) } }.min()
             for (i, l) in littleWindows.enumerated() where !l.isPeek {
                 guard let w = l.window else { continue }
+                let overMain = order.firstIndex(of: w.windowNumber).flatMap { index in frontMain.map { index < $0 } } ?? false
                 CraLog.note("window state \(label): little\(i) fullscreen=\(flag(w.styleMask.contains(.fullScreen))) "
                     + "primary=\(flag(w.collectionBehavior.contains(.fullScreenPrimary))) "
                     + "visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) lights=\(lights(w)) "
-                    + "onTop=\(flag(w.level == .floating)) sheet=\(flag(w.attachedSheet != nil))")
+                    + "onTop=\(flag(w.level == .floating)) sheet=\(flag(w.attachedSheet != nil)) parent=\(flag(w.parent != nil)) "
+                    + "overMain=\(flag(overMain))")
             }
+            CraLog.note("window state \(label): little shown=\(NSApp.windows.filter { $0 is LittleWindow && $0.isVisible }.count)")
             if let w = settingsWindow {
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
