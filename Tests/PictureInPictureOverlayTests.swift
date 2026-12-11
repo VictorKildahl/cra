@@ -239,7 +239,8 @@ enum PictureInPictureOverlayTests {
         let elsewhere = NSPoint(x: start.maxX + 30, y: start.midY)
         expect(!NSApp.isActive, "background test never brings the browser to the front")
 
-        func deliver(_ phase: Phase, _ amount: Double, _ point: NSPoint, visible: Bool = true) {
+        @discardableResult
+        func deliver(_ phase: Phase, _ amount: Double, _ point: NSPoint, visible: Bool = true) -> Bool {
             view.routeMagnify(magnify(phase, amount)!, at: point, hitTest: { _, _, _ in visible })
         }
 
@@ -282,15 +283,19 @@ enum PictureInPictureOverlayTests {
         // began phase. Recover only over the visible video, not after a
         // confirmed begin on another window or over an occluded PiP.
         view.spaceChanged()
-        let beforeRecovery = target.frame.width
-        deliver(.began, 0, elsewhere)
-        deliver(.changed, 0.2, onVideo)
-        deliver(.ended, 0, onVideo)
-        deliver(.changed, 0.2, onVideo, visible: false)
-        deliver(.ended, 0, onVideo)
-        expect(target.frame.width == beforeRecovery, "a partial gesture outside or covered does not resize")
-        deliver(.changed, -0.1, onVideo)
-        deliver(.ended, 0, elsewhere)
+        let settled = target.frame
+        let beforeRecovery = settled.width
+        let outsideResizedVideo = NSPoint(x: settled.maxX + 30, y: settled.midY)
+        let insideResizedVideo = NSPoint(x: settled.midX, y: settled.midY)
+        expect(!deliver(.began, 0, outsideResizedVideo), "a begin outside PiP is not routed")
+        expect(!deliver(.changed, 0.2, insideResizedVideo), "a gesture that began outside stays outside PiP")
+        deliver(.ended, 0, insideResizedVideo)
+        expect(!deliver(.changed, 0.2, insideResizedVideo, visible: false), "a partial gesture under a covering window is not routed")
+        expect(!deliver(.changed, 0.2, insideResizedVideo), "do not steal a partial gesture after the cover goes away")
+        deliver(.ended, 0, insideResizedVideo)
+        expect(!view.hasPinchMotion && target.frame.width == beforeRecovery, "a partial gesture outside or covered does not resize")
+        deliver(.changed, -0.1, insideResizedVideo)
+        deliver(.ended, 0, outsideResizedVideo)
         waitForPinch(on: overlay)
         expect(target.frame.width == (beforeRecovery * 0.9).rounded(), "first changed phase can resize visible PiP after desktop switch")
         expect(!NSApp.isActive && !overlay.isKeyWindow, "pinch leaves the foreground and keyboard alone")
@@ -553,7 +558,13 @@ enum PictureInPictureOverlayTests {
 
     @MainActor
     private static func waitForPinch(on overlay: PictureInPictureOverlay) {
-        spin(until: 0.7) { (overlay.contentView as? PictureInPictureOverlayView)?.hasPinchMotion == false }
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else {
+            return expect(false, "PiP overlay has a gesture view")
+        }
+        // Do not sample the next gesture against a spring that still has frames to go
+        // when the hosted runner is busy. A spring that never ends also fails here.
+        spin(until: 3) { !view.hasPinchMotion }
+        expect(!view.hasPinchMotion, "the previous pinch finished settling")
     }
 
     @MainActor

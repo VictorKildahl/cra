@@ -895,10 +895,10 @@ final class PictureInPictureOverlayView: NSView {
         if phase == .began || phase == .none || tryRecover {
             let onVideo = target.frame.contains(point)
             let accepted = gesture == nil && (addressed || (onVideo && (hitTest ?? Self.topmostForMagnify)(window, target, point)))
-            if tryRecover && !accepted { return false }
             magnifyOwnership = accepted ? .owns : .elsewhere
-            // A confirmed start outside the video must not be stolen if the pointer
-            // crosses into PiP later. A partial gesture can only recover from idle.
+            // Keep a gesture that began elsewhere out of the PiP until it ends, even
+            // if the first phase we saw was `.changed` after switching desktops.
+            // Revealing the video or crossing into it mid-gesture isn't a new start.
             if recoverMagnifyAfterSpaceChange, (addressed || onVideo), event.timestamp - lastSpaceMagnifyLog > 0.6 {
                 lastSpaceMagnifyLog = event.timestamp
                 let route = fromBackground ? "background" : (addressed ? "addressed" : "local")
