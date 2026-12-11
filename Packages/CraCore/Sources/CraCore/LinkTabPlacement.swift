@@ -3,9 +3,9 @@ import Foundation
 /// Where a tab a link opens goes in the sidebar, next to the tab it came from.
 ///
 /// Arc puts a link's tab below its source tab in Today, after the source's list. Cra did that for "Open Link in New
-/// Tab", but a ⌘-click or middle click on the engine went to the top of Today with every other new tab.
-/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), on by default as Arc has no such
-/// setting, sends those below the source too, in the order they were opened; off, they go where new tabs go.
+/// Tab", but a ⌘-click or middle click on the engine went to the top of Today with every other new tab, unless
+/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532, off by default) was on. That switch
+/// is gone: those go below the source too, as in Arc, which has no such setting.
 public enum LinkTabPlacement {
     /// A place in the sidebar: `index` among `parent`'s children.
     public struct Slot: Equatable {
@@ -89,33 +89,6 @@ public enum LinkTabPlacement {
 
     /// The tabs of a row whose links make one list: a split's panes, else the row itself.
     static func listRoots(of row: SidebarItem) -> Set<UUID> { row.isSplit ? Set(row.children) : [row.id] }
-    /// The slot in `source`'s Tidy Tabs group for a tab a link in it opened, where new tabs go in that group: its
-    /// top (`atTop`, Settings' new tabs at the top) or its end. Nil when `source` (or the split it's a pane of)
-    /// isn't in a group in Today. With "Open background tabs below the current tab" off, a link from a grouped tab
-    /// went to the top of Today, out of its group (Discord, EPIC Cy, 1 Dec 2026); Arc keeps it in the group too,
-    /// as it opens a link's tab right below its source.
-    public static func inTabGroup(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
-        guard let tab = item(source), tab.isTab else { return nil }
-        var anchor = tab
-        if let p = anchor.parentID, let split = item(p), split.isSplit { anchor = split }
-        guard let groupID = anchor.parentID, let group = item(groupID), group.isTabGroup,
-              let todayID = group.parentID, case .today? = item(todayID)?.container else { return nil }
-        return Slot(parent: groupID, index: atTop ? 0 : group.children.count)
-    }
-
-    /// The slot in the group `source` (or the split it's a pane of) is in for a tab a link in it opened. With "Open
-    /// folders on cards" on (`cards`) it is where new tabs go in that group, its top or its end as Settings ▸ Tabs ▸ "New
-    /// tabs at the top" says (`atTop`), for every group in Today at any depth: one a person made, a ⌘-click group or a
-    /// Tidy Tabs group, as Dia opens a link from a tab in a group in that group (2 Dec 2026). Without it a link from a
-    /// group that isn't a Tidy Tabs one went to the top of Today, so two groups that look alike on cards placed it apart.
-    /// A pinned group's links keep their own rule (#999), so it has no slot. With cards off, a Tidy Tabs group's slot
-    /// (`inTabGroup`), as before.
-    public static func inGroup(of source: UUID, atTop: Bool, cards: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
-        guard cards else { return inTabGroup(of: source, atTop: atTop, item: item) }
-        guard let found = groupSlot(of: source, atTop: atTop, item: item), case .today = found.section else { return nil }
-        return found.slot
-    }
-
     /// Where new tabs go in the group `source` (or the split it's a pane of) is in, at any depth: its top (`atTop`) or its
     /// end, and the section that group is in. Nil when `source` is no tab, is loose in a section, or is in a live folder
     /// or a folder inside one, which fills itself.

@@ -81,8 +81,6 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         var littleWindowOnOptionCommandClick = false
         /// Settings ▸ Links ▸ a middle click in a split adds a pane (#498), off by default.
         var splitMiddleClickAddsPane = false
-        /// Settings ▸ Links ▸ "Open background tabs below the current tab" (#532), on by default.
-        var backgroundTabsBelowCurrent = true
         /// Settings ▸ Tabs ▸ "New tabs at the top", on by default.
         var newTabsAtTop = true
         /// Settings ▸ Tabs ▸ "Always keep these sites active" (#458), by host; AppSettings matches subdomains.
@@ -178,14 +176,6 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool, space: UUID? = nil) -> LinkSlot? {
         linkSlotRequests.append((source, afterEarlierLinks, space))
         return linkSlot
-    }
-    /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup), or on cards where new tabs go in any group (inGroup): the sources
-    /// asked for, in order, each answered with `tabGroupSlot` (nil: the source isn't in a group).
-    var tabGroupSlotRequests: [UUID] = []
-    var tabGroupSlot: LinkSlot?
-    func linkTabGroupSlot(for source: UUID) -> LinkSlot? {
-        tabGroupSlotRequests.append(source)
-        return tabGroupSlot
     }
     /// The error page's title a tab's row shows while it shows one (SidebarItem.errorPageTitle), never saved.
     var errorPageTitles: [UUID: String] = [:]

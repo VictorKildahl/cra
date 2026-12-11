@@ -5,7 +5,7 @@
 budget rss=1200 stalls50=40
 pace 0.5
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "groupCommandClickedLinks": true, "backgroundTabsBelowCurrent": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "groupCommandClickedLinks": true}
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=other

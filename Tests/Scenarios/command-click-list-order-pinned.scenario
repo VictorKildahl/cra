@@ -1,12 +1,12 @@
 # A pinned tab's ⌘-clicked links line up in Today as Arc 1.177.0 reads them: pin ⌘-clicks one and two, one ⌘-clicks 1a
 # and 1b, and pin ⌘-clicks three, and Today reads one, 1a, 1b, two, three above the tab other. The first link opens where
-# new tabs go, the top of Today; each later one goes after the list of the newest tab pin opened there. "Open background
-# tabs below the current tab" is on. The order is CraCore's (LinkTabPlacementTests aPinnedTabsLinksLineUpInToday) and the
+# new tabs go, the top of Today; each later one goes after the list of the newest tab pin opened there. The order is
+# CraCore's (LinkTabPlacementTests aPinnedTabsLinksLineUpInToday) and the
 # store's (StoreTests pinnedLinkTabsLineUpInToday); this checks that the engine's ⌘-click reaches them.
 budget rss=1200 stalls50=40
 pace 0.5
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true, "backgroundTabsBelowCurrent": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newTabsAtTop": true}
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=other

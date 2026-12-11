@@ -768,13 +768,6 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, not in Arc (after Dia), off by default: a pointer resting on a tab
     /// row opens a card beside the sidebar with the tab's full name and buttons (`TabHoverCard`).
     public var tabHoverCard: Bool = false
-    /// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), on by default, as Arc places every
-    /// link's tab: a tab a link opens behind the page (⌘-click, middle click) goes right below the tab it came from in
-    /// Today, after that tab's list (`LinkTabPlacement`). Off, it goes where new tabs go.
-    public var backgroundTabsBelowCurrent: Bool = true
-    /// Cra saved `backgroundTabsBelowCurrent` off for everyone while it was off by default; settings without this mark
-    /// turn it on once.
-    public var backgroundTabsBelowCurrentDefaultMigrated: Bool = true
     /// Arc's Previews ▸ Folders (folderPreviewEnabled): resting the pointer on a closed folder
     /// lists its tabs, most recent first, with a search field.
     public var folderPreviews: Bool = true
@@ -1430,9 +1423,6 @@ extension AppSettings {
             .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         tabHoverCard = try c.decodeIfPresent(Bool.self, forKey: .tabHoverCard) ?? false
-        if try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrentDefaultMigrated) == true {
-            backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? true
-        }
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
         hapticFeedbackOnReorder = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnReorder) ?? true
         hapticFeedbackOnSpaceSwipe = try c.decodeIfPresent(Bool.self, forKey: .hapticFeedbackOnSpaceSwipe) ?? true

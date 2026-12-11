@@ -968,14 +968,6 @@ extension SidebarStore {
         return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today) { self.items[$0] }
     }
 
-    /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
-    /// the group (`LinkTabPlacement.inTabGroup`); nil outside one. With "Open folders on cards" on, where new tabs go
-    /// (its top or its end, as "New tabs at the top" says) in any group in Today that `source` is in, at any depth, as in
-    /// Dia (`LinkTabPlacement.inGroup`).
-    func linkTabGroupSlot(for source: UUID) -> LinkTabPlacement.Slot? {
-        LinkTabPlacement.inGroup(of: source, atTop: settings.newTabsAtTop, cards: settings.folderCards) { self.items[$0] }
-    }
-
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (`GroupLinkClick`): where new tabs go in `source`'s group (its top
     /// or its end, as "New tabs at the top" says) for a link to `url`
     /// ⌥⇧-clicked in it, the click's keys `clickModifiers` `clickAge` seconds ago; nil when the switch is off, the click

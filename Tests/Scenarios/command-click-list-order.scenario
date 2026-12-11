@@ -2,15 +2,14 @@
 # ⌘-clicks 1a and 1b, and a ⌘-clicks three, and Today reads a, one, 1a, 1b, two, three. The unrelated tab b, selected
 # between the steps, changes nothing. With two closed, a's next link goes after three. With one closed, 1a and 1b are no
 # longer in a's list, and a's next link goes right below a, above them, as Arc 1.177.0 puts it (Dia 1.60.1 puts it after
-# four). A tab a page opens in front (a target=_blank link) lines up after the list too. "Open background tabs below the
-# current tab" is on. The clicks go through the app's event queue, as the mouse's do; on the engine these tabs come from
-# Chromium's new pages (popupHostForURL). The order is CraCore's (LinkTabPlacementTests
-# theSketchCaseReadsAsOneListPerTab, afterATabThatOpenedLinksClosesTheNextLinkGoesRightBelowItsOpener,
-# aTabInFrontGoesAfterTheWholeList).
+# four). A tab a page opens in front (a target=_blank link) lines up after the list too. The clicks go through the app's
+# event queue, as the mouse's do; on the engine these tabs come from Chromium's new pages (popupHostForURL). The order is
+# CraCore's (LinkTabPlacementTests theSketchCaseReadsAsOneListPerTab,
+# afterATabThatOpenedLinksClosesTheNextLinkGoesRightBelowItsOpener, aTabInFrontGoesAfterTheWholeList).
 budget rss=1200 stalls50=40
 pace 0.5
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "backgroundTabsBelowCurrent": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=a

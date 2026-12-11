@@ -220,25 +220,6 @@ extension SettingsArt {
         }
     }
 
-    /// Links opened behind the page go right below it, in the order they were opened.
-    static var backgroundTabsBelowCurrent: some View {
-        let t = ArtTint.peach
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t) {
-                ArtTabRow(favicon: blue, title: 0.6, selected: true, height: 7)
-                ArtTabRow(favicon: green, title: 0.5, height: 7).padding(.leading, 3).overlay(alignment: .leading) {
-                    Circle().fill(t.ink).frame(width: 2, height: 2)
-                }
-                ArtTabRow(favicon: green, title: 0.4, height: 7).padding(.leading, 3).overlay(alignment: .leading) {
-                    Circle().fill(t.ink).frame(width: 2, height: 2)
-                }
-                ArtTabRow(favicon: red, title: 0.7, height: 7)
-            }
-            .at(18, 3)
-            ArtKeys(text: "⌘").at(72, 6)
-        }
-    }
-
     /// ⌘-clicked links and the tab they came from in a folder of their own.
     static var groupCommandClickedLinks: some View {
         let t = ArtTint.peach

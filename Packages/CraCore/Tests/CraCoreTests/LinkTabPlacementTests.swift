@@ -2,8 +2,7 @@ import CraCore
 import Foundation
 import Testing
 
-/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532): a link's tab goes
-/// right below the tab it came from in Today, after the ones that tab opened before.
+/// GitHub #532: a link's tab goes below the tab it came from in Today, after that tab's list, as in Arc.
 struct LinkTabPlacementTests {
     /// A small sidebar: Today with tabs, a folder and a split, Pinned with one tab, and Favorites.
     struct Sidebar {
@@ -63,22 +62,18 @@ struct LinkTabPlacementTests {
         func order(_ parent: UUID) -> [String] { items[parent]!.children.map { items[$0]?.tab?.url ?? "?" } }
     }
 
-    /// On by default, as Arc places every link's tab: for new settings, for ones saved before the key existed, and for ones
-    /// that saved it off while it was off by default (no mark), which turn it on once. A file saved after that keeps what
-    /// it says, so a switch turned off stays off, and settings from another Mac never undo this Mac's mark.
+    /// The switch is gone, so Arc's order holds for everyone: a settings file saved with it off, on or before it existed
+    /// loads the same, and the key isn't saved again.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
-    func theSettingIsOnByDefault() throws {
-        func load(_ json: String) throws -> AppSettings { try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data(json.utf8)) }
-        #expect(AppSettings().backgroundTabsBelowCurrent && AppSettings().backgroundTabsBelowCurrentDefaultMigrated)
-        #expect(try load("{}").backgroundTabsBelowCurrent)
-        #expect(try load(#"{"backgroundTabsBelowCurrent": false}"#).backgroundTabsBelowCurrent)
-        var off = AppSettings()
-        off.backgroundTabsBelowCurrent = false
-        let saved = try ModelFixtureTests.decoder.decode(AppSettings.self, from: ModelFixtureTests.encoder.encode(off))
-        #expect(!saved.backgroundTabsBelowCurrent)
-        #expect(AppSettings().applyingSynced(saved).backgroundTabsBelowCurrentDefaultMigrated)
-        #expect(UsageStats.reportedSettings.contains("backgroundTabsBelowCurrent"))
-        #expect(UsageStats.unreportedSettings.contains("backgroundTabsBelowCurrentDefaultMigrated"))
+    func oldSettingsFilesLoadWithoutTheSwitch() throws {
+        func load(_ json: String) throws -> AppSettings {
+            try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data(json.utf8))
+        }
+        let none = try load("{}")
+        #expect(try load(#"{"backgroundTabsBelowCurrent": false}"#) == none)
+        #expect(try load(#"{"backgroundTabsBelowCurrent": true}"#) == none)
+        let saved = try String(decoding: ModelFixtureTests.encoder.encode(AppSettings()), as: UTF8.self)
+        #expect(!saved.contains("backgroundTabsBelowCurrent"))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
@@ -143,8 +138,8 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: a) == .init(parent: s.today, index: 5))
     }
 
-    /// A tab the page opens in front (a target=_blank link, window.open, ⇧⌘-click) goes after the whole list too, with
-    /// "Open background tabs below the current tab" off. Before, it went in after 1, above 1a.
+    /// A tab the page opens in front (a target=_blank link, window.open, ⇧⌘-click) goes after the whole list too.
+    /// Before, it went in after 1, above 1a.
     @Test func aTabInFrontGoesAfterTheWholeList() {
         var s = Sidebar()
         let a = s.tab("A", in: s.today)
@@ -153,8 +148,7 @@ struct LinkTabPlacementTests {
         s.tab("1b", in: s.today, from: one)
         s.tab("2", in: s.today, from: a)
         s.tab("3", in: s.today, from: a)
-        #expect(LinkTabPlacement.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: false).first
-                == .belowSource(afterEarlierLinks: true))
+        #expect(LinkTabPlacement.popupSlots(background: false, standalone: false).first == .belowSource)
         #expect(s.slot(below: a) == .init(parent: s.today, index: 6))
     }
 
@@ -255,38 +249,6 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: pane, afterEarlierLinks: false) == .init(parent: s.today, index: 2))
     }
 
-    /// Discord (EPIC Cy, 1 Dec 2026): after Tidy Tabs, a link ⌘-clicked in a grouped tab went to the top of Today,
-    /// out of the group. With "Open background tabs below the current tab" off it now goes where new tabs go inside
-    /// the group: its top, or its end with new tabs at the bottom. A split in the group counts as its pane's place.
-    @Test func aLinkFromATidyGroupStaysInTheGroup() {
-        var s = Sidebar()
-        s.tab("https://loose.com", in: s.today)
-        let group = s.add(.tabGroup("Planets", parent: s.today))
-        s.tab("https://mars.com", in: group)
-        let source = s.tab("https://venus.com", in: group)
-        let split = s.add(.split(parent: group))
-        let pane = s.tab("https://pane.com", in: split)
-        func slot(_ tab: UUID, atTop: Bool) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.inTabGroup(of: tab, atTop: atTop) { s.items[$0] }
-        }
-        #expect(slot(source, atTop: true) == .init(parent: group, index: 0))
-        #expect(slot(source, atTop: false) == .init(parent: group, index: 3))
-        #expect(slot(pane, atTop: true) == .init(parent: group, index: 0))
-    }
-
-    /// Only a Tidy group keeps its links: a loose Today tab's, a folder's, a pinned tab's links go where new tabs go.
-    @Test func outsideATidyGroupThereIsNoGroupSlot() {
-        var s = Sidebar()
-        let loose = s.tab("https://loose.com", in: s.today)
-        let folder = s.add(.folder("Work", parent: s.today))
-        let inFolder = s.tab("https://x.com", in: folder)
-        let pinnedGroup = s.add(.tabGroup("Odd", parent: s.pinned))
-        let pinnedTab = s.tab("https://pinned.com", in: pinnedGroup)
-        for tab in [loose, inFolder, pinnedTab, UUID()] {
-            #expect(LinkTabPlacement.inTabGroup(of: tab, atTop: true) { s.items[$0] } == nil)
-        }
-    }
-
     /// Today with Trip, a person's group, holding Museums, a group in it; a ⌘-click group; a Tidy Tabs group; Pinned
     /// with a group in a group; a live folder; a loose tab and a loose split.
     struct Groups {
@@ -324,64 +286,34 @@ struct LinkTabPlacementTests {
             fed = s.tab("https://github.com/pr/1", in: liveID)
         }
 
-        func slot(_ tab: UUID, atTop: Bool = true, cards: Bool) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.inGroup(of: tab, atTop: atTop, cards: cards) { s.items[$0] }
-        }
+        func slot(_ tab: UUID) -> LinkTabPlacement.Slot? { s.slot(below: tab, today: s.today) }
     }
 
-    /// With "Open folders on cards" on, a link from a tab in a group in Today opens in that group, as in Dia (2 Dec
-    /// 2026): a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike. Off, only a Tidy Tabs group kept
-    /// the link; from the others it went to the top of Today, so on cards two groups that look alike placed it apart. A
-    /// split in a group counts as its pane's place.
-    @Test func onCardsALinkFromAGroupGoesIntoTheGroup() {
+    /// A link from a tab in a group in Today goes below that tab in the group, after its list, as Arc puts a link's tab
+    /// (#532): in a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike, with a split in a group in its
+    /// pane's place. Before, it went where new tabs go in the group, its top or its end: in a Tidy Tabs group (Discord,
+    /// EPIC Cy, 1 Dec 2026), and on "Open folders on cards" in any group (Dia, 2 Dec 2026; Victor on PR #1223). A loose
+    /// tab's link goes below it too, where it went where new tabs go. A pinned group's tab with no links in Today, a live
+    /// folder's tab, a folder and a gone tab have no slot.
+    @Test func aLinkFromAnyGroupInTodayGoesBelowItsSource() {
         let g = Groups()
-        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3), "a group in a group: its own end")
-        #expect(g.slot(g.museumsPane, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
-        #expect(g.slot(g.alpha, atTop: false, cards: true) == .init(parent: g.trip, index: 3), "a person's group: after Museums")
-        #expect(g.slot(g.linked, atTop: false, cards: true) == .init(parent: g.links, index: 2))
-        #expect(g.slot(g.venus, atTop: false, cards: true) == .init(parent: g.tidy, index: 2))
+        #expect(g.slot(g.louvre) == .init(parent: g.museums, index: 1), "a group in a group")
+        #expect(g.slot(g.museumsPane) == .init(parent: g.museums, index: 2), "a pane of a split in it: below the split")
+        #expect(g.slot(g.alpha) == .init(parent: g.trip, index: 1), "a person's group")
+        #expect(g.slot(g.linked) == .init(parent: g.links, index: 1), "a ⌘-click group: the story linked didn't open ends the list")
+        #expect(g.slot(g.venus) == .init(parent: g.tidy, index: 2), "a Tidy Tabs group")
+        #expect(g.slot(g.loose) == .init(parent: g.s.today, index: 1))
+        #expect(g.slot(g.loosePane) == .init(parent: g.s.today, index: 2))
+        for tab in [g.pinnedTab, g.pinnedInner, g.fed, g.trip, UUID()] {
+            #expect(g.slot(tab) == nil)
+        }
         // "Group links you ⌘-click" makes no group in a group: a tab in a person's group or a Tidy Tabs group gets no
-        // plan, and one in a ⌘-click group joins its end.
+        // plan, and one in a ⌘-click group joins it after its list.
         func plan(_ tab: UUID) -> LinkGroupFolder.Plan {
             LinkGroupFolder.plan(source: tab, item: { g.s.items[$0] }, folderTitles: [], today: g.s.today, pending: nil)
         }
         #expect(plan(g.louvre) == .none && plan(g.alpha) == .none && plan(g.venus) == .none)
         #expect(plan(g.linked) == .append(folder: g.links, index: 1), "after linked's list, which the story it didn't open ends")
-    }
-
-    /// On cards the link goes where new tabs go in its group, as Settings ▸ Tabs ▸ "New tabs at the top" says (Victor, 5
-    /// Dec 2026, on PR #1223): the group's top with it on, before the tab it came from, its end with it off, as a Tidy
-    /// Tabs group already placed it (`inTabGroup`). The PR placed it at the end either way.
-    @Test func onCardsALinkFollowsNewTabsAtTheTop() {
-        let g = Groups()
-        for (tab, group) in [(g.louvre, g.museums), (g.museumsPane, g.museums), (g.alpha, g.trip), (g.linked, g.links), (g.venus, g.tidy)] {
-            #expect(g.slot(tab, atTop: true, cards: true) == .init(parent: group, index: 0))
-        }
-        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
-        // Cards on or off, a Tidy Tabs group places it the same.
-        for atTop in [true, false] {
-            #expect(g.slot(g.venus, atTop: atTop, cards: true) == g.slot(g.venus, atTop: atTop, cards: false))
-        }
-    }
-
-    /// On cards a loose tab, a loose split's pane, a pinned group's tab (#999 keeps its rule), a live folder's, a folder
-    /// and a gone tab have no group slot: their links go where they went.
-    @Test func onCardsOnlyAGroupInTodayHasASlot() {
-        let g = Groups()
-        for tab in [g.loose, g.loosePane, g.pinnedTab, g.pinnedInner, g.fed, g.trip, UUID()] {
-            #expect(g.slot(tab, cards: true) == nil)
-        }
-    }
-
-    /// With cards off, as before: a Tidy Tabs group keeps a link where new tabs go in it (`inTabGroup`), and every other
-    /// group has no slot.
-    @Test func withCardsOffOnlyATidyGroupHasASlot() {
-        let g = Groups()
-        #expect(g.slot(g.venus, atTop: true, cards: false) == .init(parent: g.tidy, index: 0))
-        #expect(g.slot(g.venus, atTop: false, cards: false) == .init(parent: g.tidy, index: 2))
-        for tab in [g.louvre, g.museumsPane, g.alpha, g.linked, g.loose, g.pinnedTab, g.fed] {
-            #expect(g.slot(tab, cards: false) == nil)
-        }
     }
 
     /// Live folders keep no slot, and nor do pinned tabs and favorites outside Today: their links open where new tabs go.
@@ -405,83 +337,61 @@ struct LinkTabPlacementTests {
     }
 
     /// A page's new tab Chromium makes in front of it (a plain click on a target=_blank link, window.open from a click,
-    /// ⇧⌘-click) goes right below the tab it came from, after the tabs that tab opened before, whatever the background
-    /// setting, as Arc 1.175 puts every tab a page opens (measured 3 Dec 2026; #1106: PeopleSoft's "New Window" went to
-    /// the top of Today). Behind the page (⌘-click, middle click) it keeps
-    /// its rules: the ⌘-click group first, below the source only with the setting on (#532), else the source's Tidy
-    /// Tabs group, else where new tabs go.
+    /// ⇧⌘-click) goes right below the tab it came from, after that tab's list, as Arc 1.175 puts every tab a page opens
+    /// (measured 3 Dec 2026; #1106: PeopleSoft's "New Window" went to the top of Today). Behind the page (⌘-click, middle
+    /// click) it goes there too (#532), into the ⌘-click group first. The source's group rules that came after it and
+    /// the switch that sent one behind the page elsewhere are gone.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1106"))
     func aForegroundPopupTabGoesBelowItsSource() {
         typealias P = LinkTabPlacement
-        for setting in [false, true] {
-            for standalone in [false, true] {
-                #expect(P.popupSlots(background: false, backgroundTabsBelowCurrent: setting, standalone: standalone)
-                        == [.belowSource(afterEarlierLinks: true)] + (standalone ? [] : [.sourcesTabGroup]))
-            }
+        for standalone in [false, true] {
+            #expect(P.popupSlots(background: false, standalone: standalone) == [.belowSource])
         }
-        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: false, standalone: false)
-                == [.linkGroup, .sourcesTabGroup])
-        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: false)
-                == [.linkGroup, .belowSource(afterEarlierLinks: true), .sourcesTabGroup])
-        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: true)
-                == [.belowSource(afterEarlierLinks: true)])
-        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: false, standalone: true) == [])
+        #expect(P.popupSlots(background: true, standalone: false) == [.linkGroup, .belowSource])
+        #expect(P.popupSlots(background: true, standalone: true) == [.belowSource])
     }
 
     /// A link that a page on Safari's engine opens in a new tab tries the slots a Chromium page's new tab tries, so it lands
-    /// where a Chromium page puts it. From Louvre in Museums with "Open folders on cards" on, a ⌘-click goes to Museums' top
-    /// with new tabs at the top and to its end with them at the bottom (PR #1223 left Safari's engine out); from a loose
-    /// tab it goes where new tabs go, or right below it with "Open background tabs below the current tab" on. Before, it went
-    /// right below its source, as the page menu's Open Link in New Tab, which keeps its order.
+    /// where a Chromium page puts it: below its source, after its list, from Louvre in Museums and from a loose tab alike
+    /// (PR #1223 brought Safari's engine to a Chromium page's rules). The page menu's Open Link in New Tab, a Peek's link
+    /// and a blocked pop-up go there too.
     @Test func aLinkOnSafarisEngineGoesWhereAChromiumPagePutsIt() {
         typealias P = LinkTabPlacement
         let g = Groups()
-        // The first of `kinds` that gives `source` a slot, asked in order as BrowserManager asks them, with cards on and
-        // "Group links you ⌘-click" off.
-        func place(_ kinds: [P.PopupSlot], from source: UUID, atTop: Bool = true) -> P.Slot? {
+        // The first of `kinds` that gives `source` a slot, asked in order as BrowserManager asks them, with "Group links you
+        // ⌘-click" off.
+        func place(_ kinds: [P.PopupSlot], from source: UUID) -> P.Slot? {
             for kind in kinds {
                 let slot: P.Slot?
                 switch kind {
                 case .linkGroup: slot = nil
-                case .belowSource(let afterEarlierLinks): slot = P.belowSource(source, afterEarlierLinks: afterEarlierLinks) { g.s.items[$0] }
-                case .sourcesTabGroup: slot = P.inGroup(of: source, atTop: atTop, cards: true) { g.s.items[$0] }
+                case .belowSource: slot = P.belowSource(source, afterEarlierLinks: true) { g.s.items[$0] }
                 }
                 if let slot { return slot }
             }
             return nil
         }
-        func safari(background: Bool, belowCurrent: Bool = false) -> [P.PopupSlot] {
-            P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: belowCurrent, standalone: false)
+        func safari(background: Bool) -> [P.PopupSlot] {
+            P.linkTabSlots(pagesNewTab: true, background: background, standalone: false)
         }
-        #expect(place(safari(background: true), from: g.louvre) == .init(parent: g.museums, index: 0), "⌘-click: Museums' top")
-        #expect(place(safari(background: true), from: g.louvre, atTop: false) == .init(parent: g.museums, index: 3), "its end")
-        #expect(place(safari(background: true), from: g.museumsPane) == .init(parent: g.museums, index: 0), "a pane of a split in it")
-        #expect(place(safari(background: true), from: g.venus) == .init(parent: g.tidy, index: 0))
-        #expect(place(safari(background: true), from: g.loose) == nil, "from a loose tab: where new tabs go")
-        #expect(place(safari(background: true, belowCurrent: true), from: g.loose) == .init(parent: g.s.today, index: 1))
+        #expect(place(safari(background: true), from: g.louvre) == .init(parent: g.museums, index: 1), "⌘-click: below Louvre")
+        #expect(place(safari(background: true), from: g.museumsPane) == .init(parent: g.museums, index: 2), "a pane of a split in it")
+        #expect(place(safari(background: true), from: g.venus) == .init(parent: g.tidy, index: 2))
+        #expect(place(safari(background: true), from: g.loose) == .init(parent: g.s.today, index: 1), "from a loose tab: below it")
         #expect(place(safari(background: false), from: g.louvre) == .init(parent: g.museums, index: 1), "⇧⌘-click: right below")
         for background in [false, true] {
-            for belowCurrent in [false, true] {
-                for standalone in [false, true] {
-                    #expect(P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: belowCurrent,
-                                           standalone: standalone)
-                            == P.popupSlots(background: background, backgroundTabsBelowCurrent: belowCurrent, standalone: standalone))
-                }
+            for standalone in [false, true] {
+                #expect(P.linkTabSlots(pagesNewTab: true, background: background, standalone: standalone)
+                        == P.popupSlots(background: background, standalone: standalone))
             }
         }
         // The page menu's Open Link in New Tab, a Peek's link and a blocked pop-up: the ⌘-click group behind the page, then
-        // right below the source.
-        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false)
-                == [.linkGroup, .belowSource(afterEarlierLinks: false)])
-        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: true, standalone: false)
-                == [.linkGroup, .belowSource(afterEarlierLinks: true)])
-        #expect(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: true)
-                == [.belowSource(afterEarlierLinks: false)])
-        #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: true, standalone: false)
-                == [.belowSource(afterEarlierLinks: true)], "in front of the page too, as a page's own new tab in front")
-        #expect(P.linkTabSlots(pagesNewTab: false, background: false, backgroundTabsBelowCurrent: false, standalone: false,
-                               afterEarlierLinks: true) == [.belowSource(afterEarlierLinks: true)])
-        #expect(place(P.linkTabSlots(pagesNewTab: false, background: true, backgroundTabsBelowCurrent: false, standalone: false),
-                      from: g.louvre) == .init(parent: g.museums, index: 1))
+        // below the source.
+        #expect(P.linkTabSlots(pagesNewTab: false, background: true, standalone: false) == [.linkGroup, .belowSource])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: true, standalone: true) == [.belowSource])
+        #expect(P.linkTabSlots(pagesNewTab: false, background: false, standalone: false) == [.belowSource],
+                "in front of the page too, as a page's own new tab in front")
+        #expect(place(P.linkTabSlots(pagesNewTab: false, background: true, standalone: false), from: g.louvre)
+                == .init(parent: g.museums, index: 1))
     }
 }

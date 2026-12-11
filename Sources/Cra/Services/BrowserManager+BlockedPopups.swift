@@ -28,13 +28,13 @@ extension BrowserManager {
         // A routed pop-up shown first takes the window to its space, and a favorite every space shares is in
         // the window's space: each one reads the page's space as it was when Open All began.
         let space = store.spaceID(ofItem: id) ?? store.focusedSpaceID(window: windowID)
-        let openings = BlockedPopups.openings(picked, backgroundTabsBelowCurrent: store.settings.backgroundTabsBelowCurrent,
+        let openings = BlockedPopups.openings(picked,
                                               pageHasSlot: store.linkTabSlot(below: id, afterEarlierLinks: false, space: space) != nil,
                                               pinnedPage: store.isPinned(id),
                                               newTabsAtTop: store.settings.newTabsAtTop,
                                               routedSpace: { self.linkRouteSpace($0, from: id, sourceSpace: space) })
         for o in openings {
-            openLinkTab(o.popup.url, from: id, inBackground: !o.shown, afterEarlierLinks: o.afterEarlierLinks, sourceSpace: space)
+            openLinkTab(o.popup.url, from: id, inBackground: !o.shown, sourceSpace: space)
         }
         delegate?.browserManagerDidUpdate(id)
     }
