@@ -3312,6 +3312,9 @@
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
 #1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
+#1545  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinksPeekHostsTheEnginesPage  90390db9dd50
+#1545  Tests/BrowserManagerLifecycleTests.swift::newTabLinkPageCase  fd289704c335
+#1545  Tests/Scenarios/pinned-peek-keeps-referrer.scenario  d768cecb1f54
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

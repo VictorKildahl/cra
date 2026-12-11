@@ -1245,6 +1245,17 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A target=_blank link's page is Chromium's, asked for with the referrer its click gives it; popupHostForURL puts it
+    /// in the Peek (#1545: a pinned Reddit tab's comment picture, loaded afresh by the Peek, came back as the comment).
+    // promise: #1545
+    @MainActor
+    private static func newTabLinkPageCase(_ manager: BrowserManager, _ page: CraBrowser, _ store: SidebarStore, _ observer: Observer) {
+        let peeks = observer.peekLinks.count
+        expect(!manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.count == peeks,
+               "a target=_blank link is left to Chromium, which makes its page, and no Peek loads it afresh")
+    }
+
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (after Dia): a Shift-click the store places at the end of the page's
     /// group (SidebarStore.groupLinkClickSlot, decided by CraCore's GroupLinkClick) opens the link as a tab in that slot,
     /// behind the page, and no Peek. One it doesn't place, and a click that isn't a Shift-click, go to the Peek as before.
@@ -1270,9 +1281,10 @@ enum BrowserManagerLifecycleTests {
         let end = SidebarStore.LinkSlot(parent: UUID(), index: 4)
         store.groupLinkClick = end
         store.groupLinkClickRequests = []
-        expect(manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
-               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/new-tab",
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/plain", shiftClick: false, newTab: false)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/plain",
                "a click that isn't a Shift-click never asks the store, and stays the Peek's")
+        newTabLinkPageCase(manager, page, store, observer)
 
         let peeks = observer.peekLinks.count
         expect(manager.browser(page, opensPeekForURL: "https://example.test/in-group", shiftClick: true, newTab: false),

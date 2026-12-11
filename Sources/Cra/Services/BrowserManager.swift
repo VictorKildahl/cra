@@ -3299,6 +3299,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
+        // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
+        // Peek, if the link peeks (PeekPage.engineMakes, #1545).
+        if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
     }
 
