@@ -62,10 +62,8 @@ public struct BlockedPopups: Equatable, Sendable {
     /// One picked pop-up as Cra opens it: a tab from the page, placed as a link the page opened.
     public struct Opening: Equatable, Sendable {
         public let popup: Popup
-        /// Below the page, after the tabs the page opened before (`LinkTabPlacement.belowSource`). True
-        /// when two or more pop-ups stay with the page (no route sends them away) and
-        /// `backgroundTabsBelowCurrent` is on; false otherwise: with the setting off, and for a pop-up
-        /// that is the only one staying with the page, which goes straight below it.
+        /// Below the page, after the page's list (`LinkTabPlacement.belowSource`): true with
+        /// `backgroundTabsBelowCurrent` on, one pop-up alone too; false with it off, straight below the page.
         public let afterEarlierLinks: Bool
         /// The first one picked, opened in front; the others open behind the page.
         public let shown: Bool
@@ -74,30 +72,25 @@ public struct BlockedPopups: Equatable, Sendable {
     /// The order to open `picked` (what `open(_:)` returned, in the page's order) in, so that they
     /// read in the page's order wherever they land, side by side, with the first one shown.
     ///
-    /// Two or more are each placed as a link the page opens behind it, the shown one too, so the run
-    /// stays together: as a link opened in front, the shown one went straight below the page and the
-    /// others after the page's earlier links. That is below the page in Today, after those links
-    /// with `backgroundTabsBelowCurrent` (Settings ▸ Links, #532) and straight below it without;
-    /// or, when the page has no slot below it (`pageHasSlot`: a pinned tab, a favorite, a live
-    /// folder's) or a route sends the address to another space (`routedSpace`, #868), where new
-    /// tabs go in the Today of the page's space or the route's: the top with `newTabsAtTop`, the
-    /// bottom without.
-    ///
-    /// One pop-up alone, or the only one that stays with the page while a route sends the others
-    /// away, keeps its place, as on any link opened in front: straight below the page,
-    /// even after the page's earlier links (or where new tabs go when the page has no slot, or in
-    /// its routed space).
+    /// Each is placed as a link the page opens behind it, the shown one too, so the run stays
+    /// together: as a link opened in front, the shown one went straight below the page and the
+    /// others after the page's earlier links. That is below the page in Today, after the page's
+    /// list with `backgroundTabsBelowCurrent` (Settings ▸ Links, #532), one pop-up alone too, as
+    /// a link opened in front goes, and straight below it without. A pinned tab's or a favorite's
+    /// (`pinnedPage`) line up in Today after the page's list with the setting on, the first one
+    /// where new tabs go. When the page has no slot below it otherwise (`pageHasSlot`: a pinned
+    /// tab, a favorite, a live folder's) or a route sends the address to another space
+    /// (`routedSpace`, #868), they go where new tabs go in the Today of the page's space or the
+    /// route's: the top with `newTabsAtTop`, the bottom without.
     ///
     /// A tab that goes to a fixed place (straight below the page, the top of Today) pushes the
     /// ones before it down, so those open last first; one that goes after the ones before it
     /// opens first to last.
-    public static func openings(_ picked: [Popup], backgroundTabsBelowCurrent: Bool, pageHasSlot: Bool,
+    public static func openings(_ picked: [Popup], backgroundTabsBelowCurrent: Bool, pageHasSlot: Bool, pinnedPage: Bool = false,
                                 newTabsAtTop: Bool, routedSpace: (String) -> UUID?) -> [Opening] {
-        // Routed pop-ups do not stay with the page: one that stays alone goes straight below it.
-        let staying = picked.filter { routedSpace($0.url) == nil }.count
-        let afterEarlierLinks = backgroundTabsBelowCurrent && staying > 1
+        let afterEarlierLinks = backgroundTabsBelowCurrent
         let tabs = picked.enumerated().map { (index, popup) in
-            let belowPage = pageHasSlot && routedSpace(popup.url) == nil
+            let belowPage = routedSpace(popup.url) == nil && (pageHasSlot || (pinnedPage && afterEarlierLinks))
             return (opening: Opening(popup: popup, afterEarlierLinks: afterEarlierLinks, shown: index == 0),
                     pushedDown: belowPage ? !afterEarlierLinks : newTabsAtTop)
         }

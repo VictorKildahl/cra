@@ -4862,7 +4862,7 @@ enum BrowserManagerLifecycleTests {
     /// Open All on a favorite that Home and Work share, with new tabs at the bottom: the pop-ups open first to last,
     /// so the first, which a route sends to Work, is shown before the others open and takes the window to Work. The
     /// others still open in Home, the space the page was in when Open All began, not in the one a shared favorite
-    /// reads as once the window has moved.
+    /// reads as once the window has moved, and their slots line up in Home's Today.
     @MainActor
     private static func blockedPopupsFromSharedFavoriteCase() {
         let store = SidebarStore()
@@ -4883,6 +4883,8 @@ enum BrowserManagerLifecycleTests {
         expect(spaces[0] == work && store.focusedSpace == work, "Open All shows the routed pop-up first, in Work")
         expect(spaces[1] == home && spaces[2] == home,
                "the pop-ups with no route open in Home, where the shared favorite was when Open All began, not in Work")
+        expect(store.linkSlotRequests.count >= 2 && store.linkSlotRequests.allSatisfy { $0.source == favorite && $0.space == home },
+               "p2's and p3's slots are asked for in Home's Today, not in Work's")
         manager.closeAll()
     }
 
