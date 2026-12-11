@@ -9,6 +9,7 @@
 # Each way out leaves no window behind: the Space's window outlived the browser window's hold on it and never heard its
 # way out of full screen end, so it stayed, black and empty, where the tab's card was (#1538).
 # promise: #1538
+# promise: #1518
 requires screen
 # Cra has to come to the front to have a key window; a page only takes focus in a key window.
 env CRA_TEST_BACKGROUND=0

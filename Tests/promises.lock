@@ -3289,6 +3289,7 @@
 #1514  Tests/Scenarios/sidebar-click-closes-site-controls.scenario  1fa1da09b120
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
+#1518  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
 #1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSheetOnItsWindowKeepsIt  539af67d9f4a
