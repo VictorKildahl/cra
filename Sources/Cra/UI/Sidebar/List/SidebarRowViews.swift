@@ -429,8 +429,8 @@ final class SidebarGlyphButton: NSView {
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
         // A new area under the pointer gets no mouseEntered, so without assumeInside it never sends
         // the mouseExited either and the hover fill sticks (buttons moved under a resting pointer).
-        let area = hitOutset > 0 ? hitArea : visibleRect
-        let inside = window.map { area.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        let area = hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect)
+        let inside = window.map { area.contains(convert(PointerHover.pointer($0), from: nil)) } ?? false
         var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways]
         if hitOutset == 0 { options.insert(.inVisibleRect) }
         if inside { options.insert(.assumeInside) }
@@ -441,7 +441,7 @@ final class SidebarGlyphButton: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // A button that appears under a resting pointer (a row's hover buttons) is hovered at once.
-        if let w = window { hovering = hitArea.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) }
+        if let w = window { hovering = hitArea.contains(convert(PointerHover.pointer(w), from: nil)) }
     }
 
     // Rows hide their buttons rather than remove them; a button shown again under the pointer is hovered.
@@ -3837,8 +3837,8 @@ final class TidyButton: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -4349,4 +4349,21 @@ final class PinPlaceholderRowView: SidebarRowView {
 private extension NSColor {
     /// The colour with its alpha scaled, for a faded row (UnloadedTabFade); 1 returns it as it is.
     func multipliedAlpha(_ f: Double) -> NSColor { f >= 1 ? self : withAlphaComponent(alphaComponent * f) }
+}
+
+extension TidyButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Its own tracking area already starts from the pointer; the sweep after the sidebar's slide re-checks it (#1546).
+extension SidebarGlyphButton: PointerHovering {
+    var pointerHoverRect: NSRect { hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect) }
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        if hovering != inside { hovering = inside }
+    }
 }

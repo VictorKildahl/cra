@@ -1370,6 +1370,8 @@ final class FloatingSidebarController {
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
+            // Its buttons slid in under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
             then?()
         }
     }
@@ -1481,6 +1483,8 @@ final class FloatingSidebarController {
             for l in [self.slider.layer, self.shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
             self.detachPanels()
             self.reattach(floating: false)
+            // Its buttons slid out from under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
         }
         guard animated else { finish(); return }
         slide(shown: false) { finish() }

@@ -1841,6 +1841,8 @@ final class ShellView: NSView {
         endSlideReadout()
         onSidebarSlideFrame?()
         finishSlideCompanions()
+        // What slid out from under a resting pointer, or under it, gets no mouseExited or mouseEntered (#1546).
+        PointerHover.sweep(window: window)
     }
 
     /// Logged as "sidebar slide: page moved N pt" for the sidebar-slide scenario.

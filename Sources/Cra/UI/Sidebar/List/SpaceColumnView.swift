@@ -2777,3 +2777,16 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var hostWindow: NSWindow? { window }
 }
 
+
+/// Only the leaving half (#1546): entering also picks the hovered cell and may open a Preview, which the next
+/// mouseMoved decides from the pointer.
+extension FavoriteTileView: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard !inside, hovering || hoveredCell != nil else { return }
+        hovering = false
+        hoveredCell = nil
+        ArcTooltipController.shared.mouseExited(self)
+        FavoritePreviewCard.shared.leave(self)
+    }
+}

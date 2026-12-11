@@ -328,6 +328,59 @@ extension AppDelegate {
             }
             return true
         }
+        // hoverPointer=<x>,<y> (#1546): hover checks see the pointer there, in the window's points from its top-left
+        // corner, without the real one moving; every hover view in the window re-checks at once. hoverPointer=real
+        // gives them the real pointer back.
+        if let at = dict["hoverPointer"], let w = main.window {
+            let xy = at.split(separator: ",").compactMap { Double($0) }
+            if xy.count == 2 {
+                let p = NSPoint(x: xy[0], y: (w.contentView?.bounds.height ?? 0) - xy[1])
+                PointerHover.pointer = { win in win === w ? p : win.convertPoint(fromScreen: w.convertPoint(toScreen: p)) }
+            } else {
+                PointerHover.pointer = PointerHover.realPointer
+            }
+            PointerHover.sweep(window: w)
+            CraLog.note("hover pointer \(at)")
+            return true
+        }
+        // hovered=<label> (#1546): the window's hover views that show their hover, "Class@x,y" (their middle, from the
+        // window's top-left corner), and all=1 every hover view, hovered or not, with its size.
+        if let label = dict["hovered"], let w = main.window, let root = w.contentView?.superview ?? w.contentView {
+            let h = w.contentView?.bounds.height ?? 0
+            var shown: [String] = []
+            func walk(_ v: NSView) {
+                if let hv = v as? PointerHovering, dict["all"] == "1" || hv.pointerHovered {
+                    let f = v.convert(v.bounds, to: nil)
+                    var size = dict["all"] == "1" ? " \(Int(f.width))x\(Int(f.height))\(hv.pointerHovered ? " on" : "")" : ""
+                    if dict["why"] == "1", let vw = v.window {
+                        let lp = v.convert(PointerHover.pointer(vw), from: nil), r = hv.pointerHoverRect
+                        size += " p=\(Int(lp.x)),\(Int(lp.y)) r=\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width))x\(Int(r.height)) in=\(PointerHover.inside(hv))"
+                    }
+                    shown.append("\(type(of: v))@\(Int(f.midX)),\(Int(h - f.midY))\(size)")
+                }
+                v.subviews.forEach(walk)
+            }
+            walk(root)
+            for child in w.childWindows ?? [] { if let r = child.contentView { walk(r) } }
+            CraLog.note("hovered \(label): \(shown.isEmpty ? "none" : shown.joined(separator: " | "))")
+            return true
+        }
+        // libraryScroll=<points> (#1546): the shown Library page's list scrolled down that far, as a trackpad scrolls it,
+        // the pointer resting.
+        if let by = dict["libraryScroll"].flatMap(Double.init), let root = main.window?.contentView {
+            func list(_ v: NSView, inLibrary: Bool) -> NSScrollView? {
+                let inside = inLibrary || v is LibraryView
+                if inside, let s = v as? NSScrollView, s.documentView is NSTableView, !s.isHiddenOrHasHiddenAncestor { return s }
+                for sub in v.subviews { if let s = list(sub, inLibrary: inside) { return s } }
+                return nil
+            }
+            guard let scroll = list(root, inLibrary: false) else { CraLog.note("library scroll: no list"); return true }
+            let clip = scroll.contentView
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: clip.bounds.origin.y + by))
+            scroll.reflectScrolledClipView(clip)
+            CraLog.note("library scroll: \(Int(clip.bounds.origin.y))")
+            return true
+        }
         // What the command bar would list for the text (rows, the Tab scope, the search), without opening it.
         if let text = dict["suggest"] {
             let engine = main.commandBar.engine
