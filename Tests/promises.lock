@@ -3287,7 +3287,11 @@
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSheetOnItsWindowKeepsIt  539af67d9f4a
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::aSheetCoversTheSidebarThatIsOut  ca03f98698a4
+#1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarUnderSheetTests.swift::theCoverDimsAsMacOSDoes  c28aadbaf0ab
 #1519  Tests/Scenarios/floating-sidebar-dialog-on-window.scenario  9e25b3000b0d
+#1519  Tests/Scenarios/floating-sidebar-sheet-dims.scenario  243e3e4c8f6d
 #1526  Tests/Scenarios/tab-switcher-all-spaces.scenario  b5befa94ecac
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::aPreviewStillHangingFromAHiddenSidebarIsTakenAway  82e79dd2decf
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::offScreenItGoesWithoutAFade  7b134ee4c8a2

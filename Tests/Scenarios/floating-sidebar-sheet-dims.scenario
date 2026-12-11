@@ -1,0 +1,37 @@
+# promise: #1519
+# A sheet on the browser window (Delete Live Folder's confirmation, a share warning) covers the floating sidebar too.
+# Arc's sidebar is part of its window, so the dim macOS lays over a window under a sheet covers it, its rows take no
+# clicks until the sheet is answered, and it stays out with the pointer over the page. Cra's floating sidebar is a
+# panel of its own, which macOS left bright and live: a tab could be switched under the question (GitHub #1519,
+# ikoshura, after 6e7e0b9f8).
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=sheet-dims
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=1
+wait 1
+cra://debug?floatingSidebar=state:before
+expect-log floating sidebar before: out$
+expect-log floating sidebar before sheet: cover=off alpha=0\.00 hit=sidebar
+cra://debug?dialogOverFloating=sheet
+wait 2
+expect-log dialog over floating sheet: on=browser frame kept=1
+# The pointer goes over the page: the sidebar stays out, dimmed, and a click on it reaches the cover.
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:under
+expect-log floating sidebar under: out$
+expect-log floating sidebar under sheet: cover=on alpha=0\.(48|62) hit=cover
+# Answered: the cover goes, the rows take clicks, and the pointer decides again.
+cra://debug?answerDialog=Cancel
+expect-log dialog Delete your .* Live Folder\? answered Cancel
+wait 1
+cra://debug?floatingSidebar=state:answered
+expect-log floating sidebar answered sheet: cover=off alpha=0\.00 hit=sidebar
+cra://debug?floatingSidebar=pointerAway
+wait 1
+cra://debug?floatingSidebar=state:gone
+expect-log floating sidebar gone: in$

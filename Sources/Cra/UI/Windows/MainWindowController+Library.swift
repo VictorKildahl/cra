@@ -306,7 +306,9 @@ extension MainWindowController {
                                               // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487).
                                               popoverOpen: f?.panelWindow?.childWindows?.contains {
                                                   $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow"
-                                              } == true)
+                                              } == true,
+                                              // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (#1519).
+                                              sheetOpen: f?.sheetUp == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.

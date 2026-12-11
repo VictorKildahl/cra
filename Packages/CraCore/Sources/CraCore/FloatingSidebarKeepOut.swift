@@ -25,6 +25,9 @@ public struct FloatingSidebarKeepOut: Equatable {
     /// A popover hanging from it (Change Space Icon…'s picker, a tab's or a folder's), wider than the sidebar: its far
     /// part lies past where the pointer sends the sidebar away, which took the popover along before a pick (#1487).
     public var popoverOpen = false
+    /// A sheet on its browser window (Delete Live Folder's confirmation, a share warning): Arc keeps the sidebar out
+    /// under the dim until it is answered, wherever the pointer goes (Arc 1.176, the reporter's capture on #1519).
+    public var sheetOpen = false
 
     /// How long the sidebar waits for a popup it asked for: as long as ExtensionActions watches for one.
     /// Chrome shows it a moment after the click, while the pointer is still over the closed menu.
@@ -36,7 +39,7 @@ public struct FloatingSidebarKeepOut: Equatable {
 
     public init(folderPreviewOpen: Bool = false, siteControlsOpen: Bool = false, addressOpen: Bool = false,
                 popupAnchor: CGPoint? = nil, panelFrame: CGRect? = nil, popupAwaitedUntil: Date? = nil,
-                revealedByKey: Bool = false, popoverOpen: Bool = false) {
+                revealedByKey: Bool = false, popoverOpen: Bool = false, sheetOpen: Bool = false) {
         self.folderPreviewOpen = folderPreviewOpen
         self.siteControlsOpen = siteControlsOpen
         self.addressOpen = addressOpen
@@ -45,6 +48,7 @@ public struct FloatingSidebarKeepOut: Equatable {
         self.popupAwaitedUntil = popupAwaitedUntil
         self.revealedByKey = revealedByKey
         self.popoverOpen = popoverOpen
+        self.sheetOpen = sheetOpen
     }
 
     /// Whether a ⌃Space reveal at `since` still holds the sidebar: for `revealHold` while the pointer stays off
@@ -80,7 +84,7 @@ public struct FloatingSidebarKeepOut: Equatable {
     /// Whether the sidebar stays out now. Once a popup is up, where it hangs decides, not the wait: one
     /// hanging from the sidebar keeps it, one under the toolbar (an extension's shortcut) doesn't.
     public func staysOut(now: Date) -> Bool {
-        if folderPreviewOpen || siteControlsOpen || addressOpen || revealedByKey || popoverOpen { return true }
+        if folderPreviewOpen || siteControlsOpen || addressOpen || revealedByKey || popoverOpen || sheetOpen { return true }
         if let anchor = popupAnchor {
             return panelFrame.map { $0.insetBy(dx: -1, dy: -1).contains(anchor) } ?? false
         }
