@@ -171,7 +171,7 @@ struct SpacesView: View {
     /// A Space's page: its rows scroll under a fixed header with the name (centred 40 pt down, 80
     /// tall, the first row's top 16 pt under it), which gets a hairline once they do.
     private func page(_ space: MobileSpaces.SpaceView, palette: Palette) -> some View {
-        SpacePage(header: Metrics.header, rowsTop: Metrics.rowsTop, edge: palette.text.opacity(0.12), headerFill: palette.headerFill) {
+        SpacePage(header: Metrics.header, rowsTop: Metrics.rowsTop, edge: palette.text.opacity(0.12)) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(space.rows) { row in
                     rowView(row, palette: palette)
@@ -331,7 +331,6 @@ struct SpacesView: View {
         var folderFront: Color
         var folderBack: Color
         var folderEdge: Color
-        var headerFill: Color
         var placeholder: Color
         var closeDisc: Color
         var closeGlyph: Color
@@ -351,7 +350,7 @@ struct SpacesView: View {
                 bar: color(dark.bar), barEdge: color(dark.title).opacity(0.3),
                 title: color(dark.title), text: color(dark.text),
                 folderFront: color(dark.folderFront), folderBack: color(dark.folderBack), folderEdge: color(dark.folderEdge),
-                headerFill: color(dark.top), placeholder: ink.opacity(dark.lightText ? 0.16 : 0.12),
+                placeholder: ink.opacity(dark.lightText ? 0.16 : 0.12),
                 closeDisc: color(dark.closeDisc), closeGlyph: color(dark.closeGlyph), lightText: dark.lightText,
                 readout: "\(dark.top) \(dark.bottom) \(dark.text)")
         }
@@ -366,7 +365,7 @@ struct SpacesView: View {
             title: text, text: text,
             folderFront: style.map { color($0.folderFront) } ?? ink.opacity(0.45),
             folderBack: style.map { color($0.folderBack) } ?? ink.opacity(0.25),
-            folderEdge: style.map { color($0.folderEdge) } ?? ink.opacity(0.6), headerFill: fill,
+            folderEdge: style.map { color($0.folderEdge) } ?? ink.opacity(0.6),
             placeholder: ink.opacity(0.12), closeDisc: ink.opacity(0.12), closeGlyph: ink.opacity(0.5), lightText: light,
             readout: style.map { "\($0.fill) \($0.text)" } ?? "")
     }
@@ -377,7 +376,6 @@ private struct SpacePage<Rows: View, Title: View>: View {
     let header: CGFloat
     let rowsTop: CGFloat
     let edge: Color
-    let headerFill: Color
     @ViewBuilder let rows: Rows
     @ViewBuilder let title: Title
     @State private var scrolled = false
@@ -393,6 +391,14 @@ private struct SpacePage<Rows: View, Title: View>: View {
                 }
         }
         .coordinateSpace(.named("space-page"))
+        // Rows passing under the header are hidden rather than covered, so the sheet behind it shows: a flat
+        // top colour there left a seam across a gradient theme's sheet in dark mode (#1446).
+        .mask {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: header)
+                Color.black
+            }
+        }
         .onPreferenceChange(ScrollTopKey.self) { top in
             let now = top < -0.5
             if now != scrolled { scrolled = now }
@@ -402,8 +408,6 @@ private struct SpacePage<Rows: View, Title: View>: View {
             title
                 .frame(height: header)
                 .frame(maxWidth: .infinity)
-                // Opaque always: it is the sheet's top colour, so it shows only as rows pass under it.
-                .background(headerFill)
                 .overlay(alignment: .bottom) {
                     Rectangle().fill(edge).frame(height: 1 / 3).opacity(scrolled ? 1 : 0)
                 }
