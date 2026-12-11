@@ -93,18 +93,19 @@ struct AppIconGridTests {
         }
     }
 
-    /// The C sits in the middle of its tile, side to side (Victor, 10 Dec 2026: "they should be in the center"). In both of
-    /// Gilad's icons every colour layer was drawn 5 pt left of the middle and the border with it, so in the Dock the C's
-    /// outline sat 7 px left of the middle of a 412 px tile (0.1.60 to 0.1.70). Measured as macOS draws the icon, against
-    /// the same icon with every group hidden: the C is where the two differ by more than its soft shadow does.
-    @Test func theCIsInTheMiddleOfTheDockIcon() throws {
-        let root = Self.root
-        for icon in ["AppIcon.icon", "AppIcon-Original.icon"] {
+    /// Where each icon's C sits side to side, as 0.1.70 drew it. A C is open on its right, so the eye centres its round
+    /// part, not its outline: its outline sits left of the tile's middle (Victor, 11 Dec 2026, on 0.1.70's Dock icon:
+    /// "directly in the center"). 8b9ffc721 centred the outline instead and every C looked too far right. Offsets are px on
+    /// the 512 px picture, outline centre minus tile centre. The Dock icons are measured as macOS draws them, against the
+    /// same icon with every group hidden; the flat pictures against their tile, taken row by row from its two sides.
+    @Test func everyCSitsWhereItLooksCentred() throws {
+        let dock: [String: Double] = ["AppIcon.icon": -7, "AppIcon-Original.icon": -7]
+        for (icon, expected) in dock.sorted(by: { $0.key < $1.key }) {
             let work = FileManager.default.temporaryDirectory.appendingPathComponent("cra-icon-centre-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: work) }
             try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
             let bare = work.appendingPathComponent(icon)
-            try FileManager.default.copyItem(at: root.appendingPathComponent("resources/\(icon)"), to: bare)
+            try FileManager.default.copyItem(at: Self.root.appendingPathComponent("resources/\(icon)"), to: bare)
             let json = bare.appendingPathComponent("icon.json")
             var document = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: json)) as? [String: Any])
             document["groups"] = (document["groups"] as? [[String: Any]] ?? []).map { group in
@@ -113,7 +114,7 @@ struct AppIconGridTests {
                 return hidden
             }
             try JSONSerialization.data(withJSONObject: document).write(to: json)
-            let drawn = try #require(try Self.drawAsMacOS(root.appendingPathComponent("resources/\(icon)"), to: work.appendingPathComponent("drawn.png")))
+            let drawn = try #require(try Self.drawAsMacOS(Self.root.appendingPathComponent("resources/\(icon)"), to: work.appendingPathComponent("drawn.png")))
             let tile = try #require(try Self.drawAsMacOS(bare, to: work.appendingPathComponent("tile.png")))
             let (tileFrom, tileTo) = try #require(Self.opaqueColumns(tile))
             var from = 512, to = -1
@@ -124,16 +125,11 @@ struct AppIconGridTests {
             } }
             #expect(to > from, "no C in \(icon)")
             let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
-            #expect(abs(off) <= 1.5, "\(icon)'s C is \(off) px off the middle of its tile (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+            #expect(abs(off - expected) <= 1.5, "\(icon)'s C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
         }
-    }
-
-    /// The flat pictures in Settings ▸ Icon have their C in the middle too. Segments, Midnight, Violet and Mono
-    /// (scripts/make-app-icons.swift, from brand/cra-segments-icon.svg) placed the C's ring in the middle, so the gap on
-    /// its right left the C 20 px left of the middle; Provok's icons (brand/arc-icons, scripts/make-arc-icons.swift)
-    /// were 6 px left. The C is what stands out from the tile, the tile taken row by row from its two sides.
-    @Test func theCIsInTheMiddleOfEveryFlatPicture() throws {
-        for id in ["segments", "midnight", "violet", "mono", "colorful", "canary", "candy", "schoolbook", "early-birds"] {
+        let flat: [String: Double] = ["segments": -7, "midnight": -7, "violet": -7, "mono": -7, "colorful": -6.5,
+                                      "canary": -6.5, "candy": -6, "schoolbook": -6, "early-birds": -6]
+        for (id, expected) in flat.sorted(by: { $0.key < $1.key }) {
             let pixels = try #require(Self.rgba(Self.root.appendingPathComponent("resources/app-icons/\(id).png")), "\(id).png is missing")
             let (tileFrom, tileTo) = try #require(Self.opaqueColumns(pixels))
             let inset = 28, left = tileFrom + inset, right = tileTo - inset
@@ -148,25 +144,7 @@ struct AppIconGridTests {
             }
             #expect(to > from, "no C in \(id).png")
             let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
-            #expect(abs(off) <= 2, "\(id).png's C is \(off) px off the middle of its tile (\(from)…\(to) of \(tileFrom)…\(tileTo))")
-        }
-    }
-
-    /// Provok's icons grow their C 10 % about its own centre (500.5, 512), which is 11.5 px left of the tile's (512, 512;
-    /// Fluted Glass draws its strips inside translate(100 100), so 400.5 and 412). The C goes to the tile's centre as it
-    /// grows: Hologram's, Neon's and Fluted Glass's glows and strips are too busy to measure in their pictures.
-    @Test func provoksIconsGrowTheirCIntoTheMiddle() throws {
-        let folder = Self.root.appendingPathComponent("brand/arc-icons")
-        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".svg") }
-        #expect(names.count == 8)
-        let grow = #/translate\(([\d.]+) ([\d.]+)\) scale\(1\.1\) translate\(-([\d.]+) -([\d.]+)\)/#
-        for name in names {
-            let svg = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
-            let centre = name == "fluted-glass.svg" ? "412" : "512"
-            let matches = svg.matches(of: grow)
-            #expect(!matches.isEmpty, "\(name) doesn't grow its C")
-            let into = Set(matches.map { "(\($0.output.1), \($0.output.2))" })
-            #expect(into == ["(\(centre), \(centre))"], "\(name) grows its C into \(into.sorted()), not the tile's centre")
+            #expect(abs(off - expected) <= 2, "\(id).png's C is \(off) px from the tile's middle, not \(expected) (\(from)…\(to) of \(tileFrom)…\(tileTo))")
         }
     }
 
