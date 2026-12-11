@@ -187,6 +187,8 @@ protocol BrowserManagerDelegate: AnyObject {
     /// The status bubble's text (a hovered link's URL, "" when the pointer leaves it) and the tab whose page shows it.
     func browserManager(statusMessage: String, tabID: UUID?)
     func browserManager(findState state: AskOnPage.FindState)
+    /// The page `tabID` loaded after its load ended the find bar's search there (FindAfterLoad): the bar may search it again.
+    func browserManager(findPageLoaded tabID: UUID)
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
     func browserManager(fullscreen: Bool, tabID: UUID)
@@ -249,6 +251,7 @@ protocol BrowserManagerDelegate: AnyObject {
 }
 
 extension BrowserManagerDelegate {
+    func browserManager(findPageLoaded tabID: UUID) {}
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
@@ -281,6 +284,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private(set) var askOnPageFocusRevision: UInt = 0
     private(set) var findState = AskOnPage.FindState()
     private var findOwner: AskOnPageContext?
+    /// The tab whose page load ended the find bar's search, until that load ends.
+    private var findAfterLoad = FindAfterLoad()
     /// One current document's type probe, never page text or a URL-wide cache.
     var askOnPageDocument: AskOnPageDocumentSnapshot?
     var askOnPageQuoteOperation: AskOnPageQuoteOperation?
@@ -2180,7 +2185,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         guard let id = tabID(of: browser) else { return }
-        if findOwner?.tabID == id { stopFinding(false) }
+        if findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         runtimes[id]?.navigationRevision &+= 1
         invalidateAskOnPageDocument(for: id)
         // A quiet page that navigates leaves the player; a playlist moving on keeps its card.
@@ -2201,7 +2206,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
-        if loading, findOwner?.tabID == id { stopFinding(false) }
+        if loading, findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
         // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
@@ -2220,6 +2225,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             runtimes[id]?.progress = 0
             // A new tab's grace for client-side redirects starts when its first web page has loaded.
             if browser.currentURL.hasPrefix("http") { redirectStates[id]?.noteLoadFinished(at: clock.now) }
+            if findAfterLoad.loadEnded(id) { delegate?.browserManager(findPageLoaded: id) }
         }
         if !loading { scheduleHistorySave(id) }
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
@@ -2646,6 +2652,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func prepareFind(_ query: String, matchCase: Bool = false, purpose: AskOnPage.FindPurpose = .ordinary) -> AskOnPage.FindRequest? {
         guard let owner = findPageContext() else { stopFinding(false); return nil }
         if findOwner != owner { stopFinding(false); findOwner = owner }
+        findAfterLoad.searched()
         let previous = findState
         let request = findState.begin(query, matchCase: matchCase, purpose: purpose)
         if previous.request != request { retireAskOnPageQuote() }

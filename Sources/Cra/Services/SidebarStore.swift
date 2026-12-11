@@ -2248,7 +2248,8 @@ extension SidebarStore {
         for w in prefs.windows {
             guard let sel = w.selectedTabPerSpace[from], moved.contains(sel) else { continue }
             let list = today.contains(sel) ? today.filter { $0 == sel || !moved.contains($0) } : []
-            let next = w.id == following ? nil : closeSuccessor(of: sel, in: from, window: w.id, list: list)
+            let next = w.id == following ? nil
+                : closeSuccessor(of: sel, openedFrom: items[sel]?.tab?.referrerID, in: from, window: w.id, list: list)
             updateWindow(w.id) { $0.selectedTabPerSpace[from] = next }
             if let next, w.focusedSpaceID == from { noteShown(next) }
         }
@@ -3138,7 +3139,7 @@ extension SidebarStore {
                 // Closing a pane keeps the split on screen: focus a neighbour pane. The split
                 // still goes back to the tab shown before it (Arc): the closed pane is skipped.
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? closeSuccessor(of: id, in: sid, window: w, list: list)
+                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
                 if let next { noteShown(next) }
@@ -3148,12 +3149,14 @@ extension SidebarStore {
         return true
     }
 
-    /// The tab shown once the selected `id` closes in window `w`: the newest tab the window showed before that is
-    /// still open with its page in `sid` (#1443), else for a Today tab a neighbour from `list`, the space's Today tabs
-    /// while `id` is still among them (empty for a pinned tab).
-    private func closeSuccessor(of id: UUID, in sid: UUID, window w: UUID, list: [UUID]) -> UUID? {
-        CloseSuccessor.next(closing: id, shownBefore: shownTabs[w]?.newestFirst ?? [], counts: { canGoBack(to: $0, in: sid) },
-                            list: list)
+    /// The tab shown once the selected `id` closes in window `w`: for a Today tab the first tab a link in it opened, else
+    /// `openedFrom`, the tab whose link opened it; then the newest tab the window showed before that is still open with
+    /// its page in `sid` (#1443), else for a Today tab a neighbour from `list`, the space's Today tabs while `id` is still
+    /// among them (empty for a pinned tab).
+    private func closeSuccessor(of id: UUID, openedFrom: UUID?, in sid: UUID, window w: UUID, list: [UUID]) -> UUID? {
+        let opened = items.values.filter { $0.tab?.referrerID == id }.sorted { $0.createdAt < $1.createdAt }.map(\.id)
+        return CloseSuccessor.next(closing: id, opened: opened, openedFrom: openedFrom, shownBefore: shownTabs[w]?.newestFirst ?? [],
+                                   counts: { canGoBack(to: $0, in: sid) }, list: list)
     }
 
     /// A tab a close in space `sid` can go back to: still a tab there, loaded, and not a Favorite closed with ⌘W.

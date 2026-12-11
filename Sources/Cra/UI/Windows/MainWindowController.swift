@@ -1364,6 +1364,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         overlay.findActiveMatch = state.activeMatch
     }
 
+    /// A link loaded another page under the open find bar: the bar searches it for its words, as typing them would.
+    func browserManager(findPageLoaded tabID: UUID) {
+        guard FindAfterLoad.searchesAgain(loaded: tabID, barShown: overlay.findVisible, barTab: findTabID,
+                                          shownTab: browsers.visibleTabID, query: overlay.findQuery,
+                                          findsWhileTyping: askOnPage.findsWhileTyping) else { return }
+        find(overlay.findQuery, forward: true)
+    }
+
     func browserManager(findAction action: CraFindAction) {
         if debugFindResults { CraLog.note("find nativeAction=\(action.rawValue)") }
         switch action {

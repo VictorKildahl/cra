@@ -67,6 +67,84 @@ struct CloseSuccessorTests {
         #expect(next("X", before: today.newestFirst, loaded: [], list: ["V", "X", "Y"]) == "V", "with nothing loaded to go back to: the neighbour above")
     }
 
+    /// ⌘W on a tab right after a ⌘-click in it shows the tab the link opened, as Arc 1.177 and Dia 1.60 do (10 Dec 2026),
+    /// not the tab shown before. B, then A; a ⌘-click on A opens 1 behind it (Cra puts it at the top: 1, A, B).
+    @Test
+    func closingTheTabALinkWasCommandClickedInShowsTheTabItOpened() {
+        var shown = ShownTabs<String>()
+        shown.left("B")
+        let loaded: Set<String> = ["A", "B", "1", "2"]
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1"], shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["1", "A", "B"]) == "1", "1, not B shown before")
+        // Two links ⌘-clicked, 1 then 2: the first one it opened, in Arc's order and Cra's.
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1", "2"], shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["2", "1", "A", "B"]) == "1")
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1", "2"], shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["A", "1", "2", "B"]) == "1")
+        // One already closed: the next it opened.
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1", "2"], shownBefore: shown.newestFirst, counts: { $0 != "1" },
+                                    list: ["2", "A", "B"]) == "2")
+    }
+
+    /// ⌘W on a tab a link opened goes back to the tab the link was clicked in, as Arc 1.177 and Dia 1.60 do, also after
+    /// another tab was shown in between: B, A, a ⌘-click on A opens 1, then B, then 1.
+    @Test
+    func closingATabALinkOpenedGoesBackToItsOpener() {
+        var shown = ShownTabs<String>()
+        for tab in ["B", "A", "B"] { shown.left(tab) }
+        let loaded: Set<String> = ["A", "B", "1"]
+        #expect(CloseSuccessor.next(closing: "1", openedFrom: "A", shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["1", "A", "B"]) == "A", "A, not B shown before")
+        // B, A, then 1 straight from A: A either way.
+        var direct = ShownTabs<String>()
+        for tab in ["B", "A"] { direct.left(tab) }
+        #expect(CloseSuccessor.next(closing: "1", openedFrom: "A", shownBefore: direct.newestFirst, counts: loaded.contains,
+                                    list: ["1", "A", "B"]) == "A")
+    }
+
+    /// The opener closed first: ⌘W on A shows 1, and ⌘W on 1 then walks back as before (#1443) to B, as Arc 1.177 and
+    /// Dia 1.60 show B.
+    @Test
+    func withItsOpenerClosedATabALinkOpenedWalksBack() {
+        var shown = ShownTabs<String>()
+        shown.left("B")
+        var loaded: Set<String> = ["A", "B", "1"]
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1"], shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["1", "A", "B"]) == "1")
+        shown.left("A")
+        loaded.remove("A")
+        #expect(CloseSuccessor.next(closing: "1", openedFrom: "A", shownBefore: shown.newestFirst, counts: loaded.contains,
+                                    list: ["1", "B"]) == "B")
+    }
+
+    /// A pinned tab or Favorite keeps the walk back, as in Arc 1.177 (A pinned, in a pinned folder or a Favorite): ⌘W on A
+    /// after a ⌘-click in it shows B, shown before; ⌘W on the tab its next link opened goes back to A, shown before it.
+    /// A tab a pinned tab opened goes back to the tab shown before, not to the pinned tab (Arc 1.171, #105). A pinned tab
+    /// has no Today rows (`list` is empty), so neither the tab it opened nor its opener counts.
+    @Test
+    func aPinnedTabOrFavoriteKeepsTheWalkBack() {
+        let loaded: Set<String> = ["A", "B", "1", "2"]
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1"], shownBefore: ["B"], counts: loaded.contains, list: []) == "B")
+        #expect(CloseSuccessor.afterPinned(closing: "A", isSplit: false, shownBefore: ["B"], counts: loaded.contains) == "B")
+        #expect(CloseSuccessor.afterDeselectedFavorite(closing: "A", isSplit: false, shownBefore: ["B"], counts: loaded.contains) == "B")
+        #expect(CloseSuccessor.next(closing: "2", openedFrom: "A", shownBefore: ["A", "B"], counts: loaded.contains,
+                                    list: ["2", "1", "B"]) == "A")
+        #expect(CloseSuccessor.next(closing: "A", openedFrom: "S", shownBefore: ["D"], counts: ["S", "D", "A"].contains,
+                                    list: today) == "D", "opened from pinned S, reached from D: back to D")
+    }
+
+    /// A tab a link opened counts only as a Today row in sight with its page: one hidden in a closed folder, one without a
+    /// page and one in another space are passed over, as the walk back and the neighbour pass them over (#105).
+    @Test
+    func aLinkTabOutOfSightOrWithoutAPageDoesNotCount() {
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1"], shownBefore: ["B"], counts: ["A", "B", "1"].contains,
+                                    list: ["A", "B"]) == "B", "1 is in a closed folder")
+        #expect(CloseSuccessor.next(closing: "A", opened: ["1"], shownBefore: ["B"], counts: ["A", "B"].contains,
+                                    list: ["1", "A", "B"]) == "B", "1 has no page")
+        #expect(CloseSuccessor.next(closing: "1", openedFrom: "A", shownBefore: ["B"], counts: ["B", "1"].contains,
+                                    list: ["1", "A", "B"]) == "B", "A has no page")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/105"))
     func theClosingTabIsNeverItsOwnSuccessor() {
         #expect(next("A", before: ["A"], loaded: ["A"]) == "B")

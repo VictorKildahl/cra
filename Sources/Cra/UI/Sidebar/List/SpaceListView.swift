@@ -2774,13 +2774,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         // ⌥ held: a copy goes there and the dragged tab stays, in its own window too (#1067).
         let copying = copies(drop, operations: info.draggingSourceOperationMask)
         let selectedBefore = store.selectedTabID(window: ui.windowID)
+        // Read before the drop, which ends the picks when they go into a split (PicksAfterDrop).
+        let group = ui.group(for: id, in: store)
         applyDrop(drop, copying: copying)
         // The copy opens here, so this window comes forward for it too.
         let before = copying ? selectedBefore : store.selectedTabID(window: ui.windowID)
         // From another window's space (a Blank Window's, or across windows and spaces): the tab
         // leaves the window that showed it and opens here; this window comes forward, so its page
         // moves in at once.
-        if !copying { for t in ui.group(for: id, in: store) where store.item(t)?.isTab == true { store.tookTab(t, into: ui.windowID) } }
+        if !copying { for t in group where store.item(t)?.isTab == true { store.tookTab(t, into: ui.windowID) } }
         if store.selectedTabID(window: ui.windowID) != before { window?.makeKeyAndOrderFront(nil) }
         // A click whose pointer slipped 3 pt became a drag; let go on its own row it is still a
         // click, so the tab opens (GitHub #7: "a single click on a tab sometimes did nothing").

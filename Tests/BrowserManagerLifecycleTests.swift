@@ -465,11 +465,38 @@ enum BrowserManagerLifecycleTests {
         await askOnPageQuoteCase()
         await askOnPageSnapshotCase()
         findCorrelationCase()
+        findAfterLoadCase()
         await linkAndRedirectSpaceRoutingCase()
         await linkTabLeftBehindCase()
         blockedPopupsFromSharedFavoriteCase()
         popUpPeekAskCase()
         print("Browser manager lifecycle: \(checks) checks passed")
+    }
+
+    // A link that loads another page under the open find bar ends the bar's search as the load starts (#440), and once
+    // that load ends the window is told once, so the bar searches the new page for its words (FindAfterLoad, #1510).
+    @MainActor
+    private static func findAfterLoadCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let observer = Observer()
+        manager.delegate = observer
+        let tab = store.createTab(url: "https://example.test/find").id
+        manager.show(tab, focus: false)
+        let browser = manager.visibleRuntime!.browser
+        manager.find("link", forward: true)
+        expect(manager.findState.request != nil, "the bar searches the page")
+        manager.browser(browser, didChangeLoading: true, canGoBack: true, canGoForward: false)
+        expect(manager.findState.request == nil, "a load in the bar's tab ends its search (#440)")
+        expect(observer.findPagesLoaded.isEmpty, "nothing is searched while the new page loads")
+        manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
+        expect(observer.findPagesLoaded == [tab], "once the page has loaded, the window is told to search it again")
+        manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
+        expect(observer.findPagesLoaded == [tab], "a frame that ends loading again asks for no more searches")
+        manager.browser(browser, didChangeURL: "https://example.test/next")
+        manager.find("link", forward: true)
+        manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
+        expect(observer.findPagesLoaded == [tab], "a search started after the load stopped one stands: the load's end searches nothing")
     }
 
     @MainActor
@@ -4944,6 +4971,8 @@ private final class Observer: BrowserManagerDelegate {
     var findStates: [AskOnPage.FindState] = []
     var findActions: [CraFindAction] = []
     func browserManager(findState state: AskOnPage.FindState) { findStates.append(state) }
+    var findPagesLoaded: [UUID] = []
+    func browserManager(findPageLoaded tabID: UUID) { findPagesLoaded.append(tabID) }
     func browserManager(findAction action: CraFindAction) { findActions.append(action) }
     func browserManager(download: CraDownloadInfo) { onDownload?(download) }
     var fullscreenChanges: [(fullscreen: Bool, tab: UUID)] = []
