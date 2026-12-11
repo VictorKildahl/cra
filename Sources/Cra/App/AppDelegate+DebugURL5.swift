@@ -702,8 +702,10 @@ extension AppDelegate {
         }
         // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
         // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
-        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
-        // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other
+        // [stack=<count> cards=<n> badge=red|clear|other [title="<words>"]]", the frame the kept drag's item was last
+        // given, from the left and right of the list that gave it, or "none". stack= is picked tabs' stack off Open
+        // folders on cards.
         if let label = dict["dragOver"] {
             let step = (dict["path"] ?? "").split(separator: ":")
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,

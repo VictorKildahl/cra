@@ -275,6 +275,35 @@ struct SidebarDragGapTests {
         #expect(twelve.frame == five.frame)
     }
 
+    /// Off "Open folders on cards" the sidebar is Arc's list, and a drag of picked tabs looks as Arc 1.177's does: the
+    /// same stack with the count and the words floats, the rows stay in place, and no gap opens. Before, the stack and
+    /// its count showed on cards only, and off them the pressed tab's row floated alone.
+    @Test func offCardsPickedTabsFloatAsTheStackWithTheCountAndTheRowsStayInPlace() {
+        // On cards: Dia's gap, and the stack from 2 items on.
+        #expect(Gap.look(count: 1, cards: true) == Gap.Look(gap: true, stack: false))
+        #expect(Gap.look(count: 3, cards: true) == Gap.Look(gap: true, stack: true))
+        #expect(Gap.look(count: 12, cards: true) == Gap.Look(gap: true, stack: true))
+        // Off cards: Arc's line with the rows in place, and the same stack with its count.
+        #expect(Gap.look(count: 1, cards: false) == Gap.Look(gap: false, stack: false))
+        #expect(Gap.look(count: 3, cards: false) == Gap.Look(gap: false, stack: true))
+        #expect(Gap.look(count: 12, cards: false) == Gap.Look(gap: false, stack: true))
+        // A link dragged in from a page keeps Arc's line on cards too, and floats alone.
+        #expect(Gap.look(count: 1, cards: true, link: true) == Gap.Look(gap: false, stack: false))
+        #expect(Gap.look(count: 1, cards: false, link: true) == Gap.Look(gap: false, stack: false))
+
+        // Off cards the stack is around the row at its own size: one card behind for 3 picks, two once 12 fold, and
+        // the count's badge on the row's top right corner.
+        let row = CGSize(width: 304, height: rowHeight)
+        guard let three = Gap.stack(row: row, count: 3, label: 7),
+              let twelve = Gap.stack(row: row, count: 12, label: 13.4) else { Issue.record("no stack"); return }
+        #expect(three.cards == [CGRect(x: 4, y: 4, width: 304, height: rowHeight)])
+        #expect(three.badge == CGRect(x: 304 + 6 - 18, y: -6, width: 18, height: 18))
+        #expect(twelve.cards == [CGRect(x: 8, y: 8, width: 304, height: rowHeight), CGRect(x: 4, y: 4, width: 304, height: rowHeight)])
+        #expect(twelve.frame == CGRect(x: 0, y: -6, width: 312, height: rowHeight + 14))
+        #expect(Gap.stackTitle("BCD".map(String.init)) == "B, C, D")
+        #expect(Gap.stackTitle("BCDEFGHIJKLM".map(String.init)) == "B and 11 more")
+    }
+
     /// The stack's row names what it carries, not only the pressed tab: the picked tabs in list order, the order they
     /// land in. Up to 4 by their titles, "B, C, D"; 5 or more fold, and it names the first and counts the rest, "B and
     /// 11 more". One tab shows its own title.

@@ -156,6 +156,26 @@ public enum SidebarDragGap {
     /// Whether a drag of `count` items folds them into one stack with a gap one row tall.
     public static func folds(_ count: Int) -> Bool { count > foldAfter }
 
+    /// How a drag over the sidebar looks. `gap`: Dia's gap opens where the drag lands and the rows move apart; else the
+    /// rows stay in place and Arc's line shows where it lands. `stack`: the items float as one stack with their count
+    /// (`stack(row:count:label:)`) and its words (`stackTitle`); else the row floats alone.
+    public struct Look: Equatable, Sendable {
+        public var gap: Bool
+        public var stack: Bool
+
+        public init(gap: Bool, stack: Bool) {
+            self.gap = gap; self.stack = stack
+        }
+    }
+
+    /// The look of a drag of `count` items, by Settings ▸ Tabs ▸ "Open folders on cards" (`cards`). On cards it is Dia's
+    /// gap; off them the sidebar is Arc's list, so the rows stay in place under Arc's line. Picked tabs float as one
+    /// stack with their count either way, as Arc's and Dia's do. A link dragged in from a page (`link`) keeps Arc's line
+    /// on cards too, and floats alone.
+    public static func look(count: Int, cards: Bool, link: Bool = false) -> Look {
+        Look(gap: cards && !link, stack: count > 1 && !link)
+    }
+
     /// How tall the gap is: the room the lifted rows took at rest, from the top of the first to the bottom of the last
     /// of each run, with the pads of the cards the run opens and closes (an open group's whole box). A tab's is its
     /// row, so with the 1 pt above it the gap is Dia's 41 pt pitch. The last tab of an open group leaves the group's pad
