@@ -1049,6 +1049,10 @@ class SidebarRowView: NSView {
         return rep
     }
 
+    /// A stack's floating row names its picked tabs in its title's place (SidebarDragGap.stackTitle): the row shows
+    /// `title` and gives back the title it showed, to put back after its shots. nil for a row with no title to swap.
+    func swapTitle(_ title: String) -> String? { nil }
+
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
@@ -1318,6 +1322,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     var tidyTitleLayout: TidyTitleLayout {
         layoutSubtreeIfNeeded()
         return TidyTitleLayout(label: titleLabel, inset: SidebarText.inset)
+    }
+
+    override func swapTitle(_ title: String) -> String? {
+        let shown = titleLabel.stringValue
+        titleLabel.stringValue = title
+        return shown
     }
 
     func apply(_ m: TabRowModel) {

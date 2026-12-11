@@ -146,18 +146,30 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// its own, and the drag goes on into another at the sidebar's edge (#499) or over another window's sidebar. nil off
     /// cards and for an open folder, which floats as its whole card.
     private static var floating: FloatingDrag?
+    /// Scenarios: off cards, the item a kept drag (debugReorder) shows picked tabs' stack in, so dragItem= reads it.
+    private static var lineDrag: LineDrag?
+    private struct LineDrag {
+        var item: NSDraggingItem
+        var stack: LineStack
+        weak var over: SpaceListView?
+    }
     /// Scenarios: the whole card an open folder floats as in debugReorder's drag, which `floating` does not hold, and
     /// where dragGap= reads its fill (floatingImage), the rows it drew of the card's, and the views its drawing left
     /// in the list.
     private var debugCard: (image: NSImage, probe: CGPoint, color: GroupColor, drawn: Int, rows: Int, kept: Int)?
 
     /// Dia's floating row: a tab's, a split's, or a closed folder's or group's box, drawn once for each fill width the
-    /// gap can give it in any list when the drag began, with the hover's ✕ (SidebarDragGap.fillWidths).
+    /// gap can give it in any list when the drag began, with the hover's ✕ (SidebarDragGap.fillWidths). Picked tabs
+    /// float as one stack with their count (SidebarDragGap.stack).
     private struct FloatingRow {
         var header: Bool
         var color: GroupColor
         var fillLeading: CGFloat
         var rowHeight: CGFloat
+        var count: Int
+        /// The words the row's shots show in its title's place in a stack (SidebarDragGap.stackTitle); nil when they
+        /// show its own title.
+        var title: String?
         var shots: [(width: CGFloat, rep: NSBitmapImageRep)]
         /// Where it floats now, in the list `over`: the x and width of its level.
         var level: CGRect
@@ -456,10 +468,14 @@ final class SpaceListView: NSView, NSDraggingSource {
         var keyRing: SidebarKeyRing.Stop? = nil
     }
 
-    /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out and where the gap opens.
+    /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out, where the gap opens, and how
+    /// many items the drag carries, which folds 5 or more into one stack.
     struct GapPlan {
         var lifted: [Int]
         var place: SidebarDragGap.Place
+        var items: Int
+        /// Where the lifted rows were, where 5 or more fold (SidebarDragGap.ownPlace).
+        var own: SidebarDragGap.Place?
     }
 
     /// The last build's model maker, for rows that get a view after it (scrolling, `materialize`).
@@ -467,6 +483,13 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// A row's model: its own, or built now from the store (#618).
     private func content(of row: Row) -> Content { row.eager ?? model(row) ?? .newTab(active: false) }
+
+    /// A tab's title as its row shows it. Arc's tidy titles: a known site's page shows a shorter title unless the tab
+    /// has a name.
+    private static func shownTitle(_ item: SidebarItem) -> String {
+        guard item.title == nil, let tab = item.tab else { return item.displayTitle }
+        return TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url)
+    }
 
     private func build() -> Built? {
         guard let space = store.space(spaceID) else { return nil }
@@ -504,8 +527,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         // The window's open tab, once: `isSelected` per row looked the window up again for each of 5,000 (#618).
         let openTab = store.openTabID(window: window)
         // On cards a row's drag opens Dia's gap where it lands (SidebarDragGap): no line, no nudge, and a folder takes the
-        // drop with its box, not a badge. A link from a page keeps Arc's line.
-        let gapping = cards && drop.map { !$0.isLink } == true
+        // drop with its box, not a badge. Off cards, and for a link from a page, the rows stay in place under Arc's line.
+        let gapping = drop.map { d in
+            SidebarDragGap.look(count: picks.count > 1 && picks.contains(d.draggedID) ? picks.count : 1, cards: cards, link: d.isLink).gap
+        } == true
 
         func decor(_ id: UUID) -> DropDecor {
             guard let drop else { return DropDecor() }
@@ -651,8 +676,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Tidy Tab Titles' rename: "Double-click to rename" under the new name for a few seconds.
                 let tidyRename = tidyEffects[item.id]
                 let subtitle = tidyRename != nil ? TidyTitlesService.subtitle : tab.sidebarSubtitle(developerMode: developerMode)
-                // Arc's tidy titles: a known site's page shows a shorter title unless the tab has a name.
-                let title = item.title == nil ? TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url) : item.displayTitle
+                let title = Self.shownTitle(item)
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil
                     ? row.parent.flatMap { store.liveFolder(containing: $0) }?.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon }
                     : HomePage.rowShowsMark(emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
@@ -738,7 +762,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// goes, where an empty section opens the gap.
     private func gapPlan(_ drop: SidebarListDrop, rows: [Row], starts: [UUID: Int]) -> GapPlan? {
         let list = rows.map { SidebarDragGap.Row(item: $0.itemID, depth: $0.itemID != nil || $0.kind == .liveStatus ? $0.depth : nil) }
-        let lifted = SidebarDragGap.lifted(Set(ui.group(for: drop.draggedID, in: store)), rows: list)
+        let dragged = ui.group(for: drop.draggedID, in: store)
+        let lifted = SidebarDragGap.lifted(Set(dragged), rows: list)
         var place: SidebarDragGap.Place?
         switch drop.target {
         case .insert(let parent, let index)?:
@@ -749,7 +774,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         default:
             break
         }
-        return (place ?? SidebarDragGap.ownPlace(lifted: lifted, rows: list)).map { GapPlan(lifted: lifted, place: $0) }
+        let own = SidebarDragGap.ownPlace(lifted: lifted, rows: list)
+        return (place ?? own).map { GapPlan(lifted: lifted, place: $0, items: dragged.count, own: own) }
     }
 
     /// An easel's glyph, where its row would show a favicon (Arc's EaselCellView): one image for the easel's row and a
@@ -1070,29 +1096,44 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia's gap (SidebarDragGap): the lifted rows leave, the rows behind them close up, and a gap as tall as what left
     /// opens at the drop's place, laid out as a row that deep, on the cards it falls in, which grow by it. A closed
     /// folder that takes the drop grows its row's box over the gap instead. The rows at rest stay for the hit test.
+    /// 5 or more items fold into one stack: the gap is one row tall, and the rows at rest are the list folded where the
+    /// lifted rows were, so the drop is found on the rows the list shows there.
     private func openGap(_ gap: GapPlan) {
+        let atRest = rows, pinnedAtRest = pinnedCount
         restRows = rows
         restPinnedFrame = pinnedFrame
         restTodayFrame = todayFrame
         let height = SidebarDragGap.height(lifted: gap.lifted, frames: rows.map(\.frame), plan: cardPlan,
-                                           spacing: CraMetrics.rowSpacing, row: CraMetrics.rowHeight)
+                                           spacing: CraMetrics.rowSpacing, row: CraMetrics.rowHeight, items: gap.items)
         liftedKeys = Set(gap.lifted.map { rows[$0].key })
-        var drawn: [Row] = []
-        drawn.reserveCapacity(rows.count + 1)
-        for i in SidebarDragGap.order(count: rows.count, lifted: gap.lifted, place: gap.place) {
-            guard let i else {
-                var r = Row(key: .gap, kind: .gap, depth: gap.place.depth)
-                r.height = height
+        func lay(at place: SidebarDragGap.Place) {
+            var drawn: [Row] = []
+            drawn.reserveCapacity(atRest.count + 1)
+            for i in SidebarDragGap.order(count: atRest.count, lifted: gap.lifted, place: place) {
+                guard let i else {
+                    var r = Row(key: .gap, kind: .gap, depth: place.depth)
+                    r.height = height
+                    drawn.append(r)
+                    continue
+                }
+                var r = atRest[i]
+                if i == place.opens { r.decor.growBox = SidebarDragGap.boxGrowth(gap: height, spacing: CraMetrics.rowSpacing) }
                 drawn.append(r)
-                continue
             }
-            var r = rows[i]
-            if i == gap.place.opens { r.decor.growBox = SidebarDragGap.boxGrowth(gap: height, spacing: CraMetrics.rowSpacing) }
-            drawn.append(r)
+            rows = drawn
+            pinnedCount = rows.firstIndex { $0.key == .divider } ?? pinnedAtRest
+            layoutRows()
         }
-        rows = drawn
-        pinnedCount = rows.firstIndex { $0.key == .divider } ?? pinnedCount
-        layoutRows()
+        if SidebarDragGap.folds(gap.items), let own = gap.own {
+            lay(at: own)
+            // The lifted rows all sit in the folded gap, so a pointer on it is over the dragged rows.
+            restRows = rows.flatMap { r in
+                r.key == .gap ? gap.lifted.map { i in var l = atRest[i]; l.frame = r.frame; return l } : [r]
+            }
+            restPinnedFrame = pinnedFrame
+            restTodayFrame = todayFrame
+        }
+        lay(at: gap.place)
     }
 
     /// The rows a drop is found on: at rest while Dia's gap moves them apart.
@@ -1690,8 +1731,10 @@ final class SpaceListView: NSView, NSDraggingSource {
             // On cards, Dia's floating row as beginDrag draws it, or an open folder's whole card, so dragGap= reads the
             // fill it shows.
             floating = nil
+            lineDrag = nil
             l.debugCard = nil
-            if l.store.settings.folderCards {
+            let look = SidebarDragGap.look(count: ui.group(for: itemID, in: l.store).count, cards: l.store.settings.folderCards)
+            if look.gap {
                 let subviews = l.document.subviews.count
                 let shot = l.floatingImage(of: dragged, press: NSPoint(x: dragged.bounds.midX, y: dragged.bounds.midY))
                 let kept = l.document.subviews.count - subviews
@@ -1702,6 +1745,11 @@ final class SpaceListView: NSView, NSDraggingSource {
                     item.setDraggingFrame(l.document.convert(shot.frame, from: dragged), unscaled: shot.image)
                     floating?.item = item
                 }
+            } else if look.stack, let stacked = l.lineStack(of: dragged) {
+                // Off cards, the stack beginDrag floats picked tabs as, with the frame it gives it, in the list.
+                let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
+                item.setDraggingFrame(l.document.convert(stacked.frame, from: dragged), unscaled: stacked.image)
+                lineDrag = LineDrag(item: item, stack: stacked, over: l)
             }
             ui.draggingID = itemID
             l.reorderHaptics = .init()
@@ -1725,6 +1773,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             ui.listDrop = nil
             ui.draggingID = nil
             floating = nil
+            lineDrag = nil
             l.debugCard = nil
             l.reorderHaptics = .init()
             l.splitHold = .init()
@@ -1764,14 +1813,25 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Scenarios (cra://debug?dragItem=<label>): the frame the kept drag's item was last given, "l<left> r<right>
     /// h<height> key=<component> space=<title> window=this|other": its edges from the left and right of the list that
-    /// gave it, the image component it shows it in, and that list's space and window, `ui`'s or another. "none" with no
-    /// floating row: off cards, or an open folder's whole card.
+    /// gave it, the image component it shows it in, and that list's space and window, `ui`'s or another. Off cards,
+    /// picked tabs' stack adds " stack=<count> cards=<cards behind the row> badge=<red|clear|other> [title="<words>"]",
+    /// as dragGap= reads it on cards. "none" with no floating row: off cards with one item, or an open folder's whole
+    /// card.
     static func debugDragItem(ui: SidebarUIState) -> String {
+        func frame(_ item: NSDraggingItem, _ l: SpaceListView) -> String {
+            let f = item.draggingFrame
+            let key = (item.imageComponents ?? []).map(\.key.rawValue).joined(separator: "+")
+            return String(format: "l%g r%g h%g", Double(f.minX), Double(l.rowsWidth - f.maxX), Double(f.height))
+                + " key=\(key) space=\(l.store.space(l.spaceID)?.title ?? "?") window=\(l.ui === ui ? "this" : "other")"
+        }
+        if floating == nil, let line = lineDrag, let l = line.over {
+            let s = line.stack
+            let seen = l.debugPixel(s.image, at: CGPoint(x: s.stack.badge.minX - s.frame.minX + 3, y: s.stack.badge.midY - s.frame.minY))
+            return frame(line.item, l) + " stack=\(s.count) cards=\(s.stack.cards.count) badge="
+                + debugMatch(seen, NSColor.systemRed, named: "red") + (s.title.map { " title=\"\($0)\"" } ?? "")
+        }
         guard let drag = floating, let item = drag.item, let l = drag.over else { return "none" }
-        let f = item.draggingFrame
-        let key = (item.imageComponents ?? []).map(\.key.rawValue).joined(separator: "+")
-        return String(format: "l%g r%g h%g", Double(f.minX), Double(l.rowsWidth - f.maxX), Double(f.height))
-            + " key=\(key) space=\(l.store.space(l.spaceID)?.title ?? "?") window=\(l.ui === ui ? "this" : "other")"
+        return frame(item, l)
     }
 
     /// Scenarios (cra://debug?dragDrop=): the drag `debugReorder` kept over the list let go there, as `performDrop` does;
@@ -1786,6 +1846,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         // The drag ends in the window it began in too (dragOver= took it to another one), as dragEnded ends it there.
         for other in all.allObjects where other.ui.draggingID != nil { other.ui.draggingID = nil }
         floating = nil
+        lineDrag = nil
         l.debugCard = nil
         l.reorderHaptics = .init()
         l.splitHold = .init()
@@ -1794,14 +1855,16 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Scenarios (cra://debug?dragGap=): Dia's gap in the shown list as drawn, "gap <pitch> d<depth> after <row> before
     /// <row> moved=<row><dy>,… [box=<folder> <height> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill>
-    /// [key=<key>|rows=<drawn>/<rows> kept=<views>]] line=none", where pitch is the gap with the space above it and
-    /// moved lists the rows drawn away from their place at rest; box is a closed folder's box grown over the gap, the
-    /// GroupColor its fill is drawn in ("other" for none of its own) and how long its last change of height slid; float
-    /// is where Dia's floating row floats at the gap's level, its edges from the list's left and right and its height,
-    /// and the fill its image shows there (debugFloatingFill) while the drag has one, with the image component the drag
-    /// shows it in once it took another level (debugFloatingKey). An open folder's whole card adds how many of the
-    /// card's rows, its folder's row too, it drew of all of them, and how many views drawing them left in the list (0:
-    /// a row with no view near the screen got one for the picture alone). "none line=shown|none" with no gap.
+    /// [stack=<count> cards=<cards> badge=<badge> [title="<words>"]] [key=<key>|rows=<drawn>/<rows> kept=<views>]]
+    /// line=none", where pitch is the gap with the space above it and moved lists the rows drawn away from their place
+    /// at rest; box is a closed
+    /// folder's box grown over the gap, the GroupColor its fill is drawn in ("other" for none of its own) and how long
+    /// its last change of height slid; float is where Dia's floating row floats at the gap's level, its edges from the
+    /// list's left and right and its height, and the fill its image shows there, with picked tabs' stack
+    /// (debugFloatingFill), while the drag has one, with the image component the drag shows it in once it took another
+    /// level (debugFloatingKey). An open folder's whole card adds how many of the card's rows, its folder's row too, it
+    /// drew of all of them, and how many views drawing them left in the list (0: a row with no view near the screen got
+    /// one for the picture alone). "none line=shown|none" with no gap.
     static func debugDragGap(ui: SidebarUIState) -> String? {
         guard let l = shownList(ui: ui)
                 ?? all.allObjects.first(where: { $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor })
@@ -1849,37 +1912,58 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// cra://debug?dragGap=: the fill the floating row's image shows at `level`, read from the image as drawn, 2 pt
-    /// under its top edge in its middle, where the row draws nothing over the fill: "selected" for the open tab's look,
-    /// the GroupColor of a folder's or group's box, "clear", "other", or "unshot" when the row was not drawn at that
-    /// level's width.
+    /// under the row's top edge in its middle, where the row draws nothing over the fill: "selected" for the open tab's
+    /// look, the GroupColor of a folder's or group's box, "clear", "other", or "unshot" when the row was not drawn at
+    /// that level's width. Picked tabs' stack adds " stack=<count> cards=<cards behind the row> badge=<red|clear|other>",
+    /// the badge read from the image 3 pt in from its left end, where its digits leave the fill, and ` title="<words>"`,
+    /// the words the row was drawn with in its title's place (SidebarDragGap.stackTitle).
     private func debugFloatingFill(_ f: FloatingRow, level: (frame: CGRect, depth: Int)) -> String {
         guard let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return "unshot" }
-        return debugFill(image, at: CGPoint(x: image.size.width / 2, y: 2), header: f.header, color: f.color)
+        let stack = Self.floatingStack(f, width: level.frame.width)
+        // The row's top left in the image: a stack's badge reaches above it.
+        let top = CGPoint(x: -(stack?.frame.minX ?? 0), y: -(stack?.frame.minY ?? 0))
+        let fill = debugFill(image, at: CGPoint(x: top.x + level.frame.width / 2, y: top.y + 2), header: f.header, color: f.color)
+        guard let stack else { return fill }
+        let seen = debugPixel(image, at: CGPoint(x: top.x + stack.badge.minX + 3, y: top.y + stack.badge.midY))
+        return fill + " stack=\(f.count) cards=\(stack.cards.count) badge=" + Self.debugMatch(seen, NSColor.systemRed, named: "red")
+            + (f.title.map { " title=\"\($0)\"" } ?? "")
     }
 
     /// The fill a floating image shows at `probe`, in points from its top left: "selected" for the open tab's look, the
     /// GroupColor of a folder's or group's box (`header`), "clear" or "other".
     private func debugFill(_ image: NSImage, at probe: CGPoint, header: Bool, color: GroupColor) -> String {
+        let fill = Self.floatingFill(header: header, color: color, dark: colors.isDark, selected: colors.selectedFill)
+        return Self.debugMatch(debugPixel(image, at: probe), fill, alpha: SidebarDragGap.opacity, named: header ? color.rawValue : "selected")
+    }
+
+    /// The pixel an image shows at `probe`, in points from its top left: premultiplied red, green, blue and alpha, 0 to
+    /// 255, in Display P3. nil off the image.
+    private func debugPixel(_ image: NSImage, at probe: CGPoint) -> [Int]? {
         let w = Int(image.size.width.rounded(.up)), h = Int(image.size.height.rounded(.up))
         let x = Int(probe.x), y = Int(probe.y)
         guard w > 0, h > 4, (0..<w).contains(x), (0..<h).contains(y), let space = CGColorSpace(name: CGColorSpace.displayP3),
               let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 4 * w, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = ctx.data else { return "other" }
+              let data = ctx.data else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
         image.draw(in: NSRect(origin: .zero, size: image.size))
         NSGraphicsContext.restoreGraphicsState()
         // The bitmap's first row is the image's top.
         let pixel = data.assumingMemoryBound(to: UInt8.self) + y * 4 * w + x * 4
-        let seen = (0..<4).map { Int(pixel[$0]) }
+        return (0..<4).map { Int(pixel[$0]) }
+    }
+
+    /// `name` when the pixel `seen` is `color` drawn at `alpha`, "clear" when it is empty, else "other".
+    private static func debugMatch(_ seen: [Int]?, _ color: NSColor, alpha: CGFloat = 1, named name: String) -> String {
+        guard let seen else { return "other" }
         guard seen[3] > 0 else { return "clear" }
-        let fill = Self.floatingFill(header: header, color: color, dark: colors.isDark, selected: colors.selectedFill)
-        guard let c = fill.cgColor.converted(to: space, intent: .defaultIntent, options: nil)?.components, c.count == 4
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3),
+              let c = color.cgColor.converted(to: space, intent: .defaultIntent, options: nil)?.components, c.count == 4
         else { return "other" }
-        let a = c[3] * SidebarDragGap.opacity
+        let a = c[3] * alpha
         let want = [c[0] * a, c[1] * a, c[2] * a, a].map { Int(($0 * 255).rounded()) }
-        return zip(seen, want).allSatisfy { abs($0 - $1) <= 2 } ? (header ? color.rawValue : "selected") : "other"
+        return zip(seen, want).allSatisfy { abs($0 - $1) <= 2 } ? name : "other"
     }
 
     /// cra://debug?dragGap=: " key=<key>" once the gap took the floating row to another level, the image component a
@@ -2306,9 +2390,12 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Drag source
 
     func beginDrag(_ id: UUID, from row: SidebarRowView, event: NSEvent) {
-        // On cards, Dia's floating row, taken while the row still shows its hover's ✕.
+        // On cards, Dia's floating row, taken while the row still shows its hover's ✕. Off them, picked tabs float as
+        // Arc's stack with their count, and the rows stay in place.
         Self.floating = nil
-        let floating = store.settings.folderCards ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
+        let look = SidebarDragGap.look(count: ui.group(for: id, in: store).count, cards: store.settings.folderCards)
+        let floating = look.gap ? floatingImage(of: row, press: row.convert(event.locationInWindow, from: nil)) : nil
+        let stacked = look.gap || !look.stack ? nil : lineStack(of: row)
         hoverAt(nil)
         ui.draggingID = id
         reorderHaptics = .init()
@@ -2319,6 +2406,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         // The row follows the pointer at its own size, as in Arc (#942).
         if let floating {
             item.setDraggingFrame(floating.frame, unscaled: floating.image)
+        } else if let stacked {
+            item.setDraggingFrame(stacked.frame, unscaled: stacked.image)
         } else {
             item.setDraggingFrame(row.bounds, unscaled: dragImage(of: row))
         }
@@ -2354,13 +2443,69 @@ final class SpaceListView: NSView, NSDraggingSource {
         let size = row.bounds.size
         let rep = row.bitmapImageRepForCachingDisplay(in: row.bounds)
         if let rep { row.cacheDisplay(in: row.bounds, to: rep) }
-        let fill = colors.isDark ? NSColor(white: 0.18, alpha: 0.92) : NSColor(white: 1, alpha: 0.92)
+        let fill = dragFill
         return NSImage(size: size, flipped: false) { r in
             fill.setFill()
             NSBezierPath(roundedRect: r, xRadius: CraMetrics.rowCorner, yRadius: CraMetrics.rowCorner).fill()
             rep?.draw(in: r)
             return true
         }
+    }
+
+    /// The rounded card a row floats on off cards.
+    private var dragFill: NSColor { colors.isDark ? NSColor(white: 0.18, alpha: 0.92) : NSColor(white: 1, alpha: 0.92) }
+
+    /// Off cards, picked tabs float as Arc's stack with their count (SidebarDragGap.look): the row as it looks at rest
+    /// on its rounded card in front, naming the picked tabs in its title's place (SidebarDragGap.stackTitle), the cards
+    /// behind it in the same look, and the count on a red badge (SidebarDragGap.stack), as on cards. `frame` is in the
+    /// row's coordinates. nil for one item, which floats its row alone.
+    private struct LineStack {
+        var image: NSImage
+        var frame: NSRect
+        var count: Int
+        var title: String?
+        var stack: SidebarDragGap.Stack
+    }
+
+    /// The stack `row`'s picked tabs float as off cards; nil for one item.
+    private func lineStack(of row: SidebarRowView) -> LineStack? {
+        let picks: [UUID] = if case .item(let id) = row.key { ui.group(for: id, in: store) } else { [] }
+        let size = row.bounds.size
+        let label = Self.countLabel(picks.count)
+        guard let stack = SidebarDragGap.stack(row: size, count: picks.count, label: label.size().width) else { return nil }
+        let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let own = words.flatMap(row.swapTitle)
+        let rep = row.bitmapImageRepForCachingDisplay(in: row.bounds)
+        if let rep { row.cacheDisplay(in: row.bounds, to: rep) }
+        if let own { _ = row.swapTitle(own) }
+        CATransaction.commit()
+        let whole = stack.frame
+        // The stack's rects are y down from the row's top left, as the row's own; the image draws y up from its bottom left.
+        func up(_ r: CGRect) -> NSRect { NSRect(x: r.minX - whole.minX, y: whole.maxY - r.maxY, width: r.width, height: r.height) }
+        let front = up(CGRect(origin: .zero, size: size))
+        let cards = stack.cards.map(up)
+        let badge = up(stack.badge)
+        let fill = dragFill, edge = (colors.isDark ? NSColor.white : NSColor.black).withAlphaComponent(0.1)
+        let corner = CraMetrics.rowCorner
+        let image = NSImage(size: whole.size, flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            for r in cards + [front] {
+                fill.setFill()
+                NSBezierPath(roundedRect: r, xRadius: corner, yRadius: corner).fill()
+                edge.setStroke()
+                NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: corner - 0.5, yRadius: corner - 0.5).stroke()
+            }
+            rep?.draw(in: front)
+            ctx.setFillColor(NSColor.systemRed.cgColor)
+            ctx.addPath(CGPath(roundedRect: badge, cornerWidth: badge.height / 2, cornerHeight: badge.height / 2, transform: nil))
+            ctx.fillPath()
+            let s = label.size()
+            label.draw(at: NSPoint(x: badge.midX - s.width / 2, y: badge.midY - s.height / 2))
+            return true
+        }
+        return LineStack(image: image, frame: whole, count: picks.count, title: own == nil ? nil : words, stack: stack)
     }
 
     /// Dia's floating row on cards (SidebarDragGap), in the row's coordinates: a tab's or split's fill in the open
@@ -2386,12 +2531,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             var widths = SidebarDragGap.fillWidths(lists: lists, indent: CraMetrics.indent)
             if !widths.contains(where: { abs($0 - box.width) < 0.5 }) { widths.append(box.width) }
             let level = CGRect(x: row.frame.minX + box.minX, y: 0, width: box.width, height: box.height)
+            // From the row's key: a scenario's second kept drag finds the row lifted out of `rows`.
+            let picks: [UUID] = if case .item(let id) = row.key { ui.group(for: id, in: store) } else { [] }
+            // A stack's row names the picked tabs in its title's place while it is shot, then shows its own again.
+            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+            let own = words.flatMap(row.swapTitle)
+            let shots = widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } }
+            if let own { _ = row.swapTitle(own) }
             let float = FloatingRow(header: header, color: color, fillLeading: row.fillLeading, rowHeight: row.bounds.height,
-                                    shots: widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } },
+                                    count: max(1, picks.count), title: own == nil ? nil : words, shots: shots,
                                     level: level, began: level)
             if let image = floatingRowImage(float, width: box.width, depth: depth) {
                 Self.floating = FloatingDrag(row: float, over: self)
-                return (image, box, nil)
+                return (image, Self.floatingFrame(float, row: box), nil)
             }
         }
         var box = SidebarDragGap.floatingFrame(gap: row.bounds, depth: depth, indent: CraMetrics.indent,
@@ -2439,7 +2591,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setAlpha(SidebarDragGap.opacity)
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            Self.paintFloatingBox(r, corner: corner, header: header, color: color, dark: dark, selected: selected)
+            Self.paintFloatingBox(r, corner: corner, header: header, color: color, dark: dark, selected: selected, edge: false)
             // Over the box: draw(in:) copies, so a row's clear pixels cleared the box under it, and the card's fill
             // showed only between its rows.
             for (rep, frame) in shots {
@@ -2455,24 +2607,64 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Dia's floating row `width` wide, from the row drawn at that width when the drag began, Dia's 38 pt high with the
-    /// row in its middle; a folder's or group's box has the corners of a box `depth` cards deep. nil when the row was
-    /// not drawn at that width.
+    /// row in its middle; a folder's or group's box has the corners of a box `depth` cards deep. Picked tabs float as
+    /// one stack with their count around it (SidebarDragGap.stack). nil when the row was not drawn at that width.
     private func floatingRowImage(_ f: FloatingRow, width: CGFloat, depth: Int) -> NSImage? {
         guard let shot = f.shots.first(where: { abs($0.width - width) < 0.5 }) else { return nil }
         let height = SidebarDragGap.floatingHeight(row: f.rowHeight)
         let corner = f.header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
-        let content = NSRect(x: -f.fillLeading, y: (height - f.rowHeight) / 2, width: f.fillLeading + shot.width, height: f.rowHeight)
+        let stack = Self.floatingStack(f, width: shot.width)
+        let whole = stack?.frame ?? CGRect(x: 0, y: 0, width: shot.width, height: height)
+        // The stack's rects are y down from the row's top left; the image draws y up from its own bottom left.
+        func up(_ r: CGRect) -> NSRect { NSRect(x: r.minX - whole.minX, y: whole.maxY - r.maxY, width: r.width, height: r.height) }
+        let front = up(CGRect(x: 0, y: 0, width: shot.width, height: height))
+        let cards = (stack?.cards ?? []).map(up)
+        let badge = stack.map { up($0.badge) }
+        let label = Self.countLabel(f.count)
+        let content = NSRect(x: front.minX - f.fillLeading, y: front.minY + (height - f.rowHeight) / 2,
+                             width: f.fillLeading + shot.width, height: f.rowHeight)
         let dark = colors.isDark, selected = colors.selectedFill, header = f.header, color = f.color
-        return NSImage(size: NSSize(width: shot.width, height: height), flipped: false) { r in
+        let red = NSColor.systemRed.cgColor
+        return NSImage(size: whole.size, flipped: false) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.saveGState()
             ctx.setAlpha(SidebarDragGap.opacity)
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            Self.paintFloatingBox(r, corner: corner, header: header, color: color, dark: dark, selected: selected)
+            // The cards behind take the row's fill and an edge, as the row in front does in a stack.
+            for card in cards {
+                Self.paintFloatingBox(card, corner: corner, header: header, color: color, dark: dark, selected: selected, edge: true)
+            }
+            Self.paintFloatingBox(front, corner: corner, header: header, color: color, dark: dark, selected: selected, edge: !cards.isEmpty)
             // Over the box: the shot is the row without its fill, and draw(in:) copies, which clears the box under it.
             shot.rep.draw(in: content, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: false, hints: nil)
             ctx.endTransparencyLayer()
+            ctx.restoreGState()
+            // The count, opaque, as the badge on Arc's and Dia's drag of picked tabs.
+            if let badge {
+                ctx.setFillColor(red)
+                ctx.addPath(CGPath(roundedRect: badge, cornerWidth: badge.height / 2, cornerHeight: badge.height / 2, transform: nil))
+                ctx.fillPath()
+                let size = label.size()
+                label.draw(at: NSPoint(x: badge.midX - size.width / 2, y: badge.midY - size.height / 2))
+            }
             return true
         }
+    }
+
+    /// The stack picked tabs float as, around the floating row `width` wide; nil for one item.
+    private static func floatingStack(_ f: FloatingRow, width: CGFloat) -> SidebarDragGap.Stack? {
+        SidebarDragGap.stack(row: CGSize(width: width, height: SidebarDragGap.floatingHeight(row: f.rowHeight)), count: f.count,
+                             label: countLabel(f.count).size().width)
+    }
+
+    /// The frame the floating image takes around the floating row's frame `row`: the row's own, or the stack's.
+    private static func floatingFrame(_ f: FloatingRow, row: CGRect) -> CGRect {
+        floatingStack(f, width: row.width).map { $0.frame.offsetBy(dx: row.minX, dy: row.minY) } ?? row
+    }
+
+    /// The count on a stack's badge: white digits, bold, as on Arc's and Dia's.
+    private static func countLabel(_ count: Int) -> NSAttributedString {
+        NSAttributedString(string: "\(count)", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white])
     }
 
     /// The floating row's fill: the open tab's for a tab or a split, a folder's or group's box in its color.
@@ -2481,12 +2673,13 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// The floating row's box: a tab's fill in the open tab's look, or a folder's or group's card in its color with its
-    /// hairline, as paintCard paints one.
-    private static func paintFloatingBox(_ r: NSRect, corner: CGFloat, header: Bool, color: GroupColor, dark: Bool, selected: NSColor) {
+    /// hairline, as paintCard paints one. `edge`: a tab's box in a stack takes the hairline too, so each card shows.
+    private static func paintFloatingBox(_ r: NSRect, corner: CGFloat, header: Bool, color: GroupColor, dark: Bool, selected: NSColor,
+                                         edge: Bool) {
         let shape = NSBezierPath(roundedRect: r, xRadius: corner, yRadius: corner)
         floatingFill(header: header, color: color, dark: dark, selected: selected).setFill()
         shape.fill()
-        guard header else { return }
+        guard header || edge else { return }
         (dark ? NSColor.white : NSColor.black).withAlphaComponent(0.1).setStroke()
         NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: corner - 0.5, yRadius: corner - 0.5).stroke()
     }
@@ -2533,7 +2726,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let level = floatingLevel(pointerY: pointerY),
               abs(level.frame.minX - f.level.minX) >= 0.5 || abs(level.frame.width - f.level.width) >= 0.5,
               let image = floatingRowImage(f, width: level.frame.width, depth: level.depth) else { return nil }
-        item.setDraggingFrame(level.frame, unscaled: image)
+        item.setDraggingFrame(Self.floatingFrame(f, row: level.frame), unscaled: image)
         var moved = f
         moved.level = level.frame
         return moved
@@ -2564,6 +2757,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         autoscroller.stop()
         edgePager.stop()
         Self.floating = nil
+        Self.lineDrag = nil
         // Let go outside every Cra window where nothing took it: Arc opens the tab in a Blank Window there.
         if let id = dragged, TabTearOff.tearsOff(isTab: store.item(id)?.isTab == true, incognito: store.isIncognito(item: id),
                                                        dropAccepted: !operation.isEmpty, overAppWindow: Self.isOverAppWindow(screenPoint)) {
