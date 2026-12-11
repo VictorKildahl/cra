@@ -3607,6 +3607,10 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (NSInteger)websiteAppearance { return g_websiteAppearance; }
 // CEF's request-context preference is Cra's alone; only Cra's engine reports chrome://settings's Mode.
 + (void)setWebsiteAppearanceChangeHandler:(void (^)(NSInteger))handler {}
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString *, NSNumber *> *)sites
+        lightSubdomainHosts:(NSArray<NSString *> *)lightSubdomainHosts {}
 + (void)setHttpsOnlyModeEnabled:(BOOL)enabled {
     if (enabled == g_httpsOnly) return;
     g_httpsOnly = enabled;

@@ -249,6 +249,10 @@ extension KeyBindingRegistry {
                       triggers: ["switch light mode", "light mode", "light websites"], symbol: "sun.max"),
             KeyAction(id: "appearanceDark", name: "Switch to Dark Mode", section: .none, shortcuts: [],
                       triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"], symbol: "moon.stars.fill"),
+            KeyAction(id: "toggleDarkWebsites", name: "Adaptive Dark Mode", section: .view, shortcuts: [],
+                      triggers: ["adaptive dark mode", "darken websites", "force dark"], symbol: "moon.fill"),
+            KeyAction(id: "toggleDarkWebsiteForSite", name: "Adaptive Dark Mode for This Site", section: .view, shortcuts: [],
+                      triggers: ["adaptive dark mode for this site", "dark website for this site", "keep site light"], symbol: "moon.circle"),
             // Arc: View ▸ Collapse Pinned Tabs / Expand Pinned Tabs.
             KeyAction(id: "collapsePinned", name: "Collapse Pinned Tabs", section: .view, shortcuts: [], triggers: ["collapse pinned", "expand pinned"]),
             // Not in Arc (#1202, Victor's call; Arc Search's Reader on the iPhone): the page's article alone, over the page.

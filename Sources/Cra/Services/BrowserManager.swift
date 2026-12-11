@@ -2332,11 +2332,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         for runtime in runtimes.values { applyElementHiding(to: runtime) }
     }
 
-    /// Dark websites' sites kept light (#1452): a page on a listed site opts out of Chromium's force dark with a
-    /// stylesheet from Cra's world (KeptLightPage), and loses it when its site leaves the list or the
-    /// switch goes off. Live, without a reload: Blink repaints when the root's color-scheme changes.
+    /// When the Chromium engine has the per-WebContents Adaptive Dark Mode hook, per-site light overrides
+    /// happen inside Blink at paint time with zero DOM/CSS injection (fingerprint-safe). Older prebuilt engines
+    /// fall back to `KeptLightPage.css`.
+    var engineHandlesAdaptiveDark: Bool = CraCEFRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
+
+    /// Dark websites' sites kept light (#1452): on older prebuilt engines without the per-WebContents hook,
+    /// a page on a listed site opts out of Chromium's force dark with a stylesheet from Cra's world
+    /// (`KeptLightPage`), and loses it when its site leaves the list or the switch goes off. On engines with
+    /// the adaptive dark hook, nothing is injected into the page DOM.
     private func applyKeptLight(to runtime: TabRuntime) {
-        let css = store.settings.keptLightCSS(url: runtime.browser.currentURL)
+        let css = engineHandlesAdaptiveDark ? "" : store.settings.keptLightCSS(url: runtime.browser.currentURL)
         guard runtime.keptLight || !css.isEmpty else { return }
         runPageScript(KeptLightPage.script(css), in: runtime.browser)
         runtime.keptLight = !css.isEmpty
