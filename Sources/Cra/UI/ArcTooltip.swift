@@ -106,7 +106,18 @@ final class ArcTooltipController {
 
     /// A pointer at `mouse` is in `view`'s area and on it, not on something over it: its tip may show.
     static func ownsTip(_ view: any ArcTooltipTarget, at mouse: NSPoint) -> Bool {
-        pointerArea(of: view).contains(mouse) && isUncovered(view, at: mouse)
+        if let anchor = view as? ArcTooltipAnchorView, !anchor.allowsPresentation() { return false }
+        return pointerArea(of: view).contains(mouse) && isUncovered(view, at: mouse)
+    }
+
+    /// Withdraw this anchor's pending and displayed tip, without affecting other windows.
+    func withdraw(_ view: any ArcTooltipTarget) {
+        hovered.removeAll { $0.view === view || $0.view == nil }
+        if pendingFor === view { cancelPending() }
+        if shownFor === view {
+            removePanel()
+            lastHiddenAt = .distantPast
+        }
     }
 
     func mouseExited(_ view: any ArcTooltipTarget) {
@@ -187,6 +198,7 @@ final class ArcTooltipController {
     private func show(for view: any ArcTooltipTarget) {
         cancelPending()
         guard let window = view.hostWindow, !view.text.isEmpty else { return }
+        if let anchor = view as? ArcTooltipAnchorView, !anchor.allowsPresentation() { return }
         removePanel()
         guard !Self.blockedBySheet(window) else { return }
         let p = LittleTooltipPanel()
@@ -340,6 +352,9 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
     /// For scenarios (#1172): how many anchors have left their window, each one ending its tip's wait.
     static var debugDetaches = 0
     var text = ""
+    var allowsPresentation: () -> Bool = { true }
+
+    func withdrawTip() { MainActor.assumeIsolated { ArcTooltipController.shared.withdraw(self) } }
     var keys: [String] = []
     var followsCursor = false
     /// A second, dimmer line (Arc's SidebarCellTooltipView subtitle, e.g. "Double-click to rename").

@@ -21,6 +21,37 @@ enum ChromiumPictureInPictureSeal {
     }
     private static var patched: Set<ObjectIdentifier> = []
 
+    // AppKit runs this public constraint hook during setFrame. Bypass it only
+    // for the specific, already bounded animation frame and only synchronously.
+    // The browser and PiP's resting frame retain their normal placement rules.
+    private static var constraintPatched: Set<ObjectIdentifier> = []
+    nonisolated(unsafe) private static weak var elasticFrameWindow: NSWindow?
+
+    static func setElasticFrame(_ frame: NSRect, on window: NSWindow) {
+        let cls: AnyClass = type(of: window)
+        let id = ObjectIdentifier(cls)
+        if !constraintPatched.contains(id) {
+            let selector = #selector(NSWindow.constrainFrameRect(_:to:))
+            guard let method = class_getInstanceMethod(cls, selector), let types = method_getTypeEncoding(method) else {
+                window.setFrame(frame, display: false)
+                return
+            }
+            typealias Constraint = @convention(c) (NSWindow, Selector, NSRect, NSScreen?) -> NSRect
+            let original = unsafeBitCast(class_getMethodImplementation(cls, selector), to: Constraint.self)
+            let constraint: @convention(block) (NSWindow, NSRect, NSScreen?) -> NSRect = { candidate, rect, screen in
+                if Thread.isMainThread, elasticFrameWindow === candidate { return rect }
+                return original(candidate, selector, rect, screen)
+            }
+            class_replaceMethod(cls, selector, imp_implementationWithBlock(constraint), types)
+            constraintPatched.insert(id)
+        }
+        let previous = elasticFrameWindow
+        elasticFrameWindow = window
+        defer { elasticFrameWindow = previous }
+        window.setFrame(frame, display: false)
+    }
+
+
     static func isSealed(_ window: NSWindow) -> Bool { sealed.contains(window) }
 
     /// Chromium's window takes its input again: Cra's overlay couldn't go on over it (crash-pip-attach-exception).

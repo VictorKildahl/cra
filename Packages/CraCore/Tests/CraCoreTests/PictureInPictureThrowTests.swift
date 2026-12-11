@@ -196,6 +196,22 @@ struct PictureInPictureThrowTests {
         #expect(p.x >= 10 && p.x <= 900)
         #expect(p.y >= 10 && p.y <= 600)
     }
+    @Test func aFlickUsesFingerMotionEvenWhenTheWindowCannotFollow() {
+        var s = PictureInPictureThrow(frame: window, at: 0, pointer: CGVector(dx: 20, dy: 20), displays: [visible])
+        for i in 1...100 { _ = s.move(dx: 28, dy: 0, at: Double(i) / 120) }
+        let time = 100.0 / 120
+        #expect(s.velocity(at: time).dx == 0)
+        #expect((s.releaseVelocity(at: time)?.dx ?? 0) > 2000)
+        #expect(s.releaseVelocity(at: time + 0.10) == nil)
+    }
+
+    @Test func slowMovementRemainsFreeAndFastShortSwipesChooseDirection() {
+        let (slow, end) = swipe(-3, 0, frames: 6)
+        #expect(slow.releaseVelocity(at: end) == nil)
+        #expect(PictureInPictureThrow.corner(for: window, velocity: CGVector(dx: -900, dy: 0), in: visible) == .topLeft)
+        #expect(PictureInPictureThrow.corner(for: window, velocity: CGVector(dx: 20, dy: -900), in: visible) == .bottomRight)
+    }
+
 }
 
 /// Let go with the fingers still, the window stays where they left it; only a flick throws it into a
@@ -229,11 +245,4 @@ struct PictureInPictureLiftTests {
         #expect(r == CGRect(x: 655, y: 431, width: 400, height: 225))
     }
 
-    /// The trackpad's momentum right after the lift is a flick; momentum long after it is something else.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/886"))
-    func onlyMomentumRightAfterTheLiftIsAFlick() {
-        #expect(PictureInPictureThrow.isFlick(momentumAt: 10.008, liftedAt: 10))
-        #expect(!PictureInPictureThrow.isFlick(momentumAt: 10.5, liftedAt: 10))
-        #expect(!PictureInPictureThrow.isFlick(momentumAt: 9.9, liftedAt: 10))
-    }
 }

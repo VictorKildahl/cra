@@ -525,6 +525,9 @@ extension AppDelegate {
         if let what = dict["pipPoke"] { PictureInPictureChrome.shared.debugPoke(what); return true }
         if let edge = dict["pipDrop"] { PictureInPictureChrome.shared.debugDrop(edge); return true }
         if let share = dict["pipSize"].flatMap(Double.init) { PictureInPictureChrome.shared.debugSize(CGFloat(share)); return true }
+        if let corner = dict["pipPinchCorner"].flatMap(PictureInPictureThrow.Corner.init(rawValue:)) {
+            PictureInPictureChrome.shared.debugPinchCorner(corner); return true
+        }
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
