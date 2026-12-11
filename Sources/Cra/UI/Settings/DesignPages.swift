@@ -17,29 +17,29 @@ struct DesignAddressBarPage: View {
             SettingsFeatureCard {
                 // GitHub #344, not in Arc: Arc's address opens its address panel on a click (#663).
                 // It applies to the toolbar's address as well (Discord #help, 25 Nov).
-                SettingsToggleRow("Edit the address in place",
+                SettingsSwitchRow("Edit the address in place",
                                   detail: "Clicking the address, at the top of the sidebar or in the toolbar, lets you edit it right there instead of opening the command bar. \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") still opens the command bar.",
-                                  isOn: $store.settings.editAddressInPlace)
+                                  isOn: $store.settings.editAddressInPlace) { SettingsArt.editAddressInPlace }
                 // Not in Arc (Zen's and Chrome's address bar; asked on X, Victor 5 Dec 2026): Arc opens the centred bar
                 // from the toolbar's address on ordinary sites (ToolbarAddressPanel). Only with the toolbar on.
                 if SettingsGate.toolbarSuggestions.isOpen(gate) {
                     SettingsCardDivider()
-                    SettingsToggleRow("Show suggestions under the toolbar’s address",
+                    SettingsSwitchRow("Show suggestions under the toolbar’s address",
                                       detail: "Clicking the toolbar’s address or pressing \(KeyBindingRegistry.shared.action("editURL")?.primary?.display ?? "⌘L") edits the address right where it is, with suggestions dropping down under it. Off, as in Arc, the command bar opens in the middle of the window.",
-                                      isOn: $store.settings.suggestionsUnderToolbarAddress)
+                                      isOn: $store.settings.suggestionsUnderToolbarAddress) { SettingsArt.toolbarSuggestions }
                         .settingsChild()
                 }
                 SettingsCardDivider()
                 // Not in Arc (#1253), which has no Reader on the Mac: the button is off until asked for.
-                SettingsToggleRow("Show the Reader button",
+                SettingsSwitchRow("Show the Reader button",
                                   detail: "On a page with an article, a Reader button sits in the toolbar after the Extensions button, and in the sidebar’s address field. \(KeyBindingRegistry.shared.action("readerMode")?.primary?.display ?? "⌥⌘R") and View ▸ Show Reader open Reader either way.",
-                                  isOn: $store.settings.showReaderButton)
+                                  isOn: $store.settings.showReaderButton) { SettingsArt.readerButton }
                 // Arc's Advanced ▸ "Show full URL when Toolbar is enabled", only while the toolbar is on.
                 if SettingsGate.toolbarFullURL.isOpen(gate) {
                     SettingsCardDivider()
-                    SettingsToggleRow("Show full URL",
+                    SettingsSwitchRow("Show full URL",
                                       detail: "The toolbar shows the page’s whole address, with its path, instead of only the site. As in Arc, off by default.",
-                                      isOn: $store.settings.toolbarShowsFullURL)
+                                      isOn: $store.settings.toolbarShowsFullURL) { SettingsArt.toolbarFullURL }
                         .settingsChild()
                 }
             }
@@ -86,16 +86,14 @@ struct DesignSidebarPage: View {
                                   isOn: $store.settings.floatingSidebarOutline) { SettingsArt.floatingSidebarOutline }
                 SettingsCardDivider()
                 // GitHub #1229, not in Arc (Zen's): Arc's hidden sidebar waits 0.1 s at the edge (FloatingSidebarGeometry.revealWait).
-                SettingsToggleRow("Show the hidden sidebar without waiting",
+                SettingsSwitchRow("Show the hidden sidebar without waiting",
                                   detail: "With the sidebar hidden, it slides out as soon as the pointer reaches the window’s edge. Off, as in Arc, it waits a tenth of a second there, so brushing past the edge doesn’t bring it out.",
-                                  isOn: $store.settings.revealHiddenSidebarAtOnce)
-                    .settingsTextColumn()
+                                  isOn: $store.settings.revealHiddenSidebarAtOnce) { SettingsArt.revealHiddenSidebarAtOnce }
                 SettingsCardDivider()
                 // Not in Arc: Arc 1.176.0 ignores a click on the page beside the open Library (LibraryClickBeside).
-                SettingsToggleRow("Click beside the Library closes it",
+                SettingsSwitchRow("Click beside the Library closes it",
                                   detail: "With the Library open, a click on the page beside it closes the Library, as its back arrow does, and you can type in the page. The click goes no further, so a link under it doesn’t open.",
-                                  isOn: $store.settings.libraryClickBesideCloses)
-                    .settingsTextColumn()
+                                  isOn: $store.settings.libraryClickBesideCloses) { SettingsArt.libraryClickBeside }
             }
 
             SettingsHeader("Tabs").padding(.top, 20)
@@ -256,10 +254,9 @@ struct DesignPagesPage: View {
                 // #1452, asked on Discord: sites Dark websites leaves light, also the Site Control Center's Dark Website.
                 if SettingsGate.sitesKeptLight.isOpen(gate) {
                     SettingsCardDivider()
-                    SettingsPlainRow("Sites kept light", detail: keptLightDetail) {
-                        Button("Sites…") { showsKeptLightSites = true }
-                    }
-                    .settingsTextColumn()
+                    SettingsFeatureRow("Sites kept light", detail: keptLightDetail,
+                                       picture: { SettingsArt.sitesKeptLight },
+                                       trailing: { Button("Sites…") { showsKeptLightSites = true } })
                     .settingsChild()
                 }
             }
@@ -302,8 +299,9 @@ struct DesignCommandBarPage: View {
                                   isOn: $store.settings.commandBarSiteColor) { SettingsArt.commandBarSiteColor }
                 SettingsCardDivider()
                 // GitHub #1333, not in Arc: Arc's bar lists five recent tabs and fifteen results.
-                SettingsPlainRow("Recent tabs",
+                SettingsFeatureRow("Recent tabs",
                                  detail: "How many recent tabs the command bar lists before you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 picture: { SettingsArt.commandBarRecentTabs },
                                  trailing: {
                                      Picker("Recent tabs", selection: $store.settings.commandBarRecentRows) {
                                          ForEach(CommandBarRowWindow.recentRowChoices, id: \.self) { Text("\($0)").tag($0) }
@@ -311,8 +309,9 @@ struct DesignCommandBarPage: View {
                                      .labelsHidden().fixedSize()
                                  })
                 SettingsCardDivider()
-                SettingsPlainRow("Results",
+                SettingsFeatureRow("Results",
                                  detail: "How many results the command bar lists once you type. Five show at once; scroll or use the arrow keys for the rest.",
+                                 picture: { SettingsArt.commandBarResults },
                                  trailing: {
                                      Picker("Results", selection: $store.settings.commandBarRows) {
                                          ForEach(CommandBarRowWindow.rowChoices, id: \.self) { Text("\($0)").tag($0) }
@@ -321,10 +320,9 @@ struct DesignCommandBarPage: View {
                                  })
                 SettingsCardDivider()
                 // GitHub #307, not in Arc: ⌘T finds tabs in the window's space only.
-                SettingsToggleRow("Only this space’s tabs",
+                SettingsSwitchRow("Only this space’s tabs",
                                   detail: "The command bar finds open tabs in the space you’re in, not in all your spaces.",
-                                  isOn: $store.settings.commandBarCurrentSpaceOnly)
-                    .settingsTextColumn()
+                                  isOn: $store.settings.commandBarCurrentSpaceOnly) { SettingsArt.commandBarCurrentSpace }
             }
         }
     }

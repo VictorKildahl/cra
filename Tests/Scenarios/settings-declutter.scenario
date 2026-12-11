@@ -10,11 +10,12 @@ wait 1
 cra://action/settings
 wait 1
 
-# General: the default browser, the engines and how Cra opens.
+# General: where the address bar goes, what ⌘T opens (main's home page, 11 Dec 2026), the default browser, the engines and
+# how Cra opens.
 cra://debug?settingsPane=general
 wait 1
-cra://debug?settingsRows=general&find=Default browser|Search engine|Web engine|Open Cra at login|Restore windows from the last session|Start on a new tab|Edit the address in place
-expect-log settings rows general: Default browser=shown, Search engine=shown, Web engine=shown, Open Cra at login=shown, Restore windows from the last session=shown, Start on a new tab=shown, Edit the address in place=hidden$
+cra://debug?settingsRows=general&find=Address bar|New tab opens|Default browser|Search engine|Web engine|Open Cra at login|Restore windows from the last session|Start on a new tab|Edit the address in place
+expect-log settings rows general: Address bar=shown, New tab opens=shown, Default browser=shown, Search engine=shown, Web engine=shown, Open Cra at login=shown, Restore windows from the last session=shown, Start on a new tab=shown, Edit the address in place=hidden$
 
 # Design ▸ Address bar: the toolbar's rows wait for the toolbar.
 cra://debug?settingsPane=design/addressBar
@@ -27,6 +28,9 @@ cra://debug?settingsPane=design/sidebar
 wait 1
 cra://debug?settingsRows=sidebar&find=Space header|Tab size|Favorites per row|Open folders on cards|Site icons on folders|Sidebar player|Player with artwork
 expect-log settings rows sidebar: Space header=shown, Tab size=shown, Favorites per row=shown, Open folders on cards=shown, Site icons on folders=hidden, Sidebar player=shown, Player with artwork=shown$
+# Every row on the page has its picture, the two that sat as text among them too (Victor, 11 Dec 2026).
+cra://debug?settingsPictures=sidebar&find=Translucent sidebar|Show the hidden sidebar without waiting|Click beside the Library closes it
+expect-log settings pictures sidebar: Translucent sidebar=picture, Show the hidden sidebar without waiting=picture, Click beside the Library closes it=picture$
 
 # Folders on cards brings Site icons on folders in under it.
 cra://debug?folderCardsOn=1
@@ -52,10 +56,26 @@ cra://debug?settingsPane=design/addressBar
 wait 1
 cra://debug?settingsRows=toolbar&find=Show full URL
 expect-log settings rows toolbar: Show full URL=shown$
+cra://debug?settingsPictures=address&find=Edit the address in place|Show suggestions under the toolbar’s address|Show the Reader button|Show full URL
+expect-log settings pictures address: Edit the address in place=picture, Show suggestions under the toolbar’s address=picture, Show the Reader button=picture, Show full URL=picture$
 cra://debug?settingsPane=design/pages
 wait 1
 cra://debug?settingsRows=pages&find=Page edges|Hide the toolbar until you need it|Dark websites|Sites kept light
 expect-log settings rows pages: Page edges=shown, Hide the toolbar until you need it=shown, Dark websites=shown, Sites kept light=hidden$
+# Dark websites on brings Sites kept light in under it, with its picture.
+cra://debug?darkWebsites=on
+expect-log dark websites setting: on
+wait 1
+cra://debug?settingsPictures=pages&find=Dark websites|Sites kept light
+expect-log settings pictures pages: Dark websites=picture, Sites kept light=picture$
+cra://debug?darkWebsites=off
+expect-log dark websites setting: off
+
+# Design ▸ Command bar: each of its rows pictured.
+cra://debug?settingsPane=design/commandBar
+wait 1
+cra://debug?settingsPictures=commandbar&find=Fill the command bar with the site’s color|Recent tabs|Results|Only this space’s tabs
+expect-log settings pictures commandbar: Fill the command bar with the site’s color=picture, Recent tabs=picture, Results=picture, Only this space’s tabs=picture$
 
 # Tabs & Links: Behavior holds what tabs do and where links go; New tabs where new tabs go.
 cra://debug?settingsPane=tabs/behavior

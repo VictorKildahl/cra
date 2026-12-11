@@ -202,7 +202,11 @@ struct SettingsFeatureRow<Picture: View, Trailing: View, Below: View>: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            if hasPicture { SettingsPictureFrame { picture } }
+            if hasPicture {
+                SettingsPictureFrame { picture }
+                    .onAppear { SettingsShownRows.pictureAppeared(title) }
+                    .onDisappear { SettingsShownRows.pictureDisappeared(title) }
+            }
             VStack(alignment: .leading, spacing: hasPicture ? 4 : 2) {
                 Text(title).font(.system(size: 13))
                 detail
@@ -551,6 +555,13 @@ enum SettingsShownRows {
     static func contains(_ title: String) -> Bool { (counts[title] ?? 0) > 0 }
     static func appeared(_ title: String) { counts[title, default: 0] += 1 }
     static func disappeared(_ title: String) { counts[title] = max(0, (counts[title] ?? 0) - 1) }
+
+    /// The shown rows that carry a picture, for `cra://debug?settingsPictures` (Victor, 11 Dec 2026: rows moved into
+    /// pages had lost theirs).
+    private(set) static var pictured: [String: Int] = [:]
+    static func hasPicture(_ title: String) -> Bool { (pictured[title] ?? 0) > 0 }
+    static func pictureAppeared(_ title: String) { pictured[title, default: 0] += 1 }
+    static func pictureDisappeared(_ title: String) { pictured[title] = max(0, (pictured[title] ?? 0) - 1) }
 }
 
 private struct SettingsSearchTarget: ViewModifier {
