@@ -96,6 +96,8 @@ Cra had "Edit Space…" (30 Nov 2026), and the command bar finds them by its wor
 Behaviour difference: ⌘W (Archive Tab) shows the newest tab the window showed before that is still loaded in the space,
 walking back past tabs already closed, for Today and pinned tabs as for Favorites (#870). Arc goes back one step only, so
 a second ⌘W in a row lands on the Today neighbour or, for a pinned tab, on nothing (#1443, Victor 9 Dec 2026).
+Before that walk, ⌘W on a Today tab follows Arc 1.177 and Dia 1.60 (10 Dec 2026): it shows the first tab a link in it opened
+(a ⌘-click) that is still open, and on such a tab it goes back to the tab the link was clicked in (CloseSuccessor.next).
 
 ## 3. Right-click menus
 
