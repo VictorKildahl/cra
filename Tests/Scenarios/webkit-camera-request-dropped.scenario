@@ -1,0 +1,31 @@
+# promise: crash-webkit-camera-request-dropped
+# A WebKit page (a DRM service's, ${WEBKIT} here) asked for the camera and its tab closed before anyone answered:
+# Cra let go of the request unanswered, as Chromium's pages allow, but WebKit traps when its decision handler goes
+# without an answer, and stopped Cra (0.1.70). A request Cra drops now tells WebKit no. Two ways a request goes
+# unanswered: its tab closes, or its page is unloaded, while its card is up.
+budget rss=900 stalls50=40
+pace 0.5
+
+# Asked in front: Cra's card comes up, and the tab closes under it.
+cra://open?url=${WEBKIT}/page.html?n=asks
+expect-log loaded localhost \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(navigator.mediaDevices.getUserMedia({video:true}).catch(()=>0),'asked')"}
+expect-log permission: localhost wants camera \(tab [0-9A-F]+, in front[^)]*\) → asks
+cra://action/closeTab
+expect-log permission: localhost camera: dropped, its tab closed
+expect-log WebKit page: localhost camera went unanswered → denied
+wait 2
+
+# Unload Tab while the card is up: the page goes, the tab stays, and its request goes with the page.
+cra://open?url=${WEBKIT}/page.html?n=unloaded
+expect-log loaded localhost \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(navigator.mediaDevices.getUserMedia({audio:true}).catch(()=>0),'asked')"}
+expect-log permission: localhost wants microphone \(tab [0-9A-F]+, in front[^)]*\) → asks
+cra://action/unloadTab
+expect-log WebKit page: localhost microphone went unanswered → denied
+wait 2
+
+# Cra is still here.
+cra://open?url=${PAGE}?n=after
+expect-log GET /page.html\?n=after
+reject-log fault:

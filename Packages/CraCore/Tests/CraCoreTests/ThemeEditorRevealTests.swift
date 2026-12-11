@@ -79,3 +79,36 @@ struct ThemeEditorCardTests {
         #expect(abs(ThemeEditorCard.shade(theme: 0.42 * 132, backdrop: 15) - 43.5) < 2)
     }
 }
+
+
+struct ThemeEditorDismissalTests {
+    @Test
+    func itStartsAtTheVisibleCardAndEndsTransparent() {
+        for t in [-0.1, 0] {
+            let frame = ThemeEditorDismissal.sample(at: t)
+            #expect(frame.scale == 1)
+            #expect(frame.opacity == 1)
+        }
+        for t in [ThemeEditorDismissal.duration, 1] {
+            let frame = ThemeEditorDismissal.sample(at: t)
+            #expect(frame.scale == ThemeEditorDismissal.endScale)
+            #expect(frame.opacity == 0)
+        }
+    }
+
+    @Test
+    func itFadesBeforeTheCardCanCollapseIntoAStrip() {
+        var previous = ThemeEditorDismissal.sample(at: 0)
+        var firstNearTransparent: CGFloat?
+        for step in 1...100 {
+            let frame = ThemeEditorDismissal.sample(at: ThemeEditorDismissal.duration * Double(step) / 100)
+            #expect(frame.opacity <= previous.opacity)
+            #expect(frame.scale <= previous.scale)
+            if frame.opacity <= 0.05, firstNearTransparent == nil {
+                firstNearTransparent = frame.scale
+            }
+            previous = frame
+        }
+        #expect((firstNearTransparent ?? 0) > 0.58)
+    }
+}

@@ -212,7 +212,7 @@ extension AppDelegate {
         // themeEditorShown=<label>: whether the theme editor (Edit Theme Color…) is open on the front window, and
         // for which space: "yes <title>" or "no".
         if let label = dict["themeEditorShown"] {
-            let panel = main.window?.childWindows?.lazy.compactMap { $0 as? StyleEditorPanel }.first
+            let panel = main.window?.childWindows?.lazy.compactMap { $0 as? StyleEditorPanel }.first(where: { !$0.isClosing })
             CraLog.note("theme editor shown \(label): \(panel.map { "yes \(store.space($0.spaceID ?? UUID())?.title ?? "?")" } ?? "no")")
             return true
         }

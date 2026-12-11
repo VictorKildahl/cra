@@ -11,7 +11,17 @@ extension AppDelegate {
         // selectTab=<tab id, or text in the tab's address>: that tab selected in the front window.
         if let v = dict["selectTab"] {
             let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
-            if let t { store.selectTab(t, window: main.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
+            // window=<n> (oldest first): that browser window's selection instead of the front one's (#1499).
+            let target = dict["window"] != nil ? debugWindow(dict) : main!
+            if let t { store.selectTab(t, window: target.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
+            return true
+        }
+        // pagesElsewhere=<label> (#1499): each browser window (oldest first), the pages it shows live and those it shows
+        // as a blurred snapshot because another window has them: "pages elsewhere <label>: w0 live=n=one blurred=- | w1 …",
+        // each page by its address's query.
+        if let label = dict["pagesElsewhere"] {
+            let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugPagesElsewhere)" }.joined(separator: " | ")
+            CraLog.note("pages elsewhere \(label): \(line)")
             return true
         }
         // closeRow=<tab id, or text in the tab's address>: what a click on the ✕ of that tab's row in the front
@@ -376,6 +386,11 @@ extension AppDelegate {
                       e.hasNext ? 1 : 0, e.hasVideo ? 1 : 0, np.pictureInPicture.contains(e.id) ? 1 : 0, call)
             }
             if np.entries.isEmpty { NSLog("Cra nowPlaying%@ none", label) }
+            if op == "lastHiddenFill" {
+                NSLog("Cra nowPlaying%@ last-hidden-fill=%@", label,
+                      (main.shell.sidebarHost as? SidebarView)?.debugPlayerLastHiddenFill ?? "none")
+                return true
+            }
             // The cards' colour: "Cra nowPlaying[<label>] tint=<arc|theme> fill=#RRGGBB" (Ideas #366).
             NSLog("Cra nowPlaying%@ tint=%@ fill=%@", label, store.settings.nowPlayingTint.rawValue,
                   (main.shell.sidebarHost as? SidebarView)?.debugPlayerFill ?? "none")

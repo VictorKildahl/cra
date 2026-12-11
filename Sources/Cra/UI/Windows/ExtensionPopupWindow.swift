@@ -152,7 +152,13 @@ final class ExtensionPopupWindow: NSWindow {
             })
         }
         w.observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: bubble, queue: .main) { [weak w] _ in
-            MainActor.assumeIsolated { w?.dismiss(closingBubble: false) }
+            MainActor.assumeIsolated {
+                // #1498: Chrome closed its own bubble. Which window had the keys then, for a report from a signed build.
+                if let w, w.bubble != nil {
+                    CraLog.note("extension popup closed by Chrome: active=\(NSApp.isActive ? 1 : 0) key=\(NSApp.keyWindow.map(w.describe) ?? "none")")
+                }
+                w?.dismiss(closingBubble: false)
+            }
         })
         // Chrome closes its popup when the popup loses focus, but only once it had focus: shown
         // while the page's own window wasn't key (the button is in Cra's sidebar, or Cra was in
@@ -166,9 +172,16 @@ final class ExtensionPopupWindow: NSWindow {
                 // The click that opened the popup can still be making its window key.
                 // The popup's own DevTools (Inspect in its menu) leave it open, as in Chrome (#701), and so does its
                 // page's alert, a sheet on the popup (crash-extension-popup-alert).
-                guard let w, w.bubble != nil, let key = note.object as? NSWindow,
-                      !ExtensionPopupFocus.keepsPopup(for: w.focus(key)),
-                      Date().timeIntervalSince(shownAt) > 0.3 else { return }
+                guard let w, w.bubble != nil, let key = note.object as? NSWindow else { return }
+                let focus = w.focus(key)
+                if ExtensionPopupFocus.keepsPopup(for: focus) {
+                    // #1498: what kept it, when it's a window other than the popup's own.
+                    if !focus.isPopup, !focus.isChildOfPopup { CraLog.note("extension popup kept for: \(w.describe(key))") }
+                    return
+                }
+                guard Date().timeIntervalSince(shownAt) > 0.3 else { return }
+                // #1498: which window took the keys and closed it, for a report from a signed build.
+                CraLog.note("extension popup closed by focus: \(w.describe(key))")
                 w.dismiss(closingBubble: true)
             }
         })
@@ -519,7 +532,25 @@ final class ExtensionPopupWindow: NSWindow {
         let onPopup = { (other: NSWindow?) in other != nil && (other === self.bubble || other === self) }
         return .init(isPopup: onPopup(window), isChildOfPopup: onPopup(window.parent),
                      isModalDialog: NSApp.modalWindow === window, isSheetOnPopup: onPopup(window.sheetParent),
-                     title: window.title)
+                     isSheetOnPopupsWindow: window.sheetParent != nil && window.sheetParent === parent,
+                     classBundle: Self.classBundle(window), title: window.title)
+    }
+
+    private static func classBundle(_ window: NSWindow) -> String { Bundle(for: type(of: window)).bundleIdentifier ?? "" }
+
+    /// #1498: a window as it stands to the popup, for the log: its class and that class's bundle, its parent and the
+    /// window it is a sheet on (popup, frame, browser or a class), its style mask, and whether it's the app-modal one.
+    /// No title: it can be a page's.
+    func describe(_ window: NSWindow) -> String {
+        let name = { (other: NSWindow?) -> String in
+            guard let other else { return "-" }
+            if other === self.bubble { return "popup" }
+            if other === self { return "frame" }
+            if other === self.parent { return "browser" }
+            return NSStringFromClass(type(of: other))
+        }
+        return "class=\(NSStringFromClass(type(of: window))) bundle=\(Self.classBundle(window)) parent=\(name(window.parent)) "
+            + "sheetParent=\(name(window.sheetParent)) style=\(window.styleMask.rawValue) modal=\(NSApp.modalWindow === window ? 1 : 0)"
     }
 
     /// Where the popover on screen points its arrow (screen), nil while none is (#1379).

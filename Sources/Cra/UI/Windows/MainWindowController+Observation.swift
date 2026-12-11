@@ -48,6 +48,12 @@ extension MainWindowController {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
         let space = focusedSpace
+        if let editor = window?.childWindows?.lazy.compactMap({ $0 as? StyleEditorPanel }).first(where: { !$0.isClosing }),
+           let origin = editor.openedFromSpaceID, origin != space.id {
+            // A horizontal gesture can still return to its starting Space. Only
+            // a real selection commits and closes that Space's editor, as in Arc.
+            editor.close()
+        }
         shell.syncEmptyCardAfterSwipe(to: space.theme)
         // Every palette reads the setting; the store's change reaches the windows here (SidebarGlassSetting).
         if SidebarGlassSetting.shared.isOn != store.settings.translucentSidebar { SidebarGlassSetting.shared.isOn = store.settings.translucentSidebar }
@@ -65,36 +71,11 @@ extension MainWindowController {
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
         }
-        let palette = space.theme.palette
         // Its extensions belong to the space's profile.
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
-        // refresh runs on every store change (each page title, each window move). A new root
-        // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
-        // every view, so all of these follow the theme only when it changes. What the root
-        // views show beyond the palette they observe themselves.
-        // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
-        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
-            || shownMacOSDark != palette.macOSDark {
-            shownTheme = space.theme.shown
-            shownGlass = palette.glass
-            shownLightMaterial = palette.lightMaterial
-            shownMacOSDark = palette.macOSDark
-            // A swipe in the floating sidebar changes space under it (issue #12).
-            floatingSidebar?.refreshBackdrop()
-            shell.isDarkTheme = palette.isDark
-            shell.cardGround = space.theme.emptyCardGround
-            // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
-            // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
-            // alert and popover it presents, and those follow macOS as Arc's do, whatever the
-            // space colour (#171).
-            shell.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
-            // The command bar follows macOS (#187); only its selected row and info badge take the
-            // space's palette, also when the space changes under an open bar.
-            commandBar.theme = space.theme.shown
-            shell.setSpaceTheme(palette)
-        }
+        refreshSpaceAppearance(for: space)
 
         refreshShadow()
 
@@ -209,6 +190,36 @@ extension MainWindowController {
         if CGFloat(store.prefs.sidebarWidth) != lastSidebarWidth {
             lastSidebarWidth = CGFloat(store.prefs.sidebarWidth)
             shell.sidebarWidth = sidebarUI.libraryPage.map { libraryWidth($0) } ?? lastSidebarWidth
+        }
+    }
+
+    /// Apply the current Space material without rebuilding panes or waiting for the website repaint.
+    func refreshSpaceAppearance(for space: Space) {
+        let palette = space.theme.palette
+        // refresh runs on every store change (each page title, each window move). A new root
+        // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
+        // every view, so all of these follow the theme only when it changes. What the root
+        // views show beyond the palette they observe themselves.
+        // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
+        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
+            || shownMacOSDark != palette.macOSDark {
+            shownTheme = space.theme.shown
+            shownGlass = palette.glass
+            shownLightMaterial = palette.lightMaterial
+            shownMacOSDark = palette.macOSDark
+            // A swipe in the floating sidebar changes space under it (issue #12).
+            floatingSidebar?.refreshBackdrop()
+            shell.isDarkTheme = palette.isDark
+            shell.cardGround = space.theme.emptyCardGround
+            // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
+            // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
+            // alert and popover it presents, and those follow macOS as Arc's do, whatever the
+            // space colour (#171).
+            shell.appearance = NSAppearance(named: palette.isDark ? .darkAqua : .aqua)
+            // The command bar follows macOS (#187); only its selected row and info badge take the
+            // space's palette, also when the space changes under an open bar.
+            commandBar.theme = space.theme.shown
+            shell.setSpaceTheme(palette)
         }
     }
 
@@ -498,6 +509,35 @@ extension MainWindowController {
         CraLog.note("space menu \(label): \(Self.menuReadout(menu))")
     }
 
+    /// Reproduce the AppKit tracking / row-delivery handoff without moving the real pointer.
+    func testFloatingSpaceMenu(step: String) {
+        guard let side = floatingSidebar else { return }
+        if step == "away" {
+            side.requestAutomaticHide()
+            CraLog.note("floating space menu dismissed: sidebar=\(side.isShown ? 1 : 0)")
+            return
+        }
+        let anchor = shell.sidebarHost
+        guard let panel = side.panelWindow, anchor.window === panel,
+              let menu = SpaceMenu.make(spaceID: focusedSpaceID, store: store, ui: sidebarUI,
+                                        actions: sidebarActions, anchor: anchor),
+              let row = menu.items.firstIndex(where: { $0.title == "Edit Theme Color…" }) else {
+            CraLog.note("floating space menu: missing anchor or menu")
+            return
+        }
+        menu.delegate?.menuWillOpen?(menu)
+        side.heldOut = false
+        side.requestAutomaticHide()
+        let tracking = side.isShown
+        menu.delegate?.menuDidClose?(menu)
+        side.requestAutomaticHide()
+        let handoff = side.isShown
+        if step == "select" { menu.performActionForItem(at: row) }
+        let editor = window?.childWindows?.contains { $0 is StyleEditorPanel && $0.isVisible } == true
+        side.requestAutomaticHide()
+        CraLog.note("floating space menu \(step): tracking=\(tracking ? 1 : 0) handoff=\(handoff ? 1 : 0) editor=\(editor ? 1 : 0) sidebar=\(side.isShown ? 1 : 0)")
+    }
+
     /// `cra://debug?listMenu=<label>`: logs the menu a right-click on the open space's list opens under its rows,
     /// rows as menuReadout writes them. `run` picks the row with that title (Rename Space… opens its dialog).
     func testListMenu(label: String, run: String?) {
@@ -612,13 +652,23 @@ extension MainWindowController {
     /// The tab's page belongs to another window that has it open: the window in use takes it,
     /// others keep it where it is. Windows restored at launch (none has the page yet, and
     /// `app.mainWindows` is still empty) leave it to the window in use, else the first one.
+    /// Scenarios (#1499): "live=<pages> blurred=<pages>", each page by its address's query, "-" for none.
+    var debugPagesElsewhere: String {
+        let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
+        let live = browsers.visibleTabIDs.map(name).joined(separator: ",")
+        let blurred = shell.paneCards.filter(\.showsElsewhere).map { name($0.tabID) }.joined(separator: ",")
+        return "live=\(live.isEmpty ? "-" : live) blurred=\(blurred.isEmpty ? "-" : blurred)"
+    }
+
+    /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.
     private func showsElsewhere(_ id: UUID) -> Bool {
         if isActiveWindow || browsers.runtime(for: id) != nil { return false }
-        if app.mainWindows.contains(where: { $0 !== self && $0.browsers.runtime(for: id) != nil }) { return true }
-        let windows = store.prefs.windows
-        let showing = windows.filter { store.visiblePaneTabIDs(in: store.focusedSpaceID(window: $0.id), window: $0.id).contains(id) }
-        if showing.contains(where: { $0.id == store.activeWindowID }) { return true }
-        return showing.first.map { $0.id != windowID } ?? false
+        let windows = store.prefs.windows.map { w in
+            PageElsewhere.Window(id: w.id,
+                                 shows: store.visiblePaneTabIDs(in: store.focusedSpaceID(window: w.id), window: w.id).contains(id),
+                                 holdsPage: app.mainWindows.contains { $0.windowID == w.id && $0.browsers.runtime(for: id) != nil })
+        }
+        return PageElsewhere.blurs(in: windowID, windows: windows, activeWindow: store.activeWindowID)
     }
 
     /// Runs on every page event (progress, title, favicon). An @Observable property notifies

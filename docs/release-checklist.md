@@ -530,6 +530,9 @@ built release app with a test profile. Note anything that fails in the release's
     now on meet.google.com (or a Slack huddle's share screen) shows macOS's own picker, not Chrome's dialog of
     thumbnails, and asks for no permission; the window or screen picked is shared, and Stop sharing ends it.
     (`page-share-screen-native-picker` shares through Chromium's fake picker: macOS's own needs a human.)
+  - extension popup passkey (#1498): on the signed build, a password manager's popup (any that calls
+    navigator.credentials.get from its popup) stays up behind macOS's passkey prompt after "Sign in with a passkey";
+    if it closes, cra.log's "extension popup closed by focus:" or "closed by Chrome:" line says which window did it.
   - web feature: passkey with Touch ID. On webauthn.io, Register and then Authenticate each show the
     passkey sheet over the page and take Touch ID.
   - iCloud Keychain passkeys (web-browser.public-key-credential, Apple approved it 8 Dec 2026;

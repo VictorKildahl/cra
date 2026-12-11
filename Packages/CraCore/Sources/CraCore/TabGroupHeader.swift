@@ -83,6 +83,16 @@ extension TabGroupCards {
         }
     }
 
+    /// Arc's − on a closed folder's row under the pointer, "Close This Folder" (#1493, Arc 1.177.0 measured 10 Dec 2026,
+    /// Discussion #1337): it shows while the folder keeps tabs in sight under it (FolderPeek, `inSight`), in the place a
+    /// tab's own − takes, and a click closes those tabs as each one's − would; they stay in the folder and the folder
+    /// stays closed. An open folder, or a closed one with nothing in sight, has none and shows its tab count. A ⌘-click
+    /// group and a Tidy Tabs group have their ✕ (`Header.close`), a live folder its refresh button, and Dia's header on
+    /// cards neither.
+    public static func closesTabsInSight(_ group: Group, expanded: Bool, cards: Bool, inSight: Bool) -> Bool {
+        group == .folder && !cards && !expanded && inSight
+    }
+
     /// Whether a closed group's preview (Arc's FolderPreview) ends in Dia's + row, which opens a new tab at the group's
     /// end. A live folder fills itself from its service, so a tab of the person's has no place in it.
     public static func previewAddsTab(_ group: Group, cards: Bool) -> Bool {

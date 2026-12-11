@@ -1,0 +1,19 @@
+# promise: #1498
+# An extension's popup that another window takes the keys from closes, as in Chrome and Arc, and Cra's log now says
+# which window it was: its class, the bundle of that class, its parent and the window it is a sheet on, its style
+# and whether it is the app-modal one. A password manager's "Sign in with a passkey" still closed its popup on 0.1.70
+# (#1498), and only a signed build shows macOS's passkey prompt; this line, or "closed by Chrome" when Chrome closes
+# its own bubble, says which way it went. The passkey prompt itself keeps the popup (ExtensionPopupFocusTests); a real
+# one from a popup is a line in docs/release-checklist.md.
+budget rss=900 stalls50=10
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://open?url=${PAGE}?n=ext
+wait 3
+cra://debug?extensionAction=${EXTENSION_ID}
+wait 2
+expect-log extension popup shown
+cra://action/newWindow
+wait 2
+expect-log extension popup closed by focus: class=\S+ bundle=\S* parent=\S+ sheetParent=- style=\d+ modal=0$
+cra://debug?removeExtension=${EXTENSION_ID}

@@ -40,4 +40,23 @@ struct ExtensionPopupFocusTests {
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init(title: "Cra")))
         #expect(!ExtensionPopupFocus.keepsPopup(for: .init()))
     }
+
+    /// 0.1.70 kept the popup only for a sheet on Chrome's bubble, and "Sign in with a passkey" in a password manager's
+    /// popup still lost the popup half a second in. The passkey prompt can hang on the popup's browser window instead,
+    /// or come as AuthenticationServices' own window: both keep the popup, as Arc keeps it behind the prompt.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    func thePasskeyPromptKeepsThePopupWhereverItHangs() {
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(isSheetOnPopupsWindow: true)))
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.AuthenticationServices")))
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.AuthenticationServicesCore")))
+        #expect(ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.ViewBridge")))
+    }
+
+    /// Cra's and Chrome's own windows, and AppKit's, still close it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1498"))
+    func otherFrameworksWindowsStillCloseIt() {
+        #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "com.apple.AppKit")))
+        #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "dk.kildahl.cra")))
+        #expect(!ExtensionPopupFocus.keepsPopup(for: .init(classBundle: "org.chromium.Chromium.framework")))
+    }
 }

@@ -20,4 +20,5 @@ the tile's rounded outline becomes a square and the picture is the tile alone, s
 Changed from Provok's originals (23 Nov 2026): the C is 10 % larger, scaled about its centre (500.5, 512) by a
 `transform` on the group that holds its layers (in Fluted Glass, on each strip's copy of it), so its outline's outer
 edge is as large as in Cra's own Segments and Midnight icons (271 × 310 px of a 411 px tile at 512 px; it was 246 ×
-282). The tile, Hologram's frame, Neon's sparkles and Fluted Glass's strips are as drawn.
+282). The same `transform` moves it to the tile's centre (512, 512; in Fluted Glass 412, 412 inside its
+`translate(100 100)`), 11.5 px right: its own centre left it 6 px left of the middle at 512 px (10 Dec 2026). The tile, Hologram's frame, Neon's sparkles and Fluted Glass's strips are as drawn.
