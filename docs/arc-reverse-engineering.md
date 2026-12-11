@@ -6153,7 +6153,8 @@ page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a loc
   target=_blank (selected), window.open('', '') from a click (selected, `window.opener` set), ⇧⌘-click (selected),
   ⌘-click (background). Going back to the page in between didn't restart the run. Cra (#1106):
   LinkTabPlacement.popupSlots puts a tab in front below its source after its earlier links whatever "Open background
-  tabs below the current tab" says; ⌘-click and middle click follow that setting (off by default, Victor's #532 call).
+  tabs below the current tab" says; ⌘-click and middle click follow that setting (on by default, as Arc has none; off by
+  default by Victor's #532 call before).
 - [O live] ⌘Q with a page holding a typed draft (beforeunload): "Leave site? Changes that you made may not be saved."
   Cancel / OK. Cancel kept Arc running; a second ⌘Q with no input in between asked again (beforeunload ran again),
   and Arc ▸ Quit Arc a third time too; OK quit. Cra (#1090): the quit keeps Chrome's DevTools pipe and asks again.

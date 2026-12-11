@@ -1,9 +1,9 @@
 # A link ⌘-clicked in a tab of a Tidy Tabs group opens in that group (Discord, EPIC Cy, 1 Dec 2026): with "Open
-# background tabs below the current tab" off (the default) it went to the top of Today, out of the group. It now goes
+# background tabs below the current tab" off (seeded off here) it went to the top of Today, out of the group. It now goes
 # where new tabs go inside the group, its top. The slot is CraCore's (LinkTabPlacementTests); the fake model groups
 # tabs by site. The click goes through the app's event queue, as the mouse's does (popupHostForURL on the engine).
 env CRA_TIDY_FAKE_MODEL=1
-seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"tidyTabs":true}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"tidyTabs":true,"backgroundTabsBelowCurrent":false,"backgroundTabsBelowCurrentDefaultMigrated":true}
 seed windows.json {"sidebarWidth":347}
 arg --host-resolver-rules=MAP nts.live 127.0.0.1
 budget rss=1200 stalls50=40

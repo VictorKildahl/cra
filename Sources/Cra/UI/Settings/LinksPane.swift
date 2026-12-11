@@ -126,7 +126,7 @@ struct LinksPane: View {
                                           detail: "“Open Link in New Tab” brings the new tab to the front. Off, the page you’re reading stays in front, as in Arc. ⌘-click opens a link behind the page and ⇧⌘-click switches to it either way.",
                                           isOn: $store.settings.openLinksInForeground) { SettingsArt.switchToLinksInNewTabs }
                         SettingsCardDivider()
-                        // Not in Arc's settings (GitHub #532), off by default: Arc puts a link's tab below its source.
+                        // Not in Arc's settings (GitHub #532), on by default: Arc puts a link's tab below its source.
                         SettingsSwitchRow("Open background tabs below the current tab",
                                           detail: "A link you ⌘-click or middle-click opens below the tab you’re reading, after the tabs it opened before and the tabs those opened, instead of with your other new tabs. From a pinned tab or a favorite, the first link opens with your new tabs and the next ones line up after it.",
                                           isOn: $store.settings.backgroundTabsBelowCurrent) { SettingsArt.backgroundTabsBelowCurrent }

@@ -351,6 +351,7 @@ public extension AppSettings {
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true
         s.splitStacksDefaultMigrated = true
+        s.backgroundTabsBelowCurrentDefaultMigrated = true
         return s
     }
 
@@ -370,6 +371,7 @@ public extension AppSettings {
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true
         s.splitStacksDefaultMigrated = true
+        s.backgroundTabsBelowCurrentDefaultMigrated = true
         return s
     }
 }

@@ -1108,7 +1108,8 @@ enum BrowserManagerLifecycleTests {
 
     // promise: #532
     /// Settings ▸ Links ▸ "Open background tabs below the current tab" decides where a link's background tab goes,
-    /// read at each click, and off by default (Victor, 18 and 30 Nov 2026; PR #953 asked for Arc's on). Off, a
+    /// read at each click, and on by default, as Arc places every link's tab (PR #953 asked for it; Victor kept it off on
+    /// 18 and 30 Nov 2026). Off, a
     /// ⌘-click or middle click (Chromium's new page) goes where new tabs go, and Open Link in New Tab straight
     /// under its page. On, both go below the page after the tabs it opened before. A tab opened in front (a
     /// target=_blank click, window.open, ⇧⌘-click) goes below its page after the tabs it opened before either way, as
@@ -1125,7 +1126,8 @@ enum BrowserManagerLifecycleTests {
         func opened(_ url: String) -> (parent: UUID?, index: Int?)? {
             store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
         }
-        expect(!store.settings.backgroundTabsBelowCurrent, "off by default, as Victor asked")
+        expect(store.settings.backgroundTabsBelowCurrent, "on by default, as Arc places every link's tab")
+        store.settings.backgroundTabsBelowCurrent = false
 
         _ = manager.browser(page, popupHostForURL: "https://example.test/off-click", inBackground: true)
         expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-click").map { $0.parent == nil && $0.index == nil } == true,
@@ -1166,8 +1168,8 @@ enum BrowserManagerLifecycleTests {
 
     /// A link from a tab in a Tidy Tabs group stays in the group (Discord, EPIC Cy, 1 Dec 2026): with "Open background
     /// tabs below the current tab" off, a ⌘-click went to the top of Today, out of the group. A link opened in front
-    /// (a target=_blank click, ⇧⌘-click) joins it too. With the setting on, the slot below the source wins, and that
-    /// is in the group already (LinkTabPlacementTests).
+    /// (a target=_blank click, ⇧⌘-click) joins it too. With the setting on, the default, the slot below the source wins,
+    /// and that is in the group already (LinkTabPlacementTests).
     @MainActor
     private static func tidyGroupLinkCase() {
         let store = SidebarStore()
@@ -1181,6 +1183,7 @@ enum BrowserManagerLifecycleTests {
             store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
         }
         func inGroup(_ url: String) -> Bool { opened(url).map { $0.parent == group.parent && $0.index == group.index } == true }
+        store.settings.backgroundTabsBelowCurrent = false
 
         _ = manager.browser(page, popupHostForURL: "https://example.test/cmd-click", inBackground: true)
         expect(store.tabGroupSlotRequests == [source] && inGroup("https://example.test/cmd-click"),
