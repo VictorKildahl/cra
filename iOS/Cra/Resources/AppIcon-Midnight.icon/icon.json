@@ -1,0 +1,531 @@
+{
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "groups": [
+    {
+      "blur-material": 0,
+      "layers": [
+        {
+          "name": "overlap-12",
+          "image-name": "cra-overlap-12.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.23253,0.14584,0.29765,0.35000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.23253,0.14584,0.29765,0.35000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.24706,0.42745,0.96078,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.24706,0.42745,0.96078,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.50000,1.00000",
+                  "extended-gray:0.75000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.9595648547195298,
+                    "y": 0.5
+                  },
+                  "stop": {
+                    "x": 0,
+                    "y": 0.5
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "cra-1.svg",
+          "name": "cra-1",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "1",
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "square",
+          "value": {
+            "scale": 3.432,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "watchOS",
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              -21.12,
+              0.0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "depth": 0,
+        "enabled": true,
+        "strength": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "blur-material": 0,
+      "layers": [
+        {
+          "name": "overlap-23",
+          "image-name": "cra-overlap-23.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.29158,0.25421,0.15308,0.35000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.29158,0.25421,0.15308,0.35000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.94118,0.34118,0.30980,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.94118,0.34118,0.30980,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.50000,1.00000",
+                  "extended-gray:0.75000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.5,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5489891080063709,
+                    "y": 1
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "cra-2.svg",
+          "name": "cra-2",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "2",
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "square",
+          "value": {
+            "scale": 3.432,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "watchOS",
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              -21.12,
+              0.0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "depth": 0,
+        "enabled": true,
+        "strength": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "blur-material": 0,
+      "layers": [
+        {
+          "name": "overlap-34",
+          "image-name": "cra-overlap-34.svg",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.29887,0.56978,0.14339,0.35000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.29887,0.56978,0.14339,0.35000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.00000,0.00000"
+              }
+            }
+          ],
+          "glass": true
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.30980,0.74510,0.49412,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.30980,0.74510,0.49412,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.50000,1.00000",
+                  "extended-gray:0.75000,1.00000"
+                ]
+              }
+            }
+          ],
+          "image-name": "cra-3.svg",
+          "name": "cra-3",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          }
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.96471,0.76471,0.29020,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.96471,0.76471,0.29020,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "linear-gradient": [
+                  "extended-gray:0.75000,1.00000",
+                  "extended-gray:0.50000,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 1,
+                    "y": 0.5
+                  },
+                  "stop": {
+                    "x": 0,
+                    "y": 0.5
+                  }
+                }
+              }
+            }
+          ],
+          "image-name": "cra-4.svg",
+          "name": "cra-4",
+          "position": {
+            "scale": 4,
+            "translation-in-points": [
+              -5,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "3",
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "square",
+          "value": {
+            "scale": 3.432,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        },
+        {
+          "idiom": "watchOS",
+          "value": {
+            "scale": 3.52,
+            "translation-in-points": [
+              -21.12,
+              0.0
+            ]
+          }
+        }
+      ],
+      "refractivity": {
+        "depth": 0,
+        "enabled": true,
+        "strength": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      }
+    },
+    {
+      "blur-material": 0.5,
+      "hidden": false,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "gray:0.27865,0.64000"
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "cra.bubble.3.svg",
+          "name": "bubble",
+          "position-specializations": [
+            {
+              "idiom": "square",
+              "value": {
+                "scale": 13.728,
+                "translation-in-points": [
+                  -10.56,
+                  0.0
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "name": "bubble",
+      "opacity": 1,
+      "refractivity": {
+        "depth": 0,
+        "enabled": true,
+        "strength": 0
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 1
+      },
+      "specular": "inside",
+      "translucency": {
+        "enabled": false,
+        "value": 0.3
+      },
+      "position-specializations": [
+        {
+          "value": {
+            "scale": 1,
+            "translation-in-points": [
+              17.0,
+              0.0
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  },
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.17255,0.18039,0.21176,1.00000",
+          "srgb:0.08627,0.09020,0.10588,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 1
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 0
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.17255,0.18039,0.21176,1.00000",
+          "srgb:0.08627,0.09020,0.10588,1.00000"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 1
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 0
+          }
+        }
+      }
+    }
+  ]
+}

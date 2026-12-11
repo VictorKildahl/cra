@@ -3,6 +3,14 @@ import Foundation
 /// The light and dark halves of an Auto theme (Arc: SpaceStyleEditorState+WindowTheme, which builds
 /// `background.appearanceBased` from the editor's key colour).
 public enum SpaceThemeVariants {
+    /// Draw the Space preview before applying its new browser-wide appearance.
+    /// The editor refreshes native sidebar chrome from the preview on the same update.
+    public static func applyEditorPreview(_ theme: SpaceTheme, previousAppearance: String, appearance: String,
+                                          preview: (SpaceTheme) -> Void, applyAppearance: (String) -> Void) {
+        preview(theme)
+        if previousAppearance != appearance { applyAppearance(appearance) }
+    }
+
     /// What the theme editor makes of its pad: both halves for Auto, one for Light or Dark.
     /// Auto always gets both halves, one colour too (#155): Arc saves a swatch picked on Auto as one
     /// `single` theme that never changes with macOS, and copying that (0.1.30–0.1.32) left a space set

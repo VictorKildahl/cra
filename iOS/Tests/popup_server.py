@@ -240,6 +240,19 @@ function ask() {
             self.page('<title>Long Article</title><h1>Long Article</h1>'
                       + ''.join('<p>Paragraph %d of a long article, with enough words to take a few lines on a phone.</p>' % n
                                 for n in range(1, 121)))
+        elif url.path == '/consent-locked':
+            # A long article behind a Sourcepoint consent banner, as The Guardian's: while its message shows,
+            # Sourcepoint marks the root and the page can't scroll. Block Cookie Banners hides the banner and has to
+            # give scrolling back (#1466).
+            self.page('<title>Consent Locked</title>'
+                      '<style>html.sp-message-open{overflow:hidden}'
+                      'html.sp-message-open body{overflow:hidden;position:fixed;width:100%}</style>'
+                      '<script>document.documentElement.className="sp-message-open"</script>'
+                      '<div id="sp_message_container_1" style="position:fixed;inset:0;z-index:9;background:white">'
+                      'Consent Banner: we use cookies</div>'
+                      '<h1>Consent Locked</h1>'
+                      + ''.join('<p>Paragraph %d of a locked article, with enough words to take a few lines on a phone.</p>' % n
+                                for n in range(1, 121)))
         elif url.path == '/before-refused':
             # A page to come back to from the error page of an address WebKit refuses (port 1).
             self.page('<title>Before Refused</title><h1>Before Refused</h1>')

@@ -69,4 +69,32 @@ struct WebsiteAppearanceTests {
         #expect(SpaceTheme.themeEditorAppearance("dark", forcedDark: WebsiteAppearance.automatic.forcesDark) == "dark")
         #expect(SpaceTheme.themeEditorAppearance("auto", forcedDark: nil) == "auto")
     }
+
+    @Test func editorAppearanceRefreshSeesNewPreviewInTheSameUpdate() {
+        for (old, next) in [("dark", "light"), ("light", "dark"), ("dark", "auto")] {
+            let previous = SpaceThemeVariants.colourless(appearance: old)
+            let nextTheme = SpaceThemeVariants.colourless(appearance: next)
+            var shown = previous
+            var refreshes = [String]()
+
+            SpaceThemeVariants.applyEditorPreview(nextTheme, previousAppearance: old, appearance: next,
+                                                 preview: { shown = $0 }, applyAppearance: { appearance in
+                #expect(shown == nextTheme, "The native refresh must see the new palette, not the previous one")
+                refreshes.append(appearance)
+            })
+
+            #expect(shown == nextTheme)
+            #expect(refreshes == [next])
+        }
+    }
+
+    @Test func changingOnlyTheEditorTintDoesNotChangeWebsiteAppearance() {
+        let nextTheme = SpaceThemeVariants.theme(key: ["#0067A5"], intensity: 0.6, noise: 0, appearance: "light")
+        var shown: SpaceTheme?
+        SpaceThemeVariants.applyEditorPreview(nextTheme, previousAppearance: "light", appearance: "light",
+                                             preview: { shown = $0 }, applyAppearance: { _ in
+            Issue.record("A tint edit must not set the browser-wide appearance again")
+        })
+        #expect(shown == nextTheme)
+    }
 }

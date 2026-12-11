@@ -1,0 +1,28 @@
+# promise: #1489
+# An address too long for the sidebar's URL field shows its start and fades out before the link button, as Arc's
+# does: no "…" in the middle (Cra drew "theo…t.com"). A short one draws whole, with no fade. Where the fade starts and
+# ends is CraCore SidebarAddressField.fade (SidebarAddressFieldTests); this is the field drawing it.
+budget rss=600 stalls50=10
+arg --host-resolver-rules=MAP xn--90afbaegsvtbbvj3lm.xn--p1ai 127.0.0.1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 164}
+cra://debug?windowSize=1200x760
+cra://open?url=${IDN}/page.html?n=long
+expect-log GET /page.html\?n=long
+wait 2
+cra://debug?urlFieldEdit=shows
+expect-log url field shows: мысдобройодежды\.рф$
+cra://debug?urlFieldEdit=fade
+expect-log url field fade: fade=113-129 room=131$
+# Hovered, the link and slider buttons come in: the fade ends 2 pt short of the link button.
+cra://debug?urlFieldHover=1
+wait 1
+cra://debug?urlFieldEdit=fade
+expect-log url field fade: fade=57-73 room=75$
+wait 3
+
+cra://open?url=${PAGE}?n=short
+expect-log GET /page.html\?n=short
+wait 2
+cra://debug?urlFieldEdit=fade
+expect-log url field fade: fade=none room=

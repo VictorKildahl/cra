@@ -109,15 +109,17 @@ struct SpaceStyleEditor: View {
         )
         .onAppear { onLightCard(lightCard); SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: pad.key)) }
         .onChange(of: lightCard) { _, light in onLightCard(light) }
-        .onChange(of: pad.appearance) { _, a in onAppearance(a) }
         .environment(\.colorScheme, lightCard ? .light : .dark)
         .environment(\.editorInk, lightCard ? .black : .white)
         // Opening the editor leaves the theme as it is; the first change rebuilds it from the pad.
-        .onChange(of: pad) { _, p in
+        .onChange(of: pad) { previous, p in
             theme = SpaceThemeVariants.theme(key: p.key, intensity: p.intensity, noise: p.noise, appearance: p.appearance, wheel: p.wheel)
             theme.texture = p.texture
             SpaceStyleTick.shown(theme, controls: SpaceStyleControls.enabled(key: p.key))
-            onChange(theme)
+            // Stage the new palette and its material in one update. Applying the
+            // material first lets a frame of the old text and tint show through.
+            SpaceThemeVariants.applyEditorPreview(theme, previousAppearance: previous.appearance, appearance: p.appearance,
+                                                 preview: onChange, applyAppearance: onAppearance)
         }
         // A scenario moves the slider or the dial as a drag would (cra://debug?themeEditor=intensity:0.5).
         .onReceive(NotificationCenter.default.publisher(for: SpaceStyleTick.debugSet)) { note in

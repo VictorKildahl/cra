@@ -1,6 +1,6 @@
 # Unticking Screenshots in the Library button's "Show media" menu keeps screenshots out of the
-# downloads list (Arc's source preference for its Library button).
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "mediaFolders": ["desktop", "downloads"]}
+# downloads list (Arc's source preference for its Library button), with Library ▸ Media on.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "mediaLibraryEnabled": true, "mediaFolders": ["desktop", "downloads"]}
 budget rss=600 stalls50=5
 cra://debug?fakeScreenshot=Cra%20scenario%20screenshot%20off.png
 expect-log fake screenshot: Cra scenario screenshot off.png

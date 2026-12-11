@@ -153,7 +153,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// A new window's size with nothing to go by.
     static let defaultSize = CGSize(width: 1400, height: 880)
 
-    init(app: AppDelegate, session: WindowSession) {
+    /// `restoring`: a window brought back by a launch, which goes into full screen before anything of it shows if it was
+    /// quit there (#1467).
+    init(app: AppDelegate, session: WindowSession, restoring: Bool = false) {
         self.app = app
         windowID = session.id
         isIncognito = session.isIncognito
@@ -404,6 +406,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         observePressesThatClose()
         installFloatingSidebar()
         observeStore()
+        // Before the first refresh: the open tab's page window, ordered in as a child of this one, takes it on screen with
+        // it, windowed, ahead of the launch's showWindow (#1467).
+        if restoring { _ = enterFullScreenBeforeShowing() }
         refresh()
         shell.onDevToolsFrame = { [weak self] rect in
             guard let self, let id = self.browsers.visibleTabID else { return }

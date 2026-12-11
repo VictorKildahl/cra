@@ -393,6 +393,7 @@ enum BrowserManagerLifecycleTests {
         await discardCase()
         await failedPageSleepsWithoutItsErrorTitleCase()
         pageHistoryUnchangedCase()
+        pageHistoryForgetCase()
         await discardedPageLoadCase()
         await discardedPageColoursCase()
         await sleepCountsCase()
@@ -443,6 +444,7 @@ enum BrowserManagerLifecycleTests {
         failedReadingReadsAgainCase()
         pageColoursCase()
         await toolbarSampleCase()
+        await toolbarLiveAppearanceCase()
         syncedDocumentKeepsLivePagesCase()
         extensionPageRetryCase()
         await sleepCase("malformed or missing replies cannot authorize sleeping", reply: nil) { _, _ in }
@@ -2311,6 +2313,31 @@ enum BrowserManagerLifecycleTests {
         history.index = 1
         pages.save(history, for: id, now: true)
         expect(writes == 2, "a list that changed is written")
+    }
+
+    // promise: #1476
+    /// ⌘W on a pinned tab on its pinned page forgets the tab's back and forward list (#1476), so its next page loads
+    /// from the server: the file and its .bak go, a save still waiting out its delay never writes it again, and the
+    /// tab has no list to open with.
+    @MainActor
+    private static func pageHistoryForgetCase() {
+        let id = UUID()
+        let file = AppPaths.file("\(PageHistoryStore.folder)/\(id.uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: file.appendingPathExtension("bak")) }
+        let pages = PageHistoryStore()
+        var history = PageHistory(engine: .chromium, url: "https://example.test/inbox", state: Data("list".utf8), savedAt: Date())
+        pages.save(history, for: id, now: true)
+        history.index = 1
+        pages.save(history, for: id, now: true)
+        expect(FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "a second save keeps a .bak")
+        history.index = 2
+        pages.save(history, for: id)
+        pages.forget(id)
+        Thread.sleep(forTimeInterval: 0.7)
+        waitForPersistenceWrites()
+        expect(!FileManager.default.fileExists(atPath: file.path), "the list's file is gone, the waiting save never wrote it")
+        expect(!FileManager.default.fileExists(atPath: file.appendingPathExtension("bak").path), "its .bak too")
+        expect(pages.load(id) == nil, "the tab has no list to open with")
     }
 
     // promise: #214
@@ -4202,6 +4229,63 @@ enum BrowserManagerLifecycleTests {
         rb.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0xFF, 0x00, 0x00), below: (0xFF, 0x00, 0x00)))
         await settle(rb, to: "#FF0000")
         expect(rb.themeColor == "#203040", "a reading of the page before a new load doesn't colour the new one")
+        manager.closeAll()
+    }
+
+    /// Repaints need no navigation. A capture from the previous appearance must not tint the
+    /// toolbar, and if the new capture still sees the old colour it gets exactly one retry.
+    @MainActor
+    private static func toolbarLiveAppearanceCase() async {
+        let store = SidebarStore()
+        let clock = ManualScheduler()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let id = store.createTab(url: "https://example.test/appearance").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+        func reply(_ color: (Int, Int, Int)) {
+            rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: color, below: color))
+        }
+        func wait(_ done: () -> Bool) async {
+            for _ in 0..<200 {
+                if done() { return }
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
+        }
+
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        // This is the toolbar path, not the unrelated thumbnail scheduled after a load.
+        rt.snapshotWork?.cancel()
+        expect(captures() == 1, "initial load starts a toolbar capture")
+        reply((0xF6, 0xF8, 0xFA))
+        await wait { rt.themeColor == "#F6F8FA" }
+        expect(rt.themeColor == "#F6F8FA", "initial toolbar capture paints a light tint")
+
+        let navigationStarts = rt.browser.navigationStarts
+        manager.websiteAppearanceDidChangeForToolbar()
+        clock.advance(by: 0.21)
+        expect(captures() == 1, "a live appearance change starts a toolbar capture without navigation")
+        manager.websiteAppearanceDidChangeForToolbar()
+        reply((0x16, 0x1B, 0x22))
+        // ToolbarSampler decodes screenshots on a utility queue. Leave the second capture
+        // unanswered while the stale reading has time to arrive.
+        await wait { rt.themeColor == "#161B22" }
+        expect(rt.themeColor == "#F6F8FA", "a late capture from the previous appearance does not set the toolbar colour")
+        expect(captures() == 0, "the newer appearance has not captured before its paint delay")
+        clock.advance(by: 0.21)
+        expect(captures() == 1, "only the current appearance is captured")
+        let queuedWork = clock.pendingCount
+        reply((0xF6, 0xF8, 0xFA))
+        await wait { clock.pendingCount > queuedWork }
+        expect(clock.pendingCount == queuedWork + 1, "an unchanged capture schedules one repaint retry")
+        clock.advance(by: 0.56)
+        expect(captures() == 1, "an unchanged capture retries once the page has had more time to repaint")
+        reply((0xF6, 0xF8, 0xFA))
+        await wait { clock.pendingCount > queuedWork }
+        clock.advance(by: 0.56)
+        expect(captures() == 0, "an unchanged retry does not schedule another capture")
+        expect(rt.browser.navigationStarts == navigationStarts, "live resampling does not navigate the page")
         manager.closeAll()
     }
 

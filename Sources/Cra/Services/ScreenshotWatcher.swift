@@ -13,6 +13,8 @@ final class ScreenshotWatcher {
     private var observers: [NSObjectProtocol] = []
     private weak var store: SidebarStore?
     private var shots: [ScreenshotFeed.Shot] = []
+    /// Scenarios' screenshots, as Spotlight would report them (cra://debug?spotlitScreenshot=, #1468).
+    private var testShots: [ScreenshotFeed.Shot] = []
     private var refresh: ScheduledWork?
     private var scheduler: Scheduler = LiveScheduler.shared
 
@@ -25,21 +27,21 @@ final class ScreenshotWatcher {
             store.settings.mediaHidden.append(path)
         }
         observeChanges(of: { [weak store] in
-            Pair(folders: store?.settings.mediaFolders ?? [], hidden: store?.settings.mediaHidden ?? [])
+            Pair(on: store.map { ScreenshotFeed.enabled($0.settings) } ?? false, hidden: store?.settings.mediaHidden ?? [])
         }) { [weak self] pair in
-            self?.settingsChanged(folders: pair.folders)
+            self?.settingsChanged(on: pair.on)
         }
         // The list's day moves on: what aged out leaves it.
         refresh = scheduler.every(15 * 60) { [weak self] in self?.publish() }
     }
 
     private struct Pair: Equatable {
-        var folders: [MediaLibrary.Folder]
+        var on: Bool
         var hidden: [String]
     }
 
-    private func settingsChanged(folders: [MediaLibrary.Folder]) {
-        if ScreenshotFeed.enabled(folders: folders) {
+    private func settingsChanged(on: Bool) {
+        if on {
             if query == nil { restartQuery() } else { publish() }
         } else {
             stopQuery()
@@ -55,7 +57,7 @@ final class ScreenshotWatcher {
     private var askedThisLaunch = false
 
     func libraryOpened() {
-        guard !askedThisLaunch, let store, ScreenshotFeed.enabled(folders: store.settings.mediaFolders),
+        guard !askedThisLaunch, let store, ScreenshotFeed.enabled(store.settings),
               let folder = Self.screenshotFolder else { return }
         askedThisLaunch = true
         Task.detached(priority: .utility) {
@@ -71,7 +73,7 @@ final class ScreenshotWatcher {
     static var screenshotFolder: URL? { MediaScanner.url(.screenshots) }
 
     private func restartQuery() {
-        guard let store, ScreenshotFeed.enabled(folders: store.settings.mediaFolders) else { return }
+        guard let store, ScreenshotFeed.enabled(store.settings) else { return }
         stopQuery()
         let since = Date().addingTimeInterval(-ScreenshotFeed.window)
         let q = NSMetadataQuery()
@@ -115,13 +117,28 @@ final class ScreenshotWatcher {
 
     private func publish() {
         guard let store else { return }
-        let entries = ScreenshotFeed.entries(shots, enabled: ScreenshotFeed.enabled(folders: store.settings.mediaFolders),
+        let entries = ScreenshotFeed.entries(shots + testShots, enabled: ScreenshotFeed.enabled(store.settings),
                                              hidden: Set(store.settings.mediaHidden), downloads: DownloadHistory.shared.entries,
                                              now: scheduler.now)
         if entries != DownloadHistory.shared.screenshots {
             DownloadHistory.shared.screenshots = entries
             CraLog.note("screenshots in the downloads list: \(entries.count)")
         }
+    }
+
+    /// For scenarios (#1468): a screenshot Spotlight reported just now, whatever Spotlight finds. The picture is written to
+    /// the temporary folder, as the list shows only files that are there.
+    func addSpotlitForTests(named name: String) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent((name as NSString).lastPathComponent)
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        guard let png = image?.representation(using: .png, properties: [:]), (try? png.write(to: url)) != nil else {
+            CraLog.note("spotlit screenshot: could not write \(url.path)")
+            return
+        }
+        testShots.append(.init(path: url.path, date: scheduler.now))
+        CraLog.note("spotlit screenshot: \(url.lastPathComponent)")
+        publish()
     }
 
     /// For the `downloads-tray-screenshots` scenario: a picture as the system's screenshot tool saves

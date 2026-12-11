@@ -6,6 +6,7 @@
 # beside it, it stays out while the editor is open, and its material follows Light and Dark as the docked one does
 # (CraCore SidebarBackdrop.floatingMaterialDark). A picked colour keeps its own lightness for the text on both, as
 # Arc does (#392).
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 cra://debug?windowSize=1280x900

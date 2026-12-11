@@ -211,6 +211,8 @@ final class NowPlayingTrayView: NSView {
     private var observation = 0
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
+    /// The actual last fill of a media card fading out because its page is shown.
+    private(set) var debugLastHiddenFill: String?
     /// The number of cards changed: the sidebar gives the list more or less room.
     var onCountChange: (() -> Void)?
     var shownCount: Int { order.count }
@@ -264,10 +266,17 @@ final class NowPlayingTrayView: NSView {
     /// translucent sidebar (`floatingGlass` in the auto-hiding sidebar's panel, #1114).
     func setTheme(_ hex: String?, dark: Bool, tint: NowPlayingTint = .arc, ground: NSColor? = nil,
                   glass: (r: Double, g: Double, b: Double, a: Double)? = nil,
-                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil) {
+                  floatingGlass: (r: Double, g: Double, b: Double, a: Double)? = nil,
+                  retainingColorsFor incoming: Set<UUID> = []) {
         colors = NowPlayingColors(themeColor: hex, dark: dark, tint: tint, ground: ground, glass: glass,
                                   floatingGlass: floatingGlass)
-        for var c in cards.values { c.colors = colors }
+        // The visibility observer may not have removed the returning tab's card yet.
+        // Keep its old colours through the fade; surviving and newly made cards use the new palette.
+        let onScreen = ui.nowPlaying.onScreen
+        for (id, card) in cards where !incoming.contains(id) && !onScreen.contains(id) {
+            var card = card
+            card.colors = colors
+        }
     }
 
     /// cra://debug's readout: the cards' fill now ("#RRGGBB"), and " glass=#RRGGBB@alpha" over a capture of
@@ -338,6 +347,7 @@ final class NowPlayingTrayView: NSView {
             card.apply(card: a)
         }
         for (id, card) in cards where !ids.contains(id) {
+            if ui.nowPlaying.onScreen.contains(id) { debugLastHiddenFill = card.colors.fillHex }
             cards[id] = nil
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.15

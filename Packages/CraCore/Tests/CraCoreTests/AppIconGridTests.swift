@@ -93,6 +93,106 @@ struct AppIconGridTests {
         }
     }
 
+    /// The C sits in the middle of its tile, side to side (Victor, 10 Dec 2026: "they should be in the center"). In both of
+    /// Gilad's icons every colour layer was drawn 5 pt left of the middle and the border with it, so in the Dock the C's
+    /// outline sat 7 px left of the middle of a 412 px tile (0.1.60 to 0.1.70). Measured as macOS draws the icon, against
+    /// the same icon with every group hidden: the C is where the two differ by more than its soft shadow does.
+    @Test func theCIsInTheMiddleOfTheDockIcon() throws {
+        let root = Self.root
+        for icon in ["AppIcon.icon", "AppIcon-Original.icon"] {
+            let work = FileManager.default.temporaryDirectory.appendingPathComponent("cra-icon-centre-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: work) }
+            try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+            let bare = work.appendingPathComponent(icon)
+            try FileManager.default.copyItem(at: root.appendingPathComponent("resources/\(icon)"), to: bare)
+            let json = bare.appendingPathComponent("icon.json")
+            var document = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: json)) as? [String: Any])
+            document["groups"] = (document["groups"] as? [[String: Any]] ?? []).map { group in
+                var hidden = group
+                hidden["hidden"] = true
+                return hidden
+            }
+            try JSONSerialization.data(withJSONObject: document).write(to: json)
+            let drawn = try #require(try Self.drawAsMacOS(root.appendingPathComponent("resources/\(icon)"), to: work.appendingPathComponent("drawn.png")))
+            let tile = try #require(try Self.drawAsMacOS(bare, to: work.appendingPathComponent("tile.png")))
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(tile))
+            var from = 512, to = -1
+            for y in 0..<512 { for x in tileFrom...tileTo {
+                let i = (y * 512 + x) * 4
+                guard tile[i + 3] > 250 else { continue }
+                if (0..<3).map({ abs(Int(drawn[i + $0]) - Int(tile[i + $0])) }).reduce(0, +) > 90 { from = min(from, x); to = max(to, x) }
+            } }
+            #expect(to > from, "no C in \(icon)")
+            let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off) <= 1.5, "\(icon)'s C is \(off) px off the middle of its tile (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+    }
+
+    /// The flat pictures in Settings ▸ Icon have their C in the middle too. Segments, Midnight, Violet and Mono
+    /// (scripts/make-app-icons.swift, from brand/cra-segments-icon.svg) placed the C's ring in the middle, so the gap on
+    /// its right left the C 20 px left of the middle; Provok's icons (brand/arc-icons, scripts/make-arc-icons.swift)
+    /// were 6 px left. The C is what stands out from the tile, the tile taken row by row from its two sides.
+    @Test func theCIsInTheMiddleOfEveryFlatPicture() throws {
+        for id in ["segments", "midnight", "violet", "mono", "colorful", "canary", "candy", "schoolbook", "early-birds"] {
+            let pixels = try #require(Self.rgba(Self.root.appendingPathComponent("resources/app-icons/\(id).png")), "\(id).png is missing")
+            let (tileFrom, tileTo) = try #require(Self.opaqueColumns(pixels))
+            let inset = 28, left = tileFrom + inset, right = tileTo - inset
+            var from = 512, to = -1
+            for y in (tileFrom + inset)..<(tileTo - inset) {
+                let a = (y * 512 + left) * 4, b = (y * 512 + right) * 4
+                for x in left...right {
+                    let i = (y * 512 + x) * 4, k = Double(x - left) / Double(right - left)
+                    let off = (0..<3).map { c in abs(Double(pixels[i + c]) - (Double(pixels[a + c]) * (1 - k) + Double(pixels[b + c]) * k)) }
+                    if off.reduce(0, +) > 75 { from = min(from, x); to = max(to, x) }
+                }
+            }
+            #expect(to > from, "no C in \(id).png")
+            let off = Double(from + to) / 2 - Double(tileFrom + tileTo) / 2
+            #expect(abs(off) <= 2, "\(id).png's C is \(off) px off the middle of its tile (\(from)…\(to) of \(tileFrom)…\(tileTo))")
+        }
+    }
+
+    /// Provok's icons grow their C 10 % about its own centre (500.5, 512), which is 11.5 px left of the tile's (512, 512;
+    /// Fluted Glass draws its strips inside translate(100 100), so 400.5 and 412). The C goes to the tile's centre as it
+    /// grows: Hologram's, Neon's and Fluted Glass's glows and strips are too busy to measure in their pictures.
+    @Test func provoksIconsGrowTheirCIntoTheMiddle() throws {
+        let folder = Self.root.appendingPathComponent("brand/arc-icons")
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".svg") }
+        #expect(names.count == 8)
+        let grow = #/translate\(([\d.]+) ([\d.]+)\) scale\(1\.1\) translate\(-([\d.]+) -([\d.]+)\)/#
+        for name in names {
+            let svg = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            let centre = name == "fluted-glass.svg" ? "412" : "512"
+            let matches = svg.matches(of: grow)
+            #expect(!matches.isEmpty, "\(name) doesn't grow its C")
+            let into = Set(matches.map { "(\($0.output.1), \($0.output.2))" })
+            #expect(into == ["(\(centre), \(centre))"], "\(name) grows its C into \(into.sorted()), not the tile's centre")
+        }
+    }
+
+    private static let root = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    /// An Icon Composer icon as macOS draws it in the Dock, 512 px, RGBA (scripts/render-icon-as-macos.sh).
+    private static func drawAsMacOS(_ icon: URL, to png: URL) throws -> [UInt8]? {
+        let process = Process()
+        process.executableURL = root.appendingPathComponent("scripts/render-icon-as-macos.sh")
+        process.arguments = [icon.path, png.path, "512"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 ? rgba(png) : nil
+    }
+
+    /// The first and last column of a 512 px picture's opaque tile.
+    private static func opaqueColumns(_ pixels: [UInt8]) -> (Int, Int)? {
+        let columns = (0..<512).filter { x in (0..<512).contains { y in pixels[(y * 512 + x) * 4 + 3] > 250 } }
+        guard let first = columns.first, let last = columns.last else { return nil }
+        return (first, last)
+    }
+
     /// A 512 px picture's RGBA bytes.
     private static func rgba(_ url: URL) -> [UInt8]? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),

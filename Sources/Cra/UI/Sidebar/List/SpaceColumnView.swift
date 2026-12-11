@@ -94,6 +94,9 @@ final class SpaceColumnView: NSView {
         favorites.layer?.add(still, forKey: Self.holdKey)
     }
 
+    /// The favorites' copy on this page shows (a settle hides the ones on pages it crosses, #1488).
+    var showsFavorites: Bool { !favorites.isHidden && favorites.alphaValue > 0 && favorites.frame.height > 1 }
+
     func endFavoritesHold() { favorites.layer?.removeAnimation(forKey: Self.holdKey) }
 
     /// How far right of their place the favorites show now, mid-hold.
@@ -576,6 +579,24 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) { commitRename() }
 }
 
+/// The native menu lives in a separate AppKit window. Moving into that window
+/// must not retract the floating sidebar that owns the menu.
+@MainActor
+final class SpaceContextMenu: NSMenu, NSMenuDelegate {
+    private weak var sidebar: FloatingSidebarPanel?
+
+    init(sidebar: FloatingSidebarPanel?) {
+        self.sidebar = sidebar
+        super.init(title: "")
+        delegate = self
+    }
+
+    required init(coder: NSCoder) { fatalError("Space menus are built from the current Space") }
+
+    func menuWillOpen(_ menu: NSMenu) { sidebar?.spaceMenuWillOpen(menu) }
+    func menuDidClose(_ menu: NSMenu) { sidebar?.spaceMenuDidClose(menu) }
+}
+
 /// Arc 1.171's space menu (SpaceMenu.swift), item for item (SpaceMenuLayout), for the space
 /// header's ••• and right-click, the list's empty part, the sidebar's top bar, the Library's Spaces
 /// page and the dock's icons (#339). `rename` renames in place, as the header's own menu does;
@@ -586,7 +607,7 @@ enum SpaceMenu {
                      from origin: SpaceMenuLayout.Origin = .header, rename: (() -> Void)? = nil) -> NSMenu? {
         guard let space = store.space(id) else { return nil }
         let isOpen = store.focusedSpaceID(window: ui.windowID) == id
-        let m = NSMenu()
+        let m = SpaceContextMenu(sidebar: anchor.window as? FloatingSidebarPanel)
         m.autoenablesItems = false
         let sections = SpaceMenuLayout.sections(spaceCount: store.orderedSpaces.count, incognito: store.isIncognito(space: id),
                                                 headerHidden: store.hidesSpaceHeader(id), from: origin)
