@@ -186,7 +186,7 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "folderPreviews", "fullscreenVideosOwnSpace", "hapticFeedbackOnReorder", "hapticFeedbackOnSpaceSwipe", "httpsOnly", "instantLinks", "keepInMenuBar", "littleWindowArchiveAfter",
         "littleWindowOnOptionCommandClick", "notifyMe", "notionCalendarPreviews", "outlookCalendarPreviews", "outlookMailPreviews", "littleWindowShortcutEverywhere", "liveCalendar", "mediaLibraryEnabled", "newTabButtonAtTop", "newTabsAtTop",
         "openLinksInForeground", "pageTopWindowDrag", "peekExpandInSourceTab", "peekInEveryTab", "peekLinksToOtherSites", "peekOnShiftClick",
-        "perfRecording", "powerSavingMode", "powerSavingOnBatteryOnly", "pullRequestPreviews", "recentPagesPreviews", "reopenClosedTabCurrentSpaceOnly", "reopenClosedTabKeepsSelection", "restoreWindows", "searchEngine", "searchSuggestions", "shareThemeWithWebsites",
+        "perfRecording", "powerSavingMode", "powerSavingOnBatteryOnly", "powerSavingLowBatteryOnly", "pullRequestPreviews", "recentPagesPreviews", "reopenClosedTabCurrentSpaceOnly", "reopenClosedTabKeepsSelection", "restoreWindows", "searchEngine", "searchSuggestions", "shareThemeWithWebsites",
         "sharedFavorites", "showSpaceHeaderOnSingleSpace", "showStatusBar", "showToolbar", "soundEffects", "splitMiddleClickAddsPane", "splitMorePanes", "splitGrid", "splitStacks",
         "startOnNewTab", "tabSleepAfter", "tabSleepOnMemoryPressure", "tabSleepTimerEnabled", "translateWithGoogle", "tidyDownloads",
         "tidyGroupNames", "groupAutoColor", "groupEmoji", "tidyTabTitles", "tidyTabs", "toolbarShowsFullURL", "warnBeforeQuitting", "websiteAppearance",

@@ -9,10 +9,10 @@
 //   swift scripts/make-app-icons.swift --icns
 // WebKit draws them so the ribbons' multiply blending survives (see brand/README.md).
 //   swift scripts/make-app-icons.swift
-// With --ios it renders the same four for the iPhone app instead: 1024 px, square and opaque
-// (iOS cuts the corners itself), into iOS/Cra/Resources/Assets.xcassets as the app icon's
-// alternates and the pictures the in-app icon picker shows. Segments isn't one of them: the iPhone
-// app's own icon is resources/AppIcon.icon (GitHub #952), pictured by scripts/render-app-icon-preview.sh.
+// With --ios it renders Midnight, Mono and Violet for the iPhone app instead: 1024 px, square and opaque,
+// into iOS/Cra/Resources/Assets.xcassets as the pictures the in-app icon picker shows. The icons themselves
+// are Icon Composer icons (GitHub #952, #1399), kept by scripts/render-app-icon-preview.sh, which also
+// pictures Segments.
 //   swift scripts/make-app-icons.swift --ios
 import AppKit
 import WebKit
@@ -42,12 +42,12 @@ let icons: [String: String] = [
         .replacingOccurrences(of: sand, with: ##"<stop offset="0" stop-color="#2c2e36"/><stop offset="1" stop-color="#16171b"/>"##)
         .replacingOccurrences(of: "mix-blend-mode:multiply", with: "mix-blend-mode:normal"),
     // The shadow follows the 12-wide ribbons here, not the 19-wide white edge.
-    "mono": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a84f8"/><stop offset="1" stop-color="#2f58d8"/></linearGradient></defs><rect width="64" height="64" rx="14.3" fill="url(#t)"/><g transform="translate(3.84 3.84) scale(0.88)">"##
+    "mono": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><defs><linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5a84f8"/><stop offset="1" stop-color="#2f58d8"/></linearGradient></defs><rect width="64" height="64" rx="14.3" fill="url(#t)"/><g transform="translate(6.88 3.84) scale(0.88)">"##
         + shadow.replacingOccurrences(of: #"stroke-width="19""#, with: #"stroke-width="12""#) + monoRibbons + "</g></svg>",
     // Arc's flat #100146 tile, with the edge in the #220a7e of the rim round Arc's mark. The
     // ribbons are isolated, so multiply darkens only where they overlap; against the dark
     // edge it would turn them almost black.
-    "violet": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14.3" fill="#100146"/><g transform="translate(3.84 3.84) scale(0.88)">"##
+    "violet": ##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><rect width="64" height="64" rx="14.3" fill="#100146"/><g transform="translate(6.88 3.84) scale(0.88)">"##
         + shadow + edge.replacingOccurrences(of: ##"stroke="#fff""##, with: ##"stroke="#220a7e""##)
         + #"<g style="isolation:isolate">"# + violetRibbons + "</g></g></svg>",
 ]
@@ -90,17 +90,13 @@ func writeIOS(_ id: String, _ cg: CGImage) {
     context.draw(cg, in: CGRect(x: 0, y: 0, width: 1024, height: 1024))
     let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
     let name = iosIconNames[id]!
-    let iconSet = iosCatalog.appendingPathComponent("\(name).appiconset")
     let preview = iosCatalog.appendingPathComponent("\(name)-Preview.imageset")
-    for folder in [iconSet, preview] { try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-    try! png.write(to: iconSet.appendingPathComponent("AppIcon.png"))
+    try! FileManager.default.createDirectory(at: preview, withIntermediateDirectories: true)
     try! png.write(to: preview.appendingPathComponent("icon.png"))
     let info = #"  "info" : { "author" : "xcode", "version" : 1 }"#
-    try! "{\n  \"images\" : [ { \"filename\" : \"AppIcon.png\", \"idiom\" : \"universal\", \"platform\" : \"ios\", \"size\" : \"1024x1024\" } ],\n\(info)\n}\n"
-        .write(to: iconSet.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
     try! "{\n  \"images\" : [ { \"filename\" : \"icon.png\", \"idiom\" : \"universal\" } ],\n\(info)\n}\n"
         .write(to: preview.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
-    print("wrote \(iconSet.path) and its preview")
+    print("wrote \(preview.path)")
 }
 
 final class Renderer: NSObject, WKNavigationDelegate {

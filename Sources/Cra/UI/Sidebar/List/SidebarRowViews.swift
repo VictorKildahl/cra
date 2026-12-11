@@ -1138,10 +1138,11 @@ class SidebarRowView: NSView {
         // The click that brought Cra forward from behind another app only does that, as Arc's does (#1015). macOS made
         // Cra active before or after handing it over, so it switched the tab on most such clicks and not on others.
         // Settings ▸ Tabs ▸ "Switch tabs from behind other apps" opens the row on that click too.
-        if event.type == .leftMouseDown, window is FloatingSidebarPanel, !TestGesture.posted(event) {
+        if event.type == .leftMouseDown, let panel = window as? FloatingSidebarPanel, !TestGesture.posted(event) {
             // The floating sidebar's panel never makes Cra active itself: its click while another app is in front goes as
-            // on the docked sidebar, bringing Cra forward and opening the row only with the setting on (#1070).
-            let click = PageFirstClick.floatingSidebarClick(craIsActive: NSApp.isActive, switchFromBehind: switchesFromBehind)
+            // on the docked sidebar, bringing Cra forward and opening the row only with the setting on (#1070). The panel
+            // brings Cra forward on the press now (#1491), so the row asks whether Cra was in use before it did.
+            let click = PageFirstClick.floatingSidebarClick(craIsActive: panel.craWasActiveAtPress, switchFromBehind: switchesFromBehind)
             if click.bringsCraForward {
                 window?.parent?.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
@@ -2137,6 +2138,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private var renameField: NSTextField?
     private var accessory: NSView?
     private var header = TabGroupCards.header(.folder, expanded: false, cards: false)
+    private var group = TabGroupCards.Group.folder
+    /// Arc's − "Close This Folder" shows under the pointer (TabGroupCards.closesTabsInSight, #1493).
+    private var closesInSight = false
     /// On cards, a group's icon in the glyph's place (GroupIcon), made when a group first shows one.
     private var favicon: SidebarFaviconView?
     /// The name's weight as drawn: Arc's medium, or Dia's semibold on cards.
@@ -2171,8 +2175,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
         model = m
         if toggled, m.expanded { FolderPreviewController.shared.folderDidExpand(m.id) }
-        header = TabGroupCards.header(m.live ? .liveFolder : m.linkGroup ? .linkGroup : .folder, expanded: m.expanded, cards: m.cards,
-                                      belowLine: m.belowLine)
+        group = m.live ? .liveFolder : m.linkGroup ? .linkGroup : .folder
+        header = TabGroupCards.header(group, expanded: m.expanded, cards: m.cards, belowLine: m.belowLine)
         let emblem: FolderEmblem? = m.live
             ? m.liveIcon.map { FolderEmblem(image: $0, coloring: .template) }
             : m.symbol.flatMap { pick in
@@ -2243,10 +2247,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     /// A live folder's refresh button (spinner while it runs, warning after a failure);
     /// a ⌘-click group's ✕ on hover, Tidy's, which closes its tabs (Discussion #1104);
-    /// a closed folder's tab count on hover, which Dia's header doesn't have.
+    /// Arc's − on a closed folder that keeps tabs in sight (#1493); a closed folder's tab count on hover, which Dia's
+    /// header doesn't have.
     private func rebuildAccessory() {
         accessory?.removeFromSuperview()
         accessory = nil
+        closesInSight = false
         guard let m = model, let list else { return }
         let id = m.id
         let hover = isHovered && !m.editing
@@ -2276,6 +2282,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
             }
         } else if hover && header.close {
             accessory = closeButton(id, removes: m.cards && !m.linkGroup, list: list)
+        } else if hover && TabGroupCards.closesTabsInSight(group, expanded: m.expanded, cards: m.cards, inSight: m.peeked) {
+            accessory = closeInSightButton(id, list: list)
+            closesInSight = true
         } else if hover && !m.expanded && header.countOnHover {
             let l = NSTextField.sidebarLabel(size: 11, weight: .medium)
             l.stringValue = "\(m.tabCount)"
@@ -2303,12 +2312,23 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         return close
     }
 
-    /// cra://debug?pressGroupClose=: the ✕ under the pointer pressed, as a click on it does. False when the row has none.
+    /// Arc's − on a closed folder, "Close This Folder" (#1493): a tab's 24 pt close button with its − mark, in the place a
+    /// tab's − takes; the tabs the folder keeps in sight close as each one's − would (SpaceListView.closeTabsInSight).
+    private func closeInSightButton(_ id: UUID, list: SpaceListView) -> SidebarGlyphButton {
+        let close = SidebarGlyphButton(symbol: "minus", size: 24, iconSize: 13, help: "", colors: colors) { [weak list] in
+            list?.closeTabsInSight(of: id)
+        }
+        close.setCloseMark(minus: true, help: "Close This Folder")
+        return close
+    }
+
+    /// cra://debug?pressGroupClose=: the ✕ (or Arc's −, #1493) under the pointer pressed, as a click on it does. False when
+    /// the row has none.
     func debugPressClose() -> Bool {
         let resting = isHovered
         isHovered = true
         let button = accessory as? SidebarGlyphButton
-        let pressed = header.close && button != nil
+        let pressed = (header.close || closesInSight) && button != nil
         if pressed { button?.action() }
         isHovered = resting
         return pressed
@@ -2326,9 +2346,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         var right = bounds.width
         if let a = accessory {
             let s = a.frame.size
-            // A live folder's button and a ⌘-click group's ✕ are centred over its tabs' unread dots and close buttons
-            // (17 pt in).
-            right -= (m.live || header.close ? 4 : 8) + s.width
+            // A live folder's button, a ⌘-click group's ✕ and Arc's − (#1493, 24 pt as a tab's) are centred over its
+            // tabs' unread dots and close buttons (17 pt in).
+            right -= (m.live || header.close ? 4 : closesInSight ? 5 : 8) + s.width
             a.frame = NSRect(x: right, y: (h - s.height) / 2, width: s.width, height: s.height)
             right -= 11
         }
@@ -2447,6 +2467,9 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         return GroupChevronView.readout(m.title, dia: header.chevron != nil, icon: favicon ?? glyph, label: titleLabel,
                                         chevron: chevron, row: self, count: count, hover: hover)
     }
+
+    /// cra://debug?groupNamesAfterHover= (#1479): the name's width back after the pointer came and went.
+    var debugNameAfterHover: String? { model.map { GroupNameHoverReadout.line($0.title, row: self, label: titleLabel) } }
 
     /// cra://debug?folderGlyphs=: "<title>=folder|inside:<pick>|replaced:<pick>", the folder glyph as drawn and the pick it
     /// draws (FolderIconLook), or "<title>=none" while a group's icon on cards takes its place.
@@ -4048,9 +4071,12 @@ final class GroupHeaderRowView: SidebarRowView {
             buttons = (header.createFolder ? [folder] : []) + (header.close ? [close] : [])
             buttons.forEach(addSubview)
             needsLayout = true
-        } else if !isHovered {
+        } else if !isHovered, !buttons.isEmpty {
             buttons.forEach { $0.removeFromSuperview() }
             buttons = []
+            // The name takes back the room the buttons had: it stayed cut short ("Mu…") until the sidebar was shown
+            // again (#1479).
+            needsLayout = true
         }
     }
 
@@ -4106,6 +4132,9 @@ final class GroupHeaderRowView: SidebarRowView {
         return (m.title, titleLabel.textColor, chevron?.debugTone, box, rest)
     }
 
+    /// cra://debug?groupNamesAfterHover= (#1479): the name's width back after the pointer came and went.
+    var debugNameAfterHover: String? { model.map { GroupNameHoverReadout.line($0.title, row: self, label: titleLabel) } }
+
     /// cra://debug?groupHeaders=: this header as drawn (GroupChevronView.readout), its hover buttons read from the row
     /// with the pointer put on it for the moment of the readout.
     var debugHeader: String? {
@@ -4126,6 +4155,26 @@ final class GroupHeaderRowView: SidebarRowView {
         close?.action()
         isHovered = resting
         return close != nil
+    }
+}
+
+/// cra://debug?groupNamesAfterHover= (#1479): "<title>=kept" when a group header's name is as wide after the pointer came
+/// onto its row and left as before, laid out as AppKit lays it out (only what asked for layout), else "<title>=narrowed".
+@MainActor
+enum GroupNameHoverReadout {
+    static func line(_ title: String, row: SidebarRowView, label: NSTextField) -> String {
+        let resting = row.isHovered
+        row.isHovered = false
+        row.layoutSubtreeIfNeeded()
+        let before = label.frame.width
+        row.isHovered = true
+        row.layoutSubtreeIfNeeded()
+        row.isHovered = false
+        row.layoutSubtreeIfNeeded()
+        let after = label.frame.width
+        row.isHovered = resting
+        row.layoutSubtreeIfNeeded()
+        return "\(title)=" + (after < before - 0.5 ? "narrowed" : "kept")
     }
 }
 

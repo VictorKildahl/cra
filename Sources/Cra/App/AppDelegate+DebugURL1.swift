@@ -609,6 +609,27 @@ extension AppDelegate {
             CraLog.note("folder cards \(label): \(SpaceListView.debugFolderCards(ui: main.sidebarUI) ?? "no list")")
             return true
         }
+        // folderCardLag=<label>&close=<tab title> (#1477): closes that tab, then reads every frame for half a second how far
+        // the folder cards drawn trail their folders' rows as the list shifts: "folder card lag <label>: max <pt> pt over <n>
+        // frames", 0 while each card moves with its folder.
+        if let label = dict["folderCardLag"] {
+            if let title = dict["close"], let id = store.allTabs().first(where: { $0.tab?.savedTitle == title })?.id {
+                store.archiveTab(id, reason: .manual)
+            }
+            let ui = main.sidebarUI
+            var worst: CGFloat = 0, frames = 0
+            let scheduler = LiveScheduler.shared
+            let start = scheduler.now
+            var sampling: ScheduledWork?
+            sampling = scheduler.every(1.0 / 120) {
+                if let lag = SpaceListView.debugFolderCardLag(ui: ui) { worst = max(worst, lag); frames += 1 }
+                guard scheduler.now.timeIntervalSince(start) > 0.5 else { return }
+                sampling?.cancel()
+                sampling = nil
+                CraLog.note("folder card lag \(label): max \(Int(worst.rounded())) pt over \(frames) frames")
+            }
+            return true
+        }
         // groupRows=<label>: "group rows <label>: <row> d<depth>, …", the shown list's item rows and how deep each sits, a
         // Tidy Tabs header with " glyph=open|closed|none" (#1093).
         if let label = dict["groupRows"] {
@@ -638,6 +659,12 @@ extension AppDelegate {
         // "Project[dia icon=1 semibold 12 h32 chevron=open+4 count=0 hover=none]".
         if let label = dict["groupHeaders"] {
             CraLog.note("group headers \(label): \(SpaceListView.debugGroupHeaders(ui: main.sidebarUI) ?? "no list")")
+            return true
+        }
+        // groupNamesAfterHover=<label>: "group names after hover <label>: Reading=kept Project=narrowed …", each folder and
+        // Tidy Tabs header's name after the pointer came onto its row and left: as wide as before, or cut short (#1479).
+        if let label = dict["groupNamesAfterHover"] {
+            CraLog.note("group names after hover \(label): \(SpaceListView.debugGroupNamesAfterHover(ui: main.sidebarUI) ?? "no list")")
             return true
         }
         // pressGroupClose=<title>: "group close <title>: pressed|no close|no header|no list", the ✕ on that folder's or

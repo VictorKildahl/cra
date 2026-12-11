@@ -1,0 +1,10 @@
+# A scenario's downloads land in its own data folder (home/Downloads), not in the Downloads folder of whoever runs
+# it. Only scenarios marked `home` had a throwaway Downloads folder; the rest saved into the real ~/Downloads, which
+# filled with away.bin, here.bin and tree_01.3mf from test copies (9 Dec 2026). scenario.sh now gives every run
+# CRA_TEST_DOWNLOADS_DIR, which Cra takes as its Downloads folder (DownloadsFolder in CraCore). This one has no `home`.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='data:text/plain,stays-in-the-run',a.download='cra-download-stays-in-run.txt',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))","userGesture":true}
+expect-log Download finished from a data: address
+expect-file home/Downloads/cra-download-stays-in-run.txt ^stays-in-the-run$

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// Inference deliberately ignores cancellation and can finish in any order.
@@ -138,6 +139,7 @@ enum TidyDownloadsServiceTests {
         try await replacementDuringEligibility(root)
         try await replacementDuringInference(root)
         try await destinationCallbackOwnership(root)
+        await savePanelGoesOnTheLittleWindow()
         try await replacementBeforeSnapshot(root)
         try await missingSnapshotCanRetry(root)
         try await replacementAtMove(root)
@@ -266,6 +268,36 @@ enum TidyDownloadsServiceTests {
                 precondition(f.service.card?.historyID == replacement?.id)
             }
         }
+    }
+
+    /// A titled panel that takes main, as a Little Window does (LittleWindow).
+    private final class MainPanel: NSPanel {
+        override var canBecomeMain: Bool { true }
+    }
+
+    // promise: #1459
+    /// The save panel of a profile that asks where to save goes on a window of Cra's on the Space in front, a Little
+    /// Window too: NSApp.orderedWindows leaves panels out, so with Cra in the background (a click in a Little Window
+    /// doesn't bring it forward) the sheet went on the browser window, full screen on its own Space, and that Space came
+    /// forward (#1459). A page's window is a child: the sheet goes on the window it belongs to. No window: a panel of
+    /// its own.
+    @MainActor private static func savePanelGoesOnTheLittleWindow() {
+        _ = NSApplication.shared
+        precondition(DownloadDestinations.sheetWindow() == nil, "no window of Cra's on screen: the panel opens on its own")
+        let little = MainPanel(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 300),
+                               styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        little.isReleasedWhenClosed = false
+        let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 260),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        page.isReleasedWhenClosed = false
+        little.orderFront(nil)
+        little.addChildWindow(page, ordered: .above)
+        defer {
+            little.removeChildWindow(page)
+            page.orderOut(nil)
+            little.orderOut(nil)
+        }
+        precondition(DownloadDestinations.sheetWindow() === little, "the Little Window, a panel, takes the save panel")
     }
 
     private static func destinationCallbackOwnership(_ root: URL) async throws {

@@ -7,9 +7,10 @@ import Foundation
 /// (`com.apple.metadata:kMDItemIsScreenCapture`); Cra finds the marked files through Spotlight, so
 /// nothing reads the Desktop folder to list them, and no other picture in the folder shows.
 ///
-/// The Library button's "Show media" menu ticks Screenshots for this too (Arc's
-/// `HomeBadgingSourcePreference`), on by default; Library ▸ Media's own Show Media switch doesn't
-/// hold it back. A screenshot taken off with Hide from Cra stays off, here and on Library ▸ Media.
+/// Arc listed them only once Library ▸ Media was on (its `isOnboardedToMediaPage`, off in a new
+/// Arc, #1468): until Show Media is pressed the list holds downloads alone. The Library button's
+/// "Show media" menu ticks Screenshots for this too (Arc's `HomeBadgingSourcePreference`), on by
+/// default. A screenshot taken off with Hide from Cra stays off, here and on Library ▸ Media.
 public enum ScreenshotFeed {
     /// How long a screenshot stays in the list: the ones taken in the last day.
     public static let window: TimeInterval = 24 * 60 * 60
@@ -28,8 +29,11 @@ public enum ScreenshotFeed {
         }
     }
 
-    /// Whether the list shows screenshots at all: the "Show media" menu's Screenshots tick.
-    public static func enabled(folders: [MediaLibrary.Folder]) -> Bool { folders.contains(.screenshots) }
+    /// Whether the list shows screenshots at all: Library ▸ Media is on (Show Media pressed) and the
+    /// "Show media" menu ticks Screenshots.
+    public static func enabled(_ settings: AppSettings) -> Bool {
+        settings.mediaLibraryEnabled && settings.mediaFolders.contains(.screenshots)
+    }
 
     /// The screenshots the list shows, as finished-file rows, newest last: marked files of a
     /// screenshot's kind, taken in the last `window` (none from the future, as a clock change can

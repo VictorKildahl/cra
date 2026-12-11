@@ -54,3 +54,10 @@ layer_backdrop_reason() {
   [[ "&${CRA_FLAGS:-}&" == *"&backdrop=material&"* ]] || return 1
   sed -n 's/^requires layer-backdrop  *//p' "$1" | head -1 | grep .
 }
+
+# Whether `scenario.sh all` may run it beside others (CRA_LANES): not one that takes the screen, serves a fixed port or
+# compares snapshots, nor one that "requires alone <why>": what it measures (frames, helpers reaped, a core's worth of
+# CPU, focus) goes wrong while two other Cras share GitHub's virtual Mac, though it passes there by itself.
+runs_in_lane() {
+  ! grep -qE '^(requires screen|requires alone |port |snapshot)' "$1"
+}

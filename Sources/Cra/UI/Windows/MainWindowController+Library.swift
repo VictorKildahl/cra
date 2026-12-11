@@ -84,8 +84,8 @@ extension MainWindowController {
             return true
         case .exitFullscreen:
             CraLog.note("window escape: leaves full screen, \(from)")
-            // The hint goes with full screen: it would stay a few seconds where the full-screen window's corner was.
-            toast.dismiss()
+            // The hint goes with full screen, at once as the window starts out (windowWillExitFullScreen): it would
+            // stay a few seconds where the full-screen window's corner was.
             window.toggleFullScreen(nil)
             return true
         }
@@ -107,6 +107,7 @@ extension MainWindowController {
         sidebarUI.lastLibraryPage = page
         let opening = sidebarUI.libraryPage == nil
         let resize = !opening && sidebarUI.libraryPage.map(libraryWidth) != libraryWidth(page)
+        if sidebarUI.libraryPage != page { dismissSpaceStyleEditor() }
         withAnimation(.easeOut(duration: 0.05)) { sidebarUI.libraryPage = page }
         if resize {
             shell.sidebarWidth = libraryWidth(page)
@@ -142,6 +143,7 @@ extension MainWindowController {
 
     func closeLibrary() {
         guard sidebarUI.libraryPage != nil else { return }
+        dismissSpaceStyleEditor()
         withAnimation(.easeOut(duration: 0.1)) { sidebarUI.libraryPage = nil }
         shell.sidebarResizable = true
         let width = CGFloat(store.prefs.sidebarWidth)
@@ -286,7 +288,7 @@ extension MainWindowController {
             // While a space is being made in it (Arc's Create a Space page), it stays.
             if self?.sidebarUI.spaceCreation != nil { return true }
             // And while Edit Theme Color… is open beside it, whose changes it shows (#1144).
-            if self?.window?.childWindows?.contains(where: { $0 is StyleEditorPanel && $0.isVisible }) == true { return true }
+            if self?.window?.childWindows?.contains(where: { ($0 as? StyleEditorPanel).map { !$0.isClosing && $0.isVisible } == true }) == true { return true }
             // Its address being edited keeps it too: Arc's panel hanging from it (#691), or in place (#692).
             let addressOpen = (self?.commandBar.isOpen == true && self?.commandBar.compact == true)
                 || (self?.shell.sidebarHost as? SidebarView)?.isEditingAddress == true
@@ -671,6 +673,7 @@ extension MainWindowController {
     /// Landed from a hidden sidebar: the floating sidebar is out of sight by now, so the sidebar goes
     /// home and docks with the Library in it, where the swipe left it. Leaving it hides the sidebar again.
     private func landLibraryFromHidden(_ view: LibraryView, page: LibraryPage, width: CGFloat) {
+        dismissSpaceStyleEditor()
         var instant = Transaction()
         instant.disablesAnimations = true
         floatingSidebar?.hide(animated: false)
@@ -854,6 +857,10 @@ extension MainWindowController {
     }
 
     private func settleLibrary(from r: CGFloat, velocity: CGFloat, to target: CGFloat) {
+        // Arc begins pulling in the editor on a committed release, while the Library is still
+        // moving. Waiting for finishLibrarySwipe left it full-size over an almost-open Library.
+        // A release back to the same surface (a cancelled swipe) keeps the editor.
+        if (target >= 1) != (sidebarUI.libraryPage != nil) { dismissSpaceStyleEditor() }
         libraryMaskTrailFrames = 0
         librarySettleFrames = 0
         let clock = SettleClock(started: CACurrentMediaTime())
@@ -923,6 +930,7 @@ extension MainWindowController {
         if target >= 1 {
             let page = sidebarUI.libraryPage ?? sidebarUI.libraryRevealPage
             if sidebarUI.libraryPage == nil {
+                dismissSpaceStyleEditor()
                 sidebarUI.lastLibraryPage = page
                 sidebarUI.downloadsListOpen = false
                 commandBar.close()
@@ -933,6 +941,7 @@ extension MainWindowController {
             width = libraryWidth(page)
         } else {
             if sidebarUI.libraryPage != nil {
+                dismissSpaceStyleEditor()
                 withTransaction(instant) { sidebarUI.libraryPage = nil }
                 shell.sidebarResizable = true
                 currentBrowser?.setFocused(true)
@@ -1265,7 +1274,7 @@ extension MainWindowController {
 
     /// The theme editor and the icon picker the page opened.
     func closeCreationPanels() {
-        window?.childWindows?.first(where: { $0 is StyleEditorPanel })?.close()
+        window?.childWindows?.compactMap { $0 as? StyleEditorPanel }.first(where: { !$0.isClosing })?.close()
         (shell.sidebarHost as? SidebarView)?.closeSpaceCreationPopovers()
     }
 

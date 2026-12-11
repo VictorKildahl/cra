@@ -156,17 +156,16 @@ final class SpacePagerView: NSView {
         }
     }
 
-    /// A settle from the page beside `index` that shows the same favorites: only the landing page's copy shows, and
-    /// it runs the strip's spring backwards, so on screen the tiles stay still (#154).
+    /// A settle onto `index` across pages that all show its favorites (the one beside it, or every page a jump past the
+    /// next space crosses, #1488): only the landing page's copy shows, and it runs the strip's spring backwards, so on
+    /// screen the tiles stay still (#154).
     private func holdFavoritesStill(index: Int, from x: CGFloat, spring: CASpringAnimation) -> Bool {
         let ids = store.pagedSpaces(window: ui.windowID).map(\.id)
-        let beside = x > 0 ? index - 1 : index + 1
-        guard ids.indices.contains(index), ids.indices.contains(beside),
-              let list = store.space(ids[index])?.favoritesContainerID,
-              list == store.space(ids[beside])?.favoritesContainerID,
-              let landing = columns[ids[index]],
-              let other = columns[ids[beside]] else { return false }
-        other.holdFavorites(shift: 0, shown: false)
+        guard placedWidth > 0, ids.indices.contains(index),
+              let crossed = SpaceSettleFavorites.held(from: Double(CGFloat(index) - x / placedWidth), to: index,
+                                                      lists: ids.map { store.space($0)?.favoritesContainerID }),
+              let landing = columns[ids[index]] else { return false }
+        for i in crossed where i != index { columns[ids[i]]?.holdFavorites(shift: 0, shown: false) }
         landing.holdFavorites(shift: 0, shown: true)
         landing.holdFavoritesStill(against: spring, from: x)
         return true
@@ -273,6 +272,12 @@ final class SpacePagerView: NSView {
            let landing = columns[ids[settling.index]] {
             let drift = abs(settleOffset + landing.favoritesHoldOffset)
             CraLog.note("space settle: the shared favorites stood \(Int(drift.rounded())) pt from their place, the strip \(Int(abs(settleOffset).rounded())) pt from its page")
+            // One copy on screen: a jump past the next space left the starting page's sliding out under it (#1488).
+            let x = strip.frame.minX + settleOffset
+            let copies = columns.values
+                .filter { $0.showsFavorites && $0.frame.minX + x + $0.favoritesHoldOffset < bounds.width
+                    && $0.frame.maxX + x + $0.favoritesHoldOffset > 0 }.count
+            CraLog.note("space settle: \(copies) of the shared favorites' copies showed")
         }
     }
 

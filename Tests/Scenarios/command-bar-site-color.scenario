@@ -1,4 +1,4 @@
-# promise: #457
+# promise: #457 #1478
 # Settings ▸ Advanced ▸ Command bar ▸ "Fill the command bar with the site’s color" (#457, not in Arc): Tab on
 # "youtube" fills the bar with YouTube's red at ScopedSearchFill's rule, (75,35,35) on a dark bar and
 # (246,223,223) on a light one. Backspace out of the search gives the bar its own fill back. X (black) has no

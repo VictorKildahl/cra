@@ -1,0 +1,32 @@
+# A click on Picture in Picture's window with Cra's browser window on another AeroSpace workspace. AeroSpace parks the
+# windows of a workspace left in a corner of the display, 1 pt of them showing, under the other apps' parked windows.
+# Cra came forward for the click (#741) with that window ordered out as one behind another app's (#1411); AeroSpace
+# counted it as closed, and when it came back in took it for a new window and put it on the workspace in use. A window
+# off the displays can't come up over the app the user is in, so it stays where it is (the debug cover window that took
+# the keys may still go behind, as any covered window of Cra's does). The window is parked as
+# AeroSpace does (cra://debug?coverWindow=park) and another app's window lies over it; a test copy stays behind the
+# user's apps, so the activation is left out and what goes behind is read in the log, as in
+# pip-press-settings-stays-behind.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.getElementById('v').requestPictureInPicture().then(()=>'pip:open')","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:open"
+wait 1
+cra://debug?coverWindow=park
+expect-log cover window: parked at
+wait 1
+# Another app's window over the parked one, as the other apps' parked windows lie over it.
+cover
+wait 1
+
+cra://debug?pipClick=1&behind=1
+expect-log pip: a press on the window brings Cra forward \(#741\)
+expect-log pip: behind while Cra comes forward:
+reject-log pip: behind while Cra comes forward: .*CraWindow
+wait 1
+cra://debug?coverWindow=off

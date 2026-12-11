@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.setActivationPolicy(.regular)
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
+        DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()
@@ -94,7 +95,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PictureInPictureChrome.shared.windowsComingForward = {
             // A second press before the first has landed picks its windows afresh: held back, none would count.
             CraWindow.stayBehindWhileComingForward = false
-            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen())
+            let behind = BrowserWindowsBehind(forPictureInPicture: NSApp.windows, stack: StackedWindow.onScreen(),
+                                              displays: MainWindowController.activeDisplayBounds())
             CraLog.note("pip: behind while Cra comes forward: \(behind.names)")
             CraWindow.stayBehindWhileComingForward = true
             behind.takeOut()
@@ -212,7 +214,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     boosts.compactMap(\.tint?.engineString).last)
         }
         BoostStore.changed = { [weak self] host in for m in self?.mainWindows ?? [] { m.browsers.reapplyBoosts(host: host) } }
-        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0) }
+        // A window quit in full screen goes back there before it is on screen, as ⌘N's new window does (#1318). Shown
+        // windowed first, it got a Space of its own on macOS 27 that the entry then left behind: a black "Cra" in Mission
+        // Control for each such window, every launch (#1467).
+        mainWindows = store.prefs.windows.map { MainWindowController(app: self, session: $0, restoring: !needsOnboarding) }
         followKeyWindow()
         observeFlippingRows()
         observeUpdateNotice()
@@ -395,6 +400,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         NSApp.terminate(nil)
     }
 
+    /// The window material and editor controls can change in the same frame.
+    /// Chromium still receives its preference through the observer; updating all
+    /// its pages must not hold up the chrome on the first frame of an editor press.
+    func stageWebsiteAppearanceChrome(_ appearance: WebsiteAppearance) {
+        SystemAppearance.shared.setForced(appearance.forcesDark)
+        let native = appearance.forcesDark.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
+        if NSApp.appearance?.name != native?.name { NSApp.appearance = native }
+    }
+
     /// Third-party ad and tracker blocking (Settings > Privacy, Dia's onboarding
     /// checkbox). The bundled list (resources/blocklist) and the lists added in Settings (#507)
     /// are read off the main thread; the switch and the lists follow the settings live, no restart.
@@ -415,16 +429,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // View ▸ Appearance: pages, and the browser itself as in Arc (its windows, menus, command bar
         // and Auto space themes follow NSApp's appearance), before the first window is made (#362).
         observeChanges(of: { [store] in store.settings.websiteAppearance }) { [weak self] appearance in
+            self?.stageWebsiteAppearanceChrome(appearance)
             CraCEFRuntime.setWebsiteAppearance(appearance.chromiumMode)
-            NSApp.appearance = appearance.forcesDark.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
-            // And every space's sidebar, its own Light or Dark included, as Arc's one setting does (#700).
-            SystemAppearance.shared.setForced(appearance.forcesDark)
             self?.mainWindows.forEach { $0.refresh() }
         }
         // Pages in Safari's engine see the websites' Light or Dark, as Chromium's do, not the space's colour (#1449).
+        // A live repaint can change the page's actual top edge without navigation.
+        var previousPagesDark: Bool?
         observeChanges(of: { [store] in
             store.settings.websiteAppearance.pagesDark(macDark: SystemAppearance.shared.macOSDark)
-        }) { WebKitBrowser.pagesDark = $0 }
+        }) { [weak self] dark in
+            let previous = previousPagesDark
+            previousPagesDark = dark
+            WebKitBrowser.pagesDark = dark
+            guard let previous, previous != dark else { return }
+            self?.mainWindows.forEach { $0.browsers.websiteAppearanceDidChangeForToolbar() }
+        }
         // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
         observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
             DarkWebsitesSetting.apply(store: store)

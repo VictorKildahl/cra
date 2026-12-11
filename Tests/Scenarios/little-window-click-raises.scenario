@@ -2,6 +2,7 @@
 # A Little Window behind another app's window (`cover`, as Slack in the report) comes to the front when it is
 # clicked, as in Arc. It is a non-activating panel: macOS let the click through without letting Cra come
 # forward, and the window stayed behind the other app (GitHub #641).
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
 pace 0.5

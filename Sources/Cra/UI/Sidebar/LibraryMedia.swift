@@ -16,7 +16,7 @@ final class MediaScanner {
         switch folder {
         case .documents: return fm.urls(for: .documentDirectory, in: .userDomainMask).first
         case .desktop: return fm.urls(for: .desktopDirectory, in: .userDomainMask).first
-        case .downloads: return fm.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        case .downloads: return DownloadsFolder.current
         case .screenshots:
             // macOS's screenshot folder (Screenshot ▸ Options ▸ Save to), the Desktop by default.
             let set = UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location")

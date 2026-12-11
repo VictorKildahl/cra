@@ -113,6 +113,17 @@ final class JSONStore<T: Codable> {
         persistenceQueue.sync { write(value) }
     }
 
+    /// Deletes the file and its .bak, after any write in flight; a save still waiting out its delay never writes.
+    func remove() {
+        pending?.cancel()
+        pending = nil
+        let url = url
+        persistenceQueue.async {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: url.appendingPathExtension("bak"))
+        }
+    }
+
     /// Writes a save still waiting out its delay now, after any write in flight, as saveNow does: a test that reads the
     /// file next, as a relaunch would, waits for nothing.
     func flush() {
