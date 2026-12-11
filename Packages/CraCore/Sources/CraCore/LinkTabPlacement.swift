@@ -81,7 +81,7 @@ public enum LinkTabPlacement {
         for (index, id) in parent.children.enumerated() {
             guard let row = item(id), listRoots(of: row).contains(where: { item($0)?.tab?.referrerID.map(roots.contains) == true })
             else { continue }
-            if newest.map({ row.createdAt >= $0.row.createdAt }) ?? true { newest = (index, row) }
+            if newest.map({ row.createdAt.isAtOrAfter($0.row.createdAt) }) ?? true { newest = (index, row) }
         }
         guard let newest else { return nil }
         return afterList(of: roots.union(listRoots(of: newest.row)), in: parent, from: newest.index + 1, item: item)
