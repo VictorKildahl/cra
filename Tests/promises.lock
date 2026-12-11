@@ -3312,6 +3312,9 @@
 #1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
 #1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
+#1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
+#1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
+#1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd
 #1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
 #1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
