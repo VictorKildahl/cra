@@ -3316,6 +3316,8 @@
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
 #1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
 #1543  Tests/Scenarios/command-bar-manage-passwords.scenario  ee8df9a55e84
+#1544  Packages/CraCore/Tests/CraCoreTests/ReloadMenuRowsTests.swift::developerModeMenuStartsWithArcsRows  a34c00535e68
+#1544  Tests/Scenarios/dev-reload-menu.scenario  e359497f06f2
 #1545  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinksPeekHostsTheEnginesPage  90390db9dd50
 #1545  Tests/BrowserManagerLifecycleTests.swift::newTabLinkPageCase  fd289704c335
 #1545  Tests/Scenarios/pinned-peek-keeps-referrer.scenario  d768cecb1f54

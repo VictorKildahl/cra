@@ -872,6 +872,9 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 let glyph = sidebar?.debugReloadGlyph ?? "-"
                 CraLog.note("dev refresh \(label): checked=\(checked) glyph=\(glyph)")
+                // The ⌄'s rows as the menu draws them, a separator as "—" (#1544).
+                let rows = menu.items.map { $0.isSeparatorItem ? "—" : $0.title }.joined(separator: "|")
+                CraLog.note("dev refresh \(label) menu: chevron=\(sidebar?.debugDevChevron == true) rows=\(rows)")
             }
             return true
         }
