@@ -73,9 +73,11 @@ cra://debug?windowState=late
 expect-log window state late: main0 fullscreen=1
 
 # Then the next press, while the hint shows, leaves full screen, and the hint goes with it rather than stay where the
-# full-screen window's corner was (it would show for another few seconds).
+# full-screen window's corner was (it would show for another few seconds). It is gone before the window starts out:
+# a hint still fading as a child window then showed as a small dark square in macOS's way out (Victor, 10 Dec 2026).
 cra://debug?key=%1B,53,0&page=1
 wait 1
+expect-log full screen: leaving, toast none$
 cra://debug?toastShown=gone
 expect-log toast shown gone: no
 wait 2

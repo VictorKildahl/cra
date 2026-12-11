@@ -3,8 +3,8 @@ import Observation
 
 /// Puts the screenshots the system takes into the downloads list by themselves, as Arc's Library
 /// button did (`ScreenshotFeed`). Spotlight finds them by macOS's screen-capture mark, live, in the
-/// home folder and the screenshot folder (Screenshot ▸ Options ▸ Save to). Cra reads no folder to
-/// list them, so a launch asks macOS for nothing (#757).
+/// folders Arc watches for them: the screenshot folder (Screenshot ▸ Options ▸ Save to), the Desktop,
+/// Documents and Downloads. Cra reads no folder to list them, so a launch asks macOS for nothing (#757).
 @MainActor
 final class ScreenshotWatcher {
     static let shared = ScreenshotWatcher()
@@ -13,6 +13,8 @@ final class ScreenshotWatcher {
     private var observers: [NSObjectProtocol] = []
     private weak var store: SidebarStore?
     private var shots: [ScreenshotFeed.Shot] = []
+    /// Scenarios' screenshots, as Spotlight would report them (cra://debug?spotlitScreenshot=, #1468).
+    private var testShots: [ScreenshotFeed.Shot] = []
     private var refresh: ScheduledWork?
     private var scheduler: Scheduler = LiveScheduler.shared
 
@@ -25,22 +27,23 @@ final class ScreenshotWatcher {
             store.settings.mediaHidden.append(path)
         }
         observeChanges(of: { [weak store] in
-            Pair(folders: store?.settings.mediaFolders ?? [], hidden: store?.settings.mediaHidden ?? [])
+            Pair(on: store.map { ScreenshotFeed.enabled($0.settings) } ?? false, hidden: store?.settings.mediaHidden ?? [])
         }) { [weak self] pair in
-            self?.settingsChanged(folders: pair.folders)
+            self?.settingsChanged(on: pair.on)
         }
         // The list's day moves on: what aged out leaves it.
         refresh = scheduler.every(15 * 60) { [weak self] in self?.publish() }
     }
 
     private struct Pair: Equatable {
-        var folders: [MediaLibrary.Folder]
+        var on: Bool
         var hidden: [String]
     }
 
-    private func settingsChanged(folders: [MediaLibrary.Folder]) {
-        if ScreenshotFeed.enabled(folders: folders) {
-            if query == nil { restartQuery() } else { publish() }
+    private func settingsChanged(on: Bool) {
+        if on {
+            // A screenshot hidden just now gives its place in the update's cut to the next one (ScreenshotFeed.shots).
+            if query == nil { restartQuery() } else { collect() }
         } else {
             stopQuery()
             publish()
@@ -55,7 +58,9 @@ final class ScreenshotWatcher {
     private var askedThisLaunch = false
 
     func libraryOpened() {
-        guard !askedThisLaunch, let store, ScreenshotFeed.enabled(folders: store.settings.mediaFolders),
+        // The query keeps the folders it started with; the screenshot folder may have moved, or a folder come or gone.
+        if let query, Self.paths(Self.searchScopes()) != Self.paths(query.searchScopes) { restartQuery() }
+        guard !askedThisLaunch, let store, ScreenshotFeed.enabled(store.settings),
               let folder = Self.screenshotFolder else { return }
         askedThisLaunch = true
         Task.detached(priority: .utility) {
@@ -67,18 +72,22 @@ final class ScreenshotWatcher {
         }
     }
 
-    /// The screenshot folder, the Desktop unless Screenshot ▸ Options says otherwise.
-    static var screenshotFolder: URL? { MediaScanner.url(.screenshots) }
+    /// The screenshot folder, the Desktop unless Screenshot ▸ Options says otherwise (or a test run names one).
+    static var screenshotFolder: URL? {
+        ScreenshotFeed.folder(environment: ProcessInfo.processInfo.environment, system: MediaScanner.url(.screenshots)?.path)
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+    }
 
     private func restartQuery() {
-        guard let store, ScreenshotFeed.enabled(folders: store.settings.mediaFolders) else { return }
+        guard let store, ScreenshotFeed.enabled(store.settings) else { return }
         stopQuery()
         let since = Date().addingTimeInterval(-ScreenshotFeed.window)
         let q = NSMetadataQuery()
         q.predicate = NSPredicate(format: "kMDItemIsScreenCapture == 1 AND kMDItemFSCreationDate >= %@", since as NSDate)
-        var scopes: [Any] = [NSMetadataQueryUserHomeScope]
-        if let folder = Self.screenshotFolder, !folder.path.hasPrefix(NSHomeDirectory() + "/") { scopes.append(folder) }
-        q.searchScopes = scopes
+        q.searchScopes = Self.searchScopes()
+        // Spotlight gathers these dates with its results, so reading them asks it nothing. An NSMetadataItem carries
+        // only its path: value(forAttribute:) asks Spotlight for each date, one synchronous round trip per result.
+        q.valueListAttributes = ScreenshotFeed.valueListAttributes
         q.notificationBatchingInterval = 0.3
         let center = NotificationCenter.default
         for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
@@ -90,6 +99,22 @@ final class ScreenshotWatcher {
         q.start()
     }
 
+    /// Where the query looks: the folders Arc watches that are there now, or the home folder (ScreenshotFeed.scope).
+    private static func searchScopes() -> [Any] {
+        let scope = ScreenshotFeed.scope(screenshotFolder: screenshotFolder?.path, desktop: MediaScanner.url(.desktop)?.path,
+                                         documents: MediaScanner.url(.documents)?.path,
+                                         downloads: MediaScanner.url(.downloads)?.path) { path in
+            var folder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &folder) && folder.boolValue
+        }
+        switch scope {
+        case .home: return [NSMetadataQueryUserHomeScope]
+        case .folders(let paths): return paths.map { URL(fileURLWithPath: $0, isDirectory: true) }
+        }
+    }
+
+    private static func paths(_ scopes: [Any]) -> [String] { scopes.map { ($0 as? URL)?.path ?? "\($0)" } }
+
     private func stopQuery() {
         query?.stop()
         query = nil
@@ -99,29 +124,50 @@ final class ScreenshotWatcher {
     }
 
     private func collect() {
-        guard let q = query else { return }
+        guard let q = query, let store else { return }
         q.disableUpdates()
         defer { q.enableUpdates() }
-        var found: [ScreenshotFeed.Shot] = []
-        for case let item as NSMetadataItem in q.results {
-            guard let path = item.value(forAttribute: NSMetadataItemPathKey) as? String else { continue }
-            let date = item.value(forAttribute: "kMDItemFSCreationDate") as? Date
-                ?? item.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date ?? .distantPast
-            found.append(.init(path: path, date: date))
-        }
-        shots = found
+        // `listed` reads the query's value list, `item` a result's NSMetadataItem; ScreenshotFeed.shots picks which.
+        shots = ScreenshotFeed.shots(count: q.resultCount, hidden: Set(store.settings.mediaHidden),
+                                     downloaded: Set(DownloadHistory.shared.entries.map(\.path)),
+                                     listed: { q.value(ofAttribute: $0, forResultAt: $1) },
+                                     item: { (q.result(at: $1) as? NSMetadataItem)?.value(forAttribute: $0) })
         publish()
+    }
+
+    /// For scenarios: where the query looks, the dates it gathers with its results, how many results Spotlight has, and
+    /// how many the list read.
+    func logQuery(_ label: String) {
+        let scopes = query.map { Self.paths($0.searchScopes) } ?? []
+        let values = query?.valueListAttributes ?? []
+        CraLog.note("screenshot query \(label): scope=\(scopes.joined(separator: ",")) values=\(values.joined(separator: ","))"
+                    + " results=\(query?.resultCount ?? 0) read=\(shots.count)")
     }
 
     private func publish() {
         guard let store else { return }
-        let entries = ScreenshotFeed.entries(shots, enabled: ScreenshotFeed.enabled(folders: store.settings.mediaFolders),
+        let entries = ScreenshotFeed.entries(shots + testShots, enabled: ScreenshotFeed.enabled(store.settings),
                                              hidden: Set(store.settings.mediaHidden), downloads: DownloadHistory.shared.entries,
                                              now: scheduler.now)
         if entries != DownloadHistory.shared.screenshots {
             DownloadHistory.shared.screenshots = entries
             CraLog.note("screenshots in the downloads list: \(entries.count)")
         }
+    }
+
+    /// For scenarios (#1468): a screenshot Spotlight reported just now, whatever Spotlight finds. The picture is written to
+    /// the temporary folder, as the list shows only files that are there.
+    func addSpotlitForTests(named name: String) {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent((name as NSString).lastPathComponent)
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        guard let png = image?.representation(using: .png, properties: [:]), (try? png.write(to: url)) != nil else {
+            CraLog.note("spotlit screenshot: could not write \(url.path)")
+            return
+        }
+        testShots.append(.init(path: url.path, date: scheduler.now))
+        CraLog.note("spotlit screenshot: \(url.lastPathComponent)")
+        publish()
     }
 
     /// For the `downloads-tray-screenshots` scenario: a picture as the system's screenshot tool saves

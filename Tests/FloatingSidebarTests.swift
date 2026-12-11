@@ -18,6 +18,8 @@ enum FloatingSidebarTests {
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
         opaqueCoverSurvivesPaletteChanges()
+        nativeLightMaterialSurvivesSpaceSwipe()
+        equivalentLightMaterialsDoNotNeedACover()
         backdropReconcilesAfterPageHandoff()
         sharedGroundFollowsAndSettles()
         mixedGroundFinishesAndCancels()
@@ -38,10 +40,12 @@ enum FloatingSidebarTests {
         sidebar.show()
         expect(sidebar.isShown && shell.sidebarDetached, "show attaches the sidebar to its panel")
         let panel = window.childWindows!.first { $0 is FloatingSidebarPanel }!
+        spaceMenuHoldsTheFloatingSidebar(window: window, sidebar: sidebar, panel: panel as! FloatingSidebarPanel)
         windowButtonGroup(panel: panel, window: window, sidebar: sidebar)
         lightsFollowTheBrowserWindow(panel: panel, window: window)
         buttonsOutliveTheirWindow()
         arcsReveal(window: window, sidebar: sidebar, panel: panel)
+        clicksFocusTheWindow(panel: panel, window: window)
 
         sidebar.hide(animated: true)
         expect(!sidebar.isShown && shell.sidebarDetached, "animated hide remains in flight before completion")
@@ -172,6 +176,44 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
         print("Floating sidebar: \(checks) checks passed")
+    }
+
+    /// The native menu lives outside the panel's hit region. It owns the sidebar during
+    /// tracking, then briefly hands off to the selected action before pointer rules resume.
+    @MainActor
+    private static func spaceMenuHoldsTheFloatingSidebar(window: NSWindow, sidebar: FloatingSidebarController,
+                                                         panel: FloatingSidebarPanel) {
+        let menu = NSMenu(title: "Space")
+        let unrelated = NSMenu(title: "Unrelated")
+        let pointerOnPage = CGPoint(x: window.frame.width - 80, y: window.frame.height / 2)
+        let originalClock = sidebar.now
+        var time: TimeInterval = 100
+        sidebar.now = { time }
+        defer {
+            sidebar.now = originalClock
+            sidebar.show()
+            drainAnimations()
+        }
+
+        panel.spaceMenuWillOpen(menu)
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "a Space menu keeps the floating sidebar out when the pointer leaves the panel")
+
+        panel.spaceMenuDidClose(unrelated, at: time)
+        time += 1
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "another menu closing cannot cancel Space menu tracking")
+
+        panel.spaceMenuDidClose(menu, at: time)
+        time += 0.10
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(sidebar.isShown, "the menu action still has time to open its editor after native tracking ends")
+
+        time += 0.10
+        sidebar.pointerSample(at: pointerOnPage)
+        expect(!sidebar.isShown, "a cancelled Space menu releases the sidebar after the handoff")
+        drainAnimations()
+        expect(!panel.isVisible, "the sidebar panel actually retracts after the handoff")
     }
 
     /// At a page margin narrower than Arc's 5 pt (Ideas #366) the sidebar rests on the page card's edge, with
@@ -1075,6 +1117,47 @@ enum FloatingSidebarTests {
                "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
     }
 
+    /// GitHub #1491: a click in the floating sidebar of a window in the background brings that window into use, as
+    /// in Arc; the panel doesn't activate the app, and clicks there left it unfocused. Right-clicks too (a context
+    /// menu), not the traffic lights, not once Cra is in use.
+    // promise: #1491
+    @MainActor
+    private static func clicksFocusTheWindow(panel: NSWindow, window: NSWindow) {
+        var focused: [NSWindow] = [], active = false
+        let savedFocus = FloatingSidebarPanel.focusBrowserWindow, savedActive = FloatingSidebarPanel.craIsActive
+        FloatingSidebarPanel.focusBrowserWindow = { focused.append($0) }
+        FloatingSidebarPanel.craIsActive = { active }
+        defer { FloatingSidebarPanel.focusBrowserWindow = savedFocus; FloatingSidebarPanel.craIsActive = savedActive }
+        func press(_ type: NSEvent.EventType, at p: NSPoint) {
+            let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                                       context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            panel.sendEvent(e)
+        }
+        let middle = NSPoint(x: panel.frame.width / 2, y: panel.frame.height / 2)
+        press(.leftMouseDown, at: middle)
+        press(.leftMouseUp, at: middle)
+        expect(focused.count == 1 && focused.first === window, "a click in the background sidebar focuses its browser window (#1491)")
+        expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == false,
+               "the press remembers Cra was behind, for a row's click from behind (#1070)")
+        press(.rightMouseDown, at: middle)
+        press(.rightMouseUp, at: middle)
+        expect(focused.count == 2, "a right-click (its context menu) focuses the window too (#1491)")
+        press(.mouseMoved, at: middle)
+        expect(focused.count == 2, "moving over the sidebar doesn't (#1491)")
+        if let close = panel.standardWindowButton(.closeButton), let frame = close.superview {
+            let p = frame.convert(NSPoint(x: close.frame.midX, y: close.frame.midY), to: nil)
+            let frameView = panel.contentView!.superview!
+            var v = frameView.hitTest(frameView.convert(p, from: nil))
+            while let x = v, !(x is FloatingTrafficLights) { v = x.superview }
+            expect(v != nil, "the close button sits in the floating traffic lights")
+        }
+        active = true
+        press(.leftMouseDown, at: middle)
+        press(.leftMouseUp, at: middle)
+        expect(focused.count == 2, "a click once Cra is in use leaves the windows as they are (#1491)")
+        expect((panel as? FloatingSidebarPanel)?.craWasActiveAtPress == true, "and remembers Cra was in use")
+    }
+
     private static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
         guard condition() else { fatalError(message) }
         checks += 1
@@ -1149,6 +1232,66 @@ extension FloatingSidebarTests {
         sidebar.hide(animated: false)
         expect(sidebar.backdropOpacityReadout == "no visible cover", "a hidden sidebar does not report a cover")
         window.close()
+    }
+
+    // promise: #1420
+    @MainActor
+    private static func nativeLightMaterialSurvivesSpaceSwipe() {
+        let f = SwipeFixture()
+        defer { f.close() }
+        let light = SpacePalette(vibrant: true, solid: true, lightMaterial: true, macOSDark: true)
+        let opaque = f.opaque
+        let live = "cover 0.00, page blur off"
+        let flat = "cover 1.00, page blur off"
+        f.palette = light
+        f.sidebar.refreshBackdrop()
+        expect(f.sidebar.backdropOpacityReadout == live, "a Light theme starts with the native backing")
+        f.track(light, opaque, at: 0.08)
+        expect(f.sidebar.backdropOpacityReadout == live, "departing a Light theme never shows a replacement floor on the first frame")
+        f.track(light, light, at: 0)
+        expect(f.sidebar.backdropOpacityReadout == live, "cancelling the swipe restores the original native material")
+        f.track(light, opaque, at: 0.6)
+        f.land(on: opaque)
+        expect(f.sidebar.backdropOpacityReadout == live, "the native material remains behind a tint still settling to opaque")
+        f.sidebar.finishMaterialHandoff(to: UUID())
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.85))
+        expect(f.sidebar.backdropOpacityReadout == flat, "an opaque destination returns to its resting backing")
+        f.track(opaque, light, at: 0.5)
+        expect(f.sidebar.backdropOpacityReadout == live, "the incoming native material is staged behind the opaque preview")
+        f.land(on: light)
+        f.sidebar.finishMaterialHandoff(to: UUID())
+        expect(f.sidebar.backdropOpacityReadout == live, "landing on Light does not swap the prepared native material")
+    }
+
+    // promise: #1420
+    @MainActor
+    private static func equivalentLightMaterialsDoNotNeedACover() {
+        let f = SwipeFixture()
+        defer { f.close() }
+        // A Space can have dark ink rules yet use the same light material as
+        // its neighbour via the editor's appearance. Match the backing, not the ink.
+        let a = SpacePalette(vibrant: true, solid: true, lightMaterial: true, macOSDark: true)
+        let b = SpacePalette(vibrant: true, isDark: true, solid: true, lightMaterial: true, macOSDark: true)
+        let native = "cover 0.00, page blur off"
+        for (start, end) in [(a, b), (b, a)] {
+            f.palette = start
+            f.sidebar.refreshBackdrop()
+            for progress in [0.02, 0.5, 0.95] {
+                f.track(start, end, at: progress)
+                expect(f.sidebar.backdropOpacityReadout == native, "one live light material stays on during the swipe")
+            }
+            f.land(on: end)
+            expect(f.sidebar.backdropOpacityReadout == native, "the release does not add a timed cover")
+            f.sidebar.finishMaterialHandoff(to: UUID())
+            expect(f.sidebar.backdropOpacityReadout == native, "there is no second backing change when the page arrives")
+        }
+        f.track(b, a, at: 0.5)
+        f.track(b, b, at: 0)
+        expect(f.sidebar.backdropOpacityReadout == native, "reversing a swipe leaves the same material in place")
+        ReduceTransparency.shared.force(true)
+        f.track(a, b, at: 0.5)
+        expect(f.sidebar.backdropOpacityReadout.hasPrefix("cover 1.00"), "the accessibility setting keeps the opaque floor")
+        ReduceTransparency.shared.force(false)
     }
 
     // promise: #1304

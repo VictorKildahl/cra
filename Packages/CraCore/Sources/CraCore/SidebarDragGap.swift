@@ -76,6 +76,39 @@ public enum SidebarDragGap {
         return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1, opens: open ? nil : r)
     }
 
+    /// Where a drop kept on an open folder's card goes: into `folder`, at its top or after its last row.
+    public struct Kept: Equatable, Sendable {
+        public enum End: Equatable, Sendable { case top, bottom }
+        public var folder: UUID
+        public var end: End
+
+        public init(folder: UUID, end: End) {
+            self.folder = folder; self.end = end
+        }
+    }
+
+    /// Dia: a drop over an open group's box lands in that group, and its gap opens there as soon as the pointer is on
+    /// the box. The place is found on the rows at rest, but the card is drawn where the gap moved it: grown by the gap
+    /// at its end, or slid up a row where the dragged tab left above it. So a pointer on the grown part of a card is on
+    /// the row after the group at rest, and a pointer on a card's pad is on no row at all; the place found there is
+    /// outside, and the gap jumped out of the group under the pointer. This says where such a place goes: into the
+    /// folder whose card holds `pointerY` as drawn (the innermost one), at the end nearer the pointer. `plan` and
+    /// `frames` are the list as drawn, `items` each row's item, and `inside(folder)` says whether the place found is on
+    /// that folder already (in it or in a folder in it). nil keeps the place found: no card holds the pointer, or the
+    /// place is on it.
+    public static func keep(pointerY y: CGFloat, plan: SidebarFolderCards.Plan, frames: [CGRect], items: [UUID?],
+                            inside: (UUID) -> Bool) -> Kept? {
+        var holder: (card: SidebarFolderCards.Card, frame: CGRect)?
+        for card in plan.cards {
+            let f = SidebarFolderCards.frame(of: card, rows: frames, area: .zero, indent: 0)
+            guard f.height > 0, y >= f.minY, y < f.maxY, card.level >= (holder?.card.level ?? 0) else { continue }
+            holder = (card, f)
+        }
+        guard let holder, items.indices.contains(holder.card.first), let folder = items[holder.card.first],
+              !inside(folder) else { return nil }
+        return Kept(folder: folder, end: y - holder.frame.minY < holder.frame.maxY - y ? .top : .bottom)
+    }
+
     /// The rows a drag lifts out of the list, in order: each dragged item's row and the rows under it. Picked tabs
     /// leave together.
     public static func lifted(_ items: Set<UUID>, rows: [Row]) -> [Int] {

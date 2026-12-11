@@ -4,6 +4,7 @@
 # and opens the ringed extension's popup, as a click on its tile does. Cra's ⌘E only opened the Site Control
 # Center. The keys go through the app's event queue as typed ones do; from the command bar (no ⌘ held) it opens
 # as the sliders button does, nothing ringed. The decision is ExtensionPickerTests.
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=30
 pace 0.5
 cra://debug?installExtension=${FIXTURES}/Extension

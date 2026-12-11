@@ -23,6 +23,18 @@ struct PageHistoryTests {
         #expect(!empty.restores(into: .chromium, at: "https://example.com/b"))
     }
 
+    /// ⌘W on a pinned tab on its pinned page drops the list that ends there, so the page loads from the server when the
+    /// tab is clicked again, as in Arc, and not from Chromium's cache as a restored page does. One that ends on the page
+    /// the tab had gone on to stays, for ⇧⌘T (#566).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1476"))
+    func aPinnedTabClosedOnItsPinnedPageForgetsItsHistory() {
+        #expect(saved.goesWithPinnedClose(home: "https://example.com/b"))
+        #expect(!saved.goesWithPinnedClose(home: "https://example.com/"))
+        var webKit = saved
+        webKit.engine = .webKit
+        #expect(webKit.goesWithPinnedClose(home: "https://example.com/b"))
+    }
+
     /// A tab on one of Chromium's own pages loads its address and starts fresh. Cra 0.1.38 crashed
     /// at every launch when the selected tab was chrome://settings/privacy with a saved list:
     /// Chromium builds such a page's WebUI while the list is restored, before the browser is ready.

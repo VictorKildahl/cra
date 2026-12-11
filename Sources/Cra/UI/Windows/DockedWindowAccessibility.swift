@@ -27,6 +27,9 @@ import ObjectiveC
 enum DockedWindowAccessibility {
     private static var installed = false
     private static var patchedClasses = Set<ObjectIdentifier>()
+    /// A window the app answers as its focused one instead of AppKit's, when it returns one: Picture in Picture's
+    /// while Cra is in front for it only (set by AppDelegate).
+    static var focusedWindowOverride: (@MainActor () -> NSWindow?)?
     private typealias ObjectIMP = @convention(c) (NSObject, Selector) -> AnyObject?
     private typealias AlphaIMP = @convention(c) (NSWindow, Selector, CGFloat) -> Void
 
@@ -228,6 +231,7 @@ enum DockedWindowAccessibility {
                 } as NSArray
             }
             guard attributes.contains(where: { $0.0 == attribute }) else { return appKit }
+            if attribute == .focusedWindow, let window = focusedWindowOverride?() { return window }
             return (appKit as? NSWindow).map(topLevel) ?? appKit
         }
         replaceByName(cls) { _, name, appKit in answer(name, appKit) }

@@ -1,0 +1,65 @@
+# Arc's card follows the Space palette. Returning to the playing page removes
+# the card; it must keep the bright Space's fill until that fade starts.
+budget rss=900 stalls50=35
+pace 0.3
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"websiteAppearance":"dark","nowPlayingTint":"arc","nowPlayingStyle":"arc","translucentSidebar":false,"sidebarSide":"left"}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Dark gradient","emoji":"🌙","theme":{"accent":"#12151B","appearance":"dark","colors":["#12151B","#1C1811"],"intensity":0.2535598830049261,"key":["#12151B","#1C1811"],"noise":0,"solid":false,"vibrant":true,"wheel":"analogous"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Bright blue","emoji":"☀️","theme":{"accent":"#5E7BFA","appearance":"dark","colors":["#5E7BFA","#5E7BFA"],"intensity":0.5,"key":["#5E7BFA"],"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://action/space1
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+wait 1
+cra://debug?nowPlaying=state&label=source
+expect-log Cra nowPlaying\[source\] card arc h=[0-9]+
+expect-log Cra nowPlaying\[source\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+# Keep the playing tab selected so returning to this Space hides the sidebar card.
+cra://debug?selectTab=now-playing.html
+wait .5
+cra://debug?nowPlaying=state&label=source-visible
+expect-log Cra nowPlaying\[source-visible\] 127\.0\.0\.1 playing=1
+reject-log Cra nowPlaying\[source-visible\] card arc
+cra://debug?swipe=-7,50&holdSwipe=120
+wait 1.8
+cra://debug?currentSpace=reached-chill
+expect-log current space reached-chill: Bright blue profile=
+cra://open?url=${PAGE}?n=chill
+wait 1
+cra://debug?nowPlaying=state&label=forced-dark
+expect-log Cra nowPlaying\[forced-dark\] card arc h=[0-9]+
+expect-log Cra nowPlaying\[forced-dark\] tint=arc fill=#FBFBFE$
+cra://action/appearanceLight
+wait .6
+cra://debug?nowPlaying=state&label=forced-light
+expect-log Cra nowPlaying\[forced-light\] card arc h=[0-9]+
+expect-log Cra nowPlaying\[forced-light\] tint=arc fill=#FBFBFE$
+cra://debug?themeEditor=1
+wait .5
+cra://debug?themeEditor=appearance:dark
+wait .6
+cra://debug?nowPlaying=state&label=editor-dark
+expect-log Cra nowPlaying\[editor-dark\] card arc h=[0-9]+
+expect-log Cra nowPlaying\[editor-dark\] tint=arc fill=#FBFBFE$
+cra://action/toggleSidebar
+wait .8
+cra://debug?floatingSidebar=hold
+wait .6
+cra://debug?nowPlaying=state&label=floating-dark
+expect-log Cra nowPlaying\[floating-dark\] card arc h=[0-9]+
+expect-log Cra nowPlaying\[floating-dark\] tint=arc fill=#FBFBFE$
+
+# Returning to the dark Space changes the tray palette, but not the card that
+# is about to fade. Read that card's own fill, not the now-dark tray default.
+cra://debug?swipe=7,50&holdSwipe=120
+wait 1.8
+cra://debug?currentSpace=reached-source
+expect-log current space reached-source: Dark gradient profile=
+cra://debug?nowPlaying=state&label=source-return
+expect-log Cra nowPlaying\[source-return\] 127\.0\.0\.1 playing=1
+expect-log Cra nowPlaying\[source-return\] tint=arc fill=#0[0-9A-F]0[0-9A-F][0-3][0-9A-F]
+reject-log Cra nowPlaying\[source-return\] card arc
+
+cra://debug?nowPlaying=lastHiddenFill&label=source-return
+expect-log Cra nowPlaying\[source-return\] last-hidden-fill=#FBFBFE$

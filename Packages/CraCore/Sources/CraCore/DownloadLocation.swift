@@ -41,6 +41,24 @@ public struct DownloadLocation: Codable, Equatable, Sendable {
     }
 }
 
+/// The Downloads folder a profile without a folder of its own saves to: the user's, or the one a test run names in
+/// CRA_TEST_DOWNLOADS_DIR (scripts/scenario.sh sets it to its data folder's home/Downloads), so a test copy's downloads
+/// never land in the real ~/Downloads of whoever runs the tests.
+public enum DownloadsFolder {
+    public static let environmentKey = "CRA_TEST_DOWNLOADS_DIR"
+
+    public static func url(environment: [String: String], system: URL) -> URL {
+        guard let path = environment[environmentKey], path.hasPrefix("/") else { return system }
+        return URL(fileURLWithPath: path, isDirectory: true)
+    }
+
+    /// This process's: the user's Downloads folder unless the environment names a test run's.
+    public static var current: URL {
+        url(environment: ProcessInfo.processInfo.environment,
+            system: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
+    }
+}
+
 /// The file a download is saved as: only a name inside `folder` (no path, no "." or "..",
 /// not hidden), " (n)" before the extension while the name is taken.
 public enum DownloadFileName {

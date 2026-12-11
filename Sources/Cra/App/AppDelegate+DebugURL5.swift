@@ -11,7 +11,17 @@ extension AppDelegate {
         // selectTab=<tab id, or text in the tab's address>: that tab selected in the front window.
         if let v = dict["selectTab"] {
             let t = UUID(uuidString: v) ?? store.allTabs().first { $0.tab?.url.contains(v) == true }?.id
-            if let t { store.selectTab(t, window: main.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
+            // window=<n> (oldest first): that browser window's selection instead of the front one's (#1499).
+            let target = dict["window"] != nil ? debugWindow(dict) : main!
+            if let t { store.selectTab(t, window: target.windowID) } else { CraLog.note("selectTab: no tab \(v)") }
+            return true
+        }
+        // pagesElsewhere=<label> (#1499): each browser window (oldest first), the pages it shows live and those it shows
+        // as a blurred snapshot because another window has them: "pages elsewhere <label>: w0 live=n=one blurred=- | w1 …",
+        // each page by its address's query.
+        if let label = dict["pagesElsewhere"] {
+            let line = mainWindows.enumerated().map { i, w in "w\(i) \(w.debugPagesElsewhere)" }.joined(separator: " | ")
+            CraLog.note("pages elsewhere \(label): \(line)")
             return true
         }
         // closeRow=<tab id, or text in the tab's address>: what a click on the ✕ of that tab's row in the front
@@ -114,6 +124,16 @@ extension AppDelegate {
             ScreenshotWatcher.writeFakeScreenshot(named: name)
             return true
         }
+        // spotlitScreenshot=<name>: a screenshot as Spotlight reports one, given to the list without Spotlight, which doesn't
+        // index a scenario's files on every Mac (#1468). mediaLibraryOn=1|0: Library ▸ Media's Show Media pressed, or not.
+        if let name = dict["spotlitScreenshot"] {
+            ScreenshotWatcher.shared.addSpotlitForTests(named: name)
+            return true
+        }
+        if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
+        // screenshotQuery=<label>: "screenshot query <label>: scope=<folders> values=<attributes> results=<n> read=<n>",
+        // where Spotlight looks for screenshots, the dates it gathers with its results, and how many of them the list read.
+        if let label = dict["screenshotQuery"] { ScreenshotWatcher.shared.logQuery(label); return true }
         // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
         if let label = dict["libraryDownloads"] {
             // &incognito=1: an incognito window's list (#899).
@@ -369,6 +389,11 @@ extension AppDelegate {
                       e.hasNext ? 1 : 0, e.hasVideo ? 1 : 0, np.pictureInPicture.contains(e.id) ? 1 : 0, call)
             }
             if np.entries.isEmpty { NSLog("Cra nowPlaying%@ none", label) }
+            if op == "lastHiddenFill" {
+                NSLog("Cra nowPlaying%@ last-hidden-fill=%@", label,
+                      (main.shell.sidebarHost as? SidebarView)?.debugPlayerLastHiddenFill ?? "none")
+                return true
+            }
             // The cards' colour: "Cra nowPlaying[<label>] tint=<arc|theme> fill=#RRGGBB" (Ideas #366).
             NSLog("Cra nowPlaying%@ tint=%@ fill=%@", label, store.settings.nowPlayingTint.rawValue,
                   (main.shell.sidebarHost as? SidebarView)?.debugPlayerFill ?? "none")
@@ -657,8 +682,9 @@ extension AppDelegate {
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
-        // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
-        // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
+        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards), as a drag would, resting
+        // `hold` seconds at each (Arc's split wait unless given; 0 passes over without stopping, #942);
+        // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
         // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
@@ -691,9 +717,11 @@ extension AppDelegate {
             return true
         }
         if let label = dict["reorder"] {
-            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID?, f: CGFloat)? in
                 let parts = step.split(separator: ":")
-                guard parts.count == 2, let id = UUID(uuidString: String(parts[0])), let f = Double(parts[1]) else { return nil }
+                guard parts.count == 2, let f = Double(parts[1]) else { return nil }
+                if parts[0] == "gap" { return (nil, CGFloat(f)) }
+                guard let id = UUID(uuidString: String(parts[0])) else { return nil }
                 return (id, CGFloat(f))
             }
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
