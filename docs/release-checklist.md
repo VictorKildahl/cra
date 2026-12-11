@@ -530,6 +530,9 @@ built release app with a test profile. Note anything that fails in the release's
     now on meet.google.com (or a Slack huddle's share screen) shows macOS's own picker, not Chrome's dialog of
     thumbnails, and asks for no permission; the window or screen picked is shared, and Stop sharing ends it.
     (`page-share-screen-native-picker` shares through Chromium's fake picker: macOS's own needs a human.)
+  - extension popup passkey (#1498): on the signed build, a password manager's popup (any that calls
+    navigator.credentials.get from its popup) stays up behind macOS's passkey prompt after "Sign in with a passkey";
+    if it closes, cra.log's "extension popup closed by focus:" or "closed by Chrome:" line says which window did it.
   - web feature: passkey with Touch ID. On webauthn.io, Register and then Authenticate each show the
     passkey sheet over the page and take Touch ID.
   - iCloud Keychain passkeys (web-browser.public-key-credential, Apple approved it 8 Dec 2026;
@@ -537,6 +540,10 @@ built release app with a test profile. Note anything that fails in the release's
     passkey in iCloud Keychain (macOS asks once to let Cra use passkeys from iCloud Keychain); it then shows in the
     Passwords app, Authenticate signs in with it, and a site where the Mac already has an iCloud passkey (saved
     from Safari) signs in with that one. Needs Touch ID and the user's iCloud account.
+  - Passkey from an extension's popup: in a password manager extension whose popup offers "Sign in with a passkey"
+    (any popup that calls navigator.credentials.get), the click shows macOS's passkey sheet on the popup, and the
+    popup stays open behind it until the sheet is answered or cancelled, as in Arc. It closed with the sheet in
+    0.1.69. Needs the signed build: the sheet comes only with the web-browser passkey entitlement.
   - #188: the iCloud Passwords extension (Chrome Web Store) connects to the Passwords app: it asks for the
     6-digit code, then fills a saved password. Needs the user's iCloud account.
   - #1435: a click in a sign-in field that offers passkeys (`autocomplete="username webauthn"` with a conditional

@@ -130,7 +130,9 @@ extension MainWindowController {
         (window as? CraWindow)?.fullScreenChanged()
     }
     func windowWillExitFullScreen(_ notification: Notification) {
-        CraLog.note("full screen: leaving")
+        toast.windowWillLeaveFullScreen()
+        // Whether a toast is still over the window as macOS starts drawing its way out (#1398).
+        CraLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
         fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         (window as? CraWindow)?.fullScreenWillExit()
@@ -416,7 +418,7 @@ extension MainWindowController {
 
     /// The active displays' bounds, in CGWindowList's coordinates: only the part of a window on them can be seen
     /// (AeroSpace parks the windows of a workspace left in a corner, 1 pt of them showing).
-    private static func activeDisplayBounds() -> [CGRect] {
+    static func activeDisplayBounds() -> [CGRect] {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
         var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
@@ -429,6 +431,17 @@ extension MainWindowController {
     func windowCoverageReadout() -> String {
         guard let window else { return "window coverage: no window" }
         return "window coverage: \(Self.coverage(of: window).summary)"
+    }
+
+    /// Where `park` puts a window: the display's bottom-right corner with 1 pt of it showing, or its bottom-left when
+    /// another display lies to the right, as AeroSpace picks the corner that reaches into no other display. Parked into a
+    /// neighbouring display, the window showed there (on a Mac with three displays side by side), and no longer counted
+    /// as parked.
+    static func debugParkOrigin(for size: NSSize, on screen: NSRect) -> NSPoint {
+        let y = screen.minY - size.height + 1
+        let right = NSRect(x: screen.maxX - 1, y: y, width: size.width, height: size.height)
+        let reachesAnother = NSScreen.screens.contains { $0.frame != screen && $0.frame.intersects(right.insetBy(dx: 1, dy: 0)) }
+        return reachesAnother ? NSPoint(x: screen.minX - size.width + 1, y: y) : right.origin
     }
 
     /// `cra://debug?coverWindow=<mode>`: what takes this window out of sight, or doesn't, for the
@@ -447,7 +460,7 @@ extension MainWindowController {
         // when its workspace was left); unpark keeps the cover window, and the keys, where they are.
         if mode == "park", debugCover != nil, let screen = window.screen?.frame {
             debugParkedFrame = window.frame
-            window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+            window.setFrameOrigin(Self.debugParkOrigin(for: window.frame.size, on: screen))
             return CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen)), this window \(window.isKeyWindow ? "key" : "not key")")
         }
         if mode == "unpark" {
@@ -479,7 +492,7 @@ extension MainWindowController {
             // park: AeroSpace focuses a window of the workspace switched to and moves this one to a corner, 1 pt showing.
             if mode == "park", let screen = window.screen?.frame {
                 debugParkedFrame = window.frame
-                window.setFrameOrigin(NSPoint(x: screen.maxX - 1, y: screen.minY - window.frame.height + 1))
+                window.setFrameOrigin(Self.debugParkOrigin(for: window.frame.size, on: screen))
                 CraLog.note("cover window: parked at \(NSStringFromRect(window.frame)) on \(NSStringFromRect(screen))")
             }
             // late (#1043): beside the window as it takes key, over all of it a second later, as an app that orders its
@@ -647,9 +660,21 @@ extension MainWindowController {
     func bringBack() {
         guard isPutAway else { return }
         isPutAway = false
+        // Called as the window is about to show (browserWindowWillShow). One that was in full screen goes there first, before
+        // the refresh's page window takes it on screen windowed, in a Space macOS 27 then leaves behind (#1467).
+        if enterFullScreenBeforeShowing() { return refresh() }
         refresh()
-        // Called as the window is about to show (browserWindowWillShow).
         DispatchQueue.main.async { [weak self] in self?.enterSavedFullScreen() }
+    }
+
+    /// Toggles full screen on a window not on screen yet that is meant to be there, so AppKit puts it straight in its
+    /// full-screen Space when anything orders it in (#1318, #1467). False: nothing to do, or an entry is under way.
+    func enterFullScreenBeforeShowing() -> Bool {
+        guard !isTornDown, let window, !window.isVisible, asksBeforeShowing(window) else { return false }
+        CraLog.note("full screen ask: entering before the window shows")
+        restoringFullScreen = true
+        window.toggleFullScreen(nil)
+        return true
     }
 
     /// A window that was in full screen when Cra quit (or went to the menu bar) goes back into it
@@ -696,14 +721,16 @@ extension MainWindowController {
         }
     }
 
-    /// A new window from one in full screen (#528) goes there before it is shown, so it comes up in its full-screen Space
+    /// A new window from one in full screen (#528), or one quit in full screen (#426, #1467), goes there before it is shown, so it comes up in its full-screen Space
     /// at once, as in Safari and Chrome. Shown windowed first, on macOS 27.2.1 it got a Space of its own that the entry
     /// half a second later left behind ("Fullscreen" in Mission Control), with a two-step animation (GitHub #1318). `then`
     /// runs once it is there (⌘N's command bar). An entry AppKit fails is tried again with the window shown (#1289).
     func showInFullScreen(then: (() -> Void)? = nil) {
-        guard !isTornDown, let window, !window.isVisible,
-              fullScreenEntry.askBeforeShowing(wantsFullScreen: store.window(windowID).fullScreen,
-                                               inFullScreen: window.styleMask.contains(.fullScreen)) else {
+        guard !isTornDown, let window, !window.isVisible, asksBeforeShowing(window) else {
+            if store.window(windowID).fullScreen, let window, !window.styleMask.contains(.fullScreen), !fullScreenEntry.entering {
+                // cra.log says why a window meant for full screen shows first (#1467).
+                CraLog.note("full screen ask: shows first (\(window.isVisible ? "already on screen" : "torn down"))")
+            }
             showWindow(nil)
             enterSavedFullScreen(then: then)
             return
@@ -724,6 +751,13 @@ extension MainWindowController {
         window.toggleFullScreen(nil)
         showWindow(nil)
         CraLog.note("full screen: window shown \(window.styleMask.contains(.fullScreen) ? "in full screen" : "windowed")")
+    }
+
+    /// Whether the window, not on screen yet, goes into full screen before it shows: it is meant to be there (a new window
+    /// from one in full screen, one quit or put away in full screen) and no entry is under way.
+    private func asksBeforeShowing(_ window: NSWindow) -> Bool {
+        fullScreenEntry.askBeforeShowing(wantsFullScreen: store.window(windowID).fullScreen,
+                                         inFullScreen: window.styleMask.contains(.fullScreen))
     }
 
     /// Scenarios (#1289): how many of Cra's own full-screen entries AppKit fails, as macOS 27 failed ⌘N's

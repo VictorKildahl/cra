@@ -3,6 +3,7 @@
 # popover: the page's profile in a pill, then the profile's extensions by name, each with a pin that puts it on the bar
 # or takes it off while the popover stays up (giladgd, #944: Cra's sliders opened the Site Control Center, which in
 # developer mode hangs from the address glyph).
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 budget rss=900 stalls50=20   # turning developer mode on stalls (a reload)
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
 cra://debug?installExtension=${FIXTURES}/Extension

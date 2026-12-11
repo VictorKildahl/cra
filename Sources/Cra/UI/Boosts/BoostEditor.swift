@@ -197,6 +197,22 @@ final class BoostEditorController {
         }
     }
 
+    /// cra://debug?boostHeader=<name>: the boost renamed to <name>, then where the header's Done and Undo
+    /// buttons sit, from the panel's left and right edges (negative: pushed out of the panel). Logs
+    /// "boost header: done=<x> undo=<x>". A long name pushed both out, so neither could be clicked.
+    func debugHeader(name: String) {
+        guard let model else { return CraLog.note("boost header: no editor") }
+        if model.showingCode { model.setCode(false) }
+        model.change { $0.name = name }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let root = self?.panel?.contentView else { return CraLog.note("boost header: no editor") }
+            guard let done = DialogClick.frames["Boost Done"], let undo = DialogClick.frames["Boost Undo"] else {
+                return CraLog.note("boost header: buttons not drawn")
+            }
+            CraLog.note("boost header: done=\(Int(done.minX.rounded())) undo=\(Int((root.bounds.width - undo.maxX).rounded()))")
+        }
+    }
+
     private static func textView(in view: NSView) -> NSTextView? {
         if let tv = view as? NSTextView { return tv }
         for v in view.subviews { if let tv = textView(in: v) { return tv } }
@@ -386,7 +402,7 @@ private struct BoostEditorView: View {
                         .frame(width: 40, height: 40).contentShape(Rectangle())
                 }
             }
-            .buttonStyle(.plain).help("Done")
+            .buttonStyle(.plain).help("Done").clickTarget("Boost Done")
             Spacer(minLength: 0)
             Menu {
                 Button("Rename this Boost…") { rename() }
@@ -405,12 +421,13 @@ private struct BoostEditorView: View {
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(BoostStyle.ink)
                 }
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button { model.undo() } label: {
                 Image(systemName: "arrow.counterclockwise").font(.system(size: 14, weight: .semibold)).frame(width: 40, height: 40)
             }
             .buttonStyle(.plain).foregroundStyle(model.history.isEmpty ? Color(white: 0.75) : BoostStyle.ink).disabled(model.history.isEmpty).help("Undo")
+            .clickTarget("Boost Undo")
         }
         .frame(height: 40)
         // Arc's header is a shade darker than the panel under it (#1045).

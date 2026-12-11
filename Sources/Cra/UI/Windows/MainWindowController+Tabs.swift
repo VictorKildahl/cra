@@ -251,6 +251,11 @@ extension MainWindowController {
             // A pinned split closes as one: every pane unloads and goes back to its page.
             for p in store.closePinnedTab(id, wasOpen: wasSelected) {
                 for w in app.mainWindows { w.browsers.unload(p); w.dropPeeks(from: p) }
+                // Back on its pinned page, it loads from the server when clicked again, as in Arc (#1476).
+                if let home = store.item(p)?.tab?.url, PageHistoryStore.shared.load(p)?.goesWithPinnedClose(home: home) == true {
+                    PageHistoryStore.shared.forget(p)
+                    CraLog.note("close tab: pinned page's history dropped, it loads fresh when opened")
+                }
             }
             // Arc goes back to the tab shown before this one if its page is still loaded, and
             // otherwise shows nothing (CloseSuccessor). The panes were just unloaded, so they

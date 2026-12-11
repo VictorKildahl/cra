@@ -1,0 +1,40 @@
+# promise: #1420
+# Two loaded pages; forced Light to a dark opaque theme, and back.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"School","emoji":"\ud83c\udf19","theme":{"colors":["#0067A5","#0067A5"],"appearance":"light","intensity":0.2896012931034483,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Chill","emoji":"\ud83c\udf19","theme":{"colors":["#0E0F25","#180F25"],"appearance":"dark","intensity":1,"noise":0},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?systemAppearance=dark
+cra://debug?reduceTransparency=off
+cra://action/space1
+wait 1
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColourReference=1
+expect-log floating sidebar colour reference: [0-9A-F]{6}$
+cra://debug?floatingSidebar=0
+cra://action/space2
+wait 1
+cra://open?url=${PAGE}?n=chill
+expect-log GET \S*\?n=chill
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?floatingSidebarColourFrames=to-light&seconds=2.3&onSwipe=1
+cra://debug?swipe=6,60&holdSwipe=120
+wait 2.5
+cra://debug?floatingSidebarOpacity=light-rest
+expect-log floating sidebar opacity light-rest: swipe 0\.00, cover 0\.00, page blur off$
+cra://debug?currentSpace=light-end
+expect-log current space light-end: School profile=
+cra://debug?floatingSidebarColourFrames=from-light&seconds=2.3&onSwipe=1
+cra://debug?swipe=-6,60&holdSwipe=120
+wait 2.5
+cra://debug?floatingSidebarOpacity=opaque-rest
+expect-log floating sidebar opacity opaque-rest: swipe 0\.00, cover 1\.00, page blur off$
+cra://debug?currentSpace=dark-end
+expect-log current space dark-end: Chill profile=

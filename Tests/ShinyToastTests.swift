@@ -14,6 +14,7 @@ enum ShinyToastTests {
         NSApp.setActivationPolicy(.prohibited)
         aCutToastsTextEndsInAnEllipsisBeforeItsButtons()
         theWordsAfterAKeyCapEndInAnEllipsisFirst()
+        aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen()
         print("Shiny toast: \(checks) checks passed")
     }
 
@@ -61,6 +62,27 @@ enum ShinyToastTests {
         words = layer(pill, after)
         expect(words.truncationMode == .none, "in a 1280 pt window, the words after the cap are drawn as before, without \"…\"")
         expect(words.frame.width == width(after), "in a 1280 pt window, the words after the cap have their full width back")
+        window.close()
+    }
+
+    // promise: #1398
+    /// "[⎋] again to exit fullscreen" as the second Esc leaves full screen: it is off the window before macOS draws the
+    /// way out, not still fading as a child window there (a small dark square where the hint was, Victor 10 Dec 2026).
+    /// A toast that stays until its ✕ (onClose) stays.
+    @MainActor
+    private static func aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen() {
+        let window = offscreenWindow(width: 1280)
+        let toast = ShinyToast()
+        toast.show("", keyCap: ("⎋", "again to exit fullscreen"), page: page(window), in: window, colors: colors)
+        expect(toast.isShown, "the hint is up on its window")
+        toast.windowWillLeaveFullScreen()
+        expect(!toast.isShown, "the hint is off the window as soon as it starts out of full screen")
+        expect(window.childWindows?.isEmpty ?? true, "no toast panel is left a child of the window")
+        let stays = ShinyToast()
+        stays.show("Slow to respond", action: .init(title: "Stop Loading", run: {}), page: page(window), in: window, colors: colors, onClose: {})
+        stays.windowWillLeaveFullScreen()
+        expect(stays.isShown, "a toast that stays until its ✕ stays")
+        stays.dismiss()
         window.close()
     }
 

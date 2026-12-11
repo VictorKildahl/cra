@@ -1,0 +1,22 @@
+# The Library opened from a hidden sidebar: the page keeps its full width.
+# The Library's leading edge can slide inside the page margin; the page then
+# stays at its resting size until the Library is gone.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"sidebarSide":"left","edgeToEdgeContent":false,"pageMargin":10}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-page-edge
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://action/openLibrary
+expect-log library swipe from the hidden sidebar: lands docked 417 pt wide
+wait 1
+cra://debug?libraryReveal=0.005
+cra://debug?windowState=library-edge-held
+expect-log window state library-edge-held: main0 .* card=10,10,10,10 r6
+cra://debug?libraryReveal=lift
+expect-log library left by a swipe: the sidebar hides again
+wait 1
+cra://debug?windowState=library-edge-landed
+expect-log window state library-edge-landed: main0 .* card=10,10,10,10 r6

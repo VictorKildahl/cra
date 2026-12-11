@@ -1,0 +1,59 @@
+# Commit the theme preview only once a different Space or the Library actually opens.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"School","emoji":"\ud83c\udf19","theme":{"colors":["#0067A5","#0067A5"],"appearance":"light","intensity":0.2896012931034483,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Chill","emoji":"\ud83c\udf19","theme":{"colors":["#5E7BFA","#5E7BFA"],"appearance":"dark","intensity":0.5,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?reduceMotion=off
+cra://action/space2
+cra://open?url=${PAGE}?n=destination
+expect-log GET /page\.html\?n=destination
+cra://action/space1
+cra://open?url=${PAGE}?n=source
+expect-log GET /page\.html\?n=source
+wait .5
+cra://debug?themeEditor=1
+wait .5
+cra://debug?themeEditorShown=before
+expect-log theme editor shown before: yes School
+cra://debug?spaceGradient=held&backdropProgress=0.25&hold=1
+cra://debug?themeEditorShown=held
+expect-log theme editor shown held: yes School
+cra://debug?spaceGradient=cancel&backdropState=1&release=1
+cra://debug?themeEditorShown=cancelled
+expect-log theme editor shown cancelled: yes School
+cra://debug?swipe=-14,28
+wait .6
+cra://debug?currentSpace=committed
+expect-log current space committed: Chill profile=
+cra://debug?themeEditorShown=committed
+expect-log theme editor shown committed: no
+expect-log theme editor closes with shrink and fade
+cra://action/space1
+cra://action/toggleSidebar
+wait .6
+cra://debug?floatingSidebar=hold
+wait .6
+cra://debug?themeEditor=1
+wait .6
+cra://debug?hiddenLibraryReveal=0.25
+cra://debug?themeEditorShown=library-preview
+expect-log theme editor shown library-preview: yes School
+cra://debug?hiddenLibraryReveal=lift
+wait .65
+cra://debug?themeEditorShown=library-cancel
+expect-log theme editor shown library-cancel: yes School
+cra://debug?hiddenLibraryReveal=0.68
+cra://debug?hiddenLibraryReveal=lift
+expect-log library slid in from the hidden sidebar
+cra://debug?themeEditorShown=library-commit
+expect-log theme editor shown library-commit: no
+
+
+# The panel still closes with Reduce Motion, without leaving an animation behind.
+cra://debug?reduceMotion=on
+cra://action/space1
+cra://debug?themeEditor=1
+wait .5
+cra://action/space2
+wait .4
+cra://debug?themeEditorShown=reduced-motion
+expect-log theme editor shown reduced-motion: no

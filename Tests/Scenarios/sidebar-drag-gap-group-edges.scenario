@@ -1,0 +1,82 @@
+# Settings ▸ Tabs ▸ "Open folders on cards" (#971): a tab dragged onto an open group's card lands in that group, as
+# Dia's box takes it, from below and from above, and stays in it while the pointer moves on the card. The drop's place
+# is found on the rows at rest, but the card is drawn where Dia's gap moved it: grown by the gap at its end, or a row
+# higher where the dragged tab left above it, and the card's pad holds no row. Before, Delta dragged up from below
+# reached Reading only on the lower half of Docs, the pad sent it to the end of Today, and once the gap opened at
+# Reading's end the pointer on that gap was on Archive at rest: its middle dropped Delta into Archive, its lower part
+# back where it was. The same at Reading's top: on the card's pad, or near the top of the gap with Reading a row
+# higher, the place was outside the group. A `gap:<f>` step puts the pointer f of the way down the gap as drawn, where
+# a person's pointer is; a row step is f of that row at rest.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000009"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","F0000000-0000-0000-0000-000000000001","F0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=pinned","savedURL":"http://127.0.0.1:9/?n=pinned","savedTitle":"Pinned"}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=alpha","savedTitle":"Alpha"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=beta","savedTitle":"Beta"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=gamma","savedTitle":"Gamma"}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","title":"Reading","children":["E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"tabGroup":true},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=wiki","savedTitle":"Wiki"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=docs","savedTitle":"Docs"}}}},{"id":"F0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"Archive","children":["E0000000-0000-0000-0000-000000000006"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}},"groupColor":"orange"},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"F0000000-0000-0000-0000-000000000002","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=old","savedTitle":"Old"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=delta","savedTitle":"Delta"}}}}]}
+wait 3
+cra://debug?folderCards=rest
+expect-log folder cards rest: Reading L0 8,[0-9]+ [0-9]+x130 rows: Reading\+4, Wiki\+4, Docs\+4$
+# Delta, dragged up from below, on the top of Archive: the gap opens under Reading's card, which is as it was.
+cra://debug?reorder=under&drag=E0000000-0000-0000-0000-000000000007&path=F0000000-0000-0000-0000-000000000002:0.1&hold=0&keep=1
+expect-log reorder under: ticks=[0-9]+ places=insert 4$
+wait 0.5
+cra://debug?dragGap=under
+expect-log drag gap under: gap 41 d0 after Docs before Archive moved=Archive\+41 float=l8 r8 h38.* line=none$
+# On the card's pad, 2 pt under Docs: the gap opens at Reading's end, one level in, and the card grows by it.
+cra://debug?reorder=pad&drag=E0000000-0000-0000-0000-000000000007&path=E0000000-0000-0000-0000-000000000005:1.05&hold=0&keep=1
+expect-log reorder pad: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=pad
+expect-log drag gap pad: gap 41 d1 after Docs before Archive moved=Archive\+41 float=l28 r12 h38.* line=none$
+cra://debug?folderCards=pad
+expect-log folder cards pad: Reading L0 8,[0-9]+ [0-9]+x171 rows:
+# The pointer on the middle of the gap, on Archive's middle at rest: it stays at Reading's end.
+cra://debug?reorder=gapmid&drag=E0000000-0000-0000-0000-000000000007&path=gap:0.5&hold=0&keep=1
+expect-log reorder gapmid: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=gapmid
+expect-log drag gap gapmid: gap 41 d1 after Docs before Archive moved=Archive\+41 .* line=none$
+# Off the grown card, below it: the gap goes back where Delta was and the card is as it was.
+cra://debug?reorder=out&drag=E0000000-0000-0000-0000-000000000007&path=gap:1.2&hold=0&keep=1
+expect-log reorder out: ticks=[0-9]+ places=none$
+wait 0.5
+cra://debug?folderCards=out
+expect-log folder cards out: Reading L0 8,[0-9]+ [0-9]+x130 rows:
+# Back on the pad, then on the lower part of the gap, on Archive's lower quarter at rest: still at Reading's end.
+cra://debug?reorder=pad2&drag=E0000000-0000-0000-0000-000000000007&path=E0000000-0000-0000-0000-000000000005:1.05&hold=0&keep=1
+expect-log reorder pad2: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?reorder=gaplow&drag=E0000000-0000-0000-0000-000000000007&path=gap:0.9&hold=0&keep=1
+expect-log reorder gaplow: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=gaplow
+expect-log drag gap gaplow: gap 41 d1 after Docs before Archive moved=Archive\+41 .* line=none$
+# Let go there: Delta lands at Reading's end.
+cra://debug?dragDrop=end
+expect-log drag drop end: insert 2$
+wait 0.5
+cra://debug?groupRows=end
+expect-log group rows end: Pinned d0, Alpha d0, Beta d0, Gamma d0, Reading d0 glyph=[^,]+, Wiki d1, Docs d1, Delta d1, Archive d0$
+# Gamma, right above Reading, dragged down onto the card's pad above Reading's row: the gap opens at Reading's top,
+# and the card is drawn a row higher, where Gamma was.
+cra://debug?reorder=toppad&drag=E0000000-0000-0000-0000-000000000003&path=F0000000-0000-0000-0000-000000000001:-0.05&hold=0&keep=1
+expect-log reorder toppad: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragGap=toppad
+expect-log drag gap toppad: gap 41 d1 after Reading before Wiki moved=Reading-41 float=l28 r12 h38.* line=none$
+# The pointer near the top of the gap, on the top quarter of Reading's row at rest: it stays at Reading's top.
+cra://debug?reorder=topgap&drag=E0000000-0000-0000-0000-000000000003&path=gap:0.1&hold=0&keep=1
+expect-log reorder topgap: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragGap=topgap
+expect-log drag gap topgap: gap 41 d1 after Reading before Wiki moved=Reading-41 .* line=none$
+# Off the card, above it on Beta: the gap goes back where Gamma was.
+cra://debug?reorder=above&drag=E0000000-0000-0000-0000-000000000003&path=E0000000-0000-0000-0000-000000000002:0.9&hold=0&keep=1
+expect-log reorder above: ticks=[0-9]+ places=none$
+wait 0.5
+# On the top quarter of Reading's row: at Reading's top. Let go there: Gamma is Reading's first tab.
+cra://debug?reorder=head&drag=E0000000-0000-0000-0000-000000000003&path=F0000000-0000-0000-0000-000000000001:0.1&hold=0&keep=1
+expect-log reorder head: ticks=[0-9]+ places=insert 0$
+wait 0.5
+cra://debug?dragDrop=top
+expect-log drag drop top: insert 0$
+wait 0.5
+cra://debug?groupRows=top
+expect-log group rows top: Pinned d0, Alpha d0, Beta d0, Reading d0 glyph=[^,]+, Gamma d1, Wiki d1, Docs d1, Delta d1, Archive d0$

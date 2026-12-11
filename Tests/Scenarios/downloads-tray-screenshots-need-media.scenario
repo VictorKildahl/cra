@@ -1,0 +1,22 @@
+# promise: #1468
+# Arc listed screenshots on the Library button only once Library ▸ Media was on (isOnboardedToMediaPage), off in a new
+# Arc: until Show Media is pressed, hovering the button shows downloads alone, though the "Show media" menu ticks
+# Screenshots by default (beOne61, #1468). Pressed, the screenshots join the list. The screenshot is handed to the list
+# as Spotlight reports one, so this doesn't wait on Spotlight, which doesn't index a scenario's files on every Mac
+# (downloads-tray-screenshots covers Spotlight's part).
+budget rss=600 stalls50=5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?spotlitScreenshot=Screenshot%20Cra%20scenario.png
+expect-log spotlit screenshot: Screenshot Cra scenario.png
+wait 1
+cra://debug?downloadsList=mediaoff
+expect-log downloads list mediaoff:
+reject-log downloads list mediaoff: .*screenshot:
+cra://debug?mediaLibraryOn=1
+wait 1
+cra://debug?downloadsList=mediaon
+expect-log downloads list mediaon: .*screenshot:Screenshot Cra scenario.png
+cra://debug?mediaLibraryOn=0
+wait 1
+cra://debug?downloadsList=mediaoffagain
+reject-log downloads list mediaoffagain: .*screenshot:

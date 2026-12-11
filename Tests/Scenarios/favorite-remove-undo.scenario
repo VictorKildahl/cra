@@ -28,9 +28,10 @@ wait 1
 cra://debug?favoriteMenu=1&label=undone&run=-
 expect-log favorite menu undone favorites: n=one n=two n=three today: *open: n=three$
 
-# The open favorite: back in its place and open again.
+# The open favorite: back in its place and open again. Removed, it closes as ⌘W does, back to the last tab still
+# loaded (#1443, on Victor's word 9 Dec 2026): n=one, where this read nothing open before.
 cra://debug?favoriteMenu=3&label=removed-open&run=Remove Favorite
-expect-log favorite menu removed-open favorites: n=one n=two today: *open: -$
+expect-log favorite menu removed-open favorites: n=one n=two today: *open: n=one$
 cra://debug?key=z,6,1048576
 wait 1
 cra://debug?favoriteMenu=1&label=undone-open&run=-
