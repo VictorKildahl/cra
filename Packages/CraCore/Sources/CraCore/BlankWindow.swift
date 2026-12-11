@@ -13,14 +13,12 @@ public enum BlankWindow {
     /// The sidebar header, Arc's words.
     public static let title = "This Window"
 
-    /// Arc's theme-less window: grey-violet while macOS is dark, lavender-white while it is light
-    /// (Arc follows the system). Fitted on window captures (inactive): dark, Arc's sidebar is #313246
-    /// at the top and #363247 at the bottom, Cra draws #303145 and #363548; light, Arc's is #E3E3F4 and
-    /// #E9E7F1, Cra draws #E5E5F3 and #EAE9F3. (Arc's empty page area differs from Cra's: #4F4B5D
-    /// against #3A3B4E dark, #F8F7FA against #E0DFEE light.)
-    public static let theme = SpaceTheme(
-        light: SpaceTheme(colors: ["#DCDBF3", "#E6E3EF"], intensity: 0.9, noise: 0.08, appearance: "light"),
-        dark: SpaceTheme(colors: ["#222337", "#2B273A"], intensity: 0.9, noise: 0.08, appearance: "dark"))
+    /// Arc's theme-less window draws Arc's colourless theme, following macOS (#1401). Offline Arc 1.176.1, 10 Dec 2026: a
+    /// space with the colourless theme reads what a Blank Window reads beside it, active and inactive, on both halves (150,
+    /// 20 pt: 220 219 242 → 233 232 255 light, 37 37 56 → 11 10 29 dark). Until then Cra drew colours of its own fitted on
+    /// inactive captures (#DCDBF3 to #E6E3EF light, #222337 to #2B273A dark), which went paler still behind another app
+    /// once #1401 shifted opaque themes there.
+    public static let theme = SpaceThemeVariants.colourless(appearance: "auto")
 
     /// The space a new Blank Window shows, with its three containers. `profileID` is the profile of the
     /// space it was opened from (nil: Default): Arc 1.174.3 saves a Blank Window opened from a space on a

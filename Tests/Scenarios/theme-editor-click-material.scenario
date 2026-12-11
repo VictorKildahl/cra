@@ -1,0 +1,35 @@
+# The editor stays open as both appearance controls update the same visible browser.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"School","emoji":"\ud83c\udf19","theme":{"colors":["#0067A5","#0067A5"],"appearance":"light","intensity":0.2896012931034483,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Chill","emoji":"\ud83c\udf19","theme":{"colors":["#5E7BFA","#5E7BFA"],"appearance":"dark","intensity":0.5,"noise":0,"solid":true},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+
+cra://debug?systemAppearance=dark
+cra://debug?reduceTransparency=off
+cra://action/appearanceDark
+cra://action/space1
+wait .5
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait .8
+cra://debug?floatingSidebar=hold
+wait .5
+cra://debug?themeEditor=1
+wait .6
+cra://debug?floatingSidebarColourFrames=click-light&seconds=1.1
+cra://debug?themeEditor=appearance:light
+expect-log theme editor appearance light: View ▸ Appearance Light
+expect-log theme editor press light material: light
+wait 1.15
+cra://debug?themeShown=after-light
+expect-log Cra theme shown after-light: space=School .* material=light
+cra://debug?themeEditorShown=after-light
+expect-log theme editor shown after-light: yes School
+cra://debug?floatingSidebarColourFrames=click-dark&seconds=1.1
+cra://debug?themeEditor=appearance:dark
+expect-log theme editor appearance dark: View ▸ Appearance Dark
+expect-log theme editor press dark material: dark
+wait 1.15
+cra://debug?themeShown=after-dark
+expect-log Cra theme shown after-dark: space=School .* material=dark
+cra://debug?themeEditorShown=after-dark
+expect-log theme editor shown after-dark: yes School

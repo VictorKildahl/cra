@@ -43,6 +43,10 @@ extension AppDelegate {
             Diagnostics.export(windows: mainWindows, store: store, to: URL(fileURLWithPath: path))
             return true
         }
+        if let step = dict["floatingSpaceMenu"] {
+            main.testFloatingSpaceMenu(step: step)
+            return true
+        }
         // floatingSidebar=1 out, =0 away, =hold out and kept there whatever the pointer does (#424).
         // =release lets the pointer decide again without sending it away; =state:<step> logs it (#531).
         if let f = dict["floatingSidebar"], f.hasPrefix("state") { main.debugFloatingSidebarState(String(f.dropFirst(6))); return true }

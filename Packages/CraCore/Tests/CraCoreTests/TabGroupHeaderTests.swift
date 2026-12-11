@@ -73,6 +73,21 @@ struct TabGroupHeaderTests {
         }
     }
 
+    /// Arc's − on a closed folder's row, "Close This Folder" (#1493, Arc 1.177.0 measured 10 Dec 2026, Discussion #1337):
+    /// only on Arc's folder, closed, while it keeps tabs in sight under it. Open, or closed with nothing in sight, it has
+    /// none and shows its tab count. A ⌘-click group and a Tidy Tabs group have their ✕, a live folder its refresh button,
+    /// and Dia's header on cards neither.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1493"))
+    func aClosedFolderWithTabsInSightOffersArcsMinus() {
+        #expect(TabGroupCards.closesTabsInSight(.folder, expanded: false, cards: false, inSight: true))
+        #expect(!TabGroupCards.closesTabsInSight(.folder, expanded: false, cards: false, inSight: false))
+        #expect(!TabGroupCards.closesTabsInSight(.folder, expanded: true, cards: false, inSight: true))
+        #expect(!TabGroupCards.closesTabsInSight(.folder, expanded: false, cards: true, inSight: true))
+        for group in [TabGroupCards.Group.linkGroup, .liveFolder, .tidyTabs] {
+            #expect(!TabGroupCards.closesTabsInSight(group, expanded: false, cards: false, inSight: true))
+        }
+    }
+
     @Test(arguments: headerCases)
     func headers(group: TabGroupCards.Group, expanded: Bool, cards: Bool, header: Header) {
         #expect(TabGroupCards.header(group, expanded: expanded, cards: cards) == header)

@@ -1,0 +1,28 @@
+# A native Space menu may lie outside its floating sidebar; keep its anchor alive
+# through tracking and row delivery. Cancel and Escape must release the hold.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true}
+cra://open?url=${PAGE}
+wait 2
+cra://action/toggleSidebar
+wait .6
+cra://debug?floatingSidebar=hold
+wait .5
+cra://debug?floatingSpaceMenu=cancel
+expect-log floating space menu cancel: tracking=1 handoff=1 editor=0 sidebar=1$
+wait .45
+cra://debug?floatingSpaceMenu=away
+expect-log floating space menu dismissed: sidebar=0$
+wait .35
+cra://debug?floatingSidebar=hold
+wait .5
+cra://debug?floatingSpaceMenu=select
+expect-log floating space menu select: tracking=1 handoff=1 editor=1 sidebar=1$
+wait .6
+cra://debug?themeEditorShown=kept
+expect-log theme editor shown kept: yes
+cra://debug?key=%1B,53,0
+wait .5
+cra://debug?themeEditorShown=closed
+expect-log theme editor shown closed: no$
+cra://debug?floatingSpaceMenu=away
+expect-log floating space menu dismissed: sidebar=0$
