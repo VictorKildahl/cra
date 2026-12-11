@@ -740,6 +740,11 @@ extension AppDelegate {
             FolderPreviewController.shared.preview?.debugLogTones(label)
             return true
         }
+        // folderPreviewPanel=<label>: "Cra folderPreview <label>: open=<0|1> attached=<0|1> visible=<0|1>" (#1527).
+        if let label = dict["folderPreviewPanel"] {
+            NSLog("Cra folderPreview %@: %@", label, FolderPreviewController.shared.debugPanelState)
+            return true
+        }
         if let f = dict["folderPreview"] {
             if let id = UUID(uuidString: f) { SpaceListView.debugFolderPreview(id, ui: main.sidebarUI) } else {
                 FolderPreviewController.shared.preview?.debugPointer(onRow: -1)
