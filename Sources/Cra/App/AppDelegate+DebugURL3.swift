@@ -657,8 +657,9 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-")")
             }
-            // overMain: in front of the browser windows, both on this Space (window server order, panels included);
-            // shown: Little Windows and Peeks on screen, closed ones too, which `little<i>` no longer lists (#277).
+            // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
+            // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one
+            // already dropped from `littleWindows` (`little<i>`) still counts (#277).
             let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
             let frontMain = mainWindows.compactMap { $0.window.flatMap { order.firstIndex(of: $0.windowNumber) } }.min()
             for (i, l) in littleWindows.enumerated() where !l.isPeek {

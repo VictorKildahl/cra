@@ -477,7 +477,7 @@
 #276   Packages/CraCore/Tests/CraCoreTests/PageMenuLabelsTests.swift::imageSearchReadsInChromiumsLanguage  5dbb3f70b1bc
 #276   Packages/CraCore/Tests/CraCoreTests/ShippedSidebarTests.swift::linkTabsOpenBehindThePageUnlessAsked  e17aaf032b28
 #277   Tests/Scenarios/little-window-fullscreen.scenario  d9d93f4ab330
-#277   Tests/Scenarios/little-window-video-leaves-fullscreen.scenario  fa3e6e6cfe71
+#277   Tests/Scenarios/little-window-video-leaves-fullscreen.scenario  27910926e61e
 #278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aLongThresholdIsReadableByOlderCra  be113a727e26
 #278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aLongThresholdSurvivesARelaunch  79214d2b1a21
 #278   Packages/CraCore/Tests/CraCoreTests/AutoArchiveSettingTests.swift::aValueFromANewerCraDoesNotResetTheFile  40ce9061ab2b

@@ -97,10 +97,10 @@ extension LittleWindowController {
     }
 
     /// macOS puts a window leaving its own full screen on the desktop Space when it came from another window's
-    /// full-screen Space, and ordering it in again doesn't move it. A child window shares its parent's Space, so
-    /// Ordered out and added again as a child of a browser window on screen, it goes to that window's Space, and
-    /// stays there once detached (#277). It brings that Space forward with the keyboard when Cra is in front or it
-    /// had the keys (it or one of its panels, a panel being able to without Cra in front); a page leaving full screen
+    /// full-screen Space, and ordering it in again doesn't move it. Ordered out and added again as a child of a
+    /// browser window on screen, it goes to that window's Space and stays there once detached (#277). It brings that
+    /// Space forward with the keyboard when Cra is in front or it had the keys (it or one of its child panels; a
+    /// non-activating panel, the Little Window included, can be key without Cra in front); a page leaving full screen
     /// while another app is in front doesn't take that app's keyboard. While its full screen ends, Cra often has no
     /// key window at all, so the keys alone don't tell.
     private func rejoin(_ browserWindow: NSWindow) {
@@ -123,8 +123,9 @@ extension LittleWindowController {
         CraLog.note("little rejoin: back over the browser window forward=\(forward ? 1 : 0) level=\(level.rawValue)")
     }
 
-    /// Left full screen that it took over a full-screen browser window: back over that window if it is still full
-    /// screen (#277). Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
+    /// Its page's full screen, taken while it sat over a full-screen browser window, ended: back over that window if
+    /// it is still on screen in full screen (#277). Left with the green button or ⌃⌘F while a video was fullscreen:
+    /// the page leaves too.
     func windowDidExitFullScreen(_ notification: Notification) {
         guard let window, (notification.object as? NSWindow) === window else { return }
         if !isPeek { window.collectionBehavior.remove(.fullScreenPrimary) }
