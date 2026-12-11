@@ -292,6 +292,12 @@ high, 2 pt more than the row's own fill, and in the width and indent of the leve
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
 on into another Space's list at the sidebar's edge or into another window's sidebar (scenario
 sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
+Picked tabs float as one stack with their count: the pressed row in front, two cards behind it, and a red badge with the
+count on its top right corner. Up to 4 leave the list and open a gap as tall as all of them, as in Dia; 5 or more fold
+into the stack, as in Arc, and their gap is one row tall, so the list moves by one row, not by a row per tab. Folded,
+the drop is found on the list as it is drawn with the picks folded (`SidebarDragGap.folds`, `SidebarDragGap.stack`,
+scenario sidebar-drag-picked-stack). Here Cra differs from both: Arc 1.177 keeps the picked rows in place under a stack
+with the count, and Dia 1.60.1 floats the pressed row alone with the count (measured 10 Dec 2026, with 3 picked tabs).
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
