@@ -966,7 +966,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Chromium's install and removal prompts come without a parent window (#349): they hang
         // over the browser window in use, where a sheet does.
-        ChromiumDialogs.start { [weak app] in app?.main?.window }
+        // Chrome's toolbar bubbles (a device chooser, "Save password?") go centred on the page in use, as Arc's (#1513).
+        ChromiumDialogs.start(owner: { [weak app] in app?.main?.window }, page: { [weak app] window in
+            guard let app else { return nil }
+            let view = app.mainWindows.first { $0.window === window }?.currentBrowser?.containerView
+                ?? app.littleWindows.first { $0.window === window }?.browser?.containerView
+            return view.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        })
         ExtensionActions.shared.watchActions { [weak app] in
             app?.mainWindows.flatMap { $0.browsers.runtimes.values.map { (tab: $0.tabID, browser: $0.browser) } } ?? []
         }
