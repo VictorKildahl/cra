@@ -12,6 +12,15 @@ struct CleanURLTests {
             == "https://shop.example/p")
     }
 
+    /// A link from a newsletter, shared on: every utm_ key and the click id go, what the page needs stays (#1517).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    func aSharedLinkLosesItsCampaignKeys() {
+        #expect(CleanURL.withoutTrackers(
+            "https://news.example/story?id=7&utm_source=newsletter&utm_medium=email&utm_campaign=dec&utm_term=b&utm_content=top&fbclid=abc")
+            == "https://news.example/story?id=7")
+        #expect(CleanURL.links(["https://news.example/story?utm_source=x&utm_id=1"]) == "https://news.example/story")
+    }
+
     @Test func keepsTheFragmentAndOrder() {
         #expect(CleanURL.withoutTrackers("https://example.com/?b=2&utm_campaign=z&a=1#top")
             == "https://example.com/?b=2&a=1#top")

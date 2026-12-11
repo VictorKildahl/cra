@@ -1,0 +1,12 @@
+# promise: #1517
+# ⇧⌘C on the open tab copies its link without trackers (utm_source and the other utm_ keys, click ids such as
+# fbclid), so it is ready to share, as Arc's Copy URL ("Copy the current tab's URL without trackers"). Asked for
+# in GitHub #1517 (kirkeskov); Cra has done it since 0.1.39 (d110dc619), and this pins it through the menu key.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=share%26utm_source=newsletter%26utm_medium=email%26utm_campaign=dec%26fbclid=abc%26id=7
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?pickedCopy=&label=clean
+wait 1
+expect-log picked copy clean: \S*n=share&id=7 picks=0$
+reject-log picked copy clean: .*(utm_|fbclid)

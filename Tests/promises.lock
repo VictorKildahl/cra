@@ -3281,6 +3281,8 @@
 #1513  Tests/Scenarios/page-device-chooser.scenario  306e19c8e144
 #1513  Tests/Scenarios/page-save-password.scenario  56e2edeb4220
 #1514  Tests/Scenarios/sidebar-click-closes-site-controls.scenario  1fa1da09b120
+#1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
+#1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::aPreviewStillHangingFromAHiddenSidebarIsTakenAway  82e79dd2decf
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::offScreenItGoesWithoutAFade  7b134ee4c8a2
 #1527  Tests/Scenarios/folder-preview-floating-hide.scenario  27538f7b7b26
