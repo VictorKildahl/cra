@@ -68,4 +68,14 @@ why=$(CRA_FLAGS='x=1&backdrop=material' layer_backdrop_reason "$work/layer.scena
 ! CRA_FLAGS='backdrop=layer' layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run on the layer backdrop' >&2; exit 1; }
 ! CRA_FLAGS= layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run with no flags' >&2; exit 1; }
 ! CRA_FLAGS='backdrop=material' layer_backdrop_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on the material backdrop' >&2; exit 1; }
+# Lanes (scenario.sh all, CRA_LANES): what may run beside other scenarios.
+printf 'cra://open\n' > "$work/plain.scenario"
+printf 'requires alone counts helpers reaped, slower beside two other Cras\ncra://open\n' > "$work/alone.scenario"
+printf 'port 8123\ncra://open\n' > "$work/port.scenario"
+printf 'cra://open\nsnapshot SidebarView row\n' > "$work/snap.scenario"
+runs_in_lane "$work/plain.scenario" || { echo 'Expected a plain scenario in a lane' >&2; exit 1; }
+runs_in_lane "$work/vm.scenario" || { echo 'Expected a real-mac scenario in a lane where it runs' >&2; exit 1; }
+for f in alone screen port snap; do
+  ! runs_in_lane "$work/$f.scenario" || { echo "Expected $f.scenario to run by itself" >&2; exit 1; }
+done
 echo 'Scenario snapshot names and crash reports passed.'

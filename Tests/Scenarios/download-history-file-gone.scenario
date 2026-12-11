@@ -5,6 +5,7 @@
 # downloads.json again (GitHub #519: two .mp4s from a week before, ten entries after a few launches).
 # Here the fixture extension deletes the file it saw finish, and after the relaunch it searches as pages load.
 # promise: #519
+requires alone failed beside two other Cras on GitHub's virtual Mac and passed there by itself (Nightly 48460755983, then 48480574728, 10 Dec 2026)
 home
 budget rss=600 stalls50=5
 extension ${FIXTURES}/DownloadSearchExtension

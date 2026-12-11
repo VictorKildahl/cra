@@ -180,7 +180,7 @@ enum PageCommands {
         panel.title = "Save Capture Image"
         panel.nameFieldStringValue = captureFileName()
         panel.allowedContentTypes = [.png]
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.directoryURL = DownloadsFolder.current
         panel.beginSheetModal(for: window) { [weak host] response in
             guard response == .OK, let url = panel.url else { return }
             do {

@@ -57,7 +57,7 @@
 #   hold-fds                    Cra starts with descriptors 3 and 4 already open (/dev/null), as a launcher that leaks
 #                               them, or macOS's own files opened before Chromium starts, leave them: where Chrome's
 #                               --remote-debugging-pipe has to go (#752)
-#   home                        a throwaway home folder, so downloads stay out of ~/Downloads
+#   home                        a throwaway home folder (every run downloads into its Downloads, with or without it)
 #   data-symlink                Cra's data folder given as a symbolic link to it (a folder moved to another disk, #906)
 #   crash-report <file>         copied into the throwaway home's Library/Logs/DiagnosticReports
 #                               before launch, as macOS leaves one (needs home)
@@ -117,9 +117,11 @@
 #   requires real-mac <why>    can't pass on GitHub's virtual Mac (its GPU, display or timing): skipped where
 #                               CRA_SCENARIO_VM=1 (the Nightly), run on a Mac
 #   requires layer-backdrop <why>  reads what only the CABackdropLayer path draws: skipped with CRA_FLAGS=backdrop=material
+#   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
-# HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there.
+# HTTP sign-in (401 Basic) until the browser sends a user name and password, and /redirect?to=<path> with a 302 there,
+# and /fresh with a page titled "fresh <n>", n the times the server has answered it, that a browser must ask about again.
 # ${FIXTURES}, ${ORIGIN} (that server's http://127.0.0.1:<port>, which also answers a POST with 204,
 # logs it to server.log and keeps its body in posts/), ${PAGE} (Tests/Fixtures/Pages/page.html from a local server, so it has a host
 # for developer mode and tab sleep), ${WEBKIT} (that server as http://localhost:<port>, a host the
@@ -179,28 +181,41 @@ if [ "${1:-}" = "all" ]; then
     i=$((i + 1))
     [ $(((i - 1) % n)) -eq $((k - 1)) ] || continue
     name="$(basename "$f" .scenario)"
-    if [ "${CRA_LANES:-1}" -gt 1 ] && ! grep -qE '^(requires screen|port |snapshot)' "$f"; then quiet+=("$name"); else alone+=("$name"); fi
+    if [ "${CRA_LANES:-1}" -gt 1 ] && runs_in_lane "$f"; then quiet+=("$name"); else alone+=("$name"); fi
   done
   if [ ${#quiet[@]} -gt 0 ]; then
     mkdir -p build/scenarios
     RESULTS="$(mktemp /tmp/cra-scenarios.XXXXXX)"
     CRA_LAUNCH_DIR="$(mktemp -d /tmp/cra-launch-slots.XXXXXX)"
     export CRA_LAUNCH_DIR
+    source scripts/scenario-wedge.sh
     lane_one() {
-      "$1" "$2" > "build/scenarios/$2.out" 2>&1; local code=$?
+      local code=1 why
+      if why="$(wedge_reason "$CRA_LAUNCH_DIR")"; then echo "$2: $why" > "build/scenarios/$2.out"
+      else "$1" "$2" > "build/scenarios/$2.out" 2>&1; code=$?; wedge_note "$CRA_LAUNCH_DIR" "build/scenarios/$2.out"; fi
       until mkdir "$CRA_LAUNCH_DIR/print" 2>/dev/null; do sleep 0.05; done
       cat "build/scenarios/$2.out"; echo "$2 $code" >> "$3"
       rmdir "$CRA_LAUNCH_DIR/print"
     }
-    export -f lane_one
+    export -f lane_one wedge_note wedge_reason
+    export WEDGE_AFTER
     printf '%s\n' "${quiet[@]}" | xargs -P "$CRA_LANES" -I{} bash -c 'lane_one "$0" "$1" "$2"' "$0" {} "$RESULTS"
     while read -r name code; do [ "$code" = 0 ] || failed+=("$name"); done < "$RESULTS"
+    # The count goes on into the screen ones below.
+    WEDGE_DIR="$(mktemp -d /tmp/cra-wedge.XXXXXX)"
+    cp "$CRA_LAUNCH_DIR"/no-start "$CRA_LAUNCH_DIR"/wedged "$WEDGE_DIR/" 2>/dev/null || true
     rm -rf "$RESULTS" "$CRA_LAUNCH_DIR"
     unset CRA_LAUNCH_DIR
   fi
+  source scripts/scenario-wedge.sh
+  WEDGE_DIR="${WEDGE_DIR:-$(mktemp -d /tmp/cra-wedge.XXXXXX)}"
   for name in ${alone[@]+"${alone[@]}"}; do
-    "$0" "$name" || failed+=("$name")
+    if why="$(wedge_reason "$WEDGE_DIR")"; then echo "$name: $why"; failed+=("$name"); continue; fi
+    mkdir -p build/scenarios
+    "$0" "$name" 2>&1 | tee "build/scenarios/$name.out"; [ "${PIPESTATUS[0]}" = 0 ] || failed+=("$name")
+    wedge_note "$WEDGE_DIR" "build/scenarios/$name.out"
   done
+  rm -rf "$WEDGE_DIR"
   [ ${#failed[@]} -eq 0 ] && { echo "All scenarios passed"; exit 0; }
   echo "Failed: ${failed[*]}"; exit 1
 fi
@@ -326,11 +341,14 @@ LOG="$DATA/cra.log"
 STARTED="$OUT/started"
 touch "$STARTED"
 # The scenario's own data files, environment and home folder.
-app_env=(env)
+# Downloads land in the data folder's home/Downloads in every run, not only with `home`: a test copy never saves into
+# the real ~/Downloads of whoever runs it (DownloadsFolder in CraCore; away.bin and here.bin, 9 Dec 2026). A scenario's
+# own `env CRA_TEST_DOWNLOADS_DIR=` comes later and wins.
+mkdir -p "$DATA/home/Downloads"
+app_env=(env CRA_TEST_DOWNLOADS_DIR="$DATA/home/Downloads")
 while read -r _ seed json; do echo "$json" > "$DATA/$seed"; done < <(grep '^seed ' "$FILE")
 while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 if grep -q '^home$' "$FILE"; then
-  mkdir -p "$DATA/home/Downloads"
   app_env+=(CFFIXED_USER_HOME="$DATA/home")
 fi
 # data-symlink: Cra is given a symbolic link to its data folder, as when the folder was moved to another disk and a
@@ -402,6 +420,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = f"<title>signed in as {html.escape(user)}</title>ok".encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        # /fresh: a page that changes on the server, as an inbox does, that browsers keep but must ask about again
+        # (no-cache): titled with how many times the server has answered it, so a scenario sees whether a page
+        # came from the server or from the cache.
+        if self.path.startswith("/fresh"):
+            Handler.fresh = getattr(Handler, "fresh", 0) + 1
+            body = f"<title>fresh {Handler.fresh}</title>answer {Handler.fresh}".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Cache-Control", "no-cache")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -626,7 +657,15 @@ ready() {
   for _ in $(seq 1 600); do grep -q "pid $1 reads commands" "$DATA"/cra*.log 2>/dev/null && return 0; sleep 0.05; done
   return 1
 }
-ready "$PID" || problem "Cra did not start reading commands in 30 s"
+# Where a Cra that doesn't start or quit is stuck (on 10 Dec 2026 one hung and none started after it), for the logs.
+where_stuck() {
+  sample "$PID" 2 -file "$OUT/$1" > /dev/null 2>&1 || return 0
+  echo "  where it was: $OUT/$1"
+  # The main thread's deepest frames: where it waits.
+  awk '/com\.apple\.main-thread/ { on = 1; next } on && (/^    [0-9]+ Thread_/ || /^ *$/) { exit } on' "$OUT/$1" | tail -8 |
+    sed -E 's/^ +/    /' | cut -c1-160
+}
+ready "$PID" || { problem "Cra did not start reading commands in 30 s"; where_stuck sample-start.txt; }
 sleep 2
 [ -n "$LAUNCH_SLOT" ] && rmdir "$LAUNCH_SLOT" 2>/dev/null; LAUNCH_SLOT=""
 
@@ -976,7 +1015,7 @@ fi
 if alive; then
   send "cra://debug?quit=1"
   for _ in $(seq 1 400); do alive || break; sleep 0.05; done
-  alive && problem "Cra did not quit within 20 s"
+  alive && { problem "Cra did not quit within 20 s"; where_stuck sample-quit.txt; }
 fi
 # How the Cra this script started ended: a crash on the way out (#227) shows here at once, while
 # ReportCrash can take longer than the wait below to write its report. A relaunched Cra isn't

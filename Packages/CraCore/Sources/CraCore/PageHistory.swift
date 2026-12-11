@@ -51,6 +51,15 @@ public struct PageHistory: Codable, Equatable, Sendable {
         engine == self.engine && !state.isEmpty && url == tabURL && !Self.isChromiumOwnPage(tabURL)
     }
 
+    /// Whether this list goes when ⌘W closes its pinned tab (Close and Keep Pinned), which puts the tab back on its
+    /// pinned page, `home`, and closes its page as Arc closes the tab: clicked again, the pinned page loads from the
+    /// server, as in Arc (#1476). A list that ends on `home` would be put back instead, and Chromium loads a restored
+    /// page from its cache without asking the server, so an inbox pinned as a tab showed what it had at ⌘W until ⌘R.
+    /// A list that ends on the page the tab had gone on to stays, for ⇧⌘T to bring back with its back list (#566).
+    public func goesWithPinnedClose(home: String) -> Bool {
+        restores(into: engine, at: home)
+    }
+
     /// Whether `url` is a page Chromium serves itself, with a WebUI behind it.
     static func isChromiumOwnPage(_ url: String) -> Bool {
         let scheme = url.prefix { $0 != ":" }.lowercased()

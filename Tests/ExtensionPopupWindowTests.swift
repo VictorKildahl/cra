@@ -73,6 +73,7 @@ enum ExtensionPopupWindowTests {
         closesOnAClickElsewhere()
         ExtensionPopupWindow.leftButtonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         await staysOpenForItsDevTools()
+        await staysOpenForASheetOnIt()
         // Before the drag tests: they dequeue events themselves, after which an await never resumes in this harness.
         await takesItsBubbleBackFromChrome()
         hangsUnderItsButtonUntilDragged()
@@ -160,6 +161,34 @@ enum ExtensionPopupWindowTests {
         expect(frame.isVisible && page.parent === frame, "the popup's DevTools taking focus keep it open")
         NSApp.sendEvent(click(at: NSPoint(x: 100, y: 100), in: devtools))
         expect(frame.isVisible && page.parent === frame, "a click in its DevTools keeps it open")
+        let other = NSWindow(contentRect: NSRect(x: -12000, y: -10000, width: 300, height: 200),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+        other.title = "Cra"
+        other.isReleasedWhenClosed = false
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
+        expect(!frame.isVisible && page.parent == nil, "another of Cra's windows taking focus closes it")
+    }
+
+    /// "Sign in with a passkey" in a password manager's popup: Chrome presents macOS's passkey sheet on the page's own
+    /// window, which for a popup is its bubble. A sheet is no child window, so it taking focus closed the popup, and
+    /// the sheet and sign-in with it (0.1.69). The popup stays while a sheet on it takes focus or a click, as in Arc;
+    /// another window taking focus still closes it.
+    @MainActor
+    private static func staysOpenForASheetOnIt() async {
+        let anchor = NSPoint(x: -9800, y: -9700)
+        let (page, frame) = presentPopup(anchor: anchor)
+        // The observer leaves the first moments alone (the click that opened the popup can still be making its window key).
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 280, height: 160),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+        sheet.isReleasedWhenClosed = false
+        page.beginSheet(sheet, completionHandler: nil)
+        expect(sheet.sheetParent === page && sheet.parent == nil, "the stand-in passkey sheet hangs on the bubble as a sheet")
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: sheet)
+        expect(frame.isVisible && page.parent === frame, "a sheet on the popup taking focus keeps it open")
+        NSApp.sendEvent(click(at: NSPoint(x: 40, y: 40), in: sheet))
+        expect(frame.isVisible && page.parent === frame, "a click in a sheet on the popup keeps it open")
+        page.endSheet(sheet)
         let other = NSWindow(contentRect: NSRect(x: -12000, y: -10000, width: 300, height: 200),
                              styleMask: [.titled], backing: .buffered, defer: false)
         other.title = "Cra"

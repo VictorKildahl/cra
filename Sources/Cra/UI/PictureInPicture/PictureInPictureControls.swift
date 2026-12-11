@@ -63,7 +63,7 @@ final class PictureInPictureControlsView: NSView {
             b.onPress = { [weak self] in self?.show() }
         }
         closeButton.onClick = { PictureInPictureChrome.shared.actions?.close() }
-        backButton.onClick = { PictureInPictureChrome.shared.actions?.backToTab() }
+        backButton.onClick = { PictureInPictureChrome.shared.backToTab() }
         minimizeButton.onClick = { PictureInPictureChrome.shared.actions?.minimize() }
         playButton.onClick = { [weak self] in
             PictureInPictureChrome.shared.actions?.togglePlayback()

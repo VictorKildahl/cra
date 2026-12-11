@@ -1,0 +1,12 @@
+# promise: #1480
+# A long Boost name ends in "…" and leaves the editor header's Done and Undo where they are, at its
+# ends. The name took its whole width before, pushing both buttons out of the panel, so neither
+# could be clicked.
+budget rss=700 stalls50=10
+cra://open?url=${PAGE}?n=boost-editor
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newBoost
+wait 1
+cra://debug?boostHeader=A boost with a name far too long for the editor's header
+expect-log boost header: done=0 undo=0$
