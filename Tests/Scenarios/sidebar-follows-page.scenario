@@ -1,0 +1,41 @@
+# Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint, not in Arc; Safari's bar): the sidebar takes the colour the
+# toolbar takes from the front page, so the two read as one band, and goes back to the space's colour with the switch off.
+# The space is an opaque periwinkle (#8389FF), so every reading below is the space or the page, nothing behind the window.
+# Readouts: the toolbar's colour; the sidebar's ground as drawn (theme colour: its gradient's top, exactly the page's) and
+# its light or dark (theme shown); a pixel at the sidebar's centre (WindowColourProbe), dark or light as the window server
+# shows it: its colour management moves every colour a few steps (the untinted space's 8389FF reads about 969FF9).
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "sidebarFollowsPage": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Periwinkle","emoji":"🫧","theme":{"colors":["#8389FF","#8389FF"],"intensity":1,"noise":0,"appearance":"light","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-12T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://open?url=${ORIGIN}/sidebar-follows-page-dark.html
+wait 4
+cra://debug?toolbarColor=dark
+expect-log toolbar colour dark: bar=0D1117$
+until-log cra://debug?themeShown=dark Cra theme colour dark: .* top=13/17/23$
+expect-log Cra theme shown dark: .* shell=dark sidebar=dark
+cra://debug?sidebarColour=dark
+expect-log sidebar colour dark: [01][0-9A-F][12][0-9A-F][12][0-9A-F]$
+# A light page: the sidebar turns light with it.
+cra://open?url=${ORIGIN}/toolbar-colour.html
+wait 4
+cra://debug?toolbarColor=light
+expect-log toolbar colour light: bar=F6F8FA$
+until-log cra://debug?themeShown=light Cra theme colour light: .* top=246/248/250$
+expect-log Cra theme shown light: .* shell=light sidebar=light
+cra://debug?sidebarColour=light
+expect-log sidebar colour light: F[0-9A-F]F[0-9A-F]F[0-9A-F]$
+# Back to the dark tab: the sidebar follows the tab in front, in the same refresh as the toolbar.
+cra://debug?selectTab=sidebar-follows-page-dark
+until-log cra://debug?themeShown=back Cra theme colour back: .* top=13/17/23$
+# Under "Translucent sidebar" the page's colour at the glass's thin opacity read as another colour than the toolbar
+# beside it: its ground is opaque at the top, across the toolbar's band, and fades to the glass's opacity below
+# (PageTint.glassFade; 0.44 = SidebarGlass.alpha at full intensity). The sidebar's text stays the page's dark.
+cra://debug?translucentSidebar=on
+until-log cra://debug?themeShown=glass Cra theme fade glass: 0.44$
+expect-log Cra theme colour glass: .* top=13/17/23$
+expect-log Cra theme shown glass: .* sidebar=dark .*material=glass-dark
+cra://debug?translucentSidebar=off
+until-log cra://debug?themeShown=opaque Cra theme fade opaque: none$
+expect-log Cra theme colour opaque: .* top=13/17/23$
+# Switched off: the space's own colour, whatever the page.
+cra://debug?sidebarFollowsPage=off
+until-log cra://debug?themeShown=off Cra theme colour off: .* top=131/137/255$

@@ -360,6 +360,21 @@ extension SettingsArt {
         }
     }
 
+    /// The sidebar in the colour at the top of the page, one band with the page's header (PageTint).
+    static var sidebarFollowsPage: some View {
+        let site = Color(red: 0.13, green: 0.42, blue: 0.33)
+        let t = ArtTint(bg: ArtTint.mint.bg, theme: site, ink: Color(white: 0.92))
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t) {
+                VStack(alignment: .leading, spacing: 4) {
+                    site.frame(height: 10)
+                    ArtLines(count: 4, width: 36).padding(.leading, 4)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+
     /// The dark floating sidebar out over the page, with Arc's thin white line just inside its rounded edge (#1219, #1277).
     static var floatingSidebarOutline: some View {
         let t = ArtTint.slate

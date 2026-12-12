@@ -578,6 +578,8 @@ extension AppDelegate {
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
+        // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
+        if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
         // reduceMotion=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce motion.

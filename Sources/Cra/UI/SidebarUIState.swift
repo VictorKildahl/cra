@@ -93,6 +93,32 @@ final class SidebarUIState {
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
 
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the space the window shows and its front page's
+    /// toolbar colour; nil with the switch off or no colour known. MainWindowController.syncPageTint sets it.
+    struct PageTintState: Equatable {
+        var spaceID: UUID
+        var color: String
+    }
+    var pageTint: PageTintState?
+
+    /// The theme this window's sidebar shows for a space: the page's colour for the space it is on while the
+    /// sidebar follows the page, else the space's own. Editors and other spaces read `space.theme` itself.
+    func shownTheme(of space: Space) -> SpaceTheme {
+        guard let pageTint, pageTint.spaceID == space.id else { return space.theme }
+        return PageTint.theme(space: space.theme, pageColor: pageTint.color, enabled: true)
+    }
+
+    /// shownTheme(of:)'s palette. Under "Translucent sidebar" a page's colour is opaque at the top, across the
+    /// toolbar's band, and fades into the glass's opacity below (PageTint.glassFade), so the band reads as one.
+    func shownPalette(of space: Space) -> SpacePalette {
+        var palette = shownTheme(of: space).palette
+        guard palette.glass, let pageTint, pageTint.spaceID == space.id else { return palette }
+        palette.glassFade = palette.gradientAlpha
+        palette.gradientAlpha = 1
+        palette.gradientAlphaBottom = 1
+        return palette
+    }
+
     /// The latest download, drawn over the Library button the way Arc does (its
     /// DownloadToLibrary "bin": the file's thumbnail that the download glyph flies into).
     var recentDownload: RecentDownload?

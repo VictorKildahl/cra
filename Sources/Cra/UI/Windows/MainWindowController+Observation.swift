@@ -75,6 +75,8 @@ extension MainWindowController {
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
+        // Before the theme: a switch to another tab shows its colour in the same frame, not the last tab's (#84).
+        syncPageTint()
         refreshSpaceAppearance(for: space)
 
         refreshShadow()
@@ -202,22 +204,24 @@ extension MainWindowController {
 
     /// Apply the current Space material without rebuilding panes or waiting for the website repaint.
     func refreshSpaceAppearance(for space: Space) {
-        let palette = space.theme.palette
+        // The sidebar's theme: the space's, or its front page's colour (Settings ▸ Tabs ▸ Sidebar follows the page).
+        let theme = sidebarUI.shownTheme(of: space)
+        let palette = sidebarUI.shownPalette(of: space)
         // refresh runs on every store change (each page title, each window move). A new root
         // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
         // every view, so all of these follow the theme only when it changes. What the root
         // views show beyond the palette they observe themselves.
         // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
-        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
+        if shownTheme != theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
             || shownMacOSDark != palette.macOSDark {
-            shownTheme = space.theme.shown
+            shownTheme = theme.shown
             shownGlass = palette.glass
             shownLightMaterial = palette.lightMaterial
             shownMacOSDark = palette.macOSDark
             // A swipe in the floating sidebar changes space under it (issue #12).
             floatingSidebar?.refreshBackdrop()
             shell.isDarkTheme = palette.isDark
-            shell.cardGround = space.theme.emptyCardGround
+            shell.cardGround = theme.emptyCardGround
             // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
             // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
             // alert and popover it presents, and those follow macOS as Arc's do, whatever the
@@ -228,6 +232,21 @@ extension MainWindowController {
             commandBar.theme = space.theme.shown
             shell.setSpaceTheme(palette)
         }
+    }
+
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the selected tab's toolbar colour (the focused pane in a
+    /// split), as ToolbarColor reads it but with no canvas stand-in, so a page whose colour isn't known yet leaves the
+    /// space's own. Returns whether it changed.
+    @discardableResult
+    func syncPageTint() -> Bool {
+        var tint: SidebarUIState.PageTintState?
+        if store.settings.sidebarFollowsPage, let tab = selectedTabID,
+           let hex = ToolbarColor.hex(reported: browsers.runtime(for: tab)?.themeColor, remembered: store.item(tab)?.tab?.themeColor) {
+            tint = .init(spaceID: focusedSpaceID, color: hex)
+        }
+        guard sidebarUI.pageTint != tint else { return false }
+        sidebarUI.pageTint = tint
+        return true
     }
 
     /// The browser window the user is in (AppDelegate follows the key window).
@@ -711,6 +730,8 @@ extension MainWindowController {
                          tab: browsers.visibleTabID)
         let themeColor = browsers.visibleRuntime?.themeColor ?? ""
         if sidebarUI.pageThemeColor != themeColor { sidebarUI.pageThemeColor = themeColor }
+        // A colour read while the page is up (its load ended, a reload) reaches the sidebar too.
+        if syncPageTint() { refreshSpaceAppearance(for: focusedSpace) }
         for (id, rt) in browsers.runtimes where sidebarUI.progress[id] != rt.progress { sidebarUI.progress[id] = rt.progress }
         syncNavStates(browsers.visibleTabIDs)
         syncSlowResponse()

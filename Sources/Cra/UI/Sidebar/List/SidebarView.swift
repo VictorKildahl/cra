@@ -176,7 +176,7 @@ final class SidebarView: NSView {
         self.ui = ui
         self.actions = actions
         self.favicons = favicons
-        palette = store.focusedSpace(window: ui.windowID).theme.palette
+        palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         topBar = SidebarTopBarView(store: store, ui: ui, actions: actions)
         pager = SpacePagerView(store: store, ui: ui, actions: actions, favicons: favicons)
         trayHost = DownloadsTrayView(ui: ui)
@@ -275,6 +275,8 @@ final class SidebarView: NSView {
         var bannerHeight: CGFloat = 0
         let (space, library, trayOpen, recentCount) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
+            // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
+            _ = ui.pageTint
             _ = SystemAppearance.shared.isDark
             _ = store.settings.nowPlayingTint
             _ = store.settings.nowPlayingStyle
@@ -290,21 +292,23 @@ final class SidebarView: NSView {
                           reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
-        let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || changingSpace
+        let theme = ui.shownTheme(of: space)
+        let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace
             || shownPlayerLook.map { $0 != playerLook } ?? true
-        shownTheme = space.theme.shown
+        shownTheme = theme.shown
         shownPlayerLook = playerLook
         if space.id != lastSpaceID {
             // A drag that hovered another space's icon carries the picks there; its end clears them.
             if lastSpaceID != nil, ui.draggingID == nil { ui.clearPicks() }
             lastSpaceID = space.id
         }
-        if paletteChanged || palette.isDark != space.theme.palette.isDark {
-            palette = space.theme.palette
+        let shownPalette = ui.shownPalette(of: space)
+        if paletteChanged || palette.isDark != shownPalette.isDark {
+            palette = shownPalette
             let colors = SidebarColors(palette)
             trayHost.colors = colors
             bannerHost.colors = colors
-            let shown = space.theme.shown
+            let shown = theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
             // Under the translucent sidebar the player is glass too, whatever its tint: the sidebar's own layers at
             // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay). In the auto-hiding
@@ -314,7 +318,8 @@ final class SidebarView: NSView {
                 bottom.flatMap { c in
                     NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
                                                 colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
-                                                colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
+                                                // A page's colour fading into the glass is the glass's at the bottom (PageTint).
+                                                colourAlpha: palette.glassFade ?? Double(c.alphaComponent), dark: palette.isDark,
                                                 reduceTransparency: playerLook.reduceTransparency, floatingLift: floatingLift)
                 }
             }
@@ -837,7 +842,7 @@ final class SidebarTopBarView: NSView {
         let wasCompact = compact
         let wasHeight = preferredHeight
         compact = !store.settings.showToolbar
-        colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
+        colors = SidebarColors(ui.shownPalette(of: store.focusedSpace(window: ui.windowID)))
         let tab = store.selectedTab(window: ui.windowID)
         devNav = !compact && (tab?.tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false)
         let active = ui.appActive
@@ -1842,7 +1847,7 @@ final class SpaceDockView: NSView {
                 agentTabs = ui.agentTabIDs
                 agentNames = ui.agentNames
             }
-            colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
+            colors = SidebarColors(ui.shownPalette(of: store.focusedSpace(window: ui.windowID)))
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
             focused = f
@@ -1964,7 +1969,7 @@ final class SpaceDockView: NSView {
             let committed = store.focusedSpace(window: ui.windowID)
             if committed.id != focused, order.contains(committed.id) {
                 focused = committed.id
-                colors = SidebarColors(committed.theme.palette)
+                colors = SidebarColors(ui.shownPalette(of: committed))
                 refreshCells(settleSwipe: true)
                 needsLayout = true
                 return

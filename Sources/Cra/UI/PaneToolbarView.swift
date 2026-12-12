@@ -205,7 +205,7 @@ final class PaneToolbarView: NSView {
 
     private func build() -> Model {
         var m = Model()
-        let palette = store.focusedSpace(window: ui.windowID).theme.palette
+        let palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         let item = paneTabID.flatMap { store.item($0) } ?? (paneTabID == nil ? store.selectedTab(window: ui.windowID) : nil)
         m.inSplit = paneTabID != nil && ui.splitPaneIDs.count > 1
         m.focusedPane = paneTabID == nil || store.selectedTabID(window: ui.windowID) == paneTabID

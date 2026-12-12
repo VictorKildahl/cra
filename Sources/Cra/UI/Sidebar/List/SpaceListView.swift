@@ -267,7 +267,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         self.ui = ui
         self.actions = actions
         self.favicons = favicons
-        palette = (store.space(spaceID) ?? store.focusedSpace(window: ui.windowID)).theme.palette
+        palette = ui.shownPalette(of: store.space(spaceID) ?? store.focusedSpace(window: ui.windowID))
         super.init(frame: .zero)
         wantsLayer = true
         scrollView.drawsBackground = false
@@ -493,7 +493,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func build() -> Built? {
         guard let space = store.space(spaceID) else { return nil }
-        let palette = space.theme.palette
+        let palette = ui.shownPalette(of: space)
         let window = ui.windowID
         let drop = ui.listDrop
         let picks = ui.multiSelection
