@@ -134,7 +134,8 @@ extension SpaceTheme {
     var palette: SpacePalette { palette(forcedDark: SystemAppearance.shared.forcedDark) }
 
     /// The palette with View ▸ Appearance's forced Light or Dark (nil: none), which a page's colour ignores (PageTint).
-    func palette(forcedDark: Bool?) -> SpacePalette {
+    /// `arcGround`: Arc's grey under an opaque light theme (OpaqueThemeLight, #1401); a page's colour goes without it.
+    func palette(forcedDark: Bool?, arcGround: Bool = true) -> SpacePalette {
         let systemDark = SystemAppearance.shared.isDark
         let glass = SidebarGlassSetting.shared.isOn
         let theme = resolved(systemDark: systemDark)
@@ -142,7 +143,7 @@ extension SpaceTheme {
         // Under the glass the space's Light or Dark (Auto: macOS) picks dark or pale glass and the text follows it,
         // as Arc's appearance picks its material (SidebarGlass.isDark, #1144); elsewhere the colours pick the text.
         let glassDark = glass ? SidebarGlass.isDark(self, systemDark: systemDark, forcedDark: forcedDark) : nil
-        var p = theme.fixedPalette(lightMaterial: lightMaterial, glass: glass, dark: glassDark)
+        var p = theme.fixedPalette(lightMaterial: lightMaterial, glass: glass, dark: glassDark, arcGround: arcGround)
         p.lightMaterial = glassDark.map { !$0 } ?? lightMaterial
         p.darkGradient = !glass && theme.drawnOverDarkGradientMaterial
         p.glass = glass
@@ -154,7 +155,7 @@ extension SpaceTheme {
     /// The palette of a resolved theme (its appearance is light or dark, or judged by colour).
     /// `glass`: Settings ▸ Tabs ▸ "Translucent sidebar" (Ideas #366), every theme thin over SidebarGlass.
     /// `dark`: the glass's side when it decides the text (SidebarGlass.isDark), else the colours' own.
-    private func fixedPalette(lightMaterial: Bool, glass: Bool = false, dark glassDark: Bool? = nil) -> SpacePalette {
+    private func fixedPalette(lightMaterial: Bool, glass: Bool = false, dark glassDark: Bool? = nil, arcGround: Bool = true) -> SpacePalette {
         let dark = glassDark ?? isDark
         let base = colors.isEmpty ? ["#DDDDDD"] : colors
         // Over Arc's material (one colour, or a gradient made in the editor, #643): the colours at
@@ -162,14 +163,15 @@ extension SpaceTheme {
         // Opaque: intensity 1 = the raw colors; lower pulls toward white/black.
         let overMaterial = drawnOverMaterial || glass
         let opaque = !(vibrant || solid || glass)
+        let overGrey = opaque && !dark && arcGround
         let pull = opaque ? (1 - intensity) * (dark ? 0.35 : 0.6) : 0
         // Light and opaque: Arc's grey under the gradient (OpaqueThemeLight, #1401), not a pull toward white.
         let tone = { (hex: String) -> Color in
-            opaque && !dark ? SpaceTheme.overArcGround(hex, intensity: intensity) : SpaceTheme.mix(hex, towardWhite: !dark, amount: pull)
+            overGrey ? SpaceTheme.overArcGround(hex, intensity: intensity) : SpaceTheme.mix(hex, towardWhite: !dark, amount: pull)
         }
         var stops = base.map(tone)
         if stops.count == 1 {
-            stops.append(opaque && !dark ? stops[0].blendedToward(.white, 0.15) : SpaceTheme.mix(base[0], towardWhite: !dark, amount: pull + 0.15))
+            stops.append(overGrey ? stops[0].blendedToward(.white, 0.15) : SpaceTheme.mix(base[0], towardWhite: !dark, amount: pull + 0.15))
         }
 
         let folder = FolderTones(themeColor: self.accent ?? base[0], dark: dark)

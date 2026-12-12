@@ -114,7 +114,8 @@ final class SidebarUIState {
     func shownPalette(of space: Space) -> SpacePalette {
         let tinted = pageTint?.spaceID == space.id
         var palette = shownTheme(of: space).palette(
-            forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted))
+            forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted),
+            arcGround: PageTint.arcGround(tinted: tinted))
         guard palette.glass, tinted else { return palette }
         palette.glassFade = palette.gradientAlpha
         palette.gradientAlpha = 1

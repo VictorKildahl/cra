@@ -122,4 +122,13 @@ struct PageTintTests {
         #expect(SidebarGlass.isDark(space, systemDark: false, forcedDark: PageTint.forcedDark(true, tinted: false)))
         #expect(PageTint.forcedDark(nil, tinted: false) == nil)
     }
+
+    /// Arc's grey under an opaque light theme (#1401, 18 % at intensity 1) turned a light page's F6F8FA into 244/245/247,
+    /// a band off the toolbar beside it: a page's colour is drawn without it, a space's own theme keeps it.
+    @Test func aPagesColourGoesWithoutArcsGrey() {
+        #expect(!PageTint.arcGround(tinted: true))
+        #expect(PageTint.arcGround(tinted: false))
+        let f6 = 246.0 / 255
+        #expect(abs(OpaqueThemeLight.channel(f6, intensity: 1) * 255 - 244) < 0.5, "what the grey makes of the page's 246")
+    }
 }

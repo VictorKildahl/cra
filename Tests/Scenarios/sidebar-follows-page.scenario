@@ -36,6 +36,6 @@ expect-log Cra theme shown glass: .* sidebar=dark .*material=glass-dark
 cra://debug?translucentSidebar=off
 until-log cra://debug?themeShown=opaque Cra theme fade opaque: none$
 expect-log Cra theme colour opaque: .* top=13/17/23$
-# Switched off: the space's own colour, whatever the page.
+# Switched off: the space's own colour, whatever the page: 8389FF over Arc's grey, as every opaque light theme (#1401).
 cra://debug?sidebarFollowsPage=off
-until-log cra://debug?themeShown=off Cra theme colour off: .* top=131/137/255$
+until-log cra://debug?themeShown=off Cra theme colour off: .* top=150/155/251$

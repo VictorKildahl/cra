@@ -38,4 +38,8 @@ public enum PageTint {
     /// View ▸ Appearance (Light or Dark forced on every space, #700) as the sidebar showing `tinted` a page's colour
     /// takes it: not at all, so a white page under Dark keeps pale glass and dark text, as the toolbar beside it does.
     public static func forcedDark(_ forced: Bool?, tinted: Bool) -> Bool? { tinted ? nil : forced }
+
+    /// Arc's grey under an opaque light theme (OpaqueThemeLight, #1401) as the sidebar showing `tinted` a page's colour
+    /// takes it: not at all, so a light page's sidebar is the toolbar's colour exactly (F6F8FA, not 244/245/247).
+    public static func arcGround(tinted: Bool) -> Bool { !tinted }
 }
