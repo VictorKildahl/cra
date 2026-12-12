@@ -923,13 +923,14 @@ extension AppDelegate {
         // tabHoverCardRowPress=<url part>&label=<l>: a left press on that row's middle, handed to the row as AppKit hands
         // it, with the card read between the press and the release.
         // tabHoverCardPress=pin|favorite|split|ask: that button on the shown card clicked; logs "tab hover card press <kind>: 1|0".
+        if dict.keys.contains(where: { $0.hasPrefix("tabHoverCard") }) { SpaceListView.endCardRest() }
         if let v = dict["tabHoverCardOn"] { store.settings.tabHoverCard = v == "1"; return true }
         if let kind = dict["tabHoverCardPress"] {
             CraLog.note("tab hover card press \(kind): \(TabHoverCardController.shared.debugPress(kind) ? 1 : 0)"); return true
         }
         if let part = dict["tabHoverCardRow"] {
             guard let row = debugWindow(dict).debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return true }
-            row.list?.debugHover(row)
+            row.list?.debugHover(row, restForCard: true)
             if let label = dict["label"] {
                 let tip = row.list?.debugAsksTip(for: row) == true
                 CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) tip=\(tip ? 1 : 0)")

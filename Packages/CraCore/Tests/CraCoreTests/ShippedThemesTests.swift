@@ -62,4 +62,20 @@ struct ShippedThemesTests {
         settings.edgeToEdgeContent = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings)).edgeToEdgeContent)
     }
+
+    /// The tab switcher's selected card and the developer bar take their colour from the half macOS shows: on a dark
+    /// Mac a fresh install's first space (Auto, Sky over Graphite) gave Sky's pale blue, so ⌃Tab's card was a strong
+    /// blue under a Graphite sidebar (tab-switcher-split's snapshot, 12 Dec 2026).
+    @Test func accentsComeFromTheHalfMacOSShows() {
+        let first = SpaceTheme.firstSpace
+        #expect(first.accentSource(systemDark: true) == "#1E1F24", "Graphite while macOS is dark")
+        #expect(first.accentSource(systemDark: false) == "#DCEBFF", "Sky while it is light")
+        var accented = SpaceTheme(light: SpaceTheme(colors: ["#FFFFFF"], intensity: 1, noise: 0, appearance: "light", accent: "#FF0000"),
+                                  dark: SpaceTheme(colors: ["#000000"], intensity: 1, noise: 0, appearance: "dark", accent: "#00FF00"))
+        #expect(accented.accentSource(systemDark: true) == "#00FF00" && accented.accentSource(systemDark: false) == "#FF0000")
+        accented.dark = nil
+        #expect(accented.accentSource(systemDark: true) == "#FF0000", "one set of colours keeps its accent on both sides")
+        let light = SpaceTheme(colors: ["#123456", "#FFFFFF"], intensity: 1, noise: 0, appearance: "light")
+        #expect(light.accentSource(systemDark: true) == "#123456", "a Light theme as it is")
+    }
 }

@@ -502,6 +502,8 @@ try:
     assert select.select([client.proc.stdout], [], [], 10)[0]
     cancelled = json.loads(client.proc.stdout.readline())
     check("MCP cancellation returns partial-action error", cancelled["id"] == fill_id and cancelled["result"]["isError"])
+    check("cancelled typing may have reached the page", cancelled["result"]["structuredContent"]["input"] ==
+          {"status": "unknown", "dispatchAttempted": True, "code": "input_failed"})
     check("connection survives cancellation", client.call("ping")["result"] == {})
     check("MCP cancellation stops remaining input", 0 < len(value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"]) < 90)
     # A connection closing mid-gesture must stop typing and release the per-tab lease.
