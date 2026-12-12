@@ -1863,7 +1863,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             item.title = store.selectedTabID.map { store.isPinned($0) ? "Unpin Tab" : "Pin Tab" } ?? "Pin/Unpin Tab"
             return !main.isBlank  // a Blank Window has no pinned section (Arc)
         case "setDefaultBrowser":
-            SystemIntegration.shared.refresh()
+            // Only the default browser: the rest of `refresh` held the Cra menu up for seconds on some Macs (#1584).
+            SystemIntegration.shared.refreshDefaultBrowser()
             return !SystemIntegration.shared.isDefaultBrowser
         case "pictureInPicture":
             let browser = keyLittleWindow.map { $0.browser } ?? main.currentBrowser

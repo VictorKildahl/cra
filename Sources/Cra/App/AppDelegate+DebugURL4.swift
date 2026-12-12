@@ -375,6 +375,12 @@ extension AppDelegate {
             }
             return true
         }
+        // systemLooks=<label> (#1584): how often the default browser, the Dock and the login item were looked up.
+        if let label = dict["systemLooks"] {
+            let looks = SystemIntegration.shared.looks
+            CraLog.note("system looks \(label): browser=\(looks.browser) dock=\(looks.dock) loginItem=\(looks.loginItem)")
+            return true
+        }
         if let title = dict["menuRows"] {
             let menu = NSApp.mainMenu?.items.first { $0.title == title }?.submenu
             if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
