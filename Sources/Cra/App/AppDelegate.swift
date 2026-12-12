@@ -88,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Before Chromium opens a window: AeroSpace sorts a window once, when it first sees it.
         PictureInPictureAccessibility.install()
         SystemAppearance.shared.start()
+        PointerHover.ignoreRealPointerEventsInTests()
         PowerSource.shared.start()
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()

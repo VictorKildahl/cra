@@ -176,7 +176,7 @@ final class PaneToolbarView: NSView {
         hoverArea = area
         if let window {
             let inside = !isHiddenOrHasHiddenAncestor && (superview as? PaneCardView)?.toolbarInSight != false
-                && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+                && bounds.contains(convert(PointerHover.pointer(window), from: nil))
             if inside != hovered { hovered = inside }
         }
     }
