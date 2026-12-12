@@ -21,6 +21,29 @@ struct CleanURLTests {
         #expect(CleanURL.links(["https://news.example/story?utm_source=x&utm_id=1"]) == "https://news.example/story")
     }
 
+    /// A Google Ads click lands with `gad_source` and `gad_campaignid`, a Google Shopping one with `srsltid`:
+    /// Arc's Copy URL leaves them out, and Cra kept them (#1517, 12 Dec).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    func aGoogleAdsLinkLosesItsAdKeys() {
+        #expect(CleanURL.withoutTrackers(
+            "https://www.br.dk/produkter/lavalampe-i-metal-blaa-og-groen/200141406/?gad_source=1&gad_campaignid=18305242518")
+            == "https://www.br.dk/produkter/lavalampe-i-metal-blaa-og-groen/200141406/")
+        #expect(CleanURL.withoutTrackers("https://shop.example/p/4?size=m&srsltid=AfmBOo&gad_source=5")
+            == "https://shop.example/p/4?size=m")
+    }
+
+    /// The rest of Arc's list of analytics keys, read from Arc 1.177's binary: the exact keys, and the
+    /// prefixes that start a family (`hsa_`, `matomo_`, `mtm_`, `piwik_`, `pk_`).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1517"))
+    func arcsAnalyticsKeysGoToo() {
+        let keys = ["_bta_c", "_bta_tid", "_ke", "_openstat", "ef_id", "epik", "gdffi", "gdfms", "gdftrk", "igsh", "mkwid",
+                    "pcrid", "s_kwcid", "sb_referer_host", "soc_src", "soc_trk", "cm_mmc",
+                    "hsa_acc", "matomo_campaign", "mtm_source", "piwik_kwd", "pk_campaign"]
+        for key in keys {
+            #expect(CleanURL.withoutTrackers("https://example.com/a?id=4&\(key)=x") == "https://example.com/a?id=4", "\(key)")
+        }
+    }
+
     @Test func keepsTheFragmentAndOrder() {
         #expect(CleanURL.withoutTrackers("https://example.com/?b=2&utm_campaign=z&a=1#top")
             == "https://example.com/?b=2&a=1#top")

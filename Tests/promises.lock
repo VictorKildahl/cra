@@ -3290,7 +3290,9 @@
 #1513  Tests/Scenarios/page-device-chooser.scenario  306e19c8e144
 #1513  Tests/Scenarios/page-save-password.scenario  56e2edeb4220
 #1514  Tests/Scenarios/sidebar-click-closes-site-controls.scenario  1fa1da09b120
+#1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aGoogleAdsLinkLosesItsAdKeys  5b9f19c6e283
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
+#1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::arcsAnalyticsKeysGoToo  260c4dc8d3e3
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
 #1518  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
