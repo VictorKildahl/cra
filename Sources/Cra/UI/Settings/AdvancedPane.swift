@@ -137,6 +137,8 @@ struct AdvancedPane: View {
                                  trailing: {
                                      Picker("Recent tabs", selection: $store.settings.commandBarRecentRows) {
                                          ForEach(CommandBarRowWindow.recentRowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                         Divider()
+                                         Text("None").tag(0)
                                      }
                                      .labelsHidden().fixedSize()
                                  })

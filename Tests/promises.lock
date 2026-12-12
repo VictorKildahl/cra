@@ -3273,6 +3273,8 @@
 #1512  Tests/Scenarios/window-fullscreen-edit-shortcut.scenario  975682646460
 #1512  Tests/Scenarios/window-fullscreen-exit-rebound.scenario  75cedae334b0
 #1512  Tests/ShinyToastTests.swift::theHintsAccessoryHangsUnderItAndRunsItsAction  b4bf16f0ebbd
+#1563  Packages/CraCore/Tests/CraCoreTests/CommandBarRowWindowTests.swift::recentTabsCanBeNone  9223df07a2ef
+#1563  Tests/Scenarios/command-bar-no-recent-tabs.scenario  88220bc79358
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
