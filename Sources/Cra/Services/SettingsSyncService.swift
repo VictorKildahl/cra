@@ -1047,10 +1047,11 @@ extension SettingsSyncService {
             case nil: break
             }
         }
-        // Temp files a write left at the bundle's root, for the manifest or the three files.
+        // Temp files a write left at the bundle's root, for the manifest or the three files; and the copies a file provider
+        // kept of them when two writes crossed, which nothing reads (#1562).
         let topFiles = [SettingsSync.manifestName] + SettingsSync.fileNames
         if let bundle = try? BundleDirectory(folder) {
-            for name in bundle.names() where BundleDirectory.leftOver(name).map(topFiles.contains) == true {
+            for name in bundle.names() where BundleDirectory.leftOver(name).map(topFiles.contains) == true || SettingsSync.isConflictCopy(name) {
                 remove(name, in: bundle, at: folder.appendingPathComponent(name))
             }
         }
