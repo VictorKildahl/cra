@@ -492,7 +492,9 @@ extension MCPServer {
                     if let key { state.requests[key] = reply }
                     protocolSession.receive(line, perform: { name, arguments, completion in
                         // Nothing runs before the user allowed this agent.
-                        guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: completion) else { return }
+                        guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: {
+                            completion(MCPInputOutcome.rejected($0, for: name, code: .authorization))
+                        }) else { return }
                         // A `cra` command's initialize named the session it shares with the agent's earlier commands: it
                         // joins it at its first allowed call, so a program the user hasn't allowed never keeps one.
                         if !owner.adopted, let clientName = protocolSession.clientName, let named = protocolSession.sessionName {
@@ -688,7 +690,10 @@ extension MCPServer {
 
     private func perform(_ name: String, arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
                          woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
-        guard let app else { completion(MCPProtocol.content("Browser is unavailable", failed: true)); return }
+        func reject(_ code: MCPInputOutcome.Failure, _ message: String) {
+            completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code))
+        }
+        guard let app else { reject(.pageUnavailable, "Browser is unavailable"); return }
         if name == "tabs_list" {
             completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app))) ?? MCPProtocol.content("Could not list tabs", failed: true))
             return
@@ -700,7 +705,7 @@ extension MCPServer {
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
         // A tab in a profile closed to agents is as unknown as a closed one (Discussion #1183).
         guard let text = arguments["tabId"] as? String, let id = UUID(uuidString: text), allowsTab(id, owner: owner, app: app) else {
-            completion(MCPProtocol.content(MCPProtocol.unknownTab, failed: true)); return
+            reject(.tabUnavailable, MCPProtocol.unknownTab); return
         }
         if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, completion: completion); return }
         if name == "tab_move" || name == "tab_update" {
@@ -709,7 +714,7 @@ extension MCPServer {
             return
         }
         guard busyTabs[id] == nil else {
-            completion(MCPProtocol.content("Tab is busy with another MCP action. Inspect its result before continuing.", failed: true)); return
+            reject(.tabBusy, "Tab is busy with another MCP action. Inspect its result before continuing."); return
         }
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
@@ -745,19 +750,19 @@ extension MCPServer {
                 }
                 for _ in 0..<100 where !loaded() && canContinue() { try? await Task.sleep(for: .milliseconds(100)) }
                 guard let self, !woke, loaded(), canContinue() else {
-                    completion(MCPProtocol.content("The tab was asleep and is still loading. Try again in a moment.", failed: true)); return
+                    reject(.pageUnavailable, "The tab was asleep and is still loading. Try again in a moment."); return
                 }
                 self.perform(name, arguments: arguments, owner: owner, canContinue: canContinue, woke: true, completion: completion)
             }
             return
         }
         guard browser.isCreated, !browser.isClosed, !browser.isIncognito else {
-            completion(MCPProtocol.content("Page is not ready or has closed.", failed: true)); return
+            reject(.pageUnavailable, "Page is not ready or has closed."); return
         }
         // Only web pages: Chrome's settings and password pages, extension pages (a password
         // manager's vault), DevTools and local files stay out of an agent's reach.
         guard MCPProtocol.navigable(browser.currentURL) else {
-            completion(MCPProtocol.content("This tab isn't a web page (\(browser.currentURL.prefix(40))). Agents only work in http and https pages.", failed: true)); return
+            reject(.pageUnavailable, "This tab isn't a web page (\(browser.currentURL.prefix(40))). Agents only work in http and https pages."); return
         }
         for tabID in Array(transfers.keys) where agentTabs[tabID] == nil && (app.store.mcpTab(tabID) == nil || app.runtime(for: tabID)?.browser !== pages[tabID]?.browser) {
             transfers.removeValue(forKey: tabID)?.close()
@@ -825,6 +830,7 @@ extension MCPServer {
                        let fresh = await page.redrawn(ref, cdp: cdp) {
                         result = MCPProtocol.content(Self.text(result) + " The page redrew it: \(fresh) has the same role and name.", failed: true)
                     }
+                    result = input.reportingOutcome(in: result)
                 } else if name == "page_evaluate" {
                     let expression = arguments["expression"] as! String
                     // Non-input stdio EOF still drains the response, as the bridge contract promises.
@@ -839,7 +845,7 @@ extension MCPServer {
                 if let ref = arguments["ref"] as? String, message.contains("tale"), let fresh = await page.redrawn(ref, cdp: cdp) {
                     message += " The page redrew it: \(fresh) has the same role and name."
                 }
-                completion(MCPProtocol.content(message, failed: true))
+                reject(.referenceUnavailable, message)
             }
         }
     }

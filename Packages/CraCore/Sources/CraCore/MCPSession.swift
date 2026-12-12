@@ -92,7 +92,8 @@ public final class MCPSession {
                     return
                 }
                 if disabledTools().contains(name) {
-                    send(MCPProtocol.result(id: id, value: MCPProtocol.content(offReason(name), failed: true)))
+                    let rejected = MCPProtocol.content(offReason(name), failed: true)
+                    send(MCPProtocol.result(id: id, value: MCPInputOutcome.rejected(rejected, for: name, code: .toolDisabled)))
                     return
                 }
                 if let problem = MCPProtocol.problem(name: name, arguments: arguments) {

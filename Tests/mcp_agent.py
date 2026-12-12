@@ -615,7 +615,10 @@ try:
     check("a hidden element is refused in plain words", "isn't shown on the page" in failure(client.tool("page_fill", tabId=tab, selector="#panel input", text="x")))
 
     # Dialogs: the page waits for them; the agent sees them and answers.
-    opened = value(client.tool("page_click", tabId=tab, selector="#alert"))
+    alert = client.tool("page_click", tabId=tab, selector="#alert")
+    opened = value(alert)
+    check("dialog outcome excludes the dialog text", alert["result"]["structuredContent"]["input"] ==
+          {"status": "dialog_opened", "dispatchAttempted": True})
     check("an alert is reported by the click that opened it", opened["status"] == "dialog_opened" and opened["dialog"]["message"] == "Hi from alert")
     blocked = client.tool("page_read", tabId=tab)
     check("other tools say a dialog waits, without hanging", "page_dialog" in failure(blocked) and blocked["seconds"] < 1)
@@ -832,7 +835,10 @@ try:
     check("input is instant unless humanized", fast["seconds"] < 1.5 and paced["seconds"] > fast["seconds"] + 1, [fast["seconds"], paced["seconds"]])
 
     # Each action says what it changed: the panel's new fields with refs, and the form post.
-    opened = value(client.tool("page_click", tabId=tab, selector="#open-panel"))
+    panel = client.tool("page_click", tabId=tab, selector="#open-panel")
+    opened = value(panel)
+    check("the outcome survives adding changes", panel["result"]["structuredContent"]["input"] ==
+          {"status": "completed", "dispatchAttempted": True})
     added = opened["changes"].get("added", [])
     check("a click reports the elements it revealed, with refs", any(line.startswith('textbox "Panel title"') and " e-" in line for line in added), opened["changes"])
     posted = value(client.tool("page_click", tabId=tab, selector="#post"))
@@ -847,14 +853,20 @@ try:
     elements = value(client.tool("page_snapshot", tabId=tab))["elements"]
     old_ref = next(e["ref"] for e in elements if e["name"] == "Redraw me")
     value(client.tool("page_click", tabId=tab, selector="#redraw"))
-    stale = failure(client.tool("page_click", tabId=tab, ref=old_ref))
+    redraw = client.tool("page_click", tabId=tab, ref=old_ref)
+    stale = failure(redraw)
+    check("a redrawn ref is refused before input", redraw["result"]["structuredContent"]["input"]["status"] == "not_dispatched"
+          and redraw["result"]["structuredContent"]["input"]["dispatchAttempted"] is False)
     check("a stale ref names its redrawn element", "redrew it" in stale and "e-" in stale.split("redrew it")[1], stale)
     stale_styles = failure(client.tool("page_styles", tabId=tab, ref=old_ref))
     check("page_styles refuses a detached stale ref and names its redrawn element",
           "Stale" in stale_styles and "redrew it" in stale_styles, stale_styles)
 
     # Date, time, colour and range take their value directly.
-    value(client.tool("page_fill", tabId=tab, selector="#date", text="2026-11-09"))
+    date = client.tool("page_fill", tabId=tab, selector="#date", text="2026-11-09")
+    value(date)
+    check("the outcome omits the field value", date["result"]["structuredContent"]["input"] ==
+          {"status": "completed", "dispatchAttempted": True})
     value(client.tool("page_fill", tabId=tab, selector="#time", text="2:30 PM"))
     value(client.tool("page_fill", tabId=tab, selector="#color", text="#3B82F6"))
     value(client.tool("page_fill", tabId=tab, selector="#range", text="40"))

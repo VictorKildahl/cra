@@ -33,6 +33,7 @@ final class MCPInput {
     private var loader = ""
     private var expired = false
     private var dispatched = false
+    private var observed: MCPInputOutcome?
     private var dragIntercepted = false
     private var choosersIntercepted = false
     private var mouseDown = false
@@ -1321,7 +1322,13 @@ final class MCPInput {
         _ = try? await rawCall("Runtime.releaseObjectGroup", ["objectGroup": group])
     }
 
+    /// Add the outcome after the server has appended changes or a fresh ref.
+    func reportingOutcome(in result: [String: Any]) -> [String: Any] {
+        MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed)
+    }
+
     private func content(_ value: [String: Any]) -> [String: Any] {
+        observed = (value["status"] as? String).flatMap(MCPInputOutcome.init(rawValue:))
         let data = try! JSONSerialization.data(withJSONObject: value, options: [.withoutEscapingSlashes])
         return MCPProtocol.content(String(decoding: data, as: UTF8.self))
     }
