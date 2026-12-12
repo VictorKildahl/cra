@@ -1,0 +1,74 @@
+# A New Tab (New tab opens ▸ Home Page) left open while Settings goes to Command Bar (Victor, 11 Dec 2026): ⌘T there opens
+# Arc's bar over it, what it opens loads in that New Tab, and the bar closes. It stayed open over the page and wouldn't
+# close. Twice: the New Tab's own search still open when the setting changes, and gone first as Settings takes the keys.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "chatGPTInCommandBar": true}
+cra://debug?windowSize=1280x800
+wait 2
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newTab
+wait 2
+cra://debug?homePage=a-newtab
+expect-log home page a-newtab: shown=1 on=newtab .* bar=1 onBox=1 inPage=1
+cra://debug?newTabOpens=commandBar
+expect-log new tab opens: commandBar
+cra://action/newTab
+wait 1
+cra://debug?homePage=a-cmdt
+# Arc's panel, and the New Tab's own search closed under it (inPage=-: no search in the page).
+cra://debug?commandPanelShown=a-cmdt
+expect-log command panel shown a-cmdt: visible=1 .*open=1 pageSearch=0
+expect-log home page a-cmdt: shown=1 on=newtab .* bar=1 onBox=0 inPage=-
+cra://commandbar?query=${PAGE}?n=two
+wait 1
+cra://debug?commandBarReturn=a
+wait 2
+cra://debug?homePage=a-loaded
+expect-log home page a-loaded: shown=0 bar=0
+cra://debug?commandBarKeys=a-loaded
+expect-log command bar keys a-loaded: open=0 panelKey=0
+cra://debug?commandPanelShown=a-loaded
+expect-log command panel shown a-loaded: visible=0
+# B: Settings opened over the New Tab first, as Victor did.
+cra://debug?newTabOpens=homePage
+expect-log new tab opens: homePage
+cra://action/newTab
+wait 2
+cra://debug?homePage=b-newtab
+expect-log home page b-newtab: shown=1 on=newtab .* bar=1 onBox=1 inPage=1
+cra://action/settings
+wait 2
+cra://debug?newTabOpens=commandBar
+wait 1
+cra://debug?homePage=b-settings
+cra://action/newTab
+wait 1
+cra://debug?homePage=b-cmdt
+expect-log home page b-cmdt: shown=1 on=newtab .* bar=1 onBox=0 inPage=-
+cra://commandbar?query=${PAGE}?n=three
+wait 1
+cra://debug?commandBarReturn=b
+wait 2
+cra://debug?homePage=b-loaded
+expect-log home page b-loaded: shown=0 bar=0
+cra://debug?commandPanelShown=b-loaded
+expect-log command panel shown b-loaded: visible=0
+# C: on the page that loaded, ⌘T is Arc's panel, and it goes when dismissed.
+cra://action/newTab
+wait 1
+cra://debug?commandPanelShown=c-open
+expect-log command panel shown c-open: visible=1 .*open=1 pageSearch=0
+cra://dismiss
+wait 1
+cra://debug?commandPanelShown=c-closed
+expect-log command panel shown c-closed: visible=0 attached=0 open=0 pageSearch=0
+# D: ⌥⌘G with New tab opens ▸ Home Page makes the New Tab and its bar is scoped to ChatGPT (review, 11 Dec 2026: the
+# scope was set before the bar opened a turn later, and lost).
+cra://debug?newTabOpens=homePage
+cra://open?url=${PAGE}?n=four
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/newChatGPTMessage
+wait 2
+cra://debug?commandBarScope=gpt-home
+expect-log command bar scope gpt-home: ChatGPT,

@@ -16,6 +16,7 @@ enum TidyTitlesServiceTests {
         setenv("CRA_ARC_DIR", data.appendingPathComponent("NoArcProfile").path, 1)
         await nativeDropOrigin()
         optionDropCopiesTab()
+        splitDropEndsPicks()
         await unavailableBeforeApply()
         await availabilityRefresh()
         await freshAvailabilityBeforeReveal()
@@ -73,6 +74,31 @@ enum TidyTitlesServiceTests {
         let before = f.store.children(of: today).map(\.id)
         list.applyDrop(SidebarListDrop(draggedID: f.id, target: .split(with: other, leading: true)), copying: true)
         expect(f.store.children(of: today).map(\.id) == before, "a copy has nowhere to go in a split: nothing changes")
+    }
+
+    /// Picked tabs dropped into a split are no longer picked, as after Open in Split View on picked tabs (#386): onto a
+    /// tab's middle, which makes a split, or onto a split's row. Let go in a slot of the list they stay picked
+    /// (PicksAfterDrop, through the native list's drop).
+    @MainActor
+    private static func splitDropEndsPicks() {
+        let f = Fixture()
+        let sid = f.store.spaceID(ofItem: f.id)!
+        let window = f.store.activeWindowID
+        let today = f.store.space(sid)!.todayContainerID
+        let a = f.store.createTab(url: "https://example.org/a", in: sid, select: false).id
+        let b = f.store.createTab(url: "https://example.org/b", in: sid, select: false).id
+        let c = f.store.createTab(url: "https://example.org/c", in: sid, select: false).id
+        let list = SpaceListView(store: f.store, windowID: window, picked: [b, c])
+        list.applyDrop(SidebarListDrop(draggedID: c, target: .insert(parent: today, index: 0)), copying: false)
+        expect(list.ui.picked == [b, c], "let go in a slot of the list, the picks stay picked")
+        list.applyDrop(SidebarListDrop(draggedID: c, target: .split(with: a, leading: false)), copying: false)
+        expect(list.ui.picked.isEmpty, "dropped onto a tab's middle, they make a split and are no longer picked")
+        let d = f.store.createTab(url: "https://example.org/d", in: sid, select: false).id
+        let e = f.store.createTab(url: "https://example.org/e", in: sid, select: false).id
+        guard let split = f.store.item(a)?.parentID else { expect(false, "a split of a"); return }
+        list.ui.picked = [d, e]
+        list.applyDrop(SidebarListDrop(draggedID: e, target: .into(split)), copying: false)
+        expect(list.ui.picked.isEmpty, "dropped onto a split's row, they go in and are no longer picked")
     }
 
     /// Executes the same drop body as the native list, with the real store and service.

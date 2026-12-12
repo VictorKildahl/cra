@@ -83,6 +83,11 @@ extension MainWindowController {
         if shell.focusRingColor != ring { shell.focusRingColor = ring }
         browsers.pruneMissingTabs()
         let selected = selectedTabID
+        // The switcher's ring goes once another tab is selected (#1526).
+        if let ringed = sidebarUI.keyboardFocusID,
+           !TabSwitcherRing.stays(on: ringed, isTab: store.item(ringed)?.isTab == true, selected: selected) {
+            sidebarUI.keyboardFocusID = nil
+        }
         // Split view: the selected tab's split decides which panes are on screen.
         let panes = store.visiblePaneTabIDs(in: focusedSpaceID, window: windowID)
         let split = selected.flatMap { store.splitContaining($0) }
@@ -111,6 +116,7 @@ extension MainWindowController {
         shell.splitGrid = store.settings.splitGrid
         shell.setPanes(panes, factors: factors, orientation: split?.split?.orientation ?? .horizontal, grid: split?.split?.grid,
                        stacks: store.settings.splitStacks ? split?.split?.stacks : nil, focused: selected, empty: empty, animated: true)
+        syncHomePage(panes: panes, inSplit: split != nil)
         // A page is on screen in one window at a time. Arc keeps the tab selected in every window
         // that has it open: the window in use holds the page, the others show a blurred snapshot
         // until they are used again (windowDidBecomeKey takes the page back).

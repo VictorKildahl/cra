@@ -49,7 +49,7 @@ public enum MCPMock {
 
     public static let allowedMethods: Set<String> = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
     public static let allowedErrorReasons: [String] = ["Failed", "Aborted", "TimedOut", "ConnectionRefused", "InternetDisconnected"]
-    public static let disabledReason = "page_mock is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages."
+    public static let disabledReason = "page_mock is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages."
     public static let headersTypeError = "headers must be an object mapping header names to strings."
 
     public static let blockedHeaderNames: Set<String> = [

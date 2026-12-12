@@ -98,6 +98,26 @@ final class PaneCardView: NSView {
     /// Told when the fill's colour or frame changes, so the window's blur follows it at once.
     var onBackdropCoverChange: (() -> Void)?
 
+    /// The home page in this card (a window with no tab, or a lone New Tab): the card takes the empty window's veil
+    /// and the page lies over the page area, under the toolbar (CraCore HomePage).
+    var homeView: NSView? {
+        didSet {
+            guard homeView !== oldValue else { return }
+            if oldValue?.superview === self { oldValue?.removeFromSuperview() }
+            if let homeView { addSubview(homeView, positioned: .above, relativeTo: webArea) }
+            refreshBackground()
+            needsLayout = true
+        }
+    }
+    /// Whether a card with no page is drawn light: Arc's appearance (the space's Light or Dark, macOS on Auto), as
+    /// the empty card's veil follows it (#669).
+    var emptyCardIsLight: Bool {
+        SpaceTheme.isLight(ground.appearance, systemDark: SystemAppearance.shared.isDark, forcedDark: SystemAppearance.shared.forcedDark)
+    }
+    /// The dark veil the home page's card takes with New Tab ▸ Home Page on a dark appearance (CraCore
+    /// HomePage.dimsCard): how much #121212 lies over the space's colour. Nil keeps Arc's empty card.
+    var homeDim: Double? { didSet { if homeDim != oldValue { refreshBackground() } } }
+    private var dimsHome: Bool { homeView != nil && homeDim != nil }
     /// White page card, or Arc's tinted translucent empty pane.
     var hasPage = true { didSet { refreshBackground(); syncShadow(); if floatsToolbar, hasPage != oldValue { needsLayout = true } } }
     var isDark = false { didSet { refreshBackground() } }
@@ -167,7 +187,8 @@ final class PaneCardView: NSView {
 
     private func animateNoTabVeil(from: CGFloat, to: CGFloat, velocity: Double) {
         layer?.removeAnimation(forKey: Self.veilSettleKey)
-        guard from != to else { return }
+        // The dimmed home card keeps its own veil through a swipe: a white spring would flash over it.
+        guard from != to, !dimsHome else { return }
         let spring = CASpringAnimation(perceptualDuration: LibrarySwipe.response, bounce: 0)
         spring.keyPath = "backgroundColor"
         spring.fromValue = NSColor(white: 1, alpha: from).cgColor
@@ -189,6 +210,11 @@ final class PaneCardView: NSView {
     }
 
     private func setCardVeil(_ alpha: CGFloat) {
+        if !hasPage, dimsHome, let homeDim {
+            let ink = CGFloat(HomePage.dimmedCard.ink)
+            layer?.backgroundColor = NSColor(srgbRed: ink, green: ink, blue: ink, alpha: CGFloat(homeDim)).cgColor
+            return
+        }
         layer?.backgroundColor = hasPage ? NSColor.clear.cgColor : NSColor(white: 1, alpha: alpha).cgColor
     }
 
@@ -342,7 +368,7 @@ final class PaneCardView: NSView {
     }
 
     private func refreshBackground() {
-        let noTab = tabID == ShellView.noTabID
+        let noTab = tabID == ShellView.noTabID || homeView != nil
         // With no tab Arc's card follows its appearance (the space's Light or Dark, macOS on Auto), not how dark the
         // theme reads: white on Light, faint on Dark, a light theme too (#669).
         let veil = noTab ? swipedNoTabVeil ?? Self.noTabVeil(for: ground)
@@ -410,9 +436,10 @@ final class PaneCardView: NSView {
         floatingEdge.isHidden = !floating || !toolbarRevealed
         floatingEdge.frame = frames.edge
         hairline.frame = NSRect(x: 0, y: b.height - th - 1, width: b.width, height: 1)
-        hairline.isHidden = hasPage || tabID == ShellView.noTabID || th == 0
+        hairline.isHidden = hasPage || tabID == ShellView.noTabID || homeView != nil || th == 0
         let bh = bottomBarHeight
         webArea.frame = NSRect(x: 0, y: bh, width: b.width, height: max(0, b.height - th - bh))
+        homeView?.frame = webArea.frame
         bottomBar?.frame = NSRect(x: 0, y: 0, width: b.width, height: bh)
         // The page window rounds the card's corners itself. Its stand-in fill keeps 1 pt clear of
         // every rounded edge: the same radius on the inset rect stays at least 1 pt inside the

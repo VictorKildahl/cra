@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// Arc's Links tab (Arc 1.172.2, GitHub #372): a picture band, a line on Little Windows and the switches that open
-/// one, a rule, a line on Peek and its switches, a rule, and "Choose where links open" with Air Traffic Control…. Cra
-/// puts Air Traffic Control first, under the picture band.
-/// Cra adds "Peek in every tab" to the Peek card and a last card for what "Open Link in New Tab" does. Every switch has
-/// a picture of what it does, as the Tabs section's do (Victor, 30 Nov 2026; Pictures/LinksPictures.swift).
+/// Settings ▸ Tabs & Links ▸ Views: Arc's Links tab (Arc 1.172.2, GitHub #372) without its last card. A picture band,
+/// a line on Little Windows and the switches that open one, a rule, a line on Peek and its switches, then Split View.
+/// Air Traffic Control and the other link rows are on Behavior, where new tabs go on New tabs (Pacct's mockups, 11 Dec
+/// 2026). Every switch has a picture of what it does (Victor, 30 Nov 2026; Pictures/LinksPictures.swift).
 struct LinksPane: View {
     @Environment(SidebarStore.self) private var store
-    @State private var showsAirTrafficControl = false
-    @State private var showsLinkHandlers = false
-    @State private var showsApps = false
 
     var body: some View {
         @Bindable var store = store
@@ -17,42 +13,6 @@ struct LinksPane: View {
             VStack(alignment: .leading, spacing: 0) {
                 LinksHero()
                 VStack(alignment: .leading, spacing: 0) {
-                    // Air Traffic Control first (Victor, 30 Nov 2026; Arc has it last).
-                    SettingsCard {
-                        SettingsCardRow {
-                            Text("Choose where links open inside Cra.").font(.system(size: 13))
-                                .help(routesDetail)
-                        } trailing: {
-                            Button("Air Traffic Control…") { showsAirTrafficControl = true }
-                        }
-                        SettingsCardDivider()
-                        // Not in Arc (GitHub #1103): the sites a profile let open email and other links.
-                        SettingsPlainRow("Websites that open links",
-                                         detail: "Sites like Gmail that you let open email and other links, instead of an app on your Mac.") {
-                            Button("Websites…") { showsLinkHandlers = true }
-                        }
-                        SettingsCardDivider()
-                        // Not in Arc (Discussion #470): sites installed with File ▸ Install Page as App….
-                        SettingsPlainRow("Sites installed as apps",
-                                         detail: "Each has its own window and Dock icon. Open or remove them here.") {
-                            Button("Apps…") { showsApps = true }
-                        }
-                        SettingsCardDivider()
-                        SettingsCardRow {
-                            Text("Links to other sites in apps:").font(.system(size: 13))
-                                .help("A link you click in an installed app to another site opens in Cra, through Air Traffic Control, or stays in the app’s window.")
-                        } trailing: {
-                            Picker("Links to other sites in apps", selection: $store.settings.appLinks) {
-                                ForEach(WebAppLinkPolicy.allCases) { Text($0.label).tag($0) }
-                            }
-                            .labelsHidden().fixedSize()
-                        }
-                        .settingsTextColumn()
-                    }
-                    .padding(.top, 20)
-
-                    SettingsRule().padding(.top, 24)
-
                     SettingsBlurb("Little Window is a smaller, simpler window. It’s perfect for quick lookups and reading funny tweets your friends send you.")
                         .padding(.top, 24)
                     // Arc's Little Window switches, each with a picture of what it does (Victor, 30 Nov 2026).
@@ -78,13 +38,16 @@ struct LinksPane: View {
                                           isOn: $store.settings.autoHideLittleWindowToolbar) { SettingsArt.autoHideLittleWindowToolbar }
                         SettingsCardDivider()
                         // Arc: "Archive Little Arcs after:" 1 hour, 6 hours (default), 12 hours.
-                        SettingsCardRow { Text("Archive Little Windows after:").font(.system(size: 13)) } trailing: {
-                            Picker("Archive Little Windows after", selection: $store.settings.littleWindowArchiveAfter) {
-                                ForEach(LittleWindowArchive.allCases, id: \.self) { Text($0.label).tag($0) }
-                            }
-                            .labelsHidden().fixedSize()
-                        }
-                        .settingsTextColumn()
+                        // Its picture, not text among the card's pictures (Victor, 11 Dec 2026).
+                        SettingsFeatureRow("Archive Little Windows after",
+                                           detail: "A Little Window you haven’t used for this long closes by itself. A Peek stays with its tab.",
+                                           picture: { SettingsArt.littleWindowArchive },
+                                           trailing: {
+                                               Picker("Archive Little Windows after", selection: $store.settings.littleWindowArchiveAfter) {
+                                                   ForEach(LittleWindowArchive.allCases, id: \.self) { Text($0.label).tag($0) }
+                                               }
+                                               .labelsHidden().fixedSize()
+                                           })
                     }
                     .padding(.top, 20)
 
@@ -100,12 +63,13 @@ struct LinksPane: View {
                         SettingsSwitchRow("Open a Peek window when clicking on links to other sites",
                                           detail: "A link from a favorite or pinned tab to another site opens in a Peek, so the tab stays on its own site. This only affects Favorites and Pinned tabs.",
                                           isOn: $store.settings.peekLinksToOtherSites) { SettingsArt.peekLinksToOtherSites }
-                        SettingsCardDivider()
-                        // Cra's addition (#12).
-                        SettingsSwitchRow("Peek at links to other sites in every tab",
-                                          detail: "Today’s tabs open links to other sites in a Peek too, not only favorites and pinned tabs.",
-                                          isOn: $store.settings.peekInEveryTab,
-                                          enabled: store.settings.peekLinksToOtherSites) { SettingsArt.peekInEveryTab }
+                        // Cra's addition (#12), only while the switch above is on (SettingsGate).
+                        if SettingsGate.peekInEveryTab.isOpen(SettingsGate.State(settings: store.settings)) {
+                            SettingsCardDivider()
+                            SettingsSwitchRow("Peek at links to other sites in every tab",
+                                              detail: "Today’s tabs open links to other sites in a Peek too, not only favorites and pinned tabs.",
+                                              isOn: $store.settings.peekInEveryTab) { SettingsArt.peekInEveryTab }
+                        }
                         SettingsCardDivider()
                         // Not in Arc (GitHub #380): off by default, Expand makes a new tab as in Arc.
                         SettingsSwitchRow("⌘-click Expand opens in the tab",
@@ -118,25 +82,6 @@ struct LinksPane: View {
                                           isOn: $store.settings.autoHidePeekToolbar) { SettingsArt.autoHidePeekToolbar }
                     }
                     .padding(.top, 20)
-
-                    // Not in Arc's tab: what "Open Link in New Tab" does (#276).
-                    SettingsHeader("New tabs").padding(.top, 20)
-                    SettingsFeatureCard {
-                        SettingsSwitchRow("Switch to links opened in new tabs",
-                                          detail: "“Open Link in New Tab” brings the new tab to the front. Off, the page you’re reading stays in front, as in Arc. ⌘-click opens a link behind the page and ⇧⌘-click switches to it either way.",
-                                          isOn: $store.settings.openLinksInForeground) { SettingsArt.switchToLinksInNewTabs }
-                        SettingsCardDivider()
-                        // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).
-                        SettingsSwitchRow("Group links you ⌘-click",
-                                          detail: "⌘-clicking or middle-clicking a link in a Today tab puts that tab and the new one in a folder, and more links from it join the folder. From a pinned tab or a favorite, which stays where it is, the second link puts the first and itself in a folder in Today. Once only one tab is left, the folder goes away. Rename the folder to keep it.",
-                                          isOn: $store.settings.groupCommandClickedLinks) { SettingsArt.groupCommandClickedLinks }
-                        SettingsCardDivider()
-                        // Not in Arc, off by default, after Dia: a link ⌥⇧-clicked in a tab of a group opens in the group,
-                        // where new tabs go, with no Peek (GroupLinkClick).
-                        SettingsSwitchRow("⌥⇧-click opens tab in group",
-                                          detail: "⌥⇧-clicking a link in a tab of a group, pinned groups too, opens it as a tab in that group, behind the page, instead of a Peek. It goes at the group’s top or bottom, as “New tabs at the top” says. Outside a group, ⌥⇧-click does what ⇧-click does.",
-                                          isOn: $store.settings.optionShiftClickOpensTabInGroup) { SettingsArt.optionShiftClickOpensTabInGroup }
-                    }
 
                     // Not in Arc (GitHub #498, Discussion #1050): all off by default, a split holds Arc's four panes and a middle
                     // click opens a tab behind the page.
@@ -167,28 +112,9 @@ struct LinksPane: View {
             }
         }
         .scrollIndicators(.automatic)
-        .sheet(isPresented: $showsAirTrafficControl) {
-            AirTrafficControlView().environment(store)
-        }
-        .sheet(isPresented: $showsLinkHandlers) {
-            LinkHandlersView().environment(store)
-        }
-        .sheet(isPresented: $showsApps) {
-            InstalledAppsView().environment(store)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: LinkHandlersView.show)) { _ in showsLinkHandlers = true }
     }
 
     private var shortcut: String { KeyBindingRegistry.shared.action("newLittleWindow")?.primary?.display ?? "⌥⌘N" }
-
-    private var routesDetail: String {
-        let lead = "Send links from other apps to the space you choose, by what their address contains."
-        switch store.settings.linkRoutes.count {
-        case 0: return lead
-        case 1: return lead + " 1 route set."
-        case let n: return lead + " \(n) routes set."
-        }
-    }
 }
 
 /// Arc's Links picture (684 × 135, a rose band with a Little Arc in it, ending in a wavy edge), drawn here with a

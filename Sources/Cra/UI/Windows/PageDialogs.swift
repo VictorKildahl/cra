@@ -73,6 +73,8 @@ enum PageDialogs {
         let fields = all.filter { $0.accessibilityRole() == .textField }.count
         return "page dialog \(label): \(kind) \(Int(w.frame.width))x\(Int(w.frame.height)) at=\(at.rawValue) front=\(inFront(w) ? 1 : 0)"
             + " text=\(text.joined(separator: "|")) buttons=\(buttons.joined(separator: "|")) fields=\(fields)"
+            // How far its middle is from the page's and its top from the page's top, in points (#1513: Arc's chooser 0 0).
+            + (page.map { " dx=\(Int((w.frame.midX - $0.midX).rounded())) top=\(Int(($0.maxY - w.frame.maxY).rounded()))" } ?? "")
             // The window's own title: a Chrome bubble's heading ("Cast <site>") sits in its frame, outside the content.
             + " title=\(w.title)" + (sheetOnPageWindow ? " sheet=1" : "")
     }

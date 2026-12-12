@@ -5,7 +5,7 @@ your tabs, spaces and signed-in sessions, through the
 [Model Context Protocol](https://modelcontextprotocol.io). Cra runs no model and calls no AI
 service itself. The agent you connect reads what it opens, under that agent's own data rules.
 
-Open **Settings ▸ Agents** (or **Cra ▸ Connect an Agent…**, also in the command bar) and click
+Open **Settings ▸ AI ▸ Agents** (or **Cra ▸ Connect an Agent…**, also in the command bar) and click
 your agent under **Add Cra to an agent**. Cra writes itself into that agent's own MCP settings,
 the way the agent's `mcp add` command would, and turns on **Allow local agents to control Cra**,
 which is off until then:
@@ -40,7 +40,7 @@ stays.
 
 ### Profiles agents can access
 
-**Settings ▸ Agents ▸ Profiles agents can access** keeps agents to some of your profiles, say Work
+**Settings ▸ AI ▸ Agents ▸ Profiles agents can access** keeps agents to some of your profiles, say Work
 and not your personal one (Discussion #1183). It is the **Profiles** line in the **Agents can use
 Cra** card, a menu with **All Profiles** and one item per profile. **All Profiles** is checked by
 default and covers profiles you add later. Uncheck it, or uncheck one profile, and only the checked
@@ -74,7 +74,7 @@ another one quits. A download or an open dialog holds the quit back. A Cra that 
 on that data folder isn't opened again: an agent that starts while another agent's Cra is still
 starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) doesn't count: the
 bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
-nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ Agents"
+nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents"
 (`MCPAgentLaunch`, `MCPAutoQuit`). After moving the app or changing profiles, the tiles
 say **Update**.
 CraDev has its own profile and socket.
@@ -82,12 +82,12 @@ CraDev has its own profile and socket.
 The first time an agent connects, Cra asks: **Let "Claude Code" use Cra?** with the app it runs
 in. Until you answer, its calls are refused with a message to wait. Cra remembers the answer per
 agent (its name and the code-signing team of the program that started it, so an update doesn't
-ask again) in `mcp.json` in the data folder. Settings ▸ Agents lists the agents you answered along with each launcher's path or signing identity (hover for the full path, or right-click to copy or show it in Finder);
+ask again) in `mcp.json` in the data folder. Settings ▸ AI ▸ Agents lists the agents you answered along with each launcher's path or signing identity (hover for the full path, or right-click to copy or show it in Finder);
 **Forget** clears the saved answer and closes the agent's open connections; the agent asks again
 next time, or connects right away while auto-approval is on.
 
 If you run unsigned local tools or version-managed runtimes whose path changes on every update,
-**Settings ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off by
+**Settings ▸ AI ▸ Agents ▸ Approve local agents without asking** (`approvesAgents` in `mcp.json`, off by
 default) lets any agent you haven't answered connect without the prompt. An agent you refused is
 still refused under the same name and launcher, but a program chooses the name it sends, so with
 this on, any program on the Mac can use Cra.
@@ -109,7 +109,7 @@ pill stays (below). On hover the whole pill shows a ×,
 which puts it away until that agent's session ends without stopping the agent; ⌘. still takes
 over while it acts in the window.
 
-Settings ▸ Agents has three more choices from Discussion #1123, each off until you turn it on:
+Settings ▸ AI ▸ Agents has three more choices from Discussion #1123, each off until you turn it on:
 
 - **Show the pill only on pages the agent works in.** Each tab an agent works in has a pill of its
   own, with that tab's last step, drawn only while that tab is on screen (in a split, over the
@@ -127,7 +127,7 @@ Settings ▸ Agents has three more choices from Discussion #1123, each off until
 
 The same face sits at the end of the sidebar row of every tab an agent works in, reading too.
 The pill, the row's face and the cursor stay 10 seconds after the agent's last step, so they don't
-come and go while it thinks; Settings ▸ Agents ▸ Keep an agent on screen for picks 5,
+come and go while it thinks; Settings ▸ AI ▸ Agents ▸ Keep an agent on screen for picks 5,
 10 or 30 seconds or a minute (`lingerSeconds` in `mcp.json`). When you are looking at the tab the agent acts in,
 the face is its cursor: it glides to what the agent points at, slowly enough to follow, rests on it
 for a moment and squishes when it clicks, so a page never changes without you seeing what was
@@ -137,7 +137,7 @@ somewhere you didn't see it go. Steps a few milliseconds apart change the pill's
 every 0.7 s, the latest winning. On a tab you aren't looking at there is no cursor and the agent
 works at full speed.
 
-Settings ▸ Agents ▸ Glow on the page an agent controls (off until you turn it on, `pageGlow` in
+Settings ▸ AI ▸ Agents ▸ Glow on the page an agent controls (off until you turn it on, `pageGlow` in
 `mcp.json`) adds a soft glow from the edges of that page, in Dia's theme gradient, while the pill is up
 over it. It brightens a little at each step and stays still between steps (one strength throughout
 with Reduce Motion on), goes when another tab comes to the front and comes back with the agent's
@@ -337,7 +337,7 @@ lists its controls, and the site's notes when it's another site. `changes=false`
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
   `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies, only
-  while Settings ▸ Agents ▸ Let agents run JavaScript in pages is on: redaction goes by field name and
+  while Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on: redaction goes by field name and
   can't know every field that holds something private, so with it off `body=true` is refused.
   Binary, XML, streaming `text/event-stream`, in-progress, `204`/`304`/`HEAD`/`WebSocket`,
   `multipart/form-data` and over-1 MiB bodies are skipped, and passing `id` before capture starts
@@ -528,7 +528,7 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
     cra skill                                  # how an agent uses cra, as a skill
     cra --version
 
-**Installing it.** Settings ▸ Agents ▸ Command line ▸ Install (or `Cra --cli install`, `Cra` being
+**Installing it.** Settings ▸ AI ▸ Agents ▸ Command line ▸ Install (or `Cra --cli install`, `Cra` being
 `/Applications/Cra.app/Contents/MacOS/Cra`) writes `~/.local/bin/cra`, a two-line script that runs this Cra with
 `--cli`, and the skill (`cra skill`) into the skills folder of each agent on the Mac: `~/.claude/skills/cra`,
 `~/.cursor/skills/cra`, and `~/.agents/skills/cra` for Codex and other agents of the open skills format. An alias

@@ -81,8 +81,10 @@ extension MainWindowController {
     /// Arc (offline Arc 1.171: StorableSidebar.json changed on Escape, not on the swatch press).
     /// It grows and fades in from where it was opened, the page behind it blurred under its card (#942): from the
     /// height of the click on screen, or the middle of the card when opened with the keyboard.
-    /// A click on `opener`, the button that opened it, only closes it again.
-    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, opener: NSView? = nil, click: NSPoint?) {
+    /// A click on `opener`, the button that opened it, only closes it again. `above` (the home page's paintbrush) puts
+    /// the card over that button instead, its right edge on the button's.
+    func showSpaceStyleEditor(space: Space, beside anchor: NSView? = nil, above button: NSView? = nil, opener: NSView? = nil,
+                              click: NSPoint?) {
         guard let window else { return }
         // A fresh editor replaces even the short, noninteractive tail of the old one.
         window.childWindows?.compactMap { $0 as? StyleEditorPanel }.forEach { $0.closeImmediately() }
@@ -123,7 +125,13 @@ extension MainWindowController {
             ? ThemeEditorPlacement.cardTop(click: click.map { window.frame.maxY - $0.y }, cardHeight: size.height - inset.top - inset.bottom,
                                            windowHeight: window.frame.height, margin: inset.top)
             : inset.top
-        let frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
+        var frame = NSRect(x: x, y: window.frame.maxY - (cardTop - inset.top) - size.height, width: size.width, height: size.height)
+        if let button, let w = button.window {
+            let b = w.convertToScreen(button.convert(button.bounds, to: nil))
+            // Kept inside the window: a narrow window put the card's left past its edge (review, 11 Dec 2026).
+            let left = max(window.frame.minX - inset.side, min(b.maxX + inset.side - size.width, window.frame.maxX + inset.side - size.width))
+            frame.origin = NSPoint(x: left.rounded(), y: min(b.maxY + 8 - inset.bottom, window.frame.maxY - size.height).rounded())
+        }
         let panel = StyleEditorPanel(contentRect: frame, opener: opener) {
             store.endThemePreview(forSpace: id, keep: true)
         }
@@ -149,7 +157,8 @@ extension MainWindowController {
         let from = ThemeEditorReveal.anchor(click: click.map { CGPoint(x: 0, y: frame.maxY - $0.y) },
                                             cardTop: inset.top, cardBottom: size.height - inset.bottom)
         content.reveal(from: from)
-        CraLog.note("theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
+        CraLog.note(button != nil ? "theme editor over the home page's paintbrush: x=\(Int(frame.minX - window.frame.minX)) pt into the window"
+                    : "theme editor beside the sidebar: x=\(Int(frame.minX - window.frame.minX)) pt into the window, sidebar "
                     + (floatingEdge != nil ? "out over the page" : shell.sidebarVisible ? "docked" : "hidden"))
         CraLog.note("theme editor card \(Int(cardTop.rounded())) pt below the window's top"
                     + (click.map { " (clicked \(Int((window.frame.maxY - $0.y).rounded())) pt down)" } ?? " (no click)"))

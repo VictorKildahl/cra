@@ -1,0 +1,73 @@
+Cra: a page that went (its tab's saved back and forward list given back after a relaunch, a reopen or an unload,
+or a page kept through a discard) loads from the server when it's shown again, as Arc's tabs show the current
+page (GitHub #1533). Chrome loads such an entry as session restore and back/forward do, from the cache without
+asking (LOAD_SKIP_CACHE_VALIDATION), so a sidebar tab showed what its page had when it went until ⌘R. The load
+NavigationController::LoadIfNecessary starts (the controller's needs_reload_) now validates the cache, as a reload
+does, and keeps the entry's page state (scroll position, form contents), which a reload would drop. Back and forward
+still take the cache, and a page made by a form post still comes from the cache only.
+
+diff --git a/content/browser/renderer_host/navigation_controller_impl.cc b/content/browser/renderer_host/navigation_controller_impl.cc
+index 6a32810289..db1955a6b8 100644
+--- a/content/browser/renderer_host/navigation_controller_impl.cc
++++ b/content/browser/renderer_host/navigation_controller_impl.cc
+@@ -3750,6 +3750,9 @@ NavigationControllerImpl::NavigateToExistingPendingEntry(
+   DCHECK(!blink::IsRendererDebugURL(pending_entry_->GetURL()));
+   bool is_forced_reload = needs_reload_;
+   needs_reload_ = false;
++  // Cra (GitHub #1533): a page that went (restored, or discarded) loads its entry from the server, keeping the
++  // entry's page state (scroll position, form contents); a back or forward load still takes the cache.
++  pending_entry_->set_cra_load_validates_cache(is_forced_reload && reload_type == ReloadType::NONE);
+   FrameTreeNode* root = frame_tree_->root();
+   int nav_entry_id = pending_entry_->GetUniqueID();
+   // Only pass down the soft_navigation_heuristics_task_id when the initiator is
+diff --git a/content/browser/renderer_host/navigation_entry_impl.h b/content/browser/renderer_host/navigation_entry_impl.h
+index c17765a486..0f8b88b450 100644
+--- a/content/browser/renderer_host/navigation_entry_impl.h
++++ b/content/browser/renderer_host/navigation_entry_impl.h
+@@ -403,6 +403,12 @@ class CONTENT_EXPORT NavigationEntryImpl : public NavigationEntry {
+   void set_restore_type(RestoreType type) { restore_type_ = type; }
+   RestoreType restore_type() const { return restore_type_; }
+ 
++  // Cra (GitHub #1533): set while this entry loads because its page went (it came back from a saved list, or stayed
++  // through a discard) and is shown again, not because the user went back or forward. That load asks the server
++  // whether the page changed, as a reload does, where Chrome takes the cached copy.
++  void set_cra_load_validates_cache(bool validates) { cra_load_validates_cache_ = validates; }
++  bool cra_load_validates_cache() const { return cra_load_validates_cache_; }
++
+   // The ReloadType for this entry.  This is set when a reload is requested.
+   // This is set to ReloadType::NONE if the entry isn't for a reload, or once
+   // the entry is loaded.
+@@ -597,6 +603,9 @@ class CONTENT_EXPORT NavigationEntryImpl : public NavigationEntry {
+   ui::PageTransition transition_type_;
+   GURL user_typed_url_;
+   RestoreType restore_type_;
++
++  // Cra (GitHub #1533): see set_cra_load_validates_cache().
++  bool cra_load_validates_cache_ = false;
+   GURL original_request_url_;
+   bool is_overriding_user_agent_;
+   base::Time timestamp_;
+diff --git a/content/browser/renderer_host/navigation_request.cc b/content/browser/renderer_host/navigation_request.cc
+index d19a504aa6..7f00120981 100644
+--- a/content/browser/renderer_host/navigation_request.cc
++++ b/content/browser/renderer_host/navigation_request.cc
+@@ -2155,6 +2155,19 @@ NavigationRequest::NavigationRequest(
+   }
+   begin_params_->load_flags =
+       load_flags | (begin_params_->load_flags & kAllowedBeginParamsLoadFlags);
++  // Cra (GitHub #1533): the main frame of a page that went (restored from a saved list, or discarded) and is shown
++  // again asks the server whether its page changed, as a reload does: Chrome loaded it from the cache without asking,
++  // so a tab showed what its page had when it went. A page made by a form post still comes from the cache only.
++  if (entry && entry->cra_load_validates_cache() && frame_tree_node->IsMainFrame() &&
++      common_params_->method != "POST" &&
++      (common_params_->navigation_type == blink::mojom::NavigationType::RESTORE ||
++       common_params_->navigation_type ==
++           blink::mojom::NavigationType::HISTORY_DIFFERENT_DOCUMENT)) {
++    begin_params_->load_flags =
++        (begin_params_->load_flags &
++         ~(net::LOAD_SKIP_CACHE_VALIDATION | net::LOAD_ONLY_FROM_CACHE)) |
++        net::LOAD_VALIDATE_CACHE;
++  }
+ 
+   // Add necessary headers that may not be present in the
+   // blink::mojom::BeginNavigationParams.

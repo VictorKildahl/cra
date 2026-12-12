@@ -75,6 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard !bootstrapped else { return }
         bootstrapped = true
         NSApp.setActivationPolicy(.regular)
+        // A crash on an Objective-C exception names it in the report: macOS 27 drops it from views that throw in
+        // layout (crash-window-layout-exception).
+        if !craInstallExceptionDiagnostics() { CraLog.note("crash reports: AppKit's _crashOnException: changed, exceptions go unnamed") }
         // Before any window docks: window managers see one Cra window, not its page and panels (#391).
         DockedWindowAccessibility.install()
         DockedWindowAccessibility.focusedWindowOverride = { PictureInPictureChrome.shared.focusedWindowForAccessibility }
@@ -84,9 +87,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PowerSource.shared.start()
         ReduceTransparency.shared.start()
         DocumentPictureInPictureSpring.shared.start()
-        // A browser window on another Space (in full screen there): coming forward would take the user to it (#1275).
-        PictureInPictureChrome.shared.browserWindowElsewhere = { [unowned self] in
-            mainWindows.contains { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+        // Take focus for PiP on an ordinary desktop only if Mission Control is already
+        // configured not to switch Spaces on activation. Keep #1275's full-screen protection.
+        PictureInPictureChrome.shared.desktopActivationBlocked = { [unowned self] leftButton in
+            let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
+            let fullscreen = elsewhere.contains {
+                $0.window?.styleMask.contains(.fullScreen) == true || store.window($0.windowID).fullScreen
+            }
+            let globalSettings = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)
+            let switchesSpace = globalSettings?["AppleSpacesSwitchOnActivate"] as? Bool
+            return PictureInPictureFront.preventsPiPActivation(hasWindowOnAnotherSpace: !elsewhere.isEmpty,
+                                                               hasFullscreenWindowOnAnotherSpace: fullscreen,
+                                                               switchesSpaceOnActivation: switchesSpace,
+                                                               leftButton: leftButton)
         }
         // Coming forward for a press on Picture in Picture's window (#741), AppKit raised a browser window over the app
         // the user was in for a moment, even one that couldn't take the keyboard (Victor, 24 Nov 2026), and with those
@@ -757,7 +770,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let elsewhere = mainWindows.filter { $0.window.map { $0.isVisible && !$0.isOnActiveSpace } ?? false }
         let videoOut = mainWindows.contains { $0.browsers?.hasVideoInPictureInPicture == true }
         let onScreen = NSApp.windows.first {
-            $0.isVisible && $0.isOnActiveSpace && !($0 is NSPanel) && $0.canBecomeMain && !PictureInPictureChrome.shared.isVideoWindow($0)
+            PictureInPictureFront.isCraWindowOnScreen(shown: $0.isVisible, onActiveSpace: $0.isOnActiveSpace, takesMain: $0.canBecomeMain,
+                                                      panel: $0 is NSPanel, littleWindow: $0 is LittleWindow,
+                                                      pictureInPicture: PictureInPictureChrome.shared.isVideoWindow($0))
         }
         guard PictureInPictureChrome.shared.raisesBrowserWindowComingForward(
             videoOut: videoOut, pointerDown: pointerDown, craWindowOnScreen: onScreen != nil, browserWindowElsewhere: !elsewhere.isEmpty
@@ -1630,7 +1645,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "commandbar":
             // With the bar already open a new query is the next keystroke, not a new session.
             if !(main.commandBar.isOpen && q("query") != nil) { main.openCommandBar(q("mode") == "edit" ? .editURL : .newTab) }
-            if let text = q("query") { main.commandBar.setQuery(text) }
+            if let text = q("query") {
+                // With New tab opens ▸ Home Page the New Tab's bar opens a turn later: the query goes in then.
+                if main.homeTabBarPending { main.afterHomeTabBar = { [weak main] in main?.commandBar.setQuery(text) } } else { main.commandBar.setQuery(text) }
+            }
         case "action":
             perform(String(u.path.dropFirst()))
         case "navigate":
@@ -2248,10 +2266,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: ⇧⌘T brings back the tab closed last, whether pinned, archived or a closed Peek. A Peek grows from the
     /// pointer (`pointer`, screen coordinates; the mouse's own unless a test gives one) and closes back into it (#944).
     /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once. In an
-    /// Incognito window it brings back the tab closed there last, kept in memory only (#1369).
+    /// Incognito window it brings back the tab closed there last, kept in memory only (#1369). After one ⌘W on picked tabs
+    /// it brings all of them back as the ⌘W found them: picked, with the one in front in front (ReopenClosedPicks).
     func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
         let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
         let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
+        // The picks of one ⌘W come back picked, so a second ⌘W closes them together again (ReopenClosedPicks).
+        let picks = store.takeReopenedPicks()
+        if !picks.isEmpty {
+            main.sidebarUI.clearPicks(anchor: store.selectedTabID(window: main.windowID))
+            main.sidebarUI.multiSelection = picks
+        }
         if case .peek(let url, let tabID)? = outcome {
             main.closedPeek = nil
             if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
@@ -2416,7 +2441,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeTab":
             // Arc: "Close current tab or window". With the command bar open over a tab, ⌘W closes the bar,
             // as Escape does, and the tab stays (#497); a window with no tab closes, bar and all (#644).
-            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil)
+            // On the home page the bar is the page's own search, so the tab goes at once.
+            let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil,
+                                           barInPage: main.commandBarOnHome)
             CraLog.note("close tab: \(target.rawValue)")
             switch target {
             case .commandBar: main.commandBar.close()
@@ -2474,7 +2501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "essentialShortcuts":
             EssentialShortcutsWindow.shared.show(bindings: bindings) { [weak self] in
                 self?.showSettingsWindow()
-                self?.settingsController?.show(.shortcuts)
+                self?.settingsController?.show(SettingsPlace(.shortcuts))
             }
         case "revealData": NSWorkspace.shared.activateFileViewerSelecting([AppPaths.supportDir])
         // Arc's Release Notes (#1025): Cra's, in a new tab, from the Help menu or the ⌘T bar.
@@ -2546,8 +2573,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "pinTab":
             // With other tabs picked along with the open one, they all go (#1018).
             if let c = current, !main.isBlank {
+                let was = store.isPinned(c)
                 let picks = main.sidebarUI.group(for: c, in: store)
                 if picks.count > 1 { store.togglePinned(picks, following: c) } else { store.togglePinned(c) }
+                // Arc's toast says where it went (#1503).
+                if store.isPinned(c) != was {
+                    let title = store.spaceID(ofItem: c).flatMap { store.space($0)?.title } ?? ""
+                    main.showToast(PinTabToast.text(pinned: !was, spaceTitle: title))
+                }
             }
         case "favoriteTab":
             if let c = current, !main.isBlank { store.isFavorite(c) ? store.removeFromFavorites(c) : store.addToFavorites(c) }
@@ -2605,7 +2638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             normal.showWindow(nil)
             normal.showShareCra()
         case "importData": main.showImport()
-        case "connectAgent": showSettingsWindow(on: .agents)
+        case "connectAgent": showSettingsWindow(on: SettingsPlace(.agents))
         case "rebuildArcProfiles": ArcProfileRebuilder.run(store: store) { [weak self] in self?.relaunch() }
         case "setDefaultBrowser": Task { await SystemIntegration.shared.makeDefaultBrowser() }
         case "checkForUpdates": SoftwareUpdater.shared.checkForUpdates(nil)
@@ -2677,13 +2710,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Settings opened on `tab` (the command bar's Search Settings… opens Profiles, where the engine and the
     /// suggestions switch are since #372; it opened Advanced before, #314).
-    func showSettingsWindow(on tab: SettingsTab) {
+    func showSettingsWindow(on place: SettingsPlace) {
         showSettingsWindow()
-        settingsController?.show(tab)
+        settingsController?.show(place)
     }
 
     /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", #374).
     func showShortcutSettings(_ action: String) {
+        CraLog.note("settings: Shortcuts on \(action)")
         showSettingsWindow()
         settingsController?.showShortcut(action)
     }

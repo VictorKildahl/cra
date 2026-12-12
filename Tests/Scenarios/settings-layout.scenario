@@ -1,0 +1,111 @@
+# Settings rows line up (Victor, 11 Dec 2026): every row of a page starts at the same left edge, a row that shows only
+# while another setting is on (SettingsGate) included, and a card whose rows have pictures has none without one. Rows
+# had been set in 24 pt under the row they hang on (the player's, under Sidebar player) or under one that had moved to
+# General (the toolbar's), and Archive Little Windows sat as text among pictures. Every gate is open here, so every
+# row that can show does (SettingsRowLayout, cra://debug?settingsLayout).
+budget rss=700 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "folderCards": true, "edgeToEdgeContent": true, "pageMargin": 0, "darkenWebsites": true, "peekLinksToOtherSites": true, "sidebarPlayer": true, "autoPictureInPicture": true}
+cra://open?url=${PAGE}?n=layout
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?mcpEnabled=on
+expect-log mcp enabled on: switch=1
+cra://action/settings
+wait 1
+
+# The gated rows are there to be measured.
+cra://debug?settingsPane=design/sidebar
+wait 1
+cra://debug?settingsRows=gates&find=Site icons on folders|Player in the space’s colour|Player with artwork
+expect-log settings rows gates: Site icons on folders=shown, Player in the space’s colour=shown, Player with artwork=shown$
+cra://debug?settingsLayout=design/sidebar
+expect-log settings layout design/sidebar: ok
+
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsLayout=general
+expect-log settings layout general: ok
+cra://debug?settingsPane=sync
+wait 1
+cra://debug?settingsLayout=sync
+expect-log settings layout sync: ok
+cra://debug?settingsPane=profiles
+wait 1
+cra://debug?settingsLayout=profiles
+expect-log settings layout profiles: ok
+cra://debug?settingsPane=design/addressBar
+wait 1
+cra://debug?settingsRows=toolbar&find=Show suggestions under the toolbar’s address|Show full URL
+expect-log settings rows toolbar: Show suggestions under the toolbar’s address=shown, Show full URL=shown$
+cra://debug?settingsLayout=design/addressBar
+expect-log settings layout design/addressBar: ok
+cra://debug?settingsPane=design/pages
+wait 1
+cra://debug?settingsRows=pages&find=Rounded corners|Hide the toolbar until you need it|Sites kept light
+expect-log settings rows pages: Rounded corners=shown, Hide the toolbar until you need it=shown, Sites kept light=shown$
+cra://debug?settingsLayout=design/pages
+expect-log settings layout design/pages: ok
+cra://debug?settingsPane=design/appIcon
+wait 1
+cra://debug?settingsLayout=design/appIcon
+expect-log settings layout design/appIcon: ok
+cra://debug?settingsPane=design/commandBar
+wait 1
+cra://debug?settingsLayout=design/commandBar
+expect-log settings layout design/commandBar: ok
+cra://debug?settingsPane=tabs/previews
+wait 1
+cra://debug?settingsLayout=tabs/previews
+expect-log settings layout tabs/previews: ok
+cra://debug?settingsPane=tabs/behavior
+wait 1
+cra://debug?settingsRows=pip&find=Also when you switch to another space
+expect-log settings rows pip: Also when you switch to another space=shown$
+cra://debug?settingsLayout=tabs/behavior
+expect-log settings layout tabs/behavior: ok
+cra://debug?settingsPane=tabs/newTabs
+wait 1
+cra://debug?settingsLayout=tabs/newTabs
+expect-log settings layout tabs/newTabs: ok
+cra://debug?settingsPane=tabs/views
+wait 1
+cra://debug?settingsRows=peek&find=Peek at links to other sites in every tab
+expect-log settings rows peek: Peek at links to other sites in every tab=shown$
+cra://debug?settingsLayout=tabs/views
+expect-log settings layout tabs/views: ok
+cra://debug?settingsPane=ai/max
+wait 1
+cra://debug?settingsLayout=ai/max
+expect-log settings layout ai/max: ok
+cra://debug?settingsPane=ai/agents
+wait 1
+cra://debug?settingsRows=agents&find=Let agents run JavaScript in pages|Mark in the sidebar
+expect-log settings rows agents: Let agents run JavaScript in pages=shown, Mark in the sidebar=shown$
+cra://debug?settingsLayout=ai/agents
+expect-log settings layout ai/agents: ok
+cra://debug?settingsPane=shortcuts
+wait 1
+cra://debug?settingsLayout=shortcuts
+expect-log settings layout shortcuts: ok
+cra://debug?settingsPane=system/about
+wait 1
+cra://debug?settingsLayout=system/about
+expect-log settings layout system/about: ok
+cra://debug?settingsPane=system/environment
+wait 1
+cra://debug?settingsLayout=system/environment
+expect-log settings layout system/environment: ok
+cra://debug?settingsPane=system/reports
+wait 1
+cra://debug?settingsLayout=system/reports
+expect-log settings layout system/reports: ok
+cra://debug?settingsPane=privacy
+wait 1
+cra://debug?settingsLayout=privacy
+expect-log settings layout privacy: ok
+cra://debug?settingsPane=extensions
+wait 1
+cra://debug?settingsLayout=extensions
+expect-log settings layout extensions: ok
+
+cra://debug?mcpEnabled=off

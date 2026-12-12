@@ -1,0 +1,16 @@
+# The find bar keeps its words when a link loads another page in its tab. Once that page has loaded, the bar searches it
+# for them again, so its count shows without a change to the words (FindAfterLoad); Cra showed no count until the words
+# changed. One search per load: the active match is still the first one.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=find-a
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?findQuery=Row
+expect-log find generation=\S+ identifier=[0-9]+ count=200 ordinal=1 final=true purpose=ordinary
+# The page goes on to another, as a link in it does; the bar stays open with its words.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(location.href='${PAGE}?n=find-b','moving')","userGesture":true}
+expect-log GET /page.html\?n=find-b HTTP/1.1
+until-log cra://debug?findStep=show find generation=\S+ identifier=[0-9]+ count=200 ordinal=1 final=true purpose=ordinary
+cra://debug?findBar=after
+expect-log findBar after: visible=1
+wait 2
+reject-log find generation=\S+ identifier=[0-9]+ count=200 ordinal=2

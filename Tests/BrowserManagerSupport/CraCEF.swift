@@ -47,7 +47,7 @@ open class CraBrowser {
     public var isCreated = true
     public var isClosed = false
     public var isLoading = false
-    public var hasCommittedLoad = false
+    public var hasCommittedLoad = true
     public var isInPictureInPicture = false
     public var isPictureInPicturePlaying = false
     public var isCapturingMedia = false

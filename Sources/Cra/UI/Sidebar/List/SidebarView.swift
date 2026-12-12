@@ -75,7 +75,7 @@ final class SidebarView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let w = window {
-            pointerOver = bounds.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil))
+            pointerOver = bounds.contains(convert(PointerHover.pointer(w), from: nil))
         } else {
             pointerOver = false
         }
@@ -1074,8 +1074,8 @@ final class SidebarTopBarView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
     override func mouseEntered(with event: NSEvent) { hoverHeader = true }
     override func mouseExited(with event: NSEvent) { hoverHeader = false }
@@ -1517,8 +1517,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
@@ -1713,8 +1713,8 @@ final class TranslateLineButton: NSView {
     override func accessibilityPerformPress() -> Bool { action(); return true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
@@ -1835,7 +1835,7 @@ final class SpaceDockView: NSView {
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
         withObservationTracking {
-            // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
+            // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
             spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
             if spaceFaces {
@@ -2623,8 +2623,8 @@ final class LibraryButtonView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
     override func mouseEntered(with event: NSEvent) { hovering = true; ui.libraryHovered = true; ui.downloadsHoverChanged() }
     override func mouseExited(with event: NSEvent) { hovering = false; ui.libraryHovered = false; ui.downloadsHoverChanged() }
@@ -2656,5 +2656,49 @@ extension SidebarCreationMenuColors {
         self.init(fill: color(tones.fill), hover: color(tones.hover), separator: color(tones.separator),
                   shortcut: color(tones.shortcut), disabled: color(tones.disabled), ink: color(tones.ink),
                   isDark: tones.ink == RGB(1, 1, 1))
+    }
+}
+
+extension SidebarURLPill: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+extension SidebarTopBarView: PointerHovering {
+    var pointerHovered: Bool { hoverHeader }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hoverHeader != inside else { return }
+        hoverHeader = inside
+    }
+}
+
+extension LibraryButtonView: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+        ui.libraryHovered = inside
+        ui.downloadsHoverChanged()
+    }
+}
+
+extension TranslateLineButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Only the leaving half (#1546): which space's icon is hovered is mouseMoved's to say.
+extension SpaceDockView: PointerHovering {
+    var pointerHovered: Bool { hovered != nil }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard !inside, hovered != nil, reorder == nil else { return }
+        hovered = nil
+        for c in cells.values { ArcTooltipController.shared.mouseExited(c) }
     }
 }

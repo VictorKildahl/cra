@@ -253,6 +253,14 @@ final class SidebarStore {
     /// before.
     @ObservationIgnored private var closedGroups = ReopenClosedGroup.Records()
 
+    /// The picks of each ⌘W on tabs picked in the sidebar, newest first (ReopenClosedPicks.Records), for one ⇧⌘T or ⌘Z to
+    /// bring all of them back. In memory only, as closedGroups.
+    @ObservationIgnored private var closedPicks = ReopenClosedPicks.Records()
+
+    /// The tabs the last restoreArchived brought back from one ⌘W on picks, for the window to pick them again
+    /// (takeReopenedPicks).
+    @ObservationIgnored private var reopenedPicks: Set<UUID> = []
+
     // MARK: Closed pinned tabs (⌘W "Close and Keep Pinned")
 
     /// Pinned tabs (or favorites) closed while open, kept in the sidebar and unloaded.
@@ -1782,19 +1790,22 @@ extension SidebarStore {
     /// GitHub #191, #180): the two become one split in the target's place, so a drop on a pinned tab
     /// makes a pinned split, inside its folder if it has one. Both tabs move into it, the dropped
     /// one on the side it was dropped; nothing is copied. The dropped tab first moves next to the
-    /// target the way any drop there would move it (pinning or unpinning it).
+    /// target the way any drop there would move it (pinning or unpinning it). `picks`: the tabs
+    /// picked with it, in sidebar order, the dropped one among them; they all go in on that side, in
+    /// that order (SplitDropPicks), and the dropped tab's pane is the focused one.
     @discardableResult
-    func combineIntoSplit(_ draggedID: UUID, onto targetID: UUID, leading: Bool) -> SidebarItem? {
-        guard draggedID != targetID, items[draggedID]?.isTab == true, let target = items[targetID], target.isTab,
+    func combineIntoSplit(_ draggedID: UUID, picks: [UUID]? = nil, onto targetID: UUID, leading: Bool) -> SidebarItem? {
+        let panes = SplitDropPicks.panes(picks: picks ?? [draggedID], onto: targetID, leading: leading)
+        let dragged = panes.filter { $0 != targetID }
+        guard draggedID != targetID, dragged.allSatisfy({ items[$0]?.isTab == true }), let target = items[targetID], target.isTab,
               let parentID = target.parentID, items[parentID]?.isSplit == false, !isFavorite(targetID) else {
-            return createSplit(with: leading ? [draggedID, targetID] : [targetID, draggedID], at: targetID)
+            return createSplit(with: panes, at: targetID)
         }
-        if items[draggedID]?.parentID != parentID {
-            moveItem(draggedID, to: parentID, index: items[parentID]?.children.firstIndex(of: targetID))
-            guard items[draggedID]?.parentID == parentID else { return nil }
+        for id in dragged where items[id]?.parentID != parentID {
+            moveItem(id, to: parentID, index: items[parentID]?.children.firstIndex(of: targetID))
+            guard items[id]?.parentID == parentID else { return nil }
         }
-        guard let split = createSplit(with: leading ? [draggedID, targetID] : [targetID, draggedID], at: targetID, inPlace: true),
-              var sd = split.split else { return nil }
+        guard let split = createSplit(with: panes, at: targetID, inPlace: true), var sd = split.split else { return nil }
         // Arc focuses the dropped tab's pane (the ring and the full toolbar are on it).
         sd.focusTabID = draggedID
         items[split.id]?.data = .split(sd)
@@ -2237,7 +2248,8 @@ extension SidebarStore {
         for w in prefs.windows {
             guard let sel = w.selectedTabPerSpace[from], moved.contains(sel) else { continue }
             let list = today.contains(sel) ? today.filter { $0 == sel || !moved.contains($0) } : []
-            let next = w.id == following ? nil : closeSuccessor(of: sel, in: from, window: w.id, list: list)
+            let next = w.id == following ? nil
+                : closeSuccessor(of: sel, openedFrom: items[sel]?.tab?.referrerID, in: from, window: w.id, list: list)
             updateWindow(w.id) { $0.selectedTabPerSpace[from] = next }
             if let next, w.focusedSpaceID == from { noteShown(next) }
         }
@@ -3127,7 +3139,7 @@ extension SidebarStore {
                 // Closing a pane keeps the split on screen: focus a neighbour pane. The split
                 // still goes back to the tab shown before it (Arc): the closed pane is skipped.
                 let next = split.flatMap { s in items[s.id]?.children.first { items[$0]?.isTab == true } }
-                    ?? closeSuccessor(of: id, in: sid, window: w, list: list)
+                    ?? closeSuccessor(of: id, openedFrom: it.tab?.referrerID, in: sid, window: w, list: list)
                 updateWindow(w) { $0.selectedTabPerSpace[sid] = next }
                 guard focusedSpaceID(window: w) == sid else { continue }
                 if let next { noteShown(next) }
@@ -3137,12 +3149,14 @@ extension SidebarStore {
         return true
     }
 
-    /// The tab shown once the selected `id` closes in window `w`: the newest tab the window showed before that is
-    /// still open with its page in `sid` (#1443), else for a Today tab a neighbour from `list`, the space's Today tabs
-    /// while `id` is still among them (empty for a pinned tab).
-    private func closeSuccessor(of id: UUID, in sid: UUID, window w: UUID, list: [UUID]) -> UUID? {
-        CloseSuccessor.next(closing: id, shownBefore: shownTabs[w]?.newestFirst ?? [], counts: { canGoBack(to: $0, in: sid) },
-                            list: list)
+    /// The tab shown once the selected `id` closes in window `w`: for a Today tab the first tab a link in it opened, else
+    /// `openedFrom`, the tab whose link opened it; then the newest tab the window showed before that is still open with
+    /// its page in `sid` (#1443), else for a Today tab a neighbour from `list`, the space's Today tabs while `id` is still
+    /// among them (empty for a pinned tab).
+    private func closeSuccessor(of id: UUID, openedFrom: UUID?, in sid: UUID, window w: UUID, list: [UUID]) -> UUID? {
+        let opened = items.values.filter { $0.tab?.referrerID == id }.sorted { $0.createdAt < $1.createdAt }.map(\.id)
+        return CloseSuccessor.next(closing: id, opened: opened, openedFrom: openedFrom, shownBefore: shownTabs[w]?.newestFirst ?? [],
+                                   counts: { canGoBack(to: $0, in: sid) }, list: list)
     }
 
     /// A tab a close in space `sid` can go back to: still a tab there, loaded, and not a Favorite closed with ⌘W.
@@ -3186,10 +3200,21 @@ extension SidebarStore {
     /// Closed Tab puts it, and a pinned tab at its place in Pinned by the same rule (not measured in Arc). A tab in a
     /// folder goes back at its place in the folder either way. ⇧⌘T and ⌘Z (`undo`) on a tab of a group that its ✕ or
     /// Delete Folder closed bring back what ReopenClosedGroup.next decides: after a ✕ the group with its tabs, after Delete
-    /// Folder its folders first and nil, `id` still in the Archive.
+    /// Folder its folders first and nil, `id` still in the Archive. ⇧⌘T and ⌘Z on a tab of one ⌘W on picked tabs bring back
+    /// every pick still in the Archive, each at its place, and open the one that was in front at the ⌘W; the window picks
+    /// them again (takeReopenedPicks, ReopenClosedPicks).
     @discardableResult
     func restoreArchived(_ id: UUID, select: Bool = true, inPlace: Bool = false, undo: Bool = false) -> SidebarItem? {
         guard let idx = archive.firstIndex(where: { $0.id == id }) else { return nil }
+        // The newest first, so that each finds the list as it left it. Any other restore of a pick ends its record, as for
+        // a group below. The tab in front was closed while selected, so it opens with "Reopen tabs without switching to
+        // them" on too.
+        if let back = closedPicks.reopening(id, inPlace: inPlace, archived: archive.map(\.id)) {
+            let selects = select || back.opens != id
+            for t in back.tabs { restoreArchived(t, select: selects && t == back.opens, inPlace: true, undo: undo) }
+            reopenedPicks = back.picked
+            return items[id]
+        }
         let sid = archive[idx].sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focusedSpaceID
         let space = spaces[sid]!
         // Any other restore of one of its tabs ends a closed group's record: the Library and the command bar bring the tab
@@ -3254,9 +3279,26 @@ extension SidebarStore {
         closedGroups.keep(closed)
     }
 
+    /// One ⌘W is about to send the picked tabs `ids` to the Archive (MainWindowController.closeCurrentTab), `front` the tab in
+    /// front: one ⇧⌘T or ⌘Z then brings back all of them, each at its place, as in Dia, with `front` in front again
+    /// (ReopenClosedPicks). A tab that never reaches the Archive (an empty one, an incognito one) is left out then.
+    func keepClosedPicks(_ ids: [UUID], front: UUID?) { closedPicks.keep(ids, front: front) }
+
+    /// The tabs that the last ⇧⌘T or ⌘Z brought back from one ⌘W on picks, for the window to pick them again, so a second
+    /// ⌘W closes them together again (ReopenClosedPicks.Reopened.picked); empty after any other reopen. Reading it empties
+    /// it.
+    func takeReopenedPicks() -> Set<UUID> {
+        defer { reopenedPicks = [] }
+        return reopenedPicks
+    }
+
     /// A page's "Leave site?" Cancel kept tab `id` open (MainWindowController.askPagesBeforeClosing): a header's ✕ that was
-    /// closing it did not close its group, so ⇧⌘T no longer builds that group again (ReopenClosedGroup.Records.canceled).
-    func closeCanceled(_ id: UUID) { closedGroups.canceled(id) }
+    /// closing it did not close its group, so ⇧⌘T no longer builds that group again (ReopenClosedGroup.Records.canceled),
+    /// and a ⌘W on picks did not close it, so ⇧⌘T brings back the others without it (ReopenClosedPicks.Records.canceled).
+    func closeCanceled(_ id: UUID) {
+        closedGroups.canceled(id)
+        closedPicks.canceled(id)
+    }
 
     /// Puts back what ReopenClosedGroup.next gives for a closed group: its folders and splits, open or closed as they were
     /// (`open`), each tab in `back.rows` from the Archive or from where the group left it loose, and the group in its
@@ -3416,6 +3458,7 @@ extension SidebarStore {
     func reopenLastClosed(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil,
                           undo: Bool = false) -> ReopenClosedTab.Restoration? {
         let w = self.window(windowID).id
+        reopenedPicks = []
         // An incognito window brings back what was closed in it, and only that (#1369).
         let here = focusedSpaceID(window: w)
         if isIncognito(space: here) {

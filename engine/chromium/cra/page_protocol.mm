@@ -111,7 +111,9 @@ bool FreezingAvailable(content::WebContents* contents) {
 // A tab's back and forward list across a relaunch, as Chrome's session service keeps it (GitHub #273):
 // Cra.getHistory gives the last committed entry and up to gMaxPersistNavigationCount on each side, each with
 // its page state, pickled as a session command holds them; Cra.restoreHistory puts such a list into a page
-// that hasn't navigated yet and loads entry `index`.
+// that hasn't navigated yet and loads entry `index`. That load asks the server whether the page changed, keeping the
+// entry's scroll position and form contents (GitHub #1533, patches/cra-returning-page-loads-fresh.patch), as does
+// Cra.load's of a discarded page; back and forward still take the cache.
 constexpr size_t kMaxHistoryEntrySize = std::numeric_limits<uint16_t>::max() - 1024;
 
 void GetHistory(content::WebContents* contents, base::DictValue* result) {

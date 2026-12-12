@@ -54,7 +54,7 @@ public enum MCPAgents {
         clientName.lowercased() + "|" + signer
     }
 
-    /// The names on Settings ▸ Agents' status card: the allowed agents, newest answer first, each name once (one agent
+    /// The names on Settings ▸ AI ▸ Agents' status card: the allowed agents, newest answer first, each name once (one agent
     /// run from Terminal, VS Code and node is three identities but one "Claude Code"), at most `limit`, and how many
     /// more there are. The list under "What agents may do" still shows every identity.
     public static func cardNames(_ agents: [MCPAgent], limit: Int = 4) -> (names: [String], more: Int) {
@@ -146,7 +146,7 @@ public enum MCPAgents {
         } else {
             launcher = ""
         }
-        return "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from)\(launcher) You can take this back in Settings ▸ Agents."
+        return "While it runs, it can open tabs, read your pages and act in them, signed in as you.\(from)\(launcher) You can take this back in Settings ▸ AI ▸ Agents."
     }
 
     /// Refreshes display metadata on an existing entry without altering its identity or order.
@@ -175,28 +175,28 @@ public enum MCPAgents {
 /// `mcp.json` in the data folder: the user's MCP answers, kept with the profile (not in
 /// UserDefaults, which a test copy run with CRA_DATA_DIR would share with the installed Cra).
 public struct MCPSettings: Codable, Equatable, Sendable {
-    /// page_evaluate on (Settings ▸ Agents ▸ Let agents run JavaScript in pages).
+    /// page_evaluate on (Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages).
     public var allowsScripts = false
-    /// history_search on (Settings ▸ Agents ▸ Let agents read your history).
+    /// history_search on (Settings ▸ AI ▸ Agents ▸ Let agents read your history).
     public var allowsHistory = false
-    /// Approve local agents without a confirmation prompt (Settings ▸ Agents ▸ Approve local agents without asking).
+    /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents ▸ Approve local agents without asking).
     public var approvesAgents = false
     public var agents: [MCPAgent] = []
-    /// How long the agent stays on screen after its last step (Settings ▸ Agents).
+    /// How long the agent stays on screen after its last step (Settings ▸ AI ▸ Agents).
     public var linger: MCPAgentPresence.Linger = .standard
-    /// The page an agent controls glows softly from its edges (Settings ▸ Agents, MCPAgentPresence.PageGlow).
+    /// The page an agent controls glows softly from its edges (Settings ▸ AI ▸ Agents, MCPAgentPresence.PageGlow).
     /// Arc never had an agent, so it is off until the user turns it on.
     public var pageGlow = false
-    /// The pill only over the pages an agent works in, one per page, and nothing over any other (Settings ▸ Agents,
+    /// The pill only over the pages an agent works in, one per page, and nothing over any other (Settings ▸ AI ▸ Agents,
     /// Discussion #1123). Off, as before: one pill per window, its face over the other tabs (#579).
     public var pillPerPage = false
     /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen, in the player's stack
-    /// (Settings ▸ Agents, Discussion #1123).
+    /// (Settings ▸ AI ▸ Agents, Discussion #1123).
     public var agentCard = false
-    /// What marks the sidebar's tabs and spaces an agent works in (Settings ▸ Agents, Discussion #1123): the face alone
+    /// What marks the sidebar's tabs and spaces an agent works in (Settings ▸ AI ▸ Agents, Discussion #1123): the face alone
     /// as before, or a ring, a tinted row, or a face on the space as well.
     public var sidebarMark: MCPAgentPresence.SidebarMark = .none
-    /// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
+    /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
     public var profileAccess = MCPProfileAccess()
 
     public init(allowsScripts: Bool = false, allowsHistory: Bool = false, approvesAgents: Bool = false,

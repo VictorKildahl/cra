@@ -1,7 +1,7 @@
 # promise: #1452
 # Dark websites on, one site kept light (asked on Discord, GitHub #1452, not in Arc): the Site Control Center's Dark
 # Website switch takes the site out of Chromium's force dark, live and without a reload, and it stays light after one;
-# the switch on again draws it dark again. The site is listed in Settings ▸ General ▸ Pages ▸ Sites kept light.
+# the switch on again draws it dark again. The site is listed in Settings ▸ Design ▸ Pages ▸ Sites kept light.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": true}
 cra://debug?darkWebsites=state
@@ -63,6 +63,6 @@ cra://debug?keptLight=state
 expect-log kept light: sites=none pages=none$
 cra://debug?pagePixel=dark-again&x=20&y=20
 expect-log Cra page pixel dark-again: [0-4]?[0-9]/[0-4]?[0-9]/[0-4]?[0-9]$
-# The list is in Settings ▸ General ▸ Pages, found by Settings search.
+# The list is in Settings ▸ Design ▸ Pages, found by Settings search.
 cra://debug?settingsSearch=sites kept light&pick=1
-expect-log settings search: "sites kept light" found [1-9][0-9]*, first general / Sites kept light
+expect-log settings search: "sites kept light" found [1-9][0-9]*, first design/pages / Sites kept light

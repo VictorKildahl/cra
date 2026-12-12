@@ -33,7 +33,7 @@ struct TabHoverCardTests {
     @Test func cardCentresOnTheRowInsideTheWindow() {
         let height = TabHoverCardMetrics.height
         #expect(height == 91)
-        #expect(TabHoverCardMetrics.width == 198)
+        #expect(TabHoverCardMetrics.maxWidth == 198)
         // Screen points, y up: the card's top is half its height above the row's middle.
         #expect(TabHoverCard.cardTop(rowMidY: 400, height: height, windowMinY: 0, windowMaxY: 900, inset: 18) == 445.5)
         // A row near the window's top: the card stays 18 pt below it.
@@ -107,6 +107,25 @@ struct TabHoverCardTests {
                 "a name of two lines and the site: one line taller, so the site keeps its gap above the buttons")
         #expect(TabHoverCard.cardHeight(titleLines: 2, showsSite: false, lineHeight: 16) == 91, "no host, no extra line")
         #expect(TabHoverCardTones(dark: true).site == TabHoverCardTones.Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255)), "Dia's Dark card")
+    }
+
+    /// Dia's card fits its name and its site: 168 pt for a short name, wider for a longer one, and 198 pt at most, where a
+    /// longer name takes two lines and a longer site is cut (Dia 1.61, 11 Dec 2026). Cra's card was 198 pt for every name.
+    @Test func widthFitsTheNameAsDiaDoes() {
+        #expect(TabHoverCardMetrics.minWidth == 168)
+        #expect(TabHoverCardMetrics.maxWidth == 198)
+        #expect(TabHoverCard.width(name: 10) == 168, "one character")
+        #expect(TabHoverCard.width(name: 66.8, site: 50.8) == 168, "\"Short page\" on 127.0.0.1")
+        #expect(TabHoverCard.width(name: 140) == 168, "14 pt on each side of a 140 pt name is 168 pt")
+        #expect(TabHoverCard.width(name: 140.2) == 169, "whole points, so the name still fits on its line")
+        #expect(TabHoverCard.width(name: 150.5, site: 50.8) == 179, "a name that fits on one line")
+        #expect(TabHoverCard.width(name: 170) == 198, "the longest name of one line")
+        #expect(TabHoverCard.width(name: 310.5) == 198, "a name of two lines")
+        #expect(TabHoverCard.width(name: 22.1, site: 127.8) == 168, "a site that fits in 168 pt")
+        #expect(TabHoverCard.width(name: 22.1, site: 159) == 187, "a site wider than its name")
+        #expect(TabHoverCard.width(name: 33.7, site: 292.2) == 198, "a site too long is cut")
+        #expect(TabHoverCard.slotCenters(count: 4, width: TabHoverCard.width(name: 66.8)) == [21, 63, 105, 147],
+                "Dia's four buttons on its 168 pt card: 22, 63, 105 and 147 pt")
     }
 
     @Test func slotsSplitTheCardEvenly() {

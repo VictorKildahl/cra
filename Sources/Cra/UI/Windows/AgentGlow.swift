@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// The soft glow from the edges of the page an agent controls (MCPAgentPresence.PageGlow, Settings ▸ Agents, off by
+/// The soft glow from the edges of the page an agent controls (MCPAgentPresence.PageGlow, Settings ▸ AI ▸ Agents, off by
 /// default): Dia's gradient round the page, strongest at its edge and gone `depth` in. One conic gradient masked by
 /// four edge strips, laid out once per size; only the layer's opacity moves.
 @MainActor

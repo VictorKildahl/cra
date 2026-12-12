@@ -157,7 +157,7 @@ final class TabHoverCardController {
         let rowRect = window.convertToScreen(row.convert(row.bounds, to: nil))
         let sidebarRect = window.convertToScreen(list.convert(list.bounds, to: nil))
         let bounds = window.parent?.frame ?? window.frame
-        let x = side.cardMinX(beside: sidebarRect, gap: FolderPreviewMetrics.gapFromSidebar, width: TabHoverCardMetrics.width)
+        let x = side.cardMinX(beside: sidebarRect, gap: FolderPreviewMetrics.gapFromSidebar, width: p.cardFrame.width)
         let top = TabHoverCard.cardTop(rowMidY: rowRect.midY, height: p.cardFrame.height, windowMinY: bounds.minY,
                                        windowMaxY: bounds.maxY, inset: FolderPreviewMetrics.windowInset)
         p.place(cardTopLeft: NSPoint(x: x, y: top))
@@ -243,7 +243,6 @@ private final class TabHoverCardPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         animationBehavior = .none
         // The name, two lines at most, cut at the end of the second. A label draws its text 2 pt in from its frame.
-        let w = TabHoverCardMetrics.width
         let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .semibold)
         let title = NSTextField(wrappingLabelWithString: text)
         title.font = font
@@ -252,11 +251,24 @@ private final class TabHoverCardPanel: NSPanel {
         title.cell?.truncatesLastVisibleLine = true
         title.isSelectable = false
         let inset = TabHoverCardMetrics.titleInset - 2
+        // The site under the name's last line, in the glyphs' grey (TabHoverCard.siteTop).
+        site = TabHoverCard.site(url: url)
+        let siteLabel = site.map { site in
+            let label = NSTextField(labelWithString: site)
+            label.font = NSFont.systemFont(ofSize: TabHoverCardMetrics.siteSize)
+            label.textColor = Self.color(tones.site)
+            label.lineBreakMode = .byTruncatingTail
+            return label
+        }
+        // As wide as the name and the site on one line each, between Dia's 168 and 198 pt (TabHoverCard.width). Each
+        // label's own size on one line, less its 2 pt on each side, so a name that fits gets its line.
+        let oneLine = NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        func textWidth(_ label: NSTextField?) -> CGFloat { max((label?.cell?.cellSize(forBounds: oneLine).width ?? 0) - 4, 0) }
+        let w = TabHoverCard.width(name: textWidth(title), site: textWidth(siteLabel))
         let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
         let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
         let fit = NSRect(x: 0, y: 0, width: w - 2 * inset, height: .greatestFiniteMagnitude)
         let titleLines = (title.cell?.cellSize(forBounds: fit).height ?? 0) > lineHeight * 1.5 ? 2 : 1
-        site = TabHoverCard.site(url: url)
         let m = Self.margin
         let h = TabHoverCard.cardHeight(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
         let root = TabHoverCardTrackingView()
@@ -282,14 +294,8 @@ private final class TabHoverCardPanel: NSPanel {
         root.cardRect = card.frame
         title.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - lines, width: w - 2 * inset, height: lines)
         card.addSubview(title)
-        // The site under the name's last line, in the glyphs' grey (TabHoverCard.siteTop).
-        if let site {
-            let siteFont = NSFont.systemFont(ofSize: TabHoverCardMetrics.siteSize)
-            let label = NSTextField(labelWithString: site)
-            label.font = siteFont
-            label.textColor = Self.color(tones.site)
-            label.lineBreakMode = .byTruncatingTail
-            let height = ceil(NSLayoutManager().defaultLineHeight(for: siteFont))
+        if let label = siteLabel {
+            let height = ceil(NSLayoutManager().defaultLineHeight(for: label.font ?? font))
             label.frame = NSRect(x: inset, y: h - TabHoverCard.siteTop(titleLines: titleLines, lineHeight: lineHeight) - height,
                                  width: w - 2 * inset, height: height)
             card.addSubview(label)

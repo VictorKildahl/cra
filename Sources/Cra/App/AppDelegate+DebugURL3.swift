@@ -196,6 +196,16 @@ extension AppDelegate {
             CraLog.note("sidebar empty point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // sidebarSliders=point (#1514): where scenario.sh's `click sidebar-sliders` presses, the middle of the sidebar's address
+        // field's Site Control Center button: "sidebar sliders point: <x> <y>", top-left screen points.
+        if dict["sidebarSliders"] == "point" {
+            guard let button = (main.shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen, !button.isEmpty,
+                  let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("sidebar sliders point: none"); return true
+            }
+            CraLog.note("sidebar sliders point: \(Int(button.midX)) \(Int(top - button.midY))")
+            return true
+        }
         // paneMiddle=<n> (#1226): where scenario.sh's `click pane <n>` presses, the middle of the n-th pane's page (from 1, left
         // to right): "pane middle point: <x> <y>", top-left screen points.
         if let n = dict["paneMiddle"].flatMap(Int.init) {
@@ -585,6 +595,18 @@ extension AppDelegate {
             CraLog.note("list height \(label): \(SpaceListView.heightReadout(in: main.window))")
             return true
         }
+        // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
+        // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
+        // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header
+        // and the rows above it in place, and only the rows below move up.
+        if let to = dict["listScroll"] {
+            if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
+            return true
+        }
+        if let r = dict["listRow"], let id = UUID(uuidString: r) {
+            CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
+            return true
+        }
         // windowButtons=<label>: the pitch AppKit gave each main window's traffic lights (close to minimize, before
         // Cra moves them) and whether that's this macOS's own look. A Cra that records an older SDK than it was
         // built with gets that macOS's buttons: 0.1.59 got macOS 14's on macOS 26 (#876). Then whether the buttons
@@ -602,6 +624,9 @@ extension AppDelegate {
                     + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
                 // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
                 CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
+                // Close, minimize and zoom as three equal discs, the window's and the floating sidebar's (#1548).
+                CraLog.note("window buttons \(label): main\(i) discs \(Self.discsReadout(w))"
+                    + " floating=\((m.floatingSidebar?.isShown == true ? m.floatingSidebar?.panelWindow : nil).map(Self.discsReadout) ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
@@ -645,13 +670,21 @@ extension AppDelegate {
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
                     + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-")")
             }
+            // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
+            // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one
+            // already dropped from `littleWindows` (`little<i>`) still counts (#277).
+            let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
+            let frontMain = mainWindows.compactMap { $0.window.flatMap { order.firstIndex(of: $0.windowNumber) } }.min()
             for (i, l) in littleWindows.enumerated() where !l.isPeek {
                 guard let w = l.window else { continue }
+                let overMain = order.firstIndex(of: w.windowNumber).flatMap { index in frontMain.map { index < $0 } } ?? false
                 CraLog.note("window state \(label): little\(i) fullscreen=\(flag(w.styleMask.contains(.fullScreen))) "
                     + "primary=\(flag(w.collectionBehavior.contains(.fullScreenPrimary))) "
                     + "visible=\(flag(w.isVisible)) onSpace=\(flag(w.isOnActiveSpace)) lights=\(lights(w)) "
-                    + "onTop=\(flag(w.level == .floating)) sheet=\(flag(w.attachedSheet != nil))")
+                    + "onTop=\(flag(w.level == .floating)) sheet=\(flag(w.attachedSheet != nil)) parent=\(flag(w.parent != nil)) "
+                    + "overMain=\(flag(overMain))")
             }
+            CraLog.note("window state \(label): little shown=\(NSApp.windows.filter { $0 is LittleWindow && $0.isVisible }.count)")
             if let w = settingsWindow {
                 CraLog.note("window state \(label): settings visible=\(flag(w.isVisible)) front=\(flag(settingsInFront)) "
                     + "tab=\(settingsController?.debugPane ?? "-") size=\(Int(w.frame.width))x\(Int(w.frame.height)) "
@@ -678,7 +711,8 @@ extension AppDelegate {
         }
         // videoSpace=<label>: each browser window's video Spaces (Settings ▸ Advanced ▸ "Full-screen videos in their own
         // Space"): `video space <label>: main<i> spaces=<n> standIns=<cards> window fullscreen=<0|1> <tab> fullscreen=<0|1>
-        // key=<0|1> page=<0|1>`, then the window that is key. `&go=1` presses the stand-in's Go to Video for the shown tab,
+        // key=<0|1> page=<0|1>`, then the window that is key and how many video Spaces' windows are on screen in all, those
+        // on their way out included (`videoWindows=<n>`; one left behind stayed black and empty, #1538). `&go=1` presses the stand-in's Go to Video for the shown tab,
         // `&exit=1` its Exit Full Screen, `&leave=1` takes the first Space's window out of full screen as its green button does.
         if let label = dict["videoSpace"] {
             guard let m = main else { return true }
@@ -691,7 +725,8 @@ extension AppDelegate {
             }
             let key = NSApp.keyWindow
             let keyName = key.map { k in m.videoSpaceTab(of: k) != nil ? "video" : mainWindows.contains { $0.window === k } ? "main" : String(describing: type(of: k)) } ?? "none"
-            CraLog.note("video space \(label): key=\(keyName) shownTab=\(shown.map { String($0.uuidString.prefix(8)) } ?? "-")")
+            let videoWindows = NSApp.windows.filter { $0.identifier == VideoSpaceWindow.identifier && $0.isVisible }.count
+            CraLog.note("video space \(label): key=\(keyName) shownTab=\(shown.map { String($0.uuidString.prefix(8)) } ?? "-") videoWindows=\(videoWindows)")
             return true
         }
         // sidebarColour=<label>: what the window server shows at the middle of the docked sidebar, "RRGGBB", the colour a
@@ -826,5 +861,19 @@ extension AppDelegate {
             return true
         }
         return false
+    }
+}
+
+extension AppDelegate {
+    /// The window's three traffic lights (#1548): `equal` or `unequal`, then each one's size and alpha; `hidden` without any.
+    static func discsReadout(_ w: NSWindow) -> String {
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { type -> TrafficLightLayout.Light? in
+            guard let b = w.standardWindowButton(type), !b.isHidden else { return nil }
+            let f = b.convert(b.bounds, to: nil)
+            return TrafficLightLayout.Light(x: f.minX, y: f.minY, width: f.width, height: f.height, alpha: b.alphaValue)
+        }
+        if lights.isEmpty { return "hidden" }
+        let each = lights.map { String(format: "%.0fx%.0f@%.1f", $0.width, $0.height, $0.alpha) }.joined(separator: ",")
+        return (TrafficLightLayout.equalDiscs(lights) ? "equal " : "unequal ") + each
     }
 }

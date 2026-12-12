@@ -2,13 +2,14 @@
 # in Pinned shows a site's logo or an icon picked for it, not a folder. Off, every folder has Arc's glyph. On, a group
 # shows its first tab's icon as that tab's row draws it, open or closed: Trip Alpha's, Design inside it Mock's, the closed
 # Archive Old's, and Project, a pinned folder, Overview's. The ⌘-click group Group 1 shows the tab clicked from, Search,
-# its first tab; Group 2, a ⌘-click group of the pinned tab Front page's links, shows Front page. Empty, with no tab,
+# its first tab; Group 2, a ⌘-click group of the pinned tab Front page's links, shows its first link, News A, not Front
+# page, which is not in it. Empty, with no tab,
 # shows an empty slot. A group's Change Icon…, in Pinned too, opens a tab's Emoji | Icon picker, and its menu has no Icon
 # Color ▸; an emoji or a symbol picked there replaces the logo and stays after a relaunch, and none picked shows the logo
 # again. Off again, Arc's glyphs and menus, and the picked icon kept for when
-# cards are back. The fixture's tabs never load, so Alpha, Search and Front page get an emoji each, as a tab's Change
-# Icon… gives one, from the tab's row and not selected: a selected tab opens its page, a page that fails gives the tab
-# the host as its name, and the three would read alike. The readout names the picture each row draws, and a group whose
+# cards are back. The fixture's tabs never load, so Alpha, Search, Front page and News A get an emoji each, as a tab's
+# Change Icon… gives one, from the tab's row and not selected: a selected tab opens its page, a page that fails gives the
+# tab the host as its name, and the four would read alike. The readout names the picture each row draws, and a group whose
 # tab has no picture draws the globe.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "tabHeight": 32, "tabTextSize": 12}
@@ -22,22 +23,25 @@ wait 1
 cra://debug?groupIcons=off
 expect-log group icons off: Project=folder, Trip=folder, Design=folder, Archive=folder, Empty=folder, Group 1=folder, Group 2=folder$
 
-# Alpha, Search and Front page get an emoji each, so their rows draw a picture. Each is picked from its row, so its page
-# does not open and it keeps its name.
+# Alpha, Search, Front page and News A get an emoji each, so their rows draw a picture. Each is picked from its row, so
+# its page does not open and it keeps its name.
 cra://debug?tabIcon=emoji:%F0%9F%93%98&tab=n=alpha
 expect-log tab icon emoji:📘: key=custom-emoji- dark=\S+ image=1$
 cra://debug?tabIcon=emoji:%F0%9F%94%8E&tab=n=source
 expect-log tab icon emoji:🔎: key=custom-emoji- dark=\S+ image=1$
 cra://debug?tabIcon=emoji:%F0%9F%93%B0&tab=n=pinned
 expect-log tab icon emoji:📰: key=custom-emoji- dark=\S+ image=1$
+cra://debug?tabIcon=emoji:%F0%9F%93%97&tab=n=news-a
+expect-log tab icon emoji:📗: key=custom-emoji- dark=\S+ image=1$
 cra://debug?selectTab=n=loose
 
-# Cards on: logos and an empty slot, in Today and in Pinned. Trip draws Alpha's picture, Group 1 Search's, Group 2 Front
-# page's, the tab its links came from; Design, Archive and the pinned Project the globe, as their tabs have no picture.
+# Cards on: logos and an empty slot, in Today and in Pinned. Trip draws Alpha's picture, Group 1 Search's, Group 2 its
+# first link News A's, not Front page's, the pinned tab its links came from; Design, Archive and the pinned Project the
+# globe, as their tabs have no picture.
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?groupIcons=on
-expect-log group icons on: Project=globe, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons on: Project=globe, Trip=tab:Alpha, Design=globe, Archive=globe, Empty=empty, Group 1=tab:Search, Group 2=tab:News A$
 # Trip and Empty are below the line, so the pointer shows their ✕ (TabGroupCards.header), and the box on the closed Empty.
 cra://debug?groupHeaders=on
 expect-log group headers on: .*Trip\[dia icon=1 semibold 12 h32 chevron=open\+4 count=0 hover=xmark\]
@@ -57,7 +61,7 @@ cra://debug?groupIcon=Archive&pick=symbol:star.fill
 expect-log group icon Archive symbol:star.fill: key=custom-symbol- image=1$
 wait 1
 cra://debug?groupIcons=picked
-expect-log group icons picked: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons picked: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:News A$
 
 # The command bar's Show in Sidebar rows show the icon each sidebar row shows: Empty's dashed square, Archive's star,
 # and the pinned Project's globe. Turned off with the bar open, cards give Archive Arc's folder again at the next letter typed.
@@ -98,7 +102,7 @@ wait 3
 cra://debug?windowSize=1280x800
 wait 1
 cra://debug?groupIcons=relaunched
-expect-log group icons relaunched: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons relaunched: Project=globe, Trip=picked:emoji, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:News A$
 cra://debug?folderMenu=1&label=project&run=Change Icon…
 expect-log folder menu project: Colors 8\+custom ring=neutral\|──\|Rename…\|Change Icon…\|──\|Unpin\|──\|New Tab in Group\|New Group\|──\|.*\|Share Group…
 reject-log folder menu project: .*Icon Color
@@ -111,7 +115,7 @@ cra://debug?groupIcon=Trip&pick=none
 expect-log group icon Trip none: key=none image=0$
 wait 1
 cra://debug?groupIcons=removed
-expect-log group icons removed: Project=picked:emoji, Trip=tab:Alpha, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:Front page$
+expect-log group icons removed: Project=picked:emoji, Trip=tab:Alpha, Design=globe, Archive=picked:symbol, Empty=empty, Group 1=tab:Search, Group 2=tab:News A$
 
 # Cards off again: Arc's glyphs and Arc's menu. On again, Archive's star is back.
 cra://debug?folderCardsOn=0

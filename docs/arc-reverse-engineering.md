@@ -29,7 +29,7 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   - itemContainer { containerType: topApps{profile} | spaceItems{spaceID} }
   - [O strings only] easel, splitView, arcDocument, tabGroup also exist.
 - [O] Favorites = the "topApps" container, one per profile, shared by all spaces (StorableSidebar.topAppsContainerIDs).
-  Cra keeps favorites per space by default; Settings ▸ Tabs ▸ "Share Favorites across Spaces with the same profile"
+  Cra keeps favorites per space by default; Settings ▸ Tabs & Links ▸ Behavior ▸ "Share Favorites across Spaces with the same profile"
   (#154) does it Arc's way (see "Favorites per profile").
 - [O] Every space owns one pinned container and one unpinned ("Today") container; ordering = childrenIds; folders nest via parentID.
 - [O] A pinned tab keeps savedURL/savedTitle as its home; strings: resetTab, resetCurrentTab, replacePinnedTab,
@@ -4701,8 +4701,8 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   Cra now does the same: below its tab, after the tab's list, in any group in Today at any depth, a group a person made
   or a ⌘-click group too; scenarios `tidy-group-links` and `tab-group-link-end`. While "Open background tabs below the
   current tab" (now gone) was off, such a link went where new tabs go in the group instead, its top or its end
-  (`LinkTabPlacement.inTabGroup`, and with Settings ▸ Tabs ▸ "Open folders on cards" on `inGroup`, after Dia, 2 Dec
-  2026).
+  (`LinkTabPlacement.inTabGroup`, and with Settings ▸ Design ▸ Sidebar ▸ "Open folders on cards" on `inGroup`, after
+  Dia, 2 Dec 2026).
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
   group, whether a header can be dragged, and the arrow Arc sometimes draws before "Clear" (offline copy).
 - [O static, Arc 1.173.1, 16 Nov 2026, `strings` on the arm64 binary] Next to `createUnpinnedTabGroups()` sit the

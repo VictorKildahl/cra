@@ -107,7 +107,7 @@ public enum MCPAgentLaunch {
     }
 
     /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
-    public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ Agents: turn on Allow local agents to control Cra."
+    public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents: turn on Allow local agents to control Cra."
 
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
     /// setting, which the Cra it would open reads too), the copies of this app that run (`copies`) and the bridge's

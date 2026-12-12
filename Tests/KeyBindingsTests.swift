@@ -49,13 +49,40 @@ enum KeyBindingsTests {
 
         priorities(registry, file: file)
         openPasswordsKey(registry)
+        openPasswordsArcWords(registry)
         siteDataKey(registry)
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
         notifyMeCommand(registry)
+        exitKeys(registry)
 
         print("Key bindings: \(checks) checks, \(failures) failed")
         exit(failures == 0 ? 0 : 1)
+    }
+
+    // promise: #1512
+    /// Arc's Exit is ⎋ by default and is never found as a command by its keys (a Peek and full screen read it); given ⌃E,
+    /// ⎋ is no longer Exit and the toasts show ⌃E; with no keys, nothing exits by key and the toasts say no keys.
+    @MainActor
+    static func exitKeys(_ registry: KeyBindingRegistry) {
+        func press(_ key: String, _ code: UInt16, _ mods: NSEvent.ModifierFlags) -> NSEvent? {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)
+        }
+        guard let esc = press(KeyChord.escape, 53, []), let controlE = press("e", 14, [.control]) else {
+            return expect(false, "set up: key events")
+        }
+        expect(registry.action(ExitShortcut.id)?.name == "Exit", "Exit is a command in Settings ▸ Shortcuts")
+        expect(registry.isExit(esc), "⎋ is Exit by default")
+        expect(registry.exitKeys == "⎋", "the toasts show ⎋ (\(registry.exitKeys ?? "nil"))")
+        expect(registry.action(for: esc)?.id != ExitShortcut.id, "⎋ never finds Exit as a command")
+        registry.setShortcuts([Shortcut("e", [.control])], for: ExitShortcut.id)
+        expect(registry.isExit(controlE) && !registry.isExit(esc), "given ⌃E, ⌃E is Exit and ⎋ is not")
+        expect(registry.exitKeys == "⌃E", "the toasts show ⌃E (\(registry.exitKeys ?? "nil"))")
+        registry.setShortcuts([], for: ExitShortcut.id)
+        expect(!registry.isExit(esc) && registry.exitKeys == nil, "with no keys nothing exits by key")
+        registry.resetShortcuts(for: ExitShortcut.id)
+        expect(registry.isExit(esc), "reset, ⎋ is Exit again")
     }
 
     /// Notify Me's command has no menu item and no shortcut of its own and the words people reach for.
@@ -77,6 +104,17 @@ enum KeyBindingsTests {
         expect(registry.action("openPasswords")?.shortcuts == [chord], "Open Passwords is ⌥⌘P")
         let others = registry.actions.filter { $0.id != "openPasswords" && $0.shortcuts.contains(chord) }.map(\.id)
         expect(others.isEmpty, "no other command is ⌥⌘P: \(others)")
+    }
+
+    // promise: #1543
+    /// Arc's command bar names its password manager "Manage Passwords" and finds it by "manage passwords" (Arc 1.177's
+    /// binary): Open Passwords answers to those words too, so typing what Arc taught finds it (#1543).
+    @MainActor
+    static func openPasswordsArcWords(_ registry: KeyBindingRegistry) {
+        let triggers = registry.action("openPasswords")?.triggers ?? []
+        for typed in ["manage passwords", "manage pass", "manage"] {
+            expect(triggers.contains { $0.hasPrefix(typed) }, "\"\(typed)\" finds Open Passwords: \(triggers)")
+        }
     }
 
     /// Open folders on cards: New Group with Tab has no key of its own, as Dia's ⌃⌘N is Arc's Blank Window in Cra, and ⌃⌘N

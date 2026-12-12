@@ -192,6 +192,12 @@ public struct SpaceTheme: Codable, Equatable {
         SpaceTheme(colors: ["#F4F1EA", "#E6DCC8"], intensity: 0.6, noise: 0.15, appearance: "light"),  // Parchment
     ]
 
+    /// A fresh install's first space (Victor, 5 Dec 2026): Auto, so it follows macOS. Sky (pale blue to near-white)
+    /// while macOS is light, Graphite (cool near-black greys) while it is dark.
+    public static let firstSpace = SpaceTheme(
+        light: SpaceTheme(colors: ["#DCEBFF", "#F2F7FF"], intensity: 0.55, noise: 0.1, appearance: "light"),
+        dark: SpaceTheme(colors: ["#1E1F24", "#2C2E36"], intensity: 0.9, noise: 0.14, appearance: "dark"))
+
     /// Incognito windows: near-black with a cool violet cast, so they never pass for a space.
     public static let incognito = SpaceTheme(colors: ["#141318", "#2B2638"], intensity: 0.9, noise: 0.14, appearance: "dark")
 

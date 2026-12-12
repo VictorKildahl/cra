@@ -1,0 +1,27 @@
+# promise: #1514
+# A click on the docked sidebar's empty space, under its rows, closes the open Site Control Center, as Arc's does.
+# Reported as leaving it open, so that only a click on the page closed it (GitHub #1514, ikoshura, 0.1.70, macOS 27).
+# Not reproduced on macOS 26, where AppKit's transient popover closes on that press; the press now closes it itself.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+pace 0.5
+cra://open?url=${PAGE}?n=site-controls-click
+wait 2
+cra://debug?mainFrame=100,100,1000,700
+wait 1
+cra://debug?activate=1
+wait 1
+# A real click on the page makes Cra the active app, as the reporter's was.
+click page-top
+wait 1
+# Opened from its button by a real click, as the reporter did.
+click sidebar-sliders
+wait 1
+cra://debug?siteControlsRead=before
+expect-log site controls: actions=
+click sidebar-empty
+expect-log sidebar empty hit: SpaceListDocument
+wait 1
+cra://debug?siteControlsRead=after
+expect-log site controls: closed

@@ -1,0 +1,22 @@
+# promise: #1548
+# The red close button looked smaller than minimize and zoom on macOS 27 (beOne61, #1548). Cra draws none of the three:
+# they are AppKit's own buttons, which Cra moves as a group, and they stay three equal discs, the same size on one row,
+# evenly spaced and fully opaque, in the window and in the floating sidebar. Measured on the report's screenshot, the
+# discs are 28 px each, 46 px apart; macOS 27's light rim around the red one has the lightness of a mid-light sidebar
+# behind it, so its edge fades into the background and the disc reads smaller (TrafficLightLayoutTests).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=discs
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?windowButtons=docked
+expect-log window buttons docked: main0 discs equal ([0-9]+x[0-9]+)@1\.0,\1@1\.0,\1@1\.0 floating=-$
+cra://action/toggleSidebar
+wait 2
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?windowButtons=floating
+expect-log window buttons floating: main0 discs hidden floating=equal ([0-9]+x[0-9]+)@1\.0,\1@1\.0,\1@1\.0$
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+reject-log fault:

@@ -124,6 +124,19 @@ extension SettingsArt {
         }
     }
 
+    /// A Little Window left alone for a while goes to the archive.
+    static var littleWindowArchive: some View {
+        let t = ArtTint.mint
+        return ArtCanvas(tint: t) {
+            ArtLittleWindow(tint: t, width: 30, height: 30).opacity(0.55).at(6, 13)
+            ArtSymbol(name: "clock.fill", size: 9, color: t.ink).at(30, 8)
+            ArtSymbol(name: "arrow.right", size: 7, color: t.ink, weight: .heavy).at(43, 24)
+            RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Color(white: 0.96)).frame(width: 30, height: 30)
+                .overlay { ArtSymbol(name: "archivebox.fill", size: 13, color: t.ink.opacity(0.75)) }
+                .artLift().at(53, 13)
+        }
+    }
+
     /// A Little Window with no bar; at its top edge the bar slides in over the page.
     static var autoHideLittleWindowToolbar: some View {
         let t = ArtTint.mint

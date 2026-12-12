@@ -165,10 +165,12 @@ extension MainWindowController {
         if let toast = pendingNoticeToast {
             pendingNoticeToast = nil
             showNoticeToast(toast)
-        } else if let toast = WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) {
-            // The user's own full screen (#1398): Arc says how to leave it, as for a page's.
-            CraLog.note("window notice: \(toast.text)")
-            showToast(toast.text)
+        } else if WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) != nil,
+                  let keys = app.bindings.exitKeys {
+            // The user's own full screen (#1398): Arc says how to leave it, as for a page's, with Exit's keys (#1512).
+            let text = ExitShortcut.entryText(keys: keys)
+            CraLog.note("window notice: \(text)")
+            showToast(text)
         }
         runAfterFullScreen()
         holdSidebarOpenIfEmpty()
@@ -281,6 +283,8 @@ extension MainWindowController {
         let leaves = WindowCoverage.Recheck.leaves(key: window.isKeyWindow, screenLocked: Self.screenIsLocked, appHidden: NSApp.isHidden,
                                                    covered: coverage.covered)
         CraLog.note("window coverage look \(coverageRecheck.attempt): \(leaves ? "out of sight" : NSApp.isHidden ? "Cra hidden" : "in sight"), \(coverage.summary)")
+        // Which part is still in sight, and where the windows over it lie (#1043 came back with "over it: Orca@0" yet in sight).
+        if !leaves, coverage.onScreen, !coverage.covered { CraLog.note("window coverage look \(coverageRecheck.attempt) detail: \(Self.coverageDetail(of: window))") }
         guard leaves else { return scheduleCoverageRecheck() }
         coverageRecheckWork = nil
         // Off screen (another desktop, Mission Control): the off-screen wait decides, as for any other change (#698).
@@ -411,6 +415,18 @@ extension MainWindowController {
         let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
         return WindowCoverage.read(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
                                    displays: activeDisplayBounds()) { n in
+            guard let w = NSApp.window(withWindowNumber: n) else { return false }
+            return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
+        }
+    }
+
+    /// The window's frame, what of it is left in sight and the frames over it (WindowCoverage.detail, #1043).
+    static func coverageDetail(of window: NSWindow) -> String {
+        let number = CGWindowID(window.windowNumber)
+        let own = number > 0 ? (CGWindowListCopyWindowInfo(.optionIncludingWindow, number) as? [[String: Any]])?.first : nil
+        let inFront = number > 0 ? CGWindowListCopyWindowInfo(.optionOnScreenAboveWindow, number) as? [[String: Any]] ?? [] : []
+        return WindowCoverage.detail(window: own, inFront: inFront, pid: ProcessInfo.processInfo.processIdentifier,
+                                     displays: activeDisplayBounds()) { n in
             guard let w = NSApp.window(withWindowNumber: n) else { return false }
             return EmbeddedPages.isHost(w) || sequence(first: w, next: \.parent).contains { $0 === window }
         }

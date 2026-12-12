@@ -120,6 +120,7 @@ final class FloatingSidebarController {
         activation.forEach(NotificationCenter.default.removeObserver)
         panelMoves.forEach(NotificationCenter.default.removeObserver)
         displayOptions.map(NotificationCenter.default.removeObserver)
+        sheetObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     private var poll: Timer?
@@ -173,6 +174,53 @@ final class FloatingSidebarController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshBackdrop() }
         }
+        // A sheet on the window dims the sidebar and holds its clicks, as Arc's in-window sidebar is (#1519).
+        sheetObservers = [(NSWindow.willBeginSheetNotification, true), (NSWindow.didEndSheetNotification, false)].map { name, up in
+            center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.sheetUp = up
+                    self?.refreshSheetCover(animated: true)
+                }
+            }
+        }
+    }
+
+    private var sheetObservers: [NSObjectProtocol] = []
+    /// A sheet hangs on the browser window: from its willBegin to its didEnd (#1519).
+    private(set) var sheetUp = false
+    /// Over the sidebar while a sheet is up: macOS's dim, and it takes the clicks (#1519).
+    private let sheetCover = SheetCoverView()
+
+    /// Lays the cover over the sidebar, or takes it away, for the sheet and the sidebar as they are now.
+    private func refreshSheetCover(animated: Bool) {
+        let covers = FloatingSidebarUnderSheet.covers(sheetOpen: sheetUp, sidebarDetached: shell.sidebarDetached)
+        if covers {
+            let dark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let dim = FloatingSidebarUnderSheet.dim(dark: dark)
+            sheetCover.layer?.backgroundColor = NSColor(white: dim.white, alpha: dim.alpha).cgColor
+            if sheetCover.superview !== slider || slider.subviews.last !== sheetCover {
+                sheetCover.frame = slider.bounds
+                slider.addSubview(sheetCover, positioned: .above, relativeTo: nil)
+            }
+        }
+        guard covers != sheetCover.covering else { return }
+        sheetCover.covering = covers
+        if covers { sheetCover.alphaValue = 0 }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animated ? FloatingSidebarUnderSheet.fade : 0
+            sheetCover.animator().alphaValue = covers ? 1 : 0
+        }
+    }
+
+    /// For a scenario: the cover as it stands and what a click at the sidebar's middle reaches (#1519).
+    var sheetCoverReadout: String {
+        let alpha = sheetCover.covering ? (sheetCover.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0) : 0
+        var hit = "none"
+        if let content = panel?.contentView {
+            let middle = slider.convert(NSPoint(x: slider.bounds.midX, y: slider.bounds.midY), to: content.superview)
+            hit = content.hitTest(middle).map { $0 === sheetCover ? "cover" : "sidebar" } ?? "none"
+        }
+        return "cover=\(sheetCover.covering ? "on" : "off") alpha=\(String(format: "%.2f", alpha)) hit=\(hit)"
     }
 
     /// Whether Cra is the active app, as the activation notifications last said.
@@ -248,11 +296,32 @@ final class FloatingSidebarController {
     /// Whether the pointer at a screen point is over this window; the tests stand one in for a window off every screen.
     var pointerOverWindow: ((CGPoint) -> Bool)?
 
+    /// The window server's topmost window at a screen point below a window number (0: all of them); the tests stand in
+    /// a stack of their own.
+    var windowNumberAt: (CGPoint, Int) -> Int = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
+    /// Whether a window number is the Dock's bar; the tests stand one in.
+    var isDockBar: (Int) -> Bool = FloatingSidebarController.isDockBar
+
     private func pointerHitsWindow(at screenPoint: CGPoint) -> Bool {
         if let pointerOverWindow { return pointerOverWindow(screenPoint) }
-        // AppKit accounts for windows of other apps and panels that let clicks through.
-        let number = NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0)
+        // AppKit accounts for windows of other apps and panels that let clicks through. The Dock's bar is seen through
+        // (#1528): with the Dock hidden on the sidebar's side, the push to the edge brings it up over the strip, and Arc's
+        // sidebar comes out under it. Cra's own windows stop the walk before the window server is asked about them.
+        let number = FloatingSidebarCover.cover(top: windowNumberAt(screenPoint, 0),
+                                                below: { [windowNumberAt] in windowNumberAt(screenPoint, $0) },
+                                                seesThrough: { [isDockBar] n in NSApp.window(withWindowNumber: n) == nil && isDockBar(n) })
         return owns(NSApp.window(withWindowNumber: number))
+    }
+
+    /// Whether a window is the Dock's bar: the Dock's, on the Dock's layer. Its owner and layer need no screen
+    /// recording permission.
+    static func isDockBar(_ number: Int) -> Bool {
+        guard number > 0,
+              let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]])?.first,
+              let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+              let layer = info[kCGWindowLayer as String] as? Int else { return false }
+        let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+        return FloatingSidebarCover.seesThrough(ownedByDock: pid == dock, layer: layer)
     }
 
     /// One look at the pointer, in the shell's coordinates: the poll's, wherever the pointer is on
@@ -1301,6 +1370,8 @@ final class FloatingSidebarController {
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
+            // Its buttons slid in under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
             then?()
         }
     }
@@ -1370,6 +1441,8 @@ final class FloatingSidebarController {
         resizeHandle.isHidden = !shell.sidebarResizable
         slider.addSubview(resizeHandle, positioned: .above, relativeTo: nil)
         shell.sidebarDetached = true
+        // A sheet already up when the sidebar comes out covers it from the start (#1519).
+        refreshSheetCover(animated: false)
         shell.floatingSidebar = true
         attachPanels(p, s)
         // Ordering a titled panel can bring it onto the active screen. Keep it with its parent,
@@ -1410,6 +1483,8 @@ final class FloatingSidebarController {
             for l in [self.slider.layer, self.shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
             self.detachPanels()
             self.reattach(floating: false)
+            // Its buttons slid out from under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
         }
         guard animated else { finish(); return }
         slide(shown: false) { finish() }
@@ -1439,6 +1514,7 @@ final class FloatingSidebarController {
         host.autoresizingMask = []
         shell.addSubview(host, positioned: .below, relativeTo: shell.resizeHandle)
         shell.sidebarDetached = false
+        refreshSheetCover(animated: false)
         shell.floatingSidebar = floating
         shell.needsLayout = true
         shell.layoutSubtreeIfNeeded()
@@ -1758,4 +1834,33 @@ final class FloatingTrafficLights: NSView {
         guard let browserWindow else { return }
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true { browserWindow.zoom(nil) } else { browserWindow.toggleFullScreen(nil) }
     }
+}
+
+/// The dim over the floating sidebar while a sheet hangs on its window (#1519): it takes every click, scroll and
+/// hover the sidebar's rows would, as AppKit's sheet dim does for the window under it.
+final class SheetCoverView: NSView {
+    var covering = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        autoresizingMask = [.width, .height]
+        alphaValue = 0
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        covering && frame.contains(point) ? self : nil
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
+    override func menu(for event: NSEvent) -> NSMenu? { nil }
 }

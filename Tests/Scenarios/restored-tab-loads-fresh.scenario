@@ -1,0 +1,41 @@
+# promise: #1533
+# A tab whose page went (put to sleep, or Cra quit) loads its page from the server when it's shown again, as Arc's tabs
+# do. Cra gave Chromium the tab's saved back and forward list, and Chromium loads such a page (a restored entry, or one
+# a discard kept) from its cache without asking the server: a sidebar tab showed what the page had when it went until
+# ⌘R. It loads as a reload does, where it was: the scroll position comes back with it. /fresh is a page that changes
+# on the server, titled with how many times the server answered it.
+budget rss=600 stalls50=8
+cra://open?url=${PAGE}?n=other
+wait 2
+cra://open?url=${ORIGIN}/fresh?n=kept
+wait 2.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'first ' + document.title"}
+expect-log "value":"first fresh 1"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"scrollTo(0, 1500); 'scrolled'","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"scrolled"
+# Chromium keeps the scroll position in the entry's page state a moment after the scroll.
+wait 1.5
+
+# Put to sleep while another tab shows, then shown again.
+cra://debug?selectTab=n=other
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?selectTab=n=kept
+wait 2.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'woken ' + document.title"}
+expect-log "value":"woken fresh 2"
+cra://debug?scroll=woken
+expect-log scroll woken: 1500$
+
+# Cra quits and opens again on this tab: its saved list comes back, and its page from the server.
+relaunch
+wait 3
+cra://debug?selectTab=n=kept
+wait 2.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'relaunched ' + document.title"}
+expect-log "value":"relaunched fresh 3"
+cra://debug?scroll=relaunched
+expect-log scroll relaunched: 1500$
+cra://debug?checkStore=1

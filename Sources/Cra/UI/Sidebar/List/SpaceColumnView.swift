@@ -1833,7 +1833,7 @@ struct FavoriteTileModel: Equatable {
     /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
     /// (MCPAgentPresence.tileShowsFace).
     var agent = false
-    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
+    /// Settings ▸ AI ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
     /// around the row, Discussion #1227) or a rim in Dia's gradient (Tinted row).
     var agentMark: MCPAgentPresence.SidebarMark = .none
     /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
@@ -2777,3 +2777,16 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var hostWindow: NSWindow? { window }
 }
 
+
+/// Only the leaving half (#1546): entering also picks the hovered cell and may open a Preview, which the next
+/// mouseMoved decides from the pointer.
+extension FavoriteTileView: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard !inside, hovering || hoveredCell != nil else { return }
+        hovering = false
+        hoveredCell = nil
+        ArcTooltipController.shared.mouseExited(self)
+        FavoritePreviewCard.shared.leave(self)
+    }
+}

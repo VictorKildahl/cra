@@ -323,6 +323,29 @@ extension AppDelegate {
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
         // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        // settingsRows=<label>&find=<title>|<title>…: "settings rows <label>: <title>=shown|hidden, …", whether the open
+        // Settings pane holds a row by that title (SettingsShownRows; SettingsGate hides rows, 10 Dec 2026).
+        if let label = dict["settingsRows"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings rows \(label): " + titles.map { "\($0)=\(SettingsShownRows.contains($0) ? "shown" : "hidden")" }.joined(separator: ", "))
+            return true
+        }
+        // settingsPictures=<label>&find=<title>|<title>…: "settings pictures <label>: <title>=picture|none|hidden", whether
+        // each shown row of the open Settings page carries a picture (Victor, 11 Dec 2026).
+        if let label = dict["settingsPictures"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings pictures \(label): " + titles.map {
+                "\($0)=\(!SettingsShownRows.contains($0) ? "hidden" : SettingsShownRows.hasPicture($0) ? "picture" : "none")"
+            }.joined(separator: ", "))
+            return true
+        }
+        // settingsLayout=<label>: "settings layout <label>: ok" when every shown row of the open Settings page starts at the
+        // page's left edge and no card mixes rows with and without pictures, the rows out of line otherwise.
+        if let label = dict["settingsLayout"] {
+            let problems = SettingsRowLayout.problems()
+            CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in
@@ -517,6 +540,12 @@ extension AppDelegate {
             }
             return true
         }
+        // picks=<label>: "picks <label>: <n>[ <url>, …]", the tabs picked with ⌘/⇧-click now, by address (PicksAfterDrop).
+        if let label = dict["picks"] {
+            let urls = main.sidebarUI.multiSelection.compactMap { store.item($0)?.tab?.url }.sorted()
+            CraLog.note("picks \(label): \(urls.count)" + (urls.isEmpty ? "" : " " + urls.joined(separator: ", ")))
+            return true
+        }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
         // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
         if let r = dict["clickRow"] {
@@ -682,8 +711,10 @@ extension AppDelegate {
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
         // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
-        // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [key=row|icon|rows=<drawn>/<rows>
-        // kept=<views>]] line=none" for Dia's gap on Open folders on cards, or "none line=shown|none".
+        // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
+        // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
+        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
+        // words its row shows in its title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
@@ -694,8 +725,10 @@ extension AppDelegate {
         }
         // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
         // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
-        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
-        // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other
+        // [stack=<count> cards=<n> badge=red|clear|other [title="<words>"]]", the frame the kept drag's item was last
+        // given, from the left and right of the list that gave it, or "none". stack= is picked tabs' stack off Open
+        // folders on cards.
         if let label = dict["dragOver"] {
             let step = (dict["path"] ?? "").split(separator: ":")
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,
@@ -732,6 +765,11 @@ extension AppDelegate {
             let open = FolderPreviewController.shared.isOpen ? FolderPreviewController.shared.folderID?.uuidString ?? "none" : "none"
             NSLog("Cra folderPreview %@: open=%@", label, open)
             FolderPreviewController.shared.preview?.debugLogTones(label)
+            return true
+        }
+        // folderPreviewPanel=<label>: "Cra folderPreview <label>: open=<0|1> attached=<0|1> visible=<0|1>" (#1527).
+        if let label = dict["folderPreviewPanel"] {
+            NSLog("Cra folderPreview %@: %@", label, FolderPreviewController.shared.debugPanelState)
             return true
         }
         if let f = dict["folderPreview"] {

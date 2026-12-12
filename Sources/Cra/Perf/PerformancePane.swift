@@ -27,7 +27,7 @@ struct PerformancePane: View {
             case .export: export($store.settings.perfHidesSiteNames)
             }
         }
-        .task(id: RefreshKey(open: nav.isOpen && nav.tab == .advanced, recording: store.settings.perfRecording)) {
+        .task(id: RefreshKey(open: nav.isOpen && nav.page == .reports, recording: store.settings.perfRecording)) {
             report = nil
             guard nav.isOpen, store.settings.perfRecording else { return }
             while !Task.isCancelled {

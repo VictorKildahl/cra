@@ -500,7 +500,7 @@ public struct SidebarDocument: Codable, Equatable {
         let fav = SidebarItem.container(.favorites(spaceID: spaceID))
         let pinned = SidebarItem.container(.pinned(spaceID: spaceID))
         let today = SidebarItem.container(.today(spaceID: spaceID))
-        let space = Space(id: spaceID, title: "Personal", emoji: "🌱", theme: SpaceTheme.presets[0], favoritesContainerID: fav.id,
+        let space = Space(id: spaceID, title: "Personal", emoji: "🌱", theme: SpaceTheme.firstSpace, favoritesContainerID: fav.id,
                           pinnedContainerID: pinned.id, todayContainerID: today.id, createdAt: Date())
         return SidebarDocument(spaceOrder: [spaceID], spaces: [space], items: [fav, pinned, today])
     }
@@ -894,6 +894,14 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Advanced "When opening Cra, start on a new tab" (X DM 7 Nov 2026, not in Arc): off,
     /// Cra opens on the tab in use last, as Arc does (LaunchStart).
     public var startOnNewTab: Bool = false
+    /// Settings ▸ Tabs ▸ "New tab opens" (Victor, 4 Dec 2026, after Dia; not in Arc): ⌘T opens Arc's command bar over
+    /// the page, or a New Tab that shows the home page (HomePage). The command bar by default, as in Arc. A window with
+    /// no tab shows the home page either way.
+    public var newTabOpens: NewTabOpens = .commandBar
+    /// The sites a person took off the home page's row (its tile's Hide), by host (FrequentSites.hostKey).
+    public var homeHiddenSites: [String] = []
+    /// What the home page shows, chosen by right-clicking it.
+    public var homePage = HomePageChoices()
     /// Arc's Settings ▸ Advanced "Allow websites to get your theme data" (ArcThemeData), on by default.
     public var shareThemeWithWebsites: Bool = true
     /// Arc's Settings ▸ General "Block Cookie Banners" (CookieBanners), off by default as in Arc.
@@ -1449,6 +1457,9 @@ extension AppSettings {
         littleWindowArchiveAfter = (try? c.decodeIfPresent(LittleWindowArchive.self, forKey: .littleWindowArchiveAfter)) ?? .sixHours
         restoreWindows = try c.decodeIfPresent(Bool.self, forKey: .restoreWindows) ?? true
         startOnNewTab = try c.decodeIfPresent(Bool.self, forKey: .startOnNewTab) ?? false
+        newTabOpens = (try? c.decodeIfPresent(NewTabOpens.self, forKey: .newTabOpens)) ?? .commandBar
+        homeHiddenSites = (try? c.decodeIfPresent([String].self, forKey: .homeHiddenSites)) ?? []
+        homePage = (try? c.decodeIfPresent(HomePageChoices.self, forKey: .homePage)) ?? HomePageChoices()
         shareThemeWithWebsites = try c.decodeIfPresent(Bool.self, forKey: .shareThemeWithWebsites) ?? true
         blockCookieBanners = try c.decodeIfPresent(Bool.self, forKey: .blockCookieBanners) ?? false
         allowAppleEventsJavaScript = try c.decodeIfPresent(Bool.self, forKey: .allowAppleEventsJavaScript) ?? false

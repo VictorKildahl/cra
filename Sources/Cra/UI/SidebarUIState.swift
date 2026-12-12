@@ -53,7 +53,7 @@ final class SidebarUIState {
     /// Tabs an MCP agent works in (MCPServer, MCPServer.linger after its last call): a face on the row.
     var agentTabIDs: Set<UUID> = []
 
-    /// The agent tabs' cards (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
+    /// The agent tabs' cards (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
     /// worked-in tab's agent by name (for the space's face tooltip). Fed by MCPServer.
     var agentCards: [MCPAgentPresence.AgentCard] = []
 
@@ -413,6 +413,8 @@ final class SidebarActions {
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).
     var showBlockedPopups: (UUID, NSRect?) -> Void = { _, _ in }
+    /// A press on the sidebar's empty space, under its rows: it closes the Site Control Center, as Arc's does (#1514).
+    var pressEmptySpace: () -> Void = {}
     /// Split view: a pane's pinned extension or Extensions button. The pane takes the focus
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }

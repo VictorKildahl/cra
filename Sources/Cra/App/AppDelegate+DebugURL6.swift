@@ -222,9 +222,9 @@ extension AppDelegate {
             CraLog.note("link handlers \(label): \(rows.isEmpty ? "none" : rows.joined(separator: " | "))")
             return true
         }
-        // linkHandlersSheet=1: Settings ▸ Links with its Websites… sheet up.
+        // linkHandlersSheet=1: Settings ▸ Tabs & Links ▸ Behavior with its Websites… sheet up.
         if dict["linkHandlersSheet"] != nil {
-            showSettingsWindow(on: .links)
+            showSettingsWindow(on: SettingsPlace(.behavior))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NotificationCenter.default.post(name: LinkHandlersView.show, object: nil) }
             return true
         }
@@ -326,6 +326,59 @@ extension AppDelegate {
                 let r = b.convert(b.bounds, to: nil)
                 TestGesture.click(at: NSPoint(x: r.midX, y: r.midY), in: w)
             }
+            return true
+        }
+        // hoverPointer=<x>,<y> (#1546): hover checks see the pointer there, in the window's points from its top-left
+        // corner, without the real one moving; every hover view in the window re-checks at once. hoverPointer=real
+        // gives them the real pointer back.
+        if let at = dict["hoverPointer"], let w = main.window {
+            let xy = at.split(separator: ",").compactMap { Double($0) }
+            if xy.count == 2 {
+                let p = NSPoint(x: xy[0], y: (w.contentView?.bounds.height ?? 0) - xy[1])
+                PointerHover.pointer = { win in win === w ? p : win.convertPoint(fromScreen: w.convertPoint(toScreen: p)) }
+            } else {
+                PointerHover.pointer = PointerHover.realPointer
+            }
+            PointerHover.sweep(window: w)
+            CraLog.note("hover pointer \(at)")
+            return true
+        }
+        // hovered=<label> (#1546): the window's hover views that show their hover, "Class@x,y" (their middle, from the
+        // window's top-left corner), and all=1 every hover view, hovered or not, with its size.
+        if let label = dict["hovered"], let w = main.window, let root = w.contentView?.superview ?? w.contentView {
+            let h = w.contentView?.bounds.height ?? 0
+            var shown: [String] = []
+            func walk(_ v: NSView) {
+                if let hv = v as? PointerHovering, dict["all"] == "1" || hv.pointerHovered {
+                    let f = v.convert(v.bounds, to: nil)
+                    var size = dict["all"] == "1" ? " \(Int(f.width))x\(Int(f.height))\(hv.pointerHovered ? " on" : "")" : ""
+                    if dict["why"] == "1", let vw = v.window {
+                        let lp = v.convert(PointerHover.pointer(vw), from: nil), r = hv.pointerHoverRect
+                        size += " p=\(Int(lp.x)),\(Int(lp.y)) r=\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width))x\(Int(r.height)) in=\(PointerHover.inside(hv))"
+                    }
+                    shown.append("\(type(of: v))@\(Int(f.midX)),\(Int(h - f.midY))\(size)")
+                }
+                v.subviews.forEach(walk)
+            }
+            walk(root)
+            for child in w.childWindows ?? [] { if let r = child.contentView { walk(r) } }
+            CraLog.note("hovered \(label): \(shown.isEmpty ? "none" : shown.joined(separator: " | "))")
+            return true
+        }
+        // libraryScroll=<points> (#1546): the shown Library page's list scrolled down that far, as a trackpad scrolls it,
+        // the pointer resting.
+        if let by = dict["libraryScroll"].flatMap(Double.init), let root = main.window?.contentView {
+            func list(_ v: NSView, inLibrary: Bool) -> NSScrollView? {
+                let inside = inLibrary || v is LibraryView
+                if inside, let s = v as? NSScrollView, s.documentView is NSTableView, !s.isHiddenOrHasHiddenAncestor { return s }
+                for sub in v.subviews { if let s = list(sub, inLibrary: inside) { return s } }
+                return nil
+            }
+            guard let scroll = list(root, inLibrary: false) else { CraLog.note("library scroll: no list"); return true }
+            let clip = scroll.contentView
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: clip.bounds.origin.y + by))
+            scroll.reflectScrolledClipView(clip)
+            CraLog.note("library scroll: \(Int(clip.bounds.origin.y))")
             return true
         }
         // What the command bar would list for the text (rows, the Tab scope, the search), without opening it.
@@ -528,6 +581,23 @@ extension AppDelegate {
         if let label = dict["windowClose"], let w = main.window {
             CraLog.note("window close \(label): sheet=\(w.attachedSheet == nil ? 0 : 1)")
             w.close()
+            return true
+        }
+        // dialogOverFloating=<label> (#1519): the floating sidebar's Delete Live Folder confirmation for the space's first Today
+        // tab, asked from the sidebar's panel as its menu does, then which window the sheet hangs on and whether the
+        // browser window kept its frame: "dialog over floating <label>: on=browser frame kept=1". Answer it with answerDialog.
+        if let label = dict["dialogOverFloating"] {
+            guard let panel = main.floatingSidebar?.panelWindow, let window = main.window,
+                  let item = store.tabs(under: store.focusedSpace.todayContainerID).first else {
+                CraLog.note("dialog over floating \(label): no floating sidebar"); return true
+            }
+            let before = window.frame
+            SidebarMenus.confirmDeleteLiveFolder(item, store: store, in: panel)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                let sheet = AppDialog.presented?.window?.sheetParent
+                let on = sheet === window ? "browser" : sheet === panel ? "panel" : sheet == nil ? "none" : "other"
+                CraLog.note("dialog over floating \(label): on=\(on) frame kept=\(window.frame == before ? 1 : 0)")
+            }
             return true
         }
         // answerDialog=<button>: presses that button of the open dialog sheet and logs its title and

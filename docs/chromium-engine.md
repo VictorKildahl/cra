@@ -428,7 +428,7 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   removed iframe's realm while its V8 context lives, and SharedArrayBuffers still aren't shared from it. Scenario
   `userscript-detached-event-detail` (on -26: `details live null`).
 - 2 Dec 2026: **engine-159.0.8154.45-28**, a call's automatic Picture in Picture stays up after a space switch (#1044).
-  With Settings ▸ Advanced ▸ "Also when you switch to another space" on, Google Meet's window opened and Chrome closed
+  With Settings ▸ Tabs & Links ▸ Behavior ▸ "Also when you switch to another space" on, Google Meet's window opened and Chrome closed
   it again 10–25 ms later: `AutoPictureInPictureTabHelper::MediaPictureInPictureChanged` shuts an automatic window
   whose tab is still active and visible, and on a switch to an empty space or to another profile's space nothing else
   became the active tab of the call's Chrome window. `auto-pip-tab-hidden.patch` now marks the tab hidden from
@@ -509,3 +509,13 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   removes the iframe, OK): signal 11 at 0x1450 on -21, passes on -23. -23 also carries
   `cra-notifications-modern-client.patch` (#1310): page banners from the browser's process through
   UNUserNotificationCenter, behind the CraModernNotifications feature, off unless Cra enables it.
+- 11 Dec 2026: **engine-159.0.8154.74-29**, a tab whose page went loads its page from the server when it's shown
+  again, as Arc's tabs show the current page (#1533). A tab's saved back and forward list given back after a relaunch,
+  a reopen or an unload (`Cra.restoreHistory`, `RestoreType::kRestored`) loaded as a `RESTORE` navigation, and a page
+  kept through a discard (`Cra.load`) as `HISTORY_DIFFERENT_DOCUMENT`: both with `LOAD_SKIP_CACHE_VALIDATION`, so a
+  sidebar tab showed what its page had when it went until ⌘R. `cra-returning-page-loads-fresh.patch` marks the entry
+  that `NavigationController::LoadIfNecessary` loads (the controller's `needs_reload_`), and its main-frame request
+  validates the cache instead, keeping the entry's page state (a reload would drop the scroll position, #273). Back and
+  forward still take the cache; a form post's page still comes from the cache only. Scenario `restored-tab-loads-fresh`
+  (/fresh, no-cache, titled with the server's count): "fresh 1" after sleep and after relaunch on -28, "fresh 2" and
+  "fresh 3" with the scroll position kept on -29.

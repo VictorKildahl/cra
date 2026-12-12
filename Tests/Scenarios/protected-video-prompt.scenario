@@ -7,17 +7,29 @@
 # that page to WebKit with its place in the video and Chromium's cookie; the next page going back
 # to Chromium; ✕ not asking again for that page; Always stored for the site and skipping the
 # prompt; the Site Control Center's row saying what is in force and taking it back; a player in a
-# frame asking for its page.
+# frame asking for its page; an ordinary page's whole-site switch (#1540).
 # No & in a script: it ends the cra:// query. The clip is silent and never plays.
 env CRA_MIXED_HOSTS=127.0.0.1
 budget rss=900 stalls50=40
 pace 0.5
 
-# An ordinary page of the site: Chromium, no prompt, no row.
+# An ordinary page of the site: Chromium, no prompt, and the whole-site switch every web page has
+# (YouTube had no row until a page asked, which its ordinary videos never do: no way into Safari's engine).
 cra://open?url=${ORIGIN}/film.html?n=a
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 cra://debug?protectedVideo=state&step=plain
-expect-log protected video state plain: prompt none, engine chromium, row none, always $
+expect-log protected video state plain: prompt none, engine chromium, row Off, always $
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=1
+expect-log site controls settings: .*Safari’s Engine, Off
+expect-log site controls engine help: 127\.0\.0\.1 opens in Safari’s engine from now on
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsRead=closed
+expect-log site controls: closed
+cra://debug?suggest=safari
+expect-log Cra suggest safari → .*Open in Safari’s Engine
 
 # Signed in (a cookie), 30 seconds into its video, it asks for Widevine: the prompt.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='session=chromium; max-age=3600',at(30)","awaitPromise":true}
@@ -146,7 +158,7 @@ expect-log protected video state end: prompt none, engine chromium, row Off, alw
 cra://debug?pageJS=location.href='${ORIGIN}/frame-player.html?frame=same'
 wait 2
 cra://debug?protectedVideo=state&step=frame-before
-expect-log protected video state frame-before: prompt none, engine chromium, row none, always $
+expect-log protected video state frame-before: prompt none, engine chromium, row Off, always $
 cra://debug?pageJS=play()
 wait 3
 cra://debug?protectedVideo=state&step=frame

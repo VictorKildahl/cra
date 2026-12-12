@@ -1,0 +1,106 @@
+# One ⌘W on tabs picked in the sidebar, then one ⇧⌘T or ⌘Z: every pick that went comes back, each at its place in Today,
+# as Dia 1.60.1 does, and as the ⌘W found them: the tab that was in front is in front again, and all of them are picked,
+# so a second ⌘W closes them together again. Before, each press brought back one of them, as Arc 1.177 does, the one
+# whose page answered its ⌘W last, and none picked. A tab closed alone before the picks stays closed until the next
+# press. cra://action runs the command that the File menu, its key and the command bar run. Each page is loaded first,
+# so its ⌘W asks the page before it goes, as for a page you read. The rule is ReopenClosedPicks in CraCore.
+budget rss=1200 stalls50=40
+port 47161
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T04:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=a","savedTitle":"Tab A"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=1","savedTitle":"Tab 1"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=2","savedTitle":"Tab 2"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=3","savedTitle":"Tab 3"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=1a","savedTitle":"Tab 1a"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=1b","savedTitle":"Tab 1b"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T04:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47161/page.html?n=x","savedTitle":"Tab X"}}}}]}
+pace 0.3
+
+# Today: A, 1, 2, 3, 1a, 1b, X, each page loaded.
+wait 2
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000001
+expect-log n=a HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000002
+expect-log n=1 HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000003
+expect-log n=2 HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000004
+expect-log n=3 HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000005
+expect-log n=1a HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000006
+expect-log n=1b HTTP
+cra://debug?selectTab=E0000000-0000-0000-0000-000000000007
+expect-log n=x HTTP
+wait 1
+
+# X closes alone first.
+cra://action/closeTab
+wait 2
+cra://debug?sectionTabs=start
+expect-log section tabs start: pinned=- today=n=a\|n=1\|n=2\|n=3\|n=1a\|n=1b$
+
+# A click on 1, then ⌘-clicks on 2, 3, 1a and 1b: five picks, 1 in front. One ⌘W closes all five.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000005&mods=1048576
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000006&mods=1048576
+wait 1
+cra://debug?picks=five
+expect-log picks five: 5 \S+n=1, \S+n=1a, \S+n=1b, \S+n=2, \S+n=3$
+cra://debug?selectedTab=five
+expect-log selected tab five: \S+n=1$
+cra://action/closeTab
+wait 2
+cra://debug?sectionTabs=closed
+expect-log section tabs closed: pinned=- today=n=a$
+
+# One ⇧⌘T brings back all five, each in its place: 1 in front, whichever page answered its ⌘W last, and all five picked.
+cra://action/reopenClosedTab
+wait 2
+cra://debug?sectionTabs=reopened
+expect-log section tabs reopened: pinned=- today=n=a\|n=1\|n=2\|n=3\|n=1a\|n=1b$
+cra://debug?selectedTab=reopened
+expect-log selected tab reopened: \S+n=1$
+cra://debug?picks=reopened
+expect-log picks reopened: 5 \S+n=1, \S+n=1a, \S+n=1b, \S+n=2, \S+n=3$
+
+# So a second ⌘W closes all five together again, and one ⇧⌘T brings them back the same way again.
+cra://action/closeTab
+wait 2
+cra://debug?sectionTabs=closed-again
+expect-log section tabs closed-again: pinned=- today=n=a$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?sectionTabs=reopened-again
+expect-log section tabs reopened-again: pinned=- today=n=a\|n=1\|n=2\|n=3\|n=1a\|n=1b$
+cra://debug?selectedTab=reopened-again
+expect-log selected tab reopened-again: \S+n=1$
+cra://debug?picks=reopened-again
+expect-log picks reopened-again: 5 \S+n=1, \S+n=1a, \S+n=1b, \S+n=2, \S+n=3$
+
+# A click on A ends the picks. The next press brings back X, closed before the picks.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?picks=none
+expect-log picks none: 0$
+cra://action/reopenClosedTab
+wait 2
+cra://debug?sectionTabs=x
+expect-log section tabs x: pinned=- today=n=a\|n=1\|n=2\|n=3\|n=1a\|n=1b\|n=x$
+
+# ⌘Z does the same: a click on 3, a ⌘-click on 2, one ⌘W, one ⌘Z. 3 is in front again, and 2 and 3 are picked.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 1
+cra://action/closeTab
+wait 2
+cra://debug?sectionTabs=undo-closed
+expect-log section tabs undo-closed: pinned=- today=n=a\|n=1\|n=1a\|n=1b\|n=x$
+cra://debug?key=z,6,1048576
+wait 2
+cra://debug?sectionTabs=undone
+expect-log section tabs undone: pinned=- today=n=a\|n=1\|n=2\|n=3\|n=1a\|n=1b\|n=x$
+cra://debug?selectedTab=undone
+expect-log selected tab undone: \S+n=3$
+cra://debug?picks=undone
+expect-log picks undone: 2 \S+n=2, \S+n=3$
+
+reject-log fault:

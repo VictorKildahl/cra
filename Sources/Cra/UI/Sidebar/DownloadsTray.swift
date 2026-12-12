@@ -380,3 +380,11 @@ private final class DownloadsTrayRowView: NSView, NSDraggingSource {
         context == .outsideApplication ? [.copy, .generic] : .copy
     }
 }
+
+/// Only the leaving half (#1546): whether the pointer holds the list open is mouseMoved's to say.
+extension DownloadsTrayView: PointerHovering {
+    var pointerHovered: Bool { ui.downloadsListHovered }
+    func pointerHoverChecked(_ inside: Bool) {
+        if !inside { setHovered(false) }
+    }
+}

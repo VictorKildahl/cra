@@ -2151,6 +2151,28 @@ final class SpacesTests: BrowserTestCase {
         }
     }
 
+    // promise: #1446
+    /// In dark mode the sheet is the Mac's sidebar on macOS Dark: the red one-colour Space's red over the dark
+    /// material, top to bottom, with the Mac's text. It was Arc Search's fixed dark shade of the hue, the same
+    /// lightness for every theme, so ink, muted and vivid themes all came out alike.
+    func testTheDarkSheetIsTheMacsSidebarColour() {
+        launch(["-CraOpenURL", Self.page("First"), "-CraSearch", "NO", "-CraSyncDir", "demo", "-CraDemoFolderIcons", "YES",
+                "-CraSheetColourReadout", "YES", "-CraAppearance", "dark"])
+        waitForPage("First")
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-spaces"].waitForExistence(timeout: 5))
+        app.buttons["bar-spaces"].tap()
+        let noThanks = app.buttons["share-prompt-no-thanks"]
+        if noThanks.waitForExistence(timeout: 5) { noThanks.tap() }
+        let title = app.staticTexts["space-title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        var red = SpaceTheme(colors: ["#E5383B"], intensity: 0.9, noise: 0, appearance: "light")
+        red.solid = true
+        let style = MobileSpaces.darkSheetStyle(theme: red)
+        XCTAssertEqual(title.value as? String, "\(style.top) \(style.bottom) \(style.text)")
+        keep("spaces-dark-sheet")
+    }
+
     // promise: #885
     /// Twelve Spaces' icons are wider than a phone: the bar scrolls and the sheet stays on screen,
     /// its title at the 29 pt margin and its close button in the corner. The bar was a row that

@@ -1113,7 +1113,7 @@ final class CommandBarDeleteTile: NSImageView {
 }
 
 /// The info badge: a click (or an accessibility press) runs `onPress`, as the bar's rows do.
-private final class CommandBarBadge: NSImageView {
+final class CommandBarBadge: NSImageView {
     var onPress: () -> Void = {}
     var label = "About search suggestions"
 
@@ -1133,7 +1133,7 @@ private final class CommandBarBadge: NSImageView {
 /// a 13 pt (i) centred 24 pt in, "We talk to your search engine to help us suggest results." in 13 pt bold
 /// from 46.5 pt with "Learn more about your data on … here." under it in 12 pt grey, and Search Settings…
 /// (130.5 pt) and Dismiss (71 pt), 37 pt tall, 10 pt apart and 10 pt from the edge.
-private final class SearchSuggestionsBannerView: NSView {
+final class SearchSuggestionsBannerView: NSView {
     var onSettings: () -> Void = {}
     var onDismiss: () -> Void = {}
     var onLearnMore: () -> Void = {}
