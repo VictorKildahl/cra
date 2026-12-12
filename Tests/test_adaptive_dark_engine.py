@@ -14,6 +14,7 @@ SERIES = ROOT / "engine/chromium/patches/series"
 HOOKS = ROOT / "engine/chromium/hooks/cra_engine_hooks.h"
 BRIDGE = ROOT / "engine/chromium/cra/bridge.mm"
 CEF_HEADER = ROOT / "Sources/CraCEF/include/CraCEF.h"
+CEF_BRIDGE = ROOT / "Sources/CraCEF/CraCEF.mm"
 
 CPP_HARNESS = r'''
 #include <cassert>
@@ -140,6 +141,13 @@ class AdaptiveDarkEngineTests(unittest.TestCase):
         self.assertIn("g_adaptive_dark_web_content = &AdaptsWebContents;", BRIDGE.read_text())
         self.assertIn("setAdaptiveDarkMode:", CEF_HEADER.read_text())
 
+
+
+    # promise: #1529
+    def test_cef_keeps_the_profile_pref(self):
+        """CEF has no engine hook: it must not answer to setAdaptiveDarkMode:, or DarkWebsitesSetting takes the engine
+        path there (responds(to:)) and an empty stub leaves Dark websites doing nothing on CEF builds."""
+        self.assertNotIn("+ (void)setAdaptiveDarkMode:", CEF_BRIDGE.read_text())
 
 if __name__ == "__main__":
     unittest.main()
