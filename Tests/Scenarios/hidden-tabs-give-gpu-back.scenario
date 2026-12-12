@@ -1,0 +1,58 @@
+# A hidden tab gives its window of GPU buffers back (#1068). Cra's pages are views in Cra's windows, each with a
+# compositor of its own, which a hidden page keeps for a fast switch back (cra-page-compositor.patch). On Chromium 159
+# its one-pixel frame no longer replaced the full-size buffers, so every tab ever shown kept a window of them in the
+# GPU process for good, and Chromium's frame eviction never freed them. A page hidden 30 s now lets its compositor go,
+# as Chrome's pages do at once, and draws again when it is shown: a tab hidden longer than that still gets its first
+# frame after the switch.
+# promise: #1068
+requires screen
+budget rss=900 stalls50=40
+cra://open?url=${PAGE}?n=gpu-1
+wait 2
+cra://open?url=${PAGE}?n=gpu-2
+wait 1
+cra://open?url=${PAGE}?n=gpu-3
+wait 1
+cra://open?url=${PAGE}?n=gpu-4
+wait 1
+cra://open?url=${PAGE}?n=gpu-5
+wait 1
+cra://open?url=${PAGE}?n=gpu-6
+wait 1
+cra://open?url=${PAGE}?n=gpu-7
+wait 1
+cra://open?url=${PAGE}?n=gpu-8
+wait 1
+cra://open?url=${PAGE}?n=gpu-9
+wait 1
+cra://open?url=${PAGE}?n=gpu-10
+wait 1
+cra://open?url=${PAGE}?n=gpu-11
+wait 1
+cra://open?url=${PAGE}?n=gpu-12
+wait 1
+cra://open?url=${PAGE}?n=gpu-13
+wait 1
+cra://open?url=${PAGE}?n=gpu-14
+wait 1
+cra://open?url=${PAGE}?n=gpu-15
+wait 1
+cra://open?url=${PAGE}?n=gpu-16
+wait 1
+cra://open?url=${PAGE}?n=gpu-17
+wait 1
+cra://open?url=${PAGE}?n=gpu-18
+wait 1
+cra://open?url=${PAGE}?n=gpu-19
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__f=[];document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'){const t=performance.now();requestAnimationFrame(()=>__f.push(performance.now()-t))}});'armed'"}
+cra://open?url=${PAGE}?n=gpu-20
+wait 1
+wait 40
+cra://debug?gpuMemory=hidden
+expect-log gpu memory hidden: ([0-9]{1,2}|[12][0-9]{2}) MB$
+cra://action/nextTab
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'shows:'+__f.length+' firstFrame:'+(__f.length?Math.min(...__f).toFixed(1):'none')"}
+expect-log shows:1 firstFrame:[0-9]{1,3}\.[0-9]"
+reject-log fault:
