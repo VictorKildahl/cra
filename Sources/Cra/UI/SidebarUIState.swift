@@ -110,9 +110,12 @@ final class SidebarUIState {
 
     /// shownTheme(of:)'s palette. Under "Translucent sidebar" a page's colour is opaque at the top, across the
     /// toolbar's band, and fades into the glass's opacity below (PageTint.glassFade), so the band reads as one.
+    /// A page's colour keeps its own light or dark under View ▸ Appearance's Light or Dark, as the toolbar does.
     func shownPalette(of space: Space) -> SpacePalette {
-        var palette = shownTheme(of: space).palette
-        guard palette.glass, let pageTint, pageTint.spaceID == space.id else { return palette }
+        let tinted = pageTint?.spaceID == space.id
+        var palette = shownTheme(of: space).palette(
+            forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted))
+        guard palette.glass, tinted else { return palette }
         palette.glassFade = palette.gradientAlpha
         palette.gradientAlpha = 1
         palette.gradientAlphaBottom = 1

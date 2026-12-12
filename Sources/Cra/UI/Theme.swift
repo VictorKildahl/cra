@@ -123,9 +123,11 @@ extension SpaceTheme {
         (appearance, CardVeil.lightness(of: shown.colors))
     }
 
-    var palette: SpacePalette {
+    var palette: SpacePalette { palette(forcedDark: SystemAppearance.shared.forcedDark) }
+
+    /// The palette with View ▸ Appearance's forced Light or Dark (nil: none), which a page's colour ignores (PageTint).
+    func palette(forcedDark: Bool?) -> SpacePalette {
         let systemDark = SystemAppearance.shared.isDark
-        let forcedDark = SystemAppearance.shared.forcedDark
         let glass = SidebarGlassSetting.shared.isOn
         let theme = resolved(systemDark: systemDark)
         let lightMaterial = usesLightMaterial(systemDark: systemDark, forcedDark: forcedDark)

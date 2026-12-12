@@ -111,4 +111,15 @@ struct PageTintTests {
         #expect(abs((PageTint.fadeBottom(nil, 0.4, progress: 0.25) ?? 0) - 0.85) < 1e-9)
         #expect(PageTint.fadeBottom(nil, nil, progress: 0.5) == nil)
     }
+
+    /// View ▸ Appearance forced to Dark put white text on dark glass over a white page's colour, unreadable (Aurélien's
+    /// test, 12 Dec): the page's light or dark decides, as for the toolbar. A space's own theme still takes the forced one.
+    @Test func thePageDecidesOverAForcedAppearance() {
+        let white = PageTint.theme(space: space, pageColor: "#FFFFFF", enabled: true)
+        let black = PageTint.theme(space: space, pageColor: "#0D1117", enabled: true)
+        #expect(!SidebarGlass.isDark(white, systemDark: true, forcedDark: PageTint.forcedDark(true, tinted: true)))
+        #expect(SidebarGlass.isDark(black, systemDark: false, forcedDark: PageTint.forcedDark(false, tinted: true)))
+        #expect(SidebarGlass.isDark(space, systemDark: false, forcedDark: PageTint.forcedDark(true, tinted: false)))
+        #expect(PageTint.forcedDark(nil, tinted: false) == nil)
+    }
 }

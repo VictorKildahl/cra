@@ -34,4 +34,8 @@ public enum PageTint {
         let a = from ?? 1, b = to ?? 1, t = min(1, max(0, progress))
         return a + (b - a) * t
     }
+
+    /// View ▸ Appearance (Light or Dark forced on every space, #700) as the sidebar showing `tinted` a page's colour
+    /// takes it: not at all, so a white page under Dark keeps pale glass and dark text, as the toolbar beside it does.
+    public static func forcedDark(_ forced: Bool?, tinted: Bool) -> Bool? { tinted ? nil : forced }
 }
