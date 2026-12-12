@@ -292,7 +292,9 @@ With the sidebar hidden and Cra in front, the floating sidebar sampled the point
 of the browser process, about 0.3 % CPU, and a window-server query each). Now mouse events bring the moves in front as
 they already did behind (a local monitor, with Cra's own drags, and a global one), and the timer is a 4 Hz backstop for a
 window that moves under a still pointer; it looks at its full 30 Hz beat only while the pointer waits at the edge, where
-a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #1229's wait still ends on its own timer).
+a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #1229's wait still ends on its own timer). Measured on an idle front window, 20 s after the
+switch, 30 s each, twice: the browser process at 41–45 wake-ups/s and 0.46–0.93 % CPU with the sidebar hidden on main,
+18.7–18.9 and 0.23–0.30 % with this change (11–16 with the sidebar shown, on both).
 
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
