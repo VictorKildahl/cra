@@ -1596,6 +1596,32 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertFalse(app.staticTexts["summary-overview"].waitForExistence(timeout: 1))
     }
 
+    func testSummaryStatusBarTextFollowsItsAppearance() {
+        let darkArticle = Self.article.replacingOccurrences(of: "<nav>", with: "<body bgcolor=black text=white><nav>")
+        for (appearance, article, pageStatus, summaryStatus) in [
+            ("dark", Self.article, "dark", "light"),
+            ("light", darkArticle, "light", "dark")
+        ] {
+            launch(["-CraOpenURL", article, "-CraSearch", "NO", "-CraFakeModel", "YES",
+                    "-CraAppearance", appearance, "-CraTraceNewTabDrawer", "YES"])
+            waitForPage("About Pizza")
+            waitForTrace("status over the page in \(appearance) mode") { $0.contains("status \(pageStatus)") }
+            app.buttons["bar-menu"].tap()
+            XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+            app.buttons["menu-tile-summarize"].tap()
+            XCTAssertTrue(app.staticTexts["summary-overview"].waitForExistence(timeout: 10))
+            // Report the summary's contrast in both appearances even if the first is wrong.
+            continueAfterFailure = true
+            waitForTrace("status over the summary in \(appearance) mode") { $0.contains("status \(summaryStatus)") }
+            continueAfterFailure = false
+            keep("summary-\(appearance)-status-bar")
+            app.buttons["summary-close"].tap()
+            XCTAssertTrue(app.buttons["bar-menu"].waitForExistence(timeout: 5))
+            waitForTrace("status after closing the summary in \(appearance) mode") { $0.contains("status \(pageStatus)") }
+            app.terminate()
+        }
+    }
+
     // promise: #1294
     /// A refused summary is asked for again as plain text and shows its sections; a page the model declines
     /// altogether says so, not that it has too little text.
