@@ -1021,6 +1021,9 @@ public struct AppSettings: Codable, Equatable {
     /// Sites Dark websites leaves light (#1452): the Site Control Center's Dark Website row and Settings' Sites Kept
     /// Light (DarkWebsites). nil while none, so settings saved before the list are written as they were.
     public var lightWebsites: [KeepActiveSite]?
+    /// Per-site Adaptive Dark Mode overrides (host -> on/off): lets individual sites opt into dark mode even when
+    /// global `darkenWebsites` is off. nil while none, so existing settings.json files are unchanged.
+    public var adaptiveDarkSites: [String: Bool]?
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
@@ -1506,6 +1509,8 @@ extension AppSettings {
         pageMargin = (try? c.decodeIfPresent(Double.self, forKey: .pageMargin)) ?? PageMargin.arc
         darkenWebsites = try c.decodeIfPresent(Bool.self, forKey: .darkenWebsites) ?? false
         lightWebsites = try? c.decodeIfPresent([KeepActiveSite].self, forKey: .lightWebsites)
+        adaptiveDarkSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .adaptiveDarkSites))
+            .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc

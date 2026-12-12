@@ -16,6 +16,7 @@
 #import "chrome/browser/chrome_browser_application_mac.h"
 #import "cra/CraCEF.h"
 
+#include "cra/adaptive_dark_policy.h"
 #include "cra/bridge.h"
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
@@ -43,6 +44,7 @@
 #include "base/no_destructor.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/files/file.h"
@@ -379,6 +381,26 @@ CraBrowser* BrowserFor(content::WebContents* contents) {
 std::string BoostTint(content::WebContents* contents) {
   CraBrowser* page = BrowserFor(contents);
   return page ? [page boostTintForPrefs] : std::string();
+}
+
+// Engine-level Adaptive Dark Mode (Safari 27.3 design; cra_engine_hooks.h): decides per WebContents
+// whether Blink's paint-time DarkModeFilter should darken the page.
+cra::adaptive_dark::Policy& CurrentAdaptiveDarkPolicy() {
+  static base::NoDestructor<cra::adaptive_dark::Policy> policy;
+  return *policy;
+}
+
+const GURL& AdaptiveDarkPageUrl(content::WebContents* contents) {
+  const GURL& committed = contents->GetLastCommittedURL();
+  return committed.is_valid() ? committed : contents->GetVisibleURL();
+}
+
+bool AdaptsWebContents(content::WebContents* contents) {
+  if (!contents) {
+    return false;
+  }
+  const GURL& url = AdaptiveDarkPageUrl(contents);
+  return cra::adaptive_dark::Adapts(CurrentAdaptiveDarkPolicy(), url.scheme(), url.host());
 }
 
 // A page Cra is closing (-[CraBrowser close]): its "Leave site?" is answered Leave without showing (#705).
@@ -5149,6 +5171,54 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setWebsiteAppearanceChangeHandler:(void (^)(NSInteger))handler {
   cra::SetWebsiteAppearanceHandler(handler);
+}
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString*, NSNumber*>*)sites
+        lightSubdomainHosts:(NSArray<NSString*>*)lightSubdomainHosts {
+  cra::adaptive_dark::Policy policy;
+  policy.dark = dark;
+  policy.everywhere = everywhere;
+  for (NSString* key in sites) {
+    if (![key isKindOfClass:[NSString class]]) {
+      continue;
+    }
+    NSNumber* value = sites[key];
+    if (![value isKindOfClass:[NSNumber class]]) {
+      continue;
+    }
+    std::string host = base::SysNSStringToUTF8([key lowercaseString]);
+    if (cra::adaptive_dark::TakesSite(policy, host)) {
+      policy.sites.emplace(std::move(host), [value boolValue]);
+    }
+  }
+  for (NSString* domain in lightSubdomainHosts) {
+    if (![domain isKindOfClass:[NSString class]]) {
+      continue;
+    }
+    std::string host = base::SysNSStringToUTF8([domain lowercaseString]);
+    if (cra::adaptive_dark::TakesLightSubdomainHost(policy, host)) {
+      policy.light_subdomain_hosts.push_back(std::move(host));
+    }
+  }
+  CurrentAdaptiveDarkPolicy() = std::move(policy);
+  g_adaptive_dark_web_content = &AdaptsWebContents;
+  if (g_quitting) {
+    return;
+  }
+  std::vector<content::WebContents*> open;
+  open.reserve(PagesByContents().size());
+  for (const auto& [contents, page] : PagesByContents()) {
+    if (contents && page) {
+      open.push_back(contents);
+    }
+  }
+  for (content::WebContents* contents : open) {
+    const bool adapts = AdaptsWebContents(contents);
+    if (contents->GetOrCreateWebPreferences().force_dark_mode_enabled != adapts) {
+      contents->OnWebPreferencesChanged();
+    }
+  }
 }
 + (NSString*)secureDNSMode {
   return g_quitting ? nil : cra::SecureDNSPreference("dns_over_https.mode");

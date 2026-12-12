@@ -371,6 +371,7 @@ enum BrowserManagerLifecycleTests {
         loadingTabCase()
         themeDataCase()
         keptLightCase()
+        keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
@@ -1857,6 +1858,23 @@ enum BrowserManagerLifecycleTests {
         store.settings.darkenWebsites = false
         manager.refreshKeptLight()
         expect(sheets(listed).count == 4 && !sheets(listed)[3].contains("only light"), "Dark websites off takes it off")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func keptLightSkippedWhenEngineHandlesAdaptiveDarkCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.engineHandlesAdaptiveDark = true
+        let listed = manager.ensureRuntime(for: store.createTab(url: "https://light.test/a").id)!
+        let sheets = { (rt: TabRuntime) in rt.browser.isolatedParams.filter { $0.contains("__craKeptLight") } }
+        store.settings.darkenWebsites = true
+        store.settings.keptLightHosts = ["light.test"]
+        manager.browser(listed.browser, didChangeCommittedLoad: true)
+        expect(sheets(listed).isEmpty, "engine-level adaptive dark injects no stylesheet into the page DOM")
+        expect(manager.keptLightHosts.isEmpty, "no page holds a kept-light stylesheet when the engine handles it")
+        manager.refreshKeptLight()
+        expect(sheets(listed).isEmpty, "refreshing still injects nothing")
         manager.closeAll()
     }
 

@@ -458,8 +458,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let previous, previous != dark else { return }
             self?.mainWindows.forEach { $0.browsers.websiteAppearanceDidChangeForToolbar() }
         }
-        // Settings ▸ Pages ▸ Dark websites (Discussion #751): Chromium's force dark, only while websites are dark.
-        observeChanges(of: { [store] in DarkWebsitesSetting.darkens(store.settings) }) { [store] _ in
+        // Settings ▸ Pages ▸ Dark websites / Adaptive Dark Mode (Discussion #751): engine-level per-WebContents
+        // paint-time darkening when supported, falling back to Chromium's per-profile force-dark pref.
+        observeChanges(of: { [store] in DarkWebsitesSetting.plan(store.settings) }) { [store] _ in
             DarkWebsitesSetting.apply(store: store)
         }
         // …and its sites kept light (#1452): the open pages on them take the stylesheet or lose it.
@@ -1818,6 +1819,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "allowAppleEventsJavaScript": item.state = store.settings.allowAppleEventsJavaScript ? .on : .off
         case "appearanceAutomatic", "appearanceLight", "appearanceDark":
             item.state = "appearance" + store.settings.websiteAppearance.title == item.representedObject as? String ? .on : .off
+        case "toggleDarkWebsites":
+            item.state = store.settings.darkenWebsites ? .on : .off
+        case "toggleDarkWebsiteForSite":
+            let url = keyLittleWindow.map { $0.hasPage ? $0.currentURL : nil } ?? store.selectedTab?.tab?.url
+            let dark = store.settings.websiteAppearance.pagesDark(macDark: SystemAppearance.shared.macOSDark)
+            let eligible = url.flatMap(AdaptiveDarkPolicy.siteHost(of:)) != nil
+                && (store.settings.darkenWebsites || (dark && DarkWebsitesSetting.engineSupportsAdaptiveDark))
+            item.state = eligible && url.map { store.settings.darkensSite(url: $0) } == true ? .on : .off
+            return eligible
         case "copyURLQuote", "savePageAs", "captureFullPage", "capturePortrait", "share", "installApp":
             if let little = keyLittleWindow { return little.hasPage }
             return store.selectedTabID != nil
@@ -2498,6 +2508,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "appearanceAutomatic": store.settings.websiteAppearance = .automatic
         case "appearanceLight": store.settings.websiteAppearance = .light
         case "appearanceDark": store.settings.websiteAppearance = .dark
+        case "toggleDarkWebsites": store.settings.darkenWebsites.toggle()
+        case "toggleDarkWebsiteForSite":
+            let url = keyLittleWindow.map { $0.hasPage ? $0.currentURL : nil } ?? store.selectedTab?.tab?.url
+            if let url, AdaptiveDarkPolicy.siteHost(of: url) != nil {
+                store.settings.toggleAdaptiveDarkWebsite(url: url)
+            }
         case "essentialShortcuts":
             EssentialShortcutsWindow.shared.show(bindings: bindings) { [weak self] in
                 self?.showSettingsWindow()
@@ -2878,6 +2894,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             m.title = a.title
             appearance.addItem(m)
         }
+        appearance.addItem(.separator())
+        appearance.addItem(item("toggleDarkWebsites"))
+        appearance.addItem(item("toggleDarkWebsiteForSite"))
         view.addItem(submenu: appearance, title: "Appearance")
         view.addItem(.separator())
         view.addItem(item("toggleSidebar")); view.addItem(item("toggleToolbar")); view.addItem(item("collapsePinned"))
