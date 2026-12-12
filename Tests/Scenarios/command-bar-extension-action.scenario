@@ -1,0 +1,18 @@
+# promise: #1580
+# Arc's command bar lists the page profile's extensions as "Extension: <name>", and Return runs the extension's action,
+# its popup as from its toolbar button. Cra's ⌘T listed no extensions. Typed "popup con" finds the fixture extension (Cra
+# Popup Context Fixture); its popup loads page.html?n=popup-context-current-<n>-last-<n>, naming the page it was opened
+# over. The decision is ExtensionCommand (ExtensionCommandTests); this is the wiring.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?installExtension=${FIXTURES}/PopupContextExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=site
+wait 2
+cra://commandbar?mode=edit&query=popup%20con
+wait 1
+cra://debug?commandBarPick=Extension:%20Cra%20Popup%20Context%20Fixture
+expect-log command bar pick Extension: Cra Popup Context Fixture: other
+expect-log command bar: extension \S+ runs its action
+expect-log "GET /page\.html\?n=popup-context-current-site-last-site HTTP

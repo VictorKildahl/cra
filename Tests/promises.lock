@@ -3388,6 +3388,9 @@
 #1576  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::onlyThisSessionsTabs  ec9f6901db55
 #1576  Tests/Scenarios/tab-switcher-this-session.scenario  0981b9c56b1f
 #1576  Tests/StoreTests.swift::recentTabsOnlyThisSession  e441cf6e061e
+#1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::commandIDRoundTrips  8483b3c3a011
+#1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::rowsForTurnedOnExtensions  16fb583d5bbc
+#1580  Tests/Scenarios/command-bar-extension-action.scenario  36cda5338623
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

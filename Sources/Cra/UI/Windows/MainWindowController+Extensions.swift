@@ -187,6 +187,17 @@ extension MainWindowController {
         }
     }
 
+    /// The command bar's "Extension: <name>" rows (ExtensionCommand, #1580): every extension installed in the focused page's
+    /// profile, with whether it is turned on there; each one's toolbar icon is kept for its row.
+    var extensionCommandItems: [ExtensionCommand.Item] {
+        let profile = profileDirectoryName, incognito = pageIsIncognito
+        return ExtensionStore.shared.entries.filter { $0.isInstalled(inProfile: profile) }.map { e in
+            let key = ExtensionCommand.iconKey(e.extensionID)
+            if let icon = e.icon, app.favicons.storedImage(key) == nil { app.favicons.store(icon, forKey: key, persist: false) }
+            return ExtensionCommand.Item(extensionID: e.extensionID, name: e.name, enabled: e.isEnabled(inProfile: profile, incognito: incognito))
+        }
+    }
+
     /// The extensions installed in the focused page's profile, turned on or not.
     private var profileExtensions: [ExtensionLaunch.Extension] {
         let profile = profileDirectoryName, incognito = pageIsIncognito

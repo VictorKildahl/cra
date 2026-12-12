@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let engine = SuggestionEngine(store: store, bindings: bindings)
         // The browser window's page in front (#1203): which engine the command bar offers to open it in.
         engine.safariEngineCommand = { [weak self] in self?.main?.safariEngineCommandTitle }
+        // Its extensions, as "Extension: <name>" rows (#1580).
+        engine.extensionCommands = { [weak self] in self?.main?.extensionCommandItems ?? [] }
         return engine
     }()
 

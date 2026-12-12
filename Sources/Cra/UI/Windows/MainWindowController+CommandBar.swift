@@ -318,7 +318,14 @@ extension MainWindowController {
         case .history, .topDomain:
             open(s.url ?? "", address: true)
         case .command(let id):
-            app.perform(id)
+            // Arc's "Extension: <name>" (#1580): its action on the page in front, as its toolbar button runs it.
+            if let ext = ExtensionCommand.extensionID(commandID: id) {
+                store.recordCommandUse(id)
+                CraLog.note("command bar: extension \(ext) runs its action")
+                runExtensionAction(ext)
+            } else {
+                app.perform(id)
+            }
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):

@@ -77,6 +77,8 @@ final class SuggestionEngine {
     /// "Open in Safari's Engine" or "Open in Chromium" for the page in front, nil for no such command
     /// (#1203; MainWindowController.safariEngineCommandTitle).
     var safariEngineCommand: () -> String? = { nil }
+    /// The extensions of the browser window's page in front, as Arc's "Extension: <name>" rows (ExtensionCommand, #1580).
+    var extensionCommands: () -> [ExtensionCommand.Item] = { [] }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry) {
         self.store = store
@@ -663,6 +665,20 @@ final class SuggestionEngine {
                 out.append((Suggestion(id: "cmd:\(cid)", kind: .command(cid), title: ReplacePinCommand.title, subtitle: "Command",
                                        url: nil, faviconKey: nil, symbol: ReplacePinCommand.symbol, trailing: nil, score: s),
                             store.ranking.commandUsage[cid] ?? 0))
+            }
+        }
+        // Arc's "Extension: <name>" for each extension turned on in the page's profile (#1580): Return runs its action. Only
+        // with a page to run it on (not in a Little Window's bar, which asks with no tab).
+        if currentTabID != nil {
+            for e in ExtensionCommand.offered(extensionCommands()) {
+                let title = ExtensionCommand.title(name: e.name)
+                let s = nameScore(title, triggers: ExtensionCommand.triggers(name: e.name))
+                guard s > 0 else { continue }
+                let id = ExtensionCommand.commandID(e.extensionID)
+                out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Extension", url: nil,
+                                       faviconKey: ExtensionCommand.iconKey(e.extensionID), symbol: "puzzlepiece.extension",
+                                       trailing: nil, score: s),
+                            store.ranking.commandUsage[id] ?? 0))
             }
         }
         for space in incognito ? [] : store.orderedSpaces {
