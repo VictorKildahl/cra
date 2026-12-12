@@ -25,6 +25,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (#1583).
+    var capturing: () -> Bool = { false }
     /// Settings ▸ General ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
     var outline: () -> Bool = { true }
     /// Out whatever the pointer does, for a scenario on screen (cra://debug?floatingSidebar=hold), where
@@ -329,6 +331,7 @@ final class FloatingSidebarController {
     func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true) {
         guard isShown || sidebarHidden() else { return }
         if !isShown, pointerStillThere(p) { return }
+        if !isShown, !pointerMayReveal() { return }
         if !isShown {
             let t = now()
             let focused = isKey
@@ -382,8 +385,17 @@ final class FloatingSidebarController {
     /// The shell saw the pointer move in the strip: a sample toward the same wait as the poll's, so a
     /// moving pointer can't skip it (#293).
     func edgeHovered() {
-        guard !isShown, sidebarHidden(), isKey, !pointerStillThere(pointerInShell) else { return }
+        guard !isShown, sidebarHidden(), isKey, !pointerStillThere(pointerInShell), pointerMayReveal() else { return }
         edgeSample(inStrip: true)
+    }
+
+    /// Whether the pointer may bring the sidebar out now; while it may not, a wait at the edge starts over (#1583).
+    private func pointerMayReveal() -> Bool {
+        if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing()) { return true }
+        dwell.reset()
+        offEdge.reset()
+        if staged { unstage() }
+        return false
     }
 
     /// The sidebar went away with no move of the pointer (a swipe out of the Library, ⇧⌘L or Esc out of a

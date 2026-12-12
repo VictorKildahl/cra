@@ -80,6 +80,13 @@ public enum FloatingSidebarGeometry {
         !sidebarShown || pageFullscreen
     }
 
+    /// Whether the pointer at the window's edge may bring the hidden sidebar out. Not while Capture (⇧⌘2) is up
+    /// over the page: its selection runs right to the edge, and the sidebar would cover what is being taken. It
+    /// comes out again once the capture is done or called off (GitHub #1583). ⌘S still brings it out.
+    public static func pointerMayReveal(capturing: Bool) -> Bool {
+        !capturing
+    }
+
     /// The strip at the window's edge on the sidebar's side (the left one in Arc).
     /// On the right everything below sees the point in a mirror (SidebarSide, #464).
     /// The strip takes the page margin (Ideas #366, `PageMargin.revealInside`): Arc's 10 pt by default.

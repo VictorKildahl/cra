@@ -3391,6 +3391,9 @@
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::commandIDRoundTrips  8483b3c3a011
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::rowsForTurnedOnExtensions  16fb583d5bbc
 #1580  Tests/Scenarios/command-bar-extension-action.scenario  36cda5338623
+#1583  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::captureKeepsThePointerFromBringingItOut  b28d6c0f0023
+#1583  Tests/FloatingSidebarTests.swift::captureKeepsTheSidebarIn  246178686bd7
+#1583  Tests/Scenarios/capture-keeps-sidebar-in.scenario  4b6f3aa88ae0
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

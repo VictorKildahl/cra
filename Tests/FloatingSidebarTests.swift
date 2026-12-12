@@ -148,6 +148,7 @@ enum FloatingSidebarTests {
         comesOutOnTheRight(window: window, sidebar: sidebar, shell: shell)
         restsOnTheCardsEdgeAtANarrowMargin(window: window, sidebar: sidebar, shell: shell)
         aStillPointerWaitsToMove(window: window, sidebar: sidebar)
+        captureKeepsTheSidebarIn(window: window, sidebar: sidebar)
         aPointerInsideTheSidebarBringsNothingOut(window: window, sidebar: sidebar)
 
         // #136: the background timer runs only during an edge dwell.
@@ -282,6 +283,35 @@ enum FloatingSidebarTests {
         sample(CGPoint(x: edge.x, y: edge.y + 3), at: 903.2)
         expect(sidebar.isShown && sidebar.stillPointer == nil, "moved inside the strip, it comes out after the usual wait")
         sidebar.hide(animated: false)
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
+    }
+
+    // promise: #1583
+    /// The reporter's steps: the sidebar hidden, ⇧⌘2's Capture up, a selection dragged to the window's edge. The sidebar
+    /// stays in while the capture is up (it would cover what is being taken), and the edge brings it out again after.
+    @MainActor
+    private static func captureKeepsTheSidebarIn(window: NSWindow, sidebar: FloatingSidebarController) {
+        var clock: TimeInterval = 1900
+        var capturing = true
+        sidebar.now = { clock }
+        sidebar.keyWindow = { window }
+        sidebar.capturing = { capturing }
+        sidebar.hide(animated: false)
+        let edge = CGPoint(x: 3, y: sidebar.shell.bounds.midY)
+        func sample(_ p: CGPoint, at t: TimeInterval) {
+            clock = t
+            sidebar.pointerSample(at: p)
+        }
+        sample(CGPoint(x: 400, y: edge.y), at: 1900)
+        for (i, y) in [edge.y, edge.y + 5, edge.y + 10, edge.y + 15].enumerated() { sample(CGPoint(x: edge.x, y: y), at: 1901 + Double(i) * 0.3) }
+        sidebar.edgeHovered()
+        expect(!sidebar.isShown && !sidebar.staged, "the pointer at the edge leaves the sidebar in while Capture is up")
+        capturing = false
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 1903)
+        sample(CGPoint(x: edge.x, y: edge.y + 20), at: 1903.3)
+        expect(sidebar.isShown, "once the capture is done the edge brings it out again")
+        sidebar.hide(animated: false)
+        sidebar.capturing = { false }
         sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
