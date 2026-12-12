@@ -1447,6 +1447,7 @@ final class MCPPage {
         let title: String
         let document: String
         let elements: [MCPChanges.Element]
+        let truncated: Bool
         let network: Int
     }
 
@@ -1460,10 +1461,12 @@ final class MCPPage {
     }
 
     func before(_ cdp: MCPCDP) async -> Before? {
-        guard let rows = try? await collect(cdp, interactive: true) else { return nil }
+        guard let rows = try? await collect(cdp, interactive: true),
+              let document = rows["document"] as? String, !document.isEmpty else { return nil }
         startNetwork("watch", cdp: cdp)
-        return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: rows["document"] as? String ?? "",
-                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkLog.nextSequence)
+        return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: document,
+                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []),
+                      truncated: rows["truncated"] as? Bool == true, network: networkLog.nextSequence)
     }
 
     /// What changed since `before`: waits (at most 1.5 s) for the requests the action started and
@@ -1482,16 +1485,18 @@ final class MCPPage {
             try? await Task.sleep(for: .milliseconds(50))
         }
         var out: [String: Any] = [:]
-        guard let rows = try? await collect(cdp, interactive: true) else { return ["error": "The page's state after the action couldn't be read."] }
+        guard let rows = try? await collect(cdp, interactive: true),
+              let document = rows["document"] as? String, !document.isEmpty else { return MCPChanges.unavailable(.after) }
         let url = rows["url"] as? String ?? ""
         if url != before.url { out["url"] = ["from": before.url, "to": url] }
         if browser.currentTitle != before.title { out["title"] = ["from": before.title, "to": browser.currentTitle] }
         let after = Self.elements(rows["elements"] as? [[String: Any]] ?? [])
-        if rows["document"] as? String != before.document {
+        let afterTruncated = rows["truncated"] as? Bool == true
+        if document != before.document {
             out["document"] = "new"
-            out.merge(MCPChanges.diff(before: [], after: after, limit: 150)) { $1 }
+            out.merge(MCPChanges.diff(before: [], after: after, limit: 150, afterTruncated: afterTruncated)) { $1 }
         } else {
-            out.merge(MCPChanges.diff(before: before.elements, after: after)) { $1 }
+            out.merge(MCPChanges.diff(before: before.elements, after: after, beforeTruncated: before.truncated, afterTruncated: afterTruncated)) { $1 }
         }
         let writes = networkLog.writes(after: before.network)
         if !writes.isEmpty { out["network"] = writes }

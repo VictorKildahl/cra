@@ -323,7 +323,11 @@ and removed, and the writes the action sent (POST, PUT, PATCH, DELETE: method, U
 credentials and token-like values shown as `…`, status). Cra compares the interactive snapshot
 from before the action with one taken after the requests it started are answered and a new page
 has loaded, at most 1.5 s. A long run of one role (a menu's 48 options) is one line. A new page
-lists its controls, and the site's notes when it's another site. `changes=false` skips it.
+lists its controls, and the site's notes when it's another site. If the before or after snapshot
+couldn't be read, the action still succeeds and `changes` reports `diffUnavailable: true` with an
+`error` instead of claiming nothing changed; when either interactive snapshot was truncated,
+`changes` sets `diffUnavailable: true` and `truncated: true` and omits additions or removals that
+could have crossed the other snapshot's cutoff. `changes=false` skips it.
 
 ### Batches, network, notes and history
 
