@@ -899,8 +899,8 @@ public struct AppSettings: Codable, Equatable {
     /// Cra opens on the tab in use last, as Arc does (LaunchStart).
     public var startOnNewTab: Bool = false
     /// Settings ▸ Tabs ▸ "New tab opens" (Victor, 4 Dec 2026, after Dia; not in Arc): ⌘T opens Arc's command bar over
-    /// the page, or a New Tab that shows the home page (HomePage). The command bar by default, as in Arc. A window with
-    /// no tab shows the home page either way.
+    /// the page, or a New Tab that shows the home page (HomePage). The command bar by default, as in Arc. Only Home Page shows
+    /// the page, then also in a window with no tab; Command Bar leaves Arc's blank card (Victor, 12 Dec 2026).
     public var newTabOpens: NewTabOpens = .commandBar
     /// The sites a person took off the home page's row (its tile's Hide), by host (FrequentSites.hostKey).
     public var homeHiddenSites: [String] = []
