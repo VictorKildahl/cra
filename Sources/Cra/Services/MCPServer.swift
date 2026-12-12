@@ -804,7 +804,8 @@ extension MCPServer {
                         if server?.transfers[id]?.isEmpty == true { server?.transfers.removeValue(forKey: id) }
                     }, canContinue: cdp.canContinue)
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
-                    let before = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false ? await page.before(cdp) : nil
+                    let wantsChanges = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false
+                    let before = wantsChanges ? await page.before(cdp) : nil
                     // Copy/paste or caret movement could turn the original draft into an apparent addition.
                     if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
                         ["page_click", "page_type"].contains(name) &&
@@ -820,6 +821,8 @@ extension MCPServer {
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }
                         else { result = Self.adding(await page.changes(since: before, cdp: cdp), to: result) }
+                    } else if wantsChanges {
+                        result = Self.adding(MCPChanges.unavailable(.before), to: result)
                     }
                     if result["isError"] as? Bool == true, let ref = arguments["ref"] as? String, Self.text(result).contains("tale"),
                        let fresh = await page.redrawn(ref, cdp: cdp) {

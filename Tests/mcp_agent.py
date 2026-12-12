@@ -86,6 +86,29 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
             return
+        if path == "/changes-reload":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(
+                b'<!doctype html><meta charset="utf-8"><title>Changes reload</title>'
+                b'<button id="noop">Stay</button>'
+                b'<button id="reload" onclick="location.reload()">Reload</button>'
+            )
+            return
+        if path == "/changes-truncated":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            buttons = "".join(f"<button>B{i}</button>" for i in range(1, 651))
+            self.wfile.write(
+                (f'<!doctype html><meta charset="utf-8"><title>Changes truncated</title>'
+                 f'<div id="list"><button id="prepend">Prepend</button>{buttons}</div>'
+                 f'<script>document.getElementById("prepend").addEventListener("click",()=>{{'
+                 f'const b=document.createElement("button");b.textContent="Inserted";'
+                 f'document.getElementById("list").prepend(b);}});</script>').encode("utf-8")
+            )
+            return
         if path == "/mock.html":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -840,6 +863,31 @@ try:
     check("a click reports its form post, token hidden", any(n["method"] == "POST" and "token=…" in n["url"] and "hunter2" not in n["url"] and n.get("status") == "200" for n in network), posted["changes"])
     quiet = value(client.tool("page_click", tabId=tab, selector="#dbl", changes=False))
     check("changes=false skips the report", "changes" not in quiet)
+    reload_tab = value(client.tool("tab_open", url=url + "/changes-reload", windowless=True))["tabId"]
+    value(client.tool("page_wait", tabId=reload_tab, selector="#noop"))
+    value(client.tool("page_click", tabId=reload_tab, selector="#noop"))
+    unchanged = value(client.tool("page_click", tabId=reload_tab, selector="#noop"))
+    check("a genuine no-op click keeps the unchanged message",
+          unchanged.get("changes") == "Nothing on the page changed that an agent can act on.", unchanged)
+    reloaded = value(client.tool("page_click", tabId=reload_tab, selector="#reload"))
+    reload_changes = reloaded.get("changes", {})
+    check("same-URL reload reports a new document without diffUnavailable",
+          isinstance(reload_changes, dict) and reload_changes.get("document") == "new"
+          and "url" not in reload_changes and "diffUnavailable" not in reload_changes
+          and "truncated" not in reload_changes
+          and any('button "Reload"' in line for line in reload_changes.get("added", [])),
+          reloaded)
+    value(client.tool("tab_close", tabId=reload_tab))
+    trunc_tab = value(client.tool("tab_open", url=url + "/changes-truncated", windowless=True))["tabId"]
+    value(client.tool("page_wait", tabId=trunc_tab, selector="#prepend"))
+    trunc_click = value(client.tool("page_click", tabId=trunc_tab, selector="#prepend"))
+    trunc_changes = trunc_click.get("changes")
+    check("truncated interactive snapshots mark diffUnavailable without false adds or removals",
+          isinstance(trunc_changes, dict) and trunc_changes.get("diffUnavailable") is True
+          and trunc_changes.get("truncated") is True
+          and "added" not in trunc_changes and "removed" not in trunc_changes,
+          trunc_click)
+    value(client.tool("tab_close", tabId=trunc_tab))
 
     # A field the page replaces when it's clicked (Wikipedia's search box) is followed.
     swapped = value(client.tool("page_type", tabId=tab, selector="#swap", text="cra"))

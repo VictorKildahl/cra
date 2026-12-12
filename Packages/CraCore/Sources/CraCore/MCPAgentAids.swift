@@ -15,15 +15,36 @@ public enum MCPChanges {
         var line: String { role + " \"" + name + "\"" + (state.isEmpty ? "" : " [" + state + "]") + " " + ref }
     }
 
+    public enum CapturePhase: Equatable, Sendable {
+        case before
+        case after
+    }
+
+    /// Reported when the before or after snapshot couldn't be collected, so the action stays
+    /// successful without falsely claiming nothing on the page changed.
+    public static func unavailable(_ phase: CapturePhase) -> [String: Any] {
+        let message = phase == .before
+            ? "The page's state before the action couldn't be read."
+            : "The page's state after the action couldn't be read."
+        return ["diffUnavailable": true, "error": message]
+    }
+
     /// At most `limit` lines in each list; a run of six or more added elements of one role folds
     /// into one line ("48 option: 12:00 AM … 11:30 PM"), so a long menu doesn't drown the rest.
-    public static func diff(before: [Element], after: [Element], limit: Int = 40) -> [String: Any] {
+    /// When either snapshot was truncated, elements absent from the truncated side aren't reported
+    /// as added or removed (they may have sat beyond its cutoff), and `diffUnavailable` + `truncated`
+    /// mark the comparison incomplete.
+    public static func diff(before: [Element], after: [Element], limit: Int = 40,
+                            beforeTruncated: Bool = false, afterTruncated: Bool = false) -> [String: Any] {
         let old = Dictionary(before.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
         let new = Set(after.map(\.ref))
         var added: [Element] = []
         var changed: [String] = []
         for element in after {
-            guard let was = old[element.ref] else { added.append(element); continue }
+            guard let was = old[element.ref] else {
+                if !beforeTruncated { added.append(element) }
+                continue
+            }
             if was != element {
                 var parts: [String] = []
                 if was.name != element.name { parts.append("name was \"\(was.name)\"") }
@@ -32,11 +53,16 @@ public enum MCPChanges {
                 changed.append(element.line + " (" + parts.joined(separator: ", ") + ")")
             }
         }
-        let removed = before.filter { !new.contains($0.ref) }.map { $0.role + " \"" + $0.name + "\" " + $0.ref }
+        let removed = afterTruncated ? [] : before.filter { !new.contains($0.ref) }.map { $0.role + " \"" + $0.name + "\" " + $0.ref }
         var result: [String: Any] = [:]
         if !added.isEmpty { result["added"] = capped(fold(added), limit) }
         if !changed.isEmpty { result["changed"] = capped(changed, limit) }
         if !removed.isEmpty { result["removed"] = removed.count > 5 ? ["\(removed.count) elements"] + Array(removed.prefix(3)) : removed }
+        if beforeTruncated || afterTruncated {
+            result["diffUnavailable"] = true
+            result["truncated"] = true
+            result["note"] = "The interactive snapshot was truncated, so elements beyond the cutoff couldn't be compared."
+        }
         return result
     }
 
