@@ -241,6 +241,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.sidebarVisible = sidebarVisible
         shell.showToolbar = store.settings.showsBar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
         shell.autoHideToolbar = store.settings.hidesToolbar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
+        shell.revealToolbarAtOnce = store.settings.revealToolbarAtOnce
         shell.edgeToEdge = store.settings.edgeToEdgeContent
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin

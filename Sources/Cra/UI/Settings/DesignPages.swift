@@ -240,6 +240,11 @@ struct DesignPagesPage: View {
                     SettingsSwitchRow("Hide the toolbar until you need it",
                                       detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.",
                                       isOn: $store.settings.autoHideToolbar) { SettingsArt.autoHideToolbar }
+                    SettingsCardDivider()
+                    // Not in Arc (#404): the same edge and strip, without the pause (ToolbarAutoHide.revealWait).
+                    SettingsSwitchRow("Show the toolbar without waiting",
+                                      detail: "With the toolbar hidden, it slides in as soon as the pointer reaches the top of the page, instead of after a short pause. Like the sidebar’s edge reveal.",
+                                      isOn: $store.settings.revealToolbarAtOnce) { SettingsArt.autoHideToolbar }
                 }
                 SettingsCardDivider()
                 // Discussion #751, not in Arc: Chromium darkens pages with no dark look of their own (DarkWebsites).

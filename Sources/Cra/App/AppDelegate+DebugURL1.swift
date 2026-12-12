@@ -227,7 +227,7 @@ extension AppDelegate {
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])
             return true
         }
-        // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
+        // toolbar=out|in|sample|at:x,y|state: the floating toolbar (Settings ▸ Design ▸ Pages), and where it is.
         if let toggle = dict["toolbarSidebarToggle"] {
             if toggle == "settling" { main.debugSettleLibraryClosed() }
             let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
@@ -558,6 +558,8 @@ extension AppDelegate {
         if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return true }
         // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
+        // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
+        if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
         // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return true }
         // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).

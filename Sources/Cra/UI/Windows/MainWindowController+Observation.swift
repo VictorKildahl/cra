@@ -99,6 +99,7 @@ extension MainWindowController {
         // That bar floats over the page when the setting says so (ToolbarAutoHide); a split's bars never do.
         let hidesBar = store.settings.hidesToolbar(above: panes.count == 1 ? store.item(panes[0])?.tab?.url : nil)
         if shell.autoHideToolbar != hidesBar { shell.autoHideToolbar = hidesBar }
+        shell.revealToolbarAtOnce = store.settings.revealToolbarAtOnce
         if shell.edgeToEdge != store.settings.edgeToEdgeContent { shell.edgeToEdge = store.settings.edgeToEdgeContent }
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
