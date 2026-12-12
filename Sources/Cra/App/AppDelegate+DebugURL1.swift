@@ -114,14 +114,16 @@ extension AppDelegate {
             CraLog.note("spell check setting: \(SpellCheckSetting.isOn(profilePath: path) ? "on" : "off")")
             return true
         }
-        // darkWebsites=on|off|state: Settings ▸ Pages ▸ Dark websites (Discussion #751), then Chromium's force-dark pref
-        // in the Default profile as it holds it now.
+        // darkWebsites=on|off|state: Settings ▸ Pages ▸ Dark websites (Discussion #751), then whether every page is drawn
+        // dark now: the engine's plan from engine -30 on (#1529, per page), Chromium's force-dark pref before it.
         if let v = dict["darkWebsites"] {
             if v == "on" || v == "off" { store.settings.darkenWebsites = v == "on" }
             DispatchQueue.main.async { [store] in
                 DarkWebsitesSetting.apply(store: store)
-                CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref="
-                            + (CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"))
+                let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
+                    ? String(DarkWebsitesSetting.plan(store.settings).everywhere)
+                    : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
+                CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }
             return true
         }
