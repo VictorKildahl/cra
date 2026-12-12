@@ -1,6 +1,17 @@
 import AppKit
 import CraCEF
 
+
+// Keep persisted popup geometry in the harness’s temporary data directory.
+enum AppPaths {
+    static func file(_ name: String) -> URL {
+        guard let directory = ProcessInfo.processInfo.environment["CRA_POPUP_TEST_DATA_DIR"] else {
+            fatalError("Popup window tests require CRA_POPUP_TEST_DATA_DIR")
+        }
+        return URL(fileURLWithPath: directory, isDirectory: true).appendingPathComponent(name)
+    }
+}
+
 @main
 enum ExtensionPopupWindowTests {
     private static var checks = 0
