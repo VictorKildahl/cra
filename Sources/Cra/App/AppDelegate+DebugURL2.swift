@@ -775,9 +775,9 @@ extension AppDelegate {
             let inWindow = window.contentView.map { $0.bounds.contains($0.convert(p, from: nil)) } ?? false
             let time = ProcessInfo.processInfo.systemUptime
             for view in all(host) {
-                // In a background window AppKit may not have asked the lists and tiles for their tracking areas yet.
-                // Let each install its own so the pointer reaches the same handlers as in a visible window (#527).
-                if (view is SpaceListDocument || view is FavoriteTileView),
+                // A background test copy can lack tracking areas even after layout (#527). Only prepare them
+                // when the scenario ignores the real pointer, so a real hover still needs AppKit to install them.
+                if HitchMonitor.background, PointerHover.ignoresPointer, view is SpaceListDocument || view is FavoriteTileView,
                    !view.trackingAreas.contains(where: { $0.owner === view }) {
                     view.updateTrackingAreas()
                 }
