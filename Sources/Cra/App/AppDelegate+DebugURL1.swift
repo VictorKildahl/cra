@@ -121,7 +121,7 @@ extension AppDelegate {
             DispatchQueue.main.async { [store] in
                 DarkWebsitesSetting.apply(store: store)
                 let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
-                    ? String(DarkWebsitesSetting.plan(store.settings).everywhere)
+                    ? String(DarkWebsitesSetting.plan(store.settings).dark && DarkWebsitesSetting.plan(store.settings).everywhere)
                     : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
                 CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }

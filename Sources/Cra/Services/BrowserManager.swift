@@ -2369,9 +2369,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         for runtime in runtimes.values { applyKeptLight(to: runtime) }
     }
 
-    /// cra://debug?keptLight=state: the open pages that have the stylesheet, by host.
+    /// cra://debug?keptLight=state: the open pages kept light while websites are dark, by host. From engine -30 the
+    /// engine keeps them light by the plan (#1529); before it, the pages that have the stylesheet.
     var keptLightHosts: [String] {
-        runtimes.values.filter(\.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
+        guard DarkWebsitesSetting.engineSupportsAdaptiveDark else {
+            return runtimes.values.filter(\.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
+        }
+        let plan = DarkWebsitesSetting.plan(store.settings)
+        guard plan.dark, plan.everywhere else { return [] }
+        return runtimes.values.map(\.browser.currentURL).filter { !plan.adapts(url: $0) }.compactMap { URL(string: $0)?.host }.sorted()
     }
 
     private func applyElementHiding(to runtime: TabRuntime) {
