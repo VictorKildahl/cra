@@ -1,0 +1,16 @@
+# The selected completion must be present in the AppKit editor by the end of each matching
+# edit, not disappear until the queued view update. A different letter must replace the suffix.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false}
+seed history.json [{"url":"https://www.youtube.com/","title":"Video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":20}]
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar
+wait 1
+cra://debug?commandBarEdit=yo
+wait 1
+cra://debug?commandBarEdit=u
+expect-log command bar edit: query="you" field="youtube\.com" suffix=8$
+cra://debug?commandBarEdit=t
+expect-log command bar edit: query="yout" field="youtube\.com" suffix=7$
+cra://debug?commandBarEdit=x
+expect-log command bar edit: query="youtx" field="youtx" suffix=0$
