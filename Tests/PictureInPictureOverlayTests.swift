@@ -390,46 +390,85 @@ enum PictureInPictureOverlayTests {
     // promise: #886
     @MainActor
     private static func aSwipeLetGoStaysAndAFlickGoesToACorner() {
-        let cases: [(Double, Double, Bool, Bool, Bool, PictureInPictureThrow.Corner?)] = [
-            (-3.0, -2.0, true, false, false, .none),
-            (-26, -18, false, true, false, .none),
-            (0, 27, false, false, false, PictureInPictureThrow.Corner.topRight),
-            (0, -27, false, false, false, .bottomRight),
-            (27, 0, false, false, false, .topLeft),
-            (-27, 0, false, false, true, .topRight),
-            (24, -23, false, false, false, .bottomLeft)
-        ]
-        for (dx, dy, slow, hold, momentumOnly, corner) in cases {
+        enum Release { case slow, held, flick, momentum }
+        let moveTimes = (1...5).map { 0.008 + Double($0) * 0.01 }
+        let liftTime = 0.063
+        let flickStep = 27.0
+
+        func checkSwipe(_ stepX: Double, _ stepY: Double, _ release: Release = .flick, crossingTo second: NSScreen? = nil) {
             let (target, overlay) = pip()
             defer { close(target, overlay) }
             guard let view = overlay.contentView as? PictureInPictureOverlayView,
                   let screen = target.screen ?? NSScreen.main else { return expect(false, "swipe fixture") }
-            let start = target.frame, visible = screen.visibleFrame
+            let start = target.frame
             let point = overlay.convertPoint(toScreen: middle(of: overlay))
             let base = ProcessInfo.processInfo.systemUptime - 1
+            let pointer = CGVector(dx: point.x - start.minX, dy: point.y - start.minY)
+            var swipe = PictureInPictureThrow(frame: start, at: base, pointer: pointer, displays: NSScreen.screens.map(\.visibleFrame))
             func hand(_ phase: Phase?, at t: Double, dx: Double = 0, dy: Double = 0, momentum: Int64 = 0) {
                 guard let cg = TestGesture.trackpadScroll(phase, dx: dx, dy: dy, momentum: momentum, at: point)?.cgEvent else {
                     return expect(false, "AppKit reads a scroll")
                 }
                 cg.timestamp = UInt64((base + t) * 1_000_000_000)
                 guard let e = NSEvent(cgEvent: cg) else { return expect(false, "AppKit reads timed scroll") }
+                if phase == .changed { _ = swipe.move(dx: -dx, dy: dy, at: e.timestamp) }
                 view.scrollWheel(with: e)
             }
             hand(.mayBegin, at: 0)
             hand(.began, at: 0.008)
-            for i in 1...5 { hand(.changed, at: 0.008 + Double(i) * 0.01, dx: dx, dy: dy) }
-            if momentumOnly { hand(nil, at: 0.063, dx: dx, dy: dy, momentum: 1) }
-            else { hand(.ended, at: hold ? 0.19 : 0.063) }
-            let goal: CGPoint
-            if let corner {
-                goal = PictureInPictureThrow.frame(in: corner, size: start.size, visible: visible, margin: 10).origin
-            } else {
-                let aim = start.offsetBy(dx: -dx * 5, dy: dy * 5)
-                goal = PictureInPictureThrow.rest(aim, size: start.size, visible: visible, margin: 10).origin
+            for time in moveTimes { hand(.changed, at: time, dx: stepX, dy: stepY) }
+            if release == .momentum { hand(nil, at: liftTime, dx: stepX, dy: stepY, momentum: 1) }
+            else { hand(.ended, at: release == .held ? 0.19 : liftTime) }
+
+            let aim = swipe.frame
+            let goal: CGRect
+            switch release {
+            case .slow, .held:
+                goal = PictureInPictureThrow.rest(aim, size: start.size, visible: screen.visibleFrame, margin: 10)
+            case .flick, .momentum:
+                guard let speed = swipe.releaseVelocity(at: base + liftTime) else { return expect(false, "fast flick at lift") }
+                let centre = PictureInPictureThrow.restingCentre(of: aim, velocity: speed)
+                let destination = NSScreen.screens.first { $0.frame.contains(centre) } ?? screen
+                let display = PictureInPictureChrome.display(destination)
+                let corner = PictureInPictureThrow.corner(for: aim, velocity: speed, in: display.visible)
+                let size = PictureInPictureLayout.size(start.size, movedFrom: PictureInPictureChrome.display(screen), onto: display)
+                goal = PictureInPictureLayout.frame(in: corner, size: size, on: display)
+                if let expectedScreen = second {
+                    expect(screen != expectedScreen && destination == expectedScreen, "the flick projects onto the second display")
+                } else {
+                    // For the axis-aligned and diagonal flicks below, check the direction independently.
+                    // A vertical flick can land on either side of a display, and vice versa.
+                    if stepX != 0 { expect((corner == .topLeft || corner == .bottomLeft) == (stepX > 0), "horizontal direction") }
+                    if stepY != 0 { expect((corner == .topRight || corner == .topLeft) == (stepY > 0), "vertical direction") }
+                }
             }
-            expect(view.flightTarget == goal,
-                   "swipe (\(dx),\(dy)) slow=\(slow) hold=\(hold) momentumOnly=\(momentumOnly) aims at \(goal), got \(String(describing: view.flightTarget))")
+            expect(view.flightTarget == goal.origin && target.frame.size == goal.size,
+                   "swipe (\(stepX),\(stepY)) \(release) aims at \(goal), got \(String(describing: view.flightTarget)) at \(target.frame.size)")
         }
+
+        checkSwipe(-3, -2, .slow)
+        checkSwipe(-26, -18, .held)
+        checkSwipe(0, flickStep)
+        checkSwipe(0, -flickStep)
+        checkSwipe(flickStep, 0)
+        checkSwipe(-flickStep, 0, .momentum)
+        checkSwipe(24, -23)
+
+        // Measure the distance per step with the same samples and lift time, so the gesture
+        // reaches a small, faraway display.
+        guard let source = NSScreen.main, let other = NSScreen.screens.first(where: { $0.frame != source.frame }) else { return }
+        var reference = PictureInPictureThrow(frame: .zero, at: 0)
+        for time in moveTimes { _ = reference.move(dx: flickStep, dy: 0, at: time) }
+        guard let velocity = reference.releaseVelocity(at: liftTime) else { return expect(false, "reference flick at lift") }
+        let travel = PictureInPictureThrow.restingCentre(of: reference.frame, velocity: velocity).x / flickStep
+        // Aim halfway from the centre to the far edges. Between two small screens a
+        // centre-to-centre swipe can be too slow to count as a flick.
+        let inset = other.frame.insetBy(dx: other.frame.width / 4, dy: other.frame.height / 4)
+        let aimX = source.visibleFrame.midX < inset.midX ? inset.maxX : inset.minX
+        let aimY = source.visibleFrame.midY < inset.midY ? inset.maxY : inset.minY
+        let crossingX = (source.visibleFrame.midX - aimX) / travel
+        let crossingY = (aimY - source.visibleFrame.midY) / travel
+        checkSwipe(crossingX.rounded(), crossingY.rounded(), crossingTo: other)
     }
 
     /// Reproduce the interruption: a real overlay starts following the scroll, but the
