@@ -64,8 +64,12 @@ profiles are checked, Cra pauses it as if **Allow local agents to control Cra** 
 connection it has ends too). Agents connected to Cra itself keep working, and **All profiles**
 brings Claude in Chrome back.
 
-Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge opens Cra
-in the background with its windows hidden and connects once Cra is ready (up to 45 seconds). That
+Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge answers the
+agent's handshake (initialize, ping and the tool list, without the tools turned off in that Cra's
+settings) by itself, so an agent session that never uses Cra doesn't open it: Claude Code starts
+every MCP server with each session (`MCPOnDemand`, #1570). On the agent's first tool call the bridge
+opens Cra in the background with its windows hidden, and the call goes through once Cra is ready (up
+to 45 seconds); if Cra can't be reached, that call fails with the reason and the next one tries again. That
 Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
 connected, so you have time to allow a new one), without asking, unless you have clicked or typed
 in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
@@ -75,7 +79,8 @@ on that data folder isn't opened again: an agent that starts while another agent
 starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) doesn't count: the
 bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
 nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents"
-(`MCPAgentLaunch`, `MCPAutoQuit`). After moving the app or changing profiles, the tiles
+(`MCPAgentLaunch`, `MCPAutoQuit`). A Cra opened that way doesn't bring itself to the front when it has
+started (`MCPAgentLaunch.activatesAtLaunch`). After moving the app or changing profiles, the tiles
 say **Update**.
 CraDev has its own profile and socket.
 

@@ -3378,6 +3378,12 @@
 #1563  Tests/Scenarios/command-bar-no-recent-tabs.scenario  88220bc79358
 #1569  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::theHomePageInAWindowWithNoTabLetsTheSidebarHide  d4f8a940c9a3
 #1569  Tests/Scenarios/home-page-hides-sidebar.scenario  f6f57d8213fe
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPAgentLaunchActivationTests.swift::agentLaunchStaysHidden  a0627cbfb65b
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::handshakeIsAnsweredWithoutCra  06f525031159
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::toolCallReplaysTheHandshake  f1393b90da15
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::turnedOffToolsFollowTheSettingsFile  dcc7926dc2d9
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::unreachableCallFails  350e77e8a247
+#1570  Tests/Scenarios/mcp-agent-launch-stays-hidden.scenario  72037f09058d
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

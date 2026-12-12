@@ -224,6 +224,29 @@ enum MCPConnection {
     /// Allow local agents to control Cra is off (MCPAgentLaunch.NoSocket.agentsOff).
     struct AgentsOff: Error {}
 
+    /// What the bridge does when the socket at `path` doesn't answer with `error` (MCPAgentLaunch.afterConnectFailed),
+    /// with the app it opens and that app's data folder; nil when this executable isn't in an app (a test build).
+    static func noSocketPlan(_ path: String, _ error: POSIXError) -> (plan: MCPAgentLaunch.NoSocket, bundle: URL, folder: String?)? {
+        let bundle = Bundle.main.bundleURL
+        guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { return nil }
+        // The data folder whose socket the agent gave (nil for the default one, as AppPaths.supportDir names it).
+        let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
+        let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder,
+                                               environment: ProcessInfo.processInfo.environment)
+        // Each running copy's data folder, from its environment: a copy on another folder never answers this socket.
+        let me = getpid()
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .filter { $0.processIdentifier != me && !$0.isTerminated }
+            .map { MCPAgentLaunch.runningDataFolder(environment: environment(of: $0.processIdentifier)) }
+        let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
+        // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
+        let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
+        let plan = MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies,
+                                                     environment: ProcessInfo.processInfo.environment)
+        return (plan, bundle, folder)
+    }
+
     /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden, or the one already
     /// starting on that data folder is waited for (MCPAgentLaunch.afterConnectFailed), so an agent can use Cra without the
     /// user opening it first. Not when this executable isn't in an app (a test build).
@@ -231,23 +254,8 @@ enum MCPConnection {
         do {
             return try connectSocket(path)
         } catch let error as POSIXError {
-            let bundle = Bundle.main.bundleURL
-            guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { throw error }
-            // The data folder whose socket the agent gave (nil for the default one, as AppPaths.supportDir names it).
-            let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
-            let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder,
-                                                   environment: ProcessInfo.processInfo.environment)
-            // Each running copy's data folder, from its environment: a copy on another folder never answers this socket.
-            let me = getpid()
-            let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
-                .filter { $0.processIdentifier != me && !$0.isTerminated }
-                .map { MCPAgentLaunch.runningDataFolder(environment: environment(of: $0.processIdentifier)) }
-            let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
-            // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
-            let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-            switch MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies,
-                                                     environment: ProcessInfo.processInfo.environment) {
+            guard let (plan, bundle, folder) = noSocketPlan(path, error) else { throw error }
+            switch plan {
             case .fail: throw error
             case .agentsOff: throw AgentsOff()
             case .waitForCra: break
@@ -302,24 +310,66 @@ enum MCPConnection {
         return open.terminationStatus == 0
     }
 
-    /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server.
-    static func bridge(path: String) -> Never {
+    /// The socket of the Cra listening at `path`, or nil when none does and the bridge would open one: then the bridge
+    /// answers the agent's handshake itself and opens Cra on its first tool call (MCPOnDemand, #1570). A Cra that is
+    /// starting is waited for, and agents turned off fail at once, as connectOrOpenCra does.
+    static func connectUnlessOnDemand(_ path: String) throws -> Int32? {
         do {
-            let fd = try connectOrOpenCra(path)
-            var uid: uid_t = 0
-            var gid: gid_t = 0
-            guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {
-                close(fd)
-                throw POSIXError(.EACCES)
-            }
-            // Both directions write to stdout: Cra's answers, and the bridge's own to a message too long to send.
-            let output = NSLock()
+            return try connectSocket(path)
+        } catch let error as POSIXError {
+            if case .openCra? = noSocketPlan(path, error)?.plan { return nil }
+            return try connectOrOpenCra(path)
+        }
+    }
+
+    /// The tools turned off in the mcp.json beside the socket at `path`, the data folder of the Cra it belongs to.
+    static func disabledTools(socketPath path: String) -> Set<String> {
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        return MCPOnDemand.disabledTools(settings: try? Data(contentsOf: folder.appendingPathComponent("mcp.json")))
+    }
+
+    /// The socket's peer is this user's, or the socket is closed and the error thrown.
+    static func checkPeer(_ fd: Int32) throws {
+        var uid: uid_t = 0
+        var gid: gid_t = 0
+        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid() else {
+            close(fd)
+            throw POSIXError(.EACCES)
+        }
+    }
+
+    /// Runs before AppKit/CEF initialization. The client launches this mode as its MCP server. `start` gives Cra's
+    /// socket, or nil to answer the agent's handshake here and reach Cra with `connect` on its first tool call
+    /// (MCPOnDemand, #1570): connectUnlessOnDemand and connectOrOpenCra, unless a test gives its own.
+    static func bridge(path: String, start: ((String) throws -> Int32?)? = nil, connect: ((String) throws -> Int32)? = nil) -> Never {
+        let start = start ?? connectUnlessOnDemand
+        let connect = connect ?? connectOrOpenCra
+        // Both directions write to stdout: Cra's answers, and the bridge's own (a message too long to send, the handshake
+        // before Cra is reached).
+        let output = NSLock()
+        func toAgent(_ line: Data) {
+            output.lock()
+            _ = write(line + Data([10]), to: STDOUT_FILENO)
+            output.unlock()
+        }
+        /// Cra's answers to the agent, until Cra closes; `replayAnswers` are left out (MCPOnDemand), and `call` is the
+        /// tool call that reached Cra on demand, answered with Cra's refusal when it turns the bridge away.
+        func forward(_ fd: Int32, replayAnswers: [String], call: Data?) {
             DispatchQueue.global().async {
                 let reader = Reader()
                 var refusal: String?
                 var first = true
+                var dropping = replayAnswers
                 while let line = reader.next(fd) {
                     if first { refusal = MCPProtocol.fullMessage(in: line); first = false }
+                    if refusal == nil, !dropping.isEmpty, let id = MCPOnDemand.answerID(line), let at = dropping.firstIndex(of: id) {
+                        dropping.remove(at: at)
+                        continue
+                    }
+                    if let refusal, let call {
+                        if let answer = MCPOnDemand.failedCall(call, message: refusal) { toAgent(answer) }
+                        break
+                    }
                     output.lock()
                     let written = write(line + Data([10]), to: STDOUT_FILENO)
                     output.unlock()
@@ -332,18 +382,56 @@ enum MCPConnection {
                 }
                 exit(0)
             }
+        }
+        do {
+            var cra: Int32?
+            let handshake: MCPOnDemand?
+            if let fd = try start(path) {
+                try checkPeer(fd)
+                forward(fd, replayAnswers: [], call: nil)
+                cra = fd
+                handshake = nil
+            } else {
+                handshake = MainActor.assumeIsolated { MCPOnDemand(disabledTools: disabledTools(socketPath: path)) }
+            }
             let reader = Reader()
             reading: while let piece = reader.piece(STDIN_FILENO) {
                 switch piece {
                 case .line(let line):
-                    guard write(line + Data([10]), to: fd) else { break reading }
+                    if let fd = cra {
+                        guard write(line + Data([10]), to: fd) else { break reading }
+                        continue
+                    }
+                    guard let handshake else { break reading }
+                    switch MainActor.assumeIsolated({ handshake.receive(line) }) {
+                    case .answered(let answer):
+                        if let answer { toAgent(answer) }
+                    case .needsCra(let replay, let replayAnswers):
+                        let fd: Int32
+                        do {
+                            fd = try connect(path)
+                            try checkPeer(fd)
+                        } catch is AgentsOff {
+                            if let answer = MCPOnDemand.failedCall(line, message: MCPAgentLaunch.agentsOffMessage) { toAgent(answer) }
+                            continue
+                        } catch {
+                            let message = "Cra didn't open, so the tool didn't run: \(error.localizedDescription)"
+                            if let answer = MCPOnDemand.failedCall(line, message: message) { toAgent(answer) }
+                            continue
+                        }
+                        forward(fd, replayAnswers: replayAnswers, call: line)
+                        cra = fd
+                        for sent in replay + [line] {
+                            guard write(sent + Data([10]), to: fd) else { break reading }
+                        }
+                    }
                 case .oversize(let head, let tail):
                     // Answered here and not sent: the agent's other calls go on (MCPLines).
-                    output.lock()
-                    _ = write(MCPProtocol.oversizeReply(head: head, tail: tail) + Data([10]), to: STDOUT_FILENO)
-                    output.unlock()
+                    toAgent(MCPProtocol.oversizeReply(head: head, tail: tail))
                 }
             }
+            // The agent is gone before it called a tool: Cra was never opened.
+            guard let fd = cra else { exit(0) }
             shutdown(fd, SHUT_WR)
             // The receiving worker exits when the server has drained and closed.
             dispatchMain()

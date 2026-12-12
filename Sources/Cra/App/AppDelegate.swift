@@ -270,12 +270,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Max ▸ Notify Me: watched pages checked in the background, whether or not Cra is in front.
         startNotifyMe()
         store.attributeHistoryProfiles()
-        // A restart into an update while the user was away leaves the front app alone.
+        // A restart into an update while the user was away leaves the front app alone, and a Cra an agent's bridge
+        // opened stays hidden (MCPAgentLaunch.activatesAtLaunch, #1570).
         if HitchMonitor.background {
             // Measured behind whatever is in front; still on screen, so pages keep drawing.
             for w in mainWindows { w.window?.orderBack(nil) }
-        } else if !SoftwareUpdater.shared.launchedByAutoUpdate {
+        }
+        if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,
+                                            autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate) {
             NSApp.activate(ignoringOtherApps: true)
+        } else if ProcessInfo.processInfo.environment[MCPAgentLaunch.environmentKey] == "1" {
+            CraLog.note("launch: opened by an agent, left hidden in the background")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.installURLEventHandler() }
         // The Site Control Center's Share would otherwise pay for finding the share extensions.

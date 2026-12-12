@@ -18,6 +18,13 @@ xcrun swiftc -swift-version 5 -parse-as-library $CRA_TEST_SWIFTC_FLAGS \
   Sources/Cra/Services/MCPCommandLineSetup.swift \
   Packages/CraCore/Sources/CraCore/MCPViewport.swift \
   Packages/CraCore/Sources/CraCore/MCPAgentLaunch.swift \
+  Packages/CraCore/Sources/CraCore/MCPOnDemand.swift \
+  Packages/CraCore/Sources/CraCore/MCPSession.swift \
+  Packages/CraCore/Sources/CraCore/MCPAgents.swift \
+  Packages/CraCore/Sources/CraCore/MCPAgentPresence.swift \
+  Packages/CraCore/Sources/CraCore/MCPProfileAccess.swift \
+  Packages/CraCore/Sources/CraCore/AgentMarks.swift \
+  Packages/CraCore/Sources/CraCore/MCPCleanProfile.swift \
   Packages/CraCore/Sources/CraCore/ProcessExit.swift \
   Sources/Cra/Services/MCPListener.swift Sources/Cra/Services/MCPConnection.swift Tests/MCPTransportTests.swift -o "$TEST_DIR/mcp-tests"
 "$TEST_DIR/mcp-tests"
