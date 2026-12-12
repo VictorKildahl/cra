@@ -24,6 +24,23 @@ struct MCPSessionTests {
         }
     }
 
+    @Test func disabledInputReportsNoDispatch() throws {
+        let session = MCPSession()
+        session.disabledTools = { ["page_fill", "page_read"] }
+        _ = try initialize(session)
+        notify(session, method: "notifications/initialized")
+        let response = try request(session, "tools/call", params: ["name": "page_fill", "arguments": ["text": "private draft"]])
+        let result = try #require(response["result"] as? [String: Any])
+        #expect(result["isError"] as? Bool == true)
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        let input = try #require(structured["input"] as? [String: Any])
+        #expect(input["status"] as? String == "not_dispatched")
+        #expect(input["dispatchAttempted"] as? Bool == false)
+        #expect(input["code"] as? String == "tool_disabled")
+        let read = try request(session, "tools/call", params: ["name": "page_read"])
+        #expect((read["result"] as? [String: Any])?["structuredContent"] == nil)
+    }
+
     @Test func clientNameAndTurnedOffTools() throws {
         let session = MCPSession()
         session.disabledTools = { ["page_evaluate"] }

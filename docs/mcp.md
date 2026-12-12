@@ -314,6 +314,23 @@ Read the page before trying again; never replay blindly. If the page navigates d
 the result is `navigation_observed`. A stale ref whose element the page redrew (one element with
 the same role and name) is named in the error.
 
+For `page_click`, `page_hover`, `page_scroll`, `page_type`, `page_fill`, `page_press`,
+`page_select`, `page_drag` and `page_upload`, look for `structuredContent.input` alongside
+`content` and `isError`. Its `status` is `completed`, `navigation_observed` or `dialog_opened`
+when Cra observed that result. On failure, `not_dispatched` means Cra never started sending
+input, while `unknown` means some or all of it may have reached the page. `dispatchAttempted`
+counts even the first pointer move. It can be false on success, as when the requested option
+was already selected. Preparation can still scroll the page. No status guarantees a site
+accepted an action or that repeating it is safe. A missing result (including a connection
+timeout) gives no dispatch information.
+
+On tool errors, `input.code` identifies the stage that refused or failed the request.
+`tool_disabled` and `authorization` cover access checks. `tab_unavailable` covers both
+closed and inaccessible tabs, and `tab_busy` means another action holds the tab.
+`page_unavailable` means the page could not run the tool. `reference_unavailable` means
+Cra could not resolve a ref before starting input. `input_failed` covers failures inside
+the input operation itself. JSON-RPC errors, including invalid arguments, are unchanged.
+
 ### What an action changed
 
 `page_click`, `page_type`, `page_fill`, `page_press`, `page_select`, `page_drag` and `page_upload`
