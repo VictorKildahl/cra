@@ -775,6 +775,12 @@ extension AppDelegate {
             let inWindow = window.contentView.map { $0.bounds.contains($0.convert(p, from: nil)) } ?? false
             let time = ProcessInfo.processInfo.systemUptime
             for view in all(host) {
+                // In a background window AppKit may not have asked the lists and tiles for their tracking areas yet.
+                // Let each install its own so the pointer reaches the same handlers as in a visible window (#527).
+                if (view is SpaceListDocument || view is FavoriteTileView),
+                   !view.trackingAreas.contains(where: { $0.owner === view }) {
+                    view.updateTrackingAreas()
+                }
                 for area in view.trackingAreas {
                     let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
                     guard view.convert(rect, to: nil).contains(p), let owner = area.owner as? NSResponder else { continue }
