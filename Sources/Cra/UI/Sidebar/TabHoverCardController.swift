@@ -2,7 +2,8 @@ import AppKit
 
 /// Dia's card beside a resting sidebar tab (Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, off by default; CraCore
 /// TabHoverCard). It shows a moment after the pointer rests on a tab row, right of the sidebar and centred on the row,
-/// with the tab's full name and its site over Pin, Add to Favorites, Split View and (with Ask on Page on) Ask on Page.
+/// with the page's icon, the tab's full name and its site over Pin, Add to Favorites, Split View and (with Ask on Page on)
+/// Ask on Page.
 /// It takes the pointer, and goes once the pointer has left both the row and the card; a click on a button, a press on
 /// the row, its menu, a scroll, the row leaving the list, Cra going to the back or the row's window closing take it away
 /// at once. The timing is Arc's Previews card's (TabHoverCardMotion) until Dia's is measured.
@@ -147,8 +148,12 @@ final class TabHoverCardController {
         guard let list = row.list, let window = row.window, window.isVisible, let m = row.model,
               let tab = list.tabHoverCardTab(row) else { return dismiss() }
         let side = window.sidebarSide
-        let id = m.id, slots = TabHoverCard.buttons(for: tab), url = list.store.item(id)?.tab?.url ?? ""
-        let p = TabHoverCardPanel(title: m.title, url: url, slots: slots, dark: SystemAppearance.shared.isDark,
+        let id = m.id, slots = TabHoverCard.buttons(for: tab), page = list.store.item(id)?.tab
+        let dark = SystemAppearance.shared.isDark
+        // The row's icon, which is nil where the page has none. A one-colour glyph flips for the card's fill, as the row's
+        // does for the sidebar's, which may be the other appearance.
+        let flip = m.icon != nil && list.favicons.glyphIsDark(forKey: page?.iconKey) == dark
+        let p = TabHoverCardPanel(title: m.title, url: page?.url ?? "", icon: m.icon, flipIcon: flip, slots: slots, dark: dark,
                                   growsFromRight: side == .right) {
             [weak self] kind in self?.press(kind, on: id)
         }
@@ -205,15 +210,15 @@ final class TabHoverCardController {
     }
 
     /// cra://debug?tabHoverCard=<label>: "none", or the card as shown, "<w>x<h> dy=<its middle less its row's>
-    /// site=<the line under the name|none> buttons=<kind:enabled,…> help=<tip|…>". dy is cut to whole points toward 0: on
-    /// whole pixels at 1x, the card, 91 or 107 pt tall, centres within half a point.
+    /// site=<the line under the name|none> icon=<favicon|globe> buttons=<kind:enabled,…> help=<tip|…>". dy is cut to
+    /// whole points toward 0: on whole pixels at 1x, the card, 91 or 107 pt tall, centres within half a point.
     var readout: String {
         guard let panel else { return "none" }
         let card = panel.cardFrame
         let dy = anchor.flatMap { r in r.window.map { card.midY - $0.convertToScreen(r.convert(r.bounds, to: nil)).midY } } ?? 0
         let buttons = slots.map { "\($0.kind.rawValue):\($0.enabled ? 1 : 0)" }.joined(separator: ",")
         let help = slots.map(\.help).joined(separator: "|")
-        return "\(Int(card.width))x\(Int(card.height)) dy=\(Int(dy.rounded(.towardZero))) site=\(panel.site ?? "none") buttons=\(buttons) help=\(help)"
+        return "\(Int(card.width))x\(Int(card.height)) dy=\(Int(dy.rounded(.towardZero))) site=\(panel.site ?? "none") icon=\(panel.icon) buttons=\(buttons) help=\(help)"
     }
 }
 
@@ -222,6 +227,8 @@ private final class TabHoverCardPanel: NSPanel {
     /// Room round the card for its shadow.
     static let margin: CGFloat = 24
     private let card = NSView()
+    /// The page's icon left of the name, or the row's globe where the page has none.
+    private let favicon = SidebarFaviconView(size: TabHoverCardMetrics.iconSize)
     private let growsFromRight: Bool
     private let tones: TabHoverCardTones
     private var buttons: [TabHoverCard.Slot.Kind: SidebarGlyphButton] = [:]
@@ -229,9 +236,11 @@ private final class TabHoverCardPanel: NSPanel {
     private var buttonCenters: [(SidebarGlyphButton, CGFloat)] = []
     /// The site line under the name, nil where the card shows none (TabHoverCard.site).
     private(set) var site: String?
+    /// What the icon shows: "favicon", or "globe" for a page with none.
+    var icon: String { favicon.drawnPicture == nil ? "globe" : "favicon" }
 
-    init(title text: String, url: String, slots: [TabHoverCard.Slot], dark: Bool, growsFromRight: Bool,
-         press: @escaping (TabHoverCard.Slot.Kind) -> Void) {
+    init(title text: String, url: String, icon: NSImage?, flipIcon: Bool, slots: [TabHoverCard.Slot], dark: Bool,
+         growsFromRight: Bool, press: @escaping (TabHoverCard.Slot.Kind) -> Void) {
         self.growsFromRight = growsFromRight
         tones = TabHoverCardTones(dark: dark)
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -242,8 +251,9 @@ private final class TabHoverCardPanel: NSPanel {
         acceptsMouseMovedEvents = true
         becomesKeyOnlyIfNeeded = true
         animationBehavior = .none
-        // The name, two lines at most, cut at the end of the second. A label draws its text 2 pt in from its frame.
-        let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .semibold)
+        // The name in Dia 1.61's medium, two lines at most, cut at the end of the second. A label draws its text 2 pt in
+        // from its frame.
+        let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .medium)
         let title = NSTextField(wrappingLabelWithString: text)
         title.font = font
         title.textColor = Self.color(tones.title)
@@ -251,6 +261,8 @@ private final class TabHoverCardPanel: NSPanel {
         title.cell?.truncatesLastVisibleLine = true
         title.isSelectable = false
         let inset = TabHoverCardMetrics.titleInset - 2
+        // The name and the site start after the icon's column.
+        let textX = inset + TabHoverCardMetrics.iconColumn
         // The site under the name's last line, in the glyphs' grey (TabHoverCard.siteTop).
         site = TabHoverCard.site(url: url)
         let siteLabel = site.map { site in
@@ -267,7 +279,8 @@ private final class TabHoverCardPanel: NSPanel {
         let w = TabHoverCard.width(name: textWidth(title), site: textWidth(siteLabel))
         let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
         let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
-        let fit = NSRect(x: 0, y: 0, width: w - 2 * inset, height: .greatestFiniteMagnitude)
+        let textFrameWidth = w - textX - inset
+        let fit = NSRect(x: 0, y: 0, width: textFrameWidth, height: .greatestFiniteMagnitude)
         let titleLines = (title.cell?.cellSize(forBounds: fit).height ?? 0) > lineHeight * 1.5 ? 2 : 1
         let m = Self.margin
         let h = TabHoverCard.cardHeight(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
@@ -292,12 +305,12 @@ private final class TabHoverCardPanel: NSPanel {
         }
         root.addSubview(card)
         root.cardRect = card.frame
-        title.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - lines, width: w - 2 * inset, height: lines)
+        title.frame = NSRect(x: textX, y: h - TabHoverCardMetrics.titleTop - lines, width: textFrameWidth, height: lines)
         card.addSubview(title)
         if let label = siteLabel {
             let height = ceil(NSLayoutManager().defaultLineHeight(for: label.font ?? font))
-            label.frame = NSRect(x: inset, y: h - TabHoverCard.siteTop(titleLines: titleLines, lineHeight: lineHeight) - height,
-                                 width: w - 2 * inset, height: height)
+            label.frame = NSRect(x: textX, y: h - TabHoverCard.siteTop(titleLines: titleLines, lineHeight: lineHeight) - height,
+                                 width: textFrameWidth, height: height)
             card.addSubview(label)
         }
         // The buttons, each in the middle of an equal share of the width, placed once the panel knows its screen. The card
@@ -305,6 +318,14 @@ private final class TabHoverCardPanel: NSPanel {
         var colors = SidebarColors()
         colors.isDark = dark
         colors.hoverFill = Self.color(tones.buttonHover)
+        // The icon, beside the name and the site (TabHoverCard.iconMidY), on whole pixels once placed. The row's globe for a
+        // page with no icon is in the glyphs' grey, as Dia's is; the buttons set their own tint.
+        colors.textTertiary = Self.color(tones.glyph)
+        let iconSize = TabHoverCardMetrics.iconSize
+        let iconMid = TabHoverCard.iconMidY(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
+        favicon.frame = NSRect(x: TabHoverCardMetrics.titleInset, y: h - iconMid - iconSize / 2, width: iconSize, height: iconSize)
+        favicon.show(icon, flip: flipIcon, colors: colors)
+        card.addSubview(favicon)
         let size = TabHoverCardMetrics.buttonSize
         for (slot, x) in zip(slots, TabHoverCard.slotCenters(count: slots.count, width: w)) {
             let b = SidebarGlyphButton(symbol: slot.symbol, size: size, iconSize: TabHoverCardMetrics.glyphSize, weight: .regular,
@@ -349,6 +370,7 @@ private final class TabHoverCardPanel: NSPanel {
         let scale = backingScaleFactor
         func px(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
         setFrameOrigin(NSPoint(x: px(frame.minX), y: px(frame.minY)))
+        favicon.setFrameOrigin(NSPoint(x: px(favicon.frame.minX), y: px(favicon.frame.minY)))
         let half = TabHoverCardMetrics.buttonSize / 2
         for (b, x) in buttonCenters {
             b.setFrameOrigin(NSPoint(x: px(x - half), y: px(TabHoverCardMetrics.buttonCenterY - half)))

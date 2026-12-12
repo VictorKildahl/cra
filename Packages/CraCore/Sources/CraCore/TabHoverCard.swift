@@ -121,14 +121,23 @@ public enum TabHoverCard {
     }
 
     /// The card's width for a name `name` pt wide on one line and a site `site` pt wide (0 with no site line): the wider
-    /// of the two with `titleInset` on each side, rounded up to whole points so the name keeps its line, and kept between
-    /// `minWidth` and `maxWidth`. A longer name takes a second line, and a longer site is cut. Dia 1.61, 11 Dec 2026, 35
-    /// tabs: 168 pt for one character and for names up to 116 pt, 192 pt for a name of 140 pt, 198 pt for one of 146 pt
-    /// on one line, and a name of 148 pt takes two lines; a site of 128 pt gives 179 pt, and one of 160 pt is cut at
-    /// 198 pt. Dia 1.61 adds the page's icon left of the name, 24 pt more; Cra's card has no icon, as Dia 1.60's had none.
+    /// of the two with `titleInset` on each side and the page's icon (`iconColumn`) before them, rounded up to whole
+    /// points so the name keeps its line, and kept between `minWidth` and `maxWidth`. A longer name takes a second line,
+    /// and a longer site is cut. Dia 1.61, 11 Dec 2026, 35 tabs, names measured in its 13 pt medium: 168 pt for one
+    /// character and for names up to 116 pt, 192 pt for a name of 140 pt, 198 pt for one of 146 pt on one line, and a
+    /// name of 148 pt takes two lines; a site of 128 pt gives 179 pt, and one of 160 pt is cut at 198 pt.
     public static func width(name: CGFloat, site: CGFloat = 0) -> CGFloat {
-        let fit = (max(name, site) + 2 * TabHoverCardMetrics.titleInset).rounded(.up)
+        let fit = (max(name, site) + 2 * TabHoverCardMetrics.titleInset + TabHoverCardMetrics.iconColumn).rounded(.up)
         return min(max(fit, TabHoverCardMetrics.minWidth), TabHoverCardMetrics.maxWidth)
+    }
+
+    /// The page's icon's middle below the card's top: halfway between the name's top and the bottom of the site line, or
+    /// of the name's last line where there is no site. Dia 1.61 (11 Dec 2026, 2x): Wikipedia's 16 pt icon from 23.5 to
+    /// 39.5 pt down beside a name of one line and its site, and the globe 8 pt lower beside a name of two lines.
+    public static func iconMidY(titleLines: Int, showsSite: Bool, lineHeight: CGFloat) -> CGFloat {
+        let bottom = showsSite ? siteTop(titleLines: titleLines, lineHeight: lineHeight) + lineHeight
+                               : TabHoverCardMetrics.titleTop + CGFloat(titleLines) * lineHeight
+        return (TabHoverCardMetrics.titleTop + bottom) / 2
     }
 
     /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are,
@@ -144,9 +153,10 @@ public enum TabHoverCard {
 }
 
 /// The card's size, its title and its buttons, from Toni's 2x screenshot of Dia (30 Nov 2026): 198 × 91 pt with a 1 pt
-/// ring, the name 14 pt in from the sides, its first line's top about 15 pt down, semibold, two lines at most; the
-/// buttons' centres 18.5 pt above the bottom, their glyphs about 14 pt tall. The width fits the name and the site
-/// (`TabHoverCard.width`): 168 pt for a short name, 198 pt at most (Dia 1.61, 11 Dec 2026).
+/// ring, 14 pt in from the sides, the name's first line's top about 15 pt down, two lines at most; the buttons' centres
+/// 18.5 pt above the bottom, their glyphs about 14 pt tall. Dia 1.61 (11 Dec 2026) draws the name in medium, not
+/// semibold, and puts the page's 16 pt icon left of it, the name 8 pt after the icon. The width fits the name and the
+/// site (`TabHoverCard.width`): 168 pt for a short name, 198 pt at most.
 public enum TabHoverCardMetrics {
     public static let minWidth: CGFloat = 168
     public static let maxWidth: CGFloat = 198
@@ -157,6 +167,10 @@ public enum TabHoverCardMetrics {
     public static let titleTop: CGFloat = 15
     public static let titleSize: CGFloat = 13
     public static let titleLines = 2
+    /// The page's icon, `titleInset` in from the left (TabHoverCard.iconMidY), and the room it takes before the name and
+    /// the site: the icon and 8 pt.
+    public static let iconSize: CGFloat = 16
+    public static let iconColumn: CGFloat = 24
     /// The site under the name (Dia 1.60, 5 Dec 2026): 13 pt regular, its baseline 17 pt under the name's last line's.
     public static let siteSize: CGFloat = 13
     public static let siteBaselineGap: CGFloat = 17
