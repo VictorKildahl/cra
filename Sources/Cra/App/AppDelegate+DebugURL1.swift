@@ -130,7 +130,13 @@ extension AppDelegate {
         // keptLight=state: Dark websites' sites kept light (#1452) and the open pages that have their stylesheet, by host.
         if dict["keptLight"] != nil {
             let sites = store.settings.lightWebsiteList.map(\.host).joined(separator: ",")
-            let pages = mainWindows.flatMap(\.browsers.keptLightHosts).joined(separator: ",")
+            // From engine -30 the engine keeps a site light by the plan (#1529); before it, a stylesheet does.
+            let plan = DarkWebsitesSetting.plan(store.settings)
+            let pages = (DarkWebsitesSetting.engineSupportsAdaptiveDark
+                ? (plan.dark && plan.everywhere
+                    ? mainWindows.flatMap(\.browsers.openPageURLs).filter { !plan.adapts(url: $0) }.compactMap { URL(string: $0)?.host }.sorted()
+                    : [])
+                : mainWindows.flatMap(\.browsers.keptLightHosts)).joined(separator: ",")
             CraLog.note("kept light: sites=\(sites.isEmpty ? "none" : sites) pages=\(pages.isEmpty ? "none" : pages)")
             return true
         }
