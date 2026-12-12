@@ -1,9 +1,10 @@
-# A link ⌘-clicked in a page on Safari's engine goes where a Chromium page puts it (popupHostForURL), so with Settings ▸
-# Tabs ▸ "Open folders on cards" on, one from a tab of a group in Today opens in that group, where new tabs go: its top with
-# "New tabs at the top" on (the default), its end with it off, as tab-group-link-end reads on Chromium (PR #1223). On main
-# such a link went right below its tab on Safari's engine, as the page menu's Open Link in New Tab puts one: Prado is
-# neither Museums' first nor its last tab, so a slot right below it is neither the top nor the end. From a loose tab the
-# link goes where new tabs go, the top of Today, and with cards off a link from Prado does too, as on Chromium. ${WEBKIT}
+# A link ⌘-clicked in a page on Safari's engine goes where a Chromium page puts it (popupHostForURL), as
+# tab-group-link-end reads on Chromium: below its tab, after the tab's list, as in Arc (#532), in a group in Today
+# whether Settings ▸ Tabs ▸ "Open folders on cards" is on or off and whether "New tabs at the top" is on or off, and from
+# a loose tab too. Before, with "Open background tabs below the current tab" off (a switch that is gone), it went where
+# new tabs go in its group on cards, its top or its end (PR #1223), and to the top of Today from a loose tab or with
+# cards off. Prado is neither Museums' first nor its last tab, so a slot right below it is neither the top nor the end.
+# ${WEBKIT}
 # pages run in WebKit (a Chromium page answers 'userAgentData' in navigator with true). WebKit hands Cra no keys for a
 # page script's click (a click event with ⌘ held comes as a plain click, and the page goes to the link), and a posted
 # click never reaches a WebKit page behind other windows (link-option-click-split), so Cra comes to the front and the
@@ -26,8 +27,8 @@ wait 1
 cra://debug?activate=1
 wait 1
 
-# Prado, in Museums inside Trip, on Safari's engine, new tabs at the top: the link's tab is Museums' first, before Louvre,
-# and Prado stays the one shown.
+# Prado, in Museums inside Trip, on Safari's engine, new tabs at the top: the link's tab goes right below Prado, and
+# Prado stays the one shown.
 cra://debug?selectTab=n=prado
 expect-log n=prado HTTP
 wait 1
@@ -41,11 +42,11 @@ wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'click linked1 '+window.k"}
 expect-log Cra cdp Runtime.evaluate .*"value":"click linked1 trusted meta"
 cra://debug?todayOrder=museums
-expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order museums: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=linked1 , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news\} \| \S+n=loose$
 cra://debug?selectedTab=museums
 expect-log selected tab museums: \S+n=prado$
 
-# News, in the Tidy Tabs group Reading: its top.
+# News, in the Tidy Tabs group Reading: right below News.
 cra://debug?selectTab=n=news
 expect-log n=news HTTP
 wait 1
@@ -55,11 +56,11 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked2 HTTP
 wait 1
 cra://debug?todayOrder=reading
-expect-log today order reading: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay\}\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order reading: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=linked1 , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose$
 cra://debug?selectedTab=reading
 expect-log selected tab reading: \S+n=news$
 
-# New tabs at the bottom: a link from Prado goes to Museums' end, after Orsay.
+# New tabs at the bottom: a link from Prado goes after Prado's list, linked1, still above Orsay.
 cra://debug?newTabsAtTopOn=0
 wait 1
 cra://debug?selectTab=n=prado
@@ -70,13 +71,13 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked3 HTTP
 wait 1
 cra://debug?todayOrder=bottom
-expect-log today order bottom: Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked3\}\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order bottom: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=linked1 , \S+n=linked3 , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose$
 cra://debug?selectedTab=bottom
 expect-log selected tab bottom: \S+n=prado$
 cra://debug?newTabsAtTopOn=1
 wait 1
 
-# The loose tab: where new tabs go, the top of Today, not right below it.
+# The loose tab: right below it, here the end of Today.
 cra://debug?selectTab=n=loose
 expect-log n=loose HTTP
 wait 1
@@ -86,11 +87,11 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked4 HTTP
 wait 1
 cra://debug?todayOrder=loose
-expect-log today order loose: \S+n=linked4 \| Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked3\}\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order loose: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=linked1 , \S+n=linked3 , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose \| \S+n=linked4$
 cra://debug?selectedTab=loose
 expect-log selected tab loose: \S+n=loose$
 
-# Cards off: a link from Prado opens at the top of Today, as on Chromium.
+# Cards off: a link from Prado goes after Prado's list too, as on Chromium.
 cra://debug?folderCardsOn=0
 wait 1
 cra://debug?selectTab=n=prado
@@ -101,7 +102,7 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=off1 HTTP
 wait 1
 cra://debug?todayOrder=off
-expect-log today order off: \S+n=off1 \| \S+n=linked4 \| Trip\{\S+n=alpha , Museums\{\S+n=linked1 , \S+n=louvre , \S+n=prado , \S+n=orsay , \S+n=linked3\}\} \| Reading\{\S+n=linked2 , \S+n=wiki , \S+n=news\} \| \S+n=loose$
+expect-log today order off: Trip\{\S+n=alpha , Museums\{\S+n=louvre , \S+n=prado , \S+n=linked1 , \S+n=linked3 , \S+n=off1 , \S+n=orsay\}\} \| Reading\{\S+n=wiki , \S+n=news , \S+n=linked2\} \| \S+n=loose \| \S+n=linked4$
 cra://debug?selectedTab=off
 expect-log selected tab off: \S+n=prado$
 reject-log fault:

@@ -4,14 +4,13 @@
 # (LinkTabPlacement.linkTabSlots), so it reaches the same list rule. ${WEBKIT} pages run in WebKit (a Chromium page
 # answers 'userAgentData' in navigator with true). WebKit hands Cra no keys for a page script's click, and a posted click
 # never reaches a WebKit page behind other windows (tab-group-link-end-webkit), so Cra comes to the front and the
-# ⌘-clicks go through the app's event queue, as the pointer's do, on a link over the whole page. "Open background tabs
-# below the current tab" is on.
+# ⌘-clicks go through the app's event queue, as the pointer's do, on a link over the whole page.
 requires screen
 # Cra has to come to the front to have a key window; a WebKit page only takes a click in one.
 env CRA_TEST_BACKGROUND=0
 budget rss=1200 stalls50=40
 pace 0.5
-seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false,"backgroundTabsBelowCurrent":true}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"autoArchiveEnabled":false}
 cra://debug?windowSize=1200x800
 cra://debug?activate=1
 wait 1

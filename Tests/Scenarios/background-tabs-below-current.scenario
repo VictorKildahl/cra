@@ -1,12 +1,13 @@
-# Settings ▸ Links ▸ "Open background tabs below the current tab", off by default (GitHub #532): with it on, a link
-# ⌘-clicked or middle-clicked opens right below the tab it was clicked in, in click order, instead of at the top of
-# Today with every other new tab. The clicks go through the app's event queue, as the mouse's do; on the engine
+# A link ⌘-clicked or middle-clicked opens below the tab it was clicked in, in click order, as in Arc (GitHub #532),
+# instead of at the top of Today with every other new tab. Settings ▸ Links ▸ "Open background tabs below the current
+# tab", off by default, did this only when on; Arc has no such switch, and it is gone, so the seed no longer sets it.
+# The clicks go through the app's event queue, as the mouse's do; on the engine
 # these tabs come from Chromium's new pages (popupHostForURL). The slot is CraCore's (LinkTabPlacementTests).
 # promise: #532
 budget rss=1200 stalls50=40
 pace 0.5
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "backgroundTabsBelowCurrent": true}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=source

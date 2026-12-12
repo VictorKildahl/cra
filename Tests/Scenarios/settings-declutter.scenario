@@ -84,8 +84,8 @@ cra://debug?settingsRows=behavior&find=Share Favorites across Spaces|Show a toas
 expect-log settings rows behavior: Share Favorites across Spaces=shown, Show a toast when tabs are archived=shown, Fade tabs that aren’t loaded=shown, Reset pinned tabs when Cra opens=shown, Websites that open links=shown, Full-screen videos in their own Space=shown$
 cra://debug?settingsPane=tabs/newTabs
 wait 1
-cra://debug?settingsRows=newtabs&find=New tabs at the top|New Tab button above tabs|Open background tabs below the current tab
-expect-log settings rows newtabs: New tabs at the top=shown, New Tab button above tabs=shown, Open background tabs below the current tab=shown$
+cra://debug?settingsRows=newtabs&find=New tabs at the top|New Tab button above tabs|Switch to links opened in new tabs
+expect-log settings rows newtabs: New tabs at the top=shown, New Tab button above tabs=shown, Switch to links opened in new tabs=shown$
 
 # System: About holds updates and the rest of Cra opening and quitting; Environment the page engines past General's, and memory.
 cra://debug?settingsPane=system/about

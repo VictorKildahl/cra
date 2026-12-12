@@ -1,7 +1,8 @@
 # A link ⌘-clicked in a tab of a Tidy Tabs group opens in that group (Discord, EPIC Cy, 1 Dec 2026): with "Open
-# background tabs below the current tab" off (the default) it went to the top of Today, out of the group. It now goes
-# where new tabs go inside the group, its top. The slot is CraCore's (LinkTabPlacementTests); the fake model groups
-# tabs by site. The click goes through the app's event queue, as the mouse's does (popupHostForURL on the engine).
+# background tabs below the current tab" off (the default then) it went to the top of Today, out of the group. It now
+# goes below its tab in the group, after the tab's list, as in Arc (#532). The slot is CraCore's (LinkTabPlacementTests);
+# the fake model groups tabs by site. The click goes through the app's event queue, as the mouse's does
+# (popupHostForURL on the engine).
 env CRA_TIDY_FAKE_MODEL=1
 seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"tidyTabs":true}
 seed windows.json {"sidebarWidth":347}
@@ -33,7 +34,7 @@ cra://debug?clickAt=760,400&mods=1048576
 expect-log n=linked HTTP
 wait 1
 cra://debug?todayOrder=clicked
-expect-log today order clicked: .*\{\S+n=linked , \S+n=shop2 , \S+n=shop1\}
+expect-log today order clicked: .*\{\S+n=shop2 , \S+n=shop1 , \S+n=linked\}
 reject-log today order clicked: \S+n=linked \|
 cra://debug?selectedTab=end
 expect-log selected tab end: \S+n=shop1$

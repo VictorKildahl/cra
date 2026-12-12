@@ -3186,7 +3186,7 @@ enum StoreTests {
         let store = AppComposition(clock: ManualScheduler()).store
         let sid = store.createSpace(title: "Closed opener", emoji: "🔗", focus: false).id
         guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Closed opener") }
-        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        // What BrowserManager does with a ⌘-click.
         func click(from tab: UUID, _ url: String) -> SidebarItem? {
             guard let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true) else { return nil }
             return store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: tab)
@@ -3209,7 +3209,7 @@ enum StoreTests {
         let sid = store.createSpace(title: "Pinned links", emoji: "📌", focus: false).id
         guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Pinned links") }
         let p = store.createTab(url: "https://pinned.example/", in: sid, pinned: true, select: false)
-        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        // What BrowserManager does with a ⌘-click.
         func click(from tab: UUID, _ url: String) -> UUID {
             let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true)
             return store.createTab(url: url, in: sid, select: false, parent: slot?.parent, index: slot?.index, referrer: tab).id

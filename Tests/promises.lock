@@ -1108,10 +1108,10 @@
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTabInAFolderGetsItsSlotInTheFolder  9a2b0dca7861
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aTodayTabsLinkGoesRightBelowIt  a6bc1f337c9b
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::laterLinksGoAfterTheOnesTheSourceOpenedBefore  7589c3bf1124
+#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::oldSettingsFilesLoadWithoutTheSwitch  b13c37a230ce
 #532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::outsideTodayThereIsNoSlot  6bef99d73214
-#532   Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::theSettingIsOffByDefault  e20d26a93b83
-#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  83ed42a1c9bd
-#532   Tests/Scenarios/background-tabs-below-current.scenario  870f24656b87
+#532   Tests/BrowserManagerLifecycleTests.swift::backgroundTabsBelowCurrentCase  244960022f73
+#532   Tests/Scenarios/background-tabs-below-current.scenario  2ac5831191ce
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::covered  5dce52db57cb
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::pageHostWindowInFrontIsTheWindowsOwn  28fe34a47445
 #533   Packages/CraCore/Tests/CraCoreTests/WindowCoverageTests.swift::summaryNamesWhatIsOverIt  adec95d4f616
@@ -2499,7 +2499,7 @@
 #1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::eachKindOfLinkHasItsWords  ff2bee038ebd
 #1103  Packages/CraCore/Tests/CraCoreTests/LinkHandlerSitesTests.swift::rowsFromTheEngineReadAsSites  d38b2cbd3fe1
 #1103  Tests/Scenarios/link-handler-sites.scenario  62b1864429ee
-#1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  88076a1bc85e
+#1106  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::aForegroundPopupTabGoesBelowItsSource  69512e4598ad
 #1106  Tests/Scenarios/popup-tab-below-source.scenario  5a6a40b31c9d
 #1107  Tests/FloatingSidebarTests.swift::windowButtonGroup  5e6daf09d8e2
 #1107  Tests/Scenarios/window-buttons-colour.scenario  b3c06ee256ed

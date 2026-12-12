@@ -59,12 +59,10 @@ public struct BlockedPopups: Equatable, Sendable {
 
     // MARK: Opening them
 
-    /// One picked pop-up as Cra opens it: a tab from the page, placed as a link the page opened.
+    /// One picked pop-up as Cra opens it: a tab from the page, placed as a link the page opened, below the page after
+    /// the page's list (`LinkTabPlacement.belowSource`).
     public struct Opening: Equatable, Sendable {
         public let popup: Popup
-        /// Below the page, after the page's list (`LinkTabPlacement.belowSource`): true with
-        /// `backgroundTabsBelowCurrent` on, one pop-up alone too; false with it off, straight below the page.
-        public let afterEarlierLinks: Bool
         /// The first one picked, opened in front; the others open behind the page.
         public let shown: Bool
     }
@@ -73,26 +71,20 @@ public struct BlockedPopups: Equatable, Sendable {
     /// read in the page's order wherever they land, side by side, with the first one shown.
     ///
     /// Each is placed as a link the page opens behind it, the shown one too, so the run stays
-    /// together: as a link opened in front, the shown one went straight below the page and the
-    /// others after the page's earlier links. That is below the page in Today, after the page's
-    /// list with `backgroundTabsBelowCurrent` (Settings ▸ Links, #532), one pop-up alone too, as
-    /// a link opened in front goes, and straight below it without. A pinned tab's or a favorite's
-    /// (`pinnedPage`) line up in Today after the page's list with the setting on, the first one
-    /// where new tabs go. When the page has no slot below it otherwise (`pageHasSlot`: a pinned
-    /// tab, a favorite, a live folder's) or a route sends the address to another space
+    /// together: below the page in Today, after the page's list, one pop-up alone too, as a link
+    /// opened in front goes (#532). A pinned tab's or a favorite's (`pinnedPage`) line up in Today
+    /// after the page's list, the first one where new tabs go. When the page has no slot below it
+    /// otherwise (`pageHasSlot`: a live folder's) or a route sends the address to another space
     /// (`routedSpace`, #868), they go where new tabs go in the Today of the page's space or the
     /// route's: the top with `newTabsAtTop`, the bottom without.
     ///
-    /// A tab that goes to a fixed place (straight below the page, the top of Today) pushes the
-    /// ones before it down, so those open last first; one that goes after the ones before it
-    /// opens first to last.
-    public static func openings(_ picked: [Popup], backgroundTabsBelowCurrent: Bool, pageHasSlot: Bool, pinnedPage: Bool = false,
+    /// A tab that goes to a fixed place (the top of Today) pushes the ones before it down, so
+    /// those open last first; one that goes after the ones before it opens first to last.
+    public static func openings(_ picked: [Popup], pageHasSlot: Bool, pinnedPage: Bool = false,
                                 newTabsAtTop: Bool, routedSpace: (String) -> UUID?) -> [Opening] {
-        let afterEarlierLinks = backgroundTabsBelowCurrent
         let tabs = picked.enumerated().map { (index, popup) in
-            let belowPage = routedSpace(popup.url) == nil && (pageHasSlot || (pinnedPage && afterEarlierLinks))
-            return (opening: Opening(popup: popup, afterEarlierLinks: afterEarlierLinks, shown: index == 0),
-                    pushedDown: belowPage ? !afterEarlierLinks : newTabsAtTop)
+            let belowPage = routedSpace(popup.url) == nil && (pageHasSlot || pinnedPage)
+            return (opening: Opening(popup: popup, shown: index == 0), pushedDown: !belowPage && newTabsAtTop)
         }
         let firstToLast = tabs.filter { !$0.pushedDown }, lastFirst = tabs.filter { $0.pushedDown }.reversed()
         return (firstToLast + lastFirst).map { $0.opening }

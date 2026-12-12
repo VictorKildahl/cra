@@ -469,7 +469,6 @@ enum BrowserManagerLifecycleTests {
         await widevineFailureCase()
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
-        tidyGroupLinkCase()
         optionShiftClickInGroupCase()
         linkRouteCase()
         backgroundPageStartsHiddenCase()
@@ -1148,12 +1147,11 @@ enum BrowserManagerLifecycleTests {
     }
 
     // promise: #532
-    /// Settings ▸ Links ▸ "Open background tabs below the current tab" decides where a link's background tab goes,
-    /// read at each click, and off by default (Victor, 18 and 30 Nov 2026; PR #953 asked for Arc's on). Off, a
-    /// ⌘-click or middle click (Chromium's new page) goes where new tabs go, and Open Link in New Tab straight
-    /// under its page. On, both go below the page after the tabs it opened before. A tab opened in front (a
-    /// target=_blank click, window.open, ⇧⌘-click) goes below its page after the tabs it opened before either way, as
-    /// Arc 1.175 puts every tab a page opens (#1106).
+    /// A link's tab goes below its page, after the page's list, as Arc 1.175 puts every tab a page opens: a ⌘-click or
+    /// middle click (Chromium's new page), Open Link in New Tab behind the page, and a tab opened in front (a
+    /// target=_blank click, window.open, ⇧⌘-click, #1106). Settings ▸ Links ▸ "Open background tabs below the current
+    /// tab", off by default (Victor, 18 and 30 Nov 2026), sent the first where new tabs go and the second straight under
+    /// its page. Arc and Dia have no such switch, and it is gone.
     @MainActor
     private static func backgroundTabsBelowCurrentCase() {
         let store = SidebarStore()
@@ -1166,83 +1164,24 @@ enum BrowserManagerLifecycleTests {
         func opened(_ url: String) -> (parent: UUID?, index: Int?)? {
             store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
         }
-        expect(!store.settings.backgroundTabsBelowCurrent, "off by default, as Victor asked")
 
-        _ = manager.browser(page, popupHostForURL: "https://example.test/off-click", inBackground: true)
-        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-click").map { $0.parent == nil && $0.index == nil } == true,
-               "off: a ⌘-clicked link's tab goes where new tabs go")
-        manager.browser(page, requestsNewTabWithURL: "https://example.test/off-menu", inBackground: true)
-        expect(store.linkSlotRequests.last.map { $0.source == source && !$0.afterEarlierLinks } == true,
-               "off: Open Link in New Tab goes straight under its page, as before #532")
-
-        store.settings.backgroundTabsBelowCurrent = true
-        store.linkSlotRequests = []
-        _ = manager.browser(page, popupHostForURL: "https://example.test/on-click", inBackground: true)
+        _ = manager.browser(page, popupHostForURL: "https://example.test/click", inBackground: true)
         expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks,
-               "on: a ⌘-clicked link asks for the slot below its page, after the tabs it opened before")
-        expect(opened("https://example.test/on-click").map { $0.parent == below.parent && $0.index == below.index } == true,
-               "on: the ⌘-clicked link's tab is created in that slot")
-        manager.browser(page, requestsNewTabWithURL: "https://example.test/on-menu", inBackground: true)
-        expect(store.linkSlotRequests.last.map { $0.afterEarlierLinks } == true
-               && opened("https://example.test/on-menu").map { $0.parent == below.parent && $0.index == below.index } == true,
-               "on: Open Link in New Tab behind the page lines up after the earlier links too")
+               "a ⌘-clicked link asks for the slot below its page, after the page's list")
+        expect(opened("https://example.test/click").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "the ⌘-clicked link's tab is created in that slot")
+
+        store.linkSlotRequests = []
+        manager.browser(page, requestsNewTabWithURL: "https://example.test/menu", inBackground: true)
+        expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks
+               && opened("https://example.test/menu").map { $0.parent == below.parent && $0.index == below.index } == true,
+               "Open Link in New Tab behind the page lines up after the page's list too")
 
         store.linkSlotRequests = []
         _ = manager.browser(page, popupHostForURL: "https://example.test/front", inBackground: false)
         expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks
                && opened("https://example.test/front").map { $0.parent == below.parent && $0.index == below.index } == true,
-               "on: a tab opened in front goes below its page, after the tabs it opened before (#1106)")
-        store.linkSlotRequests = []
-
-        store.settings.backgroundTabsBelowCurrent = false
-        _ = manager.browser(page, popupHostForURL: "https://example.test/off-again", inBackground: true)
-        expect(store.linkSlotRequests.isEmpty && opened("https://example.test/off-again").map { $0.parent == nil } == true,
-               "turned off again, the next ⌘-click follows it")
-        _ = manager.browser(page, popupHostForURL: "https://example.test/off-front", inBackground: false)
-        expect(store.linkSlotRequests.count == 1 && store.linkSlotRequests[0].source == source && store.linkSlotRequests[0].afterEarlierLinks
-               && opened("https://example.test/off-front").map { $0.parent == below.parent && $0.index == below.index } == true,
-               "off: a tab opened in front goes below its page too, as in Arc (#1106)")
-        manager.closeAll()
-    }
-
-    /// A link from a tab in a Tidy Tabs group stays in the group (Discord, EPIC Cy, 1 Dec 2026): with "Open background
-    /// tabs below the current tab" off, a ⌘-click went to the top of Today, out of the group. A link opened in front
-    /// (a target=_blank click, ⇧⌘-click) joins it too. With the setting on, the slot below the source wins, and that
-    /// is in the group already (LinkTabPlacementTests).
-    @MainActor
-    private static func tidyGroupLinkCase() {
-        let store = SidebarStore()
-        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
-        let source = store.createTab(url: "https://example.test/grouped").id
-        manager.show(source, focus: false)
-        let page = manager.runtime(for: source)!.browser
-        let group = SidebarStore.LinkSlot(parent: UUID(), index: 0)
-        store.tabGroupSlot = group
-        func opened(_ url: String) -> (parent: UUID?, index: Int?)? {
-            store.items.values.first { $0.tab?.url == url }.flatMap { store.createdAt[$0.id] }
-        }
-        func inGroup(_ url: String) -> Bool { opened(url).map { $0.parent == group.parent && $0.index == group.index } == true }
-
-        _ = manager.browser(page, popupHostForURL: "https://example.test/cmd-click", inBackground: true)
-        expect(store.tabGroupSlotRequests == [source] && inGroup("https://example.test/cmd-click"),
-               "a ⌘-clicked link's tab goes into its source's Tidy group")
-        _ = manager.browser(page, popupHostForURL: "https://example.test/blank-target", inBackground: false)
-        expect(inGroup("https://example.test/blank-target"), "a link opened in front joins the group too")
-
-        store.tabGroupSlot = nil
-        _ = manager.browser(page, popupHostForURL: "https://example.test/loose", inBackground: true)
-        expect(opened("https://example.test/loose").map { $0.parent == nil && $0.index == nil } == true,
-               "a source in no group: where new tabs go, as before")
-
-        store.tabGroupSlot = group
-        store.settings.backgroundTabsBelowCurrent = true
-        let below = SidebarStore.LinkSlot(parent: UUID(), index: 3)
-        store.linkSlot = below
-        _ = manager.browser(page, popupHostForURL: "https://example.test/below", inBackground: true)
-        expect(opened("https://example.test/below").map { $0.parent == below.parent && $0.index == below.index } == true,
-               "with the setting on, the slot below the source wins")
-        store.settings.backgroundTabsBelowCurrent = false
-        store.linkSlot = nil
+               "a tab opened in front goes below its page, after the page's list (#1106)")
         manager.closeAll()
     }
 

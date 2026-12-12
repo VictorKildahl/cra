@@ -4696,13 +4696,13 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   TidyButton + SquiggleLayer + BroomGlyph (Cra's own drawing of the broom), GroupHeaderRowView. ⌘Z undoes the
   last tidy until a tab closes or a header is used. Measured on Cra: amplitude 2.97 pt, +0.52 rad a frame,
   ramps 0.38 s.
-- Cra (Discord, EPIC Cy, 1 Dec 2026): a link from a tab in a group (⌘-click, middle click, target=_blank) opens in
-  that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
-  of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
-  there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
-  With Settings ▸ Design ▸ Sidebar ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
-  any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens it: its top
-  or its end, as "New tabs at the top" says; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
+- Cra (Discord, EPIC Cy, 1 Dec 2026): a link from a tab in a group (⌘-click, middle click, target=_blank) went to the
+  top of Today, out of the group. Arc opens a link's tab below its source (#532), so it stays in the group there, and
+  Cra now does the same: below its tab, after the tab's list, in any group in Today at any depth, a group a person made
+  or a ⌘-click group too; scenarios `tidy-group-links` and `tab-group-link-end`. While "Open background tabs below the
+  current tab" (now gone) was off, such a link went where new tabs go in the group instead, its top or its end
+  (`LinkTabPlacement.inTabGroup`, and with Settings ▸ Design ▸ Sidebar ▸ "Open folders on cards" on `inGroup`, after
+  Dia, 2 Dec 2026).
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
   group, whether a header can be dragged, and the arrow Arc sometimes draws before "Clear" (offline copy).
 - [O static, Arc 1.173.1, 16 Nov 2026, `strings` on the arm64 binary] Next to `createUnpinnedTabGroups()` sit the
@@ -6151,9 +6151,10 @@ denied except localhost), a lab page at http://127.0.0.1 in Today between two ot
 page and pressed with posted Return / ⇧⌘Return / ⌘Return, beacons to a local server, sidebar captures after each.
 - [O live] Every tab the page opened went below it, after the tabs it had opened before, in the order opened:
   target=_blank (selected), window.open('', '') from a click (selected, `window.opener` set), ⇧⌘-click (selected),
-  ⌘-click (background). Going back to the page in between didn't restart the run. Cra (#1106):
-  LinkTabPlacement.popupSlots puts a tab in front below its source after its earlier links whatever "Open background
-  tabs below the current tab" says; ⌘-click and middle click follow that setting (off by default, Victor's #532 call).
+  ⌘-click (background). Going back to the page in between didn't restart the run. Cra (#1106, #532):
+  LinkTabPlacement.popupSlots puts every tab a page opens, in front or behind it, below its source after the source's
+  list. ⌘-click and middle click followed "Open background tabs below the current tab" (off by default, Victor's #532
+  call) until that switch went, as Arc has none.
 - [O live] ⌘Q with a page holding a typed draft (beforeunload): "Leave site? Changes that you made may not be saved."
   Cancel / OK. Cancel kept Arc running; a second ⌘Q with no input in between asked again (beforeunload ran again),
   and Arc ▸ Quit Arc a third time too; OK quit. Cra (#1090): the quit keeps Chrome's DevTools pipe and asks again.
