@@ -3335,6 +3335,9 @@
 #1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::uncreatedAndClosedPagesTakePrecedenceAndHaveMessages  10227ad6f1de
 #1554  Tests/BrowserManagerLifecycleTests.swift::uncommittedLoadSkipsCapturesCase  7cd170d3a1cc
 #1554  Tests/Scenarios/mcp-screenshot-uncommitted-page.scenario  95290d4534af
+#1560  Packages/CraCore/Tests/CraCoreTests/PageTitleAfterLoadTests.swift::aPageWithoutATitleDropsThePagesBefore  da700d163ffe
+#1560  Packages/CraCore/Tests/CraCoreTests/PageTitleAfterLoadTests.swift::onlyAPageThatToldNothingIsAsked  f97c0bafdbc6
+#1560  Tests/Scenarios/pinned-away-shows-page-title.scenario  af0eaeec1475
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -42,6 +42,8 @@ final class TabRuntime {
     var progress: Double = 0
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
+    /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
+    var titleSinceDocumentStarted = true
     /// Whether a title the page sets now names the tab: not the error page's (ErrorPageTitle).
     var errorPageTitle = ErrorPageTitle()
     /// The toolbar's colour as read off the page (ToolbarSampler), "" until read.
@@ -1724,6 +1726,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
+        runtimes[id]?.titleSinceDocumentStarted = true
         // The error page's title is the failed page's host: the row shows it, and the tab keeps the last page's name,
         // as in Arc.
         store.updateTab(id, title: title, errorPage: runtimes[id]?.errorPageTitle.namesTab == false)
@@ -2284,6 +2287,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
             browser.mainDocumentStarted()
+            runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
             // A new document has the page's own words (#1201).
@@ -2538,6 +2542,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
+        askTitleAfterLoad(id, browser)
         guard !browser.isIncognito else { return }
         // The profile's extensions are up: imported Web Store copies become store installs (#203).
         ExtensionStore.shared.installFromWebStore(using: browser, profile: store.profileDirectoryName(item: id))
@@ -2545,6 +2550,26 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         ExtensionStore.shared.reconcileShared(profile: store.profileDirectoryName(item: id), using: browser)
         if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser) }
         store.recordVisit(url: url, title: title.isEmpty ? (store.item(id)?.tab?.savedTitle ?? "") : title, profile: store.profileID(item: id))
+    }
+
+    /// A page that loaded without reporting a title names the tab by its own `document.title` (#1560): one without a
+    /// title doesn't keep the page before's name. Chromium's pages only; WebKit reports every page's title.
+    private func askTitleAfterLoad(_ id: UUID, _ browser: CraBrowser) {
+        guard !(browser is WebKitBrowser), let rt = runtimes[id],
+              PageTitleAfterLoad.asks(titleSinceDocumentStarted: rt.titleSinceDocumentStarted, errorPage: !rt.errorPageTitle.namesTab) else { return }
+        rt.titleSinceDocumentStarted = true
+        let url = browser.currentURL
+        let params = #"{"expression":"document.title","returnByValue":true}"#
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+            let document = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                .flatMap { ($0["result"] as? [String: Any])?["value"] as? String }
+            DispatchQueue.main.async {
+                guard let self, let browser, browser.currentURL == url, self.tabID(of: browser) == id,
+                      let title = PageTitleAfterLoad.title(document: document, saved: self.store.item(id)?.tab?.savedTitle ?? "") else { return }
+                self.store.updateTab(id, title: title)
+                self.delegate?.browserManagerDidUpdate(id)
+            }
+        }
     }
 
     /// A restored tab's extension page, asked for before --load-extension loaded the extension,
