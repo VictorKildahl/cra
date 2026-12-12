@@ -1376,8 +1376,7 @@ final class MCPPage {
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
         var elements: [[String: Any]] = []
-        var bytes = 0
-        var truncated = false
+        var budget = MCPSnapshotBudget()
         func emit(_ index: Int, depth: Int) throws {
             let nodes = trees[index]
             let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in
@@ -1394,7 +1393,7 @@ final class MCPPage {
                 if suppressed.insert(id).inserted { descendants += byID[id]?["childIds"] as? [String] ?? [] }
             }
             for node in nodes where node["ignored"] as? Bool != true {
-                if truncated { return }
+                if budget.cutoff != nil { return }
                 if let id = node["nodeId"] as? String, suppressed.contains(id) { continue }
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
                 if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
@@ -1414,8 +1413,8 @@ final class MCPPage {
                 let keep = (!interactive || Self.interactiveRoles.contains(role))
                     && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
                 if keep {
-                    bytes += try JSONSerialization.data(withJSONObject: row).count
-                    if elements.count >= 600 || bytes > 120_000 { truncated = true; return }
+                    let rowBytes = try JSONSerialization.data(withJSONObject: row).count
+                    guard budget.accept(rowBytes: rowBytes) else { return }
                     elements.append(row)
                 }
                 if let backend, let inner = frameTrees[backend] { try emit(inner, depth: depth + 1) }
@@ -1424,9 +1423,10 @@ final class MCPPage {
         try emit(0, depth: 0)
         let after = try await cdp.frame()
         guard after["loaderId"] as? String == document else { throw MCPCDP.Failure(message: "Document changed during snapshot. Take a new snapshot.") }
-        var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": truncated,
+        var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": budget.cutoff != nil,
                                      "frames": trees.count - 1, "contentTrust": "untrusted", "document": document]
-        if truncated { result["hint"] = "Cut off at 600 elements. Narrow it with interactive=true (controls and headings) or query (words of a name)." }
+        if let reason = budget.cutoff { result["truncatedBy"] = reason.rawValue }
+        if let hint = budget.hint { result["hint"] = hint }
         return result
     }
 

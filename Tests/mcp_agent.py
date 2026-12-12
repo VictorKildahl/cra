@@ -244,6 +244,14 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 b'</script>'
             )
             return
+        if path in ("/snapshot-bytes", "/snapshot-elements"):
+            count, label = (300, "Long button label " * 27) if path == "/snapshot-bytes" else (601, "B")
+            buttons = "".join(f"<button>{i} {label}</button>" for i in range(count))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(f"<!doctype html>{buttons}".encode())
+            return
         name = path.lstrip("/") or "agent.html"
         page = fixtures / name
         if not page.is_file():
@@ -532,6 +540,19 @@ try:
     check("snapshot reaches open shadow roots", any(e["name"] == "Shadow button" for e in elements))
     check("snapshot includes same-site iframe content", snapshot["frames"] >= 1 and any(e["name"] == "Frame button" and e.get("frame") == 1 for e in elements))
     check("snapshot marks the cross-site iframe", any(e.get("crossSite") for e in elements))
+    check("untruncated snapshot omits truncatedBy and hint", snapshot["truncated"] is False and "truncatedBy" not in snapshot and "hint" not in snapshot, snapshot)
+    for limit in ("bytes", "elements"):
+        large = value(client.tool("tab_open", url=url + "/snapshot-" + limit, windowless=True))["tabId"]
+        value(client.tool("page_wait", tabId=large, selector="button"))
+        snap = value(client.tool("page_snapshot", tabId=large, interactive=True))
+        count = len(snap["elements"])
+        check(f"snapshot reports the {limit} cutoff", snap["truncated"] and snap.get("truncatedBy") == limit, snap.get("hint"))
+        if limit == "bytes":
+            check("long names hit the byte limit before the element cap",
+                  0 < count < 300 and f"120,000-byte limit after {count} elements" in snap["hint"], snap["hint"])
+        else:
+            check("short names still reach the element cap", count == 600 and "600 elements" in snap["hint"], snap["hint"])
+        value(client.tool("tab_close", tabId=large))
 
     value(client.tool("page_click", tabId=tab, ref=ref("Shadow button")))
     check("shadow DOM click by ref", "shadow click trusted=true" in events(tab))
