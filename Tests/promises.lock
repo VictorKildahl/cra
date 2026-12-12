@@ -3408,6 +3408,7 @@
 #1583  Tests/Scenarios/capture-keeps-sidebar-in.scenario  4b6f3aa88ae0
 #1584  Tests/Scenarios/app-menu-cheap-validation.scenario  60d2899386ad
 #1595  Tests/Scenarios/host-paints-active.scenario  0089a4c859fa
+#1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleStaysRegular  a4cf24108a3f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
