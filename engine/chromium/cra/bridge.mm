@@ -860,6 +860,59 @@ void MakeHostWindow(NSWindow* window) {
   NeverKeyOrMain(window);
 }
 
+// Chrome's bubbles over a page (Google's "Continue as" sign-in, Save password, a site's prompt) have the hidden host
+// window as their parent. On the Mac Chrome draws a bubble's buttons disabled while neither the bubble nor its parent
+// is active, and the host never is (NeverKeyOrMain): Google's blue "Continue as" button had grey text (GitHub #1595).
+// The host paints as active while the Cra window it rides along with (PageHost::FollowWindow) is key or main in the
+// active app, as Chrome's own window would be; behind another app the bubble's buttons go grey again, as Chrome's do.
+bool HostShouldPaintAsActive(NSWindow* host) {
+  NSWindow* cra = host.parentWindow;
+  return cra && NSApp.isActive && (cra.isKeyWindow || cra.isMainWindow);
+}
+
+std::vector<std::pair<NSWindow* __weak, std::unique_ptr<views::Widget::PaintAsActiveLock>>>& HostPaintLocks() {
+  static auto* locks =
+      new std::vector<std::pair<NSWindow* __weak, std::unique_ptr<views::Widget::PaintAsActiveLock>>>();
+  return *locks;
+}
+
+void UpdateHostsPaintAsActive() {
+  auto& locks = HostPaintLocks();
+  std::erase_if(locks, [](const auto& entry) {
+    NSWindow* host = entry.first;
+    return !host || !HostShouldPaintAsActive(host);
+  });
+  for (NSWindow* host in g_host_windows) {
+    if (!HostShouldPaintAsActive(host) ||
+        std::any_of(locks.begin(), locks.end(), [host](const auto& entry) { return entry.first == host; })) {
+      continue;
+    }
+    if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(host))) {
+      locks.emplace_back(host, widget->LockPaintAsActive());
+    }
+  }
+}
+
+void WatchKeyWindowsForHosts() {
+  static bool watching = false;
+  if (watching) {
+    return;
+  }
+  watching = true;
+  for (NSNotificationName name in @[
+         NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowDidBecomeMainNotification,
+         NSWindowDidResignMainNotification, NSApplicationDidBecomeActiveNotification,
+         NSApplicationDidResignActiveNotification
+       ]) {
+    [NSNotificationCenter.defaultCenter addObserverForName:name
+                                                    object:nil
+                                                     queue:nil
+                                                usingBlock:^(NSNotification*) {
+                                                  UpdateHostsPaintAsActive();
+                                                }];
+  }
+}
+
 // The DevTools frontend of a page of Cra's: the panel it shows, on load and on every switch, so ⌥⌘J and Network
 // tell a switch from a close (GitHub #138), as the CEF bridge's frontend hooks report it. And when the element
 // picker lets go (an element picked on the page, or Esc), the frontend asks for the keys: the click that picked
@@ -983,6 +1036,7 @@ class PageHost : public TabStripModelObserver {
     browser->GetTabStripModel()->AddObserver(this);
     MakeHostWindow(window());
     StopDrawing();
+    WatchKeyWindowsForHosts();
   }
 
   // The window is never seen, but on screen (a bubble Chrome anchors to it, an extension's popup, only shows over a
@@ -1015,6 +1069,7 @@ class PageHost : public TabStripModelObserver {
     [hidden setFrame:cra.frame display:NO];
     [cra addChildWindow:hidden ordered:NSWindowAbove];
     StopDrawing();
+    UpdateHostsPaintAsActive();
   }
 
   // Makes the blank page the active one, so a popup that opened in front leaves Chrome's window before Cra
@@ -5013,6 +5068,22 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
     views::View* view = PageHostBrowserView(browser);
     [hosts addObject:[NSString stringWithFormat:@"element=%d shown=%d", element ? 1 : 0,
                                                 (view && view->GetVisible()) ? 1 : 0]];
+  }
+  return hosts.count ? [hosts componentsJoinedByString:@"; "] : @"no host";
+}
+// "cra=<0|1> active=<0|1>" per profile's hidden Browser: whether the Cra window it rides along with is key or main in
+// the active app, and whether Chrome paints the hidden window (and so the bubbles on it) as active, for
+// cra://debug?hostPaintsActive= (GitHub #1595).
++ (NSString*)pageHostPaintsActiveReadout {
+  NSMutableArray<NSString*>* hosts = [NSMutableArray array];
+  for (auto& [profile, host] : Hosts()) {
+    NSWindow* window = host->window();
+    views::Widget* widget = window ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window)) : nullptr;
+    if (!widget) {
+      continue;
+    }
+    [hosts addObject:[NSString stringWithFormat:@"cra=%d active=%d", HostShouldPaintAsActive(window) ? 1 : 0,
+                                                widget->ShouldPaintAsActive() ? 1 : 0]];
   }
   return hosts.count ? [hosts componentsJoinedByString:@"; "] : @"no host";
 }

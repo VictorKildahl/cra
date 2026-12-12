@@ -1,0 +1,27 @@
+# promise: #1595
+# Chrome's bubbles over a page (Google's "Continue as" sign-in, Save password, a site's prompt) have a profile's hidden
+# Browser window as their parent. On the Mac Chrome draws a bubble's buttons disabled while neither the bubble nor its
+# parent is active, and that window never is: Google's blue "Continue as" had grey text (#5F6368 on #1A73E8). The hidden
+# window paints as active while Cra's window is in front, and stops, as Chrome's window does, when another app is.
+# It brings Cra forward and sends it behind, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=signin
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?hostPaintsActive=front
+expect-log host paints active front: cra=1 active=1$
+
+cra://debug?deactivate=1
+wait 1
+cra://debug?hostPaintsActive=behind
+expect-log host paints active behind: cra=0 active=0$
+
+cra://debug?activate=1
+wait 1
+cra://debug?hostPaintsActive=again
+expect-log host paints active again: cra=1 active=1$
