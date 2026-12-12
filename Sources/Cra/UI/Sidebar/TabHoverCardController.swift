@@ -219,11 +219,7 @@ final class TabHoverCardController {
 }
 
 /// The card's window: borderless and never key, a child of the row's window so it moves and hides with it.
-private final class TabHoverCardPanel: NSPanel {
-    /// Room round the card for its shadow.
-    static let margin: CGFloat = 24
-    private let card = NSView()
-    private let growsFromRight: Bool
+private final class TabHoverCardPanel: HoverCardPanel {
     private let tones: TabHoverCardTones
     private var buttons: [TabHoverCard.Slot.Kind: SidebarGlyphButton] = [:]
     /// Each button with its centre's distance from the card's left edge, placed on whole pixels by `place`.
@@ -233,16 +229,13 @@ private final class TabHoverCardPanel: NSPanel {
 
     init(title text: String, url: String, slots: [TabHoverCard.Slot], dark: Bool, growsFromRight: Bool,
          press: @escaping (TabHoverCard.Slot.Kind) -> Void) {
-        self.growsFromRight = growsFromRight
         tones = TabHoverCardTones(dark: dark)
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = false
-        level = .floating
-        acceptsMouseMovedEvents = true
-        becomesKeyOnlyIfNeeded = true
-        animationBehavior = .none
+        // Grow from the middle of the edge beside the sidebar.
+        super.init(anchor: CGPoint(x: growsFromRight ? 1 : 0, y: 0.5),
+                   opening: (TabHoverCardMotion.openScale, TabHoverCardMotion.openDuration),
+                   closing: (TabHoverCardMotion.closeScale, TabHoverCardMotion.closeDuration),
+                   onEnter: { TabHoverCardController.shared.pointerEnteredCard() },
+                   onExit: { TabHoverCardController.shared.pointerLeftCard() })
         // The name, two lines at most, cut at the end of the second. A label draws its text 2 pt in from its frame.
         let font = NSFont.systemFont(ofSize: TabHoverCardMetrics.titleSize, weight: .semibold)
         let title = NSTextField(wrappingLabelWithString: text)
@@ -270,14 +263,8 @@ private final class TabHoverCardPanel: NSPanel {
         let lines = ceil(lineHeight * CGFloat(TabHoverCardMetrics.titleLines))
         let fit = NSRect(x: 0, y: 0, width: w - 2 * inset, height: .greatestFiniteMagnitude)
         let titleLines = (title.cell?.cellSize(forBounds: fit).height ?? 0) > lineHeight * 1.5 ? 2 : 1
-        let m = Self.margin
         let h = TabHoverCard.cardHeight(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
-        let root = TabHoverCardTrackingView()
-        root.wantsLayer = true
-        contentView = root
-        setContentSize(NSSize(width: w + 2 * m, height: h + 2 * m))
-        card.frame = NSRect(x: m, y: m, width: w, height: h)
-        card.wantsLayer = true
+        setCardSize(NSSize(width: w, height: h))
         if let layer = card.layer {
             layer.cornerRadius = TabHoverCardMetrics.corner
             layer.cornerCurve = .continuous
@@ -291,8 +278,6 @@ private final class TabHoverCardPanel: NSPanel {
             layer.shadowPath = CGPath(roundedRect: card.bounds, cornerWidth: TabHoverCardMetrics.corner,
                                       cornerHeight: TabHoverCardMetrics.corner, transform: nil)
         }
-        root.addSubview(card)
-        root.cardRect = card.frame
         title.frame = NSRect(x: inset, y: h - TabHoverCardMetrics.titleTop - lines, width: w - 2 * inset, height: lines)
         card.addSubview(title)
         if let label = siteLabel {
@@ -336,17 +321,11 @@ private final class TabHoverCardPanel: NSPanel {
         return true
     }
 
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
-
-    /// The card on screen (the window is larger, for the shadow).
-    var cardFrame: NSRect { frame.insetBy(dx: Self.margin, dy: Self.margin) }
-
-    /// The card's top left corner at `p`, the card and its buttons on whole pixels of the screen the panel lands on
+    /// The card's top left corner at `point`, the card and its buttons on whole pixels of the screen the panel lands on
     /// (reviewing.md, "Pixel-aligned at 1x"): a 91 pt card centred on a row has its top on a half point, and a button's
     /// 28 pt square centred 18.5 pt above the bottom starts 4.5 pt up, both between two pixels at 1x.
-    func place(cardTopLeft p: NSPoint) {
-        setFrameTopLeftPoint(NSPoint(x: p.x - Self.margin, y: p.y + Self.margin))
+    override func place(cardTopLeft point: NSPoint) {
+        super.place(cardTopLeft: point)
         let scale = backingScaleFactor
         func px(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
         setFrameOrigin(NSPoint(x: px(frame.minX), y: px(frame.minY)))
@@ -356,73 +335,7 @@ private final class TabHoverCardPanel: NSPanel {
         }
     }
 
-    /// Grows from 80 % about the middle of the edge by the sidebar, fading in; ordered right above the row's window, so a
-    /// browser window in the background stays there (#758).
-    func open() {
-        if let parent { order(.above, relativeTo: parent.windowNumber) } else { orderFront(nil) }
-        guard let layer = card.layer else { return }
-        setAnchor(layer)
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        var animations: [CAAnimation] = [fade]
-        if !ReduceMotion.isOn {
-            let grow = CABasicAnimation(keyPath: "transform.scale")
-            grow.fromValue = TabHoverCardMotion.openScale
-            grow.toValue = 1
-            animations.append(grow)
-        }
-        let group = CAAnimationGroup()
-        group.animations = animations
-        group.duration = TabHoverCardMotion.openDuration
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        layer.add(group, forKey: "open")
-    }
-
-    func close(animated: Bool) {
-        parent?.removeChildWindow(self)
-        guard animated, let layer = card.layer else { orderOut(nil); return }
-        setAnchor(layer)
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in self?.orderOut(nil) }
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
-        fade.toValue = 0
-        let shrink = CABasicAnimation(keyPath: "transform.scale")
-        shrink.fromValue = 1
-        shrink.toValue = ReduceMotion.isOn ? 1 : TabHoverCardMotion.closeScale
-        let group = CAAnimationGroup()
-        group.animations = [fade, shrink]
-        group.duration = TabHoverCardMotion.closeDuration
-        group.timingFunction = CAMediaTimingFunction(name: .easeIn)
-        group.fillMode = .forwards
-        group.isRemovedOnCompletion = false
-        layer.add(group, forKey: "close")
-        CATransaction.commit()
-    }
-
-    private func setAnchor(_ layer: CALayer) {
-        let anchor = CGPoint(x: growsFromRight ? 1 : 0, y: 0.5)
-        let f = card.frame
-        layer.anchorPoint = anchor
-        layer.position = CGPoint(x: f.minX + anchor.x * f.width, y: f.minY + anchor.y * f.height)
-    }
-
     static func color(_ i: TabHoverCardTones.Ink) -> NSColor {
         NSColor(srgbRed: i.rgb.r, green: i.rgb.g, blue: i.rgb.b, alpha: i.alpha)
     }
-}
-
-/// Tells the controller when the pointer comes onto the card and leaves it.
-private final class TabHoverCardTrackingView: NSView {
-    var cardRect: NSRect = .zero { didSet { updateTrackingAreas() } }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: cardRect, options: [.mouseEnteredAndExited, .activeAlways], owner: self, userInfo: nil))
-    }
-
-    override func mouseEntered(with event: NSEvent) { MainActor.assumeIsolated { TabHoverCardController.shared.pointerEnteredCard() } }
-    override func mouseExited(with event: NSEvent) { MainActor.assumeIsolated { TabHoverCardController.shared.pointerLeftCard() } }
 }
