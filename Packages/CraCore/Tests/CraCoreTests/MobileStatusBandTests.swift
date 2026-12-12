@@ -31,6 +31,20 @@ struct MobileStatusBandTests {
         #expect(!MobileStatusBand.shown(hasPage: true, switching: true))
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/NNNN"))
+    func theBandTakesTheBrowseLoadersColour() {
+        let light = MobileStatusBand.fill(themeColor: "#000000", underPage: "#000000", over: "#FFFFFF")
+        let dark = MobileStatusBand.fill(themeColor: "#FFFFFF", underPage: "#FFFFFF", over: "#16151C")
+        #expect(light == "#FFFFFF")
+        #expect(dark == "#16151C")
+        #expect(light.map(MobileStatusBand.lightContent(fill:)) == false)
+        #expect(dark.map(MobileStatusBand.lightContent(fill:)) == true)
+        #expect(MobileStatusBand.fill(themeColor: "#000000", underPage: "#000000", incognito: true, over: "#FFFFFF")
+                == MobileStatusBand.incognitoFill)
+        #expect(MobileStatusBand.fill(themeColor: "#000000", underPage: "#FFFFFF", over: nil) == "#000000")
+        #expect(MobileStatusBand.fill(themeColor: nil, underPage: "#FFFFFF", over: nil) == "#FFFFFF")
+    }
+
     /// A tab's band in the row or a swipe: its page's colour once it has loaded, its picture's
     /// top before then, and whichever there is when the other is missing.
     @Test func aTabsBandComesFromItsPageOnceLoaded() {
