@@ -3418,6 +3418,7 @@ crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  fa664c0ff8c2
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
