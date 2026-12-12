@@ -69,9 +69,18 @@ enum MCPBridgeLaunchTests {
               !bridge.contains(["-needed_framework", "-Xlinker", framework]) else {
             print("FAIL: the CEF build must link Chromium Embedded Framework weakly for Cra --mcp"); return false
         }
-        let helper = manifest.linkerFlags(for: "CraHelper")
-        let stub = root.resolvingSymlinksInPath().appendingPathComponent("Sources/CraHelper/ChromiumEmbeddedFramework.tbd")
-        guard helper.contains(["-Xlinker", "-needed_library", "-Xlinker", stub.path]) else {
+        // SwiftPM keeps /private/tmp where Foundation can return /tmp. Resolve both directories
+        // the same way and keep the stub's name and the linker arguments exact.
+        func physicalPath(_ file: URL) -> String {
+            let folder = DataFolderPath.resolved(file.deletingLastPathComponent())
+            return folder.appendingPathComponent(file.lastPathComponent).path
+        }
+        let stub = root.appendingPathComponent("Sources/CraHelper/ChromiumEmbeddedFramework.tbd")
+        let helper = manifest.linkerFlags(for: "CraHelper").map { flag in
+            guard flag.hasPrefix("/"), flag.hasSuffix(".tbd") else { return flag }
+            return physicalPath(URL(fileURLWithPath: flag))
+        }
+        guard helper.contains(["-Xlinker", "-needed_library", "-Xlinker", physicalPath(stub)]) else {
             print("FAIL: CraHelper must still load Chromium Embedded Framework at launch"); return false
         }
         return true

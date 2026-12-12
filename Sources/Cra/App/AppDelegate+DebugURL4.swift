@@ -490,6 +490,14 @@ extension AppDelegate {
         // animations=<label>: every layer in Cra's windows with an animation attached (#1068).
         // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068). shadow= is whether
         // the window casts one, the system's or the drawn one; drawnShadow=<label> tells them apart.
+        // gpuMemory=<label>: "gpu memory <label>: <MB> MB", the GPU process's footprint, where a hidden tab's kept
+        // compositor held a window of buffers for good (cra-page-compositor.patch, #1068).
+        if let label = dict["gpuMemory"] {
+            var sampler = PerfProcessSampler()
+            let gpu = sampler.read().filter { $0.kind == .gpu }.compactMap(\.footprintBytes).reduce(0, +)
+            CraLog.note("gpu memory \(label): \(gpu / 1_048_576) MB")
+            return true
+        }
         if let label = dict["windowShadow"], let w = main.window {
             let casts = w.hasShadow || main.drawnShadow?.isShown == true
             CraLog.note("window shadow \(label): shadow=\(casts) opaque=\(w.isOpaque)")

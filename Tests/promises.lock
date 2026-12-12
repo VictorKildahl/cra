@@ -2438,6 +2438,7 @@
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theShadowReachesAsFarAsTheSystems  5cba6ed11c6d
 #1068  Tests/FloatingSidebarTests.swift::inFrontEventsBringTheMoves  afcdd3d38faf
 #1068  Tests/Scenarios/grain-too-faint-hidden.scenario  30e611e90df4
+#1068  Tests/Scenarios/hidden-tabs-give-gpu-back.scenario  9f63995b372a
 #1068  Tests/Scenarios/idle-window-no-animations.scenario  5b105fb3719a
 #1068  Tests/Scenarios/loading-still-in-background-window.scenario  a30477f63ff7
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
@@ -3448,7 +3449,7 @@ crash-helper-bare-launch Tests/Scenarios/helper-launched-bare.scenario  51681ccd
 crash-hidden-page-closed-in-callback Tests/Scenarios/hidden-page-closes-in-callback.scenario  3e9967b994ed
 crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStderr  28bfe7ac9a93
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
-crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  155e4dfc6a58
+crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  4ed9996b26d1
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
