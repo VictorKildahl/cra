@@ -395,7 +395,8 @@ enum PictureInPictureOverlayTests {
         let liftTime = 0.063
         let flickStep = 27.0
 
-        func checkSwipe(_ stepX: Double, _ stepY: Double, _ release: Release = .flick, crossingTo second: NSScreen? = nil) {
+        func checkSwipe(_ stepX: Double, _ stepY: Double, _ release: Release = .flick, corner pinned: PictureInPictureThrow.Corner? = nil,
+                        crossingTo second: NSScreen? = nil) {
             let (target, overlay) = pip()
             defer { close(target, overlay) }
             guard let view = overlay.contentView as? PictureInPictureOverlayView,
@@ -433,6 +434,8 @@ enum PictureInPictureOverlayTests {
                 let corner = PictureInPictureThrow.corner(for: aim, velocity: speed, in: display.visible)
                 let size = PictureInPictureLayout.size(start.size, movedFrom: PictureInPictureChrome.display(screen), onto: display)
                 goal = PictureInPictureLayout.frame(in: corner, size: size, on: display)
+                // A flick that stays on its display still goes to the exact corner the release asks for.
+                if destination == screen, let pinned { expect(corner == pinned, "the flick goes to the \(pinned) corner, not \(corner)") }
                 if let expectedScreen = second {
                     expect(screen != expectedScreen && destination == expectedScreen, "the flick projects onto the second display")
                 } else {
@@ -448,11 +451,11 @@ enum PictureInPictureOverlayTests {
 
         checkSwipe(-3, -2, .slow)
         checkSwipe(-26, -18, .held)
-        checkSwipe(0, flickStep)
-        checkSwipe(0, -flickStep)
-        checkSwipe(flickStep, 0)
-        checkSwipe(-flickStep, 0, .momentum)
-        checkSwipe(24, -23)
+        checkSwipe(0, flickStep, corner: .topRight)
+        checkSwipe(0, -flickStep, corner: .bottomRight)
+        checkSwipe(flickStep, 0, corner: .topLeft)
+        checkSwipe(-flickStep, 0, .momentum, corner: .topRight)
+        checkSwipe(24, -23, corner: .bottomLeft)
 
         // Measure the distance per step with the same samples and lift time, so the gesture
         // reaches a small, faraway display.
