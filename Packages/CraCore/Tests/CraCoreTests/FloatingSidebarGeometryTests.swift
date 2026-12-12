@@ -20,7 +20,9 @@ struct FloatingSidebarGeometryTests {
         #expect(!FloatingSidebarGeometry.shouldReveal(at: CGPoint(x: 22, y: 890.1), in: bounds))
     }
 
-    @Test func itComesOutOverAFullscreenPage() {
+    /// Over a video in full screen in the window too, as Arc 1.172.1 (#315); reported as unintended in #1547, kept.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/315"), .bug("https://github.com/VictorKildahl/cra/issues/1547"))
+    func itComesOutOverAFullscreenPage() {
         #expect(FloatingSidebarGeometry.mayReveal(sidebarShown: false, pageFullscreen: false))
         #expect(FloatingSidebarGeometry.mayReveal(sidebarShown: true, pageFullscreen: true))
         #expect(!FloatingSidebarGeometry.mayReveal(sidebarShown: true, pageFullscreen: false))
