@@ -1,0 +1,32 @@
+# Under Translucent sidebar, the glass card's colour overlay is kept far larger than the card (groundFrame) and clipped
+# by its corners, like its capture and floating material, instead of resizing with the card's bounds on every frame of
+# the open and fold animations (where it could trail the card's top edge).
+requires layer-backdrop its readouts are of the glass the CABackdropLayer path draws; the material path has none
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "nowPlayingStyle": "arc", "nowPlayingTint": "theme", "translucentSidebar": true}
+pace 0.5
+
+cra://debug?reduceTransparency=off
+cra://open?url=${ORIGIN}/now-playing.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"play()"}
+expect-log "value":"song:playing"
+cra://open?url=${PAGE}?n=other
+expect-log GET /page\.html\?n=other
+wait 3
+
+cra://debug?nowPlaying=state&label=folded
+expect-log Cra nowPlaying\[folded\] card arc h=33 glass cover=full overlay=[0-9]+x833$
+cra://debug?nowPlaying=open
+wait 1
+cra://debug?nowPlaying=state&label=open
+expect-log Cra nowPlaying\[open\] card arc h=66 glass cover=full overlay=[0-9]+x833$
+cra://debug?nowPlaying=fold
+wait 1
+cra://debug?nowPlaying=state&label=folded-again
+expect-log Cra nowPlaying\[folded-again\] card arc h=33 glass cover=full overlay=[0-9]+x833$
+cra://debug?nowPlaying=open
+wait 1
+cra://debug?nowPlaying=state&label=open-again
+expect-log Cra nowPlaying\[open-again\] card arc h=66 glass cover=full overlay=[0-9]+x833$
