@@ -495,6 +495,9 @@ final class MCPPage {
     }
 
     func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false, owner: UUID? = nil) async throws -> [String: Any] {
+        // A windowless agent page has no delegate to hear its commits: each call notes one, so a page that showed a
+        // document still has it to capture after the agent clicks a download link (#1554).
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -1019,7 +1022,7 @@ final class MCPPage {
 
     private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double) async throws {
         let deadline = ContinuousClock.now + .seconds(timeout)
-        while !browser.isClosed && !browser.hasCommittedLoad && (browser.isLoading || !browser.isCreated) {
+        while !browser.isClosed && !browser.hasCommittedDocument && (browser.isLoading || !browser.isCreated) {
             try cdp.check()
             if let dialog = MCPPage.dialog(of: browser) {
                 throw MCPCDP.Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
@@ -1029,12 +1032,18 @@ final class MCPPage {
             }
             try await Task.sleep(for: .milliseconds(25))
         }
+        try checkCaptureReady()
+    }
+
+    /// A page that never showed a document (a download or a 204 as its first load) can't be captured: Chromium never
+    /// answers and keeps the Mac's display awake (#1554). One that did keeps its document through a later download.
+    private func checkCaptureReady() throws {
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
         if let rejection = PageCaptureReadiness.explicitProblem(
             isCreated: browser.isCreated,
             isClosed: browser.isClosed,
             hasCommittedLoad: browser.hasCommittedLoad,
-            hasCommittedDocument: false,
-            allowsPriorDocument: false
+            hasCommittedDocument: browser.hasCommittedDocument
         ) {
             throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
         }
@@ -1153,15 +1162,7 @@ final class MCPPage {
                 expectedViewport: elementViewportCrop?.viewport,
                 currentViewport: elementViewportCrop == nil ? nil : { try await self.viewportState(cdp: cdp) },
                 capture: {
-                    if let rejection = PageCaptureReadiness.explicitProblem(
-                        isCreated: browser.isCreated,
-                        isClosed: browser.isClosed,
-                        hasCommittedLoad: browser.hasCommittedLoad,
-                        hasCommittedDocument: false,
-                        allowsPriorDocument: false
-                    ) {
-                        throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
-                    }
+                    try self.checkCaptureReady()
                     let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: captureTimeout)
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
