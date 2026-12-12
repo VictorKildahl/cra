@@ -259,6 +259,40 @@ the loop 6.7 times a second, and every wake woke the watchdog too), timer tolera
 instead of one more for a page that joins it, and making a new window's command bar, tab switcher, toast and find
 panels on first use (new window → first paint read 123–138 ms against 93–123).
 
+### Done 12 Dec 2026: a see-through window's shadow is drawn once (WindowServer's GPU 57 % → 11 %)
+
+The battery reports (#1068, #1402) came down to one cost, and it isn't Cra's own processes: macOS redraws the system
+shadow of a non-opaque window whenever anything else on the screen changes, and every space theme but the flat ones
+makes Cra's window non-opaque. Measured with WindowServer's `accumulatedGPUTime` (`ioreg -r -c AGXDeviceUserClient`)
+over 15 s, a 1700 × 1050 Cra window in front of another one playing a 120 fps animation (M-series, 2x display):
+
+| Cra in front | WindowServer GPU busy |
+|---|---|
+| opaque window (a fresh install's theme) | 12 % |
+| see-through window, system shadow (0.1.70) | 57 % |
+| the same, Power saving mode (no shadow) | 15 % |
+| the same, drawn shadow (this change) | 11 % |
+
+In a test app with nothing but windows, the same: a non-opaque window with the system shadow 37–48 %, without it 13 %,
+an opaque one with it 13 %, and a separate window holding a picture of the shadow 12–13 %. So a see-through window's
+shadow is now that picture (`WindowShadow.kind`, `DrawnShadowLook`, `DrawnWindowShadow`): a click-through child
+window ordered right under the browser window, whose layer holds a nine-part image of the system's shadow, made once
+per look, corner radius and scale and stretched to the window. The window server only places it. Its two looks (key
+window and not) were fitted to captures of the system's (alpha RMS 0.004 active, 0.003 inactive, continuous corners of
+`NSWindow._cornerRadius`, 16 pt on macOS 26), and on Cra's own window it reads RMS 0.007 against the system shadow,
+the window's own pixels unchanged (the shadow is cut out under it, so the see-through sidebar isn't darkened). Opaque
+windows, full screen and a live resize (where a picture would trail the window by a frame) keep the system's.
+`window-drawn-shadow.scenario` and its screen twin pin it.
+
+The engine itself is at Chrome's level, measured in the same round: 10 real sites in one window took 1.79 GB, 1.24 % CPU
+and 32 wake-ups/s idle against Chrome's 1.98 GB, 2.10 % and 25; hidden tabs get no animation frames and about one timer
+tick a second; the performance recorder costs nothing measurable.
+
+Left for a decision, as it changes the mechanism #1229's locked test pins: with the sidebar hidden and Cra in front, the
+floating sidebar samples the pointer 30 times a second (+27–33 wake-ups/s of the browser process, about 0.3 % CPU, and
+a window-server query each). The background path already waits for mouse events and runs a timer only while the pointer
+waits at the edge; the front could do the same.
+
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
 Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome browser per profile
