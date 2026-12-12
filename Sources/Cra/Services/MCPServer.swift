@@ -171,6 +171,13 @@ extension MCPServer {
         set { settings.pageGlow = newValue }
     }
 
+    /// Pages agents open come to the front as sidebar tabs (Settings ▸ AI ▸ Agents ▸ Show what agents do, #1557; off by
+    /// default): off, agents open them as they ask, a windowless page or a tab behind.
+    var showsWork: Bool {
+        get { settings.showsWork }
+        set { settings.showsWork = newValue }
+    }
+
     /// The pill only over the pages an agent works in, one per page (Settings ▸ AI ▸ Agents, Discussion #1123, off by
     /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
     /// so the next step shows the chosen one.
@@ -902,13 +909,43 @@ extension MCPServer {
             completion(MCPProtocol.content("Opening a tab requires an HTTP(S) URL and a normal browser window.", failed: true)); return
         }
         let captureNetwork = MCPNetworkLog.captureRequested(arguments)
-        if arguments["windowless"] as? Bool == true {
+        // Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557): the page comes to the front, a sidebar tab picked.
+        var arguments = arguments
+        let asked = MCPOpenInView.Open(windowless: arguments["windowless"] as? Bool == true, select: arguments["select"] as? Bool == true)
+        let opens = MCPOpenInView.open(windowless: asked.windowless, select: asked.select, clean: arguments["clean"] as? Bool == true,
+                                       showsWork: showsWork)
+        arguments["windowless"] = opens.windowless
+        arguments["select"] = opens.select
+        if opens != asked { arguments[Self.shownBySettings] = true }
+        if opens.windowless {
             openWindowlessTab(url: url, arguments: arguments, captureNetwork: captureNetwork, window: window,
                               owner: owner, app: app, canContinue: canContinue, completion: completion)
             return
         }
         openSidebarTab(url: url, splitWithID: splitWithID, arguments: arguments, captureNetwork: captureNetwork,
                        window: window, owner: owner, app: app, canContinue: canContinue, completion: completion)
+    }
+
+    /// The key openTab adds to the arguments when the user's setting, not the agent, put the page in front.
+    private static let shownBySettings = "\u{1}shownBySettings"
+
+    /// cra://debug?mcpOpen=<url>[&windowless=1][&select=1]: tab_open from a test agent, as an MCP call makes it, its reply
+    /// logged as "mcp open: windowless=… selected=… shown=…" and whether the new tab is the one in front (#1557).
+    func debugOpenTab(url: String, windowless: Bool, select: Bool) {
+        guard let app else { return }
+        let session = debugSessions["Test agent"] ?? UUID()
+        debugSessions["Test agent"] = session
+        var arguments: [String: Any] = ["url": url]
+        if windowless { arguments["windowless"] = true }
+        if select { arguments["select"] = true }
+        openTab(arguments, owner: session, app: app, canContinue: { true }) { [weak app] result in
+            let text = ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+            let reply = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+            let id = (reply["tabId"] as? String).flatMap(UUID.init(uuidString:))
+            let front = id.map { id in app?.mainWindows.contains { $0.selectedTabID == id } == true } ?? false
+            CraLog.note("mcp open: windowless=\(reply["windowless"] as? Bool == true ? 1 : 0) selected=\(reply["selected"] as? Bool == true ? 1 : 0) "
+                + "front=\(front ? 1 : 0) shown=\(reply["shownToUser"] == nil ? 0 : 1)")
+        }
     }
 
     private func openWindowlessTab(url: String, arguments: [String: Any], captureNetwork: Bool, window: MainWindowController,
@@ -1065,6 +1102,10 @@ extension MCPServer {
             let tab = app.store.createTab(url: url, in: space, select: select, window: window.windowID)
             tabID = tab.id
             reply = ["tabId": tab.id.uuidString, "status": "opened", "selected": select]
+        }
+        // Tell the agent why the page is in front, when it asked for one out of sight (#1557).
+        if arguments[Self.shownBySettings] as? Bool == true {
+            reply["shownToUser"] = "The user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do) opens agents' pages in front of them."
         }
         ownedTabs[owner, default: []].insert(tabID)
         if !captureNetwork {

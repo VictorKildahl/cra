@@ -2450,6 +2450,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let easel = EaselFiles.create()
             _ = store.createTab(url: easel.url, title: easel.title, select: true, window: main.windowID)
         case SafariEngineCommand.id: main.runSafariEngineCommand()
+        case ReplacePinCommand.id:
+            // The tab in front's page becomes its pinned page, as the context menu's Replace Pinned URL with Current (#1537).
+            if let id = main.selectedTabID { store.setPinnedHomeToCurrent(id) }
         case NewDocumentApp.commandID:
             // The profile's "New documents" app, in a new tab of the current space (#375).
             guard !main.isIncognito,

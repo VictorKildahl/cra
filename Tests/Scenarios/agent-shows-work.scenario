@@ -1,0 +1,22 @@
+# promise: #1557
+# Settings ▸ AI ▸ Agents ▸ Show what agents do (msilikale05, #1557). Off, as before: a page an agent opens is where it asked,
+# a windowless page or a tab behind the one the user is on. On: it comes to the front as a sidebar tab, picked, and the
+# reply tells the agent why. A clean page (an empty profile of the agent's own) stays windowless: it has no sidebar.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=mine
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?mcpShowsWork=off
+expect-log mcp shows work: off
+cra://debug?mcpOpen=${PAGE}?n=behind
+expect-log mcp open: windowless=0 selected=0 front=0 shown=0$
+cra://debug?mcpOpen=${PAGE}?n=hidden&windowless=1
+expect-log mcp open: windowless=1 selected=0 front=0 shown=0$
+cra://debug?mcpShowsWork=on
+expect-log mcp shows work: on
+cra://debug?mcpOpen=${PAGE}?n=asked-behind
+expect-log mcp open: windowless=0 selected=1 front=1 shown=1$
+cra://debug?mcpOpen=${PAGE}?n=asked-hidden&windowless=1
+expect-log mcp open: windowless=0 selected=1 front=1 shown=1$
+reject-log fault:

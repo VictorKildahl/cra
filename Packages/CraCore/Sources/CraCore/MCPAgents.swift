@@ -196,6 +196,9 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     /// What marks the sidebar's tabs and spaces an agent works in (Settings ▸ AI ▸ Agents, Discussion #1123): the face alone
     /// as before, or a ring, a tinted row, or a face on the space as well.
     public var sidebarMark: MCPAgentPresence.SidebarMark = .none
+    /// Pages agents open come to the front, as tabs in the sidebar, rather than out of sight (Settings ▸ AI ▸ Agents,
+    /// #1557, MCPOpenInView). Off, as before.
+    public var showsWork = false
     /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
     public var profileAccess = MCPProfileAccess()
 
@@ -214,7 +217,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark
+        case allowsScripts, allowsHistory, approvesAgents, agents, lingerSeconds, pageGlow, pillPerPage, agentCard, sidebarMark, showsWork
         case profiles, rememberedProfiles
     }
 
@@ -249,6 +252,8 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         pillPerPage = (try? c.decodeIfPresent(Bool.self, forKey: .pillPerPage)) ?? false
         agentCard = (try? c.decodeIfPresent(Bool.self, forKey: .agentCard)) ?? false
         sidebarMark = MCPAgentPresence.SidebarMark(saved: try? c.decodeIfPresent(String.self, forKey: .sidebarMark))
+        // A file from before #1557's switch: agents work out of sight, as before.
+        showsWork = (try? c.decodeIfPresent(Bool.self, forKey: .showsWork)) ?? false
         profileAccess = Self.decodeProfileAccess(c)
     }
 
@@ -263,6 +268,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         try c.encode(pillPerPage, forKey: .pillPerPage)
         try c.encode(agentCard, forKey: .agentCard)
         try c.encode(sidebarMark.rawValue, forKey: .sidebarMark)
+        try c.encode(showsWork, forKey: .showsWork)
         try encodeProfileAccess(&c)
     }
 

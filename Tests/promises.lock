@@ -3312,10 +3312,15 @@
 #1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
 #1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
+#1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
+#1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
+#1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd
 #1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
 #1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
 #1543  Tests/Scenarios/command-bar-manage-passwords.scenario  ee8df9a55e84
+#1544  Packages/CraCore/Tests/CraCoreTests/ReloadMenuRowsTests.swift::developerModeMenuStartsWithArcsRows  a34c00535e68
+#1544  Tests/Scenarios/dev-reload-menu.scenario  e359497f06f2
 #1545  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinksPeekHostsTheEnginesPage  90390db9dd50
 #1545  Tests/BrowserManagerLifecycleTests.swift::newTabLinkPageCase  fd289704c335
 #1545  Tests/Scenarios/pinned-peek-keeps-referrer.scenario  d768cecb1f54
@@ -3335,6 +3340,9 @@
 #1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::uncreatedAndClosedPagesTakePrecedenceAndHaveMessages  10227ad6f1de
 #1554  Tests/BrowserManagerLifecycleTests.swift::uncommittedLoadSkipsCapturesCase  7cd170d3a1cc
 #1554  Tests/Scenarios/mcp-screenshot-uncommitted-page.scenario  95290d4534af
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::anMcpJsonFromBeforeTheSwitchKeepsAgentsOutOfSight  a4281445ed4e
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::withTheSwitchOnAnAgentsPagesComeToTheFront  23110e76d8d2
+#1557  Tests/Scenarios/agent-shows-work.scenario  e4751b80e5be
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aNewExtensionsPageOpensOncePerAddress  de1f4d708ab4
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aProfileThatLoadsLaterHasItsOwnTenSeconds  68b13a2e8a85
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::whatThePersonAsksAnExtensionForIsKept  956cf274f5f8

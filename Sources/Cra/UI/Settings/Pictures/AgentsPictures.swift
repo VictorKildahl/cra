@@ -140,6 +140,22 @@ enum AgentsArt {
         }
     }
 
+    /// Show what agents do: the agent's page in front, its face at work on it, and an eye.
+    static var showsWork: some View {
+        ArtCanvas(tint: .mint) {
+            ArtWindow(tint: .mint, width: 74, height: 48, rows: 4, selected: 2) {
+                ZStack(alignment: .topLeading) {
+                    ArtLines(count: 4, width: 34, height: 1.8, spacing: 2.3).at(4, 5)
+                    ArtAgentFace(size: 9).at(22, 22)
+                }
+            }
+            .at(7, 4)
+            ArtSymbol(name: "eye.fill", size: 9, color: ArtTint.mint.ink, weight: .bold)
+                .padding(3).background(Circle().fill(Color.white)).artLift(1)
+                .at(64, 30)
+        }
+    }
+
     /// Show the pill only on pages the agent works in: the agent's page with its pill, and a page beside it with none.
     static var pillPerPage: some View {
         ArtCanvas(tint: .sky) {

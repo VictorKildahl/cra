@@ -308,6 +308,15 @@ extension AppDelegate {
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpPill=close|takeover: a click on the × of the pill over the focused tab, or ⌘. there.
         if let part = dict["mcpPill"] { main.pressAgentPill(part); return true }
+        // mcpShowsWork=on|off: Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557). mcpOpen=<url>[&windowless=1][&select=1]:
+        // tab_open from a test agent, its reply logged (MCPServer.debugOpenTab).
+        if let v = dict["mcpShowsWork"] {
+            MCPServer.shared.showsWork = v == "on"
+            CraLog.note("mcp shows work: \(MCPServer.shared.showsWork ? "on" : "off")"); return true
+        }
+        if let url = dict["mcpOpen"] {
+            MCPServer.shared.debugOpenTab(url: url, windowless: dict["windowless"] == "1", select: dict["select"] == "1"); return true
+        }
         // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
         // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
         // Without tab=, a step that names no tab (tab_open).

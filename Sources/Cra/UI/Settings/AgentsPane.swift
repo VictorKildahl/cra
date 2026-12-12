@@ -146,6 +146,13 @@ struct AgentsPane: View {
                               isOn: Binding(get: { server.pageGlow }, set: { server.pageGlow = $0 }), enabled: on) {
                 AgentsArt.glow
             }
+            SettingsCardDivider()
+            // #1557 (msilikale05): off, agents work out of sight, as before.
+            SettingsSwitchRow("Show what agents do",
+                              detail: "Pages an agent opens come to the front as tabs in the sidebar, so you see it work. Off, it works in pages you don’t see.",
+                              isOn: Binding(get: { server.showsWork }, set: { server.showsWork = $0 }), enabled: on) {
+                AgentsArt.showsWork
+            }
             // Discussion #1123's marks (Toni Biočić), each its own setting, off until turned on: with them off, as before.
             SettingsCardDivider()
             SettingsSwitchRow("Show the pill only on pages the agent works in",

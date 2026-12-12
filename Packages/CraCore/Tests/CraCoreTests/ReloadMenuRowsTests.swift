@@ -19,3 +19,14 @@ struct ReloadMenuRowsTests {
         ])
     }
 }
+
+/// Arc's Developer Mode ⌄ menu (ryansegal1, #1544, from Arc): Reload, Refresh (Ignore Cache), then Clear Cookies and
+/// Refresh. Cra's starts with those rows, the cookies one first under them.
+struct ReloadMenuArcRowsTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1544"))
+    func developerModeMenuStartsWithArcsRows() {
+        let rows = ReloadMenuRows.shown(developerMode: true)
+        #expect(rows.first == ["reload", "hardReload"])
+        #expect(rows.dropFirst().first?.first == "clearCookies")
+    }
+}
