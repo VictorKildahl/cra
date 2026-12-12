@@ -1,4 +1,4 @@
-# The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ Agents ▸ Glow on the page an
+# The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ AI ▸ Agents ▸ Glow on the page an
 # agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
 # comes in with the pill over the agent's tab, exactly over its pane (its toolbar too, when the window shows one),
 # brightens at the agent's next step, goes when another tab comes to the front (at once, not fading over that page),

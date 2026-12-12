@@ -322,7 +322,7 @@ struct MCPAgentPresenceTests {
         #expect(pill.go(to: inbox) == "face: Claude Code is clicking “Result”")
     }
 
-    /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123): a pill per tab the
+    /// Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123): a pill per tab the
     /// agent works in, drawn only while that tab is on screen; a page the agent doesn't work in shows nothing, and a
     /// step that names no tab has no pill. Off, #579's look above.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/579"), .bug("https://github.com/VictorKildahl/cra/discussions/1123"))

@@ -1835,7 +1835,7 @@ final class SpaceDockView: NSView {
         var agentNames: [UUID: String] = [:]
         var spaceFaces = false
         withObservationTracking {
-            // Settings ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
+            // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar ▸ Face on the space (Discussion #1123): a face on each space an agent
             // works in.
             spaceFaces = MCPServer.shared.sidebarMark == .spaceFace
             if spaceFaces {

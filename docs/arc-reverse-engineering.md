@@ -29,7 +29,7 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   - itemContainer { containerType: topApps{profile} | spaceItems{spaceID} }
   - [O strings only] easel, splitView, arcDocument, tabGroup also exist.
 - [O] Favorites = the "topApps" container, one per profile, shared by all spaces (StorableSidebar.topAppsContainerIDs).
-  Cra keeps favorites per space by default; Settings ▸ Tabs ▸ "Share Favorites across Spaces with the same profile"
+  Cra keeps favorites per space by default; Settings ▸ Tabs & Links ▸ Behavior ▸ "Share Favorites across Spaces with the same profile"
   (#154) does it Arc's way (see "Favorites per profile").
 - [O] Every space owns one pinned container and one unpinned ("Today") container; ordering = childrenIds; folders nest via parentID.
 - [O] A pinned tab keeps savedURL/savedTitle as its home; strings: resetTab, resetCurrentTab, replacePinnedTab,
@@ -4700,7 +4700,7 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
   of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
   there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
-  With Settings ▸ Tabs ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
+  With Settings ▸ Design ▸ Sidebar ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
   any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens it: its top
   or its end, as "New tabs at the top" says; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing

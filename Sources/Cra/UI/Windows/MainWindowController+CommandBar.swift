@@ -502,7 +502,7 @@ extension MainWindowController {
         toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
     }
 
-    /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),
+    /// Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),
     /// off by default: one pill per window (#579), its face over the other tabs.
     var agentPillPerPage: Bool { MCPServer.shared.pillPerPage }
 }

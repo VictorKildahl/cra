@@ -563,7 +563,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// gone when its time is up, Take Over or its ×.
     var agentPills: [UUID: AgentPill] = [:]
 
-    /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
+    /// The soft glow at the edges of the page an agent controls (Settings ▸ AI ▸ Agents, off by default), made the first
     /// time it shows, so with its switch off nothing is added to the window.
     var agentGlow: AgentGlow?
 
@@ -1032,7 +1032,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         commandBar.onOpenInSplit = { [weak self] s, typed in self?.openInSplit(s, typed: typed) ?? false }
         commandBar.onInstantLinks = { [weak self] phrase, engine in self?.runInstantLinks(phrase, engine: engine) }
         commandBar.onClose = { [weak self] in self?.hideCommandPanel() }
-        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: .profiles) }
+        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.openTab(Self.privacyPage) }
     }
 

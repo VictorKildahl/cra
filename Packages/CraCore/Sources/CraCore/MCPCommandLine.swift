@@ -17,7 +17,7 @@ public enum MCPCommandLine {
         case call(String, arguments: String)
         /// How agents use `cra`, as a skill (SKILL.md) for Claude Code, Codex and Cursor.
         case skill
-        /// `cra` on the PATH and the skill where agents look (MCPCommandLineInstall), as Settings ▸ Agents does.
+        /// `cra` on the PATH and the skill where agents look (MCPCommandLineInstall), as Settings ▸ AI ▸ Agents does.
         case install
         /// `--version`: this Cra's version.
         case version
@@ -58,7 +58,7 @@ public enum MCPCommandLine {
         case file(String)
     }
 
-    public static let unreachable = "Cra isn't reachable and couldn't be opened. Open Cra and check Settings ▸ Agents ▸ Allow local agents to control Cra."
+    public static let unreachable = "Cra isn't reachable and couldn't be opened. Open Cra and check Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra."
 
     public struct Failure: Error, Equatable {
         public let message: String
@@ -81,8 +81,8 @@ public enum MCPCommandLine {
                cra skill          how an agent uses cra, as a skill
                cra install        cra on your PATH (~/.local/bin) and its skill where agents find it
 
-        cra is Cra --cli (/Applications/Cra.app/Contents/MacOS/Cra --cli) until Settings ▸ Agents ▸ Command line installs it.
-        It uses the running Cra, with Settings ▸ Agents ▸ "Allow local agents to control Cra" on.
+        cra is Cra --cli (/Applications/Cra.app/Contents/MacOS/Cra --cli) until Settings ▸ AI ▸ Agents ▸ Command line installs it.
+        It uses the running Cra, with Settings ▸ AI ▸ Agents ▸ "Allow local agents to control Cra" on.
         Numbers, true/false and JSON arrays are read by the tool's argument types.
         Example: cra tab_open url=https://example.com
                  cra page_read tabId=<id from tab_open>
@@ -402,7 +402,7 @@ public enum MCPCommandLine {
         description: Drives the user's own Cra browser (their tabs, logins and cookies) from the shell with `\(c)`. Use for any task on a page the user has open or a site they're signed in to - reading pages, filling forms, clicking, extracting data, screenshots - when the user's browser or logins matter.
         allowed-tools: Bash(\(c):*)
         ---
-        \(MCPCommandLineInstall.skillMarker) Settings ▸ Agents ▸ Command line rewrites this file. -->
+        \(MCPCommandLineInstall.skillMarker) Settings ▸ AI ▸ Agents ▸ Command line rewrites this file. -->
 
         # Cra from the shell
 
@@ -454,7 +454,7 @@ public enum MCPCommandLine {
         ## Answers
 
         - Exit 0: done, the answer on stdout. 1: the tool failed or Cra refused (the reason on stderr). 2: a mistake in
-          the command. 3: Cra isn't reachable: ask the user to open Cra and turn on Settings ▸ Agents ▸ Allow local
+          the command. 3: Cra isn't reachable: ask the user to open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local
           agents to control Cra.
         - The first command asks the user to allow it in Cra and waits up to 90 seconds for their answer. If it then
           fails with "Cra is asking the user to allow", tell the user and run it again once they have.

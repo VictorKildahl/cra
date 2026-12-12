@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings ▸ Agents, Cra's own tab (Arc has no agents), beside Max: AI agents on this Mac use Cra's tabs through MCP.
+/// Settings ▸ AI ▸ Agents, Cra's own tab (Arc has no agents), beside Max: AI agents on this Mac use Cra's tabs through MCP.
 /// It was a section at the foot of Advanced, under import and export, and its "Add Cra to an agent" tiles showed only
 /// once its switch was on, so people didn't find it (Victor, 1 Dec 2026). Now a band like Max's heads it, a card says
 /// whether agents can use Cra and holds the switch, and the agents' cards always show: a click adds Cra to that agent
@@ -105,9 +105,12 @@ struct AgentsPane: View {
     }
 
     /// JavaScript, history, auto-approval, how long an agent stays on screen and the glow on its page, each with its
-    /// picture. They wait for the switch.
+    /// picture. They show once the switch is on (SettingsGate, 10 Dec 2026): greyed, eight rows said nothing.
     @ViewBuilder private var access: some View {
         let on = server.enabled
+        if !SettingsGate.agentScripts.isOpen(SettingsGate.State(settings: store.settings, localAgents: on)) {
+            SettingsFootnote("What agents may do shows here once you allow local agents to control Cra.")
+        } else {
         SettingsFeatureCard {
             SettingsSwitchRow("Let agents run JavaScript in pages",
                               detail: "A script can read anything a page holds, including passwords Cra fills in. Agents can also answer a local site’s requests with test data (localhost only).",
@@ -165,6 +168,7 @@ struct AgentsPane: View {
                 }
                 .labelsHidden().fixedSize().disabled(!on)
             }
+        }
         }
     }
 

@@ -197,7 +197,7 @@ enum AgentsArt {
 
 // MARK: - Big pictures for the top of the pane
 
-/// The band at the top of Settings ▸ Agents, like Max's: agents' faces round "Agents".
+/// The band at the top of Settings ▸ AI ▸ Agents, like Max's: agents' faces round "Agents".
 struct AgentsBanner: View {
     static let ground = Color(.sRGB, red: 0.38, green: 0.31, blue: 0.86)
 

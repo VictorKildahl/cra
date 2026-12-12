@@ -6,6 +6,7 @@ import SwiftUI
 /// Arc has the account and Sync Sidebar, then "Share Cra with a Friend" where Arc has "Gift Arc to a Friend".
 struct SyncPane: View {
     @Bindable var nav: SettingsNavigation
+    let actions: SettingsActions
     private let system = SystemIntegration.shared
 
     var body: some View {
@@ -23,6 +24,9 @@ struct SyncPane: View {
                     VStack(alignment: .leading, spacing: 0) {
                         SyncSection()
                         ShareCraCard { nav.sharing = true }.padding(.top, 20)
+                        // Bringing your data in and taking it out, beside sync (Pacct's mockups, 11 Dec 2026; it was at the
+                        // foot of Advanced).
+                        YourDataSection(actions: actions).padding(.top, 20)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -34,6 +38,39 @@ struct SyncPane: View {
         .scrollIndicators(.automatic)
         .onAppear { system.refresh() }
         .sheet(isPresented: $nav.sharing) { ShareCraSheet() }
+    }
+}
+
+/// Your data: import from another browser, and the two exports (bookmarks, and Arc 1.176's Export Data).
+private struct YourDataSection: View {
+    let actions: SettingsActions
+    @Environment(SidebarStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader("Your data")
+            SettingsFeatureCard {
+                SettingsPlainRow("Import from another browser",
+                                 detail: importDetail,
+                                 trailing: { Button("Import…") { actions.importData() } })
+                SettingsCardDivider()
+                SettingsPlainRow("Export spaces and pinned tabs",
+                                 detail: "Save every space’s favorites, pinned tabs and folders as a bookmarks file that Chrome, Safari, Firefox and other browsers can import.",
+                                 trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })
+                SettingsCardDivider()
+                // Arc 1.176's Export Data (GitHub #1200).
+                SettingsPlainRow("Export spaces and tabs as text",
+                                 detail: "Save every space, with its favorites, pinned tabs, folders and Today tabs, as one Markdown file, as Arc’s Export Data does.",
+                                 trailing: { Button("Export Data") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
+            }
+        }
+    }
+
+    private var importDetail: String {
+        let names = ImportSource.allCases.filter { !$0.kind.takesExportedFile && $0.isAvailable }.map(\.name)
+        return names.isEmpty
+            ? "Bring bookmarks, open tabs, passwords and sign-ins over from Safari."
+            : "Bring spaces, tabs, folders, favorites, passwords, sign-ins and extensions over from \(names.joined(separator: ", ")), Safari and more."
     }
 }
 

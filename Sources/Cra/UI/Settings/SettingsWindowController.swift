@@ -22,34 +22,35 @@ struct SettingsActions {
 }
 
 extension SettingsTab {
-    /// The glyph over the tab's name. Arc draws its own; these are the SF Symbols closest to them.
+    /// The glyph over the tab's name: the SF Symbol closest to what the tab holds.
     var symbol: String {
         switch self {
         // Arc's Account glyph, the person on a card beside an @ (macOS 13+); a plain person card before it.
         case .sync:
             return NSImage(systemSymbolName: "person.crop.square.filled.and.at.rectangle", accessibilityDescription: nil) != nil
                 ? "person.crop.square.filled.and.at.rectangle" : "person.crop.square"
-        case .general: return "gearshape"
+        case .general: return "switch.2"
         case .profiles: return "person"
+        case .design: return "paintbrush"
+        case .tabs: return "macwindow.on.rectangle"
         // macOS 15.1 added Apple's mark; before it, sparkles.
-        case .max: return NSImage(systemSymbolName: "apple.intelligence", accessibilityDescription: nil) != nil ? "apple.intelligence" : "sparkles"
-        case .links: return "macwindow.on.rectangle"
+        case .ai: return NSImage(systemSymbolName: "apple.intelligence", accessibilityDescription: nil) != nil ? "apple.intelligence" : "sparkles"
         case .shortcuts: return "keyboard"
-        case .icon: return "app.dashed"
-        case .advanced: return "slider.horizontal.3"
+        case .system: return "gearshape"
         case .privacy: return "hand.raised"
         case .extensions: return "puzzlepiece.extension"
-        // An agent's cursor moving in a page, as Cra draws it while an agent works.
-        case .agents: return "cursorarrow.motionlines"
         }
     }
 }
 
-/// The tab Settings is on. Arc's window shows its tabs in a toolbar and switches between them at once.
+/// The tab Settings is on, and the page of each tab that has pages. Arc's window shows its tabs in a toolbar and
+/// switches between them at once; a tab with pages lists them down the left, as System Settings does.
 @MainActor
 @Observable
 final class SettingsNavigation {
     private(set) var tab: SettingsTab = .first
+    /// The page each tab with pages is on: back on a tab, it is where it was left while Settings stayed open.
+    private var pages: [SettingsTab: SettingsPage] = [:]
     /// The window is on screen: panes that refresh (Performance) stop while it is closed or covered.
     var isOpen = false
     /// Counts each time Settings is brought up: panes showing what changed elsewhere (a profile's
@@ -57,7 +58,21 @@ final class SettingsNavigation {
     private(set) var shown = 0
     func didShow() { shown += 1 }
 
+    /// The page the tab is on: the one picked last, or its first.
+    func page(of tab: SettingsTab) -> SettingsPage? { pages[tab] ?? tab.pages.first }
+    var page: SettingsPage? { page(of: tab) }
+    var place: SettingsPlace { SettingsPlace(tab, page: page) }
+
     func show(_ t: SettingsTab) { if t != tab { tab = t } }
+    func show(_ place: SettingsPlace) {
+        if let page = place.page, pages[place.tab] != page { pages[place.tab] = page }
+        show(place.tab)
+    }
+    /// Back to the first tab on its first page, as Settings opens.
+    func reset() {
+        pages = [:]
+        show(.first)
+    }
 
     /// The action Shortcuts opens on: Use Both's toast's "Edit the shortcut" (#374).
     var shortcut: String?
@@ -72,6 +87,8 @@ final class SettingsNavigation {
     /// The row a picked result went to: its pane scrolls to it and lights it for a moment.
     private(set) var highlight: String?
     private var highlightGeneration = 0
+    /// What decides whether a gated row shows (SettingsGate): a hidden row a search finds lights the one it hangs on.
+    var gateState: () -> SettingsGate.State = { SettingsGate.State(settings: AppSettings()) }
 
     func startSearch() { searching = true }
     func endSearch() {
@@ -79,14 +96,15 @@ final class SettingsNavigation {
         query = ""
     }
 
-    /// A result picked: its tab, scrolled to the row (or its section) and lit for a moment.
+    /// A result picked: its tab and page, scrolled to the row (or its section) and lit for a moment.
     func reveal(_ entry: SettingsEntry) {
         endSearch()
-        show(entry.tab)
-        highlight = entry.target
+        let target = SettingsGate.target(for: entry, in: gateState())
+        show(target.place)
+        highlight = target.highlight
         highlightGeneration += 1
         let generation = highlightGeneration
-        CraLog.note("settings search: showed \(entry.tab.rawValue), lit \(entry.target ?? "nothing")")
+        CraLog.note("settings search: showed \(target.place.name), lit \(highlight ?? "nothing")")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self, self.highlightGeneration == generation else { return }
             self.highlight = nil
@@ -94,9 +112,10 @@ final class SettingsNavigation {
     }
 }
 
-/// Arc's Settings window: 684 × 650, fixed, close button only, the tab's name as its title and a toolbar of tabs
-/// 32 pt down (measured on Arc 1.172.2, 11 and 12 Nov 2026, GitHub #372). It opens on the first tab every time, in
-/// the same place, and a tab switch is instant. The tabs are drawn by the content view under a transparent title
+/// Arc's Settings window (measured on Arc 1.172.2, 11 and 12 Nov 2026, GitHub #372): fixed, close button only, the
+/// tab's name as its title and a toolbar of tabs 32 pt down. It opens on the first tab every time, in the same place,
+/// and a tab switch is instant. Arc's is 684 × 650; Cra's is wider by the list of pages down the left of a tab that
+/// has them, so the page beside it keeps Arc's width (Pacct's mockups, 11 Dec 2026). The tabs are drawn by the content view under a transparent title
 /// bar: macOS 26 would wrap toolbar items in a glass capsule that Arc's don't have.
 @MainActor
 final class SettingsWindowController: NSWindowController {
@@ -111,7 +130,7 @@ final class SettingsWindowController: NSWindowController {
         toast.show(text, page: pane, in: window, colors: colors)
     }
 
-    func show(_ tab: SettingsTab) { nav.show(tab) }
+    func show(_ place: SettingsPlace) { nav.show(place) }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action
@@ -122,7 +141,8 @@ final class SettingsWindowController: NSWindowController {
         nav.show(.sync)
         nav.sharing = true
     }
-    var debugPane: String { nav.tab.rawValue }
+    /// "design/sidebar", or the tab alone for a tab with no pages.
+    var debugPane: String { nav.place.name }
 
     /// `cra://debug?settingsSearch=<query>[&pick=<n>]` (#1089): the query typed into the search, what it found,
     /// and with `pick` the nth result picked, as a click on it does.
@@ -131,17 +151,20 @@ final class SettingsWindowController: NSWindowController {
         nav.query = query
         let found = SettingsSearch.results(for: query)
         CraLog.note("settings search: \"\(query)\" found \(found.count)" +
-                    (found.first.map { ", first \($0.tab.rawValue) / \($0.title)" } ?? ""))
+                    (found.first.map { ", first \($0.place.name) / \($0.title)" } ?? ""))
         if let pick, found.indices.contains(pick - 1) { nav.reveal(found[pick - 1]) }
     }
     func didShow() { nav.didShow() }
     /// Arc opens Settings on its first tab each time it is opened, not on the one used last.
-    func showFirstTabIfClosed() { if window?.isVisible != true { nav.show(.first) } }
+    func showFirstTabIfClosed() { if window?.isVisible != true { nav.reset() } }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry, sync: SettingsSyncService, actions: SettingsActions) {
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
                                     styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init(window: window)
+        nav.gateState = { [weak store] in
+            SettingsGate.State(settings: store?.settings ?? AppSettings(), localAgents: MCPServer.shared.enabled)
+        }
         window.title = SettingsTab.first.title(fullName: NSFullUserName())
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -200,7 +223,17 @@ struct SettingsRoot: View {
             .frame(height: SettingsMetrics.tabBarTop + SettingsMetrics.tabBarHeight, alignment: .top)
             Rectangle().fill(Color(nsColor: SettingsPalette.tabLine)).frame(height: 1)
             Group {
-                if nav.searching { SettingsSearchResults(nav: nav) } else { pane }
+                if nav.searching {
+                    SettingsSearchResults(nav: nav)
+                } else if nav.tab.pages.isEmpty {
+                    pane
+                } else {
+                    HStack(spacing: 0) {
+                        SettingsPageList(nav: nav)
+                        Rectangle().fill(Color(nsColor: SettingsPalette.tabLine)).frame(width: 1)
+                        pane.frame(width: SettingsMetrics.pageWidth)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // Scroll views can draw into the ignored titlebar safe area. Keep every
@@ -236,25 +269,80 @@ struct SettingsRoot: View {
     }
 
     @ViewBuilder private var pane: some View {
-        switch nav.tab {
-        case .sync: SyncPane(nav: nav)
-        case .general: GeneralPane(nav: nav)
-        case .profiles: ProfilesPane(nav: nav, actions: actions)
+        switch nav.place.page {
+        case .addressBar: DesignAddressBarPage()
+        case .sidebar: DesignSidebarPage()
+        case .pages: DesignPagesPage()
+        case .appIcon: IconPane()
+        case .commandBar: DesignCommandBarPage()
+        case .previews: PreviewsPage()
+        case .behavior: BehaviorPage()
+        case .newTabs: NewTabsPage()
+        case .views: LinksPane()
         case .max: MaxPane()
-        case .links: LinksPane()
-        case .shortcuts: ShortcutsPane(nav: nav, actions: actions)
-        case .icon: IconPane()
-        case .advanced:
-            // Performance is Cra's own, in no Arc tab: what the recorder saw, at the foot of Advanced.
-            SettingsCardPane {
-                AdvancedPane(actions: actions).settingsNested()
-                SettingsHeader("Performance").padding(.top, 20)
-                PerformancePane(nav: nav, actions: actions).settingsNested()
-            }
-        case .privacy: PrivacyPane(actions: actions)
-        case .extensions: ExtensionsPane(actions: actions)
         case .agents: AgentsPane(actions: actions)
+        case .about: SystemAboutPage(actions: actions)
+        case .environment: SystemEnvironmentPage()
+        // Performance is Cra's own, in no Arc tab: what the recorder saw.
+        case .reports: PerformancePane(nav: nav, actions: actions)
+        case nil:
+            switch nav.tab {
+            case .sync: SyncPane(nav: nav, actions: actions)
+            case .general: GeneralPage()
+            case .profiles: ProfilesPane(nav: nav, actions: actions)
+            case .shortcuts: ShortcutsPane(nav: nav, actions: actions)
+            case .privacy: PrivacyPane(actions: actions)
+            case .extensions: ExtensionsPane(actions: actions)
+            case .design, .tabs, .ai, .system: EmptyView()
+            }
         }
+    }
+}
+
+/// The pages of a tab that has them, down the left of the window (Pacct's mockups, 11 Dec 2026): each name with a
+/// chevron, the one shown on a soft fill, as System Settings lists its panes.
+private struct SettingsPageList: View {
+    let nav: SettingsNavigation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(nav.tab.pages) { page in
+                SettingsPageButton(page: page, selected: nav.page == page) { nav.show(SettingsPlace(page)) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, SettingsMetrics.paneTop - 4)
+        .frame(width: SettingsMetrics.pageListWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+private struct SettingsPageButton: View {
+    let page: SettingsPage
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(page.title).font(.system(size: 13))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: SettingsMetrics.tabCorner, style: .continuous)
+                .fill(Color.primary.opacity(selected ? 0.08 : hovered ? 0.04 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel(page.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -427,9 +515,6 @@ private struct SettingsSearchRow: View {
         .onHover { hovered = $0 }
     }
 
-    /// "Links ▸ Peek": the tab, and the section when there is one.
-    private var place: String {
-        let tab = entry.tab.title(fullName: NSFullUserName())
-        return entry.section.isEmpty ? tab : "\(tab) ▸ \(entry.section)"
-    }
+    /// "Tabs & Links ▸ Views ▸ Peek": the tab, its page and the section, each when there is one.
+    private var place: String { entry.trail(fullName: NSFullUserName()) }
 }

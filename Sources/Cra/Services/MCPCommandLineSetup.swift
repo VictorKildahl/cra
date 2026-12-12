@@ -1,6 +1,6 @@
 import Foundation
 
-/// Settings ▸ Agents ▸ Command line and `cra install`: writes `~/.local/bin/cra` and the skill into each agent's
+/// Settings ▸ AI ▸ Agents ▸ Command line and `cra install`: writes `~/.local/bin/cra` and the skill into each agent's
 /// skills folder (MCPCommandLineInstall decides what and where). Foundation only: `Cra --cli install` runs it before
 /// AppKit starts.
 enum MCPCommandLineSetup {

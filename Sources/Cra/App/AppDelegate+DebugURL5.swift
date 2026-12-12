@@ -323,6 +323,29 @@ extension AppDelegate {
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
         // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        // settingsRows=<label>&find=<title>|<title>…: "settings rows <label>: <title>=shown|hidden, …", whether the open
+        // Settings pane holds a row by that title (SettingsShownRows; SettingsGate hides rows, 10 Dec 2026).
+        if let label = dict["settingsRows"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings rows \(label): " + titles.map { "\($0)=\(SettingsShownRows.contains($0) ? "shown" : "hidden")" }.joined(separator: ", "))
+            return true
+        }
+        // settingsPictures=<label>&find=<title>|<title>…: "settings pictures <label>: <title>=picture|none|hidden", whether
+        // each shown row of the open Settings page carries a picture (Victor, 11 Dec 2026).
+        if let label = dict["settingsPictures"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings pictures \(label): " + titles.map {
+                "\($0)=\(!SettingsShownRows.contains($0) ? "hidden" : SettingsShownRows.hasPicture($0) ? "picture" : "none")"
+            }.joined(separator: ", "))
+            return true
+        }
+        // settingsLayout=<label>: "settings layout <label>: ok" when every shown row of the open Settings page starts at the
+        // page's left edge and no card mixes rows with and without pictures, the rows out of line otherwise.
+        if let label = dict["settingsLayout"] {
+            let problems = SettingsRowLayout.problems()
+            CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in

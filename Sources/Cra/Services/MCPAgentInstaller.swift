@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// Settings ▸ Agents: adds Cra to an agent's MCP settings with one click
+/// Settings ▸ AI ▸ Agents: adds Cra to an agent's MCP settings with one click
 /// (MCPAgentSetup decides what goes in each file; this reads and writes them).
 @MainActor @Observable
 final class MCPAgentInstaller {
@@ -47,7 +47,7 @@ extension MCPAgentInstaller {
 
     /// A tile's click: Cra goes into the agent's settings, and if Allow local agents to control Cra was off it turns
     /// on, so the agent finds Cra listening instead of "Connection closed" (the tiles showed only with the switch on
-    /// before Settings ▸ Agents had its own tab, 1 Dec 2026). A failed add leaves the switch as it was.
+    /// before Settings ▸ AI ▸ Agents had its own tab, 1 Dec 2026). A failed add leaves the switch as it was.
     func connect(_ agent: MCPAgentApp) {
         guard add(agent) else { return }
         let server = MCPServer.shared

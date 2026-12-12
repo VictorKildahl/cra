@@ -162,7 +162,7 @@ request, a WebKit page stays in WebKit wherever it goes by itself, and its cooki
 - **The command bar** has it as **Open in Safari's Engine** on a Chromium page and **Open in Chromium**
   on a WebKit one (`SafariEngineCommand`, found by "safari", "webkit", "chromium" or "engine"). It
   presses the switch. It isn't in the page menu, which matches Arc's.
-- **Settings ▸ Advanced ▸ Sites with their own engine** lists the sites with a choice, each with its
+- **Settings ▸ System ▸ Environment ▸ Sites with their own engine** lists the sites with a choice, each with its
   engine (`ProtectedMediaChoices.siteEngines`; a host the switch kept under a service's entry, as
   www.netflix.com under netflix.com, is that entry's row). Removing one (`forgetting`) gives the site
   back the engine Cra picks: Safari's for a listed service, Chromium for the rest. Tabs already open
@@ -382,7 +382,7 @@ its own and never writes the daily Cra's. They are read at launch. A test instan
 `CRA_WEBKIT_HOSTS=<host,host>` (the scenarios list `localhost`) and `CRA_MIXED_HOSTS=<host,host>`
 (its own mixed sites; `protected-video-prompt` lists `127.0.0.1`).
 
-**Settings ▸ General ▸ Web engine** (not in Arc) is a menu with each engine's logo: Chromium, the
+**Settings ▸ System ▸ Environment ▸ Web engine** (not in Arc; in General until 11 Dec 2026) is a menu with each engine's logo: Chromium, the
 default, is everything above; WebKit opens every http(s) page in WebKit
 (`ProtectedMediaSites.defaultEngine`), streaming sites included, and leaves only what Chromium alone
 shows (`chrome://`, `file:`, `about:`) in Chromium. The Safari's Engine switch still keeps a site in

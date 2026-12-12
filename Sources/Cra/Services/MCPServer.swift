@@ -77,7 +77,7 @@ final class MCPServer {
 
     /// The agent's pill while it acts (AgentPill): its face, what it does ("Claude Code is clicking “Sign in”",
     /// MCPAgentPresence), and Take Over (⌘.), which stops it. Each step changes the words; it stays up while the agent
-    /// works and goes `linger` after its last action. Reading never shows it. Settings ▸ Agents ▸ "Show the pill only on
+    /// works and goes `linger` after its last action. Reading never shows it. Settings ▸ AI ▸ Agents ▸ "Show the pill only on
     /// pages the agent works in" (pillPerPage) picks how:
     /// - off (#579): one pill at the bottom of the window that holds the tab it works in. In a tab the user isn't looking
     ///   at it is only the agent's face (MCPAgentPresence.pillLook). While a tab an agent acts in is in front, steps in
@@ -93,7 +93,7 @@ final class MCPServer {
 
     @ObservationIgnored private var closedPillTabs: [UUID: (session: UUID, until: Date)] = [:]
 
-    /// The same for one pill per window (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" off).
+    /// The same for one pill per window (Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" off).
     @ObservationIgnored private var closedPillWindows: [UUID: (session: UUID, until: Date)] = [:]
 
     @ObservationIgnored private var lastPillText: [UUID: String] = [:]
@@ -113,7 +113,7 @@ final class MCPServer {
 
     @ObservationIgnored private var workingSweep: DispatchWorkItem?
 
-    /// What each tab's card says (Settings ▸ Agents ▸ Agent card in the sidebar), while its face shows.
+    /// What each tab's card says (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar), while its face shows.
     @ObservationIgnored private var cards: [UUID: MCPAgentPresence.AgentCard] = [:]
 
     /// cra://debug?mcpStep=<tool>&windowless=<url>: a step of a test agent in a windowless page of its own at `url`,
@@ -151,27 +151,27 @@ extension MCPServer {
         set { settings.allowsHistory = newValue }
     }
 
-    /// Approve local agents without a confirmation prompt (Settings ▸ Agents).
+    /// Approve local agents without a confirmation prompt (Settings ▸ AI ▸ Agents).
     var approvesAgents: Bool {
         get { settings.approvesAgents }
         set { settings.approvesAgents = newValue }
     }
 
     /// How long the pill, the cursor and the row's face stay after an agent's last step
-    /// (Settings ▸ Agents, discussion #862).
+    /// (Settings ▸ AI ▸ Agents, discussion #862).
     var linger: MCPAgentPresence.Linger {
         get { settings.linger }
         set { settings.linger = newValue }
     }
 
-    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ Agents, off by
+    /// The page an agent controls glows softly from its edges while its pill is up (Settings ▸ AI ▸ Agents, off by
     /// default; AgentGlow).
     var pageGlow: Bool {
         get { settings.pageGlow }
         set { settings.pageGlow = newValue }
     }
 
-    /// The pill only over the pages an agent works in, one per page (Settings ▸ Agents, Discussion #1123, off by
+    /// The pill only over the pages an agent works in, one per page (Settings ▸ AI ▸ Agents, Discussion #1123, off by
     /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
     /// so the next step shows the chosen one.
     var pillPerPage: Bool {
@@ -185,14 +185,14 @@ extension MCPServer {
         }
     }
 
-    /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen (Settings ▸ Agents,
+    /// A card at the bottom of the sidebar for each tab an agent works in that isn't on screen (Settings ▸ AI ▸ Agents,
     /// Discussion #1123, off by default; NowPlayingTrayView).
     var agentCard: Bool {
         get { settings.agentCard }
         set { settings.agentCard = newValue }
     }
 
-    /// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
+    /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): All profiles unless the user limits them.
     var profileAccess: MCPProfileAccess { settings.profileAccess }
 
     /// All profiles checked or unchecked. Unchecked, every profile there is stays checked (or the selection All profiles
@@ -262,7 +262,7 @@ extension MCPServer {
         store.spaceOrder.filter { store.space($0) != nil && !store.isIncognito(space: $0) }.map { ($0, store.profileID(space: $0)) }
     }
 
-    /// What marks the sidebar's agent tabs and spaces (Settings ▸ Agents, Discussion #1123): the face alone by default.
+    /// What marks the sidebar's agent tabs and spaces (Settings ▸ AI ▸ Agents, Discussion #1123): the face alone by default.
     var sidebarMark: MCPAgentPresence.SidebarMark {
         get { settings.sidebarMark }
         set { settings.sidebarMark = newValue }
@@ -438,11 +438,11 @@ extension MCPServer {
         protocolSession.offReason = { name in
             switch name {
             case "history_search":
-                return "history_search is off. The user can turn on Settings ▸ Agents ▸ Let agents read your history."
+                return "history_search is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents read your history."
             case "page_mock":
                 return MCPMock.disabledReason
             default:
-                return "page_evaluate is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
+                return "page_evaluate is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
             }
         }
         // The connection's session; a `cra` command's initialize may swap it for the one it names (adopt below).
@@ -626,7 +626,7 @@ extension MCPServer {
         switch access {
         case .allow: return true
         case .deny:
-            completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ Agents.", failed: true))
+            completion(MCPProtocol.content("The user didn't allow \(display) to use Cra. They can change that in Settings ▸ AI ▸ Agents.", failed: true))
             return false
         case .ask:
             ask(id: id, name: display, via: peer.via, path: peer.path, signingID: peer.signingID)
@@ -1237,7 +1237,7 @@ extension MCPServer {
         let url = id.flatMap { agentTabs[$0]?.browser.currentURL ?? app.runtime(for: $0)?.browser.currentURL ?? app.store.mcpTab($0)?.tab?.url }
         let target = id.flatMap { tab in (arguments["ref"] as? String).flatMap { pages[tab]?.name(of: $0) } }
         let text = MCPAgentPresence.activity(agent: agent, tool: tool, arguments: arguments, target: target, site: url.flatMap(MCPAgentPresence.site))
-        // The tab's card in the sidebar says what the agent last did there (Settings ▸ Agents ▸ Agent card in the sidebar).
+        // The tab's card in the sidebar says what the agent last did there (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar).
         if let id, working[id] != nil {
             cards[id] = MCPAgentPresence.AgentCard(tab: id, agent: agent, text: text, at: Date())
             showCards()
@@ -1484,7 +1484,7 @@ extension MCPServer {
         let allowed = profileAccess.spaces(spaces)
         guard let name else {
             guard let sid = profileAccess.defaultSpace(focused: store.focusedSpaceID(window: window), spaces: spaces) else {
-                return (UUID(), "Agents can't use any profile. The user can check one in Settings ▸ Agents ▸ Profiles agents can access.")
+                return (UUID(), "Agents can't use any profile. The user can check one in Settings ▸ AI ▸ Agents ▸ Profiles agents can access.")
             }
             return (sid, nil)
         }

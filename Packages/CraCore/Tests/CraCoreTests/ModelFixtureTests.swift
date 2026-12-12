@@ -541,7 +541,7 @@ struct ModelFixtureTests {
         #expect(loaded.contains("chrome") && !loaded.contains("brave"))
     }
 
-    /// mcp.json (Settings ▸ Agents): a file from before Discussion #1183 has no `profiles` and keeps All profiles; a
+    /// mcp.json (Settings ▸ AI ▸ Agents): a file from before Discussion #1183 has no `profiles` and keeps All profiles; a
     /// limited one keeps its list, each profile once, and drops the remembered selection, which only All profiles keeps.
     @Test(.bug("https://github.com/VictorKildahl/cra/discussions/1183"), arguments: ["mcp.json", "mcp-profiles.json"])
     func mcpSettingsLoadAsRecorded(name: String) throws {

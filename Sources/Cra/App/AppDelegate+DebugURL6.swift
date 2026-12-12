@@ -222,9 +222,9 @@ extension AppDelegate {
             CraLog.note("link handlers \(label): \(rows.isEmpty ? "none" : rows.joined(separator: " | "))")
             return true
         }
-        // linkHandlersSheet=1: Settings ▸ Links with its Websites… sheet up.
+        // linkHandlersSheet=1: Settings ▸ Tabs & Links ▸ Behavior with its Websites… sheet up.
         if dict["linkHandlersSheet"] != nil {
-            showSettingsWindow(on: .links)
+            showSettingsWindow(on: SettingsPlace(.behavior))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NotificationCenter.default.post(name: LinkHandlersView.show, object: nil) }
             return true
         }
