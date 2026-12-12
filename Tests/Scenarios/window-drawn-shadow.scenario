@@ -1,0 +1,31 @@
+# A see-through window's shadow is drawn once, in a click-through window right under it (#1068). macOS redrew the system
+# shadow of a see-through window whenever anything on the screen changed, so an idle Cra window in front kept
+# WindowServer's GPU at 57 % with a video playing behind it, against 11 % with the drawn one. The window still casts its
+# shadow (Arc's); it reaches as far as the system's, follows the window's size, and goes with power saving.
+# promise: #1068
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=drawn
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+wait 2
+cra://debug?windowShadow=start
+expect-log window shadow start: shadow=true opaque=false$
+cra://debug?drawnShadow=start
+expect-log drawn shadow start: system=false drawn=(active visible=true below=true frame=-?\d+,-?\d+,1512x1012|inactive visible=true below=true frame=-?\d+,-?\d+,1468x968) window=\d+ shadowWindow=[1-9]
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?drawnShadow=smaller
+expect-log drawn shadow smaller: system=false drawn=(active visible=true below=true frame=-?\d+,-?\d+,1112x812|inactive visible=true below=true frame=-?\d+,-?\d+,1068x768) window=
+cra://debug?powerSaving=1
+wait 1
+cra://debug?drawnShadow=saving
+expect-log drawn shadow saving: system=false drawn=none window=\d+ shadowWindow=0$
+cra://debug?windowShadow=saving
+expect-log window shadow saving: shadow=false opaque=false$
+cra://debug?powerSaving=0
+wait 1
+cra://debug?drawnShadow=back
+expect-log drawn shadow back: system=false drawn=(active|inactive) visible=true below=true
+reject-log fault:

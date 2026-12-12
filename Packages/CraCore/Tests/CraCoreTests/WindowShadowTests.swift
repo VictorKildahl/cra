@@ -1,4 +1,5 @@
 import CraCore
+import CoreGraphics
 import Testing
 
 /// Power saving mode drops the shadow of a see-through window only (#1068).
@@ -39,5 +40,60 @@ struct WindowOpacityTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func aSwipeIsNot() {
         #expect(!WindowOpacity.opaque(backdrop: .solidInactive, swiping: true, hasSolidBackground: true))
+    }
+}
+
+/// A see-through window's shadow is drawn once, under it, not redrawn by macOS on every change on screen (#1068).
+struct WindowShadowKindTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func aSeeThroughWindowsShadowIsDrawnOnce() {
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false) == .drawn)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func anOpaqueWindowKeepsTheSystemShadow() {
+        #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false) == .system)
+        #expect(WindowShadow.kind(seeThrough: false, powerSaving: true, fullScreen: false) == .system)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func powerSavingStillDropsIt() {
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false) == .none)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func aLiveResizeKeepsTheSystemShadow() {
+        // It follows each frame of the drag; drawn, it would trail the window's edge by one. Power saving still drops it.
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, liveResize: true) == .system)
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, liveResize: true) == .none)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func fullScreenDrawsNone() {
+        // macOS draws no shadow round a full-screen window; the system's is left to it.
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: true) == .system)
+    }
+}
+
+struct DrawnShadowLookTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func theShadowReachesAsFarAsTheSystems() {
+        // What screencapture -l adds round a 1400x900 window: 112 px each side, 76 above, 148 below on a 2x screen.
+        let frame = DrawnShadowLook.active.frame(around: CGRect(x: 100, y: 200, width: 1400, height: 900))
+        #expect(frame == CGRect(x: 44, y: 126, width: 1512, height: 1012))
+        #expect(DrawnShadowLook.look(active: false) == .inactive)
+        #expect(DrawnShadowLook.inactive.frame(around: .zero).width == 68)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func theImageStretchesFromItsMiddle() {
+        let look = DrawnShadowLook.active
+        let shape = look.shapeSize(cornerRadius: 16)
+        // The corners' shadow ends before the middle: radius + reach + blur on each side.
+        #expect(shape.width >= 2 * (16 + 74 + 43))
+        let center = look.stretchableCenter(cornerRadius: 16)
+        let width = shape.width + look.left + look.right
+        #expect(abs(center.midX - (look.left + shape.width / 2) / width) < 1e-9)
+        #expect(center.width > 0 && center.width < 0.01 && center.height > 0 && center.height < 0.01)
     }
 }

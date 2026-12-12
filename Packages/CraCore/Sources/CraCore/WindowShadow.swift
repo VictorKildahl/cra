@@ -1,9 +1,89 @@
+import CoreGraphics
+
 /// Whether a browser window casts the system shadow. Arc's windows do, and so do Cra's, unless Settings ▸ Advanced ▸
 /// Power saving mode is on: then a see-through (vibrant) window drops it. With the shadow, macOS kept redrawing an idle
 /// see-through window every frame on two reporters' Macs (WindowServer at 5-10 W against about 1 W without it, while
 /// every Cra process was idle; #1068). An opaque window keeps its shadow either way.
 public enum WindowShadow {
     public static func casts(seeThrough: Bool, powerSaving: Bool) -> Bool { !(seeThrough && powerSaving) }
+
+    /// Who draws the shadow a window casts. macOS redraws the system shadow of a see-through window whenever anything on
+    /// screen changes, an idle window included: with another window animating on the same screen, WindowServer's GPU went
+    /// from 12-15 % (no shadow, an opaque window, or the shadow drawn once in a window of its own) to 37-57 % with the
+    /// system's (M2 Max, 12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
+    /// looks the same; an opaque window keeps the system's, which costs nothing. In full screen there is none to draw, and
+    /// while the user drags its size the system's follows every frame where a drawn one would trail by one.
+    public enum Kind: String, Sendable {
+        case none, system, drawn
+    }
+
+    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false) -> Kind {
+        guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
+        return seeThrough && !fullScreen && !liveResize ? .drawn : .system
+    }
+}
+
+/// The system window shadow of macOS 26, drawn once: a CoreGraphics shadow of the window's shape and a thin dark ring at
+/// its edge, outside the shape only. Fitted to the system's shadow of a Cra window and of a plain titled window
+/// (screencapture -l, alpha 2 px from the edge outward at the middle of each side): within 1.2 % alpha, 0.4 % on
+/// average, for the active window and 0.8 % for the inactive one. All lengths in points.
+public struct DrawnShadowLook: Equatable, Sendable {
+    /// CoreGraphics' shadow blur.
+    public var blur: Double
+    /// How far the shadow falls below the window.
+    public var drop: Double
+    public var opacity: Double
+    /// The dark line round the window, as the system draws it.
+    public var ringOpacity: Double
+    public var ringWidth: Double
+    /// How far the shadow reaches past each side, as the system's does (what screencapture -l adds to the window).
+    public var left: Double
+    public var right: Double
+    public var top: Double
+    public var bottom: Double
+
+    public init(blur: Double, drop: Double, opacity: Double, ringOpacity: Double, ringWidth: Double,
+                left: Double, right: Double, top: Double, bottom: Double) {
+        self.blur = blur
+        self.drop = drop
+        self.opacity = opacity
+        self.ringOpacity = ringOpacity
+        self.ringWidth = ringWidth
+        self.left = left
+        self.right = right
+        self.top = top
+        self.bottom = bottom
+    }
+
+    /// The key window's.
+    public static let active = DrawnShadowLook(blur: 43, drop: 18, opacity: 0.71, ringOpacity: 0.9, ringWidth: 0.625,
+                                               left: 56, right: 56, top: 38, bottom: 74)
+    /// Any other window's.
+    public static let inactive = DrawnShadowLook(blur: 26, drop: 8, opacity: 0.45, ringOpacity: 0.85, ringWidth: 0.5,
+                                                 left: 34, right: 34, top: 26, bottom: 42)
+
+    public static func look(active: Bool) -> DrawnShadowLook { active ? .active : .inactive }
+
+    /// The shadow window's frame for a window's, in AppKit's screen coordinates (y up).
+    public func frame(around window: CGRect) -> CGRect {
+        CGRect(x: window.minX - left, y: window.minY - bottom, width: window.width + left + right, height: window.height + top + bottom)
+    }
+
+    /// The window's shape in the shadow image: wide and tall enough that the middle row and column are clear of the
+    /// corners' shadow, so the image stretches to any window size from them (a nine-part image).
+    public func shapeSize(cornerRadius: Double) -> CGSize {
+        let side = 2 * (cornerRadius + max(left, right, top, bottom) + blur) + 2
+        return CGSize(width: side, height: side)
+    }
+
+    /// The stretchable middle of the shadow image, in its unit coordinates (CALayer.contentsCenter, y up as AppKit's
+    /// layers are not flipped).
+    public func stretchableCenter(cornerRadius: Double) -> CGRect {
+        let shape = shapeSize(cornerRadius: cornerRadius)
+        let width = shape.width + left + right, height = shape.height + top + bottom
+        return CGRect(x: (left + shape.width / 2 - 0.5) / width, y: (bottom + shape.height / 2 - 0.5) / height,
+                      width: 1 / width, height: 1 / height)
+    }
 }
 
 /// Settings ▸ Advanced ▸ Power saving mode (#1068, not in Arc): Off, At 20% battery, On battery or Always. Kept in
