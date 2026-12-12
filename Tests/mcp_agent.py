@@ -874,6 +874,10 @@ try:
         {"tool": "page_click", "arguments": {"selector": "#missing"}},
         {"tool": "page_read", "arguments": {}}])
     texts = [c["text"] for c in batch["result"]["content"] if c["type"] == "text"]
+    rows = batch["result"]["structuredContent"]["steps"]
+    check("page_batch indexes the failure and the skipped step",
+          [(r["step"], r["tool"], r["status"], r["contentStart"], r["contentCount"]) for r in rows] ==
+          [(1, "page_fill", "succeeded", 0, 1), (2, "page_click", "failed", 1, 1), (3, "page_read", "not_run", 2, 1)], rows)
     check("page_batch runs steps in order and stops at a failure", batch["result"]["isError"] and texts[0].startswith("1. page_fill: ")
           and texts[1].startswith("2. page_click failed") and texts[2] == "3. page_read: not run" and js(tab, "document.getElementById('kb').value") == "batched", texts)
 
@@ -882,8 +886,17 @@ try:
         {"tool": "page_read", "arguments": {"tabId": tab}},
         {"tool": "page_fill", "arguments": {"tabId": "00000000-0000-0000-0000-000000000000", "selector": "#kb", "text": "wrong page"}}])
     texts = [c["text"] for c in elsewhere["result"]["content"] if c["type"] == "text"]
+    check("a cross-tab refusal belongs to the step that named it",
+          [r["status"] for r in elsewhere["result"]["structuredContent"]["steps"]] == ["succeeded", "failed"])
     check("page_batch refuses a step that names another tab", elsewhere["result"]["isError"] and texts[0].startswith("1. page_read: ")
           and texts[1].startswith("2. page_fill failed: This step names another tab") and js(tab, "document.getElementById('kb').value") == "batched", texts)
+
+    mixed = client.tool("page_batch", tabId=tab, steps=[{"tool": "page_screenshot"}, {"tool": "page_read"}])["result"]
+    rows = mixed["structuredContent"]["steps"]
+    check("a screenshot and its description belong to one step", not mixed["isError"] and
+          [(r["status"], r["contentStart"], r["contentCount"]) for r in rows] == [("succeeded", 0, 2), ("succeeded", 2, 1)] and
+          [item["type"] for item in mixed["content"]] == ["image", "text", "text"] and
+          mixed["content"][0]["data"] not in json.dumps(rows), rows)
 
     # The network log: writes only, token hidden, monotonic id, detail headers/redirects/timing/bodies, and redaction.
     started = value(client.tool("page_network", tabId=tab))

@@ -19,12 +19,21 @@ public final class MCPSession {
     public func receive(_ data: Data,
                         perform: (String, [String: Any], @escaping ([String: Any]) -> Void) -> Void,
                         completion: @escaping (Data?) -> Void) {
-        func send(_ object: [String: Any]) {
+        func send(_ object: [String: Any], batch: Bool = false) {
             guard let encoded = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
                 completion(nil)
                 return
             }
             if encoded.count > MCPProtocol.messageLimit {
+                // A batch of screenshots may fit without its optional step index. Re-encode
+                // the same result once so adding metadata never costs the client the images.
+                if batch, var result = object["result"] as? [String: Any],
+                   var structured = result["structuredContent"] as? [String: Any],
+                   structured.removeValue(forKey: "steps") != nil {
+                    result["structuredContent"] = structured.isEmpty ? nil : structured
+                    send(MCPProtocol.result(id: object["id"] ?? NSNull(), value: result))
+                    return
+                }
                 completion(try? JSONSerialization.data(withJSONObject: MCPProtocol.error(
                     id: object["id"] ?? NSNull(), code: -32000, message: "Response is too large.")))
             } else {
@@ -99,7 +108,7 @@ public final class MCPSession {
                     send(MCPProtocol.error(id: id, code: -32602, message: problem))
                     return
                 }
-                perform(name, arguments) { send(MCPProtocol.result(id: id, value: $0)) }
+                perform(name, arguments) { send(MCPProtocol.result(id: id, value: $0), batch: name == "page_batch") }
             default:
                 send(MCPProtocol.error(id: id, code: -32601, message: "Method not found"))
             }
