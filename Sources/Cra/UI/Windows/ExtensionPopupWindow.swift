@@ -960,18 +960,20 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         measuring = true
         let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": Self.measureScript, "returnByValue": true])) ?? Data(), as: UTF8.self)
         b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self] result, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.measuring = false
-                guard let result, let o = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
-                      let value = (o["result"] as? [String: Any])?["value"] as? [Any], value.count == 4,
-                      let width = value[0] as? Double, let height = value[1] as? Double,
-                      width.isFinite, height.isFinite, width > 0, height > 0 else { return }
-                let size = NSSize(width: min(max(width, Self.minSize.width), Self.maxSize.width),
-                                  height: min(max(height, Self.minSize.height), Self.maxSize.height))
-                self.observe(size, signature: value[2] as? String, startup: value[3] as? String)
-            }
+            DispatchQueue.main.async { self?.receiveMeasurement(result) }
         }
+    }
+
+    /// The sample returned by Chromium's layout probe.
+    func receiveMeasurement(_ result: String?) {
+        measuring = false
+        guard let result, let object = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
+              let value = (object["result"] as? [String: Any])?["value"] as? [Any], value.count == 4,
+              let width = value[0] as? Double, let height = value[1] as? Double,
+              width.isFinite, height.isFinite, width > 0, height > 0 else { return }
+        let size = NSSize(width: min(max(width, Self.minSize.width), Self.maxSize.width),
+                          height: min(max(height, Self.minSize.height), Self.maxSize.height))
+        observe(size, signature: value[2] as? String, startup: value[3] as? String)
     }
 
     private func observe(_ size: NSSize, signature: String?, startup: String?) {
