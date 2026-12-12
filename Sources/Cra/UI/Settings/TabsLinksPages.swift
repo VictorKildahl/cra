@@ -71,10 +71,15 @@ struct BehaviorPage: View {
                                   detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
                                   isOn: $store.settings.switchTabsFromBehind)
                 SettingsCardDivider()
-                // Not in Arc (#1526): an opt-out from the ring Arc puts on a tab a keyboard pick brought from another Space.
-                SettingsToggleRow("Hide the tab switcher’s keyboard ring",
-                                  detail: "A tab picked with ⌃⌥Tab from another Space gets no yellow-and-black ring around it. Off, as in Arc, the ring shows that the pick changed Space.",
-                                  isOn: $store.settings.hideTabSwitcherRing)
+                // Not in Arc (#1526): Arc 1.177's ⌃Tab lists every Space's recent tabs (TabSwitcherScope); this was Cra's ⌃Tab before.
+                SettingsToggleRow("⌃Tab stays in the current Space",
+                                  detail: "The tab switcher (⌃Tab) lists only recent tabs from the Space you’re in. ⌃⌥Tab still lists every Space’s. Off, as in Arc, ⌃Tab lists recent tabs from every Space and goes to the Space of the one you pick.",
+                                  isOn: $store.settings.recentTabsInCurrentSpace)
+                SettingsCardDivider()
+                // Not in Arc (#1526): Arc 1.177 shows a switcher pick from another Space only as selected (TabSwitcherRing).
+                SettingsToggleRow("Ring tabs the tab switcher brings from another Space",
+                                  detail: "A tab you pick with ⌃Tab or ⌃⌥Tab from another Space gets a yellow-and-black ring, so you can see where you landed. It goes when you select another tab. Off, as in Arc, the tab only shows as selected.",
+                                  isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
                 // Not in Arc (asked on X, Victor 2 and 5 Dec 2026): Arc draws every tab alike (UnloadedTabFade).
                 SettingsPlainRow("Fade tabs that aren’t loaded",

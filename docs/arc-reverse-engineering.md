@@ -2702,6 +2702,15 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
 
 - **List:** the focused space's tabs by `timeLastActiveAt`, newest first (checked against StorableSidebar.json: the
   JYSK space's top four plus one more JYSK tab, skipping a newer one in another space). The current tab is card 0.
+- **Arc 1.177 crosses spaces** ([O live] 12 Dec 2026, #1526, Victor's Arc, Victor and JYSK spaces; first seen in a
+  contributor's recording, PR #1561). With a new tab on example.com in Victor, then one on example.org in JYSK, then
+  Spaces ▸ Victor, one ⌃Tab (posted to Arc's process) went straight to the example.org tab and the sidebar changed to
+  JYSK. The tab it landed on showed only Arc's normal selection, no keyboard ring, both with ⌃ still held and after
+  its release. The contributor's recording shows the same both ways, and its cards name no space. So since 1.170 Arc's
+  ⌃Tab lists recent tabs from every space. Going back with Spaces ▸ Victor did draw the dashed keyboard ring on that
+  space's selected tab, but that tab had just been opened with File ▸ New Tab…, so which of the two rang it wasn't
+  separated (#12's ring is unchanged in Cra). Cra: `TabSwitcherScope` and `TabSwitcherRing`, with
+  Tabs & Links ▸ Behavior switches for the 1.170 behaviour; scenario `tab-switcher-across-spaces-as-arc`.
 - **A tab opened in the background** (⌘-click) is card 1 at once: ⌃Tab goes to it and a second tap comes back
   ([O live] contributor, PR #394, 12 Nov 2026). Arc's StorableSidebar.json agrees that `timeLastActiveAt` is set when
   a tab is created: tabs there carry it equal to `createdAt` to the microsecond. Cra stamps a tab opened with

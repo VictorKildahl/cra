@@ -349,10 +349,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, id != self.selectedTabID else { return }
             let space = self.focusedSpaceID
             self.store.selectTab(id, window: self.windowID)
-            // Arc rings a tab chosen from the keyboard only when it had to change space to show
-            // it; within a space the selection alone marks it (issue #12, ⌃⌥Tab #1526).
+            // Arc 1.177 shows a switcher pick from another space only as selected (#1526); the setting brings back
+            // the keyboard ring Cra drew on it before (issue #12's ring).
             if TabSwitcherRing.rings(changedSpace: self.focusedSpaceID != space,
-                                     hidden: self.store.settings.hideTabSwitcherRing) { self.sidebarUI.keyboardFocusID = id }
+                                     ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
             switch app?.bindings.action(for: event)?.id {

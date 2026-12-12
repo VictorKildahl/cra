@@ -304,7 +304,7 @@ extension AppDelegate {
         // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
         // switcher=state logs the selected card.
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
-        if let mode = dict["switcher"] { main.debugTabSwitcher(allSpaces: mode == "all", held: mode == "held" ? .control : []); return true }
+        if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
         if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)

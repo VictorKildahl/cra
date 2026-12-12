@@ -568,8 +568,10 @@ extension AppDelegate {
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
         if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
-        // hideTabSwitcherRing=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Hide the tab switcher’s keyboard ring" switched (#1526).
-        if let v = dict["hideTabSwitcherRing"] { store.settings.hideTabSwitcherRing = v == "on"; return true }
+        // recentTabsInCurrentSpace=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the current Space" switched (#1526).
+        if let v = dict["recentTabsInCurrentSpace"] { store.settings.recentTabsInCurrentSpace = v == "on"; return true }
+        // tabSwitcherRingsAcrossSpaces=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Ring tabs the tab switcher brings from another Space" switched (#1526).
+        if let v = dict["tabSwitcherRingsAcrossSpaces"] { store.settings.tabSwitcherRingsAcrossSpaces = v == "on"; return true }
         // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return true }
         // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).

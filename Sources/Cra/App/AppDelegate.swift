@@ -2648,10 +2648,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "readerMode": main.toggleReader()
         case "nextTab": main.cycleTab(1)
         case "previousTab": main.cycleTab(-1)
-        case "recentTab": main.cycleRecentTabs(1, event: NSApp.currentEvent)
-        case "recentTabBackward": main.cycleRecentTabs(-1, event: NSApp.currentEvent)
-        case "recentTabAllSpaces": main.cycleRecentTabs(1, event: NSApp.currentEvent, allSpaces: true)
-        case "recentTabAllSpacesBackward": main.cycleRecentTabs(-1, event: NSApp.currentEvent, allSpaces: true)
+        // ⌃Tab lists every space's recent tabs, as Arc 1.177's does, unless "⌃Tab stays in the current Space" (#1526).
+        case "recentTab", "recentTabBackward", "recentTabAllSpaces", "recentTabAllSpacesBackward":
+            main.cycleRecentTabs(id.hasSuffix("Backward") ? -1 : 1, event: NSApp.currentEvent,
+                                 allSpaces: TabSwitcherScope.allSpaces(action: id, inCurrentSpace: store.settings.recentTabsInCurrentSpace),
+                                 labelsSpaces: TabSwitcherScope.labelsSpaces(action: id))
         // The Library is the page before the first space, as for a swipe or a mouse's back button (#707).
         case "nextSpace": main.stepSidebarPage(1, menu: true)
         case "previousSpace": main.stepSidebarPage(-1, menu: true)

@@ -284,14 +284,16 @@ extension MainWindowController {
         CraLog.note("command bar key: sent")
     }
 
-    /// `cra://debug?switcher` (`=all`: ⌃⌥Tab's, #467).
-    func debugTabSwitcher(allSpaces: Bool = false, held: NSEvent.ModifierFlags = []) {
+    /// `cra://debug?switcher`: ⌃Tab's cards (every space's unless "⌃Tab stays in the current Space", #1526);
+    /// `=all`: ⌃⌥Tab's, #467.
+    func debugTabSwitcher(action: String = "recentTab", held: NSEvent.ModifierFlags = []) {
+        let allSpaces = TabSwitcherScope.allSpaces(action: action, inCurrentSpace: store.settings.recentTabsInCurrentSpace)
         let theme = focusedSpace.theme
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         tabSwitcher.isDark = dark
         tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
         tabSwitcher.palette = theme.palette
-        let items = tabSwitcherItems(allSpaces: allSpaces)
+        let items = tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: TabSwitcherScope.labelsSpaces(action: action))
         // The cards, for a scenario: a tab by its title, a split as its panes' titles (#554).
         let cards = items.map { $0.panes.isEmpty ? $0.title : "split(" + $0.panes.map(\.title).joined(separator: " | ") + ")" }
         CraLog.note("tab switcher: \(items.count) cards: \(cards.joined(separator: ", "))")
