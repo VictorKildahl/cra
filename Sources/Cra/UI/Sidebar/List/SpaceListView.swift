@@ -2215,21 +2215,45 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Hover
 
     func pointerMoved(_ event: NSEvent?) {
+        guard !Self.hasDebugPointer else { return }
         hoverAt(event?.locationInWindow)
     }
 
+    // tabHoverCardRow rests at one point in the test window until the next card command.
+    // A rebuild can move a different row under that point.
+    private static weak var debugCardList: SpaceListView?
+    private static var debugCardPoint = NSPoint.zero
+
+    static var hasDebugPointer: Bool { debugCardList != nil }
+    static func endCardRest() { debugCardList = nil }
+
     fileprivate func refreshHover() {
         guard let w = window else { return }
+        if Self.hasDebugPointer {
+            hoverAt(Self.debugCardList === self && w.isVisible ? Self.debugCardPoint : nil)
+            return
+        }
         let p = w.mouseLocationOutsideOfEventStream
         let inside = document.shownRect.contains(document.convert(p, from: nil)) && w.isVisible
         hoverAt(inside && document.isMouseInside ? p : nil)
     }
 
     /// Scenarios (cra://debug?hover=): `row` takes the hover as if the pointer were on its middle.
-    /// The pointer's next move, or the list's next sync, puts it back where the pointer is.
-    func debugHover(_ row: SidebarRowView) {
-        hoverAt(row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil))
+    /// A background card scenario holds that point through a sync. Other hovers last until the next move or sync.
+    func debugHover(_ row: SidebarRowView, restForCard: Bool = false) {
+        let point = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        // Opening a window can briefly activate even a background test instance.
+        if restForCard, HitchMonitor.background {
+            Self.debugCardList = self
+            Self.debugCardPoint = point
+            // Crossing windows leaves the other list even when neither window has rebuilt.
+            for list in Self.all.allObjects where list !== self && list.hovered != nil { list.hoverAt(nil) }
+        }
+        hoverAt(point)
     }
+
+    // A press in the foreground app doesn't belong to the scenario's pointer.
+    private var isButtonDown: Bool { !Self.hasDebugPointer && NSEvent.pressedMouseButtons != 0 }
 
     /// Scenarios (cra://debug?pointerOn=): the title of the hovered tab row, or "none" (#527).
     var debugHoveredTitle: String {
@@ -2284,7 +2308,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             previewRow = nil
         }
         guard let tab = row as? TabRowView, tab !== previewRow, let m = tab.model, m.pinned, !m.selected, !m.editing,
-              ui.draggingID == nil, NSEvent.pressedMouseButtons == 0, let tabURL = store.item(m.id)?.tab?.url else { return }
+              ui.draggingID == nil, !isButtonDown, let tabURL = store.item(m.id)?.tab?.url else { return }
         let item = LiveFolderManager.shared.pullRequestItem(for: m.id)
         let url = item?.url ?? tabURL
         guard let kind = SidebarTabPreview.kind(for: url, settings: store.settings),
@@ -2317,7 +2341,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let setting = store.settings.tabHoverCard
         guard setting, let m = tab.model else { return false }
         return TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
-            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: isButtonDown,
             scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow))
     }
 
