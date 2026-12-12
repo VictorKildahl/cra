@@ -493,7 +493,7 @@ struct SettingsPointsSlider: View {
     var enabled = true
     /// What it reads while greyed (Margin: Edge to edge's 0 pt).
     var disabledValue: Double?
-    /// After the number: points, or nothing for a count (Favorites per row).
+    /// Points, percent, or an empty unit for a count (Favorites per row).
     var unit = "pt"
 
     init(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, clamp: @escaping (Double) -> Double,
@@ -513,14 +513,14 @@ struct SettingsPointsSlider: View {
                 .labelsHidden()
                 .controlSize(.small)
                 .frame(width: 120)
-            Text("\(Int(enabled ? clamp(value) : disabledValue ?? clamp(value)))\(unit.isEmpty ? "" : " \(unit)")")
+            Text("\(Int(enabled ? clamp(value) : disabledValue ?? clamp(value)))\(unit == "pt" ? " pt" : unit)")
                 .font(.system(size: 11).monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 32, alignment: .trailing)
         }
+        .accessibilityElement(children: .combine)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.5)
-        .accessibilityElement(children: .combine)
     }
 }
 

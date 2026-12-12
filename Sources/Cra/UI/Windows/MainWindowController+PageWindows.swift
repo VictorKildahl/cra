@@ -677,8 +677,43 @@ extension MainWindowController {
     /// readout waits for Chrome to switch.
     /// The shown tab row whose page's address holds `part`, for debug hooks.
     func debugTabRow(_ part: String) -> TabRowView? {
-        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let rows = Self.views(TabRowView.self, in: shell.sidebarHost).filter { !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
         return rows.first { r in r.model.map { m in browsers.runtime(for: m.id)?.browser.currentURL.contains(part) ?? false } ?? false }
+    }
+
+    /// Material and selection state for the sidebar glass regression scenarios.
+    func readSidebarControlMaterials(_ label: String, row: String?, countTiles: Bool, onscreen: Bool) {
+        func material(_ host: NSView?) -> String {
+            guard let host else { return "hidden" }
+            #if compiler(>=6.2)
+            if #available(macOS 26, *), let glass = host.subviews.first(where: { $0 is NSGlassEffectView }) {
+                return "glass@\(Int((glass.alphaValue * 100).rounded()))"
+            }
+            #endif
+            return "flat"
+        }
+        let sidebarWindow = shell.sidebarHost.window
+        if countTiles {
+            let roots: [NSView]
+            if onscreen {
+                roots = Self.views(SpacePagerView.self, in: shell.sidebarHost).flatMap(\.debugOnscreenColumns)
+            } else {
+                roots = [shell.sidebarHost]
+            }
+            let tiles = roots.flatMap { Self.views(FavoriteTileView.self, in: $0) }
+            let count = tiles.filter { material($0).hasPrefix("glass@") }.count
+            let rims = tiles.filter { $0.rimReadout != nil }.count
+            CraLog.note("sidebar control materials \(label): glass tiles=\(count)/\(tiles.count) supported=\(SidebarControlGlass.isSupported) rims=\(rims)")
+        } else if let part = row {
+            let row = debugTabRow(part)
+            CraLog.note("sidebar control materials \(label): tab=\(material(row)) \(row?.debugDrawnLook ?? "missing") supported=\(SidebarControlGlass.isSupported)")
+        } else {
+            let favorite = ViewSnapshot.find("FavoriteTileView", in: sidebarWindow)
+            let address = ViewSnapshot.find("SidebarURLPill", in: sidebarWindow)
+            let split = ViewSnapshot.find("SplitRowView", in: sidebarWindow)
+            let newTab = ViewSnapshot.find("NewTabRowView", in: sidebarWindow)
+            CraLog.note("sidebar control materials \(label): favorite=\(material(favorite)) address=\(material(address)) supported=\(SidebarControlGlass.isSupported) split=\(material(split)) newTab=\(material(newTab))")
+        }
     }
 
     /// cra://debug?rowControls=<label>&row=<url part>[&hover=1]: that tab row's trailing controls, left to right (#944).

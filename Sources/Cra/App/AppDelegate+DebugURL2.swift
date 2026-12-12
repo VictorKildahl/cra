@@ -515,7 +515,9 @@ extension AppDelegate {
         // other profiles shows it really ran there (#621's scenarios ran on Default while their seed didn't load).
         if let label = dict["currentSpace"] {
             let space = main.focusedSpace
-            CraLog.note("current space \(label): \(space.title) profile=\(main.store.profileName(space.profileID))")
+            // Focus changes before the sidebar finishes moving. Report both when a scenario asks.
+            let motion = dict["settled"] == "1" ? " settled=\(!main.sidebarUI.spaceSettling)" : ""
+            CraLog.note("current space \(label): \(space.title) profile=\(main.store.profileName(space.profileID))\(motion)")
             return true
         }
         // extensionMenu=<id>: the toolbar's right-click menu for that pinned extension (#695); press=<row> chooses one,

@@ -48,6 +48,10 @@ extension SettingsTab {
 @MainActor
 @Observable
 final class SettingsNavigation {
+    private let store: SidebarStore
+
+    init(store: SidebarStore) { self.store = store }
+
     private(set) var tab: SettingsTab = .first
     /// The page each tab with pages is on: back on a tab, it is where it was left while Settings stayed open.
     private var pages: [SettingsTab: SettingsPage] = [:]
@@ -119,7 +123,7 @@ final class SettingsNavigation {
 /// bar: macOS 26 would wrap toolbar items in a glass capsule that Arc's don't have.
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    private let nav = SettingsNavigation()
+    private let nav: SettingsNavigation
     private let toast = ShinyToast()
 
     /// Cra's one toast, over the top right of the pane below the tabs, as a browser window shows it over the page.
@@ -149,7 +153,7 @@ final class SettingsWindowController: NSWindowController {
     func debugSearch(_ query: String, pick: Int?) {
         nav.startSearch()
         nav.query = query
-        let found = SettingsSearch.results(for: query)
+        let found = nav.results
         CraLog.note("settings search: \"\(query)\" found \(found.count)" +
                     (found.first.map { ", first \($0.place.name) / \($0.title)" } ?? ""))
         if let pick, found.indices.contains(pick - 1) { nav.reveal(found[pick - 1]) }
@@ -159,6 +163,7 @@ final class SettingsWindowController: NSWindowController {
     func showFirstTabIfClosed() { if window?.isVisible != true { nav.reset() } }
 
     init(store: SidebarStore, bindings: KeyBindingRegistry, sync: SettingsSyncService, actions: SettingsActions) {
+        nav = SettingsNavigation(store: store)
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: SettingsMetrics.windowSize),
                                     styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init(window: window)
@@ -433,7 +438,18 @@ private struct SettingsSearchField: View {
 }
 
 extension SettingsNavigation {
-    var results: [SettingsEntry] { SettingsSearch.results(for: query) }
+    private static let entriesWithoutMonochromeTint = SettingsIndex.entries.filter {
+        $0.page != .sidebar || $0.title != "Monochrome tint on glass"
+    }
+    private static let entriesWithoutGlassTweaks = entriesWithoutMonochromeTint.filter {
+        $0.page != .sidebar || !["Glass on active items only", "Glass opacity"].contains($0.title)
+    }
+
+    var results: [SettingsEntry] {
+        let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
+        guard glassEnabled else { return SettingsSearch.results(for: query, in: Self.entriesWithoutGlassTweaks) }
+        return SettingsSearch.results(for: query, in: store.settings.sidebarGlassActiveOnly ? SettingsIndex.entries : Self.entriesWithoutMonochromeTint)
+    }
     var selectedResult: SettingsEntry? {
         let r = results
         return r.indices.contains(selection) ? r[selection] : r.first

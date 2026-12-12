@@ -796,6 +796,7 @@ class SidebarRowView: NSView {
     /// The hover/selection fill. Arc 1.170 draws it 36 pt tall on the 41 pt row pitch, so two
     /// filled rows keep a 5 pt gap (GitHub #10: Cra filled all 40 pt and rows touched).
     private let fillLayer = CALayer()
+    private var selectionGlass: SidebarControlGlass?
     /// Casts the open row's shadow, inside the fill so it goes where the fill goes, masked to what lies outside the
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
@@ -993,6 +994,23 @@ class SidebarRowView: NSView {
         return "inside=\(yes(falls(CGPoint(x: b.midX, y: b.midY)))) below=\(yes(falls(CGPoint(x: b.midX, y: below))))"
     }
 
+    func setSelectionGlass(_ opacity: CGFloat?) {
+        guard let opacity, let list, list.preparesControlGlass, decor.combine == nil else {
+            if let selectionGlass {
+                if let list { list.returnSelectionGlass(selectionGlass) } else { selectionGlass.remove() }
+                self.selectionGlass = nil
+                fillLayer.zPosition = 0
+            }
+            return
+        }
+        let glass = selectionGlass ?? list.takeSelectionGlass()
+        selectionGlass = glass
+        // The ordinary selection fill sits underneath the glass, with regional hover and text above it.
+        fillLayer.zPosition = -1
+        glass.show(in: self, opacity: opacity, dark: colors.isDark)
+        glass.fit(to: fillRect)
+    }
+
     /// The open row's shadow around its fill, on light themes only: Arc's, tight and below the row, so the row reads
     /// as lifted (CraCore SidebarRowShadow, #831). A layer of the fill's casts it, not the view's own layer: AppKit owns
     /// that layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat
@@ -1032,6 +1050,7 @@ class SidebarRowView: NSView {
     override func layout() {
         super.layout()
         fillLayer.frame = fillFrame
+        selectionGlass?.fit(to: fillRect)
         if shadowLayer.shadowOpacity > 0 { placeShadow() }
         if let keyRingLayer {
             CATransaction.begin()
@@ -1069,6 +1088,7 @@ class SidebarRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fillLayer.isHidden = true
+        selectionGlass?.background?.isHidden = true
         if wide != size {
             setFrameSize(wide)
             needsLayout = true
@@ -1081,6 +1101,7 @@ class SidebarRowView: NSView {
             needsLayout = true
             layoutSubtreeIfNeeded()
         }
+        selectionGlass?.background?.isHidden = false
         fillLayer.isHidden = false
         CATransaction.commit()
         return rep
@@ -1096,7 +1117,9 @@ class SidebarRowView: NSView {
         decor = d
         if d.growBox != old.growBox { growBox(sliding: animated) }
         let alpha: CGFloat = d.combine != nil ? 0 : (d.dimmed ? 0.4 : 1)
-        for v in subviews where v !== combineView { animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha) }
+        for v in subviews where v !== combineView && v !== selectionGlass?.background {
+            animated ? (v.animator().alphaValue = alpha) : (v.alphaValue = alpha)
+        }
         if let badge = d.badge {
             let v = badgeView ?? DropBadgeView()
             if badgeView == nil {
@@ -1272,6 +1295,7 @@ struct TabRowModel: Equatable {
     var editing: Bool
     var selected: Bool
     var highlighted: Bool
+    var glassOpacity: CGFloat?
     var capturing: Bool
     /// A call shares the tab (TabSharing): Arc's yellow ring on the row.
     var shared: Bool = false
@@ -1539,6 +1563,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(model?.highlighted == true)
+        setSelectionGlass(model?.highlighted == true ? model?.glassOpacity : nil)
         refreshRegion()
     }
 
@@ -1790,6 +1815,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         if mark == .glow, agentGlow == nil {
             // Under the row's fill: the open row's white covers its middle, as in Toni's mockup.
             let glow = AgentRowGlowLayer()
+            glow.zPosition = -2  // Below the ordinary selection fill and its optional glass.
             layer?.insertSublayer(glow, at: 0)
             agentGlow = glow
         }
@@ -2546,6 +2572,7 @@ struct SplitRowModel: Equatable {
     var selected: Bool
     /// Filled as the open row; not while the ⌘T bar's New Tab row stands in for it.
     var highlighted: Bool
+    var glassOpacity: CGFloat?
     var focusRing: Bool
     var cells: [Cell]
     /// Arc's Change Icon… on a split (#600): its emoji or glyph, shown where the pane count goes.
@@ -2659,6 +2686,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(model?.highlighted == true)
+        setSelectionGlass(model?.highlighted == true ? model?.glassOpacity : nil)
     }
 
     override func hoverChanged() {
@@ -3289,10 +3317,12 @@ final class NewTabRowView: SidebarRowView {
     /// While the ⌘T bar is open Arc draws this row as the open one: the selected tab's fill,
     /// shadow and text.
     private var active = false
+    private var glassOpacity: CGFloat?
 
-    func apply(active: Bool) {
-        guard active != self.active else { return }
+    func apply(active: Bool, glassOpacity: CGFloat?) {
+        guard active != self.active || glassOpacity != self.glassOpacity else { return }
         self.active = active
+        self.glassOpacity = glassOpacity
         refreshColors()
         refreshBackground()
     }
@@ -3334,6 +3364,7 @@ final class NewTabRowView: SidebarRowView {
     override func refreshBackground() {
         super.refreshBackground()
         setLifted(look.lifted)
+        setSelectionGlass(glassOpacity)
     }
 
     override func hoverChanged() {

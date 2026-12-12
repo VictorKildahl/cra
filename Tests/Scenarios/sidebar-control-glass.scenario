@@ -1,0 +1,73 @@
+# Check the material installed in the live Favorites tile and URL pill through placement and accessibility changes.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false,"editAddressInPlace":true}
+cra://debug?reduceTransparency=off
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+until-log cra://debug?sidebarControlMaterials=default default: favorite=flat address=flat
+cra://debug?liquidGlassSidebarControls=on
+until-log cra://debug?sidebarControlMaterials=enabled enabled: (favorite=glass@65 address=glass@65 supported=true|favorite=flat address=flat supported=false)
+# At zero the controls use their ordinary fill. The selected favorite on this dark space has its usual white fill.
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero zero: favorite=flat address=flat
+cra://debug?favoriteFills=zero
+expect-log Cra favorite fills zero: tile1 #FFFFFF 0\.51$
+cra://debug?sidebarGlassOpacity=35
+until-log cra://debug?sidebarControlMaterials=subtle subtle: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+# The glass sits over the normal fill even between the endpoints.
+cra://debug?favoriteFills=subtle
+expect-log Cra favorite fills subtle: tile1 #FFFFFF 0\.51$
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing http://127\.0\.0\.1:.* command bar closed
+cra://debug?urlFieldEdit=escape:${PAGE}
+expect-log url field escape: done
+cra://action/toggleToolbar
+until-log cra://debug?sidebarControlMaterials=toolbar toolbar: (favorite=glass@35 address=hidden supported=true|favorite=flat address=hidden supported=false)
+cra://action/toggleToolbar
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced reduced: favorite=flat address=flat
+cra://debug?reduceTransparency=off
+until-log cra://debug?sidebarControlMaterials=restored restored: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+# Selecting a Today tab moves the native material to its row.
+cra://open?url=${PAGE}?n=first
+until-log cra://debug?sidebarControlMaterials=first&row=n=first first: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://action/pinTab
+until-log cra://debug?sidebarControlMaterials=pinned&row=n=first pinned: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://open?url=${PAGE}?n=second
+until-log cra://debug?sidebarControlMaterials=second&row=n=second second: (tab=glass@35 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+until-log cra://debug?sidebarControlMaterials=previous&row=n=first previous: tab=flat fill=(clear|hover)
+# The sidebar host moves into a separate panel when revealed at the window edge.
+cra://debug?translucentSidebar=on
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+until-log cra://debug?sidebarControlMaterials=floating-row&row=n=second floating-row: (tab=glass@35 fill=selected .*panel=floating supported=true|tab=flat fill=selected .*panel=floating supported=false)
+until-log cra://debug?sidebarControlMaterials=floating-controls floating-controls: (favorite=glass@35 address=glass@35 supported=true|favorite=flat address=flat supported=false)
+cra://debug?floatingSidebar=release
+cra://debug?floatingSidebar=0
+cra://action/toggleSidebar
+until-log cra://debug?sidebarControlMaterials=redocked&row=n=second redocked: .*panel=docked
+cra://debug?sidebarGlassOpacity=0
+until-log cra://debug?sidebarControlMaterials=zero-tab&row=n=second zero-tab: tab=flat fill=selected
+cra://debug?sidebarGlassOpacity=100
+until-log cra://debug?sidebarControlMaterials=full-tab&row=n=second full-tab: (tab=glass@100 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+cra://debug?reduceTransparency=on
+until-log cra://debug?sidebarControlMaterials=reduced-tab&row=n=second reduced-tab: tab=flat fill=selected
+cra://debug?reduceTransparency=off
+cra://debug?liquidGlassSidebarControls=off
+until-log cra://debug?sidebarControlMaterials=off-tab&row=n=second off-tab: tab=flat fill=selected
+until-log cra://debug?sidebarControlMaterials=disabled disabled: favorite=flat address=flat
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=split
+cra://debug?liquidGlassSidebarControls=on
+until-log cra://debug?sidebarControlMaterials=active-split active-split: .* (supported=true split=glass@100|supported=false split=flat)
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+until-log cra://debug?sidebarControlMaterials=floating-split floating-split: .* (supported=true split=glass@100|supported=false split=flat)
+# Reuse the selection material across a split and a single row at a new slider setting.
+cra://debug?sidebarGlassOpacity=65
+cra://debug?selectTab=n=first
+until-log cra://debug?sidebarControlMaterials=single-again&row=n=first single-again: (tab=glass@65 fill=selected .*supported=true|tab=flat fill=selected .*supported=false)
+until-log cra://debug?sidebarControlMaterials=unselected-split unselected-split: .* split=flat
+cra://debug?selectTab=n=split
+until-log cra://debug?sidebarControlMaterials=split-again split-again: .* (supported=true split=glass@65|supported=false split=flat)

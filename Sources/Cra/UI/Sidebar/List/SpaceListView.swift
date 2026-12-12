@@ -36,7 +36,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         case placeholder(active: Bool)
         case divider(hasToday: Bool, tidy: DividerTidy)
         case groupHeader(GroupHeaderRowModel)
-        case newTab(active: Bool)
+        case newTab(active: Bool, glassOpacity: CGFloat?)
     }
 
     /// What view a row gets, known without its model (#618).
@@ -107,6 +107,28 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Rows before the divider (pinned and its placeholder).
     private var pinnedCount = 0
     private var views: [RowKey: SidebarRowView] = [:]
+    // Selection changes can update either row first. Keep one detached material for the next row.
+    private var spareSelectionGlass: SidebarControlGlass?
+
+    func takeSelectionGlass() -> SidebarControlGlass {
+        defer { spareSelectionGlass = nil }
+        return spareSelectionGlass ?? SidebarControlGlass()
+    }
+
+    func returnSelectionGlass(_ glass: SidebarControlGlass) {
+        glass.background?.removeFromSuperview()
+        if preparesControlGlass, SidebarControlGlass.opacity(in: store.settings) != nil {
+            spareSelectionGlass = glass
+        }
+    }
+
+    var preparesControlGlass = false {
+        didSet {
+            guard preparesControlGlass != oldValue else { return }
+            if !preparesControlGlass { spareSelectionGlass = nil }
+            if let lastActive { views[lastActive]?.refreshBackground() }
+        }
+    }
     private var colors = SidebarColors()
     private var pinnedFrame = CGRect.zero
     private var todayFrame = CGRect.zero
@@ -482,7 +504,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var model: @MainActor (Row) -> Content? = { _ in nil }
 
     /// A row's model: its own, or built now from the store (#618).
-    private func content(of row: Row) -> Content { row.eager ?? model(row) ?? .newTab(active: false) }
+    private func content(of row: Row) -> Content { row.eager ?? model(row) ?? .newTab(active: false, glassOpacity: nil) }
 
     /// A tab's title as its row shows it. Arc's tidy titles: a known site's page shows a shorter title unless the tab
     /// has a name.
@@ -629,6 +651,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
+        let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
+        if glassOpacity == nil { spareSelectionGlass = nil }
+
         // The models, built only for the rows that get a view (#618): the same models the build made for every row.
         let model: @MainActor (Row) -> Content? = { [weak self] row in
             guard let self, let id = row.itemID, let item = self.store.item(id) else { return nil }
@@ -686,6 +711,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     icon: img, flipIcon: flip, liveIcon: liveIcon,
                     editing: renaming == item.id, selected: selected,
                     highlighted: picks.isEmpty ? selected && !placeholder : picks.contains(item.id),
+                    glassOpacity: selected ? glassOpacity : nil,
                     capturing: capturing.contains(item.id), shared: shared.contains(item.id),
                     canShareInstead: shareInstead.contains(item.id), agent: agents.contains(item.id),
                     agentMark: agents.contains(item.id) ? agentMark : .none, audible: audible.contains(item.id), muted: tab.muted, unread: item.isUnread,
@@ -708,7 +734,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                     id: item.id, depth: row.depth, today: !row.pinned,
                     // Arc offers "2 Tabs" to a split with no name yet.
                     title: item.title, renameText: item.title ?? "\(cells.count) Tabs", editing: renaming == item.id,
-                    selected: selected, highlighted: selected && !placeholder,
+                    selected: selected, highlighted: selected && !placeholder, glassOpacity: selected ? glassOpacity : nil,
                     focusRing: focusID.map { f in children.contains { $0.id == f } } ?? false,
                     cells: cells,
                     icon: item.split.flatMap { SpaceMenuIcon.image(emoji: $0.emoji ?? "", symbol: $0.symbol) }))
@@ -739,8 +765,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         let tidy: DividerTidy = blank ? .none : store.tidyingSpaces.contains(spaceID) ? .running
             : TidyTabsService.shared.offers(spaceID, store: store) ? .offered : .none
         out.append(Row(key: .divider, content: .divider(hasToday: !todayKids.isEmpty && !blank, tidy: tidy)))
+        let newTab = Content.newTab(active: placeholder, glassOpacity: placeholder ? glassOpacity : nil)
         let atTop = store.settings.newTabButtonAtTop
-        if atTop && showsNewTab { out.append(Row(key: .newTab, content: .newTab(active: placeholder))) }
+        if atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
         // Instant Links' "Searching the web for you…" (#407): transient, at the top of Today.
         for r in InstantLinksService.shared.pending(in: spaceID) {
             out.append(Row(key: .instantLinks(r.id), content: .instantLinks(InstantLinksRowModel(id: r.id, failed: r.failed, current: r.current))))
@@ -750,7 +777,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         for (index, item) in SidebarChildOrder.listed(todayKids, lookup: store.item) {
             add(item, depth: 0, pinned: false, parent: space.todayContainerID, index: index)
         }
-        if !atTop && showsNewTab { out.append(Row(key: .newTab, content: .newTab(active: placeholder))) }
+        if !atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
@@ -963,7 +990,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         case .placeholder(let active): (v as? PinPlaceholderRowView)?.apply(active: active)
         case .divider(let hasToday, let tidy): (v as? DividerRowView)?.apply(hasToday: hasToday, tidy: tidy)
         case .groupHeader(let m): (v as? GroupHeaderRowView)?.apply(m)
-        case .newTab(let active): (v as? NewTabRowView)?.apply(active: active)
+        case .newTab(let active, let opacity): (v as? NewTabRowView)?.apply(active: active, glassOpacity: opacity)
         }
     }
 
@@ -2157,11 +2184,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// The row standing for what is open: the ⌘T bar's New Tab row, else the selected tab's
     /// row or its split's. A tab in a closed folder has none (Arc leaves the list alone then).
     private func activeRowKey() -> RowKey? {
-        for row in rows {
-            if case .newTab(active: true)? = row.eager { return row.key }
-            if row.selected, row.kind == .tab || row.kind == .split { return row.key }
-        }
-        return nil
+        if ui.newTabPlaceholderActive, rows.contains(where: { row in
+            if case .newTab(true, _)? = row.eager { return true }
+            return false
+        }) { return .newTab }
+        return rows.first { $0.selected && ($0.kind == .tab || $0.kind == .split) }?.key
     }
 
     /// Arc 1.171 (1 Nov 2026) brings whatever becomes active into view, whatever made it so: ⌘T's

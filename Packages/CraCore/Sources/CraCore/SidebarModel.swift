@@ -1038,6 +1038,30 @@ public struct AppSettings: Codable, Equatable {
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
+    /// Native Liquid Glass behind the sidebar’s Favorites and address field.
+    public var liquidGlassSidebarControls: Bool = false
+    /// Limit the material to the selected sidebar item and the address field during in-place editing.
+    public var sidebarGlassActiveOnly: Bool = false
+    /// Use the selected tab's neutral fill for a Favorite wearing active-only glass.
+    public var sidebarGlassMonochromeTint: Bool = false
+    public var usesMonochromeFavoriteGlass: Bool {
+        liquidGlassSidebarControls && sidebarGlassActiveOnly && sidebarGlassMonochromeTint
+    }
+    private static let defaultSidebarGlassOpacity: Double = 65
+    /// Opacity of the decorative glass view, in whole percent.
+    public var sidebarGlassOpacity: Double = Self.defaultSidebarGlassOpacity
+
+    public static func clampedSidebarGlassOpacity(_ value: Double) -> Double {
+        value.isFinite ? min(100, max(0, value.rounded())) : defaultSidebarGlassOpacity
+    }
+
+    /// A nil opacity leaves controls on their usual backgrounds.
+    public func effectiveSidebarGlassOpacity(supported: Bool, reduceTransparency: Bool) -> Double? {
+        guard supported, liquidGlassSidebarControls, !reduceTransparency else { return nil }
+        let percent = Self.clampedSidebarGlassOpacity(sidebarGlassOpacity)
+        return percent > 0 ? percent / 100 : nil
+    }
+
     /// Not in Arc: the sidebar and the window's ground take the colour the toolbar takes from the front page, as
     /// Safari's bar does (PageTint). Off by default.
     public var sidebarFollowsPage: Bool = false
@@ -1529,6 +1553,10 @@ extension AppSettings {
         adaptiveDarkSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .adaptiveDarkSites))
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
+        liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
+        sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
+        sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
+        sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
         sidebarFollowsPage = try c.decodeIfPresent(Bool.self, forKey: .sidebarFollowsPage) ?? false
         floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc

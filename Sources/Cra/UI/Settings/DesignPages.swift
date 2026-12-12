@@ -53,6 +53,7 @@ struct DesignSidebarPage: View {
     var body: some View {
         @Bindable var store = store
         let gate = SettingsGate.State(settings: store.settings)
+        let glassEnabled = store.settings.liquidGlassSidebarControls && SidebarControlGlass.isSupported
         SettingsCardPane {
             SettingsFeatureCard {
                 // Arc's single-space mode ("Hide Space Header" on the space's menu) and SherpaScott's "never" (Discord,
@@ -72,6 +73,29 @@ struct DesignSidebarPage: View {
                 SettingsSwitchRow("Translucent sidebar",
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
+                SettingsCardDivider()
+                SettingsSwitchRow("Liquid Glass sidebar controls",
+                                  detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",
+                                  isOn: $store.settings.liquidGlassSidebarControls,
+                                  enabled: SidebarControlGlass.isSupported) { SettingsArt.liquidGlassSidebarControls(activeOnly: false) }
+                if glassEnabled {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Glass on active items only",
+                                      detail: "Show glass on the selected Favorite or tab, and on the sidebar address bar while editing it.",
+                                      isOn: $store.settings.sidebarGlassActiveOnly) { SettingsArt.liquidGlassSidebarControls(activeOnly: true) }
+                    if store.settings.sidebarGlassActiveOnly {
+                        SettingsCardDivider()
+                        SettingsSwitchRow("Monochrome tint on glass",
+                                          detail: "Give the selected Favorite the same neutral fill as the selected tab and hide its colored outline.",
+                                          isOn: $store.settings.sidebarGlassMonochromeTint) { SettingsArt.liquidGlassSidebarControls(activeOnly: true) }
+                    }
+                    SettingsCardDivider()
+                    SettingsFeatureRow("Glass opacity",
+                                       detail: "At 0%, sidebar controls use their usual backgrounds.",
+                                       picture: { SettingsArt.glassOpacity(store.settings.sidebarGlassOpacity) },
+                                       trailing: { SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
+                                                                        clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%") })
+                }
                 SettingsCardDivider()
                 // Not in Arc (Safari's bar): the sidebar takes the colour the toolbar takes from the page (PageTint).
                 SettingsSwitchRow("Sidebar follows the page",

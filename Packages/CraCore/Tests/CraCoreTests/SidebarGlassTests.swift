@@ -63,6 +63,85 @@ struct SidebarGlassTests {
         #expect(UsageStats.reportedSettings.contains("translucentSidebar"))
     }
 
+    @Test func liquidGlassControlsAreAnIndependentOptIn() throws {
+        let decoder = JSONDecoder()
+        let legacy = try decoder.decode(AppSettings.self, from: Data(#"{"translucentSidebar":true}"#.utf8))
+        #expect(!legacy.liquidGlassSidebarControls)
+        var settings = AppSettings()
+        #expect(!settings.liquidGlassSidebarControls)
+        settings.liquidGlassSidebarControls = true
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.liquidGlassSidebarControls)
+        #expect(!saved.translucentSidebar)
+    }
+
+    @Test func controlGlassRequiresOptInAndSystemSupport() {
+        var settings = AppSettings()
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == nil)
+        settings.liquidGlassSidebarControls = true
+        #expect(settings.effectiveSidebarGlassOpacity(supported: false, reduceTransparency: false) == nil)
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: true) == nil)
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == 0.65)
+    }
+
+    @Test(arguments: [(-5.0, nil), (0, nil), (34.7, 0.35), (125, 1), (.nan, 0.65)] as [(Double, Double?)])
+    func controlGlassUsesTheClampedPercentage(percent: Double, expected: Double?) {
+        var settings = AppSettings()
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassOpacity = percent
+        #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == expected)
+    }
+
+    @Test func activeOnlyGlassIsOptionalAndRemembersItsValue() throws {
+        #expect(!AppSettings().sidebarGlassActiveOnly)
+        let decoder = JSONDecoder()
+        var settings = try decoder.decode(AppSettings.self, from: Data(#"{"liquidGlassSidebarControls":true}"#.utf8))
+        #expect(!settings.sidebarGlassActiveOnly)
+        settings.sidebarGlassActiveOnly = true
+        settings.liquidGlassSidebarControls = false
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.sidebarGlassActiveOnly)
+        #expect(!saved.liquidGlassSidebarControls)
+    }
+
+    @Test func monochromeFavoriteTintRequiresActiveOnlyGlassAndRemembersItsValue() throws {
+        let decoder = JSONDecoder()
+        var settings = try decoder.decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!settings.sidebarGlassMonochromeTint)
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassActiveOnly = true
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        settings.sidebarGlassMonochromeTint = true
+        #expect(settings.usesMonochromeFavoriteGlass)
+        settings.liquidGlassSidebarControls = false
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        settings.liquidGlassSidebarControls = true
+        settings.sidebarGlassActiveOnly = false
+        #expect(!settings.usesMonochromeFavoriteGlass)
+        let saved = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.sidebarGlassMonochromeTint)
+        #expect(UsageStats.reportedSettings.contains("sidebarGlassMonochromeTint"))
+    }
+
+    @Test func glassOpacityDefaultsTo65AndRemembersItsValue() throws {
+        let decoder = JSONDecoder()
+        func load(_ json: String) throws -> AppSettings {
+            try decoder.decode(AppSettings.self, from: Data(json.utf8))
+        }
+        #expect(AppSettings().sidebarGlassOpacity == 65)
+        #expect(try load("{}").sidebarGlassOpacity == 65)
+        #expect(AppSettings.clampedSidebarGlassOpacity(.nan) == 65)
+        #expect(try load(#"{"sidebarGlassOpacity":100}"#).sidebarGlassOpacity == 100)
+        #expect(try load(#"{"sidebarGlassOpacity":-5}"#).sidebarGlassOpacity == 0)
+        #expect(try load(#"{"sidebarGlassOpacity":125}"#).sidebarGlassOpacity == 100)
+        #expect(try load(#"{"sidebarGlassOpacity":"unknown"}"#).sidebarGlassOpacity == 65)
+        var settings = AppSettings()
+        settings.sidebarGlassOpacity = 35
+        let restored = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(!restored.liquidGlassSidebarControls)
+        #expect(restored.sidebarGlassOpacity == 35)
+    }
+
     /// GitHub #1144: under the glass the theme editor's sun and moon changed nothing, because the glass and its text
     /// took light or dark from the space's colour. Now the space's Light or Dark picks the glass, Auto as macOS
     /// shows and View ▸ Appearance over both, the way Arc's appearance picks its material, and the text follows it.
