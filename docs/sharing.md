@@ -71,10 +71,11 @@ count that day's users who share, per version, chip and macOS. The body is `Usag
 | `arch` | `arm64` | `x86_64` on Intel copies. |
 | `memoryGB` | `32` | Rounded. |
 | `spaces`, `profiles`, `tabs`, `extensions` | `21–50` | Ranges: 0, 1, 2–3, 4–5, 6–10, 11–20, 21–50, 51–100, 101+. |
-| `settings` | `{"httpsOnly": "true"}` | Only settings changed from the default, only those in `UsageStats.reportedSettings` (switches, choices, numbers). |
+| `settings` | `{"httpsOnly": "true"}` | Only settings changed from the default, only those in `UsageStats.reportedSettings` (switches, choices, numbers). Where links from other apps open (`defaultLinkDestination`) goes as its kind only: `mostRecentSpace`, `space` or `littleWindow`, never a space's id. |
 
 `UsageStats.unreportedSettings` lists what is never sent (sites, folders, lists, one-time
-marks). A test fails when a new setting is in neither list, so each one is a decision.
+marks). A test fails when a new setting is in neither list, also one that is unset by default,
+so each one is a decision.
 
 ## Crash reports
 
