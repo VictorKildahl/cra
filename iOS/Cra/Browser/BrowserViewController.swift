@@ -663,12 +663,15 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         applyDrawerChrome()
     }
 
-    /// The band's colour for a page, as hex: its theme-color, else its own background.
+    /// The band's colour for a page, as hex: its loader, theme-color or background.
     private func bandFill(for page: WebPage) -> String? {
         let theme = Palette.hex(page.webView.themeColor, traits: traitCollection)
+        let over: String? = browseLoading.flatMap {
+            $0.tabID == page.tabID ? Palette.hex($0.backgroundColor, traits: traitCollection) : nil
+        }
         return MobileStatusBand.fill(themeColor: page.isDrawnDark ? theme.flatMap(MobileDarkWebsites.drawn) : theme,
                                      underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
-                                     incognito: page.isIncognito)
+                                     incognito: page.isIncognito, over: over)
     }
 
     /// The band's bottom edge stays on the page's visible top as the pull grows it; the ring sits

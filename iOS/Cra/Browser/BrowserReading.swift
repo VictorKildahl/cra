@@ -217,6 +217,7 @@ extension BrowserViewController {
         pageContainer.insertSubview(loading, belowSubview: pageDim)
         browseLoading?.removeFromSuperview()
         browseLoading = loading
+        updateStatusBand()
         let engine = settings.value.search
         Task { @MainActor [weak self] in
             await BrowseForMe.run(query: query, engine: engine) { step in
@@ -239,14 +240,20 @@ extension BrowserViewController {
                     }
                     UIView.animate(withDuration: 0.4, delay: 0.25, options: []) { loading.alpha = 0 } completion: { _ in
                         loading.removeFromSuperview()
-                        if self?.browseLoading === loading { self?.browseLoading = nil }
+                        if let self, self.browseLoading === loading {
+                            self.browseLoading = nil
+                            self.updateStatusBand()
+                        }
                     }
                 case .failed:
                     page.isBrowsing = false
                     page.load(engine.searchURL(query))
                     UIView.animate(withDuration: 0.3) { loading.alpha = 0 } completion: { _ in
                         loading.removeFromSuperview()
-                        if self?.browseLoading === loading { self?.browseLoading = nil }
+                        if let self, self.browseLoading === loading {
+                            self.browseLoading = nil
+                            self.updateStatusBand()
+                        }
                     }
                 }
             }

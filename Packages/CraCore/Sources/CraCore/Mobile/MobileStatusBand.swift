@@ -4,11 +4,10 @@ import Foundation
 /// and battery stay readable while the page's text scrolls under them (#657, the reporter's screenshot
 /// of Arc Search: a purple site under a purple band). Cra's page ran up under a see-through status bar.
 public enum MobileStatusBand {
-    /// The band's colour, as hex: the page's theme-color, else the colour WebKit paints past the
-    /// page's edges (its underPageBackgroundColor, the page's own background). nil: no band.
+    /// The band's colour, as hex: what's over the page, else its theme-color or background. nil: no band.
     /// An incognito tab's band is the incognito bar's dark, whatever the page, with "Incognito" in it.
-    public static func fill(themeColor: String?, underPage: String?, incognito: Bool = false) -> String? {
-        incognito ? incognitoFill : themeColor ?? underPage
+    public static func fill(themeColor: String?, underPage: String?, incognito: Bool = false, over: String? = nil) -> String? {
+        incognito ? incognitoFill : over ?? themeColor ?? underPage
     }
 
     /// The incognito bar's near-black (`Palette.incognitoBar`).
