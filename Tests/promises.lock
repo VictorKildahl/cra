@@ -955,6 +955,7 @@
 #467   Tests/Scenarios/tab-switcher-all-spaces.scenario  30af1245300b
 #468   Tests/Scenarios/devtools-draws.scenario  97ee7dc162fd
 #469   Tests/Scenarios/new-tab-link-shows.scenario  97ea83e9c9b1
+#469   Tests/Scenarios/page-drawn-in-card.scenario  d644e926cd7c
 #471   Packages/CraCore/Tests/CraCoreTests/SpaceTitleTests.swift::creationAndEveryRenameShareAUnicodeSafeLimit  85aae0eea9be
 #471   Packages/CraCore/Tests/CraCoreTests/SpacesMenuCompositionTests.swift::navigationContainsEveryRealSpaceInOrder  8685c1bac8c8
 #471   Tests/Scenarios/spaces-menu-keys.scenario  e64b4304c942
