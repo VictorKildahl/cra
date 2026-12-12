@@ -262,13 +262,14 @@ struct SharingTests {
     }
 
     @Test func everySettingIsSortedIntoReportedOrNot() throws {
-        let keys = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings())) as? [String: Any]).keys
+        let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSettings())) as? [String: Any]).keys
+        // The settings file leaves out a setting that is nil by default; Mirror names it too.
+        let keys = Set(written).union(Mirror(reflecting: AppSettings()).children.compactMap(\.label))
         let sorted = UsageStats.reportedSettings.union(UsageStats.unreportedSettings)
         // A new setting has to be put in one list or the other before it ships.
-        #expect(Set(keys).subtracting(sorted).isEmpty, "unsorted: \(Set(keys).subtracting(sorted).sorted())")
+        #expect(keys.subtracting(sorted).isEmpty, "unsorted: \(keys.subtracting(sorted).sorted())")
         #expect(UsageStats.reportedSettings.isDisjoint(with: UsageStats.unreportedSettings))
-        // autoArchiveDays is only written for thresholds longer than Arc's.
-        #expect(sorted.subtracting(keys).subtracting(["autoArchiveDays"]).isEmpty, "not settings: \(sorted.subtracting(keys).sorted())")
+        #expect(sorted.subtracting(keys).isEmpty, "not settings: \(sorted.subtracting(keys).sorted())")
     }
 
     @Test func onlyChangedSettingsAreReportedAndNeverText() {
@@ -302,6 +303,22 @@ struct SharingTests {
         #expect(changed["autoPictureInPictureOnSpaceSwitch"] == "true")
         #expect(changed["sidebarSide"] == "right")
         #expect(changed["tabHeight"] != nil)
+    }
+
+    /// Where links from other apps open is a choice that can hold a space's id. The settings file writes it as an
+    /// object, so it never went out: now its kind does, and never the space.
+    @Test func whereLinksFromOtherAppsOpenIsReportedByItsKindOnly() {
+        let space = UUID(uuidString: "00000000-0000-4000-8000-0000000000AB")!
+        var s = AppSettings()
+        s.defaultLinkDestination = .mostRecentSpace
+        #expect(UsageStats.changedSettings(s)["defaultLinkDestination"] == "mostRecentSpace")
+        s.defaultLinkDestination = .space(space)
+        let changed = UsageStats.changedSettings(s)
+        #expect(changed["defaultLinkDestination"] == "space")
+        #expect(!changed.values.joined(separator: " ").contains(space.uuidString))
+        // The default is a Little Window, so one in a picked space is the same kind and is not reported.
+        s.defaultLinkDestination = .littleWindow(space: space)
+        #expect(UsageStats.changedSettings(s)["defaultLinkDestination"] == nil)
     }
 
     @Test func aStatsReportHoldsRangesNotNumbersOrNames() throws {
