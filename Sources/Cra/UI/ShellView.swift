@@ -269,10 +269,13 @@ final class ShellView: NSView {
     /// toolbar hidden (View ▸ Show Toolbar is disabled while a split is open, GitHub #178).
     var panesShowBars: Bool { barsShown(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func barsShown(panes: Int, fullscreen: Bool) -> Bool { !fullscreen && (showToolbar || panes > 1) }
-    /// Settings ▸ Tabs ▸ "Hide the toolbar until the pointer reaches the top of the page", for the
-    /// page on screen (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and
-    /// the pointer at the card's top brings it out (ToolbarAutoHide).
+    /// Settings ▸ Design ▸ Pages ▸ "Hide the toolbar until you need it", for the page on screen
+    /// (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and the pointer at
+    /// the card's top brings it out (ToolbarAutoHide).
     var autoHideToolbar = false { didSet { if autoHideToolbar != oldValue { needsLayout = true } } }
+    /// Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating bar comes out on
+    /// the first pointer sample in the strip instead of after `ToolbarAutoHide.revealDwell`.
+    var revealToolbarAtOnce = false { didSet { toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce) } }
     /// Whether the card's bar floats over its page instead of sitting above it.
     var toolbarFloats: Bool { floats(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func floats(panes: Int, fullscreen: Bool) -> Bool {
@@ -1163,6 +1166,7 @@ final class ShellView: NSView {
 
     private func reveal(_ card: PaneCardView, _ shown: Bool, animated: Bool) {
         guard card.toolbarRevealed != shown else { return }
+        card.toolbarQuickSlide = revealToolbarAtOnce
         card.setToolbarRevealed(shown, animated: animated)
         refreshLoadingInk()
         onFloatingToolbarChange?(animated)
@@ -1336,6 +1340,9 @@ final class ShellView: NSView {
             let where_ = ToolbarAutoHide.classify(p, card: convert(card.frame, from: card.superview), container: bounds,
                                                   barHeight: card.toolbarHeight, shown: toolbarTracker.shown,
                                                   followers: toolbarFollowerFrames())
+            // A fresh sample, so a scenario sees whether the bar comes out at once at this point.
+            toolbarTracker.arrive(where_, at: toolbarNow())
+            reveal(card, toolbarTracker.shown, animated: true)
             return "toolbar \(command): \(where_) out=\(toolbarTracker.shown ? 1 : 0)"
         }
         return "toolbar \(command): floats=\(floatingCard != nil ? 1 : 0) out=\(toolbarTracker.shown ? 1 : 0) "

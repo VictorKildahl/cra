@@ -1,0 +1,27 @@
+# Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating toolbar comes out on the
+# first pointer sample at the page's top instead of after the reveal pause. The strip stays Arc's 6 pt.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "autoHideToolbar": true}
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=no-wait
+wait 3
+cra://debug?toolbar=start
+expect-log toolbar start: floats=1 out=0
+# Off: the sample starts the pause, so the bar is not out yet.
+cra://debug?toolbar=at:700,14
+expect-log toolbar at:700,14: strip out=0
+# On: the same sample brings it out at once.
+cra://debug?toolbar=in
+cra://debug?revealToolbarAtOnce=on
+wait 0.2
+cra://debug?toolbar=at:700,14
+expect-log toolbar at:700,14: strip out=1
+# The strip is still 6 pt: a sample 10 pt under the card's top brings nothing out.
+cra://debug?toolbar=in
+cra://debug?toolbar=at:700,20
+expect-log toolbar at:700,20: away out=0
+# Off again: the pause returns.
+cra://debug?toolbar=in
+cra://debug?revealToolbarAtOnce=off
+wait 0.2
+cra://debug?toolbar=at:700,14
+expect-log toolbar at:700,14: strip out=0

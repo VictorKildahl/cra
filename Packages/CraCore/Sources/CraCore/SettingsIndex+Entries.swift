@@ -69,6 +69,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Page edges", detail: "How much margin is left around your pages, from Arc’s 10 pt down to 1 pt. All the way left is Edge to edge: pages fill the window, with no margin, shadow or rounded corners.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Rounded corners", detail: "Edge to edge, pages keep rounded corners, still with no margin or shadow around them. In a split every page is rounded.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Hide the toolbar until you need it", detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.", marked: true),
+        SettingsEntry(tab: .design, page: .pages, section: "", title: "Show the toolbar without waiting", detail: "With the toolbar hidden, it slides in as soon as the pointer reaches the top of the page, instead of after a short pause. Like the sidebar’s edge reveal.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Dark websites", detail: "While websites are dark, those with only a light look are shown dark too. Sites with a dark mode of their own keep it.", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Sites kept light", detail: "", marked: true),
         SettingsEntry(tab: .design, page: .pages, section: "", title: "Sites…", detail: "", marked: false),
