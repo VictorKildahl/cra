@@ -1840,6 +1840,22 @@ struct MobileSummaryTests {
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/NNNN")) func aSectionDropsItsEchoedSymbol() {
+        let answer = MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
+            .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry. clock.fill", symbol: "clock.fill"),
+            .init(title: "Reusable Rockets", body: " Boosters land and fly again, which increases efficiency.  rocket.fill\n", symbol: " rocket.fill "),
+            .init(title: "Only A Symbol", body: "leaf.fill", symbol: "leaf.fill"),
+            .init(title: "Another Name", body: "Crews train for months. heart.fill", symbol: "person.fill"),
+            .init(title: "A Plain Word", body: "Teams work around the clock", symbol: "clock"),
+        ])
+        #expect(answer.cleaned == MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
+            .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry.", symbol: "clock.fill"),
+            .init(title: "Reusable Rockets", body: "Boosters land and fly again, which increases efficiency.", symbol: "rocket.fill"),
+            .init(title: "Another Name", body: "Crews train for months. heart.fill", symbol: "person.fill"),
+            .init(title: "A Plain Word", body: "Teams work around the clock", symbol: "clock"),
+        ]))
+    }
+
     /// The model refused a CNN Lite politics story ("May contain sensitive content"); asked again for plain
     /// text under Apple's permissive guardrails it wrote one. Its overview and sections are read back from it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1294")) func aPlainTextSummaryIsReadBackIntoItsSections() {
