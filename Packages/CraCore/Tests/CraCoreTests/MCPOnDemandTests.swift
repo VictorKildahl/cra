@@ -1,0 +1,68 @@
+import CraCore
+import Foundation
+import Testing
+
+@MainActor
+struct MCPOnDemandTests {
+    private func line(_ object: [String: Any]) -> Data {
+        try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    }
+
+    private func reply(_ step: MCPOnDemand.Step) throws -> [String: Any] {
+        guard case .answered(let data?) = step else { Issue.record("not answered: \(step)"); return [:] }
+        return try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    }
+
+    private let initialize: [String: Any] = ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": [
+        "protocolVersion": "2025-06-18", "capabilities": [:] as [String: Any],
+        "clientInfo": ["name": "claude-code", "version": "2.1.332"]]]
+    private let initialized: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
+
+    /// Claude Code starts every MCP server with each session: the handshake is answered without Cra, as Cra answers it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func handshakeIsAnsweredWithoutCra() throws {
+        let bridge = MCPOnDemand(disabledTools: ["page_evaluate"])
+        let hello = try reply(bridge.receive(line(initialize)))
+        let result = try #require(hello["result"] as? [String: Any])
+        #expect(result["protocolVersion"] as? String == "2025-06-18")
+        #expect((result["serverInfo"] as? [String: Any])?["name"] as? String == "cra")
+        #expect(bridge.receive(line(initialized)) == .answered(nil))
+        #expect(try reply(bridge.receive(line(["jsonrpc": "2.0", "id": 1, "method": "ping"])))["result"] != nil)
+        let list = try reply(bridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"])))
+        let names = ((list["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        #expect(names.contains("tab_open"))
+        #expect(!names.contains("page_evaluate"))
+        #expect(names.count == MCPProtocol.tools.count - 1)
+    }
+
+    /// The first tool call needs Cra: the session's initialize and notification go first, and Cra's answer to that
+    /// initialize is the one left out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func toolCallReplaysTheHandshake() throws {
+        let bridge = MCPOnDemand(disabledTools: [])
+        _ = bridge.receive(line(initialize))
+        _ = bridge.receive(line(initialized))
+        _ = bridge.receive(line(["jsonrpc": "2.0", "id": 1, "method": "ping"]))
+        _ = bridge.receive(line(["jsonrpc": "2.0", "id": 2, "method": "tools/list"]))
+        let call = line(["jsonrpc": "2.0", "id": "c", "method": "tools/call", "params": ["name": "tabs_list", "arguments": [:] as [String: Any]]])
+        #expect(bridge.receive(call) == .needsCra(replay: [line(initialize), line(initialized)], replayAnswers: ["0"]))
+        #expect(MCPOnDemand.answerID(line(["jsonrpc": "2.0", "id": 0, "result": [:] as [String: Any]])) == "0")
+        #expect(MCPOnDemand.answerID(line(["jsonrpc": "2.0", "id": "c", "result": [:] as [String: Any]])) == "\"c\"")
+        #expect(MCPOnDemand.answerID(line(["jsonrpc": "2.0", "method": "notifications/progress", "id": 0])) == nil)
+    }
+
+    /// A call Cra can't take fails with the reason, under the call's id, and the session goes on.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func unreachableCallFails() throws {
+        let call = line(["jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": ["name": "tabs_list"]])
+        let data = try #require(MCPOnDemand.failedCall(call, message: "Cra didn't open."))
+        let answer = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(answer["id"] as? Int == 7)
+        let result = try #require(answer["result"] as? [String: Any])
+        #expect(result["isError"] as? Bool == true)
+    }
+
+    /// tools/list leaves out what that Cra's mcp.json turns off, and turns off by default what it does with none.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func turnedOffToolsFollowTheSettingsFile() {
+        #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "history_search"])
+        let allowed = Data(#"{"allowsScripts":true,"allowsHistory":true}"#.utf8)
+        #expect(MCPOnDemand.disabledTools(settings: allowed).isEmpty)
+    }
+}
