@@ -3340,6 +3340,9 @@
 #1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::uncreatedAndClosedPagesTakePrecedenceAndHaveMessages  10227ad6f1de
 #1554  Tests/BrowserManagerLifecycleTests.swift::uncommittedLoadSkipsCapturesCase  7cd170d3a1cc
 #1554  Tests/Scenarios/mcp-screenshot-uncommitted-page.scenario  95290d4534af
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::anMcpJsonFromBeforeTheSwitchKeepsAgentsOutOfSight  a4281445ed4e
+#1557  Packages/CraCore/Tests/CraCoreTests/MCPOpenInViewTests.swift::withTheSwitchOnAnAgentsPagesComeToTheFront  23110e76d8d2
+#1557  Tests/Scenarios/agent-shows-work.scenario  e4751b80e5be
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aNewExtensionsPageOpensOncePerAddress  de1f4d708ab4
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::aProfileThatLoadsLaterHasItsOwnTenSeconds  68b13a2e8a85
 #1558  Packages/CraCore/Tests/CraCoreTests/ExtensionStartUpPagesTests.swift::whatThePersonAsksAnExtensionForIsKept  956cf274f5f8
