@@ -163,6 +163,7 @@ extension MainWindowController {
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil) {
+        (NSApp.delegate as? AppDelegate)?.noteExtensionUse(profile: profileDirectoryName)
         let bar = toolbarBottomOnScreen()
         let browser = currentBrowser
         let anchor = bar.map { bar in

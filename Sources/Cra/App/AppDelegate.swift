@@ -27,6 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The full-screen Spaces counted at cra://debug?fullScreenSpaces=…&baseline=1 (#1238).
     var fullScreenSpacesBaseline = 0
     private var extensionCommandMonitor: Any?
+    /// Extensions' start-up pages Cra drops (#1558), from the launch on.
+    private var startUpPages: ExtensionStartUpPages?
     /// The front window's page offered to the user's iPhone through Handoff (#745).
     lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
     private var pendingURLs: [String] = []
@@ -279,22 +281,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // The Site Control Center's Share would otherwise pay for finding the share extensions.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { SharePicker.warmUp() }
         // Extension welcome pages and chrome.tabs.create land in Cra, not in a Chrome window.
-        // --load-extension extensions count as freshly installed on every launch, so their
-        // onInstalled welcome pages come back each time: right after launch, drop them unless
-        // an extension is new since the last launch (then open each page once).
+        // --load-extension extensions count as freshly installed each time a profile loads them, so their
+        // onInstalled welcome pages come back: in a profile's first 10 s, from its own load (#1558), drop them
+        // unless an extension is new since the last launch (then open each page once). ExtensionStartUpPages.
         let launchedAt = Date()
         let welcomedFile = AppPaths.file("extensions-welcomed.json")
         let welcomed = Set((try? JSONDecoder().decode([String].self, from: Data(contentsOf: welcomedFile))) ?? [])
         let installed = ExtensionStore.shared.entries.map(\.extensionID)
         let hasNewExtension = !Set(installed).isSubset(of: welcomed)
         try? JSONEncoder().encode(installed.sorted()).write(to: welcomedFile, options: .atomic)
+        startUpPages = ExtensionStartUpPages(launchedAt: launchedAt, hasNewExtension: hasNewExtension)
+        ProfileLoads.add { [weak self] path in
+            self?.startUpPages?.profileLoaded((path as NSString).lastPathComponent, at: Date())
+        }
         DownloadDestinations.install(store: store)
         AppLinkPrompt.install()
         CraBrowser.installViewSourceHandler()
-        let dropsStartUpPage = { [weak self] (url: String) -> Bool in
-            guard let self, Date().timeIntervalSince(launchedAt) < 10,
-                  !hasNewExtension || self.store.allTabs().contains(where: { $0.tab?.url == url }) else { return false }
-            NSLog("Cra: dropped start-up page from an extension: %@", url)
+        let dropsStartUpPage = { [weak self] (url: String, profile: String?) -> Bool in
+            guard let self, let pages = self.startUpPages,
+                  pages.drops(profile: profile, at: Date(), alreadyOpen: self.store.allTabs().contains(where: { $0.tab?.url == url })) else { return false }
+            NSLog("Cra: dropped start-up page from an extension (%@): %@", profile ?? "off the record", url)
             return true
         }
         PageWindowStart.install()
@@ -308,7 +314,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         CraCEFRuntime.setStrayPageHandler { [weak self] url, profile in
             Task { @MainActor in
-                guard let self, !dropsStartUpPage(url) else { return }
+                guard let self, !dropsStartUpPage(url, profile) else { return }
                 switch StrayPagePlacement.place(profile: profile) {
                 case .incognitoWindow:
                     // Off the record (a ⇧-clicked link in an incognito window): it stays in incognito (#907).
@@ -329,7 +335,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         CraCEFRuntime.setExtensionTabHandler { [weak self] url, profile, background, opener in
             MainActor.assumeIsolated {
                 // A cra: address never opens from a page or an extension, as BrowserManager drops page popups to one.
-                guard let self, !url.lowercased().hasPrefix("cra:"), !dropsStartUpPage(url) else { return nil }
+                guard let self, !url.lowercased().hasPrefix("cra:"),
+                      !dropsStartUpPage(url, profile) else { return nil }
                 // Off the record (an extension allowed in incognito opening a tab from an incognito window): it stays in
                 // incognito, as in Chrome (#1066).
                 let openerWindow = opener.flatMap { o in self.mainWindows.first { $0.browsers.tabID(of: o) != nil } }
@@ -2105,6 +2112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The key press an extension's shortcut last ran for: the app-wide watch and the page's key hook can both see one.
     private var extensionCommandPress: TimeInterval?
 
+    /// The person ran one of a profile's extensions: what it opens next is theirs, not a start-up page (#1558).
+    func noteExtensionUse(profile: String) {
+        startUpPages?.extensionUsed(profile: profile, at: Date())
+    }
+
     private func runExtensionCommand(_ event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control])
         guard !held.isEmpty, !event.isARepeat, let main, event.window === main.window || event.window?.parent === main.window else { return false }
@@ -2118,6 +2130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
               let binding = ExtensionCommands.binding(in: bindings, characters: event.charactersIgnoringModifiers ?? "",
                                                       keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) else { return false }
         extensionCommandPress = event.timestamp
+        noteExtensionUse(profile: main.profileDirectoryName)
         guard ExtensionCommands.opensPopup(binding.command) else {
             // Its own command: the engine delivers it to the extension with this page as the active tab (engine -19).
             let page = main.currentBrowser
