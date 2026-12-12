@@ -210,6 +210,14 @@ using ExtensionStoragePeersHook = std::vector<content::BrowserContext*> (*)(cont
                                                                            const std::string& extension_id);
 inline ExtensionStoragePeersHook g_extension_storage_peers = nullptr;
 
+// Adaptive Dark Mode (Safari 27.3 design): whether a page of Cra's is darkened at paint time by
+// Blink's DarkModeFilter (patches/cra-adaptive-dark-mode.patch). Null until Cra configures it;
+// when true, GetPreferredColorScheme answers dark (so color-scheme: light dark pages keep their
+// own dark style) and OverrideWebPreferences / OverrideWebPreferencesAfterNavigation set
+// force_dark_mode_enabled per WebContents with no CSS injection.
+using AdaptiveDarkWebContentHook = bool (*)(content::WebContents* contents);
+inline AdaptiveDarkWebContentHook g_adaptive_dark_web_content = nullptr;
+
 }  // namespace cra
 
 #endif  // CHROME_BROWSER_CRA_ENGINE_HOOKS_H_

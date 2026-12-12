@@ -292,6 +292,8 @@ final class SpacePagerView: NSView {
             ui.endSpaceSettle(generation)
         }
         SpaceListView.refreshHover(for: ui)
+        // The Library's slide and a swipe move every row and button under a resting pointer (#1546).
+        PointerHover.sweep(window: window)
     }
 
     private func stopSettle() {

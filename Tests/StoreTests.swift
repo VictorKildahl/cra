@@ -147,6 +147,8 @@ enum StoreTests {
             { try arcLiveFolderImportsLive() },
             { linkGroupsFormAndGo() },
             { pinnedLinkGroupsGather() },
+            { aClosedTabsLinksEndItsOpenersList() },
+            { pinnedLinkTabsLineUpInToday() },
             { aCommandClickGroupThatGetsAFolderStays() },
             { try arcSplitViewsImportAsSplits() },
             { try arcSpaceWithoutAnIconImportsAsADot() },
@@ -199,6 +201,7 @@ enum StoreTests {
             { twoUsersOfOneMacSync() },
             { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: true) },
             { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: false) },
+            { syncKeepsTheSelectedTodayTabInPlace() },
             { syncKeepsASplitMadeWhileTheOtherMacLooked() },
             { thinSplitsGoOnLoad() },
             { syncLeavesBlankWindowsOnTheirMac() },
@@ -223,6 +226,7 @@ enum StoreTests {
             { fullSplitTakesNoMorePanes() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
+            { recentTabsOnlyThisSession() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { incognitoSpaceKeepsItsContext() },
@@ -3174,6 +3178,52 @@ enum StoreTests {
         expect(store.item(v4.id)?.parentID == store.item(v5.id)?.parentID && store.item(v5.id)?.parentID.flatMap(store.item)?.title == "Group 1",
                "and the one after gathers it into a new Group 1")
         expect(store.integrityProblems().isEmpty, "the sidebar stays sound")
+    }
+
+    /// A opens 1 and 2, 1 opens 1a and 1b, A opens 3, and 1 closes. 1a and 1b are no longer in A's list, so A's next
+    /// link goes right below A, above them, as Arc 1.177.0 puts it (LinkTabPlacement.afterList). Its Archive entry, which
+    /// says A opened 1, doesn't keep them in the list.
+    @MainActor
+    private static func aClosedTabsLinksEndItsOpenersList() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Closed opener", emoji: "🔗", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Closed opener") }
+        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        func click(from tab: UUID, _ url: String) -> SidebarItem? {
+            guard let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true) else { return nil }
+            return store.createTab(url: url, in: sid, select: false, parent: slot.parent, index: slot.index, referrer: tab)
+        }
+        let a = store.createTab(url: "https://a.example/", in: sid, select: false)
+        guard let one = click(from: a.id, "https://one.example/"), click(from: a.id, "https://two.example/") != nil,
+              click(from: one.id, "https://one.example/a") != nil, click(from: one.id, "https://one.example/b") != nil,
+              click(from: a.id, "https://three.example/") != nil else { return expect(false, "set up: A's links have a slot below it") }
+        store.archiveTab(one.id, reason: .manual)
+        let at = store.children(of: today).map(\.id).firstIndex(of: a.id) ?? -1
+        let slot = store.linkTabSlot(below: a.id, afterEarlierLinks: true)
+        expect(slot?.parent == today && slot.map { $0.index - at } == 1, "A's next link goes right below A, above 1a")
+    }
+
+    /// A pinned tab's links line up in its space's Today, as Arc 1.177.0 reads them: the first goes where new tabs go, and
+    /// with P ⌘-clicking 1 and 2, 1 ⌘-clicking 1a and 1b, and P ⌘-clicking 3, Today reads 1, 1a, 1b, 2, 3.
+    @MainActor
+    private static func pinnedLinkTabsLineUpInToday() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Pinned links", emoji: "📌", focus: false).id
+        guard let today = store.space(sid)?.todayContainerID else { return expect(false, "set up: the space Pinned links") }
+        let p = store.createTab(url: "https://pinned.example/", in: sid, pinned: true, select: false)
+        // What BrowserManager does with a ⌘-click with "Open background tabs below the current tab" on.
+        func click(from tab: UUID, _ url: String) -> UUID {
+            let slot = store.linkTabSlot(below: tab, afterEarlierLinks: true)
+            return store.createTab(url: url, in: sid, select: false, parent: slot?.parent, index: slot?.index, referrer: tab).id
+        }
+        expect(store.linkTabSlot(below: p.id, afterEarlierLinks: true) == nil, "the first link goes where new tabs go")
+        let one = click(from: p.id, "https://one.example/")
+        let two = click(from: p.id, "https://two.example/")
+        let oneA = click(from: one, "https://one.example/a"), oneB = click(from: one, "https://one.example/b")
+        let three = click(from: p.id, "https://three.example/")
+        let order = store.children(of: today).map(\.id)
+        let at = order.firstIndex(of: one) ?? order.endIndex
+        expect(Array(order[at...].prefix(5)) == [one, oneA, oneB, two, three], "Today reads 1, 1a, 1b, 2, 3")
     }
 
     /// Settings ▸ Links ▸ "Group links you ⌘-click": a ⌘-click group that gets a folder inside it, by New Folder Inside or
@@ -7889,6 +7939,7 @@ enum StoreTests {
         syncWritesThroughACraLinkTheUserMade()
         syncWritesThroughACraLinkSetUpOnAnOlderCra()
         syncPrunesATempFileAWriteLeftBehind()
+        syncRemovesProviderConflictCopies()
         syncReadsNoPictureThroughALinkSwappedInWhileTheTaskWaits()
         syncReadsNoFIFOSwappedInWhileTheTaskWaits()
         syncReadsNoFIFONamedAsAnEaselFile()
@@ -8301,6 +8352,31 @@ enum StoreTests {
         macs.clockA.advance(by: 10); macs.syncA.poll()
         let kept = left.filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.lastPathComponent)
         expect(kept.isEmpty, "the next write removes the temp files left behind (\(kept))")
+    }
+
+    // promise: #1562
+    /// Two macOS users of one Mac on a OneDrive folder (Discord #help, 11 Dec): OneDrive kept every write that crossed the
+    /// other's as `sidebar-<computer>-<n>.json` and the folder filled with them. The next write removes the providers'
+    /// copies of the bundle's four files, and leaves the iPhone's pin file, the easels and a file of the user's.
+    @MainActor
+    private static func syncRemovesProviderConflictCopies() {
+        let macs = EaselMacs()
+        defer { macs.done() }
+        let copies = ["sidebar-hector's mbp.json", "sidebar-hector's mbp-44.json", "manifest-hector's mbp-34.json",
+                      "settings-hector's mbp.json", "sidebar (Studio's conflicted copy 2026-12-11).json", "keybindings 2.json",
+                      "manifest.sync-conflict-20261211-184200-ABCDEFG.json"]
+        let kept = ["phone-pins-iPhone.json", "notes.json"]
+        for name in copies + kept { try? Data("{}".utf8).write(to: macs.bundle.appendingPathComponent(name)) }
+        let folder = macs.bundle.appendingPathComponent("sidebar 3.json", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let tab = macs.a.createTab(url: "https://example.com/a-change-to-write")
+        macs.clockA.advance(by: 10); macs.syncA.poll()
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: macs.bundle.path)) ?? [])
+        expect(names.isDisjoint(with: copies), "the next write removes the providers' conflict copies (\(names.intersection(copies).sorted()))")
+        expect(names.isSuperset(of: kept + ["sidebar 3.json"] + [SettingsSync.manifestName] + SettingsSync.fileNames),
+               "and leaves the bundle, the iPhone's pins, a file of the user's and a folder (\(names.sorted()))")
+        macs.clockB.advance(by: 10); macs.syncB.poll()
+        expect(macs.b.item(tab.id)?.tab?.url == "https://example.com/a-change-to-write", "the other Mac still applies the bundle")
     }
 
     /// Settings turns Export… and Import… off while one runs, and back on once it answers.
@@ -9155,6 +9231,30 @@ enum StoreTests {
         expect(before != nil && (try? Data(contentsOf: file)) == before, "and sync writes no file for it: the canvas saves it")
     }
 
+    @MainActor
+    private static func syncKeepsTheSelectedTodayTabInPlace() {
+        let macs = EaselMacs()
+        defer { macs.done() }
+        let shared = macs.a.createTab(url: "https://example.com/shared")
+        macs.syncAToB()
+        macs.clockA.advance(by: 15)
+        macs.clockB.advance(by: 10)
+        let active = macs.a.createTab(url: "https://example.com/active", index: 0)
+        let other = macs.b.createTab(url: "https://example.com/other", index: 1)
+        macs.syncB.poll()
+        // A delayed bundle whose parents have all aged out of the first Mac's history.
+        guard var manifest = macs.manifest else { return expect(false, "the second Mac wrote a bundle") }
+        manifest.parentIDs = [UUID()]
+        macs.write(manifest)
+        macs.syncA.poll()
+        macs.syncB.poll()
+        expect(macs.a.selectedTabID == active.id, "sync keeps the current tab selected")
+        for store in [macs.a, macs.b] {
+            expect(store.item(store.focusedSpace.todayContainerID)?.children == [active.id, shared.id, other.id],
+                   "the active tab stays at the top of Today on both Macs after the round trip")
+        }
+    }
+
     // promise: #921
     /// The dead tab reported on X (27 Nov 2026): two tabs made into a split on one Mac while the other
     /// Mac looked at them. The merge gave each tab the other Mac's parent, Today, and kept the split with
@@ -9924,6 +10024,36 @@ enum StoreTests {
         store.togglePinnedCollapsed(sid)
         store.revealInSidebar(today.id)
         expect(store.isPinnedCollapsed(sid), "a Today tab leaves the pinned section as it is")
+    }
+
+    // promise: #1576
+    /// After a launch ⌃Tab lists only tabs shown in this session: the last session's tabs had no previews (Arc lists
+    /// nothing until a tab is clicked). The tab on screen since launch counts once another is picked.
+    @MainActor
+    private static func recentTabsOnlyThisSession() {
+        let earlierClock = ManualScheduler()
+        let earlier = AppComposition(clock: earlierClock).store
+        let sid = earlier.createSpace(title: "Last session", emoji: "🕰️").id
+        let a = earlier.createTab(url: "https://example.com/a", in: sid)
+        earlierClock.advance(by: 1)
+        let b = earlier.createTab(url: "https://example.com/b", in: sid)
+        earlierClock.advance(by: 1)
+        let c = earlier.createTab(url: "https://example.com/c", in: sid)
+        earlierClock.advance(by: 1)
+        earlier.selectTab(a.id)
+        expect(earlier.recentTabs(in: sid, limit: .max) == [a.id, c.id, b.id], "in that session ⌃Tab lists all three")
+        earlier.saveAll()
+
+        let clock = ManualScheduler()
+        clock.advance(by: 30 * 86_400)
+        let store = AppComposition(clock: clock).store
+        expect(store.focusedSpaceID == sid && store.selectedTabID(in: sid) == a.id, "the relaunch shows the tab left on screen")
+        expect(store.recentTabs(in: sid, limit: .max) == [a.id],
+               "after the relaunch ⌃Tab lists the tab on screen, not the last session's others")
+        clock.advance(by: 1)
+        store.selectTab(b.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [b.id, a.id], "a tab picked now joins, and the one on screen before it stays")
+        expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
     }
 
     /// Arc's ⌃Tab after a ⌘-click: the tab the link opened in the background is next after the

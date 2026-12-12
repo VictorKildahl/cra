@@ -1,0 +1,11 @@
+# promise: #1043
+# #1043 came back on 0.1.70: Orca lay over the whole of Cra's window and the recheck named it ("over it: Orca@0"), yet
+# read the window as in sight, and the log didn't say which part. Each look that finds the window in sight now logs a
+# detail line, and so does the readout: the window's frame, what is left of it in sight, and the frames over it.
+budget rss=700 stalls50=5
+
+cra://open?url=${PAGE}?n=coverage-detail
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?windowCoverage=1
+expect-log window coverage detail: window -?[0-9.]+,-?[0-9.]+ [0-9.]+x[0-9.]+, left in sight: .+, over it: .+

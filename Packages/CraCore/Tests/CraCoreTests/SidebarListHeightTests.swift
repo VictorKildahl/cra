@@ -22,4 +22,36 @@ struct SidebarListHeightTests {
         #expect(SidebarListHeight.overflows(contentBottom: 1000, visible: 600))
         #expect(!SidebarListHeight.overflows(contentBottom: 600 - SidebarListHeight.spaceAfterLastRow, visible: 600))
     }
+
+    /// A group on cards that closes in a list scrolled to its end: its two other tabs and its card's room, 74 pt, leave.
+    /// The document took them along, the clip view moved its origin up by as much to fit, and the header and every row
+    /// above it jumped 74 pt down under the pointer while the rows below slid up. The document stays as tall as the
+    /// bottom of what shows, so the origin fits where it is and only the rows below move.
+    @Test func aGroupClosingAtTheEndLeavesTheRowsAboveItInPlace() {
+        let visible: CGFloat = 500
+        let before = SidebarListHeight.document(contentBottom: 600, visible: visible)
+        let origin = before - visible
+        let after = SidebarListHeight.document(contentBottom: 600 - 74, visible: visible, shownTop: origin, current: before)
+        #expect(after == before)
+        #expect(after - visible >= origin)
+    }
+
+    /// The room that holds the list goes as it scrolls back up, down to Arc's space after the last row.
+    @Test func theRoomThatHoldsTheListGoesAsItScrollsUp() {
+        let held: CGFloat = 721, bottom: CGFloat = 526
+        #expect(SidebarListHeight.document(contentBottom: bottom, visible: 500, shownTop: 180, current: held) == 680)
+        #expect(SidebarListHeight.document(contentBottom: bottom, visible: 500, shownTop: 100, current: 680)
+                == bottom + SidebarListHeight.spaceAfterLastRow)
+    }
+
+    /// What shows never makes the document taller: a rubber band past the end springs back to it.
+    @Test func aRubberBandPastTheEndSpringsBack() {
+        #expect(SidebarListHeight.document(contentBottom: 600, visible: 500, shownTop: 260, current: 721) == 721)
+    }
+
+    /// When every row leaves what shows (Today cleared far down the list), the list moves up to its rows, as before,
+    /// rather than keep an empty sidebar in place.
+    @Test func aListWhoseRowsAllLeaveWhatShowsMovesUpToThem() {
+        #expect(SidebarListHeight.document(contentBottom: 300, visible: 600, shownTop: 1000, current: 1600) == 600)
+    }
 }

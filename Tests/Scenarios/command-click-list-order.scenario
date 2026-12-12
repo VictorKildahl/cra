@@ -1,0 +1,112 @@
+# ⌘-clicked links line up one list per tab, as Arc 1.177.0 and Dia 1.60.1 read them: a ⌘-clicks one and two, one
+# ⌘-clicks 1a and 1b, and a ⌘-clicks three, and Today reads a, one, 1a, 1b, two, three. The unrelated tab b, selected
+# between the steps, changes nothing. With two closed, a's next link goes after three. With one closed, 1a and 1b are no
+# longer in a's list, and a's next link goes right below a, above them, as Arc 1.177.0 puts it (Dia 1.60.1 puts it after
+# four). A tab a page opens in front (a target=_blank link) lines up after the list too. "Open background tabs below the
+# current tab" is on. The clicks go through the app's event queue, as the mouse's do; on the engine these tabs come from
+# Chromium's new pages (popupHostForURL). The order is CraCore's (LinkTabPlacementTests
+# theSketchCaseReadsAsOneListPerTab, afterATabThatOpenedLinksClosesTheNextLinkGoesRightBelowItsOpener,
+# aTabInFrontGoesAfterTheWholeList).
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "backgroundTabsBelowCurrent": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=a
+cra://open?url=${PAGE}?n=b
+expect-log n=b HTTP
+wait 1
+# New tabs at the top: a is second. Show it.
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?todayOrder=start
+expect-log today order start: \S+n=b \| \S+n=a$
+
+# a ⌘-clicks one and two: below a, the first one first.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=one',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed one'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed one"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=one HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=two',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed two'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed two"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=two HTTP
+wait 1
+cra://debug?todayOrder=a
+expect-log today order a: \S+n=b \| \S+n=a \| \S+n=one \| \S+n=two$
+
+# b between the steps, then one ⌘-clicks 1a and 1b: right below one, above two.
+cra://debug?selectTab=n=b
+wait 1
+cra://debug?selectTab=n=one
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1a',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed 1a'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1a"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1a HTTP
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=1b',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed 1b'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed 1b"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=1b HTTP
+wait 1
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=b \| \S+n=a \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two$
+
+# b again, then a ⌘-clicks three: after a's whole list. Before, it went in above 1a.
+cra://debug?selectTab=n=b
+wait 1
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=three',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed three'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed three"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=three HTTP
+wait 1
+cra://debug?todayOrder=sketch
+expect-log today order sketch: \S+n=b \| \S+n=a \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=three$
+
+# two closed: a's next link goes after three, as in Arc and Dia.
+cra://debug?selectTab=n=two
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=four',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:12;background:pink',document.body.append(a),'placed four'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed four"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=four HTTP
+wait 1
+cra://debug?todayOrder=four
+expect-log today order four: \S+n=b \| \S+n=a \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=three \| \S+n=four$
+
+# one closed: 1a and 1b are no longer in a's list, so a's next link goes right below a, above 1a, as in Arc.
+cra://debug?selectTab=n=one
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?selectTab=n=a
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=five',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:13;background:pink',document.body.append(a),'placed five'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed five"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=five HTTP
+wait 1
+cra://debug?todayOrder=five
+expect-log today order five: \S+n=b \| \S+n=a \| \S+n=five \| \S+n=1a \| \S+n=1b \| \S+n=three \| \S+n=four$
+
+# A plain click on a target=_blank link in a: in front, after a's list, which is five now.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=front',a.target='_blank',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:14;background:pink',document.body.append(a),'placed front'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed front"
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":400,"y":400,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":400,"y":400,"button":"left","clickCount":1}
+expect-log n=front HTTP
+wait 1
+cra://debug?todayOrder=front
+expect-log today order front: \S+n=b \| \S+n=a \| \S+n=five \| \S+n=front \| \S+n=1a \| \S+n=1b \| \S+n=three \| \S+n=four$
+cra://debug?selectedTab=front
+expect-log selected tab front: \S+n=front$
+reject-log fault:

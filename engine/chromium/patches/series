@@ -111,3 +111,5 @@ cra-file-stream-unguard-on-delete.patch
 cra-webauthn-icloud-keychain-window.patch
 cra-dialog-closed-frame-gone.patch
 cra-notifications-modern-client.patch
+cra-returning-page-loads-fresh.patch
+cra-adaptive-dark-mode.patch

@@ -23,6 +23,11 @@ extension MainWindowController {
         let action = SidebarClose.commandW(anyToday: ids.contains { !store.isPinned($0) })
         // The open tab goes last so closing it doesn't hop through tabs about to close.
         let open = selectedTabID
+        // One ⇧⌘T or ⌘Z then brings back all of them, each at its place, with the open one in front and all of them picked,
+        // as the ⌘W found them (ReopenClosedPicks).
+        if action == .archive {
+            store.keepClosedPicks(ids.flatMap { store.isPinned($0) ? store.paneTabIDs(for: $0) : [$0] }, front: open)
+        }
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
                 closeTab(id, asking: true, commandW: true)
@@ -693,9 +698,10 @@ extension MainWindowController {
 
     // MARK: Tab switcher
 
-    /// ⌃Tab / ⌃⇧Tab: Arc's switcher over the space's recent tabs. ⌃⌥Tab (`allSpaces`, #467, not
-    /// in Arc): the same cards over every space's, each naming its space.
-    func cycleRecentTabs(_ delta: Int, event: NSEvent?, allSpaces: Bool = false) {
+    /// ⌃Tab / ⌃⇧Tab: Arc's switcher over recent tabs, every space's as in Arc 1.177 (`allSpaces`, #1526), or the
+    /// space's own with "⌃Tab stays in the current Space". ⌃⌥Tab (#467, not in Arc): every space's, each card naming
+    /// its space (`labelsSpaces`); Arc's ⌃Tab cards show the page alone.
+    func cycleRecentTabs(_ delta: Int, event: NSEvent?, allSpaces: Bool = false, labelsSpaces: Bool? = nil) {
         let theme = focusedSpace.theme
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         if !tabSwitcher.isOpen {
@@ -703,7 +709,9 @@ extension MainWindowController {
             tabSwitcher.highlight = theme.switcherHighlight(dark: dark)
             tabSwitcher.palette = theme.palette
         }
-        tabSwitcher.cycle(delta, current: selectedTabID, event: event) { tabSwitcherItems(allSpaces: allSpaces) }
+        tabSwitcher.cycle(delta, current: selectedTabID, event: event) {
+            tabSwitcherItems(allSpaces: allSpaces, labelsSpaces: labelsSpaces ?? allSpaces)
+        }
         // The pages on screen are the freshest thumbnails there are: retake them for their card
         // (every pane of a split on screen).
         guard tabSwitcher.isOpen else { return }
@@ -715,11 +723,11 @@ extension MainWindowController {
         }
     }
 
-    func tabSwitcherItems(allSpaces: Bool) -> [TabSwitcher.Item] {
+    func tabSwitcherItems(allSpaces: Bool, labelsSpaces: Bool? = nil) -> [TabSwitcher.Item] {
         openRecentCards(limit: TabSwitcherMetrics.maxItems, allSpaces: allSpaces).compactMap { card in
             let id = card.opens
             guard let it = store.item(id), let tab = it.tab else { return nil }
-            let space = allSpaces ? store.spaceID(ofItem: id, window: windowID).flatMap(store.space) : nil
+            let space = (labelsSpaces ?? allSpaces) ? store.spaceID(ofItem: id, window: windowID).flatMap(store.space) : nil
             var item = TabSwitcher.Item(id: id, title: it.displayTitle, iconKey: tab.iconKey, snapshot: browsers.runtime(for: id)?.snapshot,
                                         space: space.map { TabSwitcher.SpaceLabel(title: $0.title, icon: SpaceMenuIcon.image(for: $0)) })
             if card.isSplit {

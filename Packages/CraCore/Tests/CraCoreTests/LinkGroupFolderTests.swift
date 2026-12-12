@@ -7,11 +7,73 @@ struct LinkGroupFolderTests {
     let space = UUID()
     let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
-    func tab(_ parent: UUID) -> SidebarItem { var t = SidebarItem.tab("https://example.com", title: "t", parent: parent); t.createdAt = t0; return t }
+    func tab(_ parent: UUID, from referrer: UUID? = nil) -> SidebarItem {
+        var t = SidebarItem.tab("https://example.com", title: "t", parent: parent)
+        t.createdAt = t0
+        if case .tab(var d) = t.data { d.referrerID = referrer; t.data = .tab(d) }
+        return t
+    }
 
     func lookup(_ all: [SidebarItem]) -> (UUID) -> SidebarItem? {
         let byID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         return { byID[$0] }
+    }
+
+    /// Today and Pinned, where each ⌘-clicked link's tab goes where `plan` says, as SidebarStore.linkGroupSlot puts it,
+    /// with the tab it came from as its opener.
+    struct Clicks {
+        var items: [UUID: SidebarItem] = [:]
+        let today: UUID, pinned: UUID
+
+        init(space: UUID) {
+            let t = SidebarItem.container(.today(spaceID: space)), p = SidebarItem.container(.pinned(spaceID: space))
+            today = t.id
+            pinned = p.id
+            items[t.id] = t
+            items[p.id] = p
+        }
+
+        @discardableResult
+        mutating func add(_ item: SidebarItem) -> UUID {
+            items[item.id] = item
+            if let p = item.parentID { items[p]!.children.append(item.id) }
+            return item.id
+        }
+
+        @discardableResult
+        mutating func tab(_ url: String, in parent: UUID, from referrer: UUID? = nil) -> UUID {
+            var t = SidebarItem.tab(url, parent: parent)
+            if case .tab(var d) = t.data { d.referrerID = referrer; t.data = .tab(d) }
+            return add(t)
+        }
+
+        @discardableResult
+        mutating func click(_ url: String, from source: UUID) -> UUID {
+            var link = SidebarItem.tab(url, parent: nil)
+            if case .tab(var d) = link.data { d.referrerID = source; link.data = .tab(d) }
+            let plan = LinkGroupFolder.plan(source: source, item: { items[$0] }, folderTitles: [], today: today, pending: nil)
+            switch plan {
+            case .append(let folder, let index):
+                link.parentID = folder
+                items[folder]!.children.insert(link.id, at: index)
+            case .group(let parent, let index, let name):
+                let row = LinkGroupFolder.row(of: source, item: { items[$0] })
+                var group = SidebarItem.folder(name, parent: parent)
+                group.linkGroup = true
+                group.children = [row, link.id]
+                items[group.id] = group
+                items[parent]!.children[index] = group.id
+                items[row]!.parentID = group.id
+                link.parentID = group.id
+            case .none, .gather:
+                Issue.record("\(url) got \(plan)")
+            }
+            items[link.id] = link
+            return link.id
+        }
+
+        /// The rows of `parent` by their tabs' addresses.
+        func order(_ parent: UUID) -> [String] { items[parent]!.children.map { items[$0]?.tab?.url ?? "?" } }
     }
 
     /// A loose Today tab: a new "Group N" folder in its place, the tab and then the link's in it (Dia 1.58.1).
@@ -24,17 +86,67 @@ struct LinkGroupFolderTests {
         #expect(plan == .group(parent: today.id, index: 1, name: "Group 2"))
     }
 
-    /// A tab already in a link group sends its links to the group's end.
-    @Test func aTabInAGroupAddsToItsEnd() {
+    /// A tab already in a link group sends its links after its list: here the group's end, after the link it opened first.
+    @Test func aTabInAGroupAddsAfterItsList() {
         var today = SidebarItem.container(.today(spaceID: space))
         var group = SidebarItem.folder("Group 1", parent: today.id)
         group.linkGroup = true
-        let source = tab(group.id), first = tab(group.id)
+        let source = tab(group.id)
+        let first = tab(group.id, from: source.id)
         group.children = [source.id, first.id]
         today.children = [group.id]
         #expect(LinkGroupFolder.plan(source: source.id, item: lookup([today, group, source, first]), folderTitles: ["Group 1"],
                                     today: today.id, pending: nil)
                 == .append(folder: group.id, index: 2))
+    }
+
+    /// In a ⌘-click group a tab's links go after its whole list too, the tabs it opened and the tabs those opened, as
+    /// Dia 1.60.1's group reads A, 1, 1a, 1b, 2, 3. Before, every link went to the group's end.
+    @Test func aGroupReadsAsOneListPerTab() throws {
+        var c = Clicks(space: space)
+        let a = c.add(.tab("A", parent: c.today))
+        let one = c.click("1", from: a)
+        c.click("2", from: a)
+        c.click("1a", from: one)
+        c.click("1b", from: one)
+        c.click("3", from: a)
+        let group = try #require(c.items[a]?.parentID)
+        #expect(c.order(group) == ["A", "1", "1a", "1b", "2", "3"])
+    }
+
+    /// In a ⌘-click group too: A ⌘-clicks 1 and 2, 1 ⌘-clicks 1a and 1b, A ⌘-clicks 3, and 1 closes. 1a and 1b then end
+    /// A's list, so A's next link goes right below A, as Arc 1.177.0 puts it in Today. Dia 1.60.1's group puts it after 3.
+    @Test func aClosedTabsLinksEndItsOpenersListInAGroup() throws {
+        var c = Clicks(space: space)
+        let a = c.add(.tab("A", parent: c.today))
+        let one = c.click("1", from: a)
+        c.click("2", from: a)
+        c.click("1a", from: one)
+        c.click("1b", from: one)
+        c.click("3", from: a)
+        let group = try #require(c.items[a]?.parentID)
+        c.items[group]!.children.removeAll { $0 == one }
+        c.items[one] = nil
+        c.click("3*", from: a)
+        #expect(c.order(group) == ["A", "3*", "1a", "1b", "2", "3"])
+    }
+
+    /// A pinned tab's ⌘-click group (#999) lines up its links as a Today tab's group does: the pinned tab's next link goes
+    /// after the list of the newest tab it opened in the group, not at the group's end past Z, a tab it didn't open.
+    @Test func aPinnedTabsGroupLinesUpItsLinks() {
+        var c = Clicks(space: space)
+        let p = c.tab("P", in: c.pinned)
+        var group = SidebarItem.folder("Group 1", parent: c.today)
+        group.linkGroup = true
+        group.linkGroupSource = p
+        let g = c.add(group)
+        let one = c.tab("1", in: g, from: p)
+        c.tab("2", in: g, from: p)
+        c.tab("Z", in: g)
+        c.click("1a", from: one)
+        c.click("1b", from: one)
+        c.click("3", from: p)
+        #expect(c.order(g) == ["1", "1a", "1b", "2", "3", "Z"])
     }
 
     /// A plain folder's tabs and the panes of a split in one aren't grouped, nor a pinned split's panes, whose links don't
@@ -61,8 +173,8 @@ struct LinkGroupFolderTests {
     }
 
     /// A pane of a split in Today (#1339): the whole split takes the tab's place, as one row: "Group N" in the split's
-    /// place with the split and then the link's tab in it. A pane of a split inside a ⌘-click group sends its links to the
-    /// group's end, as a tab there does.
+    /// place with the split and then the link's tab in it. A pane of a split inside a ⌘-click group sends its links after
+    /// its split's list, as a tab there does: the panes share one list, so a link from either goes after the one q0 opened.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1339"))
     func aSplitsPaneGroupsTheWholeSplit() {
         var today = SidebarItem.container(.today(spaceID: space))
@@ -75,7 +187,7 @@ struct LinkGroupFolderTests {
         var inner = SidebarItem.split(parent: group.id)
         let q0 = tab(inner.id), q1 = tab(inner.id)
         inner.children = [q0.id, q1.id]
-        let linked = tab(group.id)
+        let linked = tab(group.id, from: q0.id)
         group.children = [inner.id, linked.id]
         today.children = [a.id, split.id, group.id]
         let item = lookup([today, a, split, left, right, group, inner, q0, q1, linked])

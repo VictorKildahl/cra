@@ -112,6 +112,26 @@ enum SidebarSymbols {
         }
         return p
     }
+
+    /// Arc's separate-from-split glyph (#1539), filled, on Arc's 22 pt grid about `c` (y up): a window 15.5 × 13.5
+    /// with a 1.5 pt frame whose left side is open between its corners, a divider just right of the middle, and
+    /// a 2 pt ↙ arrow coming out through the open side. Measured from Arc 1.176's icon-separate-from-split-opaque: its
+    /// corners are tight (2 pt outside, 0.5 pt inside at 45°), so the frame's middle line turns on 1.3 pt.
+    static func separateFromSplit(centre c: CGPoint) -> CGPath {
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x, y: c.y + y) }
+        let window = CGPath(roundedRect: CGRect(x: c.x - 7.75, y: c.y - 6.75, width: 15.5, height: 13.5),
+                            cornerWidth: 1.3, cornerHeight: 1.3, transform: nil)
+            .copy(strokingWithWidth: 1.5, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+            .subtracting(CGPath(rect: CGRect(x: c.x - 10, y: c.y - 5.5, width: 3, height: 11), transform: nil))
+            .union(CGPath(rect: CGRect(x: c.x - 0.5, y: c.y - 6, width: 1.5, height: 12), transform: nil))
+        let corner = CGMutablePath()
+        corner.addLines(between: [at(-9, 3), at(-9, -2), at(-4, -2)])
+        let shaft = CGMutablePath()
+        shaft.addLines(between: [at(-9, -2), at(-4, 3)])
+        let arrow = corner.copy(strokingWithWidth: 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+            .union(shaft.copy(strokingWithWidth: 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10))
+        return window.union(arrow)
+    }
 }
 
 extension NSImageView {
@@ -247,6 +267,8 @@ final class SidebarGlyphButton: NSView {
     /// Stroked instead of the image (SidebarSymbols.closeMark).
     private var mark: CAShapeLayer?
     private var markMinus = false
+    /// Filled in place of `mark` while ⌥ turns a split pane's ✕ into Arc's separate button (#1539).
+    private var separateMark: CAShapeLayer?
     private var tip: ArcTooltipAnchorView?
     private var hovering = false { didSet { refresh() } }
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
@@ -333,6 +355,7 @@ final class SidebarGlyphButton: NSView {
         glyph.isHidden = false
         plusMark?.isHidden = true
         mark?.isHidden = true
+        separateMark?.isHidden = true
         setHelp(help)
     }
 
@@ -352,15 +375,36 @@ final class SidebarGlyphButton: NSView {
         glyph.isHidden = true
         plusMark?.isHidden = true
         mark?.isHidden = false
+        separateMark?.isHidden = true
         needsLayout = true
         refresh()
         setHelp(help)
+    }
+
+    /// Shows Arc's separate-from-split glyph (SidebarSymbols.separateFromSplit) in place of the ✕ (#1539). The tip
+    /// keeps its text: its `optionText` already swaps in while ⌥ is down.
+    func setSeparateMark() {
+        if separateMark == nil {
+            let m = CAShapeLayer()
+            m.strokeColor = nil
+            m.actions = ["path": NSNull(), "fillColor": NSNull(), "hidden": NSNull()]
+            layer?.addSublayer(m)
+            separateMark = m
+        }
+        shownSymbol = nil
+        glyph.isHidden = true
+        plusMark?.isHidden = true
+        mark?.isHidden = true
+        separateMark?.isHidden = false
+        needsLayout = true
+        refresh()
     }
 
     /// cra://debug?glyphs=: the symbol it shows and its tip, as `symbol "tip"`.
     var debugReadout: String { "\(shownSymbol ?? "none") \"\(tip?.text ?? "")\"" }
     /// cra://debug?groupHeaders=: the symbol it shows, with the stroked close mark as "xmark" or "minus".
     var debugSymbol: String {
+        if let separateMark, !separateMark.isHidden { return "separate" }
         if let mark, !mark.isHidden { return markMinus ? "minus" : "xmark" }
         return shownSymbol ?? "none"
     }
@@ -384,6 +428,7 @@ final class SidebarGlyphButton: NSView {
         glyph.contentTintColor = self.tint ?? tint
         plusMark?.strokeColor = (self.tint ?? tint).cgColor
         mark?.strokeColor = (self.tint ?? tint).cgColor
+        separateMark?.fillColor = (self.tint ?? tint).cgColor
         layer?.backgroundColor = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
     }
 
@@ -399,6 +444,11 @@ final class SidebarGlyphButton: NSView {
             plusMark.path = SidebarPlusMark.path
             plusMark.contentsScale = window?.backingScaleFactor ?? 2
         }
+        if let separateMark {
+            separateMark.frame = bounds
+            separateMark.path = SidebarSymbols.separateFromSplit(centre: centre)
+            separateMark.contentsScale = window?.backingScaleFactor ?? 2
+        }
         guard let mark else { return }
         mark.frame = bounds
         mark.path = SidebarSymbols.closeMark(minus: markMinus, centre: centre)
@@ -409,6 +459,7 @@ final class SidebarGlyphButton: NSView {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         mark?.contentsScale = window?.backingScaleFactor ?? 2
+        separateMark?.contentsScale = window?.backingScaleFactor ?? 2
         plusMark?.contentsScale = window?.backingScaleFactor ?? 2
     }
 
@@ -429,8 +480,8 @@ final class SidebarGlyphButton: NSView {
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
         // A new area under the pointer gets no mouseEntered, so without assumeInside it never sends
         // the mouseExited either and the hover fill sticks (buttons moved under a resting pointer).
-        let area = hitOutset > 0 ? hitArea : visibleRect
-        let inside = window.map { area.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        let area = hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect)
+        let inside = window.map { area.contains(convert(PointerHover.pointer($0), from: nil)) } ?? false
         var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways]
         if hitOutset == 0 { options.insert(.inVisibleRect) }
         if inside { options.insert(.assumeInside) }
@@ -441,7 +492,7 @@ final class SidebarGlyphButton: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // A button that appears under a resting pointer (a row's hover buttons) is hovered at once.
-        if let w = window { hovering = hitArea.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) }
+        if let w = window { hovering = hitArea.contains(convert(PointerHover.pointer(w), from: nil)) }
     }
 
     // Rows hide their buttons rather than remove them; a button shown again under the pointer is hovered.
@@ -458,34 +509,20 @@ final class SidebarGlyphButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    /// A repeated press (clickCount > 1) that AppKit sent here although another view is under it now, and that view.
-    private weak var passedOn: NSView?
-
-    /// AppKit sends the second and later presses of a multi-click to the view that took its first, without hitting
-    /// again. A row's × that faded out on the first press got them, and closed nothing: the next tab's × had slid under
-    /// the pointer, as in Arc, where each rapid click archives the tab under it (#1347). Such a press goes on to the
-    /// view under it now.
-    private func viewUnder(_ event: NSEvent) -> NSView? {
-        guard event.clickCount > 1, let frameView = window?.contentView?.superview,
-              let hit = frameView.hitTest(frameView.convert(event.locationInWindow, from: nil)), hit !== self else { return nil }
-        return hit
-    }
+    /// A repeated press that belongs to the view under the pointer now (#1347), and one that came back from it.
+    private let repeatPress = RepeatPress()
 
     override func mouseDown(with event: NSEvent) {
-        passedOn = viewUnder(event)
-        if let passedOn { return passedOn.mouseDown(with: event) }
+        if repeatPress.down(event, owner: self) { return }
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) { return }
         if turnsOnPress, enabled { glyph.pressTurn(true) }
     }
     override func mouseDragged(with event: NSEvent) {
-        if let passedOn { return passedOn.mouseDragged(with: event) }
+        if repeatPress.dragged(event) { return }
         if turnsOnPress, enabled { glyph.pressTurn(hitArea.contains(convert(event.locationInWindow, from: nil))) }
     }
     override func mouseUp(with event: NSEvent) {
-        if let view = passedOn {
-            passedOn = nil
-            return view.mouseUp(with: event)
-        }
+        if repeatPress.up(event) { return }
         if turnsOnPress { glyph.pressTurn(false) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
@@ -1070,6 +1107,10 @@ class SidebarRowView: NSView {
         return rep
     }
 
+    /// A stack's floating row names its picked tabs in its title's place (SidebarDragGap.stackTitle): the row shows
+    /// `title` and gives back the title it showed, to put back after its shots. nil for a row with no title to swap.
+    func swapTitle(_ title: String) -> String? { nil }
+
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
@@ -1262,7 +1303,7 @@ struct TabRowModel: Equatable {
     var canShareInstead: Bool = false
     /// An MCP agent works in the tab: its face sits where the close button shows on hover.
     var agent: Bool = false
-    /// What else marks it while the agent works (Settings ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
+    /// What else marks it while the agent works (Settings ▸ AI ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
     /// round its icon or a tint over the row; `.none` with no agent.
     var agentMark: MCPAgentPresence.SidebarMark = .none
     var audible: Bool
@@ -1342,6 +1383,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     var tidyTitleLayout: TidyTitleLayout {
         layoutSubtreeIfNeeded()
         return TidyTitleLayout(label: titleLabel, inset: SidebarText.inset)
+    }
+
+    override func swapTitle(_ title: String) -> String? {
+        let shown = titleLabel.stringValue
+        titleLabel.stringValue = title
+        return shown
     }
 
     func apply(_ m: TabRowModel) {
@@ -2543,7 +2590,7 @@ struct SplitRowModel: Equatable {
 /// open Today split (GitHub #139). A renamed split shows its name instead of the panes.
 final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget {
     private(set) var model: SplitRowModel?
-    private var cells: [SplitCellView] = []
+    private(set) var cells: [SplitCellView] = []
     private var separators: [NSView] = []
     private var focusRing: FocusRingLayer?
     private let countBadge = SplitCountBadgeView()
@@ -2870,6 +2917,8 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let pill = CALayer()
     private var close: SidebarGlyphButton?
+    private var closeButton: SidebarClose.Button?
+    private var optionMonitor: Any?
     private var title = ""
     var hovering = false
 
@@ -2912,18 +2961,67 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     func setClose(_ button: SidebarClose.Button?) {
         close?.removeFromSuperview()
         close = nil
-        guard let button, let row, let list = row.list else { needsLayout = true; return }
-        let id = cellID
+        closeButton = nil
+        guard let button, let row else { stopWatchingOption(); needsLayout = true; return }
         let b = SidebarGlyphButton(symbol: "xmark", size: SplitRowMetrics.button, iconSize: 13, help: button.help,
-                                   optionHelp: "Separate from Split View", colors: row.colors) { [weak list] in
-            // Option-click un-splits instead of closing (Arc flag option-click-split-tab-close-button-to-unsplit).
-            if NSEvent.modifierFlags.contains(.option) { list?.store.separateFromSplit(id) } else { list?.actions.closePane(id) }
+                                   optionHelp: SidebarClose.PaneButton.separate.help, colors: row.colors) { [weak self] in
+            // The keys held through the click, as the row's own clicks read them.
+            self?.pressButton(option: (NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags).contains(.option))
         }
-        b.setCloseMark(minus: false, help: button.help)
         addSubview(b)
         close = b
+        closeButton = button
+        showCloseFace(option: NSEvent.modifierFlags.contains(.option))
+        watchOption()
         needsLayout = true
     }
+
+    /// Option-click un-splits instead of closing (Arc flag option-click-split-tab-close-button-to-unsplit, #1539).
+    func pressButton(option: Bool) {
+        guard let closeButton, let list = row?.list else { return }
+        switch SidebarClose.splitPane(closeButton, option: option) {
+        case .separate: list.store.separateFromSplit(cellID)
+        case .close: list.actions.closePane(cellID)
+        }
+    }
+
+    /// While the pane shows its button, ⌥ draws Arc's separate button in place of the ✕ (#1539).
+    private func showCloseFace(option: Bool) {
+        guard let close, let closeButton else { return }
+        switch SidebarClose.splitPane(closeButton, option: option) {
+        case .separate: close.setSeparateMark()
+        case .close(let b): close.setCloseMark(minus: b.minus, help: b.help)
+        }
+    }
+
+    private func watchOption() {
+        guard optionMonitor == nil else { return }
+        optionMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in
+            self?.showCloseFace(option: e.modifierFlags.contains(.option))
+            return e
+        }
+    }
+
+    private func stopWatchingOption() {
+        if let m = optionMonitor { NSEvent.removeMonitor(m) }
+        optionMonitor = nil
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { stopWatchingOption() }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, close != nil {
+            watchOption()
+            showCloseFace(option: NSEvent.modifierFlags.contains(.option))
+        }
+    }
+
+    /// cra://debug?splitPaneButtons=: the pane's title and what its button draws ("xmark", "separate", "none").
+    var debugReadout: String { "\(title) \(close?.debugSymbol ?? "none")" }
 
     override func layout() {
         super.layout()
@@ -3872,8 +3970,8 @@ final class TidyButton: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -4298,8 +4396,8 @@ final class GroupChevronView: NSView {
 /// cra://debug?groupIcons=: "<title>=<icon>", a folder header's icon named from the picture its row draws, not from the
 /// rule that chose it (GroupIcon), so a scenario checks what shows: "folder" for Arc's glyph, "empty" for an empty
 /// group's slot, "globe" for the globe drawn while no picture is on hand, "picked:<emoji|symbol|image>" for the picture of
-/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the tab a ⌘-click group's links
-/// came from, else the first tab in the group with that picture), and "other" for a picture of none of them.
+/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the first tab in the group with
+/// that picture), and "other" for a picture of none of them.
 @MainActor
 enum GroupIconReadout {
     static func line(_ title: String, group: UUID, glyph: NSView, favicon: SidebarFaviconView?, row: NSView,
@@ -4314,8 +4412,7 @@ enum GroupIconReadout {
             let kinds = [(TabCustomIcon.emojiPrefix, "emoji"), (TabCustomIcon.symbolPrefix, "symbol")]
             return "\(title)=picked:" + (kinds.first { key.hasPrefix($0.0) }?.1 ?? "image")
         }
-        let source = item.isLinkGroup ? item.linkGroupSource.flatMap { list.store.item($0) } : nil
-        for tab in (source.map { [$0] } ?? []) + list.store.tabs(under: group) {
+        for tab in list.store.tabs(under: group) {
             guard let t = tab.tab else { continue }
             let drawn: NSImage?
             switch GroupIcon.row(tab.id, t) {
@@ -4385,4 +4482,21 @@ final class PinPlaceholderRowView: SidebarRowView {
 private extension NSColor {
     /// The colour with its alpha scaled, for a faded row (UnloadedTabFade); 1 returns it as it is.
     func multipliedAlpha(_ f: Double) -> NSColor { f >= 1 ? self : withAlphaComponent(alphaComponent * f) }
+}
+
+extension TidyButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Its own tracking area already starts from the pointer; the sweep after the sidebar's slide re-checks it (#1546).
+extension SidebarGlyphButton: PointerHovering {
+    var pointerHoverRect: NSRect { hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect) }
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        if hovering != inside { hovering = inside }
+    }
 }

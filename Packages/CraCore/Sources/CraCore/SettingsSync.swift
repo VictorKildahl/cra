@@ -81,6 +81,23 @@ public enum SettingsSync {
     /// only a placeholder is not applied; Cra asks iCloud to download it and looks again.
     public static func placeholderName(for name: String) -> String { ".\(name).icloud" }
 
+    /// Whether `name`, at the bundle's root, is a copy a file provider made of one of the bundle's four files when two writes
+    /// to it crossed (#1562): OneDrive's `sidebar-<computer>[-n].json`, Dropbox's `sidebar (<computer>'s conflicted copy
+    /// <date>).json`, iCloud Drive's, Finder's or Google Drive's `sidebar 2.json` or `sidebar (1).json`, Syncthing's
+    /// `sidebar.sync-conflict-<…>.json`. Cra never reads one, and a write removes them.
+    public static func isConflictCopy(_ name: String) -> Bool {
+        guard name.hasSuffix(".json"), !name.contains("/") else { return false }
+        let core = name.dropLast(5)
+        for file in [manifestName] + fileNames {
+            let stem = file.dropLast(5)
+            guard core.hasPrefix(stem) else { continue }
+            let rest = core.dropFirst(stem.count)
+            // Something after the mark: `sidebar-.json` or `sidebars.json` is no copy.
+            for mark in ["-", " ", ".sync-conflict-"] where rest.hasPrefix(mark) && rest.count > mark.count { return true }
+        }
+        return false
+    }
+
     /// The folder of easels, in the bundle as in the data folder: `<id>.json`, and its pictures in `<id>/`.
     public static let easelsName = "Easels"
 
@@ -366,6 +383,11 @@ public extension AppSettings {
         s.chromeEngine = chromeEngine
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames
+        // The home page's Default Browser bar is about this Mac (its week's try names an app here), and so is the version
+        // it updated to; the cards and switches sync.
+        s.homePage.defaultBrowserTrial = homePage.defaultBrowserTrial
+        s.homePage.defaultBrowserSnoozedUntil = homePage.defaultBrowserSnoozedUntil
+        s.homePage.whatsNewVersion = homePage.whatsNewVersion
         s.toolbarDefaultMigrated = true
         s.newTabButtonDefaultMigrated = true
         s.commandBarScopeMigrated = true

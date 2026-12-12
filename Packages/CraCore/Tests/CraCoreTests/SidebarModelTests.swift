@@ -283,6 +283,16 @@ struct SidebarModelTests {
         #expect(archived.id == item.id && archived.fromLittleWindow == nil && archived.sourceFolderID == nil && archived.sourceIndex == nil)
     }
 
+    /// Victor, 5 Dec 2026: a fresh install's first space follows macOS, Sky while it is light and Graphite while it is
+    /// dark, where it was Ink (dark blue-grey to purple) on either.
+    @Test func aFreshSidebarsFirstSpaceIsSkyInLightAndGraphiteInDark() {
+        let theme = SidebarDocument.fresh().spaces[0].theme
+        #expect(theme.followsSystem)
+        let light = theme.resolved(systemDark: false), dark = theme.resolved(systemDark: true)
+        #expect(light.colors == ["#DCEBFF", "#F2F7FF"] && light.appearance == "light")
+        #expect(dark.colors == ["#1E1F24", "#2C2E36"] && dark.appearance == "dark")
+    }
+
     @Test func memberwiseValues() {
         let date = Date(timeIntervalSince1970: 0)
         let entry = HistoryEntry(url: "https://example.com", title: "E", lastVisit: date, visitCount: 2)

@@ -18,18 +18,18 @@ expect-log dock tile art launch: macos$
 cra://debug?dockTileKept=launch
 expect-log dock tile kept launch: 1 record=leave$
 
-# The picks below happen with Settings ▸ Icon open, which draws a tile for every mark and background each time.
-cra://debug?settingsPane=icon
+# The picks below happen with Settings ▸ Design ▸ App icon open, which draws a tile for every mark and background each time.
+cra://debug?settingsPane=design/appIcon
 wait 1
 cra://debug?windowState=icon
-expect-log window state icon: settings visible=1 .*tab=icon
+expect-log window state icon: settings visible=1 .*tab=design/appIcon
 # Every tile is in the window: the nine backgrounds wrap onto a second line, where a row scrolling sideways hid Forest,
 # Amber and Coral past the card's edge (PR #1410, Victor 9 Dec).
 cra://debug?settingsIconTiles=pane
 expect-log settings icon tiles pane: marks=4 backgrounds=9 ready-made=8 outside=0$
 cra://debug?settingsSearch=ready-made
-expect-log settings search: "ready-made" found [1-9][0-9]*, first icon / Ready-made$
-cra://debug?settingsPane=icon
+expect-log settings search: "ready-made" found [1-9][0-9]*, first design/appIcon / Ready-made$
+cra://debug?settingsPane=design/appIcon
 
 cra://debug?appIcon=segments
 cra://debug?appIconSelected=segments

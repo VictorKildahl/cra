@@ -17,7 +17,15 @@ enum AppPaths {
 
 final class ArcTooltipAnchorView: NSView {
     var text = ""
-    static func attach(to control: NSView, help: String) -> ArcTooltipAnchorView { ArcTooltipAnchorView() }
+    var allowsPresentation: () -> Bool = { true }
+    private(set) var withdrawals = 0
+    func withdrawTip() { withdrawals += 1 }
+    static func attach(to control: NSView, help: String) -> ArcTooltipAnchorView {
+        let anchor = ArcTooltipAnchorView()
+        anchor.text = help
+        control.addSubview(anchor)
+        return anchor
+    }
 }
 
 /// A test copy that stays behind the user's apps (CRA_TEST_BACKGROUND): this harness's windows don't.

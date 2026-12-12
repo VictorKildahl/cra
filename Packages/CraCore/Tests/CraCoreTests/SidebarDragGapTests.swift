@@ -208,6 +208,115 @@ struct SidebarDragGapTests {
         #expect(height([]) == rowHeight)
     }
 
+    /// Up to 4 picked tabs drag as Dia's do, with a gap as tall as all of them. 5 or more fold into one stack, as Arc's
+    /// do, and the gap is one row: with a gap as tall as all the picks, a drag of a hundred tabs moved the list by a
+    /// hundred rows each time the gap passed a row.
+    @Test func fiveOrMorePickedTabsFoldIntoOneStackAndTheGapIsOneRow() {
+        #expect(!Gap.folds(1) && !Gap.folds(4))
+        #expect(Gap.folds(5) && Gap.folds(100))
+        // A, B to M picked (12), N, O.
+        let items = (0..<15).map { _ in UUID() }
+        let list = rows(items.map { ($0, 0) })
+        let picks = Set(items[1...12])
+        let lifted = Gap.lifted(picks, rows: list)
+        #expect(lifted == Array(1...12))
+        let rest = layout(depths: list.map(\.depth), open: Array(repeating: false, count: 15),
+                          heights: Array(repeating: rowHeight, count: 15))
+        func height(_ n: Int, _ lifted: [Int]) -> CGFloat {
+            Gap.height(lifted: lifted, frames: rest.frames, plan: rest.plan, spacing: spacing, row: rowHeight, items: n)
+        }
+        #expect(height(3, [1, 2, 3]) == 3 * rowHeight + 2 * spacing)
+        #expect(height(4, [1, 2, 3, 4]) == 4 * rowHeight + 3 * spacing)
+        #expect(height(5, [1, 2, 3, 4, 5]) == rowHeight)
+        #expect(height(12, lifted) == rowHeight)
+
+        // Folded where the picks were: A, the gap, N, O.
+        guard let own = Gap.ownPlace(lifted: lifted, rows: list) else { Issue.record("no own place"); return }
+        let ownOrder = Gap.order(count: list.count, lifted: lifted, place: own)
+        #expect(ownOrder == [0, nil, 13, 14])
+        let folded = drawn(list, open: Array(repeating: false, count: 15), order: ownOrder, place: own, height: height(12, lifted))
+        // Past N, the gap moves by one row, and N moves up by one row only.
+        let past = Gap.Place(before: 14, depth: 0)
+        let pastOrder = Gap.order(count: list.count, lifted: lifted, place: past)
+        #expect(pastOrder == [0, 13, nil, 14])
+        let now = drawn(list, open: Array(repeating: false, count: 15), order: pastOrder, place: past, height: height(12, lifted))
+        #expect(now.frames[1].minY == folded.frames[2].minY - pitch)
+        #expect(now.frames[3].minY == folded.frames[3].minY)
+    }
+
+    /// A drag of several picked tabs floats them as one stack with their count, as Arc and Dia show it: the row in
+    /// front, one card behind it, two once 5 or more fold, and the count in a badge on the row's top right corner. One
+    /// tab floats its row alone, with no count.
+    @Test func severalPickedTabsFloatAsOneStackWithTheirCount() {
+        let row = CGSize(width: 304, height: 38)
+        #expect(Gap.stack(row: row, count: 1, label: 7) == nil)
+
+        let two = Gap.stack(row: row, count: 2, label: 7)
+        #expect(two?.cards == [CGRect(x: 4, y: 4, width: 304, height: 38)])
+
+        // Three tabs: one card behind, 4 pt further right and down.
+        guard let three = Gap.stack(row: row, count: 3, label: 7) else { Issue.record("no stack"); return }
+        #expect(three.cards == two?.cards)
+        // One digit: a round badge, 6 pt past the row's top right corner.
+        #expect(three.badge == CGRect(x: 304 + 6 - 18, y: -6, width: 18, height: 18))
+        #expect(three.frame == CGRect(x: 0, y: -6, width: 310, height: 48))
+        #expect(Gap.stack(row: row, count: 4, label: 7) == three)
+
+        // Five fold: two cards behind, back first, each 4 pt further right and down.
+        guard let five = Gap.stack(row: row, count: 5, label: 7) else { Issue.record("no stack"); return }
+        #expect(five.cards == [CGRect(x: 8, y: 8, width: 304, height: 38), CGRect(x: 4, y: 4, width: 304, height: 38)])
+        #expect(five.badge == three.badge)
+        #expect(five.frame == CGRect(x: 0, y: -6, width: 312, height: 52))
+
+        // Twelve tabs show two cards behind, as five do, and a badge wide enough for "12".
+        guard let twelve = Gap.stack(row: row, count: 12, label: 13.4) else { Issue.record("no stack"); return }
+        #expect(twelve.cards == five.cards)
+        #expect(twelve.badge.width == 24 && twelve.badge.maxX == three.badge.maxX)
+        #expect(twelve.frame == five.frame)
+    }
+
+    /// Off "Open folders on cards" the sidebar is Arc's list, and a drag of picked tabs looks as Arc 1.177's does: the
+    /// same stack with the count and the words floats, the rows stay in place, and no gap opens. Before, the stack and
+    /// its count showed on cards only, and off them the pressed tab's row floated alone.
+    @Test func offCardsPickedTabsFloatAsTheStackWithTheCountAndTheRowsStayInPlace() {
+        // On cards: Dia's gap, and the stack from 2 items on.
+        #expect(Gap.look(count: 1, cards: true) == Gap.Look(gap: true, stack: false))
+        #expect(Gap.look(count: 3, cards: true) == Gap.Look(gap: true, stack: true))
+        #expect(Gap.look(count: 12, cards: true) == Gap.Look(gap: true, stack: true))
+        // Off cards: Arc's line with the rows in place, and the same stack with its count.
+        #expect(Gap.look(count: 1, cards: false) == Gap.Look(gap: false, stack: false))
+        #expect(Gap.look(count: 3, cards: false) == Gap.Look(gap: false, stack: true))
+        #expect(Gap.look(count: 12, cards: false) == Gap.Look(gap: false, stack: true))
+        // A link dragged in from a page keeps Arc's line on cards too, and floats alone.
+        #expect(Gap.look(count: 1, cards: true, link: true) == Gap.Look(gap: false, stack: false))
+        #expect(Gap.look(count: 1, cards: false, link: true) == Gap.Look(gap: false, stack: false))
+
+        // Off cards the stack is around the row at its own size: one card behind for 3 picks, two once 12 fold, and
+        // the count's badge on the row's top right corner.
+        let row = CGSize(width: 304, height: rowHeight)
+        guard let three = Gap.stack(row: row, count: 3, label: 7),
+              let twelve = Gap.stack(row: row, count: 12, label: 13.4) else { Issue.record("no stack"); return }
+        #expect(three.cards == [CGRect(x: 4, y: 4, width: 304, height: rowHeight)])
+        #expect(three.badge == CGRect(x: 304 + 6 - 18, y: -6, width: 18, height: 18))
+        #expect(twelve.cards == [CGRect(x: 8, y: 8, width: 304, height: rowHeight), CGRect(x: 4, y: 4, width: 304, height: rowHeight)])
+        #expect(twelve.frame == CGRect(x: 0, y: -6, width: 312, height: rowHeight + 14))
+        #expect(Gap.stackTitle("BCD".map(String.init)) == "B, C, D")
+        #expect(Gap.stackTitle("BCDEFGHIJKLM".map(String.init)) == "B and 11 more")
+    }
+
+    /// The stack's row names what it carries, not only the pressed tab: the picked tabs in list order, the order they
+    /// land in. Up to 4 by their titles, "B, C, D"; 5 or more fold, and it names the first and counts the rest, "B and
+    /// 11 more". One tab shows its own title.
+    @Test func theStackNamesItsPickedTabsAndFoldedNamesTheFirstAndCountsTheRest() {
+        #expect(Gap.stackTitle([]) == nil)
+        #expect(Gap.stackTitle(["B"]) == nil)
+        #expect(Gap.stackTitle(["B", "C"]) == "B, C")
+        #expect(Gap.stackTitle(["B", "C", "D"]) == "B, C, D")
+        #expect(Gap.stackTitle(["B", "C", "D", "G"]) == "B, C, D, G")
+        #expect(Gap.stackTitle(["B", "C", "D", "G", "H"]) == "B and 4 more")
+        #expect(Gap.stackTitle("BCDEFGHIJKLM".map(String.init)) == "B and 11 more")
+    }
+
     /// Dia's floating row: the row's fill at rest, its middle 9 pt above the pointer, in the width and indent of the
     /// level where it will land, so it starts where that level's rows start their fill.
     @Test func theFloatingRowTakesTheLevelOfTheGapAndRidesAboveThePointer() {
@@ -275,5 +384,107 @@ struct SidebarDragGapTests {
         #expect(widths.contains(280))
         // One list alone gives its own widths.
         #expect(Gap.fillWidths(lists: [(width: 312, maxDepth: 1)], indent: 16) == Gap.fillWidths(width: 312, maxDepth: 1, indent: 16))
+    }
+
+    /// The row at rest a drop's place is found on (SpaceListView.resolve): each row takes the 1 pt between it and the
+    /// next, half each, and nothing else. nil on a card's pad.
+    func rowAtRest(_ y: CGFloat, _ frames: [CGRect]) -> Int? {
+        frames.firstIndex { y >= $0.minY - spacing / 2 && y < $0.maxY + spacing / 2 }
+    }
+
+    func keep(_ y: CGFloat, _ list: (frames: [CGRect], plan: SidebarFolderCards.Plan), items: [UUID?],
+              placeOn: @escaping (UUID) -> Bool = { _ in false }) -> Gap.Kept? {
+        Gap.keep(pointerY: y, plan: list.plan, frames: list.frames, items: items, inside: placeOn)
+    }
+
+    /// Dia: the gap goes into an open group's box as soon as the pointer is on the box, and stays in it while the
+    /// pointer moves on it. The place is found on the rows at rest, where a tab dragged up from below reached the
+    /// group's end only on the lower half of its last tab: the box's pad holds no row, and the box, grown by the gap,
+    /// is drawn over what is the next row at rest. A pointer on the pad went to the end of Today, and one 10 pt into
+    /// the gap went out of the group to the place before that next row.
+    @Test func aTabDraggedUpIntoAnOpenGroupStaysInItOnItsPadAndInItsGap() {
+        // Group (open), g1, g2, D, B. B is dragged up.
+        let list = rows([(group, 0), (g1, 1), (g2, 1), (d, 0), (b, 0)])
+        let open = [true, false, false, false, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: 5))
+        let lifted = Gap.lifted([b], rows: list)
+        func items(_ order: [Int?]) -> [UUID?] { order.map { $0.flatMap { list[$0].item } } }
+
+        // The gap under the box, before D: the box is as it was at rest. On its pad, 2 pt under g2, no row holds the pointer.
+        let under = Gap.Place(before: 3, depth: 0)
+        let underOrder = Gap.order(count: list.count, lifted: lifted, place: under)
+        let beforeD = drawn(list, open: open, order: underOrder, place: under, height: rowHeight)
+        let onPad = rest.frames[2].maxY + 2
+        #expect(rowAtRest(onPad, rest.frames) == nil)
+        #expect(keep(onPad, beforeD, items: items(underOrder)) == Gap.Kept(folder: group, end: .bottom))
+
+        // The gap at the group's end: the box grows by it, over D's row at rest.
+        let end = Gap.place(insertAt: 2, children: [g1, g2], parent: group, rows: list)
+        #expect(end == Gap.Place(before: 3, depth: 1))
+        guard let end else { return }
+        let order = Gap.order(count: list.count, lifted: lifted, place: end)
+        #expect(order == [0, 1, 2, nil, 3])
+        let now = drawn(list, open: open, order: order, place: end, height: rowHeight)
+        let gap = now.frames[3]
+        for y in [gap.minY + 10, gap.midY, gap.maxY - 2] {
+            #expect(rowAtRest(y, rest.frames) == 3)
+            #expect(keep(y, now, items: items(order), placeOn: { $0 == today }) == Gap.Kept(folder: group, end: .bottom))
+        }
+        // On g2's upper half the place found is before g2, in the group: it stands.
+        #expect(keep(now.frames[2].minY + 5, now, items: items(order), placeOn: { $0 == group }) == nil)
+        // Under the grown box the pointer is off it, and the place found at rest stands.
+        guard let box = box(now.plan, now.frames) else { Issue.record("no box"); return }
+        #expect(box.maxY == gap.maxY + pad)
+        #expect(keep(box.maxY + 1, now, items: items(order)) == nil)
+    }
+
+    /// The same at a group's top: a tab dragged down from above it leaves its row, so with the gap in the group the box
+    /// is drawn a row higher than at rest. The pointer near the top of the gap is on the group's own row at rest, in its
+    /// top quarter, which is the place before the group; on the box's pad above its row no row at rest holds it.
+    @Test func aTabDraggedDownIntoAnOpenGroupStaysInItAtItsTop() {
+        // A, Group (open), g1, g2, D. A is dragged down.
+        let list = rows([(a, 0), (group, 0), (g1, 1), (g2, 1), (d, 0)])
+        let open = [false, true, false, false, false]
+        let rest = layout(depths: list.map(\.depth), open: open, heights: Array(repeating: rowHeight, count: 5))
+        let lifted = Gap.lifted([a], rows: list)
+        func items(_ order: [Int?]) -> [UUID?] { order.map { $0.flatMap { list[$0].item } } }
+
+        // The gap where A was: the list is as it was at rest. On the box's pad above the group's row, no row holds it.
+        guard let own = Gap.ownPlace(lifted: lifted, rows: list) else { Issue.record("no own place"); return }
+        let ownOrder = Gap.order(count: list.count, lifted: lifted, place: own)
+        let still = drawn(list, open: open, order: ownOrder, place: own, height: rowHeight)
+        let onPad = rest.frames[1].minY - 2
+        #expect(rowAtRest(onPad, rest.frames) == nil)
+        #expect(keep(onPad, still, items: items(ownOrder)) == Gap.Kept(folder: group, end: .top))
+
+        // The gap at the group's top: the box slid up a row.
+        guard let top = Gap.place(into: group, open: true, rows: list) else { Issue.record("no place"); return }
+        let order = Gap.order(count: list.count, lifted: lifted, place: top)
+        #expect(order == [1, nil, 2, 3, 4])
+        let now = drawn(list, open: open, order: order, place: top, height: rowHeight)
+        let y = now.frames[1].minY + 4
+        #expect(rowAtRest(y, rest.frames) == 1)
+        #expect((y - rest.frames[1].minY) / rowHeight < 0.25)
+        #expect(keep(y, now, items: items(order), placeOn: { $0 == today }) == Gap.Kept(folder: group, end: .top))
+        // Above the box as drawn the pointer is off it, and the place found at rest stands.
+        guard let box = box(now.plan, now.frames) else { Issue.record("no box"); return }
+        #expect(keep(box.minY - 1, now, items: items(order)) == nil)
+    }
+
+    /// The innermost card that holds the pointer takes the drop. Off every card, or with the place found already on
+    /// the folder, the place found at rest stands.
+    @Test func theInnermostCardTakesTheDropAndOffTheCardsThePlaceStands() {
+        let inner = UUID()
+        // Group (open), g1, Inner (open), c, D
+        let list = rows([(group, 0), (g1, 1), (inner, 1), (c, 2), (d, 0)])
+        let rest = layout(depths: list.map(\.depth), open: [true, false, true, false, false], heights: Array(repeating: rowHeight, count: 5))
+        let items = list.map(\.item)
+        // Inner's card ends a pad under c, Group's a pad further.
+        let onInnerPad = rest.frames[3].maxY + pad / 2
+        #expect(keep(onInnerPad, rest, items: items, placeOn: { $0 == group }) == Gap.Kept(folder: inner, end: .bottom))
+        let onOuterPad = rest.frames[3].maxY + pad * 1.5
+        #expect(keep(onOuterPad, rest, items: items, placeOn: { $0 == group }) == nil)
+        #expect(keep(onOuterPad, rest, items: items) == Gap.Kept(folder: group, end: .bottom))
+        #expect(keep(rest.frames[4].midY, rest, items: items) == nil)
     }
 }

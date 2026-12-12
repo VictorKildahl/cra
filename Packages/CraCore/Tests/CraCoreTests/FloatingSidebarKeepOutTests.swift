@@ -20,6 +20,19 @@ import Testing
         #expect(FloatingSidebarKeepOut(siteControlsOpen: true).staysOut(now: now))
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1487")) func aPopoverFromItKeepsIt() {
+        // Change Space Icon…'s picker is 272 pt wide over a 264 pt sidebar: its right part lies past the leave line.
+        #expect(FloatingSidebarKeepOut(panelFrame: panel, popoverOpen: true).staysOut(now: now))
+        #expect(!FloatingSidebarKeepOut(panelFrame: panel, popoverOpen: false).staysOut(now: now), "closed, the pointer decides")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1519")) func aSheetOnItsWindowKeepsIt() {
+        // Arc 1.176 (the reporter's capture on #1519): Delete Live Folder's confirmation is up, the pointer is over the
+        // page, and the floating sidebar is still out under the dim.
+        #expect(FloatingSidebarKeepOut(panelFrame: panel, sheetOpen: true).staysOut(now: now))
+        #expect(!FloatingSidebarKeepOut(panelFrame: panel, sheetOpen: false).staysOut(now: now), "answered, the pointer decides")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/531")) func waitsForThePopupItAskedFor() {
         let awaited = FloatingSidebarKeepOut(panelFrame: panel, popupAwaitedUntil: now.addingTimeInterval(FloatingSidebarKeepOut.popupWait))
         #expect(awaited.staysOut(now: now))

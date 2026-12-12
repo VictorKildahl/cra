@@ -1,9 +1,11 @@
 # promise: #574
+# promise: #1513
 # A page that asks for a USB device (WebUSB: a keyboard's configurator, a microcontroller's flasher) gets
 # Chrome's device chooser on Cra's window, big enough to use, and Cancel tells the page no device was
 # picked. Chrome anchors the chooser to its (never seen) Browser window, a 1 pt strip along the top of
 # Cra's window since 0.1.49 (#346); it held on engine -25 (#574), and this keeps it so. WebHID, Web Serial
-# and Bluetooth use the same chooser.
+# and Bluetooth use the same chooser. Since #1513 it sits where Arc's does, centred on the page with its
+# top on the page's top (dx=0 top=0), not off to the left where Chrome's unseen toolbar would be.
 budget rss=900 stalls50=30
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
@@ -15,7 +17,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"settle('usb',navigator.us
 expect-log "value":"usb asked"
 wait 2
 cra://debug?pageDialogs=usb
-expect-log page dialog usb: chrome [0-9]+x[0-9]+ at=(page|window) front=1 .*buttons=.*Cancel
+expect-log page dialog usb: chrome [0-9]+x[0-9]+ at=page front=1 .*buttons=.*Cancel.* dx=0 top=0 title=
 cra://debug?pageDialogs=usb-cancel&press=Cancel
 expect-log page dialogs usb-cancel: pressed Cancel
 wait 1

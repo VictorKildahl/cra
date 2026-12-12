@@ -264,7 +264,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
             symbol.image = SpaceIconImage.glyph(for: space, points: 13)
             title.stringValue = space.title
             blank = space.standaloneWindowID != nil
-            colors = SidebarColors(space.theme.palette)
+            colors = SidebarColors(ui.shownPalette(of: space))
             collapsed = store.isPinnedCollapsed(spaceID)
             hasPinned = store.item(space.pinnedContainerID)?.children.isEmpty == false
             hide = store.hidesSpaceHeader(spaceID)
@@ -1101,7 +1101,7 @@ final class FavoritesGridView: NSView {
             // A row's drag in this window starts or ends: the card takes or drops its drag look.
             draggingID = ui.draggingID
             guard let space = store.space(spaceID) else { return }
-            palette = space.theme.palette
+            palette = ui.shownPalette(of: space)
             // Arc (4 Nov): with the URL field in the sidebar, the pins leave it for this grid.
             if !store.settings.showToolbar, !store.isIncognito(space: spaceID) {
                 let ext = ExtensionStore.shared
@@ -1155,7 +1155,7 @@ final class FavoritesGridView: NSView {
                 let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
                 let peek = panes.lazy.compactMap { self.ui.peekBadges[$0.id] }.first.map { badge -> FavoriteTileModel.Peek in
                     let icon = favicons.image(forKey: badge.iconKey)
-                    return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == space.theme.palette.isDark)
+                    return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == self.ui.shownPalette(of: space).isDark)
                 }
                 let title = item.isSplit && item.title == nil ? panes.map(\.displayTitle).joined(separator: " | ") : item.displayTitle
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
@@ -1852,7 +1852,7 @@ struct FavoriteTileModel: Equatable {
     /// An MCP agent works in the favorite's tab or one of its panes: the tile wears the face a row would
     /// (MCPAgentPresence.tileShowsFace).
     var agent = false
-    /// Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
+    /// Settings ▸ AI ▸ Agents ▸ Mark in the sidebar (Discussion #1123): with an agent at work, a glow round the tile (Glow
     /// around the row, Discussion #1227) or a rim in Dia's gradient (Tinted row).
     var agentMark: MCPAgentPresence.SidebarMark = .none
     /// ⌃Space's ring stands on the tile (SidebarKeyRing, #1387).
@@ -2875,3 +2875,16 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var hostWindow: NSWindow? { window }
 }
 
+
+/// Only the leaving half (#1546): entering also picks the hovered cell and may open a Preview, which the next
+/// mouseMoved decides from the pointer.
+extension FavoriteTileView: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard !inside, hovering || hoveredCell != nil else { return }
+        hovering = false
+        hoveredCell = nil
+        ArcTooltipController.shared.mouseExited(self)
+        FavoritePreviewCard.shared.leave(self)
+    }
+}

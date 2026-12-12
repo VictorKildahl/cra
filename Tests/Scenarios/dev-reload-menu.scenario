@@ -1,0 +1,27 @@
+# promise: #1544
+# Arc's Developer Mode puts a ⌄ after ↻ in the sidebar's title row, whose menu has Reload, Refresh (Ignore Cache) and
+# Clear Cookies and Refresh (ryansegal1, #1544, from Arc's own menu). Cra had it (#942) only while the toolbar was
+# shown: with the toolbar hidden, Cra's default, a Developer Mode site kept ← → ↻ and no ⌄. Now the title row is
+# Arc's developer one, ← → ↻⌄, in both, and the ⌄ goes when the site leaves Developer Mode.
+budget rss=700 stalls50=10   # turning developer mode on and off stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=site
+wait 3
+# Scenario runs start with 127.0.0.1 out of Developer Mode.
+cra://debug?devRefresh=plain
+expect-log dev refresh plain menu: chevron=false rows=
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devRefresh=hidden-toolbar
+expect-log dev refresh hidden-toolbar menu: chevron=true rows=Refresh the Page\|Force Refresh the Page\|—\|Clear Cookies and Refresh\|
+cra://action/toggleToolbar
+wait 2
+cra://debug?devRefresh=shown-toolbar
+expect-log dev refresh shown-toolbar menu: chevron=true rows=Refresh the Page\|Force Refresh the Page\|—\|Clear Cookies and Refresh\|
+cra://action/toggleToolbar
+wait 1
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devRefresh=left
+expect-log dev refresh left menu: chevron=false rows=
+reject-log fault:

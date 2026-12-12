@@ -151,8 +151,10 @@ moved by hand: Cra's own pages open there, a Chromium page's link to it hands of
 request, a WebKit page stays in WebKit wherever it goes by itself, and its cookies come along.
 
 - **The switch** is on every http(s) page (`ProtectedVideoPages.row`): Off on a Chromium page, On on a
-  WebKit one. A mixed site's Chromium page still gets it only once a video asked, since its row is
-  about the videos. With `webKitProtectedMedia` off there is no switch.
+  WebKit one. A mixed site's Chromium page has it too, until a video on it asks for Widevine: then its
+  row is about the videos. Before, it had no row until then, and YouTube's ordinary videos never ask,
+  so YouTube had no way into Safari's engine (#1540). With `webKitProtectedMedia` off
+  there is no switch.
 - **Its help** (the row's tooltip, `SafariEngineRow.help`) says what doesn't carry over: Chrome
   extensions don't run in Safari's engine, a Boost's colours tint pictures too (#1016), and the site's
   own cookies come along while sites it signs in through (Google, Apple) ask once more. Going back,
@@ -160,7 +162,7 @@ request, a WebKit page stays in WebKit wherever it goes by itself, and its cooki
 - **The command bar** has it as **Open in Safari's Engine** on a Chromium page and **Open in Chromium**
   on a WebKit one (`SafariEngineCommand`, found by "safari", "webkit", "chromium" or "engine"). It
   presses the switch. It isn't in the page menu, which matches Arc's.
-- **Settings ▸ Advanced ▸ Sites with their own engine** lists the sites with a choice, each with its
+- **Settings ▸ System ▸ Environment ▸ Sites with their own engine** lists the sites with a choice, each with its
   engine (`ProtectedMediaChoices.siteEngines`; a host the switch kept under a service's entry, as
   www.netflix.com under netflix.com, is that entry's row). Removing one (`forgetting`) gives the site
   back the engine Cra picks: Safari's for a listed service, Chromium for the rest. Tabs already open
@@ -235,13 +237,13 @@ to sign in before it plays, so it isn't moved.
   | Row | Where | Click |
   |---|---|---|
   | On | a page of a site that plays in WebKit as a whole | the site goes back to Chromium (as before) |
-  | Off | a Chromium page off the mixed sites that asked for Widevine | the site moves to WebKit (as before) |
+  | Off | any other Chromium web page, a mixed site's included | the site moves to WebKit, every page of it |
   | Protected Videos | any page of a mixed site with Always | Always is taken back; a switched page returns to Chromium |
   | This Video | a page switched Once | the page returns to Chromium |
   | Off | a mixed site's Chromium page that asked and stayed | Always for the site, and this page moves (an incognito page: this page only) |
 
   A page taken back with the row isn't asked about again. A mixed site that someone added whole
-  with the old switch is a whole-site entry and behaves as one.
+  with the switch is a whole-site entry and behaves as one; taken back to Chromium, it is mixed again.
 - **On the switched page** the Site Control Center's Protected Media card and the dimmed
   extension buttons say "This video", not the site: the rest of YouTube keeps its extensions. The
   once-per-service "plays with Safari's engine" toast doesn't show for it; the prompt was the telling.
@@ -380,7 +382,7 @@ its own and never writes the daily Cra's. They are read at launch. A test instan
 `CRA_WEBKIT_HOSTS=<host,host>` (the scenarios list `localhost`) and `CRA_MIXED_HOSTS=<host,host>`
 (its own mixed sites; `protected-video-prompt` lists `127.0.0.1`).
 
-**Settings ▸ General ▸ Web engine** (not in Arc) is a menu with each engine's logo: Chromium, the
+**Settings ▸ System ▸ Environment ▸ Web engine** (not in Arc; in General until 11 Dec 2026) is a menu with each engine's logo: Chromium, the
 default, is everything above; WebKit opens every http(s) page in WebKit
 (`ProtectedMediaSites.defaultEngine`), streaming sites included, and leaves only what Chromium alone
 shows (`chrome://`, `file:`, `about:`) in Chromium. The Safari's Engine switch still keeps a site in

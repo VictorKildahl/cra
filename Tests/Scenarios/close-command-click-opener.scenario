@@ -1,0 +1,66 @@
+# After a ⌘-click, ⌘W shows the tab the link opened, and ⌘W on that tab goes back to the tab the link was clicked in,
+# as Arc 1.177 and Dia 1.60 do (10 Dec 2026), with real ⌘-clicks on the engine and ⌘W pressed in the page. BB, then AA;
+# a ⌘-click in AA opens L1 behind it; ⌘W on AA shows L1, not BB shown before; ⌘W on L1, AA gone, walks back to BB
+# (#1443). Then B2, A2; a ⌘-click in A2 opens L2; B2, then L2; ⌘W on L2 shows A2, not B2 shown before.
+# The decision is CraCore's (CloseSuccessor.next).
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=bb
+expect-log n=bb HTTP
+cra://open?url=${PAGE}?n=aa
+expect-log n=aa HTTP
+wait 1
+cra://debug?selectTab=n=bb
+wait 0.5
+cra://debug?selectTab=n=aa
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l1 HTTP
+wait 1
+cra://debug?selectedTab=clicked
+expect-log selected tab clicked: \S+n=aa$
+
+# ⌘W on AA: L1, the tab its link opened.
+cra://debug?key=w,13,1048576&page=1
+wait 1
+cra://debug?selectedTab=opened
+expect-log selected tab opened: \S+n=l1$
+reject-log selected tab opened: \S+n=bb$
+
+# ⌘W on L1: AA is gone, so back through the tabs shown before, to BB.
+cra://debug?key=w,13,1048576&page=1
+wait 1
+cra://debug?selectedTab=walked
+expect-log selected tab walked: \S+n=bb$
+
+# B2, A2, a ⌘-click in A2 opens L2; B2, then L2. ⌘W on L2: A2, its opener, not B2 shown before.
+cra://open?url=${PAGE}?n=b2
+expect-log n=b2 HTTP
+cra://open?url=${PAGE}?n=a2
+expect-log n=a2 HTTP
+wait 1
+cra://debug?selectTab=n=b2
+wait 0.5
+cra://debug?selectTab=n=a2
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=l2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed l2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed l2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=l2 HTTP
+wait 1
+cra://debug?selectTab=n=b2
+wait 0.5
+cra://debug?selectTab=n=l2
+wait 1
+cra://debug?selectedTab=onlink
+expect-log selected tab onlink: \S+n=l2$
+cra://debug?key=w,13,1048576&page=1
+wait 1
+cra://debug?selectedTab=opener
+expect-log selected tab opener: \S+n=a2$
+reject-log selected tab opener: \S+n=b2$

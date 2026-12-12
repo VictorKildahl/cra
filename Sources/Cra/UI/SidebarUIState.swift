@@ -53,7 +53,7 @@ final class SidebarUIState {
     /// Tabs an MCP agent works in (MCPServer, MCPServer.linger after its last call): a face on the row.
     var agentTabIDs: Set<UUID> = []
 
-    /// The agent tabs' cards (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
+    /// The agent tabs' cards (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar, Discussion #1123), oldest step first, and each
     /// worked-in tab's agent by name (for the space's face tooltip). Fed by MCPServer.
     var agentCards: [MCPAgentPresence.AgentCard] = []
 
@@ -92,6 +92,36 @@ final class SidebarUIState {
 
     /// Page theme colour of the visible tab ("#RRGGBB" or "").
     var pageThemeColor = ""
+
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the space the window shows and its front page's
+    /// toolbar colour; nil with the switch off or no colour known. MainWindowController.syncPageTint sets it.
+    struct PageTintState: Equatable {
+        var spaceID: UUID
+        var color: String
+    }
+    var pageTint: PageTintState?
+
+    /// The theme this window's sidebar shows for a space: the page's colour for the space it is on while the
+    /// sidebar follows the page, else the space's own. Editors and other spaces read `space.theme` itself.
+    func shownTheme(of space: Space) -> SpaceTheme {
+        guard let pageTint, pageTint.spaceID == space.id else { return space.theme }
+        return PageTint.theme(space: space.theme, pageColor: pageTint.color, enabled: true)
+    }
+
+    /// shownTheme(of:)'s palette. Under "Translucent sidebar" a page's colour is opaque at the top, across the
+    /// toolbar's band, and fades into the glass's opacity below (PageTint.glassFade), so the band reads as one.
+    /// A page's colour keeps its own light or dark under View ▸ Appearance's Light or Dark, as the toolbar does.
+    func shownPalette(of space: Space) -> SpacePalette {
+        let tinted = pageTint?.spaceID == space.id
+        var palette = shownTheme(of: space).palette(
+            forcedDark: PageTint.forcedDark(SystemAppearance.shared.forcedDark, tinted: tinted),
+            arcGround: PageTint.arcGround(tinted: tinted))
+        guard palette.glass, tinted else { return palette }
+        palette.glassFade = palette.gradientAlpha
+        palette.gradientAlpha = 1
+        palette.gradientAlphaBottom = 1
+        return palette
+    }
 
     /// The latest download, drawn over the Library button the way Arc does (its
     /// DownloadToLibrary "bin": the file's thumbnail that the download glyph flies into).
@@ -413,6 +443,8 @@ final class SidebarActions {
     var showTranslate: (UUID, NSRect?) -> Void = { _, _ in }
     /// The blocked pop-ups menu for a tab, hung from the button's frame on screen (#357).
     var showBlockedPopups: (UUID, NSRect?) -> Void = { _, _ in }
+    /// A press on the sidebar's empty space, under its rows: it closes the Site Control Center, as Arc's does (#1514).
+    var pressEmptySpace: () -> Void = {}
     /// Split view: a pane's pinned extension or Extensions button. The pane takes the focus
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }

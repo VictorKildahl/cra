@@ -64,8 +64,8 @@ extension MainWindowController {
     @discardableResult
     func escapeLeavesWindowFullscreen(_ event: NSEvent?, origin: WindowFullscreenEscape.Origin, from: String,
                                       inLibrary: Bool = false) -> Bool {
-        guard let window, let event, event.type == .keyDown,
-              PeekEscapePresses.isEscape(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) else { return false }
+        // Arc's Exit, ⎋ unless the user gave it other keys (#1512).
+        guard let window, let event, event.type == .keyDown, app.bindings.isExit(event) else { return false }
         let shown = WindowFullscreenEscape.Window(fullscreen: window.styleMask.contains(.fullScreen),
                                                   pageFullscreen: contentFullscreenTab != nil || pageFullscreenWindow.enteredForPage,
                                                   libraryShown: libraryInOrComing, pageShown: browsers.visibleTabID != nil,
@@ -79,8 +79,11 @@ extension MainWindowController {
             CraLog.note("window escape: ignored on the way in or out of full screen, \(from)")
             return true
         case .offerAgain:
-            CraLog.note("window notice: \(WindowFullscreenEscape.againKeys) \(WindowFullscreenEscape.againText), \(from)")
-            showToast("", keyCap: (WindowFullscreenEscape.againKeys, WindowFullscreenEscape.againText))
+            let keys = app.bindings.exitKeys ?? WindowFullscreenEscape.againKeys
+            CraLog.note("window notice: \(keys) \(WindowFullscreenEscape.againText), \(from)")
+            // Arc's accessory under the hint opens Settings ▸ Shortcuts on Exit (#1512).
+            let edit = ShinyToast.Action(title: ExitShortcut.editTitle) { [weak self] in self?.app.showShortcutSettings(ExitShortcut.id) }
+            showToast("", keyCap: (keys, WindowFullscreenEscape.againText), accessory: edit)
             return true
         case .exitFullscreen:
             CraLog.note("window escape: leaves full screen, \(from)")
@@ -266,7 +269,7 @@ extension MainWindowController {
     func installFloatingSidebar() {
         guard let window, floatingSidebar == nil else { return }
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
-            self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
+            self.map { $0.sidebarUI.shownPalette(of: $0.focusedSpace) } ?? SpaceTheme.presets[0].palette
         }, makeBackground: { [store, sidebarUI] in
             SpaceBackgroundView(store: store, ui: sidebarUI, floating: true)
         })
@@ -299,7 +302,13 @@ extension MainWindowController {
                                               popupAwaitedUntil: self?.floatingSidebarPopupHold,
                                               revealedByKey: FloatingSidebarKeepOut.revealHolds(since: self?.floatingRevealedAt, now: Date(),
                                                                                                 pointer: f?.pointer ?? NSEvent.mouseLocation,
-                                                                                                panelFrame: f?.panelWindow?.frame))
+                                                                                                panelFrame: f?.panelWindow?.frame),
+                                              // A popover from it (Change Space Icon…'s picker) lies partly beside it (#1487).
+                                              popoverOpen: f?.panelWindow?.childWindows?.contains {
+                                                  $0.isVisible && NSStringFromClass(type(of: $0)) == "_NSPopoverWindow"
+                                              } == true,
+                                              // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (#1519).
+                                              sheetOpen: f?.sheetUp == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while a swipe is bringing the Library in under it.
@@ -311,7 +320,9 @@ extension MainWindowController {
             // Keep the find bar above the floating sidebar.
             self?.raiseOverlayPanels()
         }
-        f.didHide = { [weak self] in
+        f.didHide = { [weak self, weak f] in
+            // A folder's preview hanging from it goes with it, not back with the next reveal (#1527).
+            FolderPreviewController.shared.hostGoesAway(f?.panelWindow)
             self?.floatingOpenedByKey = false
             self?.floatingRevealedAt = nil
         }
@@ -1109,14 +1120,17 @@ extension MainWindowController {
         let swipe = sidebarUI.spaceSwipe
         let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
         let progress = other == index ? 0 : min(1, abs(Double(swipe)))
-        let theme = spaces[index].theme
-        let target = progress == 0 ? theme : spaces[other].theme
+        // The space the swipe leaves may show its page's colour (PageTint); the one it heads to shows its own.
+        let theme = sidebarUI.shownTheme(of: spaces[index])
+        let target = progress == 0 ? theme : sidebarUI.shownTheme(of: spaces[other])
+        let palette = sidebarUI.shownPalette(of: spaces[index])
+        let targetPalette = progress == 0 ? palette : sidebarUI.shownPalette(of: spaces[other])
         let tracking = sidebarUI.spaceSwipeTracking
         let settling = swipe == 0 && !tracking
         let velocity = sidebarUI.spaceSettleVelocity
-        shell.followSpaceBackdrop(from: theme.palette, to: target.palette,
+        shell.followSpaceBackdrop(from: palette, to: targetPalette,
                                   progress: progress, settling: settling, velocity: velocity)
-        floatingSidebar?.followSpaceGround(from: theme.palette, to: target.palette,
+        floatingSidebar?.followSpaceGround(from: palette, to: targetPalette,
                                            progress: progress, tracking: tracking, settling: settling, velocity: velocity)
         shell.followEmptyCard(from: theme, to: target, progress: progress,
                               tracking: tracking, settling: settling, velocity: velocity)

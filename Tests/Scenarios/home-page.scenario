@@ -1,0 +1,193 @@
+# The home page (Victor, 4 Dec 2026, after Dia's new tab page): a window with no tab shows a search and, under the bar,
+# a row of cards for the sites added to it (Rise, Victor's pick of five, 5 Dec 2026). Only those: alpha, the most visited
+# in history, stays off the row (Victor, 11 Dec 2026: not filled up to eight, two added show two, centred). ⌘T opens the bar in the page: its field takes the keys there and its rows grow
+# in the page, no panel. With "New tab opens" on Home Page, ⌘T on a page makes a New Tab that shows it; Escape with
+# nothing typed closes that tab and the page is back, and a site loads in the New Tab.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "homeHiddenSites": ["hidden.example"], "homePage": {"sites": true, "pinnedSites": [{"host": "beta.example", "url": "https://beta.example/", "title": "Beta"}, {"host": "gamma.example", "url": "https://gamma.example/", "title": "Gamma"}]}}
+seed history.json [{"url":"https://alpha.example/","title":"Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":9},{"url":"https://alpha.example/inbox","title":"Inbox - Alpha","lastVisit":"2030-01-01T00:00:00Z","visitCount":6},{"url":"https://www.beta.example/a","title":"Beta page","lastVisit":"2030-01-01T00:00:00Z","visitCount":8},{"url":"https://gamma.example/x","title":"Gamma","lastVisit":"2030-01-01T00:00:00Z","visitCount":3},{"url":"https://hidden.example/","title":"Hidden","lastVisit":"2030-01-01T00:00:00Z","visitCount":50},{"url":"chrome://settings","title":"Settings","lastVisit":"2030-01-01T00:00:00Z","visitCount":40},{"url":"https://zephyr.example/p01","title":"Zephyr page 01","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p02","title":"Zephyr page 02","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p03","title":"Zephyr page 03","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p04","title":"Zephyr page 04","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p05","title":"Zephyr page 05","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p06","title":"Zephyr page 06","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p07","title":"Zephyr page 07","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p08","title":"Zephyr page 08","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p09","title":"Zephyr page 09","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p10","title":"Zephyr page 10","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p11","title":"Zephyr page 11","lastVisit":"2020-01-01T00:00:00Z","visitCount":1},{"url":"https://zephyr.example/p12","title":"Zephyr page 12","lastVisit":"2020-01-01T00:00:00Z","visitCount":1}]
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePage=empty
+expect-log home page empty: shown=1 on=none light=[01] box=\d+x112 bar=0 onBox=0 inPage=- rows=0 keys=[01] tiles=beta\.example,gamma\.example$
+# The first showing's tip is Hide Sidebar's, the first in Victor's list (10 Dec 2026).
+cra://debug?homePageLook=first
+expect-log home page look first: .* tipText=hides the sidebar$
+cra://action/newTab
+wait 1
+cra://debug?homePage=bar
+expect-log home page bar: shown=1 on=none .* bar=1 onBox=1 inPage=1
+cra://debug?homePageEscape=1
+wait 1
+cra://debug?homePage=closed
+expect-log home page closed: shown=1 on=none .* bar=0 onBox=0
+# Typing on the page opens the search with what was typed; its rows grow in the page.
+cra://debug?homePageType=al
+wait 1
+cra://debug?commandBarRows=typed
+expect-log command bar rows typed: open=1 mode=newTab
+cra://debug?homePage=typed
+expect-log home page typed: shown=1 on=none .* bar=1 onBox=1 inPage=1 rows=[1-5] 
+cra://debug?homePageEscape=1
+wait 1
+# The page's search is ⌘T's in the page's own look (Victor, 10 Dec 2026): more rows than five scroll under a trackpad's
+# swipe, text that starts a site search's host offers it with its Tab key, and Tab scopes the search to it in a pill.
+cra://debug?homePageType=zephyr
+wait 1
+cra://debug?homePageScroll=-200
+expect-log home page scroll -200: first=[1-9]
+cra://debug?homePageEscape=1
+wait 1
+cra://debug?homePageType=youtu
+wait 1
+cra://debug?homePageScope=offered
+expect-log home page scope offered: pill=- hint=.*YouTube.* key=1 badge=0 placeholder=Search or enter address$
+cra://debug?commandBarScope=enter
+wait 1
+cra://debug?homePageScope=scoped
+expect-log home page scope scoped: pill=YouTube hint=- key=0 badge=0 placeholder=Search…$
+cra://debug?homePageEscape=1
+cra://debug?homePageEscape=1
+wait 1
+# Home Page: ⌘T on a page makes a New Tab that shows the home page, its search open.
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?homePage=page
+expect-log home page page: shown=0 bar=0
+cra://action/newTab
+wait 2
+cra://debug?homePage=newtab
+# Nothing typed, nothing listed (the open page's Switch to Tab row would cover the cards): the cards stay in view.
+expect-log home page newtab: shown=1 on=newtab .* bar=1 onBox=1 inPage=1 rows=0 .*tiles=beta\.example,gamma\.example$
+cra://debug?browserWindows=newtab
+expect-log browser windows newtab: kind=normal listed=1 tabs=2
+# Escape with nothing typed: the New Tab closes and the page is back.
+cra://debug?homePageEscape=1
+wait 1
+cra://debug?homePage=escaped
+expect-log home page escaped: shown=0 bar=0
+cra://debug?browserWindows=escaped
+expect-log browser windows escaped: kind=normal listed=1 tabs=1 open=1
+# ⌘W on the New Tab closes it at once, its search with it: the search is the page's, not a bar over the tab.
+cra://action/newTab
+wait 2
+cra://action/closeTab
+wait 1
+cra://debug?homePage=closed-w
+expect-log home page closed-w: shown=0 bar=0
+cra://debug?browserWindows=closed-w
+expect-log browser windows closed-w: kind=normal listed=1 tabs=1 open=1
+# A tile loads its site in the New Tab.
+cra://action/newTab
+wait 2
+cra://debug?homePageTile=beta.example
+wait 2
+cra://debug?homePage=tile
+expect-log home page tile: shown=0
+cra://debug?browserWindows=tile
+expect-log browser windows tile: kind=normal listed=1 tabs=2
+# Typing grows the bar down over the cards: they step back out of reach while it shows rows, and come back when Escape
+# closes it with what was typed kept on the New Tab.
+cra://action/newTab
+wait 2
+cra://debug?homePageType=al
+wait 1
+cra://debug?homePage=newtab-typed
+expect-log home page newtab-typed: shown=1 on=newtab .* box=\d+x(1[5-9]\d|[2-3]\d\d) bar=1 onBox=1 inPage=1 rows=[1-5] .*tiles=$
+cra://debug?homePageEscape=1
+wait 1
+cra://debug?homePage=newtab-escaped
+expect-log home page newtab-escaped: shown=1 on=newtab .* bar=0 onBox=0 inPage=- rows=0 .*tiles=beta\.example,gamma\.example$
+# Cards that didn't fit a narrow window as the page came in show when it widens, and the row stays centred under the
+# bar (5 Dec 2026: they came back see-through, the two that had shown sitting left of the middle). Two added, two drawn.
+cra://debug?windowSize=520x800
+wait 1
+cra://action/newTab
+wait 3
+cra://debug?homePageCards=narrow
+expect-log home page cards narrow: cards=[12] faded=0 offset=-?[01]$
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePageCards=wide
+expect-log home page cards wide: cards=2 faded=0 offset=-?[01]$
+# The Default Browser bar at the page's foot (Victor, 10 Dec 2026, after Dia's): it asks while another browser opens the
+# Mac's links, and its × puts it away for a week (it can't be switched off).
+cra://debug?homePageDefault=shown
+expect-log home page default shown: bar=(ask isDefault=0|none isDefault=1)$
+cra://debug?homePageDefaultClose=1
+wait 1
+cra://debug?homePageDefault=closed
+expect-log home page default closed: bar=none 
+cra://action/newTab
+wait 2
+cra://debug?homePageDefault=again
+expect-log home page default again: bar=none 
+# The preview shows the extras nothing real asks for yet: What's New, and the bar at a week's try's end.
+cra://debug?homePagePreview=whatsNew,trialEnded
+wait 1
+cra://debug?homePageDefault=ended
+expect-log home page default ended: bar=trialEnded 
+cra://debug?homePageLook=preview
+expect-log home page look preview: .*whatsNew=under .*defaultBar=trialEnded 
+cra://debug?homePagePreview=
+wait 1
+# The page's right-click menu switches its parts (Victor, 10 Dec 2026): the greeting starts off and comes on; the sites go
+# and come back.
+cra://debug?homePageLook=start
+expect-log home page look start: greeting=0 tip=1 .*extrasOn=sites,whatsNew tipText=
+cra://debug?homePageMenu=Greeting
+wait 1
+cra://debug?homePageLook=greeting
+expect-log home page look greeting: greeting=1 .*extrasOn=greeting,sites,
+# The shortcut tip and the Default Browser bar are no switches (Victor, 10 Dec 2026): the menu has neither.
+cra://debug?homePageMenu=Shortcut%20Tip
+expect-log home page menu Shortcut Tip: missing
+cra://debug?homePageMenu=Default%20Browser
+expect-log home page menu Default Browser: missing
+cra://debug?homePageMenu=From%20Your%20iPhone
+expect-log home page menu From Your iPhone: missing
+# What's New is the line under the search, Victor's pick of five (10 Dec 2026): the menu no longer offers the others.
+cra://debug?homePageMenu=What%27s%20New%20Design
+expect-log home page menu What's New Design: missing
+cra://debug?homePageMenu=Sites
+wait 1
+cra://debug?homePage=sitesOff
+expect-log home page sitesOff: shown=1 .*tiles=$
+cra://debug?homePageMenu=Sites
+wait 1
+cra://debug?homePage=sitesOn
+expect-log home page sitesOn: shown=1 .*tiles=beta\.example,gamma\.example$
+# Add Website…: what's typed becomes a card of its own; what isn't a site adds nothing.
+cra://debug?homePageAddSite=delta.example/some/page
+wait 1
+cra://debug?homePageAddSite=not%20a%20site
+expect-log home page add site not a site: pinned=beta\.example,gamma\.example,delta\.example$
+cra://debug?homePage=added
+expect-log home page added: shown=1 .*tiles=beta\.example,gamma\.example,delta\.example$
+# A card's right-click (Victor, 10 Dec 2026): Edit… changes its address and name where it sits; Move Left and Right step
+# it along; Remove takes it off. Nothing brings history's sites in: there's no Pin, nor Show Removed Sites.
+cra://debug?homePageEditSite=beta.example&url=mail.example/inbox&name=Mail
+wait 1
+expect-log home page edit beta\.example: tiles=mail\.example=Mail,gamma\.example=[^,]*,delta\.example=[^,]*$
+cra://debug?homePageSiteMenu=mail.example/Pin
+expect-log home page site menu mail\.example/Pin: missing
+cra://debug?homePageSiteMenu=mail.example/Move%20Right
+wait 1
+expect-log home page site menu mail\.example/Move Right: pressed
+cra://debug?homePage=moved
+expect-log home page moved: shown=1 .*tiles=gamma\.example,mail\.example,delta\.example$
+cra://debug?homePageSiteMenu=gamma.example/Move%20Left
+expect-log home page site menu gamma\.example/Move Left: disabled
+cra://debug?homePageSiteMenu=mail.example/Remove
+wait 1
+cra://debug?homePage=removed
+expect-log home page removed: shown=1 .*tiles=gamma\.example,delta\.example$
+cra://debug?homePageMenu=Show%20Removed%20Sites
+expect-log home page menu Show Removed Sites: missing
+# The last added ones removed: no row at all, though history has plenty.
+cra://debug?homePageSiteMenu=gamma.example/Remove
+wait 1
+cra://debug?homePageSiteMenu=delta.example/Remove
+wait 1
+cra://debug?homePage=none-added
+expect-log home page none-added: shown=1 .*tiles=$

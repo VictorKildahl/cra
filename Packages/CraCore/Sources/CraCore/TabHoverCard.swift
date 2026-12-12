@@ -120,7 +120,19 @@ public enum TabHoverCard {
         TabHoverCardMetrics.height + (showsSite && titleLines > 1 ? lineHeight : 0)
     }
 
-    /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are.
+    /// The card's width for a name `name` pt wide on one line and a site `site` pt wide (0 with no site line): the wider
+    /// of the two with `titleInset` on each side, rounded up to whole points so the name keeps its line, and kept between
+    /// `minWidth` and `maxWidth`. A longer name takes a second line, and a longer site is cut. Dia 1.61, 11 Dec 2026, 35
+    /// tabs: 168 pt for one character and for names up to 116 pt, 192 pt for a name of 140 pt, 198 pt for one of 146 pt
+    /// on one line, and a name of 148 pt takes two lines; a site of 128 pt gives 179 pt, and one of 160 pt is cut at
+    /// 198 pt. Dia 1.61 adds the page's icon left of the name, 24 pt more; Cra's card has no icon, as Dia 1.60's had none.
+    public static func width(name: CGFloat, site: CGFloat = 0) -> CGFloat {
+        let fit = (max(name, site) + 2 * TabHoverCardMetrics.titleInset).rounded(.up)
+        return min(max(fit, TabHoverCardMetrics.minWidth), TabHoverCardMetrics.maxWidth)
+    }
+
+    /// The buttons' centres from the card's left edge: each in the middle of an equal share of the width, as Dia's four are,
+    /// also on a narrower card (Dia 1.61's 168 pt card: 22, 63, 105 and 147 pt).
     public static func slotCenters(count: Int, width: CGFloat) -> [CGFloat] {
         (0..<max(count, 0)).map { CGFloat(2 * $0 + 1) * width / CGFloat(2 * count) }
     }
@@ -133,9 +145,11 @@ public enum TabHoverCard {
 
 /// The card's size, its title and its buttons, from Toni's 2x screenshot of Dia (30 Nov 2026): 198 × 91 pt with a 1 pt
 /// ring, the name 14 pt in from the sides, its first line's top about 15 pt down, semibold, two lines at most; the
-/// buttons' centres 18.5 pt above the bottom, their glyphs about 14 pt tall.
+/// buttons' centres 18.5 pt above the bottom, their glyphs about 14 pt tall. The width fits the name and the site
+/// (`TabHoverCard.width`): 168 pt for a short name, 198 pt at most (Dia 1.61, 11 Dec 2026).
 public enum TabHoverCardMetrics {
-    public static let width: CGFloat = 198
+    public static let minWidth: CGFloat = 168
+    public static let maxWidth: CGFloat = 198
     public static let height: CGFloat = 91
     public static let corner: CGFloat = 12
     public static let ring: CGFloat = 1

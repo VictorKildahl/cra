@@ -1,10 +1,10 @@
 # Every way a page reaches its browser, and what tests it (docs/web-features.md, scripts/web-features.py).
 # kind	name	how: scenarios a,b | checklist | n/a: why	what a page does
-delegate	OpenURLFromTab	scenarios new-tab-link-shows,middle-click-page,page-windows-open-on-cra,background-tab-autoplay	a link or form that opens or navigates (target=_blank, ⌘-click)
+delegate	OpenURLFromTab	scenarios new-tab-link-shows,middle-click-page,page-windows-open-on-cra,background-tab-autoplay,pinned-peek-keeps-referrer	a link or form that opens or navigates (target=_blank, ⌘-click; a pinned tab's in a Peek)
 delegate	ShouldAllowRendererInitiatedCrossProcessNavigation	n/a: Chrome's own navigation policy, nothing shown	a page navigating itself to another site
 delegate	NavigationStateChanged	scenarios page-console,back-forward-menu	the title, address and loading state Cra shows for a page
 delegate	VisibleSecurityStateChanged	n/a: Cra shows no padlock of Chrome's; HTTPS-only is https-only-toggle's	a page's security state
-delegate	AddNewContents	scenarios page-windows-open-on-cra,blocked-popups,page-popup-closes,little-window-opener-kept,pinned-popup-peek	window.open and a page's popups, as Cra tabs (a pinned tab's in a Peek)
+delegate	AddNewContents	scenarios page-windows-open-on-cra,blocked-popups,page-popup-closes,little-window-opener-kept,pinned-popup-peek,window-open-keeps-opener	window.open and a page's popups, as Cra tabs (a pinned tab's in a Peek)
 delegate	ActivateContents	scenarios extension-window-focus,page-popup-closes	window.focus() and a notification click bringing a page forward
 delegate	IsContentsActive	n/a: only Chrome's own tab strip asks	whether a page is its window's active tab
 delegate	LoadingStateChanged	scenarios background-tab-shows,page-console	a page starting and finishing a load

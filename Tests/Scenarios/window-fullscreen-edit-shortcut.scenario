@@ -1,0 +1,38 @@
+# promise: #1512
+# Arc's "[⎋] again to exit fullscreen" hint has its "Edit the shortcut ↗" accessory under it, which opens Settings ▸
+# Shortcuts on Exit, the shortcut the hint follows ("Exit the current context. Such as closing a Peek window or exiting
+# fullscreen."). Until #1512 Cra showed the hint alone.
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=edit
+expect-log GET /features.html\?n=edit
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=user
+expect-log window state user: main0 fullscreen=1
+expect-log window notice: To exit full screen, press ⎋\.$
+
+# A press the page leaves alone: the hint, with its accessory.
+cra://debug?key=%1B,53,0&page=1
+wait 1
+expect-log window notice: ⎋ again to exit fullscreen, the page left it
+cra://debug?toastButtons=hint
+expect-log toast buttons hint: Edit the shortcut ↗$
+cra://debug?toastShown=hint
+expect-log toast shown hint: yes$
+# The accessory opens Settings ▸ Shortcuts on Exit; the window stays in full screen.
+cra://debug?toastPress=Edit%20the%20shortcut
+expect-log toast press Edit the shortcut: 1
+expect-log settings: Shortcuts on exit$
+wait 1
+cra://debug?windowState=after
+expect-log window state after: main0 fullscreen=1

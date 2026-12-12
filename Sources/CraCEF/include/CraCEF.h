@@ -577,6 +577,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// calls `handler` on the main thread with its mode (0, 1 or 2, as above), and every profile
 /// already shows it (#630). Cra's own setWebsiteAppearance: doesn't call it. Not on CEF.
 + (void)setWebsiteAppearanceChangeHandler:(nullable void (^)(NSInteger mode))handler;
+/// Engine-level Adaptive Dark Mode (Safari 27.3 design): darkens eligible light websites at paint time
+/// via Blink's DarkModeFilter per WebContents, with no DOM/CSS injection. `dark` is whether websites
+/// are in dark appearance, `everywhere` is the global switch, `sites` maps exact lowercase hosts to
+/// YES (force dark) / NO (keep light), and `lightSubdomainHosts` lists lowercase domains whose
+/// subdomains are kept light. Updates open pages live without reloading. Not on CEF.
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString *, NSNumber *> *)sites
+        lightSubdomainHosts:(NSArray<NSString *> *)lightSubdomainHosts;
 /// Chromium's secure DNS setting (chrome://settings/security), app-wide in Local State:
 /// `dns_over_https.mode` and `dns_over_https.templates` as Chromium holds them now. nil
 /// before Chromium is ready and once quitting starts.
@@ -848,5 +857,22 @@ FOUNDATION_EXTERN NSString *_Nullable CraAttachChildWindow(NSWindow *parent, NSW
 FOUNDATION_EXTERN NSString *_Nullable CraCallAttachChildWindow(IMP original, NSWindow *parent, NSWindow *_Nullable child,
                                                                NSInteger place)
     NS_SWIFT_NAME(craCallAttachChildWindow(_:_:_:_:));
+
+/// Crash reports name the Objective-C exception that stopped Cra (crash-window-layout-exception): takes over AppKit's
+/// +[NSApplication _crashOnException:] and ends the app with the exception's name, reason and thrown-at frames as its
+/// termination reason, which macOS puts in the report (`termination.reasons`). NO when AppKit's method is missing or
+/// changed, and nothing is taken over. Implemented in ExceptionDiagnostics.m, which both engines build.
+FOUNDATION_EXTERN BOOL CraInstallExceptionDiagnostics(void) NS_SWIFT_NAME(craInstallExceptionDiagnostics());
+
+/// The text the crash report gets for `exception`: name, reason (400 characters at most), and the frames from the one
+/// that raised as image+offset, as many whole ones as fit in 1023 bytes.
+FOUNDATION_EXTERN NSString *CraFatalExceptionDescription(NSException *exception)
+    NS_SWIFT_NAME(craFatalExceptionDescription(_:));
+
+/// Keeps `exception`'s text for the termination reason, and writes it to stderr.
+FOUNDATION_EXTERN void CraRecordFatalException(NSException *exception) NS_SWIFT_NAME(craRecordFatalException(_:));
+
+/// The text kept for the termination reason (NULL before any exception was recorded).
+FOUNDATION_EXTERN const char *_Nullable CraRecordedFatalException(void) NS_SWIFT_NAME(craRecordedFatalException());
 
 NS_ASSUME_NONNULL_END

@@ -13,8 +13,9 @@ public enum SidebarFolderCards {
     /// A card's corner radius at the outside; a card inside another rounds `pad` less, so the curves stay parallel.
     public static let radius: CGFloat = 10
     /// Room added under a card that a card starts right after, on top of the rows' spacing, so two open folders one
-    /// after the other (or side by side on a card) are two cards and not one long one.
-    public static let between: CGFloat = 6
+    /// after the other (or side by side on a card) are two cards and not one long one. With the rows' 1 pt, the two
+    /// cards' edges are 6 pt apart, Dia 1.60.1's room between two tab group cards (12 px at 2x, Discussion #1511).
+    public static let between: CGFloat = 5
 
     public struct Card: Equatable, Sendable {
         /// The folder's row and the last row on the card.

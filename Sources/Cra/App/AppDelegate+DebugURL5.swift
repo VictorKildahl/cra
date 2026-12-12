@@ -131,6 +131,9 @@ extension AppDelegate {
             return true
         }
         if let v = dict["mediaLibraryOn"] { store.settings.mediaLibraryEnabled = v == "1"; return true }
+        // screenshotQuery=<label>: "screenshot query <label>: scope=<folders> values=<attributes> results=<n> read=<n>",
+        // where Spotlight looks for screenshots, the dates it gathers with its results, and how many of them the list read.
+        if let label = dict["screenshotQuery"] { ScreenshotWatcher.shared.logQuery(label); return true }
         // libraryDownloads=<label>: Library ▸ Downloads' finished rows, newest first, as "name: line under it" (#898).
         if let label = dict["libraryDownloads"] {
             // &incognito=1: an incognito window's list (#899).
@@ -301,7 +304,7 @@ extension AppDelegate {
         // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
         // switcher=state logs the selected card.
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
-        if let mode = dict["switcher"] { main.debugTabSwitcher(allSpaces: mode == "all", held: mode == "held" ? .control : []); return true }
+        if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
         if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
@@ -320,6 +323,29 @@ extension AppDelegate {
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
         // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        // settingsRows=<label>&find=<title>|<title>…: "settings rows <label>: <title>=shown|hidden, …", whether the open
+        // Settings pane holds a row by that title (SettingsShownRows; SettingsGate hides rows, 10 Dec 2026).
+        if let label = dict["settingsRows"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings rows \(label): " + titles.map { "\($0)=\(SettingsShownRows.contains($0) ? "shown" : "hidden")" }.joined(separator: ", "))
+            return true
+        }
+        // settingsPictures=<label>&find=<title>|<title>…: "settings pictures <label>: <title>=picture|none|hidden", whether
+        // each shown row of the open Settings page carries a picture (Victor, 11 Dec 2026).
+        if let label = dict["settingsPictures"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings pictures \(label): " + titles.map {
+                "\($0)=\(!SettingsShownRows.contains($0) ? "hidden" : SettingsShownRows.hasPicture($0) ? "picture" : "none")"
+            }.joined(separator: ", "))
+            return true
+        }
+        // settingsLayout=<label>: "settings layout <label>: ok" when every shown row of the open Settings page starts at the
+        // page's left edge and no card mixes rows with and without pictures, the rows out of line otherwise.
+        if let label = dict["settingsLayout"] {
+            let problems = SettingsRowLayout.problems()
+            CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in
@@ -514,6 +540,12 @@ extension AppDelegate {
             }
             return true
         }
+        // picks=<label>: "picks <label>: <n>[ <url>, …]", the tabs picked with ⌘/⇧-click now, by address (PicksAfterDrop).
+        if let label = dict["picks"] {
+            let urls = main.sidebarUI.multiSelection.compactMap { store.item($0)?.tab?.url }.sorted()
+            CraLog.note("picks \(label): \(urls.count)" + (urls.isEmpty ? "" : " " + urls.joined(separator: ", ")))
+            return true
+        }
         // clickRow=<id>&mods=<modifier bits>: a click on the middle of that item's sidebar row through the event
         // queue, as clickAt's (524288, Option: the tab opens in Split View with the open one, as in Arc).
         if let r = dict["clickRow"] {
@@ -522,6 +554,19 @@ extension AppDelegate {
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")
             TestGesture.click(at: p, in: w, modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0))
+            return true
+        }
+        // splitPaneButtons=<label>: the first split row in the sidebar with the pointer on it, as "split pane buttons <label>: <title>
+        // <xmark|separate|none> | …", what each pane's button draws (⌥ turns ✕ into Arc's separate button, #1539).
+        // press=<n>&mods=<modifier bits>: then the n-th pane's button pressed with those keys held (a background copy's
+        // window turns down a posted first click on it, as on every sidebar button).
+        if let label = dict["splitPaneButtons"] {
+            guard let cells = SpaceListView.debugSplitPaneButtons(ui: main.sidebarUI) else { CraLog.note("split pane buttons \(label): none"); return true }
+            CraLog.note("split pane buttons \(label): " + cells.map(\.debugReadout).joined(separator: " | "))
+            if let n = dict["press"].flatMap(Int.init), cells.indices.contains(n - 1) {
+                let mods = NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0)
+                cells[n - 1].pressButton(option: mods.contains(.option))
+            }
             return true
         }
         // dividerCursor=<label>: the real pointer on a split's first divider, as a hand uses it (#1417): a click on the left
@@ -673,13 +718,16 @@ extension AppDelegate {
             return true
         }
         // reorder=<label>&drag=<id>&path=<row id>:<f>,…[&hold=<s>][&apply=1]: the row dragged over each row f of the
-        // way down, as a drag would, resting `hold` seconds at each (Arc's split wait unless given; 0 passes over
-        // without stopping, #942); "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
+        // way down (gap:<f>: f of the way down Dia's gap as drawn, on Open folders on cards), as a drag would, resting
+        // `hold` seconds at each (Arc's split wait unless given; 0 passes over without stopping, #942);
+        // "reorder <label>: ticks=<n> places=<…>" (#883). apply=1 drops it on the last place;
         // option=1 as with ⌥ held, which copies a tab there (#1067). keep=1 holds it over the last place, drawn as a drag
         // over it is, until dragDrop=<label> lets go there: "drag drop <label>: <place>|none|nothing kept".
         // dragGap=<label>: "drag gap <label>: gap <pitch> d<depth> after <row> before <row> moved=<row><dy>,…
-        // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [key=row|icon|rows=<drawn>/<rows>
-        // kept=<views>]] line=none" for Dia's gap on Open folders on cards, or "none line=shown|none".
+        // [box=<folder> <h> <color> slide=<s>] float=l<left> r<right> h<height> [fill=<fill> [stack=<count> cards=<n>
+        // badge=red|clear|other [title="<words>"]] [key=row|icon|rows=<drawn>/<rows> kept=<views>]] line=none" for Dia's gap
+        // on Open folders on cards, or "none line=shown|none". stack= is picked tabs' stack with their count, and title= the
+        // words its row shows in its title's place.
         if let label = dict["dragDrop"] {
             CraLog.note("drag drop \(label): \(SpaceListView.debugDropKept(ui: main.sidebarUI))")
             return true
@@ -690,8 +738,10 @@ extension AppDelegate {
         }
         // dragOver=<label>&drag=<id>&path=<row id>:<f>: the kept drag goes on over the shown list of the window in use,
         // another Space's or another window's, onto that row f of the way down: "drag over <label>: <place>|none|no row".
-        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other",
-        // the frame the kept drag's item was last given, from the left and right of the list that gave it, or "none".
+        // dragItem=<label>: "drag item <label>: l<left> r<right> h<height> key=<key> space=<title> window=this|other
+        // [stack=<count> cards=<n> badge=red|clear|other [title="<words>"]]", the frame the kept drag's item was last
+        // given, from the left and right of the list that gave it, or "none". stack= is picked tabs' stack off Open
+        // folders on cards.
         if let label = dict["dragOver"] {
             let step = (dict["path"] ?? "").split(separator: ":")
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)), step.count == 2,
@@ -707,9 +757,11 @@ extension AppDelegate {
             return true
         }
         if let label = dict["reorder"] {
-            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID, f: CGFloat)? in
+            let path = (dict["path"] ?? "").split(separator: ",").compactMap { step -> (row: UUID?, f: CGFloat)? in
                 let parts = step.split(separator: ":")
-                guard parts.count == 2, let id = UUID(uuidString: String(parts[0])), let f = Double(parts[1]) else { return nil }
+                guard parts.count == 2, let f = Double(parts[1]) else { return nil }
+                if parts[0] == "gap" { return (nil, CGFloat(f)) }
+                guard let id = UUID(uuidString: String(parts[0])) else { return nil }
                 return (id, CGFloat(f))
             }
             guard let id = dict["drag"].flatMap(UUID.init(uuidString:)),
@@ -726,6 +778,11 @@ extension AppDelegate {
             let open = FolderPreviewController.shared.isOpen ? FolderPreviewController.shared.folderID?.uuidString ?? "none" : "none"
             NSLog("Cra folderPreview %@: open=%@", label, open)
             FolderPreviewController.shared.preview?.debugLogTones(label)
+            return true
+        }
+        // folderPreviewPanel=<label>: "Cra folderPreview <label>: open=<0|1> attached=<0|1> visible=<0|1>" (#1527).
+        if let label = dict["folderPreviewPanel"] {
+            NSLog("Cra folderPreview %@: %@", label, FolderPreviewController.shared.debugPanelState)
             return true
         }
         if let f = dict["folderPreview"] {
@@ -828,6 +885,9 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 let glyph = sidebar?.debugReloadGlyph ?? "-"
                 CraLog.note("dev refresh \(label): checked=\(checked) glyph=\(glyph)")
+                // The ⌄'s rows as the menu draws them, a separator as "—" (#1544).
+                let rows = menu.items.map { $0.isSeparatorItem ? "—" : $0.title }.joined(separator: "|")
+                CraLog.note("dev refresh \(label) menu: chevron=\(sidebar?.debugDevChevron == true) rows=\(rows)")
             }
             return true
         }

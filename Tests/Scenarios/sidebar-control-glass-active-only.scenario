@@ -69,4 +69,4 @@ expect-log settings search: "glass opacity" found 0$
 cra://debug?settingsSearch=glass on active items only
 expect-log settings search: "glass on active items only" found 0$
 cra://debug?settingsSearch=liquid glass sidebar controls
-expect-log settings search: "liquid glass sidebar controls" found 1, first general / Liquid Glass sidebar controls
+expect-log settings search: "liquid glass sidebar controls" found 1, first design/sidebar / Liquid Glass sidebar controls

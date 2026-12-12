@@ -7,6 +7,7 @@ import Foundation
 @MainActor
 enum PageCaptures {
     static let queue = PageCaptureQueue<Page>()
+    static let committed = NSHashTable<CraBrowser>.weakObjects()
     /// How long a capture Chromium never answers holds the next one back.
     static let limit: TimeInterval = 60
 
@@ -28,14 +29,40 @@ enum PageCaptures {
 }
 
 extension CraBrowser {
+    /// Whether this web view has committed at least one document during its lifetime (kept across later
+    /// aborted navigations such as download links clicked on an already-painted page).
+    @MainActor
+    var hasCommittedDocument: Bool {
+        hasCommittedLoad || PageCaptures.committed.contains(self)
+    }
+
+    @MainActor
+    func mainDocumentCommitted() {
+        PageCaptures.committed.add(self)
+    }
+
+    @MainActor
+    private func captureRejection() -> String? {
+        if hasCommittedLoad { mainDocumentCommitted() }
+        return PageCaptureReadiness.explicitProblem(
+            isCreated: isCreated,
+            isClosed: isClosed,
+            hasCommittedLoad: hasCommittedLoad,
+            hasCommittedDocument: hasCommittedDocument
+        ).map(PageCaptureReadiness.message(for:))
+    }
+
     /// Page.captureScreenshot with `params`, once the page's earlier captures have been answered. Callable from any
     /// thread (MCP's calls run off the main one); the queue lives on the main thread.
     func captureScreenshot(params: String, completion: @escaping (String?, String?) -> Void) {
         let enqueue = { [weak self] in
             MainActor.assumeIsolated {
-                guard let page = self.map(PageCaptures.page(of:)) else { completion(nil, "The page is gone."); return }
+                guard let self else { completion(nil, "The page is gone."); return }
+                if let message = self.captureRejection() { completion(nil, message); return }
+                let page = PageCaptures.page(of: self)
                 PageCaptures.queue.run(page) { [weak self] done in
                     guard let self else { done(); completion(nil, "The page is gone."); return }
+                    if let message = self.captureRejection() { done(); completion(nil, message); return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + PageCaptures.limit) { done() }
                     self.sendDevToolsMethod("Page.captureScreenshot", params: params) { value, error in
                         // The answer first, then the turn: a capture its caller starts on hearing a failure runs

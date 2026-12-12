@@ -150,7 +150,7 @@ extension AppDialog {
 
     @discardableResult
     func runModal(over parent: NSWindow?) -> NSApplication.ModalResponse {
-        if let parent, parent.attachedSheet != nil { return .abort }
+        if let parent, DialogPanel.host(for: parent).attachedSheet != nil { return .abort }
         let window = prepareWindow(over: parent)
         runningModal = true
         Self.presented = self
@@ -180,7 +180,7 @@ extension AppDialog {
     }
 
     func present(over parent: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        guard parent.attachedSheet == nil else {
+        guard DialogPanel.host(for: parent).attachedSheet == nil else {
             completion(.abort)
             return
         }

@@ -50,4 +50,15 @@ public enum PageMargin {
     public static func besideSidebar(cardEdge: Double, margin: Double, fillsWindow: Bool) -> Bool {
         cardEdge > inset(margin: margin, fillsWindow: fillsWindow) + 0.5
     }
+
+    /// The narrowest gap between two split panes (#1521): the divider's 2 pt pill with 2 pt of the window
+    /// either side, at the thinnest margins and edge to edge.
+    public static let splitGapMinimum: Double = 6
+
+    /// The gap between two split panes at a margin: Arc's 10 pt at Arc's 10 pt margin, and as thin as the
+    /// margin below it, down to `splitGapMinimum` (#1521: at a 2 pt margin, or edge to edge, a 10 pt gap
+    /// stood between the pages like a pillar).
+    public static func splitGap(margin: Double, fillsWindow: Bool) -> Double {
+        max(splitGapMinimum, inset(margin: margin, fillsWindow: fillsWindow))
+    }
 }

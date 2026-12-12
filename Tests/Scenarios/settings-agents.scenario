@@ -1,4 +1,4 @@
-# Settings ▸ Agents (1 Dec 2026): connecting Claude, Codex, Cursor and the others to Cra was a section at the foot of
+# Settings ▸ AI ▸ Agents (1 Dec 2026; a page of AI since Pacct's layout, 11 Dec 2026): connecting Claude, Codex, Cursor and the others to Cra was a section at the foot of
 # Advanced, under import and export, and its "Add Cra to an agent" tiles showed only once Allow local agents to control
 # Cra was on, so people didn't find it. Now it is a tab of its own, Cra ▸ Connect an Agent… (and the command bar) opens
 # it, and a click on an agent's tile adds Cra to that agent's MCP settings and turns the switch on, so the agent finds
@@ -15,13 +15,13 @@ wait 1
 cra://action/connectAgent
 wait 1
 cra://debug?windowState=agents
-expect-log window state agents: settings visible=1 front=1 tab=agents size=684x650 resizable=0
+expect-log window state agents: settings visible=1 front=1 tab=ai/agents size=864x650 resizable=0
 # The names links and docs use open it too.
 cra://debug?settingsPane=general
 cra://debug?settingsPane=mcp
 wait 1
 cra://debug?windowState=mcp
-expect-log window state mcp: settings visible=1 front=1 tab=agents
+expect-log window state mcp: settings visible=1 front=1 tab=ai/agents
 # The tile's click, with the switch off: Cra goes into Claude Code's settings and the switch is on.
 cra://debug?mcpConnectAgent=claude-code
 expect-log mcp connect agent claude-code: state=current enabled=1 error=0

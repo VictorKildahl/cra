@@ -76,6 +76,39 @@ public enum SidebarDragGap {
         return Place(before: r + 1, depth: (rows[r].depth ?? 0) + 1, opens: open ? nil : r)
     }
 
+    /// Where a drop kept on an open folder's card goes: into `folder`, at its top or after its last row.
+    public struct Kept: Equatable, Sendable {
+        public enum End: Equatable, Sendable { case top, bottom }
+        public var folder: UUID
+        public var end: End
+
+        public init(folder: UUID, end: End) {
+            self.folder = folder; self.end = end
+        }
+    }
+
+    /// Dia: a drop over an open group's box lands in that group, and its gap opens there as soon as the pointer is on
+    /// the box. The place is found on the rows at rest, but the card is drawn where the gap moved it: grown by the gap
+    /// at its end, or slid up a row where the dragged tab left above it. So a pointer on the grown part of a card is on
+    /// the row after the group at rest, and a pointer on a card's pad is on no row at all; the place found there is
+    /// outside, and the gap jumped out of the group under the pointer. This says where such a place goes: into the
+    /// folder whose card holds `pointerY` as drawn (the innermost one), at the end nearer the pointer. `plan` and
+    /// `frames` are the list as drawn, `items` each row's item, and `inside(folder)` says whether the place found is on
+    /// that folder already (in it or in a folder in it). nil keeps the place found: no card holds the pointer, or the
+    /// place is on it.
+    public static func keep(pointerY y: CGFloat, plan: SidebarFolderCards.Plan, frames: [CGRect], items: [UUID?],
+                            inside: (UUID) -> Bool) -> Kept? {
+        var holder: (card: SidebarFolderCards.Card, frame: CGRect)?
+        for card in plan.cards {
+            let f = SidebarFolderCards.frame(of: card, rows: frames, area: .zero, indent: 0)
+            guard f.height > 0, y >= f.minY, y < f.maxY, card.level >= (holder?.card.level ?? 0) else { continue }
+            holder = (card, f)
+        }
+        guard let holder, items.indices.contains(holder.card.first), let folder = items[holder.card.first],
+              !inside(folder) else { return nil }
+        return Kept(folder: folder, end: y - holder.frame.minY < holder.frame.maxY - y ? .top : .bottom)
+    }
+
     /// The rows a drag lifts out of the list, in order: each dragged item's row and the rows under it. Picked tabs
     /// leave together.
     public static func lifted(_ items: Set<UUID>, rows: [Row]) -> [Int] {
@@ -115,13 +148,42 @@ public enum SidebarDragGap {
         return out
     }
 
+    /// Up to this many picked items drag as Dia's do: they leave the list, and the gap is as tall as all of them. More
+    /// fold into one stack, as Arc's do, and the gap is one row tall, so a drag of a hundred tabs moves the list by one
+    /// row, not by a hundred.
+    public static let foldAfter = 4
+
+    /// Whether a drag of `count` items folds them into one stack with a gap one row tall.
+    public static func folds(_ count: Int) -> Bool { count > foldAfter }
+
+    /// How a drag over the sidebar looks. `gap`: Dia's gap opens where the drag lands and the rows move apart; else the
+    /// rows stay in place and Arc's line shows where it lands. `stack`: the items float as one stack with their count
+    /// (`stack(row:count:label:)`) and its words (`stackTitle`); else the row floats alone.
+    public struct Look: Equatable, Sendable {
+        public var gap: Bool
+        public var stack: Bool
+
+        public init(gap: Bool, stack: Bool) {
+            self.gap = gap; self.stack = stack
+        }
+    }
+
+    /// The look of a drag of `count` items, by Settings ▸ Tabs ▸ "Open folders on cards" (`cards`). On cards it is Dia's
+    /// gap; off them the sidebar is Arc's list, so the rows stay in place under Arc's line. Picked tabs float as one
+    /// stack with their count either way, as Arc's and Dia's do. A link dragged in from a page (`link`) keeps Arc's line
+    /// on cards too, and floats alone.
+    public static func look(count: Int, cards: Bool, link: Bool = false) -> Look {
+        Look(gap: cards && !link, stack: count > 1 && !link)
+    }
+
     /// How tall the gap is: the room the lifted rows took at rest, from the top of the first to the bottom of the last
     /// of each run, with the pads of the cards the run opens and closes (an open group's whole box). A tab's is its
     /// row, so with the 1 pt above it the gap is Dia's 41 pt pitch. The last tab of an open group leaves the group's pad
-    /// with the group. A drag from another list lifts nothing here and opens one row.
+    /// with the group. A drag from another list lifts nothing here and opens one row, and so does a drag of `items`
+    /// that folds into one stack.
     public static func height(lifted: [Int], frames: [CGRect], plan: SidebarFolderCards.Plan, spacing: CGFloat,
-                              row: CGFloat) -> CGFloat {
-        guard !lifted.isEmpty else { return row }
+                              row: CGFloat, items: Int = 1) -> CGFloat {
+        guard !lifted.isEmpty, !folds(items) else { return row }
         var runs: [ClosedRange<Int>] = []
         for i in lifted {
             if let last = runs.last, last.upperBound + 1 == i { runs[runs.count - 1] = last.lowerBound...i } else { runs.append(i...i) }
@@ -151,6 +213,47 @@ public enum SidebarDragGap {
     /// at rest. On Cra's 40 pt row and 1 pt spacing that is the row less 1 pt at its top and bottom, 2 pt taller than
     /// Cra's own fill, which sits 2 pt in.
     public static func floatingHeight(row: CGFloat) -> CGFloat { max(0, row - 2) }
+
+    /// A drag of several items floats them as one stack with their count, as Arc and Dia show a drag of picked tabs:
+    /// the floating row in front, one card behind it, two once the items fold (`folds`), each `stackStep` further right
+    /// and down, and the count in a badge on the row's top right corner, `badgeOut` past it. In points, y down, from the
+    /// floating row's top left: `frame` is the whole picture around the row, `cards` the cards behind it, back first.
+    public struct Stack: Equatable, Sendable {
+        public var frame: CGRect
+        public var cards: [CGRect]
+        public var badge: CGRect
+
+        public init(frame: CGRect, cards: [CGRect], badge: CGRect) {
+            self.frame = frame; self.cards = cards; self.badge = badge
+        }
+    }
+
+    public static let stackStep: CGFloat = 4
+    public static let badgeHeight: CGFloat = 18
+    public static let badgeOut: CGFloat = 6
+
+    /// The stack of `count` items around a floating row `row` big, its count's digits `label` wide. A badge is round
+    /// for one digit and grows for more. nil for one item, which floats its row alone.
+    public static func stack(row: CGSize, count: Int, label: CGFloat) -> Stack? {
+        guard count > 1 else { return nil }
+        let front = CGRect(origin: .zero, size: row)
+        let cards = (1...(folds(count) ? 2 : 1)).reversed().map { k in
+            front.offsetBy(dx: CGFloat(k) * stackStep, dy: CGFloat(k) * stackStep)
+        }
+        let width = max(badgeHeight, label.rounded(.up) + 10)
+        let badge = CGRect(x: row.width + badgeOut - width, y: -badgeOut, width: width, height: badgeHeight)
+        return Stack(frame: cards.reduce(front.union(badge)) { $0.union($1) }, cards: cards, badge: badge)
+    }
+
+    /// The words a stack's row shows in its title's place, for the picked items' titles in list order, the order they
+    /// land in: up to `foldAfter` it names each, "B, C, D"; once they fold it names the first and counts the rest,
+    /// "B and 11 more", as a pull request's card counts the failing checks it leaves out. nil for one item, which shows
+    /// its own title.
+    public static func stackTitle(_ titles: [String]) -> String? {
+        guard titles.count > 1 else { return nil }
+        guard folds(titles.count) else { return titles.joined(separator: ", ") }
+        return "\(titles[0]) and \(titles.count - 1) more"
+    }
 
     /// The widths the floating row's fill can take while the gap moves, widest first, each once, so the row can be
     /// drawn at each when the drag starts. `width` is a top-level row's, and the list's rows go `maxDepth` levels in.

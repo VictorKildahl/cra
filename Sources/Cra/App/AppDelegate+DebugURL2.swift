@@ -186,7 +186,7 @@ extension AppDelegate {
         }
         // mcpAnswer=allow|deny: answers MCP's open "Let … use Cra?" prompt (test copies).
         if let answer = dict["mcpAnswer"] { MCPServer.shared.answerPrompt(allow: answer == "allow"); return true }
-        // mcpEnabled=on|off: Settings ▸ Agents ▸ Allow local agents to control Cra, through the switch's own call. Only
+        // mcpEnabled=on|off: Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra, through the switch's own call. Only
         // in a copy that keeps it to its own run (-mcpEnabled or CRA_DATA_DIR), so the installed Cra's setting is kept;
         // cra.log says whether the saved setting changed all the same.
         if let on = dict["mcpEnabled"] {
@@ -200,7 +200,7 @@ extension AppDelegate {
                 + "run=\(UserDefaults.standard.bool(forKey: "mcpEnabled") ? 1 : 0) saved setting \(savedSetting() == before ? "kept" : "changed")")
             return true
         }
-        // mcpConnectAgent=<id>: a click on that agent's tile in Settings ▸ Agents (MCPAgentInstaller.connect), in a
+        // mcpConnectAgent=<id>: a click on that agent's tile in Settings ▸ AI ▸ Agents (MCPAgentInstaller.connect), in a
         // copy that keeps the switch to its own run (-mcpEnabled or CRA_DATA_DIR) and a throwaway home (`home`), so
         // the real agents' settings are never touched. cra.log says what the click left.
         if let id = dict["mcpConnectAgent"] {
@@ -215,11 +215,11 @@ extension AppDelegate {
             CraLog.note("mcp connect agent \(id): state=\(installer.state(agent)) enabled=\(MCPServer.shared.enabled ? 1 : 0) error=\(installer.messageIsError ? 1 : 0)")
             return true
         }
-        // mcpScripts=on|off: Settings ▸ Agents ▸ Let agents run JavaScript in pages.
+        // mcpScripts=on|off: Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.
         if let scripts = dict["mcpScripts"] { MCPServer.shared.allowsScripts = scripts == "on"; return true }
-        // mcpApprovesAgents=on|off: Settings ▸ Agents ▸ Approve local agents without asking.
+        // mcpApprovesAgents=on|off: Settings ▸ AI ▸ Agents ▸ Approve local agents without asking.
         if let approve = dict["mcpApprovesAgents"] { MCPServer.shared.approvesAgents = approve == "on"; return true }
-        // mcpHistory=on|off: Settings ▸ Agents ▸ Let agents read your history.
+        // mcpHistory=on|off: Settings ▸ AI ▸ Agents ▸ Let agents read your history.
         // historyHas=<text>: how many of Cra's history entries have that text in their address (an incognito Peek's
         // page must leave none, #907).
         if let text = dict["historyHas"] {
@@ -244,7 +244,7 @@ extension AppDelegate {
             return true
         }
         if let history = dict["mcpHistory"] { MCPServer.shared.allowsHistory = history == "on"; return true }
-        // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ Agents ▸ Profiles agents can access (#1183).
+        // mcpProfile=on|off&profile=all|default|<profile id>: Settings ▸ AI ▸ Agents ▸ Profiles agents can access (#1183).
         if let on = dict["mcpProfile"], let profile = dict["profile"] {
             if profile == "all" { MCPServer.shared.setAllProfiles(on == "on") }
             else if profile == "default" { MCPServer.shared.setProfile(nil, allowed: on == "on") }
@@ -261,10 +261,10 @@ extension AppDelegate {
                         + "approves=\(s.approvesAgents ? 1 : 0) agents=\(agents.isEmpty ? "none" : agents)")
             return true
         }
-        // mcpPageGlow=on|off: Settings ▸ Agents ▸ Glow on the page an agent controls.
+        // mcpPageGlow=on|off: Settings ▸ AI ▸ Agents ▸ Glow on the page an agent controls.
         if let glow = dict["mcpPageGlow"] { MCPServer.shared.pageGlow = glow == "on"; return true }
         // agentCards=<label>: the agent cards at the bottom of the sidebar, front first, "agent cards <label>: 'words', …" or
-        // "none" (Settings ▸ Agents ▸ Agent card in the sidebar).
+        // "none" (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar).
         if let label = dict["agentCards"] {
             let cards = (main.shell.sidebarHost as? SidebarView)?.debugAgentCards ?? []
             CraLog.note("agent cards \(label): \(cards.isEmpty ? "none" : cards.joined(separator: ", "))")
@@ -291,7 +291,7 @@ extension AppDelegate {
             CraLog.note("agent card hits \(label): \((main.shell.sidebarHost as? SidebarView)?.debugAgentCardHits ?? "none")")
             return true
         }
-        // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|glow|tint|spaceFace (ring: a saved ring, which is the glow now): Settings ▸ Agents' marks of
+        // mcpPillPerPage=on|off, mcpAgentCard=on|off, mcpSidebarMark=none|glow|tint|spaceFace (ring: a saved ring, which is the glow now): Settings ▸ AI ▸ Agents' marks of
         // Discussion #1123 ("Show the pill only on pages the agent works in", "Agent card in the sidebar", "Mark in the
         // sidebar").
         if let v = dict["mcpPillPerPage"] { MCPServer.shared.pillPerPage = v == "on"; CraLog.note("mcp pill per page: \(v)"); return true }
@@ -308,6 +308,15 @@ extension AppDelegate {
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpPill=close|takeover: a click on the × of the pill over the focused tab, or ⌘. there.
         if let part = dict["mcpPill"] { main.pressAgentPill(part); return true }
+        // mcpShowsWork=on|off: Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557). mcpOpen=<url>[&windowless=1][&select=1]:
+        // tab_open from a test agent, its reply logged (MCPServer.debugOpenTab).
+        if let v = dict["mcpShowsWork"] {
+            MCPServer.shared.showsWork = v == "on"
+            CraLog.note("mcp shows work: \(MCPServer.shared.showsWork ? "on" : "off")"); return true
+        }
+        if let url = dict["mcpOpen"] {
+            MCPServer.shared.debugOpenTab(url: url, windowless: dict["windowless"] == "1", select: dict["select"] == "1"); return true
+        }
         // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
         // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
         // Without tab=, a step that names no tab (tab_open).
@@ -348,14 +357,24 @@ extension AppDelegate {
             return true
         }
         // settingsPane=max: Settings opened on that tab (the old pane names open the tab that holds them).
-        if let p = dict["settingsPane"].flatMap(SettingsTab.init(pane:)) {
+        if let p = dict["settingsPane"].flatMap(SettingsPlace.init(pane:)) {
             showSettingsWindow(on: p)
+            return true
+        }
+        // settingsHeight=<pt>: the Settings window that tall, its top where it was, so a capture holds a whole page
+        // (it can't be resized by hand); "settings height <pt>" in cra.log.
+        if let h = dict["settingsHeight"].flatMap(Double.init), let w = settingsWindow {
+            var frame = w.frame
+            frame.origin.y += frame.height - h
+            frame.size.height = h
+            w.setFrame(frame, display: true)
+            CraLog.note("settings height \(Int(w.frame.height))")
             return true
         }
         // shareCra=1: Settings' first tab with its Share Cra with a Friend sheet up, as the card's button opens it;
         // shareTicket=<label>: how many lines that sheet's ticket shows of the message and the link, and which are cut.
         if dict["shareCra"] != nil {
-            showSettingsWindow(on: .sync)
+            showSettingsWindow(on: SettingsPlace(.sync))
             settingsController?.showShareCra()
             return true
         }

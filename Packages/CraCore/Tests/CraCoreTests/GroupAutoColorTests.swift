@@ -283,6 +283,6 @@ struct GroupAutoColorTests {
         let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on))
         #expect(back.groupAutoColor)
         #expect(UsageStats.reportedSettings.contains("groupAutoColor"))
-        #expect(SettingsIndex.entries.contains { $0.tab == .max && $0.title == "Add color to new tab groups" })
+        #expect(SettingsIndex.entries.contains { $0.page == .max && $0.title == "Add color to new tab groups" })
     }
 }

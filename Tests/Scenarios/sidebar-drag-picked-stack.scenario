@@ -1,0 +1,144 @@
+# On Settings ▸ Tabs ▸ "Open folders on cards" (#971), a drag of picked tabs shows how many it carries, and its gap
+# follows the count. Up to 4 picked tabs drag as Dia 1.60.1's do: they leave the list, a stack of them with the count
+# rides under the pointer, and the gap is as tall as all of them. 5 or more fold into one stack, as Arc 1.177's do,
+# and the gap is one row tall, so the list moves by one row only, not by a row per tab. Before, the floating row was
+# the pressed tab's alone, with no count, and the gap was as tall as every pick: a drag of a hundred tabs pushed the
+# list down by a hundred rows. The stack is the pressed row in front with a red badge with the count on its top right
+# corner (badge=red, read from its image). Up to 4, one card sits behind it, the drag's item is 48 pt high (dragItem=),
+# and the row names every picked tab in list order in its title's place, title="B, C, D". Folded, two cards sit
+# behind it, the item is 52 pt high, and the row names the first and counts the rest, title="B and 4 more". Before,
+# the row showed the pressed tab's title alone. B has a name, so its page's error title does not rename it. Folded,
+# the drop is found on the list as folded: a pointer on the row drawn under the gap is on that row (`gap:1.9`), not
+# on a picked row it hid. Off "Open folders on cards" the sidebar is Arc's list, and the drag is Arc 1.177's: the same
+# stack with its count and words floats (dragItem= reads it), the rows stay in place, no gap opens, and Arc's line
+# shows where they land (dragGap= "none line=shown"). Before, off cards the pressed tab's row floated alone.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "autoArchiveEnabled": false, "folderCards": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T09:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["E0000000-0000-0000-0000-000000000099"],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003","E0000000-0000-0000-0000-000000000004","E0000000-0000-0000-0000-000000000005","E0000000-0000-0000-0000-000000000006","E0000000-0000-0000-0000-000000000007","E0000000-0000-0000-0000-000000000008","E0000000-0000-0000-0000-000000000009","E0000000-0000-0000-0000-00000000000a"],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000099","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=p1","savedURL":"http://127.0.0.1:9/?n=p1","savedTitle":"P1"}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=a","savedTitle":"A"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","title":"B","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=b","savedTitle":"B"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=c","savedTitle":"C"}}}},{"id":"E0000000-0000-0000-0000-000000000004","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=d","savedTitle":"D"}}}},{"id":"E0000000-0000-0000-0000-000000000005","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=e","savedTitle":"E"}}}},{"id":"E0000000-0000-0000-0000-000000000006","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=f","savedTitle":"F"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=g","savedTitle":"G"}}}},{"id":"E0000000-0000-0000-0000-000000000008","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=h","savedTitle":"H"}}}},{"id":"E0000000-0000-0000-0000-000000000009","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=i","savedTitle":"I"}}}},{"id":"E0000000-0000-0000-0000-00000000000a","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T09:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:9/?n=j","savedTitle":"J"}}}}]}
+wait 3
+# 3 picked, as Dia's: B opened, C and D ⌘-clicked; D pressed.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+wait 0.5
+# Held over its own rows: the three leave, and the gap where they were is three rows tall, so nothing moves.
+cra://debug?reorder=three-own&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000004:0.5&hold=0&keep=1
+expect-log reorder three-own: ticks=[0-9]+ places=none$
+wait 0.5
+cra://debug?dragGap=three-own
+expect-log drag gap three-own: gap 123 d0 after A before E moved=none float=l8 r8 h38 fill=selected stack=3 cards=1 badge=red title="B, C, D" line=none$
+cra://debug?dragItem=three-own
+expect-log drag item three-own: l8 r2 h48 key=row space=Home window=this$
+# Over F's lower part: the gap opens after F, three rows tall, and E and F slide up by three rows.
+cra://debug?reorder=three&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000006:0.9&hold=0&keep=1
+expect-log reorder three: ticks=[0-9]+ places=insert 6$
+wait 0.5
+cra://debug?dragGap=three
+expect-log drag gap three: gap 123 d0 after F before G moved=E-123,F-123 float=l8 r8 h38 fill=selected stack=3 cards=1 badge=red title="B, C, D" line=none$
+cra://debug?dragDrop=three
+expect-log drag drop three: insert 6$
+wait 0.5
+cra://debug?todayOrder=three
+expect-log today order three: \S*n=a \| \S*n=e \| \S*n=f \| \S*n=b \| \S*n=c \| \S*n=d \| \S*n=g \| \S*n=h \| \S*n=i \| \S*n=j$
+# 5 picked fold, as Arc's: B, C, D, G and H.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000007&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000008&mods=1048576
+wait 0.5
+# Held over its own rows: the five fold into one stack, and the gap where they were is one row tall.
+cra://debug?reorder=five-own&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000004:0.5&hold=0&keep=1
+expect-log reorder five-own: ticks=[0-9]+ places=none$
+wait 0.5
+cra://debug?dragGap=five-own
+expect-log drag gap five-own: gap 41 d0 after F before I moved=none float=l8 r8 h38 fill=selected stack=5 cards=2 badge=red title="B and 4 more" line=none$
+cra://debug?dragItem=five-own
+expect-log drag item five-own: l8 r0 h52 key=row space=Home window=this$
+# On the lower part of I, the row drawn under the folded gap: the gap moves past I, and I moves up by one row only.
+cra://debug?reorder=five&drag=E0000000-0000-0000-0000-000000000004&path=gap:1.9&hold=0&keep=1
+expect-log reorder five: ticks=[0-9]+ places=insert 9$
+wait 0.5
+cra://debug?dragGap=five
+expect-log drag gap five: gap 41 d0 after I before J moved=I-41 float=l8 r8 h38 fill=selected stack=5 cards=2 badge=red title="B and 4 more" line=none$
+cra://debug?dragDrop=five
+expect-log drag drop five: insert 9$
+wait 0.5
+cra://debug?todayOrder=five
+expect-log today order five: \S*n=a \| \S*n=e \| \S*n=f \| \S*n=i \| \S*n=b \| \S*n=c \| \S*n=d \| \S*n=g \| \S*n=h \| \S*n=j$
+# 4 picked are still Dia's: B, C, D and G leave, and the gap is four rows tall.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000007&mods=1048576
+wait 0.5
+cra://debug?reorder=four-own&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000004:0.5&hold=0&keep=1
+expect-log reorder four-own: ticks=[0-9]+ places=none$
+wait 0.5
+cra://debug?dragGap=four-own
+expect-log drag gap four-own: gap 164 d0 after I before H moved=none float=l8 r8 h38 fill=selected stack=4 cards=1 badge=red title="B, C, D, G" line=none$
+cra://debug?dragDrop=four
+expect-log drag drop four: none$
+# Off cards (A, E, F, I, B, C, D, G, H, J): 3 picked, B, C and D, float as Arc's stack with "3" and their words.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+wait 0.5
+# Over E's lower part: Arc's line after E, the rows in place, and no gap.
+cra://debug?reorder=off-three&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-000000000005:0.9&hold=0&keep=1
+expect-log reorder off-three: ticks=[0-9]+ places=insert 2$
+wait 0.5
+cra://debug?dragGap=off-three
+expect-log drag gap off-three: none line=shown$
+cra://debug?dragItem=off-three
+expect-log drag item off-three: l8 r2 h50 key=row space=Home window=this stack=3 cards=1 badge=red title="B, C, D"$
+cra://debug?dragDrop=off-three
+expect-log drag drop off-three: insert 2$
+wait 0.5
+cra://debug?todayOrder=off-three
+expect-log today order off-three: \S*n=a \| \S*n=e \| \S*n=b \| \S*n=c \| \S*n=d \| \S*n=f \| \S*n=i \| \S*n=g \| \S*n=h \| \S*n=j$
+# 5 picked off cards, B, C, D, G and H: the folded stack with "5", "B and 4 more", and still no gap.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000002
+wait 1
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000003&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000004&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000007&mods=1048576
+wait 0.5
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000008&mods=1048576
+wait 0.5
+cra://debug?reorder=off-five&drag=E0000000-0000-0000-0000-000000000004&path=E0000000-0000-0000-0000-00000000000a:0.9&hold=0&keep=1
+expect-log reorder off-five: ticks=[0-9]+ places=insert 10$
+wait 0.5
+cra://debug?dragGap=off-five
+expect-log drag gap off-five: none line=shown$
+cra://debug?dragItem=off-five
+expect-log drag item off-five: l8 r0 h54 key=row space=Home window=this stack=5 cards=2 badge=red title="B and 4 more"$
+cra://debug?dragDrop=off-five
+expect-log drag drop off-five: insert 10$
+wait 0.5
+cra://debug?todayOrder=off-five
+expect-log today order off-five: \S*n=a \| \S*n=e \| \S*n=f \| \S*n=i \| \S*n=j \| \S*n=b \| \S*n=c \| \S*n=d \| \S*n=g \| \S*n=h$
+# One tab with nothing picked floats its row alone, as before.
+cra://debug?clickRow=E0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?reorder=off-one&drag=E0000000-0000-0000-0000-000000000001&path=E0000000-0000-0000-0000-000000000001:0.5&hold=0&keep=1
+expect-log reorder off-one: ticks=[0-9]+ places=none$
+cra://debug?dragItem=off-one
+expect-log drag item off-one: none$
+cra://debug?dragDrop=off-one
+expect-log drag drop off-one: none$

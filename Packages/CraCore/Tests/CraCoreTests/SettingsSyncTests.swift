@@ -9,6 +9,26 @@ struct SettingsSyncTests {
         SyncManifest(version: version, device: device, deviceID: "id-\(device)", writtenAt: t0.addingTimeInterval(at), files: ["sidebar.json": "a"])
     }
 
+    /// The copies a file provider makes of a bundle file when two writes to it cross: Cra reads only the four files, and a
+    /// write removes these. Anything else in the folder stays: the iPhone's pin files, easels, a file of the user's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1562"))
+    func conflictCopiesOfBundleFiles() {
+        let copies = [
+            "sidebar-hector's mbp.json", "sidebar-hector's mbp-44.json", "manifest-hector's mbp-34.json", // OneDrive
+            "settings-hector's mbp.json", "keybindings-Studio-2.json",
+            "sidebar (Studio's conflicted copy 2026-12-11).json", // Dropbox
+            "sidebar 2.json", "manifest 3.json", "settings (1).json", // iCloud Drive, Finder, Google Drive
+            "sidebar.sync-conflict-20261211-184200-ABCDEFG.json", // Syncthing
+        ]
+        for name in copies { #expect(SettingsSync.isConflictCopy(name), "\(name)") }
+        let kept = [
+            "sidebar.json", "manifest.json", "settings.json", "keybindings.json", "phone-pins-iPhone.json", "Easels",
+            "sidebar-.json", "sidebar .json", "sidebar-hector's mbp.txt", "notes.json", "sidebars-old.json",
+            ".sidebar.json.6B29FC40-CA47-1067-B31D-00DD010662DA.tmp", ".sidebar 2.json.icloud", "sidebar-x/y.json",
+        ]
+        for name in kept { #expect(!SettingsSync.isConflictCopy(name), "\(name)") }
+    }
+
     @Test func manifestRoundTrips() throws {
         let m = SyncManifest(device: "Studio", deviceID: "id-Studio", writtenAt: t0, files: ["sidebar.json": "abc", "settings.json": "def"])
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601
@@ -406,6 +426,26 @@ struct SettingsSyncTests {
         #expect(merged.downloadLocation(profileID: nil).askWhereToSave && merged.hasSeenImportPrompt)
         #expect(!merged.chromeEngine && merged.perfHidesSiteNames)
         #expect(merged.toolbarDefaultMigrated, "a migration never runs again because of a synced file")
+    }
+
+    /// Review, 11 Dec 2026: the home page's Default Browser bar is about this Mac: a week's try started on another Mac (with
+    /// its path to the browser to go back to) or its snooze never arrives here, nor does the version this Mac updated to;
+    /// the cards and switches do sync.
+    @Test func theHomePagesDefaultBrowserStateStaysOnEachMac() {
+        var mine = AppSettings()
+        mine.homePage.defaultBrowserSnoozedUntil = Date(timeIntervalSince1970: 1_800_000_000)
+        mine.homePage.noteUpdate(to: "1.0.0")
+        var remote = AppSettings()
+        remote.homePage.defaultBrowserTrial = DefaultBrowserTrial(started: Date(timeIntervalSince1970: 1_799_000_000),
+                                                                  previousApp: "/Applications/Google Chrome.app")
+        remote.homePage.noteUpdate(to: "0.1.70")
+        remote.homePage.greeting = true
+        remote.homePage.add(FrequentSites.Site(host: "a.com", url: "https://a.com/", title: "A"))
+        let merged = mine.applyingSynced(remote)
+        #expect(merged.homePage.defaultBrowserTrial == nil)
+        #expect(merged.homePage.defaultBrowserSnoozedUntil == mine.homePage.defaultBrowserSnoozedUntil)
+        #expect(merged.homePage.whatsNewVersion == "1.0.0")
+        #expect(merged.homePage.greeting && merged.homePage.pinnedSites.map(\.host) == ["a.com"])
     }
 
     @Test func aBundleSummaryCountsSpacesAndTabs() {

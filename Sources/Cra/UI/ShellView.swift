@@ -143,6 +143,8 @@ final class ShellView: NSView {
     var isDarkTheme = false {
         didSet {
             for c in paneCards { c.isDark = isDarkTheme }
+            for h in handles { h.darkSpace = isDarkTheme }
+            if isDarkTheme != oldValue { updateFocusRings() }
             refreshLoadingInk()
         }
     }
@@ -220,6 +222,8 @@ final class ShellView: NSView {
     var pageMargin = PageMargin.arc { didSet { if pageMargin != oldValue { needsLayout = true } } }
     /// The card's inset from the window's edges as it stands: 0 where it fills the window.
     var cardInset: CGFloat { CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fillsWindow)) }
+    /// The gap between split panes: Arc's 10 pt at Arc's margin, thinner with the margin (#1521).
+    var splitGap: CGFloat { CGFloat(PageMargin.splitGap(margin: pageMargin, fillsWindow: fillsWindow)) }
     /// Settings ▸ Sidebar on the right (GitHub #464): the window's layout in a mirror (SidebarSide).
     var sidebarSide: SidebarSide = .left {
         didSet {
@@ -269,10 +273,13 @@ final class ShellView: NSView {
     /// toolbar hidden (View ▸ Show Toolbar is disabled while a split is open, GitHub #178).
     var panesShowBars: Bool { barsShown(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func barsShown(panes: Int, fullscreen: Bool) -> Bool { !fullscreen && (showToolbar || panes > 1) }
-    /// Settings ▸ Tabs ▸ "Hide the toolbar until the pointer reaches the top of the page", for the
-    /// page on screen (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and
-    /// the pointer at the card's top brings it out (ToolbarAutoHide).
+    /// Settings ▸ Design ▸ Pages ▸ "Hide the toolbar until you need it", for the page on screen
+    /// (AppSettings.hidesToolbar(above:)): a lone card's bar floats over its page and the pointer at
+    /// the card's top brings it out (ToolbarAutoHide).
     var autoHideToolbar = false { didSet { if autoHideToolbar != oldValue { needsLayout = true } } }
+    /// Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating bar comes out on
+    /// the first pointer sample in the strip instead of after `ToolbarAutoHide.revealDwell`.
+    var revealToolbarAtOnce = false { didSet { toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce) } }
     /// Whether the card's bar floats over its page instead of sitting above it.
     var toolbarFloats: Bool { floats(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func floats(panes: Int, fullscreen: Bool) -> Bool {
@@ -773,6 +780,7 @@ final class ShellView: NSView {
         }
         while handles.count < max(0, paneCards.count - 1) {
             let h = SplitDraggerHandleView(frame: .zero)
+            h.darkSpace = isDarkTheme
             let index = handles.count
             h.onDragBegan = { [weak self] in self?.beginPaneDrag(index) }
             h.onDrag = { [weak self] d in self?.dragPane(index, delta: d) }
@@ -851,6 +859,8 @@ final class ShellView: NSView {
             case .shared: .systemYellow
             }
             if c.focusRing != ring { c.focusRing = ring }
+            c.focusGlow = SplitPaneLook.glow(panes: paneCards.count, focused: c.tabID == ringID, fullscreen: contentFullscreen,
+                                             darkSpace: isDarkTheme)
         }
     }
 
@@ -901,6 +911,7 @@ final class ShellView: NSView {
         }
         if let stacks, stacks.isStacked {
             var layout = SplitStackLayout(ids: stacks.order, stacks: stacks, orientation: orientation, containerSize: size)
+            layout.gap = splitGap
             layout.backingScaleFactor = window?.backingScaleFactor ?? 2
             layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
             return layout.compute()
@@ -913,6 +924,7 @@ final class ShellView: NSView {
             return gridLayout(panes.map(\.id), orientation: orientation, size: size, factors: gridFactors).compute()
         }
         var layout = SplitPaneLayout(panes: panes, orientation: orientation, containerSize: size)
+        layout.gap = splitGap
         layout.backingScaleFactor = window?.backingScaleFactor ?? 2
         layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
         return layout.compute()
@@ -920,6 +932,7 @@ final class ShellView: NSView {
 
     private func gridLayout(_ ids: [UUID], orientation: SplitOrientation, size: CGSize, factors: SplitGridFactors) -> SplitGridLayout {
         var layout = SplitGridLayout(ids: ids, orientation: orientation, containerSize: size, factors: factors)
+        layout.gap = splitGap
         layout.backingScaleFactor = window?.backingScaleFactor ?? 2
         layout.fullscreenPane = contentFullscreen ? contentFullscreenTabID : nil
         return layout
@@ -1063,7 +1076,8 @@ final class ShellView: NSView {
     private func paneDrag(_ index: Int, delta: CGFloat) -> (snapped: Bool, apply: () -> Void)? {
         let ids = paneCards.map(\.tabID)
         if let start = dragStartStacks {
-            let layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+            var layout = SplitStackLayout(ids: ids, stacks: start, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+            layout.gap = splitGap
             let dividers = layout.compute().dividers
             guard dividers.indices.contains(index) else { return nil }
             let moved = layout.draggingSnap(dividers[index], by: delta)
@@ -1078,7 +1092,8 @@ final class ShellView: NSView {
             return (moved.snapped, { [weak self] in self?.gridFactors = moved.factors })
         }
         let panes = ids.map { SplitPaneLayout.Pane(id: $0, factor: dragStartFactors[$0] ?? (1 / CGFloat(max(1, ids.count)))) }
-        let layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+        var layout = SplitPaneLayout(panes: panes, orientation: splitOrientation, containerSize: paneArea(in: contentContainer.bounds).size)
+        layout.gap = splitGap
         let moved = layout.dragging(dividerAfter: index, by: delta)
         return (moved.snapped, { [weak self] in self?.paneFactors = moved.factors })
     }
@@ -1163,6 +1178,7 @@ final class ShellView: NSView {
 
     private func reveal(_ card: PaneCardView, _ shown: Bool, animated: Bool) {
         guard card.toolbarRevealed != shown else { return }
+        card.toolbarQuickSlide = revealToolbarAtOnce
         card.setToolbarRevealed(shown, animated: animated)
         refreshLoadingInk()
         onFloatingToolbarChange?(animated)
@@ -1336,6 +1352,9 @@ final class ShellView: NSView {
             let where_ = ToolbarAutoHide.classify(p, card: convert(card.frame, from: card.superview), container: bounds,
                                                   barHeight: card.toolbarHeight, shown: toolbarTracker.shown,
                                                   followers: toolbarFollowerFrames())
+            // A fresh sample, so a scenario sees whether the bar comes out at once at this point.
+            toolbarTracker.arrive(where_, at: toolbarNow())
+            reveal(card, toolbarTracker.shown, animated: true)
             return "toolbar \(command): \(where_) out=\(toolbarTracker.shown ? 1 : 0)"
         }
         return "toolbar \(command): floats=\(floatingCard != nil ? 1 : 0) out=\(toolbarTracker.shown ? 1 : 0) "
@@ -1841,6 +1860,8 @@ final class ShellView: NSView {
         endSlideReadout()
         onSidebarSlideFrame?()
         finishSlideCompanions()
+        // What slid out from under a resting pointer, or under it, gets no mouseExited or mouseEntered (#1546).
+        PointerHover.sweep(window: window)
     }
 
     /// Logged as "sidebar slide: page moved N pt" for the sidebar-slide scenario.

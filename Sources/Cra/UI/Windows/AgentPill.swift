@@ -9,7 +9,7 @@ import QuartzCore
 /// works (and while the pointer is on it) and goes `lingers` after the last step (Settings ▸
 /// Advanced ▸ Agents, discussion #862).
 ///
-/// Two ways to show it, Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPSettings.pillPerPage):
+/// Two ways to show it, Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPSettings.pillPerPage):
 /// - Off (discussion #579): one pill per window. While the agent acts in a tab the user isn't looking at, the pill is
 ///   only the agent's face, still, where the pill would be (MCPAgentPresence.pillLook): no words, no blinking. A click
 ///   on the face opens the whole pill; ⌘. takes over either way. A switch to another tab, or to the agent's, changes

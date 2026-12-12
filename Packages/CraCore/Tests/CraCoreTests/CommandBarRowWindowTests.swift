@@ -124,5 +124,15 @@ struct CommandBarRowWindowTests {
         #expect(CommandBarRowWindow.recentRowChoices.first == 5 && CommandBarRowWindow.rowChoices.first == 15, "Arc's first")
         #expect(UsageStats.reportedSettings.isSuperset(of: ["commandBarRecentRows", "commandBarRows"]))
     }
+
+    /// Recent tabs ▸ None (Discussions #1563, not in Arc): the empty bar is the field alone, and a save keeps it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1563")) func recentTabsCanBeNone() throws {
+        var s = AppSettings()
+        s.commandBarRecentRows = 0
+        let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(CommandBarRowWindow.recentRows(back) == 0)
+        s.commandBarRecentRows = -3
+        #expect(CommandBarRowWindow.recentRows(s) == 0, "below none is none")
+    }
 }
 

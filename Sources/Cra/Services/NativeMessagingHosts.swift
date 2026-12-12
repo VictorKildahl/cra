@@ -19,7 +19,7 @@ import os
 /// installed in a browser's folder links only then too. MCPServer links again when that changes;
 /// turned off, the connection Claude Code already had ends too.
 enum NativeMessagingHosts {
-    /// Settings ▸ Agents ▸ Profiles agents can access, as MCPServer last set it on the main thread (Discussion #1183):
+    /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access, as MCPServer last set it on the main thread (Discussion #1183):
     /// read here on the link queue. Limited, Claude in Chrome is paused (MCPProfileAccess.allowsClaudeInChrome).
     private static let profileAccess = OSAllocatedUnfairLock(initialState: MCPProfileAccess())
     static func setProfileAccess(_ access: MCPProfileAccess) { profileAccess.withLock { $0 = access } }
@@ -60,7 +60,7 @@ enum NativeMessagingHosts {
         // Apps that install their manifest only into browsers they know (1Password, Bitwarden, AdGuard, Proton Pass, StopTheMadness Pro, Free Download Manager, Enpass, Claude Code):
         // with the app installed and no browser's manifest linked above, Cra writes it into its own folder and links
         // that (KnownNativeHosts, #847). Claude Code's helper is looked for in this user's home folder, and only while
-        // Settings ▸ Agents ▸ Allow local agents to control Cra is on (MCPServer saves it on only while its listener
+        // Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra is on (MCPServer saves it on only while its listener
         // runs, LocalAgentsSwitch); off, Cra's own copy goes (its link went with the others above).
         let linked = Set((try? fm.contentsOfDirectory(atPath: dest.path)) ?? [])
         let known = AppPaths.file("KnownNativeHosts")
@@ -75,7 +75,7 @@ enum NativeMessagingHosts {
         }
     }
 
-    /// Settings ▸ Agents ▸ Allow local agents to control Cra changed (MCPServer): links again off the main thread, which
+    /// Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra changed (MCPServer): links again off the main thread, which
     /// never waits on disk (docs/reviewing.md), one change after another, so what the last change left is what stays
     /// linked. Then the helpers of a host whose manifest went end. Turned off, the second look 2 s later waits on `clock`
     /// (the app's), set here as the switch changes, and runs on the queue after the first.

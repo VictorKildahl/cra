@@ -80,6 +80,8 @@ struct SidebarFolderCardsTests {
         }
         let cards = plan.cards.map { Cards.frame(of: $0, rows: rows, area: area, indent: 16) }
         #expect(cards[1].minY - cards[0].maxY == 1 + Cards.between)
+        // Dia 1.60.1's tab group cards are 6 pt apart (12 px at 2x, tonibiocic's measure in Discussion #1511).
+        #expect(cards[1].minY - cards[0].maxY == 6)
     }
 
     /// The same between folders open side by side on a card: Design's and Research's cards on Project's don't touch.

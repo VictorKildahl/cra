@@ -37,6 +37,18 @@ struct SidebarCloseTests {
         #expect(SidebarClose.split(pinned: false, current: true) == .perPane(.init(action: .archive, help: "Archive this item")))
     }
 
+    /// #1539 (casey, Discord): with ⌥ held, an open split's pane button is Arc's separate button, not its ✕.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1539"))
+    func optionSeparatesPane() {
+        guard case .perPane(let close) = SidebarClose.split(pinned: false, current: true) else {
+            Issue.record("an open Today split has a button in every pane"); return
+        }
+        #expect(SidebarClose.splitPane(close, option: false) == .close(close))
+        #expect(SidebarClose.splitPane(close, option: true) == .separate)
+        #expect(SidebarClose.PaneButton.separate.help == "Separate from Split View")
+        #expect(SidebarClose.PaneButton.close(close).help == "Archive this item")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/139"))
     func commandW() {
         #expect(SidebarClose.commandW(anyToday: true) == .archive)

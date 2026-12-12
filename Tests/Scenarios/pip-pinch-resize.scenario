@@ -20,7 +20,7 @@ cra://debug?pipPinch=0.1,0.1,0.1,0.1,0.1
 expect-log pip: pinched [0-9]+×[0-9]+ → [0-9]+×[0-9]+
 wait 1
 cra://debug?pip=larger
-expect-log Cra pip larger: windows=1 .* share=0.4[89] .* onScreen=1
+expect-log Cra pip larger: windows=1 .* share=0.5[78] .* onScreen=1
 cra://debug?pipPinch=-0.5,-0.5,-0.5,-0.5
 wait 1
 cra://debug?pip=smallest

@@ -26,6 +26,19 @@ import Testing
         #expect(multi.call == ["set-constant", "ytInitialPlayerResponse.adPlacements", "undefined"])
     }
 
+    /// uBlock filters' Outlook.com rule (#1549): an argument that starts with a quote but doesn't end with its pair is
+    /// plain text, quotes and all, as in uBlock Origin; only quotes around the whole argument go.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1549"))
+    func quotesOnlyGoWhenTheyWrapTheWholeArgument() throws {
+        let outlook = try #require(Scriptlets.parse(#"outlook.live.com##+js(trusted-rpfr, /"features":\[/, "features":["ads-shutdown-nativeAds"\,"ads-shutdown-displayAds"\,, /\/owa\/startupdata\.ashx/)"#))
+        #expect(outlook.call == ["trusted-replace-fetch-response", #"/"features":\[/"#,
+                                 #""features":["ads-shutdown-nativeAds","ads-shutdown-displayAds","#, #"/\/owa\/startupdata\.ashx/"#])
+        #expect(Scriptlets.arguments(#" "a, b" , 'c' ,`d`"#) == ["a, b", "c", "d"])
+        #expect(Scriptlets.arguments(#""a" b, c"#) == [#""a" b"#, "c"])
+        #expect(Scriptlets.arguments(#"'open, x"#) == ["'open", "x"])
+        #expect(Scriptlets.arguments(#"'it\'s', x\,y, \d+"#) == ["it's", "x,y", #"\d+"#])
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/845"))
     func otherListsSyntaxReadsTheSame() throws {
         // AdGuard and Adblock Plus write the same call their way.

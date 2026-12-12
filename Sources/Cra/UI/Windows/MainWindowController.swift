@@ -95,6 +95,29 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarOverDeveloperBar = false
     /// The empty split pane the open bar is filling (Add Split View): it closes with the bar when nothing is picked (#1226).
     var commandBarEmptyPane: UUID?
+    /// The home page (CraCore HomePage), made the first time a card shows it.
+    lazy var homePage: HomePageView = makeHomePage()
+    /// Whether a card shows the home page now.
+    var homeShown = false
+    /// The New Tab ⌘T made for the home page, until it gets a page or closes.
+    var homeTabID: UUID?
+    /// The bar is open in the home page, its field and rows drawn there, not in the middle of the window.
+    var commandBarOnHome = false
+    /// What the home page's sites were worked out for (space, history size, hidden sites).
+    var homeSitesKey = ""
+    /// The home page's extras between showings: Today's Tabs' line and how often the page showed (the tip).
+    let homeExtrasState = HomeExtrasState()
+    /// The tabs (and "none") the home page has played in for: it plays in once each.
+    var homeIntroSeen: Set<String> = []
+    /// Set while the home page's own box or a key opens its search (not ⌘T).
+    var homeSearchFromPage = false
+    /// What a ⌘T with New tab opens ▸ Home Page still has to do once its New Tab's bar is open a turn later (⌥⌘G's
+    /// ChatGPT scope, cra://commandbar's query).
+    var afterHomeTabBar: (() -> Void)?
+    /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
+    var homeTabBarPending = false
+    /// The home page's extras as last gathered: the space and choices they were for (they gather again on a change).
+    var homeExtrasKey = ""
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
@@ -142,7 +165,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// How this window presents its sidebar now, from what it shows (CraCore SidebarPresentation).
     var sidebarPresentation: SidebarPresentation {
         SidebarPresentation(sidebarVisible: sidebarVisible, hasSelectedTab: selectedTabID != nil,
-                            folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen)
+                            folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
+                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
     }
     var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
@@ -218,6 +242,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.sidebarVisible = sidebarVisible
         shell.showToolbar = store.settings.showsBar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
         shell.autoHideToolbar = store.settings.hidesToolbar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
+        shell.revealToolbarAtOnce = store.settings.revealToolbarAtOnce
         shell.edgeToEdge = store.settings.edgeToEdgeContent
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
@@ -324,9 +349,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, id != self.selectedTabID else { return }
             let space = self.focusedSpaceID
             self.store.selectTab(id, window: self.windowID)
-            // Arc rings a tab chosen from the keyboard only when it had to change space to show
-            // it; within a space the selection alone marks it (issue #12).
-            if self.focusedSpaceID != space { self.sidebarUI.keyboardFocusID = id }
+            // Arc 1.177 shows a switcher pick from another space only as selected (#1526); the setting brings back
+            // the keyboard ring Cra drew on it before (issue #12's ring).
+            if TabSwitcherRing.rings(changedSpace: self.focusedSpaceID != space,
+                                     ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
             switch app?.bindings.action(for: event)?.id {
@@ -540,7 +566,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// gone when its time is up, Take Over or its ×.
     var agentPills: [UUID: AgentPill] = [:]
 
-    /// The soft glow at the edges of the page an agent controls (Settings ▸ Agents, off by default), made the first
+    /// The soft glow at the edges of the page an agent controls (Settings ▸ AI ▸ Agents, off by default), made the first
     /// time it shows, so with its switch off nothing is added to the window.
     var agentGlow: AgentGlow?
 
@@ -911,6 +937,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showExtensionsMenu = { [weak self] in self?.showToolbarExtensionsMenu() }
         sidebarActions.showTranslate = { [weak self] id, anchor in self?.showTranslate(id, from: anchor) }
         sidebarActions.showBlockedPopups = { [weak self] id, anchor in self?.showBlockedPopups(id, from: anchor) }
+        // A press on the sidebar's empty space closes the Site Control Center itself (#1514): reported as staying open
+        // on macOS 27, where only a click on the page closed it; AppKit's transient close did it on 26.
+        sidebarActions.pressEmptySpace = { [weak self] in
+            guard let self, self.siteControlCenter.isShown else { return }
+            CraLog.note("site controls closed by a press on the sidebar's empty space")
+            self.siteControlCenter.close()
+        }
         sidebarActions.paneRunExtension = { [weak self] pane, id in
             guard let self else { return }
             self.focusPaneNow(pane)
@@ -943,7 +976,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Chromium's install and removal prompts come without a parent window (#349): they hang
         // over the browser window in use, where a sheet does.
-        ChromiumDialogs.start { [weak app] in app?.main?.window }
+        // Chrome's toolbar bubbles (a device chooser, "Save password?") go centred on the page in use, as Arc's (#1513).
+        ChromiumDialogs.start(owner: { [weak app] in app?.main?.window }, page: { [weak app] window in
+            guard let app else { return nil }
+            let view = app.mainWindows.first { $0.window === window }?.currentBrowser?.containerView
+                ?? app.littleWindows.first { $0.window === window }?.browser?.containerView
+            return view.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        })
         ExtensionActions.shared.watchActions { [weak app] in
             app?.mainWindows.flatMap { $0.browsers.runtimes.values.map { (tab: $0.tabID, browser: $0.browser) } } ?? []
         }
@@ -996,7 +1035,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         commandBar.onOpenInSplit = { [weak self] s, typed in self?.openInSplit(s, typed: typed) ?? false }
         commandBar.onInstantLinks = { [weak self] phrase, engine in self?.runInstantLinks(phrase, engine: engine) }
         commandBar.onClose = { [weak self] in self?.hideCommandPanel() }
-        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: .profiles) }
+        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.openTab(Self.privacyPage) }
     }
 
@@ -1362,6 +1401,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard overlay.findVisible else { return }
         overlay.findMatchCount = state.count
         overlay.findActiveMatch = state.activeMatch
+    }
+
+    /// A link loaded another page under the open find bar: the bar searches it for its words, as typing them would.
+    func browserManager(findPageLoaded tabID: UUID) {
+        guard FindAfterLoad.searchesAgain(loaded: tabID, barShown: overlay.findVisible, barTab: findTabID,
+                                          shownTab: browsers.visibleTabID, query: overlay.findQuery,
+                                          findsWhileTyping: askOnPage.findsWhileTyping) else { return }
+        find(overlay.findQuery, forward: true)
     }
 
     func browserManager(findAction action: CraFindAction) {

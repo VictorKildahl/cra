@@ -308,7 +308,7 @@ final class PageSplitDrop: PageDropTarget {
             if let r = shell.dropLayout.frames[ShellView.dropRegionID], let f = shell.dropBaseFrames[layout.ids[s.index]] {
                 let vertical = shell.splitOrientation == .horizontal
                 let side = vertical ? (s.after ? "below" : "above") : (s.after ? "right of" : "left of")
-                let share = vertical ? (r.height + SplitPaneLayout.Constants.gap) / f.height : (r.width + SplitPaneLayout.Constants.gap) / f.width
+                let share = vertical ? (r.height + shell.splitGap) / f.height : (r.width + shell.splitGap) / f.width
                 CraLog.note("dropSplit: proposed stack \(side) \(s.index) (\(url)), region \(String(format: "%.2f", share))")
                 CraLog.note("dropSplit: region label \(shell.dropRegion.labelReadout)")
             }

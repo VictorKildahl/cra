@@ -259,7 +259,7 @@ struct MCPAutoQuitTests {
                 #expect(MCPAgentLaunch.afterConnectFailed(code: code, agentsOn: agentsOn, copies: .none) == .fail)
             }
         }
-        #expect(MCPAgentLaunch.agentsOffMessage.contains("Settings ▸ Agents"))
+        #expect(MCPAgentLaunch.agentsOffMessage.contains("Settings ▸ AI ▸ Agents"))
     }
 
     /// A bridge told not to open Cra (MCPAgentLaunch.noOpenKey, as build.sh's sandbox check runs it) gives up with the

@@ -1,0 +1,98 @@
+# Settings in pages (Pacct's mockups, Discord #general, 11 Dec 2026, after Victor's declutter of 10 Dec): General holds
+# only the big choices (Victor, 11 Dec), there is no Advanced, every other setting is on the page of what it changes,
+# and a row that only does something while another setting is on shows only then (SettingsGate). A search that finds a hidden row lights the row it hangs on, on that row's page.
+# The rules are SettingsGateTests and SettingsTabTests; this checks the rows each page holds (SettingsShownRows).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "folderCards": false}
+cra://open?url=${PAGE}?n=declutter
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/settings
+wait 1
+
+# General: where the address bar goes, what ⌘T opens (main's home page, 11 Dec 2026), the default browser, the engines and
+# how Cra opens.
+cra://debug?settingsPane=general
+wait 1
+cra://debug?settingsRows=general&find=Address bar|New tab opens|Default browser|Search engine|Web engine|Open Cra at login|Restore windows from the last session|Start on a new tab|Edit the address in place
+expect-log settings rows general: Address bar=shown, New tab opens=shown, Default browser=shown, Search engine=shown, Web engine=shown, Open Cra at login=shown, Restore windows from the last session=shown, Start on a new tab=shown, Edit the address in place=hidden$
+
+# Design ▸ Address bar: the toolbar's rows wait for the toolbar.
+cra://debug?settingsPane=design/addressBar
+wait 1
+cra://debug?settingsRows=address&find=Edit the address in place|Show the Reader button|Show suggestions under the toolbar’s address|Show full URL
+expect-log settings rows address: Edit the address in place=shown, Show the Reader button=shown, Show suggestions under the toolbar’s address=hidden, Show full URL=hidden$
+
+# Design ▸ Sidebar: the combined rows, and Site icons on folders waiting for cards.
+cra://debug?settingsPane=design/sidebar
+wait 1
+cra://debug?settingsRows=sidebar&find=Space header|Tab size|Favorites per row|Open folders on cards|Site icons on folders|Sidebar player|Player with artwork
+expect-log settings rows sidebar: Space header=shown, Tab size=shown, Favorites per row=shown, Open folders on cards=shown, Site icons on folders=hidden, Sidebar player=shown, Player with artwork=shown$
+# Every row on the page has its picture, the two that sat as text among them too (Victor, 11 Dec 2026).
+cra://debug?settingsPictures=sidebar&find=Translucent sidebar|Show the hidden sidebar without waiting|Click beside the Library closes it
+expect-log settings pictures sidebar: Translucent sidebar=picture, Show the hidden sidebar without waiting=picture, Click beside the Library closes it=picture$
+
+# Folders on cards brings Site icons on folders in under it.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?settingsRows=cards&find=Site icons on folders
+expect-log settings rows cards: Site icons on folders=shown$
+
+# Off again, a search for it lights the switch it hangs on.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?settingsSearch=site icons folders&pick=1
+expect-log settings search: showed design/sidebar, lit Open folders on cards$
+
+# Hidden with the toolbar off, Hide the toolbar until you need it sends a search to General's address bar pictures, where
+# the toolbar is turned on.
+cra://debug?settingsSearch=hide the toolbar until&pick=1
+expect-log settings search: showed general, lit Address bar$
+
+# The toolbar on: Show full URL joins the address bar, and Pages gets the toolbar's switch.
+cra://action/toggleToolbar
+wait 1
+cra://debug?settingsPane=design/addressBar
+wait 1
+cra://debug?settingsRows=toolbar&find=Show full URL
+expect-log settings rows toolbar: Show full URL=shown$
+cra://debug?settingsPictures=address&find=Edit the address in place|Show suggestions under the toolbar’s address|Show the Reader button|Show full URL
+expect-log settings pictures address: Edit the address in place=picture, Show suggestions under the toolbar’s address=picture, Show the Reader button=picture, Show full URL=picture$
+cra://debug?settingsPane=design/pages
+wait 1
+cra://debug?settingsRows=pages&find=Page edges|Hide the toolbar until you need it|Dark websites|Sites kept light
+expect-log settings rows pages: Page edges=shown, Hide the toolbar until you need it=shown, Dark websites=shown, Sites kept light=hidden$
+# Dark websites on brings Sites kept light in under it, with its picture.
+cra://debug?darkWebsites=on
+expect-log dark websites setting: on
+wait 1
+cra://debug?settingsPictures=pages&find=Dark websites|Sites kept light
+expect-log settings pictures pages: Dark websites=picture, Sites kept light=picture$
+cra://debug?darkWebsites=off
+expect-log dark websites setting: off
+
+# Design ▸ Command bar: each of its rows pictured.
+cra://debug?settingsPane=design/commandBar
+wait 1
+cra://debug?settingsPictures=commandbar&find=Fill the command bar with the site’s color|Recent tabs|Results|Only this space’s tabs
+expect-log settings pictures commandbar: Fill the command bar with the site’s color=picture, Recent tabs=picture, Results=picture, Only this space’s tabs=picture$
+
+# Tabs & Links: Behavior holds what tabs do and where links go; New tabs where new tabs go.
+cra://debug?settingsPane=tabs/behavior
+wait 1
+cra://debug?settingsRows=behavior&find=Share Favorites across Spaces|Show a toast when tabs are archived|Fade tabs that aren’t loaded|Reset pinned tabs when Cra opens|Websites that open links|Full-screen videos in their own Space
+expect-log settings rows behavior: Share Favorites across Spaces=shown, Show a toast when tabs are archived=shown, Fade tabs that aren’t loaded=shown, Reset pinned tabs when Cra opens=shown, Websites that open links=shown, Full-screen videos in their own Space=shown$
+cra://debug?settingsPane=tabs/newTabs
+wait 1
+cra://debug?settingsRows=newtabs&find=New tabs at the top|New Tab button above tabs|Open background tabs below the current tab
+expect-log settings rows newtabs: New tabs at the top=shown, New Tab button above tabs=shown, Open background tabs below the current tab=shown$
+
+# System: About holds updates and the rest of Cra opening and quitting; Environment the page engines past General's, and memory.
+cra://debug?settingsPane=system/about
+wait 1
+cra://debug?settingsRows=about&find=Automatically update Cra|Update channel|Dock|Default browser|Restore windows from the last session|Warn before quitting|Keep Cra in the menu bar
+expect-log settings rows about: Automatically update Cra=shown, Update channel=shown, Dock=shown, Default browser=hidden, Restore windows from the last session=hidden, Warn before quitting=shown, Keep Cra in the menu bar=shown$
+cra://debug?settingsPane=system/environment
+wait 1
+cra://debug?settingsRows=environment&find=Engine|Chrome extensions and DevTools|Sites with their own engine|Free memory from unused tabs|Power saving mode
+expect-log settings rows environment: Engine=hidden, Chrome extensions and DevTools=shown, Sites with their own engine=shown, Free memory from unused tabs=shown, Power saving mode=shown$

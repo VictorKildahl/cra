@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real-app checks for Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): with only some profiles
+"""Real-app checks for Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): with only some profiles
 checked, an agent sees and reaches nothing of the others (tabs, spaces, windowless pages, history, site notes), what it
 had there ends at once, and Claude in Chrome pauses. A temporary data folder with a Home space on the Default profile and
 a Work space on a Work profile, one localhost server, Cra behind other apps (CRA_TEST_BACKGROUND).

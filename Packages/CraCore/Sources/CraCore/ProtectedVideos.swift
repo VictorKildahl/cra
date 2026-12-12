@@ -208,9 +208,11 @@ public struct ProtectedVideoPages: Equatable, Sendable {
         declined[tab] = nil
     }
 
-    /// The Safari's Engine row for `tab`'s page, nil for no row. Any web page of a site that isn't
-    /// mixed has it, whether or not it asked for Widevine (#1203: either engine for any site);
-    /// a mixed site's Chromium page only once Cra saw it ask, since its row is about the videos.
+    /// The Safari's Engine row for `tab`'s page, nil for no row. Every web page has it, whether or
+    /// not it asked for Widevine (#1203: either engine for any site), a mixed site's too: YouTube's
+    /// pages had none until one asked, which its ordinary videos never do, so YouTube couldn't be
+    /// put in Safari's engine at all. A mixed site's Chromium page that asked gets the videos' row
+    /// instead, and so does every page of a site whose protected videos switch with Always.
     public func row(tab: UUID, url: String, engine: PageEngine, sites: ProtectedMediaSites,
                     choices: ProtectedMediaChoices) -> SafariEngineRow? {
         switch engine {
@@ -218,11 +220,10 @@ public struct ProtectedVideoPages: Equatable, Sendable {
             guard let page = switched[tab] else { return .on }
             return choices.protectedVideos.contains(page.site) ? .protectedVideos : .thisVideo
         case .chromium:
-            guard let site = sites.mixedSite(for: url) else {
-                return sites.isEnabled && ProtectedMediaSites.webHost(of: url) != nil ? .off : nil
-            }
+            guard sites.isEnabled, ProtectedMediaSites.webHost(of: url) != nil else { return nil }
+            guard let site = sites.mixedSite(for: url) else { return .off }
             if choices.switchesProtectedVideos(on: site) { return .protectedVideos }
-            return asked(tab: tab, url: url, sites: sites) ? .videosOff : nil
+            return asked(tab: tab, url: url, sites: sites) ? .videosOff : .off
         }
     }
 }

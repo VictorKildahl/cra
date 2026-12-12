@@ -11,7 +11,7 @@ struct MaxPane: View {
     private var service: TidyTabsService { TidyTabsService.shared }
     private var notifier: PageWatchNotifier { PageWatchNotifier.shared }
     /// Max's mark in Arc's tile: Apple's, or sparkles before macOS 15.1.
-    static var glyph: String { SettingsTab.max.symbol }
+    static var glyph: String { SettingsTab.ai.symbol }
 
     var body: some View {
         @Bindable var store = store

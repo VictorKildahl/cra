@@ -208,8 +208,9 @@ extension LittleWindowController {
                 return false
             }
         }
-        // Esc in a Peek goes to the page first; after one the page kept, the next is Cra's and closes (#520).
-        if isPeek, !closingPeek, PeekEscapePresses.isEscape(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) {
+        // Esc (Arc's Exit, or the keys the user gave it, #1512) in a Peek goes to the page first; after one the page kept,
+        // the next is Cra's and closes (#520).
+        if isPeek, !closingPeek, app.bindings.isExit(event) {
             if escapes.beforePage(at: event.timestamp, holding: closeHold, isRepeat: event.isARepeat) {
                 CraLog.note("peek: Esc closes before the page (\(closeHold == nil ? "the page kept the last one" : "Close asked"))")
                 attemptPeekClose(.escape(prefersConfirmation: false))
@@ -231,7 +232,7 @@ extension LittleWindowController {
     }
     func browser(_ browser: CraBrowser, handleUnhandledKeyEvent event: NSEvent) -> Bool {
         // Arc's "Exit the current context": Escape the page didn't use closes a Peek.
-        if isPeek, event.type == .keyDown, PeekEscapePresses.isEscape(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue) {
+        if isPeek, event.type == .keyDown, app.bindings.isExit(event) {
             escapes.pageLeft()
             // A second Esc may have closed it before the page handed this one back.
             if !closingPeek { attemptPeekClose(.escape(prefersConfirmation: false)) }

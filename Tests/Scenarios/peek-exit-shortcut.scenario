@@ -1,0 +1,30 @@
+# promise: #1512
+# A Peek closes on Arc's Exit, a shortcut of its own in Settings ▸ Shortcuts ("Exit the current context. Such as
+# closing a Peek window or exiting fullscreen."), ⎋ unless the user gives it other keys. Given ⌃E, ⌃E the page leaves
+# alone closes the Peek and plain ⎋ is only the page's. Until #1512 a Peek read the Esc key itself and nothing could
+# change it.
+budget rss=900 stalls50=40
+seed keybindings.json {"exit":[{"key":"e","modifiers":262144}]}
+
+cra://open?url=${PAGE}?n=hub
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/pinTab
+wait 0.5
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peeked'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peeks=open
+expect-log Cra peeks open: .*peeked
+# ⎋ is the page's now: the Peek stays, and Close never asks.
+cra://debug?key=%1B,53,0&page=1&target=little
+wait 1.5
+cra://debug?peeks=escape
+expect-log Cra peeks escape: .*peeked
+reject-log peek: the page kept Esc
+# ⌃E, which the page leaves alone, closes it.
+cra://debug?key=e,14,262144&page=1&target=little
+wait 1.5
+cra://debug?peeks=exit
+expect-log Cra peeks exit: none$
