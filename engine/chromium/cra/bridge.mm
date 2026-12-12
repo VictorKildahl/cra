@@ -5202,7 +5202,7 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
     }
   }
   CurrentAdaptiveDarkPolicy() = std::move(policy);
-  g_adaptive_dark_web_content = &AdaptsWebContents;
+  cra::g_adaptive_dark_web_content = &AdaptsWebContents;
   if (g_quitting) {
     return;
   }
