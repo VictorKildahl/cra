@@ -21,9 +21,7 @@ import AppKit
 enum NowPlayingMetrics {
     static let inset: CGFloat = 8
     static let collapsedHeight: CGFloat = 33
-    /// Whole-point height (66, matching 2 × collapsedHeight): a fractional 65.5 pt top edge caused
-    /// WindowServer's CABackdropLayer clip to round out by 1 px past the rounded corners and overlay.
-    static let expandedHeight: CGFloat = 66
+    static let expandedHeight: CGFloat = 65.5
     static let drawerHeight: CGFloat = 33
     static let gap: CGFloat = 5
     static let peek: CGFloat = 7
@@ -35,7 +33,7 @@ enum NowPlayingMetrics {
     static let corner: CGFloat = 6
     static let closeCentreFromRight: CGFloat = 21.75
     static let pipCentreFromRight: CGFloat = 45.5
-    static let titleCentreFromTop: CGFloat = 16.5
+    static let titleCentreFromTop: CGFloat = 16.25
     static let rowCentreFromBottom: CGFloat = 16.5
     static let controlWidths: [CGFloat] = [16, 13, 8.5, 13, 19]
     static let controlsLeading: CGFloat = 14
@@ -484,7 +482,7 @@ final class NowPlayingTrayView: NSView {
             card.setOpened(expanded, animated: animated && window != nil)
             if expanded {
                 let w = bounds.width - 2 * m.inset
-                let h = ((card.openHeight(width: w) ?? m.expandedHeight(width: w)) + (card.drawerOpen ? m.drawerHeight : 0)).rounded()
+                let h = (card.openHeight(width: w) ?? m.expandedHeight(width: w)) + (card.drawerOpen ? m.drawerHeight : 0)
                 let f = NSRect(x: m.inset, y: y, width: bounds.width - 2 * m.inset, height: h)
                 y += h + m.gap
                 frames.append((card, f, f.maxY <= bounds.height ? 1 : 0))
@@ -815,7 +813,7 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         pip.frame = NSRect(x: w - m.pipCentreFromRight - 12, y: (top - 11.5).rounded(), width: 24, height: 23)
         ghost.frame = NSRect(x: 0, y: (m.rowCentreFromBottom + m.ghostLift - 11.5).rounded(), width: w, height: 23)
         let titleRight = (pip.isHidden ? close.frame.minX : pip.frame.minX) - 4
-        titleRow.frame = NSRect(x: 0, y: h - 33, width: titleRight, height: 33)
+        titleRow.frame = NSRect(x: 0, y: h - 32.75, width: titleRight, height: 32.75)
         let th = title.intrinsicContentSize.height
         title.frame = NSRect(x: 14.5 - SidebarText.inset, y: (titleRow.bounds.height - m.titleCentreFromTop - th / 2).rounded(),
                              width: max(0, titleRight - 4 - 14.5 + SidebarText.inset), height: th)
@@ -825,6 +823,12 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         // The title row is above the visible part of a resting card.
         guard frame.contains(point) else { return nil }
         return super.hitTest(point)
+    }
+
+    var debugReadout: String {
+        let glass = fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : ""
+        let overlay = fill.overlaySizeReadout.map { " overlay=\($0)" } ?? ""
+        return "arc h=\(Int(frame.height.rounded()))\(glass) cover=\(fill.coverReadout)\(overlay)"
     }
 }
 
