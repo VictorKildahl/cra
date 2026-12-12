@@ -768,6 +768,9 @@ public struct AppSettings: Codable, Equatable {
     /// click on a sidebar row that brings Cra forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
     public var switchTabsFromBehind: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Hide the tab switcher's keyboard ring" (GitHub #1526),
+    /// off by default: no yellow-and-black ring on a tab a keyboard pick brought from another space.
+    public var hideTabSwitcherRing: Bool = false
     /// Settings ▸ Tabs ▸ "Tab card on hover", Cra's own, not in Arc (after Dia), off by default: a pointer resting on a tab
     /// row opens a card beside the sidebar with the tab's full name and buttons (`TabHoverCard`).
     public var tabHoverCard: Bool = false
@@ -1441,6 +1444,7 @@ extension AppSettings {
         recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
             .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
+        hideTabSwitcherRing = try c.decodeIfPresent(Bool.self, forKey: .hideTabSwitcherRing) ?? false
         tabHoverCard = try c.decodeIfPresent(Bool.self, forKey: .tabHoverCard) ?? false
         backgroundTabsBelowCurrent = try c.decodeIfPresent(Bool.self, forKey: .backgroundTabsBelowCurrent) ?? false
         folderPreviews = try c.decodeIfPresent(Bool.self, forKey: .folderPreviews) ?? true
