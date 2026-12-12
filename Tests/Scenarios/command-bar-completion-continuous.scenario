@@ -4,7 +4,9 @@ seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"se
 seed history.json [{"url":"https://www.youtube.com/","title":"Video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":20}]
 cra://open?url=${PAGE}
 expect-log loaded 127\.0\.0\.1
-cra://commandbar?query=yo
+cra://commandbar
+wait 1
+cra://debug?commandBarEdit=yo
 wait 1
 cra://debug?commandBarEdit=u
 expect-log command bar edit: query="you" field="youtube\.com" suffix=8$
