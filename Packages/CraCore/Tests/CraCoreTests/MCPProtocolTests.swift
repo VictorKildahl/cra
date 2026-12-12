@@ -377,4 +377,24 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "status": 600]) == "status must be at most 599.")
         #expect(MCPProtocol.problem(name: "page_mock", arguments: ["tabId": "id", "action": "set", "url": "/a", "status": true]) == "status must be a whole number.")
     }
+
+    @Test func pageSnapshotOffsetSchemaAndValidation() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(props["offset"]?["type"] as? String == "integer")
+        #expect(props["offset"]?["minimum"] as? Int == 0)
+        #expect(props["offset"]?["maximum"] as? Int == 10_000_000)
+        #expect((props["offset"]?["description"] as? String)?.contains("nextOffset") == true)
+
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "offset": 0]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "offset": 600, "interactive": true, "query": "save"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "offset": 10_000_000]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": -1]) == "offset must be at least 0.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": 10_000_001]) == "offset must be at most 10000000.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": 1.5]) == "offset must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": true]) == "offset must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": "10"]) == "offset must be a whole number.")
+    }
 }
