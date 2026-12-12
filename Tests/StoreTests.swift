@@ -201,6 +201,7 @@ enum StoreTests {
             { twoUsersOfOneMacSync() },
             { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: true) },
             { syncKeepsChangesHereWhenTheOtherMacWroteFromAnOlderBundle(exchanged: false) },
+            { syncKeepsTheSelectedTodayTabInPlace() },
             { syncKeepsASplitMadeWhileTheOtherMacLooked() },
             { thinSplitsGoOnLoad() },
             { syncLeavesBlankWindowsOnTheirMac() },
@@ -9227,6 +9228,30 @@ enum StoreTests {
         macs.syncAToB()
         expect(canvas.title == "Renamed on the other Mac", "an easel open in a tab takes the change on its canvas")
         expect(before != nil && (try? Data(contentsOf: file)) == before, "and sync writes no file for it: the canvas saves it")
+    }
+
+    @MainActor
+    private static func syncKeepsTheSelectedTodayTabInPlace() {
+        let macs = EaselMacs()
+        defer { macs.done() }
+        let shared = macs.a.createTab(url: "https://example.com/shared")
+        macs.syncAToB()
+        macs.clockA.advance(by: 15)
+        macs.clockB.advance(by: 10)
+        let active = macs.a.createTab(url: "https://example.com/active", index: 0)
+        let other = macs.b.createTab(url: "https://example.com/other", index: 1)
+        macs.syncB.poll()
+        // A delayed bundle whose parents have all aged out of the first Mac's history.
+        guard var manifest = macs.manifest else { return expect(false, "the second Mac wrote a bundle") }
+        manifest.parentIDs = [UUID()]
+        macs.write(manifest)
+        macs.syncA.poll()
+        macs.syncB.poll()
+        expect(macs.a.selectedTabID == active.id, "sync keeps the current tab selected")
+        for store in [macs.a, macs.b] {
+            expect(store.item(store.focusedSpace.todayContainerID)?.children == [active.id, shared.id, other.id],
+                   "the active tab stays at the top of Today on both Macs after the round trip")
+        }
     }
 
     // promise: #921
