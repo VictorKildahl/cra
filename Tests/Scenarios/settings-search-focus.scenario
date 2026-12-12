@@ -5,7 +5,7 @@ requires screen
 env CRA_TEST_BACKGROUND=0
 env CRA_TEST_INPUT_WINDOW=front
 cra://debug?activate=1
-cra://debug?settingsPane=general
+cra://debug?settingsPane=design
 wait 1
 cra://debug?key=f,3,1048576
 cra://debug?key=p,35,0
@@ -13,11 +13,11 @@ cra://debug?key=e,14,0
 cra://debug?key=e,14,0
 cra://debug?key=k,40,0
 cra://debug?key=%0D,36,0
-expect-log settings search: showed links, lit Peek at links to other sites in every tab
-cra://debug?clickAt=663,14
+expect-log settings search: showed tabs/views, lit Peek at links to other sites in every tab
+cra://debug?clickAt=843,14
 cra://debug?key=e,14,0
 cra://debug?key=d,2,0
 cra://debug?key=g,5,0
 cra://debug?key=e,14,0
 cra://debug?key=%0D,36,0
-expect-log settings search: showed general, lit Edge to edge
+expect-log settings search: showed design/pages, lit Page edges

@@ -2,10 +2,10 @@ import CoreGraphics
 import Foundation
 
 /// The marks Discussion #1123 (Toni Biočić) proposed for where an agent works, each behind its own setting in
-/// Settings ▸ Agents, off by default (Victor, 3 Dec 2026: "it should be as settings, so users can toggle this on and
+/// Settings ▸ AI ▸ Agents, off by default (Victor, 3 Dec 2026: "it should be as settings, so users can toggle this on and
 /// off"). With every one off, Cra is as before: the face at the end of the row and on a favorite's tile.
 extension MCPAgentPresence {
-    /// Settings ▸ Agents ▸ Mark in the sidebar. The face on the row (and a favorite's tile) stays with every choice; the
+    /// Settings ▸ AI ▸ Agents ▸ Mark in the sidebar. The face on the row (and a favorite's tile) stays with every choice; the
     /// others add to it.
     public enum SidebarMark: String, CaseIterable, Sendable, Codable {
         /// The face alone, as Cra has it (Toni's A).
@@ -68,7 +68,7 @@ extension MCPAgentPresence {
         public static func stillRadius() -> CGFloat { (restRadius + peakRadius) / 2 }
     }
 
-    /// One tab an agent works in, for its card in the sidebar (Settings ▸ Agents ▸ Agent card in the sidebar): the
+    /// One tab an agent works in, for its card in the sidebar (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar): the
     /// agent's name, what the pill says it does there, and when it last did.
     public struct AgentCard: Equatable, Sendable {
         public let tab: UUID

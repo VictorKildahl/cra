@@ -371,6 +371,7 @@ enum BrowserManagerLifecycleTests {
         loadingTabCase()
         themeDataCase()
         keptLightCase()
+        keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
@@ -455,6 +456,7 @@ enum BrowserManagerLifecycleTests {
         frameLoadKeepsReadingCase()
         captureAfterAGonePageCase()
         failedReadingReadsAgainCase()
+        uncommittedLoadSkipsCapturesCase()
         pageColoursCase()
         await toolbarSampleCase()
         await toolbarLiveAppearanceCase()
@@ -1245,6 +1247,17 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    /// A target=_blank link's page is Chromium's, asked for with the referrer its click gives it; popupHostForURL puts it
+    /// in the Peek (#1545: a pinned Reddit tab's comment picture, loaded afresh by the Peek, came back as the comment).
+    // promise: #1545
+    @MainActor
+    private static func newTabLinkPageCase(_ manager: BrowserManager, _ page: CraBrowser, _ store: SidebarStore, _ observer: Observer) {
+        let peeks = observer.peekLinks.count
+        expect(!manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.count == peeks,
+               "a target=_blank link is left to Chromium, which makes its page, and no Peek loads it afresh")
+    }
+
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" (after Dia): a Shift-click the store places at the end of the page's
     /// group (SidebarStore.groupLinkClickSlot, decided by CraCore's GroupLinkClick) opens the link as a tab in that slot,
     /// behind the page, and no Peek. One it doesn't place, and a click that isn't a Shift-click, go to the Peek as before.
@@ -1270,9 +1283,10 @@ enum BrowserManagerLifecycleTests {
         let end = SidebarStore.LinkSlot(parent: UUID(), index: 4)
         store.groupLinkClick = end
         store.groupLinkClickRequests = []
-        expect(manager.browser(page, opensPeekForURL: "https://example.test/new-tab", shiftClick: false, newTab: true)
-               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/new-tab",
+        expect(manager.browser(page, opensPeekForURL: "https://example.test/plain", shiftClick: false, newTab: false)
+               && store.groupLinkClickRequests.isEmpty && observer.peekLinks.last?.url == "https://example.test/plain",
                "a click that isn't a Shift-click never asks the store, and stays the Peek's")
+        newTabLinkPageCase(manager, page, store, observer)
 
         let peeks = observer.peekLinks.count
         expect(manager.browser(page, opensPeekForURL: "https://example.test/in-group", shiftClick: true, newTab: false),
@@ -1844,6 +1858,23 @@ enum BrowserManagerLifecycleTests {
         store.settings.darkenWebsites = false
         manager.refreshKeptLight()
         expect(sheets(listed).count == 4 && !sheets(listed)[3].contains("only light"), "Dark websites off takes it off")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func keptLightSkippedWhenEngineHandlesAdaptiveDarkCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.engineHandlesAdaptiveDark = true
+        let listed = manager.ensureRuntime(for: store.createTab(url: "https://light.test/a").id)!
+        let sheets = { (rt: TabRuntime) in rt.browser.isolatedParams.filter { $0.contains("__craKeptLight") } }
+        store.settings.darkenWebsites = true
+        store.settings.keptLightHosts = ["light.test"]
+        manager.browser(listed.browser, didChangeCommittedLoad: true)
+        expect(sheets(listed).isEmpty, "engine-level adaptive dark injects no stylesheet into the page DOM")
+        expect(manager.keptLightHosts.isEmpty, "no page holds a kept-light stylesheet when the engine handles it")
+        manager.refreshKeptLight()
+        expect(sheets(listed).isEmpty, "refreshing still injects nothing")
         manager.closeAll()
     }
 
@@ -4404,6 +4435,62 @@ enum BrowserManagerLifecycleTests {
         rt.browser.setFrameLoading(false)
         expect(captures() == 1, "a failed reading is taken again at the next load end")
         rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        manager.closeAll()
+    }
+
+    // promise: #1554
+    /// An uncommitted navigation (such as an initial download or HTTP 204 response) must not invoke
+    /// `Page.captureScreenshot`, which leaves Chromium's `"Capturing"` display-sleep assertion stuck.
+    @MainActor
+    private static func uncommittedLoadSkipsCapturesCase() {
+        let clock = ManualScheduler()
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView(), clock: clock)
+        let id = store.createTab(url: "https://example.test/download.bin").id
+        let rt = manager.ensureRuntime(for: id)!
+        func captures() -> Int { rt.browser.replies.filter { $0.method == "Page.captureScreenshot" }.count }
+
+        rt.browser.hasCommittedLoad = false
+        manager.browser(rt.browser, didChangeCommittedLoad: false)
+        manager.show(id, focus: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        clock.advance(by: 3)
+        manager.captureSnapshot(id) {}
+        expect(captures() == 0 && !rt.toolbarSamplePending,
+               "an initial uncommitted load skips toolbar sampling and thumbnails")
+
+        var explicitError: String?
+        rt.browser.captureScreenshot(params: "{}") { _, error in explicitError = error }
+        expect(captures() == 0 && explicitError != nil,
+               "explicit capture rejects an uncommitted document without asking Chromium")
+
+        rt.browser.hasCommittedLoad = true
+        manager.browser(rt.browser, didChangeCommittedLoad: true)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        expect(captures() == 1, "a committed load still samples its toolbar colour")
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+
+        rt.browser.hasCommittedLoad = false
+        manager.browser(rt.browser, didChangeCommittedLoad: false)
+        rt.browser.setLoading(true)
+        rt.browser.setLoading(false)
+        clock.advance(by: 3)
+        manager.captureSnapshot(id) {}
+        expect(captures() == 0, "a subsequent uncommitted download skips automatic thumbnail and toolbar captures")
+
+        var priorDocError: String? = "unexpected"
+        rt.browser.captureScreenshot(params: "{}") { _, error in priorDocError = error }
+        expect(captures() == 1,
+               "an already-committed page still allows explicit captures after a subsequent download")
+        var queuedError: String?
+        rt.browser.captureScreenshot(params: "{}") { _, error in queuedError = error }
+        rt.browser.isClosed = true
+        rt.browser.reply(to: "Page.captureScreenshot", with: screenshot(header: (0x20, 0x30, 0x40), below: (0x20, 0x30, 0x40)))
+        expect(priorDocError == nil, "explicit capture completes cleanly once Chromium answers")
+        expect(captures() == 0 && queuedError == PageCaptureReadiness.message(for: .closed),
+               "a queued capture whose page closed while waiting fails without calling Chromium")
         manager.closeAll()
     }
 

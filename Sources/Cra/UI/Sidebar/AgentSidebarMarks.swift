@@ -1,7 +1,7 @@
 import AppKit
 import QuartzCore
 
-/// Discussion #1123's marks in the sidebar (Toni Biočić), each behind its setting in Settings ▸ Agents, off by default:
+/// Discussion #1123's marks in the sidebar (Toni Biočić), each behind its setting in Settings ▸ AI ▸ Agents, off by default:
 /// the agent's card in the player's stack (AgentCardView, its spinner an AgentRingLayer), a glow in Dia's gradient
 /// round the row (AgentRowGlowLayer, Discussion #1227) and a tint of it over the row (AgentTintLayer). The colours are the page glow's
 /// (MCPAgentPresence.PageGlow.colours); with Reduce Motion nothing in them moves (SidebarMark.moves).
@@ -206,7 +206,7 @@ final class AgentTintLayer: CALayer {
     }
 }
 
-/// The agent's card in the sidebar's player stack (Settings ▸ Agents ▸ Agent card in the sidebar, Discussion #1123): the
+/// The agent's card in the sidebar's player stack (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar, Discussion #1123): the
 /// agent's face, what its pill says it does in that tab, and a small ring in Dia's gradient that turns while it works.
 /// It shows while the agent's page isn't on screen (NowPlaying.onScreen: its pill is there then), and a click on it opens
 /// that page. Dark, as the agent's pill is, whatever the space's colours.

@@ -654,6 +654,17 @@ final class SuggestionEngine {
                             store.ranking.commandUsage[id] ?? 0))
             }
         }
+        // Arc's "Replace Pin with Current Page" (#1537): the tab in front, a pin away from its pinned page.
+        if let id = currentTabID, let tab = store.item(id)?.tab,
+           ReplacePinCommand.offered(pinned: store.isPinned(id), liveItem: tab.liveItemURL != nil, url: tab.url, savedURL: tab.savedURL) {
+            let s = nameScore(ReplacePinCommand.title, triggers: ReplacePinCommand.triggers)
+            if s > 0 {
+                let cid = ReplacePinCommand.id
+                out.append((Suggestion(id: "cmd:\(cid)", kind: .command(cid), title: ReplacePinCommand.title, subtitle: "Command",
+                                       url: nil, faviconKey: nil, symbol: ReplacePinCommand.symbol, trailing: nil, score: s),
+                            store.ranking.commandUsage[cid] ?? 0))
+            }
+        }
         for space in incognito ? [] : store.orderedSpaces {
             // Arc's "Focus on <space>", the space in a pill (CommandBarSpaceRow).
             let title = CommandBarSpaceRow.title(space: space.title)

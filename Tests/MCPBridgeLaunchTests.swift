@@ -7,10 +7,11 @@ enum MCPBridgeLaunchTests {
     static let root = URL(fileURLWithPath: CommandLine.arguments[1])
 
     static func main() {
-        let results = [bundledFrameworksLinkWeakly(), checkCatchesAStrongLink(), stampSkipsOnlyABinaryThatPassed(),
-                       failedCheckAnswersAtOnceAndTidiesItsReport(), checkTellsTheBridgeNotToOpenCra()]
+        let results = [bundledFrameworksLinkWeakly(), cefBridgeLinksWeakly(), checkCatchesAStrongLink(),
+                       stampSkipsOnlyABinaryThatPassed(), failedCheckAnswersAtOnceAndTidiesItsReport(),
+                       checkTellsTheBridgeNotToOpenCra()]
         guard results.allSatisfy({ $0 }) else { exit(1) }
-        print("MCP bridge launch: 5 checks passed")
+        print("MCP bridge launch: \(results.count) checks passed")
     }
 
     // promise: crash-mcp-bridge-sandboxed-launch
@@ -28,6 +29,50 @@ enum MCPBridgeLaunchTests {
         }
         for flag in strong where package.contains(flag) {
             print("FAIL: Package.swift still links strongly: \(flag)"); return false
+        }
+        return true
+    }
+
+    // promise: crash-mcp-bridge-sandboxed-launch
+    /// The CEF build runs the same stdio bridge. Only its helper needs CEF at launch.
+    static func cefBridgeLinksWeakly() -> Bool {
+        // Ask SwiftPM for the CEF targets. A flag in a comment or in the other engine cannot satisfy the test.
+        let packageDump = run("/usr/bin/env", ["CRA_ENGINE=cef", "/usr/bin/xcrun", "swift", "package",
+                                               "--package-path", root.path, "dump-package"], mergeStderr: false)
+        guard packageDump.status == 0 else {
+            print("FAIL: swift package dump-package for CEF exited with \(packageDump.status)"); return false
+        }
+        struct Manifest: Decodable {
+            struct Target: Decodable {
+                let name: String
+                let settings: [Setting]
+            }
+            struct Setting: Decodable {
+                struct Kind: Decodable { let unsafeFlags: [String: [String]]? }
+                let tool: String
+                let kind: Kind
+            }
+            let targets: [Target]
+
+            func linkerFlags(for name: String) -> [String] {
+                let settings = targets.first { $0.name == name }?.settings ?? []
+                return settings.filter { $0.tool == "linker" }.flatMap { $0.kind.unsafeFlags?.values.first ?? [] }
+            }
+        }
+        let manifest: Manifest
+        do { manifest = try JSONDecoder().decode(Manifest.self, from: Data(packageDump.output.utf8)) }
+        catch { print("FAIL: cannot read the CEF targets from SwiftPM: \(error)"); return false }
+
+        let bridge = manifest.linkerFlags(for: "CraCEF")
+        let framework = "Chromium Embedded Framework"
+        guard bridge.contains(["-Xlinker", "-weak_framework", "-Xlinker", framework]),
+              !bridge.contains(["-needed_framework", "-Xlinker", framework]) else {
+            print("FAIL: the CEF build must link Chromium Embedded Framework weakly for Cra --mcp"); return false
+        }
+        let helper = manifest.linkerFlags(for: "CraHelper")
+        let stub = root.resolvingSymlinksInPath().appendingPathComponent("Sources/CraHelper/ChromiumEmbeddedFramework.tbd")
+        guard helper.contains(["-Xlinker", "-needed_library", "-Xlinker", stub.path]) else {
+            print("FAIL: CraHelper must still load Chromium Embedded Framework at launch"); return false
         }
         return true
     }
@@ -75,6 +120,28 @@ enum MCPBridgeLaunchTests {
         return true
     }
 
+    /// Both the stamp and no-open checks exercise the same bridge. The stamp probe also
+    /// links a framework for the browser path so the check can distinguish the two binaries.
+    static func writeBridgeProbe(to main: URL) throws {
+        try """
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+        #ifdef PROBE_FRAMEWORK
+        int probe_value(void);
+        #else
+        static int probe_value(void) { return 0; }
+        #endif
+        int main(int argc, char **argv) {
+            const char *told = getenv("CRA_MCP_NO_OPEN");
+            if (argc != 3 || strcmp(argv[1], "--mcp") != 0) return probe_value();
+            if (!told || strcmp(told, "1") != 0) { fputs("would open Cra\\n", stderr); return 4; }
+            fputs("Cra MCP is unavailable.\\n", stderr);
+            return 1;
+        }
+        """.write(to: main, atomically: true, encoding: .utf8)
+    }
+
     /// scripts/build.sh passes --stamp so that a build with nothing changed doesn't launch the same Cra again (that
     /// launch was about 2 s of its 9, macOS scanning the new copy first). The stamp holds what already passed, keyed on
     /// the binary's bytes: the same binary is skipped, a different one is launched, and one that fails isn't recorded.
@@ -88,21 +155,13 @@ enum MCPBridgeLaunchTests {
         try? FileManager.default.createDirectory(atPath: (exe as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         let lib = dir.appendingPathComponent("probe.c"), main = dir.appendingPathComponent("main.c")
         try? "int probe_value(void) { return 0; }\n".write(to: lib, atomically: true, encoding: .utf8)
-        try? """
-        #include <stdio.h>
-        #include <string.h>
-        int probe_value(void);
-        int main(int argc, char **argv) {
-            if (argc == 3 && strcmp(argv[1], "--mcp") == 0) { fputs("Cra MCP is unavailable.\\n", stderr); return 1; }
-            return probe_value();
-        }
-        """.write(to: main, atomically: true, encoding: .utf8)
+        do { try writeBridgeProbe(to: main) } catch { print("FAIL: cannot write bridge probe: \(error)"); return false }
         guard run("/usr/bin/xcrun", ["clang", "-dynamiclib", lib.path, "-install_name", "@rpath/Probe.framework/Probe",
                                      "-o", frameworks.appendingPathComponent("Probe").path]).status == 0 else {
             print("FAIL: the stamp probe framework didn't build"); return false
         }
         func link(_ flag: String) -> Bool {
-            run("/usr/bin/xcrun", ["clang", main.path, "-F", frameworks.deletingLastPathComponent().path, flag, "Probe",
+            run("/usr/bin/xcrun", ["clang", "-DPROBE_FRAMEWORK", main.path, "-F", frameworks.deletingLastPathComponent().path, flag, "Probe",
                                    "-Wl,-rpath,@executable_path/../Frameworks", "-o", exe]).status == 0
         }
         let check = root.appendingPathComponent("scripts/check-mcp-bridge-launch.sh").path
@@ -193,18 +252,7 @@ enum MCPBridgeLaunchTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let main = dir.appendingPathComponent("main.c"), exe = dir.appendingPathComponent("CraMCPNoOpenProbe").path
-        try? """
-        #include <stdio.h>
-        #include <stdlib.h>
-        #include <string.h>
-        int main(int argc, char **argv) {
-            const char *told = getenv("CRA_MCP_NO_OPEN");
-            if (argc != 3 || strcmp(argv[1], "--mcp") != 0) return 0;
-            if (!told || strcmp(told, "1") != 0) { fputs("would open Cra\\n", stderr); return 4; }
-            fputs("Cra MCP is unavailable.\\n", stderr);
-            return 1;
-        }
-        """.write(to: main, atomically: true, encoding: .utf8)
+        do { try writeBridgeProbe(to: main) } catch { print("FAIL: cannot write bridge probe: \(error)"); return false }
         guard run("/usr/bin/xcrun", ["clang", main.path, "-o", exe]).status == 0 else {
             print("FAIL: the no-open probe didn't build"); return false
         }
@@ -215,13 +263,13 @@ enum MCPBridgeLaunchTests {
         return true
     }
 
-    static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String) {
+    static func run(_ path: String, _ arguments: [String], mergeStderr: Bool = true) -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = pipe
+        if mergeStderr { process.standardError = pipe }
         do { try process.run() } catch { return (-1, "\(error)") }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()

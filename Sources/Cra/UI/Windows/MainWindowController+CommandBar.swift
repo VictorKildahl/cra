@@ -37,7 +37,7 @@ extension MainWindowController {
         }
         // Settings ▸ Tabs ▸ "New tab opens": Home Page makes a New Tab that shows the home page, and the bar opens on its
         // box once it is on screen.
-        let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown, onTab: selectedTabID != nil,
+        let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
                                      forGroup: group != nil, standalone: isStandalone)
         if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
             // A bar open elsewhere goes first: what's asked of the new one (a ChatGPT scope, a query) waits for it.
@@ -59,8 +59,8 @@ extension MainWindowController {
         commandBarOverDeveloperBar = ToolbarAddressPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
                                                                barShown: devBar != nil, developer: devBar?.developer == true,
                                                                enabled: store.settings.suggestionsUnderToolbarAddress)
-        // On the home page the bar opens on its box (CraCore HomePage), except from the sidebar's address, and except ⌘T on a
-        // New Tab after Settings went to Command Bar: Arc's bar over it (the page's own box and keys still open its search).
+        // On the home page the bar opens on its box (CraCore HomePage), except from the sidebar's address, and except ⌘T from
+        // a folder's + row: Arc's bar over it (the page's own box and keys still open its search).
         let arcBarOverPage = mode == .newTab && !homeSearchFromPage && newTab == .bar
         commandBarOnHome = homeShown && !fromSidebarAddress && !commandBarOverDeveloperBar && homePage.boxOnScreen != nil && !arcBarOverPage
         // One presentation at a time. The panel takes over from the page's own search when that is open: left open, the
@@ -505,7 +505,7 @@ extension MainWindowController {
         toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
     }
 
-    /// Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),
+    /// Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" (MCPServer.pillPerPage, Discussion #1123),
     /// off by default: one pill per window (#579), its face over the other tabs.
     var agentPillPerPage: Bool { MCPServer.shared.pillPerPage }
 }

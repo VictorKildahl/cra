@@ -23,3 +23,35 @@ public enum TabSwitcherKeys {
         }
     }
 }
+
+/// Which tabs the tab switcher lists. Arc's ⌃Tab (measured on 1.177, 12 Dec 2026, #1526) lists recent tabs from every
+/// space and goes to the one picked, changing space when it has to. Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the
+/// current Space" (`AppSettings.recentTabsInCurrentSpace`) keeps it to the space on screen, as Cra's ⌃Tab did before.
+/// ⌃⌥Tab (#467, not in Arc) always lists every space's, each card naming its space.
+public enum TabSwitcherScope {
+    /// Whether the switcher for `action` lists every space's recent tabs.
+    public static func allSpaces(action: String, inCurrentSpace: Bool) -> Bool {
+        switch action {
+        case "recentTabAllSpaces", "recentTabAllSpacesBackward": return true
+        default: return !inCurrentSpace
+        }
+    }
+    /// Whether its cards name their space: only ⌃⌥Tab's do. Arc's ⌃Tab cards show the page alone.
+    public static func labelsSpaces(action: String) -> Bool {
+        action == "recentTabAllSpaces" || action == "recentTabAllSpacesBackward"
+    }
+}
+
+/// Arc's keyboard ring (systemYellow under black dashes) marks a tab the keyboard picked when showing it took a change
+/// of space (GitHub #12), but not one the tab switcher picked: Arc 1.177's ⌃Tab goes to a tab in another space and
+/// shows it only as selected (#1526, measured 12 Dec 2026). Tabs & Links ▸ Behavior ▸ "Ring tabs the tab switcher
+/// brings from another Space" (`AppSettings.tabSwitcherRingsAcrossSpaces`) brings the ring back for those picks, as
+/// Cra drew it before. A click in the sidebar takes the ring away.
+public enum TabSwitcherRing {
+    /// A switcher pick is ringed only when it changed space and the setting asks for it.
+    public static func rings(changedSpace: Bool, ringsAcrossSpaces: Bool) -> Bool { ringsAcrossSpaces && changedSpace }
+    /// The ring stays on a tab only while that tab is the selected one: ⌃Tab, ⌘1 or anything else that selects
+    /// another tab takes it away, so none is left behind on the tab the keys came from (#1526). A folder the command
+    /// bar revealed is never selected, so its ring stays until a click.
+    public static func stays(on ringed: UUID, isTab: Bool, selected: UUID?) -> Bool { !isTab || ringed == selected }
+}

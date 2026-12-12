@@ -1,0 +1,39 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -4236,6 +4236,10 @@
+               : blink::mojom::PreferredColorScheme::kLight;
+     }
+   }
++  if (cra::g_adaptive_dark_web_content &&
++      cra::g_adaptive_dark_web_content(web_contents)) {
++    preferred_color_scheme = blink::mojom::PreferredColorScheme::kDark;
++  }
+   return {preferred_color_scheme, preferred_root_scrollbar_color_scheme};
+ }
+ 
+@@ -5160,6 +5164,11 @@
+ 
+   web_prefs->is_xslt_deprecation_banner_suppressed =
+       prefs->GetBoolean(prefs::kXSLTDeprecationBannerSuppressed);
++
++  if (cra::g_adaptive_dark_web_content) {
++    web_prefs->force_dark_mode_enabled =
++        cra::g_adaptive_dark_web_content(web_contents);
++  }
+ }
+ 
+ bool ChromeContentBrowserClientParts::OverrideWebPreferencesAfterNavigation(
+@@ -5248,6 +5257,12 @@
+       web_prefs->preferred_color_scheme != old_preferred_color_scheme ||
+       web_prefs->preferred_root_scrollbar_color_scheme !=
+           old_preferred_root_scrollbar_color_scheme;
++
++  if (cra::g_adaptive_dark_web_content) {
++    const bool adaptive_dark = cra::g_adaptive_dark_web_content(web_contents);
++    prefs_changed |= web_prefs->force_dark_mode_enabled != adaptive_dark;
++    web_prefs->force_dark_mode_enabled = adaptive_dark;
++  }
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   if (auto* theme_client =

@@ -15,5 +15,6 @@
   "lingerSeconds" : 10,
   "pageGlow" : false,
   "pillPerPage" : false,
+  "showsWork" : false,
   "sidebarMark" : "glow"
 }

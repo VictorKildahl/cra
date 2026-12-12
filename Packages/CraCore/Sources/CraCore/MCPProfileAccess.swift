@@ -1,6 +1,6 @@
 import Foundation
 
-/// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183): which browser profiles local agents may use. All
+/// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183): which browser profiles local agents may use. All
 /// profiles, the default, is how agents always worked, and covers profiles added later. Unchecked, each profile has its
 /// own box and only the checked ones count: an agent then sees no tab, space, history entry or site note of another
 /// profile, can't act in one, and new profiles start unchecked. Profiles are keyed as history keys them
@@ -118,7 +118,7 @@ public enum MCPNotesLocation: Equatable, Sendable {
 }
 
 extension MCPSettings {
-    /// Settings ▸ Agents ▸ Profiles agents can access in mcp.json: `profiles` lists the checked profiles, absent for All
+    /// Settings ▸ AI ▸ Agents ▸ Profiles agents can access in mcp.json: `profiles` lists the checked profiles, absent for All
     /// profiles (every mcp.json from before Discussion #1183); `rememberedProfiles` is the selection All profiles
     /// replaced. A `profiles` that isn't a list of keys gives agents no profile until the user checks one: a file damaged
     /// by hand or by another app must not open up profiles the user had closed.

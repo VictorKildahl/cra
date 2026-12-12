@@ -1,7 +1,7 @@
 import AppKit
 
 /// The divider between two panes (Arc: SplitViewDraggerHandleView). Sits in the
-/// gap, shows a pill while hovered or dragged, resizes with a pan and resets
+/// gap, shows a pill that brightens while hovered or dragged, resizes with a pan and resets
 /// to equal widths on a double-click.
 final class SplitDraggerHandleView: NSView {
     var orientation: SplitOrientation = .horizontal { didSet { needsLayout = true; window?.invalidateCursorRects(for: self) } }
@@ -18,13 +18,12 @@ final class SplitDraggerHandleView: NSView {
     private var dragging = false
     private(set) var hovered = false
 
+    /// The space is dark: Arc's pill is a little stronger there (SplitPaneLook.pillWhite).
+    var darkSpace = false { didSet { if darkSpace != oldValue { refreshPill() } } }
+
     enum Style {
-        /// Measured on Arc 1.170: a 4 pt wide pill, 10 pt shorter than the gap on each end is far too long;
-        /// Arc shows a short centred capsule.
-        static let pillThickness: CGFloat = 4
-        static let pillLength: CGFloat = 36
-        static let pillColor = NSColor(white: 0, alpha: 0.28)
-        static let pillHighlightColor = NSColor(white: 0, alpha: 0.45)
+        static let pillThickness = CGFloat(SplitPaneLook.pillThickness)
+        static let pillLength = CGFloat(SplitPaneLook.pillLength)
         static let fade: TimeInterval = 0.12
     }
 
@@ -32,9 +31,9 @@ final class SplitDraggerHandleView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         pill.wantsLayer = true
-        pill.layer?.backgroundColor = Style.pillColor.cgColor
+        pill.layer?.backgroundColor = NSColor.white.cgColor
         pill.layer?.cornerRadius = Style.pillThickness / 2
-        pill.alphaValue = 0
+        pill.alphaValue = CGFloat(SplitPaneLook.pillWhite(darkSpace: darkSpace, hovered: false))
         addSubview(pill)
     }
 
@@ -100,15 +99,25 @@ final class SplitDraggerHandleView: NSView {
         super.viewWillMove(toWindow: newWindow)
     }
 
-    /// Observed on Arc 1.170: hovering the gap shows nothing; the gap only
-    /// changes the cursor. The pill is shown while dragging.
+    /// Arc 1.177 (#1521): the pill shows all the time, faint, and brightens while the pointer is on the gap
+    /// or drags it. (Arc 1.170 was noted showing it only while dragging.)
     private func refreshPill() {
-        let visible = dragging
+        let alpha = CGFloat(SplitPaneLook.pillWhite(darkSpace: darkSpace, hovered: hovered || dragging))
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = Style.fade
-            pill.animator().alphaValue = visible ? 1 : 0
+            pill.animator().alphaValue = alpha
         }
-        pill.layer?.backgroundColor = (dragging ? Style.pillHighlightColor : Style.pillColor).cgColor
+    }
+
+    /// `cra://debug?splitLook&pillHover=1`: the pill as the pointer on the gap shows it, without a pointer.
+    func showHover(_ on: Bool) {
+        hovered = on
+        refreshPill()
+    }
+
+    /// What the pill shows: its size and white, for `cra://debug?splitLook`.
+    var pillReadout: String {
+        String(format: "pill=%.0fx%.0f white=%.2f", pill.frame.width, pill.frame.height, pill.alphaValue)
     }
 
     override func mouseDown(with event: NSEvent) {

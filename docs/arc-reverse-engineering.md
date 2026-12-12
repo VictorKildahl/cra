@@ -29,7 +29,7 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   - itemContainer { containerType: topApps{profile} | spaceItems{spaceID} }
   - [O strings only] easel, splitView, arcDocument, tabGroup also exist.
 - [O] Favorites = the "topApps" container, one per profile, shared by all spaces (StorableSidebar.topAppsContainerIDs).
-  Cra keeps favorites per space by default; Settings ▸ Tabs ▸ "Share Favorites across Spaces with the same profile"
+  Cra keeps favorites per space by default; Settings ▸ Tabs & Links ▸ Behavior ▸ "Share Favorites across Spaces with the same profile"
   (#154) does it Arc's way (see "Favorites per profile").
 - [O] Every space owns one pinned container and one unpinned ("Today") container; ordering = childrenIds; folders nest via parentID.
 - [O] A pinned tab keeps savedURL/savedTitle as its home; strings: resetTab, resetCurrentTab, replacePinnedTab,
@@ -536,6 +536,13 @@ No decompiler, so property names and types are observed; the algorithms are infe
   `SplitViewBottomDraggerHandleView` for vertical layouts adds `handle: .dragger | .scrimLoader` and
   `isContentBelowLoading` (the handle doubles as a loading scrim). ARCUI ships a plain
   `SplitViewControllerDefaultDraggerHandleView`.
+- [O] Arc 1.177 (offline, 2x window captures, Victor's light yellow space and JYSK's dark theme, 11 Dec 2026, #1521
+  #1522): the vertical divider's pill is 2 × 24 pt, centred in the 10 pt gap, shown at rest as white 18 % (light) /
+  22 % (dark) and 40 % / 53 % with the pointer on the gap. The focused pane of a split on a dark space has a white
+  glow round its card outside the ring: a Gaussian edge of 50 % with a sigma of about 8 pt (0.24 at 1 px, 0.20 at
+  2 pt, 0.145 at 5 pt, 0.09 at 8.5 pt over the window's background); the light space shows none. Cra:
+  SplitPaneLook, PageMargin.splitGap (the gap follows Cra's margin setting, which Arc doesn't have),
+  CardShadowView.Look.glow.
 
 ### Drag and drop (how a split is created with the mouse)
 - [O] `SplitViewController` is both `NSDraggingSource` and `NSDraggingDestination` (draggingEntered/Updated/
@@ -2695,6 +2702,15 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
 
 - **List:** the focused space's tabs by `timeLastActiveAt`, newest first (checked against StorableSidebar.json: the
   JYSK space's top four plus one more JYSK tab, skipping a newer one in another space). The current tab is card 0.
+- **Arc 1.177 crosses spaces** ([O live] 12 Dec 2026, #1526, Victor's Arc, Victor and JYSK spaces; first seen in a
+  contributor's recording, PR #1561). With a new tab on example.com in Victor, then one on example.org in JYSK, then
+  Spaces ▸ Victor, one ⌃Tab (posted to Arc's process) went straight to the example.org tab and the sidebar changed to
+  JYSK. The tab it landed on showed only Arc's normal selection, no keyboard ring, both with ⌃ still held and after
+  its release. The contributor's recording shows the same both ways, and its cards name no space. So since 1.170 Arc's
+  ⌃Tab lists recent tabs from every space. Going back with Spaces ▸ Victor did draw the dashed keyboard ring on that
+  space's selected tab, but that tab had just been opened with File ▸ New Tab…, so which of the two rang it wasn't
+  separated (#12's ring is unchanged in Cra). Cra: `TabSwitcherScope` and `TabSwitcherRing`, with
+  Tabs & Links ▸ Behavior switches for the 1.170 behaviour; scenario `tab-switcher-across-spaces-as-arc`.
 - **A tab opened in the background** (⌘-click) is card 1 at once: ⌃Tab goes to it and a second tap comes back
   ([O live] contributor, PR #394, 12 Nov 2026). Arc's StorableSidebar.json agrees that `timeLastActiveAt` is set when
   a tab is created: tabs there carry it equal to `createdAt` to the microsecond. Cra stamps a tab opened with
@@ -2814,6 +2830,16 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   (the window got the press, the gesture never began), so spaces needed a double click. Verified on a renamed test
   bundle with real HID clicks: five clicks in a row each switch, a shaky click switches, a release off the cell
   doesn't, a reorder is saved, the window never moves from the strip, and a drag on empty sidebar background does.
+
+### Space dock icon fade on release (Arc 1.177.0, 12 Dec 2026, 1x and 2x windows)
+
+- [O live] A focused Arc window accepted phased horizontal scroll events posted through the HID event tap with
+  the pointer over the sidebar. Arc and Cra received the same samples on the same display. The captures were
+  aligned at release and the incoming icon's contrast was measured relative to its two resting states.
+- After a full swipe the icons were near their resting contrast before release. On a short flick (about 62 ms
+  of input), Arc continued the transfer after release. The incoming icon reached about 25% of its contrast
+  change 63 ms after lift and about 75% after 121 ms in the 2x recording. The same continuation was visible
+  for quick flicks in both directions in the 1x captures.
 
 ## Library (Arc 1.170, 27 Oct 2026, AX tree + window captures + 60 fps app-only recording + Swift metadata)
 
@@ -4710,7 +4736,7 @@ Apple Intelligence is on, so it's free and nothing leaves the Mac).
   that group where new tabs go, its top, while "Open background tabs below the current tab" is off; it went to the top
   of Today before, out of the group. Arc opens a link's tab right below its source (#532), so it stays in the group
   there too. `LinkTabPlacement.inTabGroup`, scenario `tidy-group-links`.
-  With Settings ▸ Tabs ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
+  With Settings ▸ Design ▸ Sidebar ▸ "Open folders on cards" on (Cra's own, after Dia, 2 Dec 2026) a link behind the page goes into
   any group in Today it came from, a group a person made or a ⌘-click group too, at any depth, as Dia opens it: its top
   or its end, as "New tabs at the top" says; `LinkTabPlacement.inGroup`, scenario `tab-group-link-end`.
 - [?] Not seen: Arc's real grouping (the server is gone), what Arc does with a model answer naming an existing
@@ -5027,9 +5053,11 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
 - [O live] Incognito (#620): an offline Arc on a fake home, every space on "Profile 2", each profile's Chromium
   `download.default_directory` its own folder. File ▸ New Incognito Window from that space, then a file:// zip:
   it landed in Profile 2's folder. Arc's incognito window is the incognito side of the opening space's profile.
-- [U] Swiping between spaces (#613): synthesized two-finger scroll events (phases and momentum, posted to the app
-  or through the HID tap with the pointer over the sidebar) don't switch Arc's space, nor did ⌘⌥→ posted to it;
-  Arc's swipe needs a real trackpad. Not measured.
+- [U] Swiping between spaces (#613): in that test, synthesized two-finger scroll events (phases and momentum,
+  posted to the app or through the HID tap with the pointer over the sidebar) did not switch spaces. A posted
+  ⌘⌥→ did not switch spaces either.
+  See [Space dock icon fade on release](#space-dock-icon-fade-on-release-arc-11770-12-dec-2026-1x-and-2x-windows)
+  for the later focused-window test on Arc 1.177.0.
 
 ## Editor gradients over a backdrop (Arc 1.174, 20 Nov 2026, #596 #643, offline Arc on a fake home)
 

@@ -1,0 +1,96 @@
+# promise: #1546
+# A hover shade follows where the pointer is when the interface moves under it while it rests (EzraNz, #1546). AppKit
+# sends no mouseExited when a view moves from under a resting pointer, nor a mouseEntered when one moves under it, and a
+# tracking area rebuilt with the pointer inside never sent its mouseExited: the sidebar's toggle kept its shade after
+# its click slid the sidebar away, and every Library ▸ Archive row that scrolled past the pointer kept one. The pointer
+# here is the scenario's (hoverPointer), so the real one never moves.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1100x520
+cra://open?url=${PAGE}?n=hover
+expect-log n=hover HTTP
+wait 2
+
+# The pointer rests on the sidebar's toggle; its click (⌘S alike) slides the sidebar away and back under it. Before, the
+# sidebar's header kept its shade, off screen, once it had slid away.
+cra://debug?hoverPointer=95,24
+cra://debug?hovered=on-toggle
+expect-log hovered on-toggle: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,24$
+cra://action/toggleSidebar
+wait 2
+cra://debug?hovered=slid-away
+expect-log hovered slid-away: none$
+cra://action/toggleSidebar
+wait 2
+cra://debug?hovered=slid-back
+expect-log hovered slid-back: SidebarTopBarView@164,45 \| SidebarGlyphButton@95,24$
+
+# Library ▸ Archive, the pointer resting on a row as the list scrolls two rows: only the row under it has a shade.
+cra://debug?hoverPointer=real
+cra://open?url=${PAGE}?n=arch1
+wait 0.5
+cra://open?url=${PAGE}?n=arch2
+wait 0.5
+cra://open?url=${PAGE}?n=arch3
+wait 0.5
+cra://open?url=${PAGE}?n=arch4
+wait 0.5
+cra://open?url=${PAGE}?n=arch5
+wait 0.5
+cra://open?url=${PAGE}?n=arch6
+wait 0.5
+cra://open?url=${PAGE}?n=arch7
+wait 0.5
+cra://open?url=${PAGE}?n=arch8
+wait 0.5
+cra://open?url=${PAGE}?n=arch9
+wait 0.5
+cra://open?url=${PAGE}?n=arch10
+wait 0.5
+cra://open?url=${PAGE}?n=arch11
+wait 0.5
+cra://open?url=${PAGE}?n=arch12
+wait 0.5
+wait 2
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://action/closeTab
+wait 0.4
+cra://open?url=${PAGE}?n=stay
+wait 1
+cra://action/showArchive
+wait 2
+cra://debug?hoverPointer=150,200
+cra://debug?hovered=archive
+expect-log hovered archive: LibraryItemCell@[0-9]+,226$
+cra://debug?libraryScroll=112
+wait 1
+expect-log library scroll: 112
+cra://debug?hovered=scrolled
+expect-log hovered scrolled: LibraryItemCell@[0-9]+,226$
+cra://debug?libraryScroll=-56
+wait 1
+cra://debug?hovered=back-one
+expect-log hovered back-one: LibraryItemCell@[0-9]+,226$
+cra://debug?hoverPointer=real
+reject-log fault:

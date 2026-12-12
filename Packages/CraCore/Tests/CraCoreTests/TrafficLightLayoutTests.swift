@@ -105,4 +105,22 @@ struct WindowButtonsAfterFullScreenTests {
         #expect(TrafficLightLayout.setsWindowButtons(hidden: true, applied: false, fullScreenChanged: false))
         #expect(TrafficLightLayout.setsWindowButtons(hidden: false, applied: true, fullScreenChanged: false))
     }
+
+    /// The red close button looked smaller than the other two on macOS 27 (beOne61, #1548): Cra draws none of them,
+    /// AppKit does, and they stay three equal discs, the same size on one row, evenly spaced and equally opaque. What
+    /// made the red one look smaller is macOS 27's light rim, which on a mid-light sidebar is the background's own
+    /// lightness on red only.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1548"))
+    func theThreeLightsAreEqualDiscs() {
+        let tahoe = [TrafficLightLayout.Light(x: 13, y: 9, width: 14, height: 14, alpha: 1),
+                     .init(x: 36, y: 9, width: 14, height: 14, alpha: 1), .init(x: 59, y: 9, width: 14, height: 14, alpha: 1)]
+        #expect(TrafficLightLayout.equalDiscs(tahoe))
+        var smaller = tahoe; smaller[0] = .init(x: 14, y: 10, width: 12, height: 12, alpha: 1)
+        #expect(!TrafficLightLayout.equalDiscs(smaller))
+        var faded = tahoe; faded[0].alpha = 0.8
+        #expect(!TrafficLightLayout.equalDiscs(faded))
+        var off = tahoe; off[0].x = 11
+        #expect(!TrafficLightLayout.equalDiscs(off))
+        #expect(!TrafficLightLayout.equalDiscs(Array(tahoe.prefix(2))))
+    }
 }

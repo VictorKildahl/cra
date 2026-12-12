@@ -61,7 +61,7 @@ url = f"http://127.0.0.1:{server.server_port}/"
 # A home whose cra is installed from an older place: Cra brings its own files up to date at launch and leaves the rest.
 home = folder / "home"
 (home / ".local/bin").mkdir(parents=True)
-(home / ".local/bin/cra").write_text("#!/bin/sh\n# Written by Cra (Settings ▸ Agents ▸ Command line). Cra rewrites this file.\nexec '/Volumes/Old/Cra.app/Contents/MacOS/Cra' --cli \"$@\"\n")
+(home / ".local/bin/cra").write_text("#!/bin/sh\n# Written by Cra (Settings ▸ AI ▸ Agents ▸ Command line). Cra rewrites this file.\nexec '/Volumes/Old/Cra.app/Contents/MacOS/Cra' --cli \"$@\"\n")
 (home / ".claude/skills/cra").mkdir(parents=True)
 (home / ".claude/skills/cra/SKILL.md").write_text("---\nname: cra\n---\n<!-- Written by Cra. old version -->\n")
 (home / ".cursor/skills/cra").mkdir(parents=True)

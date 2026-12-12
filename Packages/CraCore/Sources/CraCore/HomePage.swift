@@ -111,17 +111,27 @@ public struct DefaultBrowserTrial: Codable, Equatable, Sendable {
     }
 }
 
-/// Cra's home page (Victor, 4 Dec 2026, after Dia's new tab page): a window with nothing to show draws its card with
-/// the Cra mark, a search box and the sites visited most in the space's profile, where Arc leaves the card blank.
+/// Cra's home page (Victor, 4 Dec 2026, after Dia's new tab page): with New tab opens ▸ Home Page, a window with nothing
+/// to show draws its card with the Cra mark, a search box and the sites added to it. With Command Bar, Arc's default,
+/// everything is as in Arc: the card stays blank and ⌘T is Arc's bar over it (Victor, 12 Dec 2026, after ikoshura on
+/// Discord: ⌘T in a window with no tab opened the page's search, not the bar).
 /// The search box is the ⌘T bar at rest: a click or ⌘T opens the real bar on it, field over field, so it searches,
 /// switches tabs and runs commands as the bar does. Nothing on it is a web page, and nothing leaves the Mac.
 public enum HomePage {
-    /// Whether the window's card shows the home page: a window with no tab selected (`noTab`, an empty space or the
-    /// last tab closed), or a lone tab with no page (`emptyTab`, the New Tab ⌘T makes). A split's empty pane keeps
-    /// Arc's bar over the pane: the page is for a whole card.
-    public static func shows(panes: Int, noTab: Bool, emptyTab: Bool, inSplit: Bool) -> Bool {
+    /// Whether the window's card shows the home page: only with New tab opens ▸ Home Page (`opens`), on a window with no
+    /// tab selected (`noTab`, an empty space or the last tab closed), or a lone tab with no page (`emptyTab`, the New Tab
+    /// ⌘T makes). A split's empty pane keeps Arc's bar over the pane: the page is for a whole card. With Command Bar the
+    /// card stays Arc's blank one (Victor, 12 Dec 2026).
+    public static func shows(opens: NewTabOpens, panes: Int, noTab: Bool, emptyTab: Bool, inSplit: Bool) -> Bool {
+        guard opens == .homePage else { return false }
         if noTab { return panes == 0 }
         return panes == 1 && emptyTab && !inSplit
+    }
+
+    /// A window with no tab shows the home page rather than standing blank: with New tab opens ▸ Home Page. The sidebar
+    /// isn't held open over it then (SidebarPresentation, GitHub #1569).
+    public static func fillsEmptyWindow(opens: NewTabOpens) -> Bool {
+        shows(opens: opens, panes: 0, noTab: true, emptyTab: false, inSplit: false)
     }
 
     /// Add Website… and a card's Edit…: what was typed in the address field as a card, its page kept as typed
@@ -141,7 +151,10 @@ public enum HomePage {
     }
 
     /// A New Tab's row in the sidebar wears the Cra mark where a page's favicon goes, unless it was given an icon of its own.
-    public static func rowShowsMark(emptyTab: Bool, customIcon: Bool) -> Bool { emptyTab && !customIcon }
+    /// With Command Bar there is no home page, and the row looks as it does in Arc.
+    public static func rowShowsMark(opens: NewTabOpens, emptyTab: Bool, customIcon: Bool) -> Bool {
+        opens == .homePage && emptyTab && !customIcon
+    }
 
     /// That mark in one colour, the row's icon colour: each segment (HomeMark.segments order, foot first) at this share
     /// of it, the top lightest, so it reads as one shape lit from above whatever the space's colour.
@@ -161,13 +174,12 @@ public enum HomePage {
     /// - Parameters:
     ///   - forGroup: a folder's + row asked for the tab at its end (Open folders on cards); that one stays Arc's bar.
     ///   - standalone: an incognito or Blank Window: its ⌘T stays the bar; on its empty card the bar opens on the box.
-    ///   - onTab: the page shows on a tab (a New Tab), not on a window with no tab. With Command Bar chosen since it opened,
-    ///     ⌘T there is Arc's bar over it (Victor, 11 Dec 2026), and what it opens fills that New Tab.
-    public static func newTab(opens: NewTabOpens, homeShown: Bool, onTab: Bool = false, forGroup: Bool,
-                              standalone: Bool = false) -> NewTab {
-        guard !forGroup else { return .bar }
-        if homeShown { return onTab && opens == .commandBar ? .bar : .barOnHome }
-        return opens == .homePage && !standalone ? .homeTab : .bar
+    /// With Command Bar it is always Arc's bar, also over a window with no tab or a New Tab left from Home Page: the page
+    /// isn't shown then (`shows`), and what the bar opens fills that New Tab (Victor, 12 Dec 2026).
+    public static func newTab(opens: NewTabOpens, homeShown: Bool, forGroup: Bool, standalone: Bool = false) -> NewTab {
+        guard opens == .homePage, !forGroup else { return .bar }
+        if homeShown { return .barOnHome }
+        return standalone ? .bar : .homeTab
     }
 
     /// Escape in the bar of a New Tab with nothing typed closes the tab and goes back to the one before it, so ⌘T then

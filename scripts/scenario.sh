@@ -425,6 +425,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        # /picture: a picture host as Reddit's preview.redd.it is (#1545): asked with the page it was clicked on as the
+        # referrer, the picture; asked with none (an address loaded afresh), a redirect to the comment it's in.
+        if self.path.startswith("/picture"):
+            ref = self.headers.get("Referer", "")
+            print(f"picture: referred by {ref}" if ref else "picture: no referrer", flush=True)
+            if not ref:
+                self.send_response(302)
+                self.send_header("Location", "/page.html?n=comment-page")
+                self.end_headers()
+                return
+            body = b"<title>the picture</title><img alt=picture>"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         # /fresh: a page that changes on the server, as an inbox does, that browsers keep but must ask about again
         # (no-cache): titled with how many times the server has answered it, so a scenario sees whether a page
         # came from the server or from the cache; tall enough to scroll.

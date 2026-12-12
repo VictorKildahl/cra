@@ -1,4 +1,4 @@
-# Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123; off, #579's look,
+# Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" on (Discussion #1123; off, #579's look,
 # agent-pill-follows-tab): an agent's pill sits over a tab it works in, with that tab's
 # own last step, and only while that tab is on screen; over a split, on the agent's pane alone. A page the agent
 # doesn't work in shows nothing, no pill, no face, no Take Over, and ⌘. there stops that page, not the agent. #579 put

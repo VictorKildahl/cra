@@ -9,9 +9,16 @@ public enum CleanURL {
         "mc_cid", "mc_eid", "igshid", "_hsenc", "_hsmi", "__hssc", "__hstc", "__hsfp", "hsctatracking", "mkt_tok",
         "oly_anon_id", "oly_enc_id", "vero_id", "vero_conv", "_ga", "_gl", "s_cid", "wickedid", "rb_clickid",
         "ref_src", "ref_url",
+        // The rest of Arc's list (Arc 1.177's binary), and Google Shopping's `srsltid` (#1517).
+        "srsltid", "_bta_c", "_bta_tid", "_ke", "_openstat", "ef_id", "epik", "gdffi", "gdfms", "gdftrk", "igsh", "mkwid",
+        "pcrid", "s_kwcid", "sb_referer_host", "soc_src", "soc_trk", "cm_mmc",
     ]
 
-    /// The address without tracking parameters (utm_* and the click ids above). Anything that isn't
+    /// Key families: `utm_` and Google Ads' `gad_` (`gad_source`, `gad_campaignid`, #1517), and Arc's
+    /// HubSpot ads, Matomo and Piwik prefixes.
+    static let trackerPrefixes = ["utm_", "gad_", "hsa_", "matomo_", "mtm_", "piwik_", "pk_"]
+
+    /// The address without tracking parameters (the families and click ids above). Anything that isn't
     /// an http(s) URL with such a parameter comes back unchanged, byte for byte.
     public static func withoutTrackers(_ url: String) -> String {
         guard let q = url.firstIndex(of: "?"), url.hasPrefix("http://") || url.hasPrefix("https://") else { return url }
@@ -20,7 +27,7 @@ public enum CleanURL {
         let kept = pairs.filter { pair in
             let key = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
             let lower = key.lowercased()
-            return !(lower.hasPrefix("utm_") || trackerKeys.contains(lower))
+            return !(trackerPrefixes.contains { lower.hasPrefix($0) } || trackerKeys.contains(lower))
         }
         guard kept.count != pairs.count else { return url }
         return String(url[..<q]) + (kept.isEmpty ? "" : "?" + kept.joined(separator: "&")) + String(url[hash...])

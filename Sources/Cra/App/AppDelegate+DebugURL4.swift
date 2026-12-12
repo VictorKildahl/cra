@@ -525,6 +525,9 @@ extension AppDelegate {
         if let what = dict["pipPoke"] { PictureInPictureChrome.shared.debugPoke(what); return true }
         if let edge = dict["pipDrop"] { PictureInPictureChrome.shared.debugDrop(edge); return true }
         if let share = dict["pipSize"].flatMap(Double.init) { PictureInPictureChrome.shared.debugSize(CGFloat(share)); return true }
+        if let corner = dict["pipPinchCorner"].flatMap(PictureInPictureThrow.Corner.init(rawValue:)) {
+            PictureInPictureChrome.shared.debugPinchCorner(corner); return true
+        }
         if let steps = dict["pipPinch"] { PictureInPictureChrome.shared.debugPinch(steps.split(separator: ",").compactMap { Double($0) }.map { CGFloat($0) }); return true }
         // peekShown=<label>: the page behind a Peek in each window, faded and drawn back or whole (PR #221).
         if let label = dict["peekShown"] {
@@ -740,6 +743,19 @@ extension AppDelegate {
             let grid = main.selectedTab.flatMap { store.splitContaining($0.id) }?.split?.grid
             func list(_ v: [Double]?) -> String { v.map { $0.isEmpty ? "-" : $0.map { String(format: "%.2f", $0) }.joined(separator: ",") } ?? "-" }
             CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
+            return true
+        }
+        // splitLook=<label>[&pillHover=1]: the gap between the first two panes, each divider's pill (its size and white,
+        // as hovered with pillHover=1) and which cards glow, in pane order: "split look <label>: gap=10 pill=2x24 white=0.18
+        // glow=0,1" (#1521, #1522).
+        if let label = dict["splitLook"] {
+            let shell = main.shell!
+            let cards = shell.paneCards
+            let gap = cards.count > 1 ? (shell.splitOrientation == .horizontal ? cards[1].frame.minX - cards[0].frame.maxX
+                                                                                : cards[0].frame.minY - cards[1].frame.maxY) : 0
+            for h in shell.dividerHandles { h.showHover(dict["pillHover"] == "1") }
+            let pills = shell.dividerHandles.map(\.pillReadout).joined(separator: " | ")
+            CraLog.note(String(format: "split look \(label): gap=%.0f ", gap) + "\(pills.isEmpty ? "pill=none" : pills) glow=\(cards.map { $0.glows ? "1" : "0" }.joined(separator: ","))")
             return true
         }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:

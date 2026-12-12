@@ -3327,7 +3327,7 @@ struct MobileSyncIntroTests {
             let body = MobileSyncIntro.haveMacBody(iCloud: iCloud)
             #expect(body.contains("first tab"))
             #expect(body.contains(SettingsTab.syncSwitch))
-            #expect(!body.contains(SettingsTab.general.title))
+            #expect(!body.contains("General"), "Settings has no General tab since Pacct's layout (11 Dec 2026)")
         }
     }
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings ▸ Agents ▸ Command line: `cra` in ~/.local/bin and its skill in each agent's skills folder
+/// Settings ▸ AI ▸ Agents ▸ Command line: `cra` in ~/.local/bin and its skill in each agent's skills folder
 /// (MCPCommandLineSetup), for agents and companies that run commands but not MCP servers. Ardia offers its `ardia`
 /// command the same way. Installing turns Allow local agents to control Cra on, as an agent's tile does.
 struct CommandLineRow: View {

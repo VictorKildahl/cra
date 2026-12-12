@@ -43,7 +43,7 @@ wait 2
 cra://debug?cdp=Runtime.evaluate&params={"expression":"[document.title,'userAgentData' in navigator].join()"}
 expect-log Cra cdp Runtime.evaluate .*"value":"Fixture fresh,false"
 
-# The Safari's Engine switch takes this one site back to Chromium; Settings ▸ Advanced lists it.
+# The Safari's Engine switch takes this one site back to Chromium; Settings ▸ System ▸ Environment lists it.
 cra://debug?safariEngine=off
 expect-log moves to Chromium for 127\.0\.0\.1, as chosen
 wait 3

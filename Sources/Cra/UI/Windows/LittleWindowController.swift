@@ -151,6 +151,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var browser: CraBrowser?
     /// The page (a video) is in element fullscreen; the shell drops the bar for it.
     var pageFullscreen = false { didSet { shell.pageFullscreen = pageFullscreen } }
+    /// The full-screen browser window this Little Window sat over when its page took full screen: leaving
+    /// it brings the Little Window back over that window, not onto the desktop Space (#277).
+    weak var fullScreenHost: NSWindow?
     /// Chrome's notices for this window's page (ExclusiveAccessNotice): Little Arc says only that the pointer is hidden.
     private var exclusiveAccessNotices = ExclusiveAccessNotices()
     /// Esc in the page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
@@ -424,7 +427,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 self?.commandBarCraCameBack()
             }
         }
-        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: .profiles) }
+        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }
 
         // The page's sign-ins (#172). Arc's Little Arc takes the profile of the space it opens into
@@ -731,8 +734,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             ctx.duration = LittleCard.fadeDuration
             window.animator().alphaValue = 0
         } completionHandler: { [weak self] in
-            guard let self else { return }
-            self.closeWindow()
+            MainActor.assumeIsolated { self?.closeWindow() }
         }
     }
 
@@ -931,7 +933,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         if !fullscreen { keyboardLockEscape.reset() }
         syncFloatingBar()
         // Only a full-screen-primary window gets a full-screen Space of its own (#277: not while it opens).
-        if fullscreen, !isPeek { window.collectionBehavior.insert(.fullScreenPrimary) }
+        if fullscreen, !isPeek {
+            fullScreenHost = app.mainWindows.lazy.compactMap(\.window).first {
+                $0.styleMask.contains(.fullScreen) && $0.isOnActiveSpace && $0.screen == window.screen
+            }
+            window.collectionBehavior.insert(.fullScreenPrimary)
+        }
         if fullscreen != window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
     }
 

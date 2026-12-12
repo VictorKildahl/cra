@@ -28,6 +28,83 @@ struct MCPAgentAidsTests {
         #expect(removed?.first == "60 elements" && removed?.count == 4)
     }
 
+    @Test func unavailableCapturesMarkDiffUnavailable() {
+        let beforeFailed = MCPChanges.unavailable(.before)
+        #expect(beforeFailed["diffUnavailable"] as? Bool == true)
+        #expect(beforeFailed["error"] as? String == "The page's state before the action couldn't be read.")
+        #expect(!beforeFailed.isEmpty)
+
+        let afterFailed = MCPChanges.unavailable(.after)
+        #expect(afterFailed["diffUnavailable"] as? Bool == true)
+        #expect(afterFailed["error"] as? String == "The page's state after the action couldn't be read.")
+        #expect(!afterFailed.isEmpty)
+    }
+
+    @Test func truncatedBeforeSuppressesFalseAdditions() {
+        let before = [E(ref: "e1", role: "button", name: "Remove"), E(ref: "e2", role: "checkbox", name: "Keep", state: "checked=false")]
+        let after = [E(ref: "e2", role: "checkbox", name: "Keep", state: "checked=true"), E(ref: "e3", role: "button", name: "Past cutoff")]
+        let diff = MCPChanges.diff(before: before, after: after, beforeTruncated: true, afterTruncated: false)
+        #expect(diff["added"] == nil)
+        #expect(diff["changed"] as? [String] == ["checkbox \"Keep\" [checked=true] e2 (was [checked=false])"])
+        #expect(diff["removed"] as? [String] == ["button \"Remove\" e1"])
+        #expect(diff["diffUnavailable"] as? Bool == true)
+        #expect(diff["truncated"] as? Bool == true)
+        #expect((diff["note"] as? String)?.isEmpty == false)
+    }
+
+    @Test func truncatedAfterSuppressesFalseRemovals() {
+        let before = [E(ref: "e1", role: "checkbox", name: "Keep", state: "checked=false"), E(ref: "e2", role: "button", name: "Pushed past cutoff")]
+        let after = [E(ref: "e0", role: "button", name: "Inserted"), E(ref: "e1", role: "checkbox", name: "Keep", state: "checked=true")]
+        let diff = MCPChanges.diff(before: before, after: after, beforeTruncated: false, afterTruncated: true)
+        #expect(diff["added"] as? [String] == ["button \"Inserted\" e0"])
+        #expect(diff["changed"] as? [String] == ["checkbox \"Keep\" [checked=true] e1 (was [checked=false])"])
+        #expect(diff["removed"] == nil)
+        #expect(diff["diffUnavailable"] as? Bool == true)
+        #expect(diff["truncated"] as? Bool == true)
+        #expect((diff["note"] as? String)?.isEmpty == false)
+    }
+
+    @Test func bothTruncatedSuppressesFalseAddsAndRemovalsWithoutClaimingNoChange() {
+        let before = [E(ref: "e1", role: "button", name: "Shifted out"), E(ref: "e2", role: "button", name: "Same")]
+        let after = [E(ref: "e2", role: "button", name: "Same"), E(ref: "e3", role: "button", name: "Shifted in")]
+        let diff = MCPChanges.diff(before: before, after: after, beforeTruncated: true, afterTruncated: true)
+        #expect(diff["added"] == nil)
+        #expect(diff["removed"] == nil)
+        #expect(diff["changed"] == nil)
+        #expect(!diff.isEmpty)
+        #expect(diff["diffUnavailable"] as? Bool == true)
+        #expect(diff["truncated"] as? Bool == true)
+        #expect((diff["note"] as? String)?.isEmpty == false)
+
+        let changedAfter = [E(ref: "e2", role: "button", name: "Renamed"), E(ref: "e3", role: "button", name: "Shifted in")]
+        let withChange = MCPChanges.diff(before: before, after: changedAfter, beforeTruncated: true, afterTruncated: true)
+        #expect(withChange["added"] == nil)
+        #expect(withChange["removed"] == nil)
+        #expect(withChange["changed"] as? [String] == ["button \"Renamed\" e2 (name was \"Same\")"])
+        #expect(withChange["diffUnavailable"] as? Bool == true)
+        #expect(withChange["truncated"] as? Bool == true)
+
+        let identicalTruncated = MCPChanges.diff(before: before, after: before, beforeTruncated: true, afterTruncated: true)
+        #expect(!identicalTruncated.isEmpty)
+        #expect(identicalTruncated["diffUnavailable"] as? Bool == true)
+        #expect(identicalTruncated["truncated"] as? Bool == true)
+    }
+
+    @Test func newDocumentControlsKeepAdditionsAndMarkTruncationOnlyWhenAfterTruncated() {
+        let controls = [E(ref: "n1", role: "button", name: "Submit"), E(ref: "n2", role: "link", name: "Help")]
+        let complete = MCPChanges.diff(before: [], after: controls, limit: 150)
+        #expect(complete["added"] as? [String] == ["button \"Submit\" n1", "link \"Help\" n2"])
+        #expect(complete["diffUnavailable"] == nil)
+        #expect(complete["truncated"] == nil)
+
+        let truncated = MCPChanges.diff(before: [], after: controls, limit: 150, afterTruncated: true)
+        #expect(truncated["added"] as? [String] == ["button \"Submit\" n1", "link \"Help\" n2"])
+        #expect(truncated["removed"] == nil)
+        #expect(truncated["diffUnavailable"] as? Bool == true)
+        #expect(truncated["truncated"] as? Bool == true)
+        #expect((truncated["note"] as? String)?.isEmpty == false)
+    }
+
     @Test func redactedURLs() {
         #expect(MCPRedaction.url("https://user:pw@api.example.com/v1/items?id=42&token=abc#frag") == "https://api.example.com/v1/items?id=42&token=…")
         #expect(MCPRedaction.url("https://x.example/cb?code=1&state=2&page=3") == "https://x.example/cb?code=…&state=…&page=3")

@@ -198,7 +198,7 @@ final class NowPlayingTrayView: NSView {
     private let favicons: FaviconCache
     private var cards: [UUID: any NowPlayingCard] = [:]
     private var order: [UUID] = []
-    /// The key of each agent tab's card in `cards` (Settings ▸ Agents ▸ Agent card in the sidebar): its own, as the same
+    /// The key of each agent tab's card in `cards` (Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar): its own, as the same
     /// tab can have a playing card too.
     private var agentKeys: [UUID: UUID] = [:]
     private var expanded = false
@@ -823,6 +823,12 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         // The title row is above the visible part of a resting card.
         guard frame.contains(point) else { return nil }
         return super.hitTest(point)
+    }
+
+    var debugReadout: String {
+        let glass = fill.isGlass ? " glass" + (fill.ground == .behindWindow ? "" : "/\(fill.ground.rawValue)") : ""
+        let overlay = fill.overlaySizeReadout.map { " overlay=\($0)" } ?? ""
+        return "arc h=\(Int(frame.height.rounded()))\(glass) cover=\(fill.coverReadout)\(overlay)"
     }
 }
 

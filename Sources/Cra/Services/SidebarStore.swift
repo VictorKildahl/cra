@@ -164,8 +164,12 @@ final class SidebarStore {
     /// Every date the store stamps or compares (AppComposition passes the app's clock).
     @ObservationIgnored let clock: Scheduler
 
+    /// When this launch's session began: ⌃Tab lists only tabs shown since (RecentTabOrder, #1576).
+    @ObservationIgnored let sessionStart: Date
+
     init(clock: Scheduler? = nil) {
         self.clock = clock ?? LiveScheduler.shared
+        sessionStart = self.clock.now
         let doc = sidebarFile.load(or: SidebarDocument.fresh)
         for var s in doc.spaces {
             // An Auto theme saved before #677 gets today's dark half: its colours as Arc keeps them, not darkened.
@@ -1027,6 +1031,9 @@ extension SidebarStore {
         let sid = preferredSpace.flatMap { isInSpace(id, $0) ? $0 : nil } ?? spaceID(ofItem: id, window: w) ?? focused
         // Incognito and Blank Windows show only their own tabs, and only there.
         guard isStandalone(window: w) ? sid == focused : !isStandalone(space: sid) else { return }
+        // The tab on screen since launch, left now, was shown this session though its time is the last one's: ⌃Tab
+        // keeps it (RecentTabOrder, #1576).
+        if let left = self.window(w).selectedTabPerSpace[focused], left != id { noteOnScreenSinceLaunch(left) }
         updateWindow(w) {
             $0.focusedSpaceID = sid
             $0.selectedTabPerSpace[sid] = id
@@ -1041,6 +1048,15 @@ extension SidebarStore {
             rankingFile.save(ranking)
         }
         touch()
+    }
+
+    /// A tab on screen when this session began keeps the session's start as its last-active time once it is left, if
+    /// it has none later: it was shown this session, so ⌃Tab lists it (#1576).
+    private func noteOnScreenSinceLaunch(_ id: UUID) {
+        guard var it = items[id], var t = it.tab, !(t.timeLastActiveAt ?? .distantPast).isAtOrAfter(sessionStart) else { return }
+        t.timeLastActiveAt = sessionStart
+        it.data = .tab(t)
+        items[id] = it
     }
 
     /// A tab coming on screen, picked or handed the selection by a close: it's read and last
@@ -1444,7 +1460,8 @@ extension SidebarStore {
     /// (Arc shows five, the current tab first), a split as one card (#554).
     func recentCards(in sid: UUID, limit: Int, window: UUID? = nil) -> [RecentTabOrder.Card] {
         // A tab opened in the background since is newer than the current one, which still comes first.
-        Array(RecentTabOrder.cards(recentEntries(in: sid, window: window), current: selectedTabID(in: sid, window: window)).prefix(limit))
+        Array(RecentTabOrder.cards(recentEntries(in: sid, window: window), current: selectedTabID(in: sid, window: window),
+                                   since: sessionStart).prefix(limit))
     }
 
     /// ⌃⌥Tab (#467, not in Arc): the recent tabs of every space the window can show, its own tab
@@ -1454,7 +1471,8 @@ extension SidebarStore {
         let focused = focusedSpaceID(window: w)
         let sids = isStandalone(window: w) ? [focused] : spaceOrder.filter { !isStandalone(space: $0) }
         let current = selectedTabID(in: focused, window: w)
-        return Array(RecentTabOrder.cards(sids.flatMap { recentEntries(in: $0, window: w) }, current: current).prefix(limit))
+        return Array(RecentTabOrder.cards(sids.flatMap { recentEntries(in: $0, window: w) }, current: current,
+                                          since: sessionStart).prefix(limit))
     }
 
     /// The tabs ⌃Tab's cards open, one per card.

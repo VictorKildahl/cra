@@ -42,6 +42,8 @@ final class TabRuntime {
     var progress: Double = 0
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
+    /// Whether the document showing now reported a title since it started (PageTitleAfterLoad, #1560).
+    var titleSinceDocumentStarted = true
     /// Whether a title the page sets now names the tab: not the error page's (ErrorPageTitle).
     var errorPageTitle = ErrorPageTitle()
     /// The toolbar's colour as read off the page (ToolbarSampler), "" until read.
@@ -734,10 +736,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if focus, let f = visibleTabID, let rt = runtimes[f] { rt.browser.setFocused(true) }
         for id in shown where !wasVisible.contains(id) {
             if let rt = runtimes[id] {
-                // A loading page gets its thumbnail once it has loaded: a capture now would be of
-                // a half-painted page, in the busiest second of its load (#136).
-                if !rt.browser.isLoading { scheduleSnapshot(id) }
-                if rt.toolbarSamplePending, !rt.browser.isLoading { sampleToolbarColor(id) }
+                // A loading or uncommitted page (such as an initial download or 204) must not be captured (#136, #1554).
+                if PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                         isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil {
+                    scheduleSnapshot(id)
+                    if rt.toolbarSamplePending { sampleToolbarColor(id) }
+                }
                 log(id, "shown: \(site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? ", loading" : "")\(rt.browser.isCreated ? "" : ", page not created yet")")
                 // A loading page is probed once it has loaded (didChangeLoading), or says it never did.
                 scheduleProbe(id, rt, after: rt.browser.isLoading ? 12 : 3)
@@ -854,7 +858,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// second after every tab switch and page load. Without one it copies the frame
     /// already on screen, and the crop and downscale happen here instead.
     func captureSnapshot(_ id: UUID, completion: (() -> Void)? = nil) {
-        guard let rt = runtimes[id], visibleTabIDs.contains(id) else { completion?(); return }
+        guard let rt = runtimes[id], visibleTabIDs.contains(id),
+              PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else {
+            completion?()
+            return
+        }
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
         rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":80,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
@@ -1717,6 +1726,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeTitle title: String) {
         guard let id = tabID(of: browser) else { return }
+        runtimes[id]?.titleSinceDocumentStarted = true
         // The error page's title is the failed page's host: the row shows it, and the tab keeps the last page's name,
         // as in Arc.
         store.updateTab(id, title: title, errorPage: runtimes[id]?.errorPageTitle.namesTab == false)
@@ -2232,10 +2242,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
+        let readyToCapture = !loading && browser.hasCommittedLoad
         // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if !loading, newPage { scheduleSnapshot(id, after: 2) }
-        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading && newPage }
-        if !loading { sampleToolbarColor(id) }
+        if readyToCapture, newPage { scheduleSnapshot(id, after: 2) }
+        if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
+        if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
         delegate?.browserManagerDidUpdate(id)
@@ -2268,11 +2279,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The window's loading bar pulses until the page commits, then sweeps (LoadingIndicator).
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
-        if committed { AppLinkPrompt.pageLoaded(browser) }
+        if committed {
+            browser.mainDocumentCommitted()
+            AppLinkPrompt.pageLoaded(browser)
+        }
         guard let id = tabID(of: browser) else { return }
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
             browser.mainDocumentStarted()
+            runtimes[id]?.titleSinceDocumentStarted = false
             runtimes[id]?.historyTitle.leaves()
             runtimes[id]?.errorPageTitle.leaves()
             // A new document has the page's own words (#1201).
@@ -2333,11 +2348,17 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         for runtime in runtimes.values { applyElementHiding(to: runtime) }
     }
 
-    /// Dark websites' sites kept light (#1452): a page on a listed site opts out of Chromium's force dark with a
-    /// stylesheet from Cra's world (KeptLightPage), and loses it when its site leaves the list or the
-    /// switch goes off. Live, without a reload: Blink repaints when the root's color-scheme changes.
+    /// When the Chromium engine has the per-WebContents Adaptive Dark Mode hook, per-site light overrides
+    /// happen inside Blink at paint time with zero DOM/CSS injection (fingerprint-safe). Older prebuilt engines
+    /// fall back to `KeptLightPage.css`.
+    var engineHandlesAdaptiveDark: Bool = CraCEFRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
+
+    /// Dark websites' sites kept light (#1452): on older prebuilt engines without the per-WebContents hook,
+    /// a page on a listed site opts out of Chromium's force dark with a stylesheet from Cra's world
+    /// (`KeptLightPage`), and loses it when its site leaves the list or the switch goes off. On engines with
+    /// the adaptive dark hook, nothing is injected into the page DOM.
     private func applyKeptLight(to runtime: TabRuntime) {
-        let css = store.settings.keptLightCSS(url: runtime.browser.currentURL)
+        let css = engineHandlesAdaptiveDark ? "" : store.settings.keptLightCSS(url: runtime.browser.currentURL)
         guard runtime.keptLight || !css.isEmpty else { return }
         runPageScript(KeptLightPage.script(css), in: runtime.browser)
         runtime.keptLight = !css.isEmpty
@@ -2352,6 +2373,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     var keptLightHosts: [String] {
         runtimes.values.filter(\.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
     }
+
+    /// The address of every open page (cra://debug?keptLight=state on engine -30, #1529).
+    var openPageURLs: [String] { runtimes.values.map(\.browser.currentURL) }
 
     private func applyElementHiding(to runtime: TabRuntime) {
         let browser = runtime.browser
@@ -2527,6 +2551,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
+        askTitleAfterLoad(id, browser)
         guard !browser.isIncognito else { return }
         // The profile's extensions are up: imported Web Store copies become store installs (#203).
         ExtensionStore.shared.installFromWebStore(using: browser, profile: store.profileDirectoryName(item: id))
@@ -2534,6 +2559,26 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         ExtensionStore.shared.reconcileShared(profile: store.profileDirectoryName(item: id), using: browser)
         if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser) }
         store.recordVisit(url: url, title: title.isEmpty ? (store.item(id)?.tab?.savedTitle ?? "") : title, profile: store.profileID(item: id))
+    }
+
+    /// A page that loaded without reporting a title names the tab by its own `document.title` (#1560): one without a
+    /// title doesn't keep the page before's name. Chromium's pages only; WebKit reports every page's title.
+    private func askTitleAfterLoad(_ id: UUID, _ browser: CraBrowser) {
+        guard !(browser is WebKitBrowser), let rt = runtimes[id],
+              PageTitleAfterLoad.asks(titleSinceDocumentStarted: rt.titleSinceDocumentStarted, errorPage: !rt.errorPageTitle.namesTab) else { return }
+        rt.titleSinceDocumentStarted = true
+        let url = browser.currentURL
+        let params = #"{"expression":"document.title","returnByValue":true}"#
+        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak browser] result, _ in
+            let document = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                .flatMap { ($0["result"] as? [String: Any])?["value"] as? String }
+            DispatchQueue.main.async {
+                guard let self, let browser, browser.currentURL == url, self.tabID(of: browser) == id,
+                      let title = PageTitleAfterLoad.title(document: document, saved: self.store.item(id)?.tab?.savedTitle ?? "") else { return }
+                self.store.updateTab(id, title: title)
+                self.delegate?.browserManagerDidUpdate(id)
+            }
+        }
     }
 
     /// A restored tab's extension page, asked for before --load-extension loaded the extension,
@@ -2592,7 +2637,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// theme-color. A page behind paints nothing, so it waits until it is on screen (show).
     private func sampleToolbarColor(_ id: UUID, retryUnchanged: Bool = false) {
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
-              visibleTabIDs.contains(id), !rt.browser.isLoading else { return }
+              visibleTabIDs.contains(id),
+              PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
         let appearance = toolbarAppearanceRevision
@@ -3299,6 +3346,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
+        // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
+        // Peek, if the link peeks (PeekPage.engineMakes, #1545).
+        if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
     }
 

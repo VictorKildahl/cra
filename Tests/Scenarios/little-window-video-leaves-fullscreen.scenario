@@ -1,0 +1,103 @@
+# promise: #277
+# A Little Window opened over a full-screen browser window, its page's video put in full screen
+# and taken out again: the Little Window goes back over the browser window on that window's Space,
+# where it was before the video, not onto the desktop Space (#277: the case its first fix left open).
+# It takes over a Space, so it runs only with CRA_SCENARIO_SCREEN=1 (CI).
+requires screen
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+cra://open?url=${PAGE}?n=main
+wait 3
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1 visible=1 onSpace=1 layout=1
+
+# In front, as the user watches it: it comes back over the browser window with the keyboard.
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=${PAGE}?n=video
+wait 3
+cra://debug?windowState=over
+expect-log window state over: main0 fullscreen=1 visible=1 onSpace=1
+expect-log window state over: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+cra://debug?littleFocus=over
+expect-log little focus over: active=1 key=little0
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+wait 3
+cra://debug?windowState=video
+expect-log window state video: little0 fullscreen=1 primary=1
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+until-log cra://debug?windowState=video-left window state video-left: main0 fullscreen=1 visible=1 onSpace=1
+expect-log little rejoin: back over the browser window forward=1
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1 visible=1 onSpace=1
+expect-log window state back: little0 fullscreen=0 primary=0 visible=1 onSpace=1 .* parent=0 overMain=1
+cra://debug?littleFocus=back
+expect-log little focus back: active=1 key=little0
+
+# Another app in front when the video leaves full screen: it goes back without taking the keyboard.
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+wait 3
+cra://debug?deactivate=1
+wait 2
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+until-log cra://debug?windowState=away-left window state away-left: little0 fullscreen=0 primary=0 visible=1
+expect-log little rejoin: back over the browser window forward=0
+cra://debug?windowState=away-back
+expect-log window state away-back: little0 fullscreen=0 primary=0 visible=1 .* parent=0
+cra://debug?littleActivation=away-back
+expect-log little activation away-back: .* space=fullScreen
+cra://debug?littleFocus=away-back
+expect-log little focus away-back: active=0 key=none
+cra://action/closeLittleWindows
+wait 2
+
+# Kept on top, with another Little Window open over the browser window: it comes back on top, its level put
+# back once it is detached, and the other one stays over the browser window.
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=${PAGE}?n=other
+wait 3
+cra://debug?externalURL=${PAGE}?n=video-top
+wait 3
+cra://action/stayOnTop
+wait 1
+cra://debug?windowState=top
+expect-log window state top: little0 fullscreen=0 primary=0 visible=1 onSpace=1 .* onTop=0 sheet=0 parent=0 overMain=1
+expect-log window state top: little1 fullscreen=0 primary=0 visible=1 onSpace=1 .* onTop=1
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+wait 3
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+until-log cra://debug?windowState=top-left window state top-left: main0 fullscreen=1 visible=1 onSpace=1
+cra://debug?windowState=top-back
+expect-log window state top-back: little1 fullscreen=0 primary=0 visible=1 onSpace=1 .* onTop=1 sheet=0 parent=0 overMain=1
+expect-log window state top-back: little0 fullscreen=0 primary=0 visible=1 onSpace=1 .* onTop=0 sheet=0 parent=0 overMain=1
+cra://action/closeLittleWindows
+wait 2
+
+# Closed in its video's full screen, it stays closed: macOS still reports it leaving full screen, and
+# nothing brings it back over the browser window.
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=${PAGE}?n=video-close
+wait 3
+cra://debug?windowState=close-over
+expect-log window state close-over: main0 fullscreen=1 visible=1 onSpace=1
+expect-log window state close-over: little0 fullscreen=0 primary=0 visible=1 onSpace=1
+cra://debug?fullScreenSpaces=close-base&baseline=1
+# With the keys, or Chromium refuses the page its full screen ("not granted").
+until-log cra://debug?littleFocus=close-over little focus close-over: active=1 key=little0
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+wait 3
+cra://debug?windowState=close-video
+expect-log window state close-video: little0 fullscreen=1 primary=1
+cra://action/closeLittleWindows
+until-log cra://debug?fullScreenSpaces=closing full screen spaces closing: extra=0
+wait 1
+cra://debug?windowState=closed
+expect-log window state closed: little shown=0
+
+cra://debug?fullscreen=0
+wait 3
+reject-log fault:

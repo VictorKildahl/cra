@@ -1,4 +1,4 @@
-# Settings ▸ General ▸ Pages ▸ Dark websites (Discussion #751, not in Arc): while websites are dark, a page with only a
+# Settings ▸ Design ▸ Pages ▸ Dark websites (Discussion #751, not in Arc): while websites are dark, a page with only a
 # light look is drawn dark (Chromium's force dark), a page with a dark look of its own keeps it, and light websites
 # (View ▸ Appearance ▸ Light, or the switch off) leave every page as it is, live and without a reload.
 budget rss=700 stalls50=10
@@ -33,7 +33,7 @@ expect-log dark websites setting: off pref=false$
 wait 2
 cra://debug?pagePixel=switch-off&x=20&y=20
 expect-log Cra page pixel switch-off: 255/255/255$
-# The switch is in Settings ▸ General ▸ Pages, found by Settings search.
+# The switch is in Settings ▸ Design ▸ Pages, found by Settings search.
 cra://debug?settingsSearch=dark websites&pick=1
-expect-log settings search: "dark websites" found [1-9][0-9]*, first general / Dark websites
-expect-log settings search: showed general, lit Dark websites
+expect-log settings search: "dark websites" found [1-9][0-9]*, first design/pages / Dark websites
+expect-log settings search: showed design/pages, lit Dark websites

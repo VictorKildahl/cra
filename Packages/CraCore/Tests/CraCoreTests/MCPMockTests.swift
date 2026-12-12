@@ -133,7 +133,7 @@ struct MCPMockTests {
         #expect(MCPMock.maxHeaderNameBytes == 128)
         #expect(MCPMock.maxHeaderValueBytes == 2048)
         #expect(MCPMock.maxURLPatternBytes == 2048)
-        #expect(MCPMock.disabledReason == "page_mock is off. The user can turn on Settings ▸ Agents ▸ Let agents run JavaScript in pages.")
+        #expect(MCPMock.disabledReason == "page_mock is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages.")
 
         // Missing / bad action / unknown key.
         #expect(MCPMock.problem(arguments: [:]) == "page_mock needs action.")

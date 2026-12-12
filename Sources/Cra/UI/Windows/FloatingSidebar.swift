@@ -120,6 +120,7 @@ final class FloatingSidebarController {
         activation.forEach(NotificationCenter.default.removeObserver)
         panelMoves.forEach(NotificationCenter.default.removeObserver)
         displayOptions.map(NotificationCenter.default.removeObserver)
+        sheetObservers.forEach(NotificationCenter.default.removeObserver)
     }
 
     private var poll: Timer?
@@ -173,6 +174,53 @@ final class FloatingSidebarController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshBackdrop() }
         }
+        // A sheet on the window dims the sidebar and holds its clicks, as Arc's in-window sidebar is (#1519).
+        sheetObservers = [(NSWindow.willBeginSheetNotification, true), (NSWindow.didEndSheetNotification, false)].map { name, up in
+            center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.sheetUp = up
+                    self?.refreshSheetCover(animated: true)
+                }
+            }
+        }
+    }
+
+    private var sheetObservers: [NSObjectProtocol] = []
+    /// A sheet hangs on the browser window: from its willBegin to its didEnd (#1519).
+    private(set) var sheetUp = false
+    /// Over the sidebar while a sheet is up: macOS's dim, and it takes the clicks (#1519).
+    private let sheetCover = SheetCoverView()
+
+    /// Lays the cover over the sidebar, or takes it away, for the sheet and the sidebar as they are now.
+    private func refreshSheetCover(animated: Bool) {
+        let covers = FloatingSidebarUnderSheet.covers(sheetOpen: sheetUp, sidebarDetached: shell.sidebarDetached)
+        if covers {
+            let dark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let dim = FloatingSidebarUnderSheet.dim(dark: dark)
+            sheetCover.layer?.backgroundColor = NSColor(white: dim.white, alpha: dim.alpha).cgColor
+            if sheetCover.superview !== slider || slider.subviews.last !== sheetCover {
+                sheetCover.frame = slider.bounds
+                slider.addSubview(sheetCover, positioned: .above, relativeTo: nil)
+            }
+        }
+        guard covers != sheetCover.covering else { return }
+        sheetCover.covering = covers
+        if covers { sheetCover.alphaValue = 0 }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animated ? FloatingSidebarUnderSheet.fade : 0
+            sheetCover.animator().alphaValue = covers ? 1 : 0
+        }
+    }
+
+    /// For a scenario: the cover as it stands and what a click at the sidebar's middle reaches (#1519).
+    var sheetCoverReadout: String {
+        let alpha = sheetCover.covering ? (sheetCover.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0) : 0
+        var hit = "none"
+        if let content = panel?.contentView {
+            let middle = slider.convert(NSPoint(x: slider.bounds.midX, y: slider.bounds.midY), to: content.superview)
+            hit = content.hitTest(middle).map { $0 === sheetCover ? "cover" : "sidebar" } ?? "none"
+        }
+        return "cover=\(sheetCover.covering ? "on" : "off") alpha=\(String(format: "%.2f", alpha)) hit=\(hit)"
     }
 
     /// Whether Cra is the active app, as the activation notifications last said.
@@ -1322,6 +1370,8 @@ final class FloatingSidebarController {
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
+            // Its buttons slid in under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
             then?()
         }
     }
@@ -1391,6 +1441,8 @@ final class FloatingSidebarController {
         resizeHandle.isHidden = !shell.sidebarResizable
         slider.addSubview(resizeHandle, positioned: .above, relativeTo: nil)
         shell.sidebarDetached = true
+        // A sheet already up when the sidebar comes out covers it from the start (#1519).
+        refreshSheetCover(animated: false)
         shell.floatingSidebar = true
         attachPanels(p, s)
         // Ordering a titled panel can bring it onto the active screen. Keep it with its parent,
@@ -1431,6 +1483,8 @@ final class FloatingSidebarController {
             for l in [self.slider.layer, self.shadowView.layer] { l?.removeAnimation(forKey: Self.slideKey) }
             self.detachPanels()
             self.reattach(floating: false)
+            // Its buttons slid out from under a resting pointer (#1546).
+            PointerHover.sweep(window: self.window)
         }
         guard animated else { finish(); return }
         slide(shown: false) { finish() }
@@ -1460,6 +1514,7 @@ final class FloatingSidebarController {
         host.autoresizingMask = []
         shell.addSubview(host, positioned: .below, relativeTo: shell.resizeHandle)
         shell.sidebarDetached = false
+        refreshSheetCover(animated: false)
         shell.floatingSidebar = floating
         shell.needsLayout = true
         shell.layoutSubtreeIfNeeded()
@@ -1779,4 +1834,33 @@ final class FloatingTrafficLights: NSView {
         guard let browserWindow else { return }
         if NSApp.currentEvent?.modifierFlags.contains(.option) == true { browserWindow.zoom(nil) } else { browserWindow.toggleFullScreen(nil) }
     }
+}
+
+/// The dim over the floating sidebar while a sheet hangs on its window (#1519): it takes every click, scroll and
+/// hover the sidebar's rows would, as AppKit's sheet dim does for the window under it.
+final class SheetCoverView: NSView {
+    var covering = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        autoresizingMask = [.width, .height]
+        alphaValue = 0
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        covering && frame.contains(point) ? self : nil
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+    override func mouseDragged(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {}
+    override func scrollWheel(with event: NSEvent) {}
+    override func menu(for event: NSEvent) -> NSMenu? { nil }
 }

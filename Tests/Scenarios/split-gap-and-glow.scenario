@@ -1,0 +1,55 @@
+# promise: #1521
+# promise: #1522
+# A split's gap, divider and focused pane, as Arc 1.177 draws them (offline Arc, 11 Dec 2026; CraCore
+# SplitPaneLookTests). The gap is Arc's 10 pt at Arc's margin and thins with a smaller margin down to 6 pt, the
+# slimmest also edge to edge (#1521: at 2 pt it stood between the pages like a pillar). The divider's 2 × 24 pt
+# pill shows at rest and brightens hovered (#1521: Cra showed nothing there). On a dark space the focused pane
+# glows (#1522); the other pane doesn't, and a light space shows none.
+budget rss=1100 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Night","emoji":"\ud83c\udf19","theme":{"accent":"#1B1E3A","appearance":"dark","colors":["#1B1E3A","#1B1E3A"],"intensity":0.8,"noise":0,"solid":true,"vibrant":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-11T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-11T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=two
+expect-log GET /page.html\?n=two
+wait 2
+
+# Arc's margin: Arc's gap, the pill faint at rest and brighter hovered, the focused (second) pane glowing.
+cra://debug?splitLook=arc
+expect-log split look arc: gap=10 pill=2x24 white=0\.22 glow=0,1$
+cra://debug?splitLook=hover&pillHover=1
+expect-log split look hover: gap=10 pill=2x24 white=0\.53 glow=0,1$
+cra://debug?splitLook=rest&pillHover=0
+expect-log split look rest: gap=10 pill=2x24 white=0\.22 glow=0,1$
+
+# The focus moves: so does the glow.
+cra://action/previousSplitPane
+wait 1
+cra://debug?splitLook=first
+expect-log split look first: gap=10 pill=2x24 white=0\.22 glow=1,0$
+cra://action/nextSplitPane
+wait 1
+
+# Thinner margins thin the gap, down to 6 pt.
+cra://debug?pageMarginSetting=7
+wait 1
+cra://debug?splitLook=seven
+expect-log split look seven: gap=7 pill=2x24
+cra://debug?pageMarginSetting=2
+wait 1
+cra://debug?splitLook=two
+expect-log split look two: gap=6 pill=2x24
+cra://debug?pageMarginSetting=10
+cra://debug?edgeToEdgeSetting=on
+wait 1
+cra://debug?splitLook=edge
+expect-log split look edge: gap=6 pill=2x24
+cra://debug?edgeToEdgeSetting=off
+wait 1
+cra://debug?splitLook=back
+expect-log split look back: gap=10 pill=2x24
