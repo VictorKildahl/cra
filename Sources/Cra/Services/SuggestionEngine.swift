@@ -130,14 +130,9 @@ final class SuggestionEngine {
 
         // Arc's order: the row that supplies the inline completion comes first,
         // then what you typed, then everything else.
-        // A trailing space rejects the site's completion, as in Arc. Match the trimmed text so
-        // the site is still listed, but don't let it stay the default when Return is pressed.
+        var completion = incognito ? inlineCompletion(q, candidates: items)
+            : typedCompletion(q, items: &items) ?? inlineCompletion(q, candidates: items)
         let endsInSpace = rawQuery.hasSuffix(" ")
-        var completion: (text: String, candidateID: String)?
-        if !endsInSpace {
-            completion = incognito ? inlineCompletion(q, candidates: items)
-                : typedCompletion(q, items: &items) ?? inlineCompletion(q, candidates: items)
-        }
         // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
         // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
         let namedCommand: Bool
@@ -148,6 +143,9 @@ final class SuggestionEngine {
             return nil
         }
         let space = CommandBarRanking.leadingSpace(q, endsInSpace: endsInSpace, in: items, spaceTitle: spaceTitle).flatMap { i in spaceTitle(items[i]).map { (index: i, name: $0) } }
+        // A trailing space rejects the site's completion, as in Arc: the site stays listed, but Return searches.
+        // A space the text names still leads with the completing row one down (#911).
+        if endsInSpace, space == nil { completion = nil }
         switch CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
                                           command: namedCommand) {
         case .space(let lead):
