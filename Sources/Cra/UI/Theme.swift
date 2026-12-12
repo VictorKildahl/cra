@@ -85,6 +85,14 @@ extension SpaceTheme {
         return Color(.sRGB, red: x.r + (y.r - x.r) * k, green: x.g + (y.g - x.g) * k, blue: x.b + (y.b - x.b) * k, opacity: 1)
     }
 
+    /// A colour of an opaque theme on Light, over Arc's grey (OpaqueThemeLight, #1401).
+    static func overArcGround(_ hex: String, intensity: Double) -> Color {
+        let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
+        return Color(.sRGB, red: OpaqueThemeLight.channel(c.r, intensity: intensity),
+                     green: OpaqueThemeLight.channel(c.g, intensity: intensity),
+                     blue: OpaqueThemeLight.channel(c.b, intensity: intensity), opacity: 1)
+    }
+
     private static func mix(_ hex: String, towardWhite: Bool, amount: Double) -> Color {
         let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
         let target = towardWhite ? 1.0 : 0.0
@@ -148,9 +156,16 @@ extension SpaceTheme {
         // Arc's one-colour opacity. Vibrant (an imported Arc theme): its stops at `intensity` over the blur.
         // Opaque: intensity 1 = the raw colors; lower pulls toward white/black.
         let overMaterial = drawnOverMaterial || glass
-        let pull = vibrant || solid || glass ? 0 : (1 - intensity) * (dark ? 0.35 : 0.6)
-        var stops = base.map { SpaceTheme.mix($0, towardWhite: !dark, amount: pull) }
-        if stops.count == 1 { stops.append(SpaceTheme.mix(base[0], towardWhite: !dark, amount: pull + 0.15)) }
+        let opaque = !(vibrant || solid || glass)
+        let pull = opaque ? (1 - intensity) * (dark ? 0.35 : 0.6) : 0
+        // Light and opaque: Arc's grey under the gradient (OpaqueThemeLight, #1401), not a pull toward white.
+        let tone = { (hex: String) -> Color in
+            opaque && !dark ? SpaceTheme.overArcGround(hex, intensity: intensity) : SpaceTheme.mix(hex, towardWhite: !dark, amount: pull)
+        }
+        var stops = base.map(tone)
+        if stops.count == 1 {
+            stops.append(opaque && !dark ? stops[0].blendedToward(.white, 0.15) : SpaceTheme.mix(base[0], towardWhite: !dark, amount: pull + 0.15))
+        }
 
         let folder = FolderTones(themeColor: self.accent ?? base[0], dark: dark)
         let alphaTop = glass ? SidebarGlass.alpha(intensity: intensity) : overMaterial ? SpacePalette.solidAlpha(intensity: intensity)

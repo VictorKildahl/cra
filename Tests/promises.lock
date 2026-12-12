@@ -3085,8 +3085,10 @@
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::arcsColourlessThemeKeepsItsLift  133d18c20454
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::theColoursDontChangeTheLift  3fffe03e63c8
 #1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeInactiveTests.swift::theShiftStaysInRange  a7f3a6df3a66
-#1401  Tests/Scenarios/theme-inactive-intensity.scenario  c9ad1f50c1b1
-#1401  Tests/Scenarios/theme-inactive-opaque.scenario  9afc8842f58f
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeLightTests.swift::theColourlessThemeReadsAsArcs  9c90aa0ff30a
+#1401  Packages/CraCore/Tests/CraCoreTests/OpaqueThemeLightTests.swift::theGreysShareIsTheInactiveLiftOverItsRise  c615a2c76b9f
+#1401  Tests/Scenarios/theme-inactive-intensity.scenario  2f22623f8eb8
+#1401  Tests/Scenarios/theme-inactive-opaque.scenario  72dec35ea619
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aPageCardsFillIsCutOutInsideItsRoundedCorners  911a34fff16a
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::aSplitKeepsTheBlurInTheGapBetweenItsCards  326553dd74f4
 #1402  Packages/CraCore/Tests/CraCoreTests/BackdropCutoutTests.swift::movingCardsKeepTheWholeBlur  586af011b3f6
