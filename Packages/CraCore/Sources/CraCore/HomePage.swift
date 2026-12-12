@@ -128,6 +128,12 @@ public enum HomePage {
         return panes == 1 && emptyTab && !inSplit
     }
 
+    /// A window with no tab shows the home page rather than standing blank: with New tab opens ▸ Home Page. The sidebar
+    /// isn't held open over it then (SidebarPresentation, GitHub #1569).
+    public static func fillsEmptyWindow(opens: NewTabOpens) -> Bool {
+        shows(opens: opens, panes: 0, noTab: true, emptyTab: false, inSplit: false)
+    }
+
     /// Add Website… and a card's Edit…: what was typed in the address field as a card, its page kept as typed
     /// (https:// added when there's no scheme), named `name` or else after its site; nil for what isn't a website.
     public static func site(typed: String, name: String = "") -> FrequentSites.Site? {

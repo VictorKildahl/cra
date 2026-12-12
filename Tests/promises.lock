@@ -3367,6 +3367,8 @@
 #1560  Tests/Scenarios/pinned-away-shows-page-title.scenario  af0eaeec1475
 #1562  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::conflictCopiesOfBundleFiles  c4fa0021693b
 #1562  Tests/StoreTests.swift::syncRemovesProviderConflictCopies  69b7d8224922
+#1569  Packages/CraCore/Tests/CraCoreTests/SidebarPresentationTests.swift::theHomePageInAWindowWithNoTabLetsTheSidebarHide  d4f8a940c9a3
+#1569  Tests/Scenarios/home-page-hides-sidebar.scenario  f6f57d8213fe
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
