@@ -958,15 +958,7 @@ extension AppDelegate {
             guard let row = main.debugTabRow(part) else { CraLog.note("tab hover card: no row at \(part)"); return true }
             let label = dict["label"] ?? part
             perform("renameTab")
-            Task { @MainActor in
-                var waits = 0
-                while row.model?.editing != true, waits < 100 {
-                    waits += 1
-                    try? await Task.sleep(for: .milliseconds(5))
-                }
-                row.list?.debugHover(row)
-                CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) editing=\(row.model?.editing == true ? 1 : 0)")
-            }
+            readTabCard(row, label: label, field: "editing", when: \.editing)
             return true
         }
         // tabHoverCardSelect=<url part>&label=<l>: that row's tab opened in the front window, as ⌃Tab opens a tab, while
@@ -976,15 +968,7 @@ extension AppDelegate {
             guard let row = main.debugTabRow(part), let id = row.model?.id else { CraLog.note("tab hover card: no row at \(part)"); return true }
             let label = dict["label"] ?? part
             store.selectTab(id, window: main.windowID)
-            Task { @MainActor in
-                var waits = 0
-                while row.model?.selected != true, waits < 100 {
-                    waits += 1
-                    try? await Task.sleep(for: .milliseconds(5))
-                }
-                row.list?.debugHover(row)
-                CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) open=\(row.model?.selected == true ? 1 : 0)")
-            }
+            readTabCard(row, label: label, field: "open", when: \.selected)
             return true
         }
         if let label = dict["tabHoverCard"] { CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout)"); return true }
@@ -997,6 +981,19 @@ extension AppDelegate {
             return true
         }
         return false
+    }
+
+    /// The row can take a list sync to reflect the command. Even on timeout, hover it again and report its actual state.
+    private func readTabCard(_ row: TabRowView, label: String, field: String, when state: KeyPath<TabRowModel, Bool>) {
+        Task { @MainActor in
+            var waits = 0
+            while row.model?[keyPath: state] != true, waits < 100 {
+                waits += 1
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            row.list?.debugHover(row)
+            CraLog.note("tab hover card \(label): \(TabHoverCardController.shared.readout) \(field)=\(row.model?[keyPath: state] == true ? 1 : 0)")
+        }
     }
 
     /// Chromium puts its frames under the page's view. On CEF the compositor and input
