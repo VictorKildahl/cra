@@ -83,4 +83,22 @@ struct PeekTriggerTests {
         #expect(!PeekTrigger.leavesPeek("cra://settings", shiftClick: false, newTab: true))
         #expect(!PeekTrigger.leavesPeek("javascript:alert(1)", shiftClick: false, newTab: true))
     }
+
+    /// A pinned Reddit tab's comment picture (target=_blank to preview.redd.it) peeked the comment again: the Peek
+    /// loaded the picture's address afresh, with no referrer, and Reddit sends such a request to the comment.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1545"))
+    func aNewTabLinksPeekHostsTheEnginesPage() {
+        #expect(PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: false))
+        // The Peek it fills is the one the link always took: popUpPeeks decides as opens does for a new-tab link.
+        var settings = AppSettings()
+        settings.peekLinksToOtherSites = true
+        settings.peekInEveryTab = false
+        #expect(PeekTrigger.popUpPeeks(Self.page, from: Self.page, inBackground: false, reopenedFromBlocked: false,
+                                       fromPinned: true, settings: settings)
+                == PeekTrigger.opens(Self.page, from: Self.page, shiftClick: false, newTab: true, fromPinned: true, settings: settings))
+        // A plain link to another host, a Shift-click and WebKit's link: the Peek loads the address.
+        #expect(!PeekPage.engineMakes(newTab: false, shiftClick: false, webKit: false))
+        #expect(!PeekPage.engineMakes(newTab: false, shiftClick: true, webKit: false))
+        #expect(!PeekPage.engineMakes(newTab: true, shiftClick: false, webKit: true))
+    }
 }

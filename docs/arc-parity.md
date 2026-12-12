@@ -163,7 +163,7 @@ holds tabs from two or more sites gets one emoji, once, that the Mac's Apple Int
 titles, two seconds after, so the pages have their titles. The model gets the titles and nothing else, and nothing
 leaves the Mac. Tabs that join or leave later do not change it, an icon the person picks in Change Icon… replaces it,
 and a group that held two sites when Cra started, or when the switch came on, is not new. A ⌘-click group, a Tidy Tabs
-group and a live folder get none: they show the tab clicked from or keep their glyph. A folder in Pinned gets none
+group and a live folder get none: they show their first tab or keep their glyph. A folder in Pinned gets none
 there, where it shows its first tab's logo; let go in Today it is a new group there, and so is a ⌘-click group that
 becomes the person's, by a name typed or a group put inside it. Without Apple Intelligence a group shows its first
 tab's logo (`GroupEmoji`, `GroupEmojiService`, scenarios tab-group-emoji and tab-group-emoji-off).
@@ -228,6 +228,12 @@ Cra's own, not in Arc: Settings ▸ General ▸ "Reopen tabs without switching t
 open; a tab closed while open comes back open. Off, Cra does what Arc does: whatever ⇧⌘T or ⌘Z brings back opens
 (`ReopenClosedTab.Decision.selects`, StoreTests `reopenClosedTabKeepingTheSelection`, scenario
 reopen-closed-tab-unselected). Which tab closed unopened isn't saved, so after a relaunch every tab comes back open.
+
+Cra follows Dia 1.60.1 here, not Arc 1.177: after one ⌘W on tabs picked with ⌘/⇧-click, one ⇧⌘T or ⌘Z brings back all of
+them, each in its place. Arc brings them back one per press. They come back as the ⌘W found them: the tab that was in front
+is in front again, and all of them are picked, so a second ⌘W closes them together again (Cra's own: which tab Dia puts in
+front, and whether it picks them, isn't measured). The picks aren't saved, so after a relaunch they come back one per press
+(`ReopenClosedPicks`, scenario reopen-closed-tab-picks).
 
 Cra's own, not in Arc (Discussions #988, tronic1983's patches, Victor 1 Dec 2026): Settings ▸ Tabs ▸ "Fit more in a narrow
 sidebar", off by default. Favorites keep four columns of tiles at least 32 pt wide, 6 pt apart and square up to the Tab
@@ -300,6 +306,17 @@ high, 2 pt more than the row's own fill, and in the width and indent of the leve
 over an open folder's card and widens again past it. It does so in the list under the pointer, also when the drag goes
 on into another Space's list at the sidebar's edge or into another window's sidebar (scenario
 sidebar-drag-gap-other-list). An open folder floats as its whole card with its rows, at its own size. The gap moves past a tab at the tab's middle, where Arc's line moves; Dia's moves 0 to 12 pt below the tab's top.
+Picked tabs float as one stack with their count: the pressed row in front, a card behind it, and a red badge with the
+count on its top right corner, and the row names the picked tabs in list order in its title's place, "B, C, D". Up to 4
+leave the list and open a gap as tall as all of them, as in Dia; 5 or more fold into the stack, as in Arc: two cards
+sit behind the row, it names the first and counts the rest, "B and 11 more", and their gap is one row tall, so the list
+moves by one row, not by a row per tab. Folded, the drop is found on the list as it is drawn with the picks folded
+(`SidebarDragGap.folds`, `SidebarDragGap.stack`, `SidebarDragGap.stackTitle`, scenario sidebar-drag-picked-stack). Here
+Cra differs from both: Arc 1.177 keeps the picked rows in place under a stack
+with the count, and Dia 1.60.1 floats the pressed row alone with the count (measured 10 Dec 2026, with 3 picked tabs).
+Off cards the drag is Arc's: the same stack with its count and its words floats on the row's own drag card, the picked
+rows stay in place, dimmed, no gap opens, and Arc's line shows where they land (`SidebarDragGap.look`, scenario
+sidebar-drag-picked-stack).
 A link dragged in from a page keeps Arc's line.
 
 On cards a group holds a group, a box in a box, in Today as in Pinned, as Dia's do. A folder let go in Today stays a
@@ -311,9 +328,12 @@ at the group's top, open, its name ready to type, with each closed group around 
 drag offers no such place. A ⌘-click group that gets a group inside it, by New Group or a drag, is the person's from
 then on and stays, as a renamed one does (`LinkGroupFolder.taking`). On cards a group in Today or in Pinned shows a
 site's logo, not a folder, open or closed: the icon picked in its Change Icon…, which opens a tab's Emoji | Icon picker in place of the
-folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too, and for a ⌘-click group the
-tab clicked from, the pinned tab or favorite whose links it holds; a group with nothing in it shows a dashed square
-(`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same icon. The icon picked is
+folder symbols, else its first tab's icon as that tab's row draws it, an easel's glyph too; a group with nothing in it
+shows a dashed square (`GroupIcon`, scenario tab-group-icon), and the command bar's Show in Sidebar row shows the same
+icon. A ⌘-click group shows its first tab too: the tab clicked from when a Today tab started it, and its first link when
+a pinned tab or a favorite did, not that tab's logo, as the tab is not in the group. Dia 1.61.0 shows its plain group
+glyph, no site's logo, on a ⌘-click group from a pinned tile or a Today tab (measured 11 Dec 2026); Arc 1.177.0 makes no
+⌘-click group, and opens the links loose at the top of Today. The icon picked is
 saved as sidebar.json's `groupIconKey` only when set, so a Cra without it reads a plain folder, and Remove in the picker
 goes back to the logo. Such a group's menu has no Icon Color ▸, which tints the folder glyph; the color saved stays for
 when cards are off. A live folder keeps its glyph with its service's mark, and a Tidy Tabs header the glyph #1093 gives
@@ -393,10 +413,13 @@ tab, which moves it to Today as ⌘D does), Add to Favorites for Dia's bookmark,
 the open tab) and, for Dia's cloud chat, Ask on Page, shown only while it is on and the Mac's model is there. Under the
 name the card shows the page's host in the glyphs' grey, as Dia 1.60 does (a 2x capture of 5 Dec 2026:
 "en.wikipedia.org" under "Arc (web browser)"), under a name of two lines too, and a page with no host gets no line.
-The card is 198 × 91 pt, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
-lines; it comes 0.25 s after the pointer rests and goes 0.15 s after it leaves the row and the card, the timing of
-Arc's Previews card, since Dia's isn't measured. A pinned tab with a Previews card keeps that card, and the row keeps
-Arc's close button and shows no name tip while the card is up (`TabHoverCard`, scenario tab-hover-card).
+The card is 91 pt tall, as in the 30 Nov screenshot, and one line taller where the site sits under a name of two
+lines. It is as wide as the name and the site with 14 pt on each side, 168 pt at least and 198 pt at most, where a
+longer name takes two lines and a longer site is cut, as Dia 1.61 does (measured 11 Dec 2026). Dia 1.61 also puts the
+page's icon left of the name, and Cra's card has none. The card comes 0.25 s after the pointer rests and goes 0.15 s
+after it leaves the row and the card, the timing of Arc's Previews card, since Dia's isn't measured. A pinned tab with
+a Previews card keeps that card, and the row keeps Arc's close button and shows no name tip while the card is up
+(`TabHoverCard`, scenario tab-hover-card).
 
 ## 5. Animations and styling
 

@@ -155,6 +155,7 @@ enum FloatingSidebarTests {
         sidebar.install()
         expect(!sidebar.isPolling, "an inactive app installs no pointer timer")
         anExposedEdgeRevealsWithoutFocus(sidebar: sidebar)
+        theDocksBarDoesNotCoverTheEdge(window: window, sidebar: sidebar)
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         expect(sidebar.isPolling, "becoming active starts the pointer timer")
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
@@ -434,6 +435,56 @@ enum FloatingSidebarTests {
         sidebar.debugRestingPointer = nil
         sidebar.pointerOverWindow = nil
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
+    }
+
+    // promise: #1528
+    /// With the Dock hidden on the sidebar's side, pushing the pointer to the screen's edge brings the Dock up over the
+    /// strip. Arc's sidebar still comes out, under the Dock; Cra's saw the Dock's window under the pointer, counted the
+    /// edge as covered (#82) and waited until the Dock went away. The Dock's bar is seen through; what lies under it
+    /// decides, so another app's window there still covers the edge, and so does Mission Control.
+    @MainActor
+    private static func theDocksBarDoesNotCoverTheEdge(window: NSWindow, sidebar: FloatingSidebarController) {
+        let bounds = sidebar.shell.bounds
+        var clock: TimeInterval = 5000
+        sidebar.now = { clock }
+        sidebar.shell.sidebarSide = .left
+        let edge = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.minX + 2, y: bounds.midY), to: nil))
+        let dockBar = 900_001, missionControl = 900_002, other = 900_003
+        var stack: [Int] = []
+        sidebar.windowNumberAt = { point, below in
+            guard point == edge else { return 0 }
+            guard below != 0 else { return stack.first ?? 0 }
+            return stack.firstIndex(of: below).flatMap { $0 + 1 < stack.count ? stack[$0 + 1] : 0 } ?? 0
+        }
+        sidebar.isDockBar = { $0 == dockBar }
+        sidebar.pointerOverWindow = nil
+        sidebar.debugRestingPointer = edge
+        let wasVisible = window.isVisible
+        if !wasVisible { window.orderBack(nil) }
+        func look(_ windows: [Int]) -> Bool {
+            stack = windows
+            sidebar.lookAtPointer()
+            let waiting = sidebar.staged
+            stack = []
+            sidebar.debugRestingPointer = window.convertPoint(toScreen: sidebar.shell.convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil))
+            sidebar.lookAtPointer()
+            sidebar.debugRestingPointer = edge
+            clock += 1
+            return waiting
+        }
+        expect(look([window.windowNumber]), "an uncovered edge starts the wait")
+        expect(look([dockBar, window.windowNumber]), "the Dock's bar over the edge starts the wait, as Arc's sidebar comes out under it")
+        expect(!look([dockBar, other, window.windowNumber]), "another app's window under the Dock still covers the edge (#82)")
+        expect(!look([missionControl, window.windowNumber]), "the Dock's other windows (Mission Control) still cover the edge")
+        expect(!look([other, window.windowNumber]), "another app's window covers the edge (#82)")
+        // The real look: the browser window is no Dock's bar, nor is a window number that names no window.
+        expect(window.windowNumber > 0 && !FloatingSidebarController.isDockBar(window.windowNumber), "Cra's own window is not the Dock's bar")
+        expect(!FloatingSidebarController.isDockBar(0), "no window is not the Dock's bar")
+        sidebar.isDockBar = FloatingSidebarController.isDockBar
+        sidebar.windowNumberAt = { NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: $1) }
+        sidebar.debugRestingPointer = nil
+        if !wasVisible { window.orderOut(nil) }
+        sidebar.now = { ProcessInfo.processInfo.systemUptime }
     }
 
     // promise: #82

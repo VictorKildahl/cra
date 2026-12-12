@@ -348,8 +348,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let space = self.focusedSpaceID
             self.store.selectTab(id, window: self.windowID)
             // Arc rings a tab chosen from the keyboard only when it had to change space to show
-            // it; within a space the selection alone marks it (issue #12).
-            if self.focusedSpaceID != space { self.sidebarUI.keyboardFocusID = id }
+            // it; within a space the selection alone marks it (issue #12, ⌃⌥Tab #1526).
+            if TabSwitcherRing.rings(changedSpace: self.focusedSpaceID != space) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
             switch app?.bindings.action(for: event)?.id {
@@ -934,6 +934,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.showExtensionsMenu = { [weak self] in self?.showToolbarExtensionsMenu() }
         sidebarActions.showTranslate = { [weak self] id, anchor in self?.showTranslate(id, from: anchor) }
         sidebarActions.showBlockedPopups = { [weak self] id, anchor in self?.showBlockedPopups(id, from: anchor) }
+        // A press on the sidebar's empty space closes the Site Control Center itself (#1514): reported as staying open
+        // on macOS 27, where only a click on the page closed it; AppKit's transient close did it on 26.
+        sidebarActions.pressEmptySpace = { [weak self] in
+            guard let self, self.siteControlCenter.isShown else { return }
+            CraLog.note("site controls closed by a press on the sidebar's empty space")
+            self.siteControlCenter.close()
+        }
         sidebarActions.paneRunExtension = { [weak self] pane, id in
             guard let self else { return }
             self.focusPaneNow(pane)
@@ -966,7 +973,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         // Chromium's install and removal prompts come without a parent window (#349): they hang
         // over the browser window in use, where a sheet does.
-        ChromiumDialogs.start { [weak app] in app?.main?.window }
+        // Chrome's toolbar bubbles (a device chooser, "Save password?") go centred on the page in use, as Arc's (#1513).
+        ChromiumDialogs.start(owner: { [weak app] in app?.main?.window }, page: { [weak app] window in
+            guard let app else { return nil }
+            let view = app.mainWindows.first { $0.window === window }?.currentBrowser?.containerView
+                ?? app.littleWindows.first { $0.window === window }?.browser?.containerView
+            return view.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        })
         ExtensionActions.shared.watchActions { [weak app] in
             app?.mainWindows.flatMap { $0.browsers.runtimes.values.map { (tab: $0.tabID, browser: $0.browser) } } ?? []
         }

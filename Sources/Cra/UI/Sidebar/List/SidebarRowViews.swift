@@ -429,8 +429,8 @@ final class SidebarGlyphButton: NSView {
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
         // A new area under the pointer gets no mouseEntered, so without assumeInside it never sends
         // the mouseExited either and the hover fill sticks (buttons moved under a resting pointer).
-        let area = hitOutset > 0 ? hitArea : visibleRect
-        let inside = window.map { area.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+        let area = hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect)
+        let inside = window.map { area.contains(convert(PointerHover.pointer($0), from: nil)) } ?? false
         var options: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways]
         if hitOutset == 0 { options.insert(.inVisibleRect) }
         if inside { options.insert(.assumeInside) }
@@ -441,7 +441,7 @@ final class SidebarGlyphButton: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         // A button that appears under a resting pointer (a row's hover buttons) is hovered at once.
-        if let w = window { hovering = hitArea.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) }
+        if let w = window { hovering = hitArea.contains(convert(PointerHover.pointer(w), from: nil)) }
     }
 
     // Rows hide their buttons rather than remove them; a button shown again under the pointer is hovered.
@@ -458,34 +458,20 @@ final class SidebarGlyphButton: NSView {
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-    /// A repeated press (clickCount > 1) that AppKit sent here although another view is under it now, and that view.
-    private weak var passedOn: NSView?
-
-    /// AppKit sends the second and later presses of a multi-click to the view that took its first, without hitting
-    /// again. A row's × that faded out on the first press got them, and closed nothing: the next tab's × had slid under
-    /// the pointer, as in Arc, where each rapid click archives the tab under it (#1347). Such a press goes on to the
-    /// view under it now.
-    private func viewUnder(_ event: NSEvent) -> NSView? {
-        guard event.clickCount > 1, let frameView = window?.contentView?.superview,
-              let hit = frameView.hitTest(frameView.convert(event.locationInWindow, from: nil)), hit !== self else { return nil }
-        return hit
-    }
+    /// A repeated press that belongs to the view under the pointer now (#1347), and one that came back from it.
+    private let repeatPress = RepeatPress()
 
     override func mouseDown(with event: NSEvent) {
-        passedOn = viewUnder(event)
-        if let passedOn { return passedOn.mouseDown(with: event) }
+        if repeatPress.down(event, owner: self) { return }
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) { return }
         if turnsOnPress, enabled { glyph.pressTurn(true) }
     }
     override func mouseDragged(with event: NSEvent) {
-        if let passedOn { return passedOn.mouseDragged(with: event) }
+        if repeatPress.dragged(event) { return }
         if turnsOnPress, enabled { glyph.pressTurn(hitArea.contains(convert(event.locationInWindow, from: nil))) }
     }
     override func mouseUp(with event: NSEvent) {
-        if let view = passedOn {
-            passedOn = nil
-            return view.mouseUp(with: event)
-        }
+        if repeatPress.up(event) { return }
         if turnsOnPress { glyph.pressTurn(false) }
         if hold.up() { return }
         if enabled, hitArea.contains(convert(event.locationInWindow, from: nil)) { action() }
@@ -1049,6 +1035,10 @@ class SidebarRowView: NSView {
         return rep
     }
 
+    /// A stack's floating row names its picked tabs in its title's place (SidebarDragGap.stackTitle): the row shows
+    /// `title` and gives back the title it showed, to put back after its shots. nil for a row with no title to swap.
+    func swapTitle(_ title: String) -> String? { nil }
+
     func applyDecor(_ d: DropDecor, animated: Bool) {
         guard d != decor else { return }
         let old = decor
@@ -1318,6 +1308,12 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     var tidyTitleLayout: TidyTitleLayout {
         layoutSubtreeIfNeeded()
         return TidyTitleLayout(label: titleLabel, inset: SidebarText.inset)
+    }
+
+    override func swapTitle(_ title: String) -> String? {
+        let shown = titleLabel.stringValue
+        titleLabel.stringValue = title
+        return shown
     }
 
     func apply(_ m: TabRowModel) {
@@ -3841,8 +3837,8 @@ final class TidyButton: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -4267,8 +4263,8 @@ final class GroupChevronView: NSView {
 /// cra://debug?groupIcons=: "<title>=<icon>", a folder header's icon named from the picture its row draws, not from the
 /// rule that chose it (GroupIcon), so a scenario checks what shows: "folder" for Arc's glyph, "empty" for an empty
 /// group's slot, "globe" for the globe drawn while no picture is on hand, "picked:<emoji|symbol|image>" for the picture of
-/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the tab a ⌘-click group's links
-/// came from, else the first tab in the group with that picture), and "other" for a picture of none of them.
+/// the icon picked for the group, "tab:<title>" for the picture a tab's own row draws (the first tab in the group with
+/// that picture), and "other" for a picture of none of them.
 @MainActor
 enum GroupIconReadout {
     static func line(_ title: String, group: UUID, glyph: NSView, favicon: SidebarFaviconView?, row: NSView,
@@ -4283,8 +4279,7 @@ enum GroupIconReadout {
             let kinds = [(TabCustomIcon.emojiPrefix, "emoji"), (TabCustomIcon.symbolPrefix, "symbol")]
             return "\(title)=picked:" + (kinds.first { key.hasPrefix($0.0) }?.1 ?? "image")
         }
-        let source = item.isLinkGroup ? item.linkGroupSource.flatMap { list.store.item($0) } : nil
-        for tab in (source.map { [$0] } ?? []) + list.store.tabs(under: group) {
+        for tab in list.store.tabs(under: group) {
             guard let t = tab.tab else { continue }
             let drawn: NSImage?
             switch GroupIcon.row(tab.id, t) {
@@ -4354,4 +4349,21 @@ final class PinPlaceholderRowView: SidebarRowView {
 private extension NSColor {
     /// The colour with its alpha scaled, for a faded row (UnloadedTabFade); 1 returns it as it is.
     func multipliedAlpha(_ f: Double) -> NSColor { f >= 1 ? self : withAlphaComponent(alphaComponent * f) }
+}
+
+extension TidyButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Its own tracking area already starts from the pointer; the sweep after the sidebar's slide re-checks it (#1546).
+extension SidebarGlyphButton: PointerHovering {
+    var pointerHoverRect: NSRect { hitOutset > 0 ? hitArea : PointerInside.hoverRect(bounds: bounds, visible: visibleRect) }
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        if hovering != inside { hovering = inside }
+    }
 }

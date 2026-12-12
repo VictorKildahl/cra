@@ -1,0 +1,42 @@
+# Check the actual Chromium window, not a borderless AppKit stand-in.
+env CRA_PIP_TRACE_EDGE=1
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"v.requestPictureInPicture().then(()=>{window.edgeVideo=v;return 'pip:playing'})","awaitPromise":true,"userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"pip:playing"
+wait 1
+cra://debug?pipSize=0.25
+cra://debug?pipPinchCorner=topRight
+expect-log pip test corner: topRight
+cra://debug?pipPinch=0.18,0.18,0.18
+expect-log pip edge trace: top=[1-9][0-9]* bottom=0 left=0 right=[1-9][0-9]* level=25 exact=true
+wait 1
+cra://debug?pip=after-top-right
+expect-log Cra pip after-top-right: windows=1 .*onScreen=1
+cra://debug?pipSize=0.25
+cra://debug?pipPinchCorner=topLeft
+expect-log pip test corner: topLeft
+cra://debug?pipPinch=0.18,0.18,0.18
+expect-log pip edge trace: top=[1-9][0-9]* bottom=0 left=[1-9][0-9]* right=0 level=25 exact=true
+wait 1
+cra://debug?pip=after-top-left
+expect-log Cra pip after-top-left: windows=1 .*onScreen=1
+cra://debug?pipSize=0.25
+cra://debug?pipPinchCorner=bottomLeft
+expect-log pip test corner: bottomLeft
+cra://debug?pipPinch=0.18,0.18,0.18
+expect-log pip edge trace: top=0 bottom=[1-9][0-9]* left=[1-9][0-9]* right=0 level=3 exact=true
+wait 1
+cra://debug?pip=after-bottom-left
+expect-log Cra pip after-bottom-left: windows=1 .*onScreen=1
+cra://debug?pipSize=0.25
+cra://debug?pipPinchCorner=bottomRight
+expect-log pip test corner: bottomRight
+cra://debug?pipPinch=0.18,0.18,0.18
+expect-log pip edge trace: top=0 bottom=[1-9][0-9]* left=0 right=[1-9][0-9]* level=3 exact=true
+wait 1
+cra://debug?pip=after-bottom-right
+expect-log Cra pip after-bottom-right: windows=1 .*onScreen=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'same PiP: ' + [document.pictureInPictureElement===edgeVideo, !edgeVideo.paused].every(Boolean)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"same PiP: true"

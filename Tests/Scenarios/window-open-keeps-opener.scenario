@@ -1,0 +1,31 @@
+# promise: #1530
+# window.open(url, "_blank", "") hands its opener the new page, which the opener goes on driving: Lexware Office opens
+# a "making your print view" page so, and 1.5 s later sends that page to the PDF (popup.location.href). In Cra the
+# placeholder stayed up for good (GitHub #1530, loeffelandi): from a pinned tab the page opened in a Peek of its own,
+# afresh, and the opener's handle pointed at the page Chromium had made and Cra dropped. From a tab, and a pinned tab.
+budget rss=900 stalls50=30
+pace 0.5
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/page.html?n=opener
+expect-log GET /page.html\?n=opener
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.D=window.open('/page.html?n=placeholder','_blank',''),setTimeout(()=>{if(D)D.location.href='/page.html?n=pdf'},1500),'opened '+!!D)","userGesture":true}
+expect-log "value":"opened true"
+expect-log GET /page.html\?n=placeholder
+wait 3
+expect-log GET /page.html\?n=pdf
+
+# The same from a pinned tab.
+cra://open?url=${ORIGIN}/page.html?n=pinned
+expect-log GET /page.html\?n=pinned
+wait 2
+cra://action/pinTab
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(window.D=window.open('/page.html?n=pinned-placeholder','_blank',''),setTimeout(()=>{if(D)D.location.href='/page.html?n=pinned-pdf'},1500),'pinned opened '+!!D)","userGesture":true}
+expect-log "value":"pinned opened true"
+expect-log GET /page.html\?n=pinned-placeholder
+# Still a Peek, as a pinned tab's new-tab links are in Arc, but the Peek's page is the one the opener holds.
+expect-log peek: a page's pop-up
+wait 3
+expect-log GET /page.html\?n=pinned-pdf
+reject-log fault:

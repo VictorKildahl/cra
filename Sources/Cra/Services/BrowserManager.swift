@@ -734,10 +734,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if focus, let f = visibleTabID, let rt = runtimes[f] { rt.browser.setFocused(true) }
         for id in shown where !wasVisible.contains(id) {
             if let rt = runtimes[id] {
-                // A loading page gets its thumbnail once it has loaded: a capture now would be of
-                // a half-painted page, in the busiest second of its load (#136).
-                if !rt.browser.isLoading { scheduleSnapshot(id) }
-                if rt.toolbarSamplePending, !rt.browser.isLoading { sampleToolbarColor(id) }
+                // A loading or uncommitted page (such as an initial download or 204) must not be captured (#136, #1554).
+                if PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                         isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil {
+                    scheduleSnapshot(id)
+                    if rt.toolbarSamplePending { sampleToolbarColor(id) }
+                }
                 log(id, "shown: \(site(rt.browser.currentURL, id, rt.browser))\(rt.browser.isLoading ? ", loading" : "")\(rt.browser.isCreated ? "" : ", page not created yet")")
                 // A loading page is probed once it has loaded (didChangeLoading), or says it never did.
                 scheduleProbe(id, rt, after: rt.browser.isLoading ? 12 : 3)
@@ -854,7 +856,12 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// second after every tab switch and page load. Without one it copies the frame
     /// already on screen, and the crop and downscale happen here instead.
     func captureSnapshot(_ id: UUID, completion: (() -> Void)? = nil) {
-        guard let rt = runtimes[id], visibleTabIDs.contains(id) else { completion?(); return }
+        guard let rt = runtimes[id], visibleTabIDs.contains(id),
+              PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else {
+            completion?()
+            return
+        }
         let thumb = TabSwitcherMetrics.thumbnail
         let aspect = snapshotAspect(id) ?? thumb.width / thumb.height
         rt.browser.captureScreenshot(params: #"{"format":"jpeg","quality":80,"optimizeForSpeed":true}"#) { [weak self, weak rt] shot, _ in
@@ -1109,7 +1116,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// Shown again: Chromium loads a discarded page when it becomes visible; Cra.load starts it
-    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait.
+    /// now, as Chrome does on selecting the tab, so a covered window doesn't wait. Either load asks
+    /// the server whether the page changed while it slept (#1533, cra-returning-page-loads-fresh.patch).
     private func wake(_ id: UUID, _ rt: TabRuntime) {
         guard rt.discarded else { return }
         rt.discarded = false
@@ -2231,10 +2239,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         // A frame's load (an ad, a widget) ends loading too, every second or two on some sites, and each capture copies
         // the whole page off the GPU: only a new main-frame page is captured again.
         let newPage = runtimes[id].map { $0.readNavigation != browser.navigationStarts } ?? false
+        let readyToCapture = !loading && browser.hasCommittedLoad
         // Two seconds on, the page (a video player especially) has settled before it is captured.
-        if !loading, newPage { scheduleSnapshot(id, after: 2) }
-        if let rt = runtimes[id] { rt.toolbarSamplePending = !loading && newPage }
-        if !loading { sampleToolbarColor(id) }
+        if readyToCapture, newPage { scheduleSnapshot(id, after: 2) }
+        if let rt = runtimes[id] { rt.toolbarSamplePending = readyToCapture && newPage }
+        if readyToCapture { sampleToolbarColor(id) }
         if !loading, let rt = runtimes[id], rt.probeWork != nil { scheduleProbe(id, rt, after: 3) }
         if !loading, id == visibleTabID { Perf.phase("firstPageLoaded") }
         delegate?.browserManagerDidUpdate(id)
@@ -2267,7 +2276,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     /// The window's loading bar pulses until the page commits, then sweeps (LoadingIndicator).
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
-        if committed { AppLinkPrompt.pageLoaded(browser) }
+        if committed {
+            browser.mainDocumentCommitted()
+            AppLinkPrompt.pageLoaded(browser)
+        }
         guard let id = tabID(of: browser) else { return }
         // Another page starts (not the page's own address moving): its titles wait for its own visit.
         if !committed {
@@ -2591,7 +2603,9 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// theme-color. A page behind paints nothing, so it waits until it is on screen (show).
     private func sampleToolbarColor(_ id: UUID, retryUnchanged: Bool = false) {
         guard let rt = runtimes[id], rt.toolbarSamplePending, !rt.discarded,
-              visibleTabIDs.contains(id), !rt.browser.isLoading else { return }
+              visibleTabIDs.contains(id),
+              PageCaptureReadiness.automaticProblem(isCreated: rt.browser.isCreated, isClosed: rt.browser.isClosed,
+                                                    isLoading: rt.browser.isLoading, hasCommittedLoad: rt.browser.hasCommittedLoad) == nil else { return }
         rt.toolbarSamplePending = false
         let revision = rt.navigationRevision, navigation = rt.browser.navigationStarts
         let appearance = toolbarAppearanceRevision
@@ -3288,10 +3302,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if visible.contains(id) { show(visible, focused: focused, focus: hadFocus || focused == id) }
     }
 
+    /// A page this tab's page opened with window.open and holds on to (no features, no noopener) stays the page Chromium
+    /// made, wherever it goes: a tab, or from a pinned tab a Peek (`popupHostForURL`, PeekTrigger.popUpPeeks, as a
+    /// sign-in pop-up's, #1371). Opened afresh in a Peek, the opener's handle pointed at a page that was gone, so Lexware
+    /// Office's print view, which sends the page it opened on to the PDF 1.5 s later, stayed on its placeholder (#1530).
+    func browser(_ browser: CraBrowser, keepsOpenedPageForURL url: String) -> Bool { tabID(of: browser) != nil }
+
     func browser(_ browser: CraBrowser, opensPeekForURL url: String, shiftClick: Bool, newTab: Bool) -> Bool {
         // Incognito pages peek too, as in Arc; the Peek is on their off-the-record profile (#907).
         guard let id = tabID(of: browser) else { return false }
         if shiftClick, opensTabInGroup(url, in: browser, tab: id) { return true }
+        // A target=_blank link's page is Chromium's, asked for with its referrer; popupHostForURL then puts it in the
+        // Peek, if the link peeks (PeekPage.engineMakes, #1545).
+        if PeekPage.engineMakes(newTab: newTab, shiftClick: shiftClick, webKit: browser is WebKitBrowser) { return false }
         return delegate?.browserManagerOpensPeek(url: url, fromTab: id, pageURL: browser.currentURL, shiftClick: shiftClick, newTab: newTab) ?? false
     }
 

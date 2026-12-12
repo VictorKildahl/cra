@@ -495,6 +495,9 @@ final class MCPPage {
     }
 
     func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false, owner: UUID? = nil) async throws -> [String: Any] {
+        // A windowless agent page has no delegate to hear its commits: each call notes one, so a page that showed a
+        // document still has it to capture after the agent clicks a download link (#1554).
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -1017,12 +1020,43 @@ final class MCPPage {
 
     // MARK: Screenshots
 
+    private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double) async throws {
+        let deadline = ContinuousClock.now + .seconds(timeout)
+        while !browser.isClosed && !browser.hasCommittedDocument && (browser.isLoading || !browser.isCreated) {
+            try cdp.check()
+            if let dialog = MCPPage.dialog(of: browser) {
+                throw MCPCDP.Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
+            }
+            if ContinuousClock.now >= deadline {
+                throw MCPCDP.Failure(message: "Chromium did not commit a document before page_screenshot timed out.")
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try checkCaptureReady()
+    }
+
+    /// A page that never showed a document (a download or a 204 as its first load) can't be captured: Chromium never
+    /// answers and keeps the Mac's display awake (#1554). One that did keeps its document through a later download.
+    private func checkCaptureReady() throws {
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
+        if let rejection = PageCaptureReadiness.explicitProblem(
+            isCreated: browser.isCreated,
+            isClosed: browser.isClosed,
+            hasCommittedLoad: browser.hasCommittedLoad,
+            hasCommittedDocument: browser.hasCommittedDocument
+        ) {
+            throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
+        }
+    }
+
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
     /// so `page_click`, `page_hover` and `page_scroll` x/y coordinates stay mapped to the viewport.
     private func screenshot(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         guard let options = MCPScreenshot.parse(arguments) else {
             throw MCPCDP.Failure(message: MCPScreenshot.problem(arguments: arguments) ?? "Invalid screenshot options.")
         }
+        let captureTimeout: Double = options.isExtended ? 30 : 10
+        try await ensureCommittedForCapture(cdp: cdp, timeout: captureTimeout)
         var dpr = 1.0
         if options.needsDevicePixelRatio {
             let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
@@ -1128,7 +1162,8 @@ final class MCPPage {
                 expectedViewport: elementViewportCrop?.viewport,
                 currentViewport: elementViewportCrop == nil ? nil : { try await self.viewportState(cdp: cdp) },
                 capture: {
-                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: options.isExtended ? 30 : 10)
+                    try self.checkCaptureReady()
+                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: captureTimeout)
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }

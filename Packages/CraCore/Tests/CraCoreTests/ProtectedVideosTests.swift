@@ -165,7 +165,8 @@ struct ProtectedVideosTests {
         #expect(always.protectedVideos == ["athome.fandango.com"] && always.added.isEmpty)
         #expect(pages.requested(UUID(), fandangoFilm, always) == .switches)
         // Its other pages ask for Widevine too (the front page does, with nothing playing): only a
-        // play or live page is asked about or moved, with Always as well, and gets no row for asking.
+        // play or live page is asked about or moved, with Always as well, and gets no videos' row for asking:
+        // the whole-site switch every web page has.
         for browse in ["https://athome.fandango.com/", "https://athome.fandango.com/content/browse/details/Total-Recall/7236",
                        "https://athome.fandango.com/content/browse/playlist", "https://athome.fandango.com/content/account/login"] {
             #expect(!sites.playsVideo(at: browse), "\(browse)")
@@ -173,7 +174,7 @@ struct ProtectedVideosTests {
             #expect(pages.requested(UUID(), browse, always) == .nothing, "\(browse)")
             let other = UUID()
             _ = pages.requested(other, browse, ProtectedMediaChoices())
-            #expect(pages.prompt(other, browse) == nil && pages.row(other, browse, .chromium, ProtectedMediaChoices()) == nil)
+            #expect(pages.prompt(other, browse) == nil && pages.row(other, browse, .chromium, ProtectedMediaChoices()) == .off)
         }
         #expect(sites.playsVideo(at: fandangoFilm) && sites.playsVideo(at: "https://athome.fandango.com/content/browse/live/123/456"))
         // YouTube names no paths: any of its pages that asks is asked about. Off a mixed site: false.
@@ -343,11 +344,11 @@ struct ProtectedVideosTests {
         #expect(row("https://www.netflix.com/", .webKit, none) == .on)
         #expect(row("https://stream.example.org/", .chromium, none) == .off)
         #expect(row("chrome://settings", .chromium, none) == nil)
-        // A mixed site: nothing until a page asks, then Off.
-        #expect(row(film, .chromium, none) == nil, "a mixed site's row follows the request Cra saw, per page")
+        // A mixed site: the whole-site switch until a page asks, then the videos' Off, per page.
+        #expect(row(film, .chromium, none) == .off, "a mixed site's videos' row follows the request Cra saw, per page")
         _ = pages.requested(tab, film, none)
         #expect(row(film, .chromium, none) == .videosOff)
-        #expect(row("https://www.youtube.com/watch?v=cat", .chromium, none) == nil)
+        #expect(row("https://www.youtube.com/watch?v=cat", .chromium, none) == .off)
         // Always: on any page of the site, switched or not.
         #expect(row("https://www.youtube.com/", .chromium, always) == .protectedVideos)
         // YouTube Music isn't the mixed site: an ordinary one, with the whole-site switch.

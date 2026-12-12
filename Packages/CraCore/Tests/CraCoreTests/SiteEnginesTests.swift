@@ -25,6 +25,32 @@ struct SiteEnginesTests {
         #expect(row("https://github.com/", .chromium, sites: ProtectedMediaSites(isEnabled: false)) == nil)
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1540")) func aMixedSitesPagesHaveTheSwitchToo() {
+        // YouTube's ordinary pages never ask for Widevine, so they had no row and YouTube had no way into
+        // Safari's engine (#1540, Discord). Now: the whole-site switch, and the command bar's way to it.
+        for url in ["https://www.youtube.com/", "https://www.youtube.com/watch?v=cat", "https://athome.fandango.com/"] {
+            #expect(row(url, .chromium) == .off, "\(url)")
+        }
+        #expect(SafariEngineCommand.title(row: row("https://www.youtube.com/watch?v=cat", .chromium), engine: .chromium)
+            == "Open in Safari’s Engine")
+        // Its click moves the whole site, every video, and the page there says On; Chromium again makes it mixed again.
+        let watch = "https://www.youtube.com/watch?v=cat"
+        var choices = none.choosing(.webKit, for: watch)
+        var sites = ProtectedMediaSites(choices: choices)
+        #expect(sites.engine(for: "https://www.youtube.com/watch?v=dog") == .webKit && sites.mixedSite(for: watch) == nil)
+        #expect(ProtectedVideoPages().row(tab: tab, url: watch, engine: .webKit, sites: sites, choices: choices) == .on)
+        choices = choices.choosing(.chromium, for: watch)
+        sites = ProtectedMediaSites(choices: choices)
+        #expect(sites.engine(for: watch) == .chromium && sites.mixedSite(for: watch)?.host == "youtube.com")
+        #expect(ProtectedVideoPages().row(tab: tab, url: watch, engine: .chromium, sites: sites, choices: choices) == .off)
+        // A page that asked for Widevine keeps the videos' row; Always keeps its own.
+        var pages = ProtectedVideoPages()
+        _ = pages.widevineRequested(tab: tab, url: watch, sites: self.sites, choices: none)
+        #expect(pages.row(tab: tab, url: watch, engine: .chromium, sites: self.sites, choices: none) == .videosOff)
+        let always = none.switchingProtectedVideos(true, on: try! #require(self.sites.mixedSite(for: watch)))
+        #expect(ProtectedVideoPages().row(tab: tab, url: watch, engine: .chromium, sites: self.sites, choices: always) == .protectedVideos)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1203")) func anySiteMovesToSafarisEngineAndBack() {
         let github = "https://github.com/VictorKildahl/cra/issues"
         var choices = none.choosing(.webKit, for: github)

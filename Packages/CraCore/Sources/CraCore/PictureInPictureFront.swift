@@ -34,6 +34,15 @@ public struct PictureInPictureFront: Equatable, Sendable {
 
     public init() {}
 
+    /// On ordinary desktops, honor the existing Mission Control setting without changing it.
+    /// Full-screen windows retain the stricter protection: they previously pulled Cra back even
+    /// after the PiP was made key. An unset preference means macOS's default (switch spaces).
+    public static func preventsPiPActivation(hasWindowOnAnotherSpace: Bool, hasFullscreenWindowOnAnotherSpace: Bool,
+                                             switchesSpaceOnActivation: Bool?, leftButton: Bool) -> Bool {
+        guard hasWindowOnAnotherSpace else { return false }
+        return !leftButton || hasFullscreenWindowOnAnotherSpace || switchesSpaceOnActivation != false
+    }
+
     /// A press on the window (its video or its controls). `browserWindowElsewhere`: one of Cra's browser windows is open
     /// on another Space.
     public mutating func pressed(craActive: Bool, browserWindowElsewhere: Bool = false) -> Step {
@@ -71,6 +80,16 @@ public struct PictureInPictureFront: Equatable, Sendable {
     public func raisesBrowserWindowComingForward(videoOut: Bool, pointerDown: Bool, craWindowOnScreen: Bool,
                                                  browserWindowElsewhere: Bool) -> Bool {
         videoOut && !pointerDown && !inFrontForWindow && !craWindowOnScreen && browserWindowElsewhere
+    }
+
+    /// Whether one of Cra's windows is its window on the Space on screen, for raisesBrowserWindowComingForward: shown on
+    /// that Space, one AppKit can make main, and not the Picture in Picture window, which is on every Space. Panels (a
+    /// command bar, a menu) don't count, but a Little Window does: it is a panel so it can open over another app's
+    /// full-screen Space (#186). Counted as none, a link from another app opened Little Cra there with a video out, Cra
+    /// brought its browser window forward as it came forward, and macOS left the Little Window for that window's Space.
+    public static func isCraWindowOnScreen(shown: Bool, onActiveSpace: Bool, takesMain: Bool, panel: Bool,
+                                           littleWindow: Bool, pictureInPicture: Bool) -> Bool {
+        shown && onActiveSpace && takesMain && !pictureInPicture && (!panel || littleWindow)
     }
 
     /// One of Cra's windows as Cra comes forward for the Picture in Picture window.

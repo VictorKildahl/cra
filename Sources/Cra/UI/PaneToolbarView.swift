@@ -1085,8 +1085,8 @@ final class ToolbarGlyphButton: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -1539,5 +1539,21 @@ extension ToolbarComposition.GlyphWeight {
         case .bold: .bold
         case .heavy: .heavy
         }
+    }
+}
+
+extension ToolbarGlyphButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Only the leaving half (#1546): which part of the address is hovered is mouseMoved's to say.
+extension ToolbarURLButton: PointerHovering {
+    var pointerHovered: Bool { region != .none }
+    func pointerHoverChecked(_ inside: Bool) {
+        if !inside { region = .none }
     }
 }

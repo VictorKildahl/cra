@@ -26,7 +26,12 @@ extension AppDelegate {
         // pageScale=<factor> pinch-zooms the front tab's page as a trackpad does; pageScale=read:<label> logs its
         // pinch scale and zoom level (GitHub #825: ⌘0 left a pinch in place).
         if let scale = dict["pageScale"] { main.debugPageScale(scale); return true }
-        if dict["windowCoverage"] != nil { CraLog.note(main.windowCoverageReadout()); return true }
+        if dict["windowCoverage"] != nil {
+            CraLog.note(main.windowCoverageReadout())
+            // And its detail: frame, what is left in sight, the frames over it (#1043).
+            if let w = main.window { CraLog.note("window coverage detail: \(MainWindowController.coverageDetail(of: w))") }
+            return true
+        }
         if let mode = dict["coverWindow"] { main.debugCoverWindow(mode); return true }
         if let mode = dict["missionControl"] { main.debugMissionControl(mode); return true }
         // littleBreakNextShow=hide|size: the next Little Window to come up leaves its page hidden or laid out at its
@@ -643,6 +648,13 @@ extension AppDelegate {
         // drawn=<rows drawing it> field=<what the sidebar's field reads> keys=page|other".
         if let label = dict["keyRing"] {
             CraLog.note("sidebar key ring \(label): \(main.keyRingReadout)")
+            return true
+        }
+        // switcherRing=<label>: the tab a switcher pick rang (Arc's keyboard ring, #12), by its page's query,
+        // "switcher ring <label>: ?n=home-a" or "none" (#1526: ⌃⌥Tab into another space rings it, ⌃Tab never does).
+        if let label = dict["switcherRing"] {
+            let ringed = main.sidebarUI.keyboardFocusID.flatMap { store.item($0)?.tab }.map { URL(string: $0.url)?.query.map { "?" + $0 } ?? $0.url }
+            CraLog.note("switcher ring \(label): \(ringed ?? "none")")
             return true
         }
         // developerRow=<label>: the shown list's first developer-mode tab, "row=<h> subtitle=shown|hidden inside=1|0

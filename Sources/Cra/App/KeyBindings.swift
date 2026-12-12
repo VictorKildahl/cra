@@ -271,8 +271,10 @@ extension KeyBindingRegistry {
                       triggers: ["clear storage", "clear local storage", "reset site", "site data"], symbol: "trash"),
             // The profile's saved passwords, on the site the window shows (#905): ⌥⌘P, P for Passwords (free in Cra and
             // in Chrome; Victor chose a key of its own, 28 Nov).
+            // Arc 1.177 calls it Manage Passwords and finds it by "manage passwords" (#1543).
             KeyAction(id: "openPasswords", name: "Open Passwords", section: .none, shortcuts: [Shortcut("p", cmdOpt)],
-                      triggers: ["passwords", "password manager", "saved passwords", "logins", "keychain"], symbol: "key.fill"),
+                      triggers: ["passwords", "manage passwords", "password manager", "saved passwords", "logins", "keychain"],
+                      symbol: "key.fill"),
             // Arc: View ▸ Developer ▸ "Turn on/off Developer Mode for this site" (⌃D).
             KeyAction(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", section: .view, shortcuts: [Shortcut("d", .control)], triggers: ["developer mode", "dev mode"]),
             KeyAction(id: "resetZoom", name: "Zoom to Actual Size", section: .view, shortcuts: [Shortcut("0", cmd)], triggers: ["reset zoom"]),
