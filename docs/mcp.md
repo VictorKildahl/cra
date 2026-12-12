@@ -175,6 +175,11 @@ or minimised windows and with Cra in the background:
 - `tabs_list` lists your tabs in sidebar order with their space, section (favorites, pinned,
   today), folder, and split membership (`splitId`, `splitPaneIndex`, `splitPaneCount`). `active`
   marks the tab on screen in the window you used last; `selected` marks each window's shown tab.
+  A link or popup tab can include `openerTabId`, the `id` of the tab it came from. Both
+  must appear in this list, in the same profile, with their original page instances still
+  live. Cra omits it for windowless pages, restored tabs and openings where the new page
+  was unavailable at creation. This records a tab relationship. It does not attribute
+  the opening to a particular click or imply that scripts can access `window.opener`.
 - `tab_close` closes today tabs, as ⌘W does, and split panes this connection opened. Pinned tabs,
   favorites and split panes this connection did not open stay.
 - `tabs_search` finds open tabs when every query word appears in the title or URL. Optional `space`,

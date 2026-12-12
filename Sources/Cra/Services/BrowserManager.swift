@@ -29,6 +29,23 @@ extension CraBrowser {
 final class TabRuntime {
     let tabID: UUID
     let browser: CraBrowser
+    /// The saved referrer ID survives closing and restoring a tab. Only the original pair of pages counts for MCP.
+    fileprivate weak var opener: TabRuntime? {
+        didSet { openerGeneration = opener?.pageGeneration }
+    }
+    private var openerGeneration: Int?
+    private var pageGeneration = 0
+
+    func liveOpener(in store: SidebarStore, runtime: (UUID) -> TabRuntime?) -> UUID? {
+        guard let opener, runtime(opener.tabID) === opener, opener.pageGeneration == openerGeneration,
+              !discarded, !opener.discarded, !browser.isClosed, !opener.browser.isClosed,
+              !browser.isIncognito, !opener.browser.isIncognito,
+              browser.profilePath == opener.browser.profilePath,
+              browser.profilePath == store.profilePath(item: tabID),
+              opener.browser.profilePath == store.profilePath(item: opener.tabID) else { return nil }
+        return opener.tabID
+    }
+
     var closeQuestion: PageCloseAsk?
     var hasElementHidingStyle = false
     var recoveryOptions = 0
@@ -120,7 +137,15 @@ final class TabRuntime {
     var callCard = false
     /// Tab sleeping discarded the page in place (Cra.discard): Chromium keeps its history and
     /// scroll position and loads it again when the tab is shown.
-    var discarded = false
+    var discarded = false {
+        didSet {
+            // Chromium reuses the runtime when a sleeping tab wakes.
+            if discarded {
+                opener = nil
+                pageGeneration += 1
+            }
+        }
+    }
     /// Invalidates a pending sleep probe even when navigation returns to the same URL.
     var navigationRevision: UInt = 0
     /// A page that refused to sleep isn't asked again before this (nil: ask on the next pass).
@@ -510,7 +535,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func makePopupHost(for tabID: UUID, opener: CraBrowser?) -> CraBrowser {
         let browser = PageEngines.makeBrowser(frame: container.bounds, url: nil, delegate: self, incognito: store.isIncognito(item: tabID),
                                               profilePath: store.profilePath(item: tabID), opener: opener)
-        register(browser: browser, tabID: tabID)
+        let page = register(browser: browser, tabID: tabID)
+        if let opener, let source = self.tabID(of: opener) { page.opener = runtimes[source] }
         return browser
     }
 
@@ -2827,7 +2853,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, requestsNewTabWithURL url: String, inBackground background: Bool) {
         if background, middleClickAddsPane(url, in: browser) { return }
-        openLinkTab(url, from: tabID(of: browser), inBackground: background)
+        let source = tabID(of: browser).flatMap { runtimes[$0] }
+        openLinkTab(url, from: source?.tabID, inBackground: background)?.opener = source
     }
 
     /// A link a page on Safari's engine opens in a new tab (a ⌘-click, a middle click, a ⇧⌘- or ⇧-click, a target=_blank
@@ -2835,7 +2862,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// tab in a group goes where new tabs go in that group. It went right below its source, as from the page menu.
     func webKitPage(_ browser: CraBrowser, opensLinkTabWithURL url: String, inBackground background: Bool) {
         if background, middleClickAddsPane(url, in: browser) { return }
-        openLinkTab(url, from: tabID(of: browser), inBackground: background, pagesNewTab: true)
+        let source = tabID(of: browser).flatMap { runtimes[$0] }
+        openLinkTab(url, from: source?.tabID, inBackground: background, pagesNewTab: true)?.opener = source
     }
 
     /// A link middle-clicked in a split's pane opens as a pane beside it, with Settings ▸ Links ▸
@@ -2965,10 +2993,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// by every space (#154) is in the window's space. Nil reads it now. `inGroup`: where new tabs go in `source`'s group, for a link
     /// ⌥⇧-clicked there (GroupLinkClick); it takes the place of the ⌘-click group and the slot below `source`. `pagesNewTab`: a
     /// link a page on Safari's engine opens in a new tab, placed as a Chromium page's new tab (LinkTabPlacement.linkTabSlots).
+    @discardableResult
     func openLinkTab(_ url: String, from source: UUID?, inBackground background: Bool, afterEarlierLinks: Bool? = nil,
-                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) {
+                     sourceSpace: UUID? = nil, inGroup: LinkTabPlacement.Slot? = nil, pagesNewTab: Bool = false) -> TabRuntime? {
         // cra:// is Cra's scripting scheme (DevTools Protocol, key presses); a page must not drive it.
-        if url.lowercased().hasPrefix("cra:") { return }
+        if url.lowercased().hasPrefix("cra:") { return nil }
         let sourceSpace = sourceSpace ?? source.flatMap { store.spaceID(ofItem: $0) }
         let effectiveSourceSpace = sourceSpace ?? store.focusedSpaceID(window: windowID)
         let sourceIncognito = source.flatMap { runtimes[$0]?.browser.isIncognito ?? store.isIncognito(item: $0) } ?? false
@@ -2981,7 +3010,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 loadBehind(tab.id)  // load it so the title and favicon fill in
                 delegate?.browserManagerOpenedInBackground(tab.id)
             }
-            return
+            return runtimes[tab.id]
         }
         // Links from a today tab open right below it (Arc), a split's below the split; otherwise at
         // the top. With "Open background tabs below the current tab" on, one behind the page goes
@@ -3007,6 +3036,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             loadBehind(tab.id)  // load it so the title and favicon fill in
             delegate?.browserManagerOpenedInBackground(tab.id)
         }
+        return runtimes[tab.id]
     }
 
     func browser(_ browser: CraBrowser, popupHostForURL url: String, inBackground background: Bool) -> CraBrowser? {

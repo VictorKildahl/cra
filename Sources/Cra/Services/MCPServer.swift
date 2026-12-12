@@ -695,7 +695,7 @@ extension MCPServer {
         }
         guard let app else { reject(.pageUnavailable, "Browser is unavailable"); return }
         if name == "tabs_list" {
-            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app))) ?? MCPProtocol.content("Could not list tabs", failed: true))
+            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true))) ?? MCPProtocol.content("Could not list tabs", failed: true))
             return
         }
         if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
@@ -1215,13 +1215,14 @@ extension MCPServer {
         completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
     }
 
-    private func sidebarTabs(owner: UUID, app: AppDelegate) -> [[String: Any]] {
+    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false) -> [[String: Any]] {
         // Sidebar order: spaces left to right, then favorites, pinned and today, folders inline.
         // `active` is the tab on screen in the window the user last used.
         let activeWindow = app.store.activeWindowID
         let activeTab = app.store.selectedTabID(window: activeWindow)
         var seen: Set<UUID> = []
         var tabs: [[String: Any]] = []
+        var openers: [(row: Int, child: UUID, source: UUID)] = []
         for sid in app.store.spaceOrder {
             guard let space = app.store.space(sid), profileAccess.allows(app.store.profileID(space: sid)) else { continue }
             let selected = Set(app.mainWindows.filter { !$0.isIncognito }.compactMap { app.store.selectedTabID(in: sid, window: $0.windowID) })
@@ -1245,10 +1246,21 @@ extension MCPServer {
                     if selected.contains(item.id) { row["selected"] = true }
                     if item.id == activeTab { row["active"] = true }
                     if let url = item.tab?.url, !url.isEmpty, !MCPProtocol.navigable(url) { row["webPage"] = false }
-                    if let runtime = app.runtime(for: item.id), let dialog = MCPPage.dialog(of: runtime.browser) { row["dialog"] = dialog }
+                    if let runtime = app.runtime(for: item.id) {
+                        if let dialog = MCPPage.dialog(of: runtime.browser) { row["dialog"] = dialog }
+                        if includeOpeners, let source = runtime.liveOpener(in: app.store, runtime: app.runtime(for:)),
+                           item.tab?.referrerID == source {
+                            openers.append((tabs.count, item.id, source))
+                        }
+                    }
                     tabs.append(row)
                 }
             }
+        }
+        // A background tab may precede its source. Check both against the complete sidebar listing.
+        for (row, child, source) in openers where profileAccess.allowsOpener(
+            source, profile: app.store.profileID(item: source), of: child, profile: app.store.profileID(item: child), listed: seen) {
+            tabs[row]["openerTabId"] = source.uuidString
         }
         tabs += agentTabs.filter { $0.value.owner == owner && allows(path: $0.value.browser.profilePath, store: app.store) }.map { id, tab in
             ["id": id.uuidString, "title": tab.browser.currentTitle, "url": tab.browser.currentURL,
