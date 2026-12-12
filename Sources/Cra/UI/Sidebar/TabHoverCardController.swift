@@ -31,7 +31,7 @@ final class TabHoverCardController {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.dismiss() }
+                MainActor.assumeIsolated { if !SpaceListView.hasDebugPointer { self?.dismiss() } }
             },
             center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
@@ -100,8 +100,9 @@ final class TabHoverCardController {
         close(animated: false)
     }
 
-    fileprivate func pointerEnteredCard() { closeWork?.cancel() }
-    fileprivate func pointerLeftCard() { scheduleClose() }
+    // The background scenario's pointer stays in the list, even when the real pointer crosses the card.
+    fileprivate func pointerEnteredCard() { if !SpaceListView.hasDebugPointer { closeWork?.cancel() } }
+    fileprivate func pointerLeftCard() { if !SpaceListView.hasDebugPointer { scheduleClose() } }
 
     private func cancelShow() {
         showWork?.cancel()
@@ -117,7 +118,7 @@ final class TabHoverCardController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.closeWork = nil
-                if let panel = self.panel, panel.cardFrame.contains(NSEvent.mouseLocation) { return }
+                if !SpaceListView.hasDebugPointer, let panel = self.panel, panel.cardFrame.contains(NSEvent.mouseLocation) { return }
                 if self.anchor?.isHovered == true { return }
                 self.close(animated: true)
             }

@@ -1,0 +1,65 @@
+# promise: #1262
+# The pointer rests on a background tab while the open page changes its title. The sidebar
+# rebuilds, but the pointer hasn't left the row. Its card should still offer Open in Split View.
+budget rss=1000 stalls50=30
+env CRA_TIDY_FAKE_MODEL=1
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "askOnPage": false}
+cra://debug?windowSize=1280x800
+cra://debug?newTabsAtTopOn=1
+cra://open?url=${PAGE}?n=resting
+expect-log loaded 127\.0\.0\.1
+cra://open?url=${PAGE}?n=loading
+until-log cra://debug?tabTitle=front tab title front: Fixture loading
+cra://debug?tabHoverCardOn=1
+wait 1
+
+cra://debug?sidebarBuild=reset
+pace 0.1
+cra://debug?tabHoverCardRow=n=resting&label=rest
+expect-log tab hover card rest: none tip=0$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.title='New title'"}
+until-log cra://debug?tabTitle=changed tab title changed: New title$
+wait 0.5
+cra://debug?sidebarBuild=changed
+expect-log sidebar build changed: [1-9]\d* rebuilds
+cra://debug?tabHoverCard=after
+expect-log tab hover card after: \d+x\d+ .*site=127\.0\.0\.1 .*Open in Split View$
+
+# Close the tab above the row. The resting pointer is now over empty space.
+cra://debug?todayOrder=before
+expect-log today order before: \S*n=loading \| \S*n=resting$
+cra://debug?tabHoverCardRow=n=resting
+wait 0.5
+cra://action/closeTab
+until-log cra://debug?tabTitle=remaining tab title remaining: Fixture resting$
+wait 0.5
+cra://debug?tabHoverCard=moved
+expect-log tab hover card moved: none$
+
+# Hover the new position. A press dismisses the card before the button comes up.
+cra://debug?tabHoverCardRow=n=resting
+wait 0.5
+cra://debug?tabHoverCard=back
+expect-log tab hover card back: \d+x\d+ .*Add Split View$
+cra://debug?tabHoverCardRowPress=n=resting&label=pressed
+expect-log tab hover card pressed: none$
+
+# Move between two windows without changing either tab. Returning to the short name
+# should bring back its one-line card, even if the first list hasn't rebuilt.
+cra://action/newWindow
+wait 2
+cra://open?url=${PAGE}?n=with+a+name+long+enough+to+take+two+lines+of+the+card
+until-log cra://debug?tabTitle=long tab title long: Fixture with a name long enough
+cra://debug?tabHoverCardRow=n=resting&window=0
+wait 0.5
+cra://debug?tabHoverCard=first
+expect-log tab hover card first: 168x91\b
+cra://debug?tabHoverCardRow=n=with&window=1
+wait 0.5
+cra://debug?tabHoverCard=second
+expect-log tab hover card second: 198x107\b
+cra://debug?tabHoverCardRow=n=resting&window=0
+wait 0.5
+cra://debug?tabHoverCard=again
+expect-log tab hover card again: 168x91\b
+reject-log fault:
