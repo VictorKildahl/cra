@@ -1,0 +1,106 @@
+import CraCore
+import Foundation
+import Testing
+
+@MainActor
+struct MCPBatchTests {
+    @Test func mixedContentAndFirstFailure() async throws {
+        let id = UUID()
+        let steps: [[String: Any]] = [
+            ["tool": "page_screenshot"],
+            ["tool": "page_read", "arguments": ["tabId": id.uuidString.lowercased()]],
+            ["tool": "page_click", "arguments": ["selector": "#submit"]]
+        ]
+        let image = ["type": "image", "mimeType": "image/png", "data": String(repeating: "A", count: 100_000)]
+        let result = await MCPBatch.run(steps, on: id, disabledTools: { [] }, canContinue: { true }) { tool, arguments in
+            #expect(arguments["tabId"] as? String == id.uuidString)
+            switch tool {
+            case "page_screenshot":
+                return ["content": [image, ["type": "text", "text": "size"]], "isError": false]
+            case "page_read":
+                var failure = MCPProtocol.content("unknown", failed: true)
+                failure["structuredContent"] = ["detail": 42]
+                return failure
+            default:
+                Issue.record("Ran a step after the failure")
+                return [:]
+            }
+        }
+        #expect(result["isError"] as? Bool == true)
+        let content = try #require(result["content"] as? [[String: String]])
+        #expect(content.first == image)
+        #expect(content.compactMap { $0["text"] } == ["1. page_screenshot: size", "2. page_read failed: unknown", "3. page_click: not run"])
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        let rows = try #require(structured["steps"] as? [[String: Any]])
+        #expect(rows.compactMap { $0["step"] as? Int } == [1, 2, 3])
+        #expect(rows.compactMap { $0["tool"] as? String } == ["page_screenshot", "page_read", "page_click"])
+        #expect(rows.compactMap { $0["status"] as? String } == ["succeeded", "failed", "not_run"])
+        #expect(rows.compactMap { $0["contentStart"] as? Int } == [0, 2, 3])
+        #expect(rows.compactMap { $0["contentCount"] as? Int } == [2, 1, 1])
+        #expect(rows.compactMap { $0["structuredContent"] as? [String: Int] } == [["detail": 42]])
+        let data = try JSONSerialization.data(withJSONObject: structured)
+        #expect(data.count < 1024 && !String(decoding: data, as: UTF8.self).contains("#submit"))
+    }
+
+    @Test func refusalStopsBeforePerform() async throws {
+        let refused: [[String: Any]] = [
+            ["tool": "page_read", "arguments": ["tabId": UUID().uuidString]],
+            ["tool": "page_read", "arguments": ["tabId": 0]],
+            ["tool": "page_batch"], ["tool": "tab_close"], ["tool": "page_evaluate"],
+            ["tool": "page_fill", "arguments": ["selector": "#field"]]
+        ]
+        for step in refused {
+            let result = await MCPBatch.run([step, ["tool": "page_read"]], on: UUID(), disabledTools: { ["page_evaluate"] },
+                                            canContinue: { true }) { _, _ in
+                Issue.record("A refused step or its successor ran")
+                return [:]
+            }
+            #expect(result["isError"] as? Bool == true)
+            #expect(try statuses(result) == ["failed", "not_run"])
+        }
+    }
+
+    @Test func cancellationCannotMakeARefusalUncertain() async throws {
+        var active = true
+        let result = await MCPBatch.run([["tool": "page_evaluate"]], on: UUID(), disabledTools: {
+            active = false
+            return ["page_evaluate"]
+        }, canContinue: { active }) { _, _ in
+            Issue.record("A disabled tool ran")
+            return [:]
+        }
+        #expect(try statuses(result) == ["failed"])
+    }
+
+    @Test func cancellationDoesNotTurnSkippedStepsIntoFailures() async throws {
+        let steps = Array(repeating: ["tool": "page_read"], count: 3)
+        for interrupted in [false, true] {
+            var active = true
+            let result = await MCPBatch.run(steps, on: UUID(), disabledTools: { [] }, canContinue: { active }) { _, _ in
+                active = false
+                return MCPProtocol.content("first", failed: interrupted)
+            }
+            #expect(result["isError"] as? Bool == interrupted)
+            #expect(try statuses(result) == [interrupted ? "unknown" : "succeeded", "not_run", "not_run"])
+            let content = try #require(result["content"] as? [[String: String]])
+            #expect(content.last?["text"] == "3. page_read: not run")
+        }
+    }
+
+    @Test func uncertainInputStillStopsTheBatch() async throws {
+        let steps: [[String: Any]] = [["tool": "page_click", "arguments": ["selector": "#submit"]], ["tool": "page_read"]]
+        let result = await MCPBatch.run(steps, on: UUID(), disabledTools: { [] }, canContinue: { true }) { _, _ in
+            var failure = MCPProtocol.content("action failed", failed: true)
+            failure["structuredContent"] = ["input": ["status": "unknown"]]
+            return failure
+        }
+        #expect(result["isError"] as? Bool == true)
+        #expect(try statuses(result) == ["unknown", "not_run"])
+    }
+
+    private func statuses(_ result: [String: Any]) throws -> [String] {
+        let structured = try #require(result["structuredContent"] as? [String: Any])
+        let rows = try #require(structured["steps"] as? [[String: Any]])
+        return rows.compactMap { $0["status"] as? String }
+    }
+}

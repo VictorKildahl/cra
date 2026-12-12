@@ -1640,37 +1640,13 @@ extension MCPServer {
     private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
-            var content: [[String: Any]] = []
-            var failed = false
-            for (index, step) in steps.enumerated() {
-                let tool = step["tool"] as? String ?? ""
-                var stepArguments = step["arguments"] as? [String: Any] ?? [:]
-                // A step naming another tab would act on this one: an agent that thought a batch spans tabs would type
-                // into the wrong page. It is refused, not retargeted.
-                let otherTab = (stepArguments["tabId"] as? String).map { UUID(uuidString: $0) != id } ?? (stepArguments["tabId"] != nil)
-                stepArguments["tabId"] = id.uuidString
-                var result: [String: Any]
-                if failed || !canContinue() {
-                    content.append(["type": "text", "text": "\(index + 1). \(tool): not run"]); continue
-                } else if otherTab {
-                    result = MCPProtocol.content("This step names another tab. A batch runs on its own tab only: leave tabId out of its steps, or batch the other tab separately.", failed: true)
-                } else if !tool.hasPrefix("page_") || tool == "page_batch" || settings.disabledTools.contains(tool) {
-                    result = MCPProtocol.content("\(tool) can't run in a batch\(settings.disabledTools.contains(tool) ? " (it is turned off)" : ""): only this tab's page_ tools.", failed: true)
-                } else if let problem = MCPProtocol.problem(name: tool, arguments: stepArguments) {
-                    result = MCPProtocol.content(problem, failed: true)
-                } else {
-                    if let agent = self.agentNames[owner] { self.noteActivity(agent: agent, session: owner, tool: tool, arguments: stepArguments) }
-                    result = await withCheckedContinuation { continuation in
-                        self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
-                    }
-                }
-                failed = result["isError"] as? Bool == true
-                for item in result["content"] as? [[String: Any]] ?? [] {
-                    if item["type"] as? String == "text" { content.append(["type": "text", "text": "\(index + 1). \(tool)\(failed ? " failed" : ""): " + (item["text"] as? String ?? "")]) }
-                    else { content.append(item) }
+            let result = await MCPBatch.run(steps, on: id, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
+                if let agent = self.agentNames[owner] { self.noteActivity(agent: agent, session: owner, tool: tool, arguments: stepArguments) }
+                return await withCheckedContinuation { continuation in
+                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
                 }
             }
-            completion(["content": content, "isError": failed])
+            completion(result)
         }
     }
 }

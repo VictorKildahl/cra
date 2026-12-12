@@ -351,6 +351,16 @@ could have crossed the other snapshot's cutoff. `changes=false` skips it.
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run. A step that names
   another tab is refused, not run on the batch's tab.
+  `structuredContent.steps` indexes the original `content` in request order. Each entry gives
+  the one-based `step`, `tool`, `status`, zero-based `contentStart` and `contentCount`. A
+  screenshot and its description occupy two items. A skipped step points to its “not run”
+  line. The entry includes the tool's own `structuredContent` when present.
+  `succeeded` and `failed` describe the tool reply. `unknown` marks a failed call interrupted
+  in flight or an input error that explicitly reports an uncertain outcome. Both error
+  statuses stop the batch. `not_run` marks steps skipped after a failure or cancellation.
+  A failure alone says nothing about side effects. Inspect the page before repeating an
+  action. The index is absent if the whole request is refused before the batch starts or
+  adding it would take the response over the 1 MB message limit.
 - `page_network` starts capturing on its first list call — or before navigation when you pass
   `captureNetwork=true` to `tab_open` or `page_navigate` (Cra's own DevTools session; pages can't
   see it) — and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted

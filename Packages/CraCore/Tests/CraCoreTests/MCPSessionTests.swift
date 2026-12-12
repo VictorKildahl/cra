@@ -104,6 +104,26 @@ struct MCPSessionTests {
         #expect(try request(MCPSession(), "ping", id: "string-id")["id"] as? String == "string-id")
     }
 
+    @Test func batchMetadataDoesNotCrowdOutContent() throws {
+        let session = MCPSession()
+        _ = try initialize(session)
+        notify(session, method: "notifications/initialized")
+        let args: [String: Any] = ["tabId": UUID().uuidString, "steps": [["tool": "page_screenshot"]]]
+        let params: [String: Any] = ["name": "page_batch", "arguments": args]
+        let request = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": params])
+        let image = String(repeating: "A", count: MCPProtocol.messageLimit - 210)
+        var response: Data?
+        session.receive(request, perform: { _, _, done in
+            done(["content": [["type": "image", "mimeType": "image/png", "data": image]], "isError": false,
+                  "structuredContent": ["other": true, "steps": [["step": 1, "tool": "page_screenshot", "status": "succeeded", "contentStart": 0, "contentCount": 1]]]])
+        }) { response = $0 }
+        let bytes = try #require(response)
+        let reply = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let result = try #require(reply["result"] as? [String: Any])
+        #expect(result["structuredContent"] as? [String: Bool] == ["other": true])
+        #expect((result["content"] as? [[String: String]])?.first?["data"]?.count == image.count)
+    }
+
     @Test func oversizedResultsStayValid() throws {
         #expect(MCPProtocol.content(String(repeating: "🦊", count: 60_000))["isError"] as? Bool == true)
         let session = MCPSession()
