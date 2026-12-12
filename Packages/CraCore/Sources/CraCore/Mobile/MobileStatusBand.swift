@@ -50,11 +50,14 @@ public enum MobileStatusBand {
     }
 
     /// The status bar's text: true white, false black, nil the app's own (black in light mode,
-    /// white in dark). The summary takes the app's own text. The new tab drawer grown out of the bar pushes the page back onto black,
-    /// so the text is white over it, whatever the page. The home screen (the first run, or no tab
+    /// white in dark).
+    /// The summary takes the app's own text.
+    /// The new tab drawer grown out of the bar pushes the page back onto black, so the text is white
+    /// over it, whatever the page. The home screen (the first run, or no tab
     /// picked) has no page to push back: it stays light or dark as it is, and its text with it
     /// (#1189). Otherwise the text reads on the band behind the status bar, if one shows.
-    public static func lightText(drawerFromBar: Bool, pageBehind: Bool, fill: String?, summaryShown: Bool = false) -> Bool? {
+    public static func lightText(drawerFromBar: Bool, pageBehind: Bool, fill: String?,
+                                 summaryShown: Bool = false) -> Bool? {
         if summaryShown { return nil }
         if drawerFromBar, pageBehind { return true }
         return fill.map(lightContent(fill:))
