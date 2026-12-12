@@ -71,6 +71,11 @@ struct BehaviorPage: View {
                                   detail: "While another app is in front, one click on a tab in the sidebar brings Cra forward and opens that tab. Off, as in Arc, that click only brings Cra forward and the next one opens the tab.",
                                   isOn: $store.settings.switchTabsFromBehind)
                 SettingsCardDivider()
+                // Not in Arc (#1526): an opt-out from the ring Arc puts on a tab a keyboard pick brought from another Space.
+                SettingsToggleRow("Hide the tab switcher’s keyboard ring",
+                                  detail: "A tab picked with ⌃⌥Tab from another Space gets no yellow-and-black ring around it. Off, as in Arc, the ring shows that the pick changed Space.",
+                                  isOn: $store.settings.hideTabSwitcherRing)
+                SettingsCardDivider()
                 // Not in Arc (asked on X, Victor 2 and 5 Dec 2026): Arc draws every tab alike (UnloadedTabFade).
                 SettingsPlainRow("Fade tabs that aren’t loaded",
                                  detail: "A tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was freed from memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab looks the same.",

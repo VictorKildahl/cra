@@ -34,6 +34,24 @@ struct TabSwitcherRingTests {
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theRingCanBeHidden() {
+        #expect(!TabSwitcherRing.rings(changedSpace: true, hidden: true))
+        #expect(!TabSwitcherRing.rings(changedSpace: false, hidden: true))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theSwitchIsOffByDefaultAndRemembered() throws {
+        #expect(!AppSettings().hideTabSwitcherRing)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.hideTabSwitcherRing)
+        var settings = AppSettings()
+        settings.hideTabSwitcherRing = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.hideTabSwitcherRing)
+        #expect(UsageStats.reportedSettings.contains("hideTabSwitcherRing"))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
     func theRingGoesWhenTheSelectionLeavesItsTab() {
         let ringed = UUID(), other = UUID()
         #expect(TabSwitcherRing.stays(on: ringed, isTab: true, selected: ringed), "still on the tab it landed on")
