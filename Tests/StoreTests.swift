@@ -226,6 +226,7 @@ enum StoreTests {
             { fullSplitTakesNoMorePanes() },
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
+            { recentTabsOnlyThisSession() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { incognitoSpaceKeepsItsContext() },
@@ -10023,6 +10024,36 @@ enum StoreTests {
         store.togglePinnedCollapsed(sid)
         store.revealInSidebar(today.id)
         expect(store.isPinnedCollapsed(sid), "a Today tab leaves the pinned section as it is")
+    }
+
+    // promise: #1576
+    /// After a launch ⌃Tab lists only tabs shown in this session: the last session's tabs had no previews (Arc lists
+    /// nothing until a tab is clicked). The tab on screen since launch counts once another is picked.
+    @MainActor
+    private static func recentTabsOnlyThisSession() {
+        let earlierClock = ManualScheduler()
+        let earlier = AppComposition(clock: earlierClock).store
+        let sid = earlier.createSpace(title: "Last session", emoji: "🕰️").id
+        let a = earlier.createTab(url: "https://example.com/a", in: sid)
+        earlierClock.advance(by: 1)
+        let b = earlier.createTab(url: "https://example.com/b", in: sid)
+        earlierClock.advance(by: 1)
+        let c = earlier.createTab(url: "https://example.com/c", in: sid)
+        earlierClock.advance(by: 1)
+        earlier.selectTab(a.id)
+        expect(earlier.recentTabs(in: sid, limit: .max) == [a.id, c.id, b.id], "in that session ⌃Tab lists all three")
+        earlier.saveAll()
+
+        let clock = ManualScheduler()
+        clock.advance(by: 30 * 86_400)
+        let store = AppComposition(clock: clock).store
+        expect(store.focusedSpaceID == sid && store.selectedTabID(in: sid) == a.id, "the relaunch shows the tab left on screen")
+        expect(store.recentTabs(in: sid, limit: .max) == [a.id],
+               "after the relaunch ⌃Tab lists the tab on screen, not the last session's others")
+        clock.advance(by: 1)
+        store.selectTab(b.id)
+        expect(store.recentTabs(in: sid, limit: .max) == [b.id, a.id], "a tab picked now joins, and the one on screen before it stays")
+        expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
     }
 
     /// Arc's ⌃Tab after a ⌘-click: the tab the link opened in the background is next after the

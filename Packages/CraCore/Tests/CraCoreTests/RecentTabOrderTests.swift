@@ -15,6 +15,22 @@ struct RecentTabOrderTests {
         #expect(RecentTabOrder.ordered(entries, current: nil) == [b, c, a])
     }
 
+    /// A fresh launch lists only tabs shown since it began (`since`): the previous session's last-active times stay out,
+    /// so ⌃Tab before any tab is used shows nothing (Arc), or only the tab on screen (#1576).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1576")) func onlyThisSessionsTabs() {
+        let launch = at(10)
+        let entries = [RecentTabOrder.Entry(id: a, lastActive: at(1)), .init(id: b, lastActive: at(3)), .init(id: c, lastActive: at(2))]
+        #expect(RecentTabOrder.ordered(entries, current: nil, since: launch).isEmpty, "nothing from the last session")
+        #expect(RecentTabOrder.ordered(entries, current: a, since: launch) == [a], "the tab on screen, and only it")
+        let used = [RecentTabOrder.Entry(id: a, lastActive: at(1)), .init(id: b, lastActive: at(12)), .init(id: c, lastActive: at(11))]
+        #expect(RecentTabOrder.ordered(used, current: b, since: launch) == [b, c], "the tabs shown since launch, newest first")
+        #expect(RecentTabOrder.ordered(used, current: b, since: at(11)) == [b, c], "one shown at the launch's moment counts")
+        let split = UUID()
+        let panes = [RecentTabOrder.Entry(id: a, lastActive: at(1), split: split), .init(id: b, lastActive: at(12), split: split),
+                     .init(id: c, lastActive: at(2))]
+        #expect(RecentTabOrder.cards(panes, current: nil, since: launch).map(\.opens) == [b], "a split counts by its pane used since")
+    }
+
     @Test func neverShownTabsStayOut() {
         let entries = [RecentTabOrder.Entry(id: a, lastActive: at(1)), .init(id: b, lastActive: nil)]
         #expect(RecentTabOrder.ordered(entries, current: a) == [a])
