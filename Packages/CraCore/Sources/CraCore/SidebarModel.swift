@@ -85,6 +85,8 @@ public struct TabData: Codable, Equatable {
     /// A pinned tab's own page title (Arc: resetTabTitle), last reported while the tab was on it.
     /// Going back to the pinned page shows it again before the page loads (GitHub #139).
     public var homeTitle: String?
+    /// The tab container its pages load in (TabContainer, #1535); nil loads them in the space's profile.
+    public var containerID: UUID?
 
     public var iconKey: String? { customIconKey ?? faviconKey }
 
@@ -482,6 +484,8 @@ public struct SidebarDocument: Codable, Equatable {
     /// Arc's favorites per profile (topApps{profile}), with AppSettings.sharedFavorites on: the
     /// list each profile's spaces show. A list outlives its spaces, as in Arc (#154).
     public var profileFavorites: [ProfileFavorites]?
+    /// The tab containers (#1535), in the order menus list them; missing until the first one is made.
+    public var tabContainers: [TabContainer]?
 
     public init(version: Int = 1, spaceOrder: [UUID], spaces: [Space], favoritesContainerID: UUID? = nil, items: [SidebarItem],
                 profiles: [BrowserProfile]? = nil, profileFavorites: [ProfileFavorites]? = nil, defaultProfileName: String? = nil) {
@@ -1669,6 +1673,7 @@ extension TabData {
         liveGoneAt = try c.decodeIfPresent(Date.self, forKey: .liveGoneAt)
         themeColor = try c.decodeIfPresent(String.self, forKey: .themeColor)
         homeTitle = try c.decodeIfPresent(String.self, forKey: .homeTitle)
+        containerID = try c.decodeIfPresent(UUID.self, forKey: .containerID)
     }
 }
 

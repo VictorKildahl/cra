@@ -1,0 +1,46 @@
+# promise: #1535
+# Tab containers (#1535, Victor 12 Dec 2026; Firefox's and Ardia's): a tab moved to a container loads again in a
+# Chromium folder of its own, so the site's cookies outside it are not there, and a page it opens stays in it. Out of the
+# container, the tab sees the space's cookies again. The row shows the container's colour.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://debug?rowContainer=plain&row=n=plain
+expect-log row container plain: none bar=none folder=Default$
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# Move to Container ▸ Work: the first pick keeps Firefox's four, and the page loads again in Work's folder.
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?rowContainer=boxed&row=n=boxed
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'work cookie before: ['+document.cookie+']'"}
+expect-log work cookie before: \[\]
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+# A page it opens stays in Work, sign-ins and all.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.open(location.origin+'/page.html?n=child');'opened'","userGesture":true}
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?rowContainer=child&row=n=child
+expect-log row container child: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'child cookie: ['+document.cookie+']'"}
+expect-log child cookie: \[who=work\]
+# Out of the container: behind, its page leaves Work's folder at once, and opened it loads with the space's cookies again,
+# with no bar.
+cra://debug?rowContainer=out&row=n=boxed&move=none
+wait 2
+cra://debug?rowContainer=behind&row=n=boxed
+expect-log row container behind: none bar=none folder=unloaded$
+cra://debug?selectTab=n=boxed
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?rowContainer=unboxed&row=n=boxed
+expect-log row container unboxed: none bar=none folder=Default$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'unboxed cookie: ['+document.cookie+']'"}
+expect-log unboxed cookie: \[who=plain\]
+reject-log fault:

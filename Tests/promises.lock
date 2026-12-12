@@ -3345,6 +3345,15 @@
 #1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
 #1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabLoadsInItsContainerWhileTheContainerIsThere  8721764b2f72
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::containerFoldersAreReKeyedAndDeletedLikeProfiles  63e073c6d28f
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::eachContainerHasItsOwnFolder  b69ef6619272
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::linksAndPopupsStayInTheOpenersContainer  e17c54a1640b
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::startersAreFirefoxsFour  3b7fa09019b6
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
+#1535  Tests/Scenarios/tab-containers.scenario  23b5c8fa2e77
+#1535  Tests/StoreTests.swift::tabContainersFollowTheirTabs  7d4b251af792
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd

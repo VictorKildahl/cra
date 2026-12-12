@@ -194,6 +194,7 @@ enum StoreTests {
             { reopenAndUndoBringBackAClosedGroup() },
             { reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() },
             { duplicateFavoritesAndSplits() },
+            { tabContainersFollowTheirTabs() },
             { optionDragCopiesTab() },
             { windowsShareTheSidebar() },
             { clearTodayArchivesInOnePass() },
@@ -6525,6 +6526,55 @@ enum StoreTests {
         expect(store.children(of: today).first?.id == fromFavorite.id && store.children(of: space.favoritesContainerID).contains { $0.id == two.id },
                "a favorite's copy is a tab where it lands, and the favorite stays")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1535
+    /// Tab containers (#1535): a tab in one loads in the container's Chromium folder; a link's tab, a duplicate and an
+    /// ⌥-drag copy stay in it, a tab from nothing has none, and removing the container puts its tabs back in the space's
+    /// profile. The sidebar file keeps them.
+    @MainActor
+    private static func tabContainersFollowTheirTabs() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Containers", emoji: "📦").id
+        guard let space = store.space(sid) else { return expect(false, "the space is made") }
+        let mail = store.createTab(url: "https://mail.example.com/", title: "Mail", in: sid)
+        let spacePath = store.profilePath(item: mail.id)
+        let offered = store.containersForMenu
+        expect(offered.map(\.name) == ["Personal", "Work", "Banking", "Shopping"] && store.tabContainers.isEmpty,
+               "Move to Container lists Firefox's four before any is used, and making the menu keeps none (#1535)")
+        guard let work = offered.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        store.moveTabs([mail.id], to: work, offered: offered)
+        expect(store.tabContainers.map(\.name) == ["Personal", "Work", "Banking", "Shopping"], "picking one keeps the four")
+        expect(store.container(ofItem: mail.id)?.id == work.id
+               && store.profilePath(item: mail.id) == AppPaths.chromiumCache.appendingPathComponent(work.directoryName).path,
+               "the tab's pages load in Work's own folder")
+        expect(store.chromiumFolders.contains(work.directoryName)
+               && store.chromiumProfilePaths.contains(AppPaths.chromiumCache.appendingPathComponent(work.directoryName, isDirectory: true).path),
+               "and the settings Cra keeps in each profile reach it")
+        let link = store.createTab(url: "https://mail.example.com/inbox", in: sid, select: false, referrer: mail.id)
+        expect(store.container(ofItem: link.id)?.id == work.id, "a link's tab stays in its opener's container")
+        let fresh = store.createTab(url: "https://mail.example.com/new", in: sid, select: false)
+        expect(store.container(ofItem: fresh.id) == nil && store.profilePath(item: fresh.id) == spacePath, "a new tab has none")
+        let copy = store.duplicateTab(mail.id)
+        expect(copy.flatMap { store.container(ofItem: $0.id) }?.id == work.id, "a duplicate stays in it")
+        let dragged = store.copyTab(mail.id, to: space.todayContainerID, index: 0)
+        expect(dragged.flatMap { store.container(ofItem: $0.id) }?.id == work.id, "an ⌥-drag copy too")
+        let reloaded = (try? JSONEncoder().encode(store.document)).flatMap { try? JSONDecoder().decode(SidebarDocument.self, from: $0) }
+        expect(reloaded?.tabContainers?.map(\.id) == store.tabContainers.map(\.id)
+               && reloaded?.items.first { $0.id == mail.id }?.tab?.containerID == work.id, "the sidebar file keeps them")
+        store.setContainer(nil, forTabs: [link.id])
+        expect(store.container(ofItem: link.id) == nil && store.profilePath(item: link.id) == spacePath, "No Container takes a tab out")
+        let travel = store.addContainer(name: "  ", color: .turquoise)
+        expect(travel.name == "Container" && store.tabContainers.last?.id == travel.id, "New Container with no name is \"Container\"")
+        var renamed = travel
+        renamed.name = "Travel"
+        renamed.color = .purple
+        store.updateContainer(renamed)
+        expect(store.container(travel.id)?.name == "Travel" && store.container(travel.id)?.color == .purple, "Settings renames and recolours it")
+        store.removeContainer(work.id)
+        expect(store.container(ofItem: mail.id) == nil && store.profilePath(item: mail.id) == spacePath
+               && !store.tabContainers.contains { $0.id == work.id },
+               "removing the container puts its tabs back in the space's profile")
     }
 
     // promise: #600

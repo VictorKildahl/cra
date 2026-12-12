@@ -20,9 +20,7 @@ enum ChromeKeepActiveSites {
     /// differs. Run when the setting changes and on each minute's tab-sleeping pass, which reaches a
     /// profile that loaded since and an edit on Chrome's page.
     static func apply(store: SidebarStore) {
-        let paths: [String?] = [nil] + store.profiles.map {
-            AppPaths.chromiumCache.appendingPathComponent($0.directoryName, isDirectory: true).path
-        }
+        let paths = store.chromiumProfilePaths  // a tab container's folder too (#1535)
         for path in paths where CraCEFRuntime.loadState(ofProfile: path) == 2 {
             let current = CraCEFRuntime.preference(pref, forProfile: path)
                 .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]

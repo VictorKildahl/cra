@@ -153,6 +153,8 @@ struct ProfilesPane: View {
                     dataRow(page, profileID: profileID)
                 }
             }
+            // Not Arc's: Firefox's and Ardia's tab containers (#1535), one list for every profile.
+            TabContainersSection().padding(.top, 14)
             if profileID == nil, ArcProfileRebuilder.isAvailable {
                 // Spaces an Arc import left on Default, back on their Arc profiles (#131).
                 Button("Rebuild from Arc…") { actions.rebuildArcProfiles() }

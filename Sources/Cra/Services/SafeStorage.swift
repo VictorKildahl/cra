@@ -110,7 +110,8 @@ enum SafeStorage {
     private static func migrate(to newKey: Data) -> Bool {
         let fm = FileManager.default
         let root = AppPaths.chromiumCache
-        let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).filter { $0 == "Default" || $0.hasPrefix("Profile ") }
+        // A tab container's folder keeps cookies and passwords too (#1535).
+        let profiles = ((try? fm.contentsOfDirectory(atPath: root.path)) ?? []).filter(ChromiumProfileFolder.holdsSiteData)
         var open: [OpaquePointer] = []
         defer { open.forEach { sqlite3_close($0) } }
         var count = 0

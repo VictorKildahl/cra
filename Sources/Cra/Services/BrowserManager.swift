@@ -3075,7 +3075,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                   isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) }) {
             let tab = store.createTab(url: url, in: targetSpace, select: !background, parent: nil, index: nil,
                                       window: windowID, referrer: source)
-            if store.profilePath(space: targetSpace) != browser.profilePath {
+            // The tab's own folder: its space's profile, or the container it took from `source` (#1535).
+            if store.profilePath(item: tab.id) != browser.profilePath {
                 // Returning nil lets PageHost::Adopt close the source-profile WebContents cleanly so
                 // mismatched profiles are never paired (#868).
                 if background {

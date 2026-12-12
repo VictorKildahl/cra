@@ -328,6 +328,11 @@ extension AppDelegate {
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }
         // rowAgentMark=<label>&row=<text in its address>: the ring or tint on an agent tab's row (Mark in the sidebar).
         if let label = dict["rowAgentMark"], let part = dict["row"] { CraLog.note(main.rowAgentMarkReadout(label, row: part)); return true }
+        // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
+        if let label = dict["rowContainer"], let part = dict["row"] {
+            CraLog.note(main.rowContainerReadout(label, row: part, move: dict["move"]))
+            return true
+        }
         if let label = dict["rowControls"], let part = dict["row"] {
             main.rowControlsReadout(label, row: part, hover: dict["hover"] == "1") { CraLog.note($0) }
             return true

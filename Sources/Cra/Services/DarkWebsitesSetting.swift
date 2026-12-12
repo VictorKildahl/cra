@@ -43,9 +43,7 @@ enum DarkWebsitesSetting {
             }
         }
         let on = legacyPref(store.settings)
-        let paths: [String?] = [nil] + store.profiles.map {
-            AppPaths.chromiumCache.appendingPathComponent($0.directoryName, isDirectory: true).path
-        }
+        let paths = store.chromiumProfilePaths  // a tab container's folder too (#1535)
         for path in paths where CraCEFRuntime.loadState(ofProfile: path) == 2 { write(on, profilePath: path) }
         if engineSupportsAdaptiveDark {
             let next = plan(store.settings)

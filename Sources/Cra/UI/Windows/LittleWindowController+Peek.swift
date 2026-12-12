@@ -504,9 +504,11 @@ extension LittleWindowController {
         // of the pinned tab's page beside the peeked one.
         var partner = source
         if store.isPinned(source), store.splitContaining(source) == nil, let page = store.item(source)?.tab {
-            partner = store.createTab(url: page.url, title: page.savedTitle, in: sid, select: false, window: parent.windowID).id
+            partner = store.createTab(url: page.url, title: page.savedTitle, in: sid, select: false, window: parent.windowID,
+                                      container: page.containerID).id
         }
-        let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID)
+        let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: false, window: parent.windowID,
+                                  container: state.containerID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         movePage(b, to: tab.id, in: parent)
         parent.joinSplit(tab.id, with: partner)

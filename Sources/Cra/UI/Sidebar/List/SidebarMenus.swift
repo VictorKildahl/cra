@@ -181,6 +181,7 @@ enum SidebarMenus {
         add(menu, action: "duplicateTab", "Duplicate") { store.duplicateTab(id, window: ui.windowID) }
         if store.settings.folderCards { groupItems(menu, id, list: list) }
         moveToItems(menu, [id], list: list)
+        containerItems(menu, [id], list: list)
         // On cards every folder is a group, and Move to Group ▸ lists each folder Move to Folder ▸ does, Today's groups
         // too, so the menu has only Dia's Move to Group ▸.
         if !store.settings.folderCards { moveToFolderItems(menu, id, list: list) }
@@ -254,6 +255,37 @@ enum SidebarMenus {
                 guard group != own else { return }
                 store.moveTabToGroup(id, group: group)
             }
+        }
+    }
+
+    /// Move to Container ▸ (#1535, not in Arc; Firefox's and Ardia's tab containers): No Container, then each container with
+    /// its colour, ✓ on the tab's, then New Container. The page loads again in the container's own cookies and storage.
+    private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
+        let store = list.store
+        guard ids.contains(where: { !store.isIncognito(item: $0) }) else { return }
+        let sub = submenu(menu, "Move to Container")
+        let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
+        let offered = store.containersForMenu
+        add(sub, "No Container", on: own == nil) { store.moveTabs(ids, to: nil, offered: offered) }
+        sub.addItem(.separator())
+        for c in offered {
+            MenuItems.add(sub, c.name, on: c.id == own, image: containerDot(c.color)) { store.moveTabs(ids, to: c, offered: offered) }
+        }
+        sub.addItem(.separator())
+        add(sub, "New Container") {
+            let used = Set(store.tabContainers.map(\.color))
+            let color = TabContainer.Color.allCases.first { !used.contains($0) } ?? .blue
+            let c = store.addContainer(name: "Container \(store.tabContainers.count + 1)", color: color)
+            store.setContainer(c.id, forTabs: ids)
+        }
+    }
+
+    /// A container's colour as a menu row's dot.
+    static func containerDot(_ color: TabContainer.Color) -> NSImage {
+        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
+            NSColor(hex: color.hex).setFill()
+            NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5)).fill()
+            return true
         }
     }
 

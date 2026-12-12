@@ -701,7 +701,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     peekIcon: peekBadges[item.id].flatMap { icon($0.iconKey).0 },
                     tidyRename: tidyRename,
                     fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
-                                                  awake: awake.contains(item.id), selected: selected)))
+                                                  awake: awake.contains(item.id), selected: selected),
+                    containerColor: store.container(ofItem: item.id)?.color.hex))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in

@@ -20,6 +20,9 @@ final class SidebarStore {
     /// Profiles besides Default, in the order they were made.
     private(set) var profiles: [BrowserProfile] = []
 
+    /// Tab containers (#1535), in the order menus list them: each keeps its tabs' cookies and storage apart.
+    var tabContainers: [TabContainer] = []
+
     /// The Default profile's name once renamed (#666); nil shows "Default".
     private(set) var defaultProfileName: String?
 
@@ -180,6 +183,7 @@ final class SidebarStore {
             if s.standaloneWindowID != nil { blankSpaceIDs.insert(s.id) }
         }
         profiles = doc.profiles ?? []
+        tabContainers = doc.tabContainers ?? []
         defaultProfileName = doc.defaultProfileName
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
@@ -935,7 +939,7 @@ extension SidebarStore {
     @discardableResult
     func createTab(url: String, title: String = "", in spaceID: UUID? = nil, pinned: Bool = false,
                    select: Bool = true, parent: UUID? = nil, index: Int? = nil, window: UUID? = nil,
-                   referrer: UUID? = nil) -> SidebarItem {
+                   referrer: UUID? = nil, container: UUID? = nil) -> SidebarItem {
         var sid = spaceID ?? focusedSpaceID(window: window), window = window, parent = parent, index = index
         // Chrome's Settings, Extensions, History and password pages never load in incognito: as in
         // Chrome they open in the normal window in use last, which comes to the front (#412).
@@ -954,6 +958,11 @@ extension SidebarStore {
             var t = TabData(url: url, title: title)
             t.activeTabBeforeCreationID = selectedTabID(in: sid, window: window)
             t.referrerID = referrer
+            // A link, pop-up or Peek's page stays in its opener's container, sign-ins and all (#1535).
+            // `container`: a page that comes with its live browser (a Peek's) stays in the container it loaded in.
+            if !leavesIncognito {
+                t.containerID = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+            }
             // A background tab joins ⌃Tab's recent tabs when opened, as in Arc.
             if !select { t.timeLastActiveAt = clock.now }
             return t
@@ -1248,13 +1257,14 @@ extension SidebarStore {
         let space = spaceID(ofItem: id, window: window)
         let copy: SidebarItem
         if isFavorite(id) {
-            copy = createTab(url: t.url, title: t.savedTitle, in: space, select: select, window: window)
+            copy = createTab(url: t.url, title: t.savedTitle, in: space, select: select, window: window, container: t.containerID)
         } else {
             var after = id
             if let split = items[parent], split.isSplit, let outer = split.parentID { (after, parent) = (split.id, outer) }
             let idx = (items[parent]?.children.firstIndex(of: after) ?? 0) + 1
+            // A duplicate stays in the tab's container (#1535).
             copy = createTab(url: t.url, title: t.savedTitle, in: space, pinned: false,
-                             select: select, parent: parent, index: idx, window: window)
+                             select: select, parent: parent, index: idx, window: window, container: t.containerID)
         }
         guard !select else { return copy }
         markDuplicateRead(copy.id)
@@ -1266,7 +1276,8 @@ extension SidebarStore {
     @discardableResult
     func copyTab(_ id: UUID, to parent: UUID, index: Int, window: UUID? = nil) -> SidebarItem? {
         guard let t = items[id]?.tab, items[parent] != nil, let space = spaceID(ofItem: parent, window: window) else { return nil }
-        return createTab(url: t.url, title: t.savedTitle, in: space, select: true, parent: parent, index: index, window: window)
+        return createTab(url: t.url, title: t.savedTitle, in: space, select: true, parent: parent, index: index, window: window,
+                         container: t.containerID)
     }
 
     /// Arc saves a duplicate (and a Favorite's separated page, #801) read and never visited (isUnread false, no timeLastActiveAt): no unread
@@ -1404,6 +1415,7 @@ extension SidebarStore {
         shownTabs = [:]
         for s in doc.spaces { spaces[s.id] = s }
         profiles = doc.profiles ?? []
+        tabContainers = doc.tabContainers ?? []
         defaultProfileName = doc.defaultProfileName
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
@@ -1451,9 +1463,11 @@ extension SidebarStore {
         }
         let blank = blankSpaceIDs.compactMap { spaces[$0] }.sorted { $0.createdAt < $1.createdAt }
         let kept: [SidebarItem] = !withItems ? [] : hidden.isEmpty ? Array(items.values) : items.values.filter { !hidden.contains($0.id) }
-        return SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: saved + blank, items: kept,
-                               profiles: profiles, profileFavorites: profileFavorites.isEmpty ? nil : profileFavorites,
-                               defaultProfileName: defaultProfileName)
+        var doc = SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: saved + blank, items: kept,
+                                  profiles: profiles, profileFavorites: profileFavorites.isEmpty ? nil : profileFavorites,
+                                  defaultProfileName: defaultProfileName)
+        doc.tabContainers = tabContainers.isEmpty ? nil : tabContainers
+        return doc
     }
 
     /// The tab switcher's list (⌃Tab): a space's most recently used tabs, newest first
@@ -4016,6 +4030,7 @@ extension SidebarStore {
     /// The Chromium folder a tab's pages load in: its space's profile, or nil for the
     /// Default profile. An incognito tab's pages load in that profile's off-the-record one (#620).
     func profilePath(item id: UUID) -> String? {
+        if let c = container(ofItem: id) { return containerPath(c) }
         if let l = profileList(ofItem: id) {
             return profile(l.profileID).map { AppPaths.chromiumCache.appendingPathComponent($0.directoryName, isDirectory: true).path }
         }
@@ -4291,5 +4306,92 @@ extension SidebarStore {
     func recordCommandUse(_ id: String) {
         ranking.commandUsage[id, default: 0] += 1
         rankingFile.save(ranking)
+    }
+}
+
+
+/// Tab containers (#1535): a tab's cookies, site storage and cache kept in a Chromium folder of its own
+/// (TabContainer), so two accounts of one site can be open side by side.
+extension SidebarStore {
+    /// The container a tab's pages load in; nil for none, a removed one, and incognito.
+    func container(ofItem id: UUID) -> TabContainer? {
+        guard let tab = items[id]?.tab, tab.containerID != nil else { return nil }
+        return TabContainerRule.container(of: tab.containerID, in: tabContainers, incognito: isIncognito(item: id))
+    }
+
+    func container(_ id: UUID?) -> TabContainer? { TabContainerRule.container(of: id, in: tabContainers) }
+
+    /// Its Chromium folder, beside Default and the spaces' profiles.
+    func containerPath(_ c: TabContainer) -> String {
+        AppPaths.chromiumCache.appendingPathComponent(c.directoryName, isDirectory: true).path
+    }
+
+    /// Every container's Chromium folder name.
+    var containerFolders: [String] { tabContainers.map(\.directoryName) }
+
+    /// Every Chromium folder Cra loads pages in besides Default: the profiles', then the containers', for the
+    /// settings Cra keeps in each one (dark websites, shared extensions and the like).
+    var chromiumFolders: [String] { profiles.map(\.directoryName) + containerFolders }
+
+    /// Default (nil), then `chromiumFolders` as paths.
+    var chromiumProfilePaths: [String?] {
+        [nil] + chromiumFolders.map { AppPaths.chromiumCache.appendingPathComponent($0, isDirectory: true).path }
+    }
+
+    /// The containers Move to Container ▸ lists: Firefox's four until one is used, as Ardia starts out too.
+    var containersForMenu: [TabContainer] { tabContainers.isEmpty ? TabContainer.starters() : tabContainers }
+
+    /// Puts tabs in `c`, one of `containersForMenu`: picking a starter keeps the four.
+    func moveTabs(_ ids: [UUID], to c: TabContainer?, offered: [TabContainer]) {
+        if let c, container(c.id) == nil, offered.contains(c) {
+            tabContainers += offered.filter { o in !tabContainers.contains { $0.id == o.id } }
+        }
+        setContainer(c?.id, forTabs: ids)
+    }
+
+    /// Puts tabs in a container (nil: none). Their pages reload in its folder, as a space moved to another
+    /// profile does: the window's refresh unloads a page in the wrong folder (BrowserManager.pruneMissingTabs).
+    func setContainer(_ containerID: UUID?, forTabs ids: [UUID]) {
+        let cid = container(containerID)?.id
+        var changed = false
+        for id in ids {
+            guard var it = items[id], var t = it.tab, t.containerID != cid, !isIncognito(item: id) else { continue }
+            t.containerID = cid
+            it.data = .tab(t)
+            items[id] = it
+            changed = true
+        }
+        guard changed else { return }
+        touch()
+    }
+
+    @discardableResult
+    func addContainer(name: String, color: TabContainer.Color) -> TabContainer {
+        let c = TabContainer(name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Container" : name, color: color)
+        tabContainers.append(c)
+        touch()
+        return c
+    }
+
+    func updateContainer(_ c: TabContainer) {
+        guard let i = tabContainers.firstIndex(where: { $0.id == c.id }) else { return }
+        tabContainers[i] = c
+        touch()
+    }
+
+    /// Removes a container: its tabs load in their space's profile again, and its folder (cookies and all)
+    /// goes at the next launch, as a deleted profile's does.
+    func removeContainer(_ id: UUID) {
+        guard let c = container(id) else { return }
+        let tabs = items.values.filter { $0.tab?.containerID == id }.map(\.id)
+        for tid in tabs {
+            guard var it = items[tid], var t = it.tab else { continue }
+            t.containerID = nil
+            it.data = .tab(t)
+            items[tid] = it
+        }
+        tabContainers = TabContainerRule.removing(id, from: tabContainers)
+        ProfileCleanup.schedule(c.directoryName)
+        touch()
     }
 }
