@@ -34,6 +34,8 @@ final class MCPInput {
     private var expired = false
     private var dispatched = false
     private var observed: MCPInputOutcome?
+    private typealias TargetFailure = MCPInputOutcome.TargetFailure
+    private var targetFailure: TargetFailure?
     private var dragIntercepted = false
     private var choosersIntercepted = false
     private var mouseDown = false
@@ -107,6 +109,7 @@ final class MCPInput {
                 result = content(["status": "dialog_opened", "dialog": dialog,
                                   "next": "The page opened a JavaScript dialog and waits for it. Answer it with page_dialog."])
             } else {
+                targetFailure = error as? TargetFailure
                 let suffix = dispatched ? " Input may be partial; inspect the page before retrying." : " No input was sent."
                 result = MCPProtocol.content(error.localizedDescription + suffix, failed: true)
             }
@@ -517,7 +520,15 @@ final class MCPInput {
           let active = document.activeElement;
           while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
           const matches = target ? [target] : selector ? document.querySelectorAll(selector) : [active || document.body];
-          if (matches.length !== 1) throw Error('Selector must match exactly one element; found ' + matches.length);
+          if (matches.length !== 1) {
+            // Return a primitive by value. Only a successful lookup needs a remote object.
+            const allowed = \(TargetFailure.tags), tags = [];
+            for (let i = 0; i < Math.min(matches.length, \(TargetFailure.candidateLimit)); ++i) {
+              const tag = matches[i].localName;
+              tags.push(allowed.includes(tag) ? tag : 'other');
+            }
+            return JSON.stringify({count: matches.length, tags});
+          }
           const node = matches[0];
           if (!(node instanceof Element) || node.ownerDocument !== document || !node.isConnected) {
             if (node && node.ownerDocument && node.ownerDocument !== document) throw Error('OUTSIDE_DOCUMENT');
@@ -578,7 +589,13 @@ final class MCPInput {
                 made = try await call("Runtime.evaluate", ["expression": script + "()", "contextId": context, "objectGroup": group])
             }
         } catch let failure as MCPCDP.Failure where failure.message.contains("OUTSIDE_DOCUMENT") { throw OutsideDocument() }
-        object = (made["result"] as? [String: Any])?["objectId"] as? String
+        let result = made["result"] as? [String: Any]
+        if let text = result?["value"] as? String,
+           let matches = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
+           let count = matches["count"] as? Int, let tags = matches["tags"] as? [String] {
+            throw TargetFailure.selector(count: count, tags: tags)
+        }
+        object = result?["objectId"] as? String
         guard object != nil else { throw Failure(message: "Could not retain target identity.") }
         let element = try await function("function(){return this.node}", value: false)
         node = (element["result"] as? [String: Any])?["objectId"] as? String
@@ -678,27 +695,28 @@ final class MCPInput {
     private func inspect(editing: Bool = false, focused: Bool = false, hit: Bool = false) async throws -> [String: Any] {
         let response = try await function("""
         function(editing, focused, hit) {
+          const refuse = (reason, message) => ({reason, message: 'Error: ' + message});
           const n = this.node;
           let active = document.activeElement;
           while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
-          if (!n.isConnected || n.ownerDocument !== document) throw Error('Target was detached or replaced. Resolve it again.');
-          if (n.matches(':disabled') || n.closest('[inert],button:disabled,[aria-disabled="true"]')) throw Error('Target is disabled or inert.');
+          if (!n.isConnected || n.ownerDocument !== document) return refuse('detached', 'Target was detached or replaced. Resolve it again.');
+          if (n.matches(':disabled') || n.closest('[inert],button:disabled,[aria-disabled="true"]')) return refuse('disabled', 'Target is disabled or inert.');
           for (let a = n; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null)) {
             const style = getComputedStyle(a);
-            if (style.visibility !== 'visible' || Number(style.opacity) === 0) throw Error('Target is not visible.');
+            if (style.visibility !== 'visible' || Number(style.opacity) === 0) return refuse('not_visible', 'Target is not visible.');
           }
           \(Self.fieldInspection)
-          if (editing && kind === 'none') throw Error('Nothing editable here. Click a field or editor first, or pass its ref or selector.');
-          if (editing && n.readOnly) throw Error('Target is read-only.');
-          if (focused && active !== n) throw Error('Focus changed; refusing to type into another element.');
+          if (editing && kind === 'none') return refuse('not_editable', 'Nothing editable here. Click a field or editor first, or pass its ref or selector.');
+          if (editing && n.readOnly) return refuse('read_only', 'Target is read-only.');
+          if (focused && active !== n) return refuse('focus_changed', 'Focus changed; refusing to type into another element.');
           const rects = Array.from(n.getClientRects()).map(r => ({left:Math.max(0,r.left),top:Math.max(0,r.top),right:Math.min(innerWidth,r.right),bottom:Math.min(innerHeight,r.bottom)}));
           const r = rects.filter(r => r.right > r.left && r.bottom > r.top).sort((a,b) => (b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top))[0];
-          if (hit && !r) throw Error('Target has no visible hit area.');
+          if (hit && !r) return refuse('no_hit_area', 'Target has no visible hit area.');
           const x = r ? (r.left+r.right)/2 : 0, y = r ? (r.top+r.bottom)/2 : 0;
           let top = r && document.elementFromPoint(x,y);
           while (top && top.shadowRoot) { const inner = top.shadowRoot.elementFromPoint(x,y); if (!inner || inner === top) break; top = inner; }
           const inside = (outer, inner) => { for (let p = inner; p; p = p.parentNode || p.host) if (p === outer) return true; return false; };
-          if (hit && !inside(n, top)) throw Error('Target is covered by another element.');
+          if (hit && !inside(n, top)) return refuse('covered', 'Target is covered by another element.');
           let start = n.selectionStart, end = n.selectionEnd;
           if (plain) {
             const selection = getSelection();
@@ -714,6 +732,10 @@ final class MCPInput {
         """, arguments: [editing, focused, hit])
         guard let value = (response["result"] as? [String: Any])?["value"] as? [String: Any] else {
             throw Failure(message: "Target inspection returned no value.")
+        }
+        if let raw = value["reason"] as? String, let reason = TargetFailure.Reason(rawValue: raw),
+           let message = value["message"] as? String {
+            throw TargetFailure.inspection(reason, message)
         }
         return value
     }
@@ -731,7 +753,7 @@ final class MCPInput {
         let current = try await inspect(editing: editing, hit: true)
         guard abs((current["x"] as? Double ?? -100) - end.x) < 2,
               abs((current["y"] as? Double ?? -100) - end.y) < 2 else {
-            throw Failure(message: "Target moved during pointer movement. No click was sent.")
+            throw TargetFailure.inspection(.moved, "Target moved during pointer movement. No click was sent.")
         }
     }
 
@@ -745,7 +767,7 @@ final class MCPInput {
             let released = try await inspect(editing: editing, hit: true)
             guard abs((released["x"] as? Double ?? -100) - position.x) < 2,
                   abs((released["y"] as? Double ?? -100) - position.y) < 2 else {
-                throw Failure(message: "Target moved while the mouse button was held.")
+                throw TargetFailure.inspection(.moved, "Target moved while the mouse button was held.")
             }
         }
     }
@@ -1189,7 +1211,7 @@ final class MCPInput {
                 try await self.step(step)
                 let current = try await target.inspect(hit: true)
                 guard abs((current["x"] as? Double ?? -100) - end.x) < 2, abs((current["y"] as? Double ?? -100) - end.y) < 2 else {
-                    throw Failure(message: "Drop target moved. Drag aborted; cleanup sends Escape and releases the button.")
+                    throw TargetFailure.inspection(.moved, "Drop target moved. Drag aborted; cleanup sends Escape and releases the button.")
                 }
                 if dragData == nil, let text = browser.interceptedDragData, let bytes = text.data(using: .utf8) {
                     dragData = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
@@ -1324,7 +1346,7 @@ final class MCPInput {
 
     /// Add the outcome after the server has appended changes or a fresh ref.
     func reportingOutcome(in result: [String: Any]) -> [String: Any] {
-        MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed)
+        MCPInputOutcome.adding(to: result, dispatched: dispatched, observed: observed, target: targetFailure)
     }
 
     private func content(_ value: [String: Any]) -> [String: Any] {

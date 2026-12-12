@@ -290,8 +290,20 @@ try:
     check("native fill replaces existing content", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "replacement")
     value(input_tool("page_fill", "#name", text=""))
     check("empty fill clears field", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "")
-    for selector in ["#missing", "button", "#disabled", "#hidden", "#covered", "#readonly", "#inert-field", "#transparent-field"]:
-        check("refuses unsafe target " + selector, input_tool("page_fill", selector, text="must not arrive")["result"]["isError"])
+    for selector, reason in [("#missing", "no_match"), ("button", "ambiguous_selector"),
+                             ("#disabled", "disabled"), ("#covered", "covered"), ("#readonly", "read_only"),
+                             ("#inert-field", "disabled"), ("#transparent-field", "not_visible")]:
+        refusal = input_tool("page_fill", selector, text="must not arrive")["result"]
+        outcome = refusal["structuredContent"]["input"]
+        check("target reason for " + selector, refusal["isError"] and outcome["reason"] == reason
+              and outcome["status"] == "not_dispatched" and not outcome["dispatchAttempted"], outcome)
+        if selector == "button":
+            count = value(evaluate(client, tab, "document.querySelectorAll('button').length"))["result"]["value"]
+            check("ambiguous selector reports only tags", outcome["matchCount"] == count
+                  and outcome["candidates"] == [{"tag": "button"}] * min(count, 5), outcome)
+        elif selector == "#missing":
+            check("missing selector has no candidates", outcome["matchCount"] == 0 and "candidates" not in outcome)
+    check("refuses hidden target", input_tool("page_fill", "#hidden", text="must not arrive")["result"]["isError"])
     check("rejects unsupported key", "error" in input_tool("page_press", "#name", key="F999"))
     check("rejects oversized text", "error" in input_tool("page_type", "#name", text="x" * 20001))
     value(input_tool("page_fill", "#multiline", text="first\nsecond"))

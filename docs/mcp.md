@@ -331,6 +331,15 @@ closed and inaccessible tabs, and `tab_busy` means another action holds the tab.
 Cra could not resolve a ref before starting input. `input_failed` covers failures inside
 the input operation itself. JSON-RPC errors, including invalid arguments, are unchanged.
 
+A failed target check can also give `input.reason`. A selector with `no_match` or
+`ambiguous_selector` has a `matchCount`. For multiple matches, `candidates` lists the
+first five in document order at most, each with just a common `tag` or `other`.
+No text, attribute, value or selector is included in those hints. Narrow the selector
+or use a ref from `page_snapshot`. Other reasons are `disabled` (including inert),
+`not_visible`, `covered`, `no_hit_area`, `not_editable`, `read_only`, `focus_changed`,
+`detached` and `moved`. Checks can fail after input starts. Always check `status` and
+`dispatchAttempted` before deciding what to do next.
+
 ### What an action changed
 
 `page_click`, `page_type`, `page_fill`, `page_press`, `page_select`, `page_drag` and `page_upload`
