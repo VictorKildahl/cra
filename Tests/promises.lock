@@ -3313,6 +3313,8 @@
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
 #1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
+#1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
+#1543  Tests/Scenarios/command-bar-manage-passwords.scenario  ee8df9a55e84
 #1545  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinksPeekHostsTheEnginesPage  90390db9dd50
 #1545  Tests/BrowserManagerLifecycleTests.swift::newTabLinkPageCase  fd289704c335
 #1545  Tests/Scenarios/pinned-peek-keeps-referrer.scenario  d768cecb1f54
