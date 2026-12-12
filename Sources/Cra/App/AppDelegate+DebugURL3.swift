@@ -844,8 +844,11 @@ extension AppDelegate {
                       m.window?.isOpaque == false && !(m.shell.vibrancy.isHidden && m.shell.backdropHost.isHidden) ? 1 : 0,
                       space.theme.shown.vibrant ? 1 : 0, space.theme.shown.intensity, m.shell.windowActive ? 1 : 0, ground)
                 // The gradient's first colour on screen, after an inactive window's shift (#1401).
+                // fade: Sidebar follows the page under the glass, the opacity its ground fades to (PageTint.glassFade).
+                let background = m.shell.backgroundHost as? SpaceBackgroundView
                 NSLog("Cra theme colour %@: space=%@ active=%d top=%@", label, space.title, m.shell.windowActive ? 1 : 0,
-                      (m.shell.backgroundHost as? SpaceBackgroundView)?.topColour ?? "-")
+                      background?.topColour ?? "-")
+                NSLog("Cra theme fade %@: %@", label, background?.fadeReadout ?? "-")
             }
             return true
         }

@@ -73,6 +73,11 @@ struct DesignSidebarPage: View {
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
+                // Not in Arc (Safari's bar): the sidebar takes the colour the toolbar takes from the page (PageTint).
+                SettingsSwitchRow("Sidebar follows the page",
+                                  detail: "The sidebar and the window around your pages take the color at the top of the page you’re on, like the toolbar, so the two read as one band, as in Safari. A new tab, or a page whose color isn’t known yet, keeps the space’s color.",
+                                  isOn: $store.settings.sidebarFollowsPage) { SettingsArt.sidebarFollowsPage }
+                SettingsCardDivider()
                 // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
                 SettingsSwitchRow("Sidebar on the right",
                                   detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window. Hidden, it slides in from the right edge.",
