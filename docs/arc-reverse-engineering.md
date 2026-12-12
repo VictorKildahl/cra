@@ -2815,6 +2815,16 @@ strings "Opens the tab switcher, where you can cycle through recent tabs like Co
   bundle with real HID clicks: five clicks in a row each switch, a shaky click switches, a release off the cell
   doesn't, a reorder is saved, the window never moves from the strip, and a drag on empty sidebar background does.
 
+### Space dock icon fade on release (Arc 1.177.0, 12 Dec 2026, 1x and 2x windows)
+
+- [O live] A focused Arc window accepted phased horizontal scroll events posted through the HID event tap with
+  the pointer over the sidebar. Arc and Cra received the same samples on the same display. The captures were
+  aligned at release and the incoming icon's contrast was measured relative to its two resting states.
+- After a full swipe the icons were near their resting contrast before release. On a short flick (about 62 ms
+  of input), Arc continued the transfer after release. The incoming icon reached about 25% of its contrast
+  change 63 ms after lift and about 75% after 121 ms in the 2x recording. The same continuation was visible
+  for quick flicks in both directions in the 1x captures.
+
 ## Library (Arc 1.170, 27 Oct 2026, AX tree + window captures + 60 fps app-only recording + Swift metadata)
 
 GitHub issue #3: Cra's Library was a separate window, so a click elsewhere sent it behind the browser, and the
@@ -5017,9 +5027,11 @@ instead of the AppKit `FindInPageView`. Tags as above; [B?] read off disassembly
 - [O live] Incognito (#620): an offline Arc on a fake home, every space on "Profile 2", each profile's Chromium
   `download.default_directory` its own folder. File ▸ New Incognito Window from that space, then a file:// zip:
   it landed in Profile 2's folder. Arc's incognito window is the incognito side of the opening space's profile.
-- [U] Swiping between spaces (#613): synthesized two-finger scroll events (phases and momentum, posted to the app
-  or through the HID tap with the pointer over the sidebar) don't switch Arc's space, nor did ⌘⌥→ posted to it;
-  Arc's swipe needs a real trackpad. Not measured.
+- [U] Swiping between spaces (#613): in that test, synthesized two-finger scroll events (phases and momentum,
+  posted to the app or through the HID tap with the pointer over the sidebar) did not switch spaces. A posted
+  ⌘⌥→ did not switch spaces either.
+  See [Space dock icon fade on release](#space-dock-icon-fade-on-release-arc-11770-12-dec-2026-1x-and-2x-windows)
+  for the later focused-window test on Arc 1.177.0.
 
 ## Editor gradients over a backdrop (Arc 1.174, 20 Nov 2026, #596 #643, offline Arc on a fake home)
 

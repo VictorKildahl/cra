@@ -1945,26 +1945,27 @@ final class SpaceDockView: NSView {
         SpaceDock.wide(open: focused, hovered: reorder.map { $0.moved ? nil : $0.id } ?? hovered)
     }
 
-    private func refreshCells(animated: Bool = false) {
+    private func refreshCells(animated: Bool = false, settleSwipe: Bool = false) {
         let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
         let wide = wide
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
                        wide: id == wide, squeezed: squeezed, colors: colors, animated: animated)
+            if settleSwipe { c.setSwipeInk(nil, settleVelocity: ui.spaceSettleVelocity) }
         }
         updateSwipeInk()
     }
 
     private func spaceSwipeChanged() {
         // endSpaceSwipe commits the new Space before sending the final offset and flushing the
-        // page's settle to Core Animation. The dock's store observation is queued: light the
-        // committed Space now, rather than letting the old one reappear for that frame.
+        // page's settle to Core Animation. Commit the dock's ink in the same frame and let
+        // it spring from the last held sample, so the outgoing icon never flashes lit again.
         if !ui.spaceSwipeTracking, !creating, ui.libraryPage == nil {
             let committed = store.focusedSpace(window: ui.windowID)
             if committed.id != focused, order.contains(committed.id) {
                 focused = committed.id
                 colors = SidebarColors(committed.theme.palette)
-                refreshCells()
+                refreshCells(settleSwipe: true)
                 needsLayout = true
                 return
             }
@@ -2003,7 +2004,7 @@ final class SpaceDockView: NSView {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
     }
 
-    /// The rendered icon opacity (or dot opacity), in dock order, for a held-swipe scenario.
+    /// The dock's ink and any settle's starting opacity, in dock order, for scenarios.
     static func debugInk(ui: SidebarUIState) -> String? {
         guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
         return dock.order.compactMap { dock.cells[$0]?.debugInk }.joined(separator: " ")
@@ -2222,6 +2223,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
     private var swipeInk: CGFloat?
+    private static let inkSettleKey = "inkSettle"
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
         self.spaceID = spaceID
@@ -2298,40 +2300,72 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshFill(pressed || (hovered && !squeezed))
     }
 
-    func setSwipeInk(_ ink: CGFloat?) {
+    func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {
         guard swipeInk != ink else { return }
+        let target = ink ?? (lit ? 1 : 0)
+        let delta = (swipeInk ?? target) - target
         swipeInk = ink
-        refreshInk(immediate: true)
+        refreshInk(immediate: true, settle: delta == 0 ? nil : settleVelocity.map { (delta, $0) })
     }
 
-    private func refreshInk(immediate: Bool = false) {
+    private func refreshInk(immediate: Bool = false, settle: (delta: CGFloat, velocity: Double)? = nil) {
         let ink = swipeInk ?? (lit ? 1 : 0)
+        let layer = emojiHolder.layer
         if emojiHolder.isHidden {
+            layer?.removeAnimation(forKey: Self.inkSettleKey)
             let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
             let full = SpaceDock.dotAlpha(dark: colors.isDark, lit: true)
             dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
                 .withAlphaComponent(dim + (full - dim) * ink).cgColor
         } else {
-            // The samples already describe the animation. Do not have Core Animation lag behind the fingers.
+            let opacity = 0.45 + 0.55 * ink
+            // The queued store refresh keeps a settle whose destination hasn't changed.
+            if !immediate, emojiHolder.alphaValue == opacity, layer?.animation(forKey: Self.inkSettleKey) != nil { return }
             if immediate {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
             }
-            emojiHolder.alphaValue = 0.45 + 0.55 * ink
-            emojiHolder.layer?.filters = ink == 1 ? nil : [
-                CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])!
-            ]
+            layer?.removeAnimation(forKey: Self.inkSettleKey)
+            emojiHolder.alphaValue = opacity
+            let filter = ink == 1 && settle == nil ? nil
+                : CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])
+            if settle != nil { filter?.name = Self.inkSettleKey }
+            layer?.filters = filter.map { [$0] }
+            if let layer, let settle { settleInk(on: layer, by: settle.delta, velocity: settle.velocity) }
             if immediate { CATransaction.commit() }
         }
+    }
+
+    private func settleInk(on layer: CALayer, by delta: CGFloat, velocity: Double) {
+        let opacity = SpacePagerView.settleSpring(from: 0.55 * delta, velocity: velocity)
+        opacity.keyPath = "opacity"
+        let saturation = SpacePagerView.settleSpring(from: 0.8 * delta, velocity: velocity)
+        saturation.keyPath = "filters.\(Self.inkSettleKey).\(kCIInputSaturationKey)"
+        let group = CAAnimationGroup()
+        group.animations = [opacity, saturation]
+        group.duration = opacity.duration
+        CATransaction.setCompletionBlock { [weak layer] in
+            MainActor.assumeIsolated {
+                // Drop the identity filter only if a new swipe hasn't taken over the layer.
+                if let layer, layer.animation(forKey: Self.inkSettleKey) == nil, layer.opacity == 1 { layer.filters = nil }
+            }
+        }
+        layer.add(group, forKey: Self.inkSettleKey)
     }
 
     var debugInk: String {
         if emojiHolder.isHidden {
             return String(format: "dot=%.3f", dot.backgroundColor?.alpha ?? 0)
         }
-        let saturation = emojiHolder.layer?.filters?.first
+        let layer = emojiHolder.layer
+        let saturation = layer?.filters?.first
             .flatMap { ($0 as? CIFilter)?.value(forKey: kCIInputSaturationKey) as? NSNumber }?.doubleValue ?? 1
-        return String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
+        let ink = String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
+        if let settle = layer?.animation(forKey: Self.inkSettleKey) as? CAAnimationGroup,
+           let delta = (settle.animations?.first as? CABasicAnimation)?.fromValue as? NSNumber {
+            return ink + String(format: " from=%.3f", Double(emojiHolder.alphaValue) + delta.doubleValue)
+        }
+        return ink
     }
 
     private func showSymbol(_ name: String?) {
