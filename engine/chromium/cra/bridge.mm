@@ -2596,9 +2596,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
 }
 
 - (instancetype)initAgentWithURL:(NSString*)url profilePath:(NSString*)profilePath {
-  self = [self initWithFrame:NSMakeRect(0, 0, 1280, 800) url:url delegate:nil incognito:NO profilePath:profilePath history:nil];
+  // Set before initWithFrame: so synchronous profile hits apply agent muting and capturer setup in contentsCreated:.
   _isAgent = YES;
-  return self;
+  return [self initWithFrame:NSMakeRect(0, 0, 1280, 800) url:url delegate:nil incognito:NO profilePath:profilePath history:nil];
 }
 
 - (instancetype)initWithFrame:(NSRect)frame
@@ -2868,8 +2868,9 @@ static BOOL UninstallExtensionIn(content::BrowserContext* context, NSString* ext
     SetTabAudioMuted(contents, true, TabMutedReason::kAudioIndicator, std::string());
   }
   if (_isAgent) {
+    // stay_hidden=false keeps off-screen rendering active without holding a macOS display-sleep assertion while idle.
     _agentCapture = contents->IncrementCapturerCount(gfx::Size(1280, 800), /*stay_hidden=*/false,
-                                                     /*stay_awake=*/true, /*is_activity=*/false);
+                                                     /*stay_awake=*/false, /*is_activity=*/false);
   }
   // What the page did before Cra watched it (its first load starts inside AddAndReturnTabAt).
   [self pageAddressChanged];

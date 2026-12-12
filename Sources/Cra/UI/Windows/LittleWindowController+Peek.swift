@@ -262,7 +262,12 @@ extension LittleWindowController {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { ready(true) }
         if swiped != nil { ready(false); return }
-        guard let b = browser, hasPage else { shot = .some(nil); ready(false); return }
+        guard let b = browser, hasPage,
+              PageCaptureReadiness.explicitProblem(isCreated: b.isCreated, isClosed: b.isClosed,
+                                                   hasCommittedLoad: b.hasCommittedLoad,
+                                                   hasCommittedDocument: b.hasCommittedDocument) == nil else {
+            shot = .some(nil); ready(false); return
+        }
         b.captureScreenshot(params: PeekLayout.screenshotParams) { result, _ in
             let image = PeekSource.image(fromScreenshot: result)
             DispatchQueue.main.async {
@@ -354,7 +359,12 @@ extension LittleWindowController {
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { make(nil) }
-        guard let b = browser, hasPage else { make(nil); return }
+        guard let b = browser, hasPage,
+              PageCaptureReadiness.explicitProblem(isCreated: b.isCreated, isClosed: b.isClosed,
+                                                   hasCommittedLoad: b.hasCommittedLoad,
+                                                   hasCommittedDocument: b.hasCommittedDocument) == nil else {
+            make(nil); return
+        }
         b.captureScreenshot(params: PeekLayout.screenshotParams) { result, _ in
             let image = PeekSource.image(fromScreenshot: result)
             DispatchQueue.main.async { make(image) }
