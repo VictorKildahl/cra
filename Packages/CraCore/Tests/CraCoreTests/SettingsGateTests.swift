@@ -1,0 +1,126 @@
+import CraCore
+import Foundation
+import Testing
+
+/// Settings decluttered (Victor, 10 Dec 2026): rows that do nothing unless another setting is on show only then,
+/// two-switch pairs became one menu, Margin and Edge to edge one slider, and since Pacct's layout (11 Dec 2026) no
+/// page is a wall of switches.
+struct SettingsGateTests {
+    private func state(_ change: (inout AppSettings) -> Void = { _ in }, agents: Bool = false) -> SettingsGate.State {
+        var s = AppSettings()
+        change(&s)
+        return SettingsGate.State(settings: s, localAgents: agents)
+    }
+
+    /// Each gated row is a real row in the index, and what it hangs on is a row or section on the page a search
+    /// goes to while the row is hidden (its own, or the gate's parentPlace), so the search can light it.
+    @Test(arguments: SettingsGate.allCases)
+    func gatesNameRealRows(gate: SettingsGate) throws {
+        let row = try #require(SettingsIndex.entries.first { $0.title == gate.title && $0.marked }, "\(gate.title) is a row")
+        let place = gate.parentPlace ?? row.place
+        let there = SettingsIndex.entries.filter { $0.place == place }
+        #expect(there.contains { $0.target == gate.parent || $0.section == gate.parent },
+                "\(gate.parent) is on \(place.name) for \(gate.title)")
+    }
+
+    /// With defaults, the rows whose setting is on by default show, the others wait.
+    @Test func defaults() {
+        let open = Set(SettingsGate.allCases.filter { $0.isOpen(state()) })
+        #expect(open == [.peekInEveryTab, .playerTint, .playerArtwork])
+    }
+
+    @Test func eachGateFollowsItsSetting() {
+        #expect(SettingsGate.siteIconsOnFolders.isOpen(state { $0.folderCards = true }))
+        #expect(!SettingsGate.siteIconsOnFolders.isOpen(state { $0.folderCards = false }))
+        #expect(SettingsGate.roundedCorners.isOpen(state { $0.edgeToEdgeContent = true }))
+        #expect(!SettingsGate.roundedCorners.isOpen(state { $0.edgeToEdgeContent = false }))
+        for gate in [SettingsGate.toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide] {
+            #expect(gate.isOpen(state { $0.addressBarPlacement = .toolbar }))
+            #expect(!gate.isOpen(state { $0.addressBarPlacement = .sidebar }))
+        }
+        #expect(SettingsGate.sitesKeptLight.isOpen(state { $0.darkenWebsites = true }))
+        #expect(!SettingsGate.sitesKeptLight.isOpen(state { $0.darkenWebsites = false }))
+        #expect(!SettingsGate.peekInEveryTab.isOpen(state { $0.peekLinksToOtherSites = false }))
+        #expect(!SettingsGate.playerTint.isOpen(state { $0.sidebarPlayer = false }))
+        #expect(!SettingsGate.playerArtwork.isOpen(state { $0.sidebarPlayer = false }))
+        #expect(SettingsGate.agentGlow.isOpen(state(agents: true)))
+        #expect(!SettingsGate.agentGlow.isOpen(state(agents: false)))
+    }
+
+    /// A search for a hidden row lights the one it hangs on; shown, it lights itself; rows with no gate are as before.
+    @Test func searchLightsTheParentOfAHiddenRow() {
+        let row = SettingsEntry(tab: .design, page: .sidebar, section: "Folders", title: "Site icons on folders", detail: "", marked: true)
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = false }).highlight == "Open folders on cards")
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = false }).place == SettingsPlace(.sidebar))
+        #expect(SettingsGate.target(for: row, in: state { $0.folderCards = true }).highlight == "Site icons on folders")
+        let plain = SettingsEntry(tab: .system, page: .environment, section: "Memory", title: "Free memory when the Mac runs short", detail: "", marked: true)
+        #expect(SettingsGate.target(for: plain, in: state()).highlight == plain.title)
+        #expect(SettingsGate.target(for: plain, in: state()).place == SettingsPlace(.environment))
+    }
+
+    /// Hide the toolbar until you need it is on Design ▸ Pages; hidden, a search for it goes to General's Address bar,
+    /// where the toolbar is turned on.
+    @Test func aHiddenRowsParentCanBeOnAnotherPage() {
+        let row = SettingsEntry(tab: .design, page: .pages, section: "", title: "Hide the toolbar until you need it", detail: "", marked: true)
+        let hidden = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .sidebar })
+        #expect(hidden.place == SettingsPlace(.general) && hidden.highlight == "Address bar")
+        let shown = SettingsGate.target(for: row, in: state { $0.addressBarPlacement = .toolbar })
+        #expect(shown.place == SettingsPlace(.pages) && shown.highlight == row.title)
+    }
+
+    /// "edge" (settings-search-focus.scenario types it) finds the one slider Margin and Edge to edge became.
+    @Test func edgeFindsPageEdges() {
+        #expect(SettingsSearch.results(for: "edge").first?.title == "Page edges")
+        #expect(SettingsSearch.results(for: "margin").first?.title == "Page edges")
+    }
+
+    /// No page is a wall: General had about 50 rows on one page (10 Dec 2026). A page that grows past this splits
+    /// in two, as Design's and Tabs & Links' did.
+    @Test(arguments: SettingsTab.allCases.flatMap { tab in tab.pages.isEmpty ? [SettingsPlace(tab)] : tab.pages.map(SettingsPlace.init) })
+    func noPageIsAWall(place: SettingsPlace) {
+        // Rows and section headers alike: both are lines a reader goes past.
+        let rows = SettingsIndex.entries.filter { $0.place == place && $0.marked }
+        #expect(rows.count <= 30, "\(place.name) has \(rows.count) rows: \(rows.map(\.title))")
+    }
+
+    @Test func spaceHeaderChoice() {
+        #expect(SpaceHeaderChoice(AppSettings()) == .always)
+        for choice in SpaceHeaderChoice.allCases {
+            #expect(SpaceHeaderChoice(choice.applied(to: AppSettings())) == choice)
+        }
+        let arc = SpaceHeaderChoice.withTwoOrMoreSpaces.applied(to: AppSettings())
+        #expect(arc.showSpaceHeader && !arc.showSpaceHeaderOnSingleSpace)
+        // Never keeps the lone space icon as it was.
+        var s = AppSettings()
+        s.showSpaceHeaderOnSingleSpace = false
+        let never = SpaceHeaderChoice.never.applied(to: s)
+        #expect(!never.showSpaceHeader && !never.showSpaceHeaderOnSingleSpace)
+        #expect(SpaceHeaderChoice(never) == .never)
+    }
+
+    @Test func unloadedTabFadeChoice() {
+        #expect(UnloadedTabFadeChoice(AppSettings()) == .off)
+        for choice in UnloadedTabFadeChoice.allCases {
+            #expect(UnloadedTabFadeChoice(choice.applied(to: AppSettings())) == choice)
+        }
+        let both = UnloadedTabFadeChoice.pinnedAndToday.applied(to: AppSettings())
+        #expect(both.fadeUnloadedPinnedTabs && both.fadeUnloadedTodayTabs)
+        let today = UnloadedTabFadeChoice.today.applied(to: both)
+        #expect(!today.fadeUnloadedPinnedTabs && today.fadeUnloadedTodayTabs)
+    }
+
+    @Test func pageEdges() {
+        let arc = AppSettings()
+        #expect(PageEdges.value(arc) == 10)
+        #expect(PageEdges.label(arc) == "10 pt")
+        let edge = PageEdges.applied(0, to: arc)
+        #expect(edge.edgeToEdgeContent)
+        #expect(edge.pageMargin == 10, "the margin waits for coming back")
+        #expect(PageEdges.value(edge) == 0)
+        #expect(PageEdges.label(edge) == "Edge to edge")
+        let back = PageEdges.applied(4.4, to: edge)
+        #expect(!back.edgeToEdgeContent && back.pageMargin == 4)
+        #expect(PageEdges.applied(.nan, to: edge).pageMargin == 10)
+        #expect(PageEdges.range == 0...10)
+    }
+}

@@ -1,4 +1,4 @@
-# Settings ▸ Agents ▸ Agent card in the sidebar (Discussion #1123, Toni Biočić), off until turned on: a card at the bottom
+# Settings ▸ AI ▸ Agents ▸ Agent card in the sidebar (Discussion #1123, Toni Biočić), off until turned on: a card at the bottom
 # of the sidebar, in the player's stack, for each tab an agent works in while its page isn't on screen, saying what the
 # agent last did there; none while its page is in front (its pill is there); a click on it opens that page. Off, no card.
 budget rss=900 stalls50=20

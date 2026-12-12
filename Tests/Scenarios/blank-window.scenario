@@ -21,7 +21,7 @@ wait 2
 cra://debug?browserWindows=torn
 expect-log Cra browser windows torn: kind=blank space=This Window listed=0 tabs=\[\S*n=torn\] open=\S*n=torn page=1
 expect-log Cra browser windows torn: kind=normal .*listed=1 tabs=\[\S*n=stays\] open=- page=0
-expect-log takes over another window's page
+expect-log (moves its page in from|takes over) another window
 # The page in the new window is the same page: what it held is still there.
 cra://debug?cdp=Runtime.evaluate&params={"expression":"String(window.mark)"}
 expect-log Cra cdp Runtime.evaluate .*"value":"kept-torn"

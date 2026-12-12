@@ -1,0 +1,37 @@
+# promise: #1547
+# A video in full screen in the browser window (Full-screen videos in their own Space off, the default): the pointer
+# pushed to the sidebar's edge brings the sidebar out over the video, as Arc 1.172.1 does (offline copy, 10 Nov 2026,
+# GitHub #315). Reported as unintended in #1547; it is Arc's behaviour, kept. With the setting on the video leaves for
+# a Space of its own and no sidebar is there (fullscreen-video-own-space).
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=video
+expect-log GET /features.html\?n=video
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?clickAt=760,500
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?floatingSidebar=state:video
+expect-log floating sidebar video: in$
+expect-log floating sidebar video saved: docked, page fullscreen=1, menu: Show Sidebar
+
+# The pointer at the edge: out over the video, through the edge strip.
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar out: the edge strip, pointer at [0-9]+,[0-9]+, waited [0-9]+ ms
+wait 1
+cra://debug?floatingSidebar=state:edge
+expect-log floating sidebar edge: out$
+expect-log floating sidebar edge saved: docked, page fullscreen=1, menu: Hide Sidebar
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left')","awaitPromise":true}
+expect-log "value":"left"
+wait 3

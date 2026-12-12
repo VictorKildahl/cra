@@ -577,6 +577,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// calls `handler` on the main thread with its mode (0, 1 or 2, as above), and every profile
 /// already shows it (#630). Cra's own setWebsiteAppearance: doesn't call it. Not on CEF.
 + (void)setWebsiteAppearanceChangeHandler:(nullable void (^)(NSInteger mode))handler;
+/// Engine-level Adaptive Dark Mode (Safari 27.3 design): darkens eligible light websites at paint time
+/// via Blink's DarkModeFilter per WebContents, with no DOM/CSS injection. `dark` is whether websites
+/// are in dark appearance, `everywhere` is the global switch, `sites` maps exact lowercase hosts to
+/// YES (force dark) / NO (keep light), and `lightSubdomainHosts` lists lowercase domains whose
+/// subdomains are kept light. Updates open pages live without reloading. Not on CEF.
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString *, NSNumber *> *)sites
+        lightSubdomainHosts:(NSArray<NSString *> *)lightSubdomainHosts;
 /// Chromium's secure DNS setting (chrome://settings/security), app-wide in Local State:
 /// `dns_over_https.mode` and `dns_over_https.templates` as Chromium holds them now. nil
 /// before Chromium is ready and once quitting starts.

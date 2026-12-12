@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Settings ▸ Agents: one click adds Cra to an agent's MCP settings, like the "connect your agent"
+/// Settings ▸ AI ▸ Agents: one click adds Cra to an agent's MCP settings, like the "connect your agent"
 /// screens of apps that work inside agents, and turns Allow local agents to control Cra on. The six
 /// agents most people use are tiles; the rest are in Other, and Copy MCP Configuration covers anything else.
 struct MCPAgentTiles: View {

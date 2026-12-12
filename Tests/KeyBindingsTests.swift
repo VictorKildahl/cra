@@ -49,6 +49,7 @@ enum KeyBindingsTests {
 
         priorities(registry, file: file)
         openPasswordsKey(registry)
+        openPasswordsArcWords(registry)
         siteDataKey(registry)
         newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
@@ -103,6 +104,17 @@ enum KeyBindingsTests {
         expect(registry.action("openPasswords")?.shortcuts == [chord], "Open Passwords is ⌥⌘P")
         let others = registry.actions.filter { $0.id != "openPasswords" && $0.shortcuts.contains(chord) }.map(\.id)
         expect(others.isEmpty, "no other command is ⌥⌘P: \(others)")
+    }
+
+    // promise: #1543
+    /// Arc's command bar names its password manager "Manage Passwords" and finds it by "manage passwords" (Arc 1.177's
+    /// binary): Open Passwords answers to those words too, so typing what Arc taught finds it (#1543).
+    @MainActor
+    static func openPasswordsArcWords(_ registry: KeyBindingRegistry) {
+        let triggers = registry.action("openPasswords")?.triggers ?? []
+        for typed in ["manage passwords", "manage pass", "manage"] {
+            expect(triggers.contains { $0.hasPrefix(typed) }, "\"\(typed)\" finds Open Passwords: \(triggers)")
+        }
     }
 
     /// Open folders on cards: New Group with Tab has no key of its own, as Dia's ⌃⌘N is Arc's Blank Window in Cra, and ⌃⌘N

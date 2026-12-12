@@ -427,7 +427,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 self?.commandBarCraCameBack()
             }
         }
-        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: .profiles) }
+        commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }
 
         // The page's sign-ins (#172). Arc's Little Arc takes the profile of the space it opens into
@@ -734,8 +734,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             ctx.duration = LittleCard.fadeDuration
             window.animator().alphaValue = 0
         } completionHandler: { [weak self] in
-            guard let self else { return }
-            self.closeWindow()
+            MainActor.assumeIsolated { self?.closeWindow() }
         }
     }
 

@@ -694,6 +694,17 @@ extension MainWindowController {
         }
     }
 
+    /// `cra://debug?rowTitle=<label>&row=<text in its tab's address>`: "row title <label>: 'title' away=1", what that tab's
+    /// row shows and whether it wears the slash of a pinned tab away from its page (#1560); "no row at <text>".
+    func rowTitleReadout(_ label: String, row part: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        guard let m = rows.compactMap(\.model).first(where: { store.item($0.id)?.tab?.url.contains(part) == true }) else {
+            return "row title \(label): no row at \(part)"
+        }
+        return "row title \(label): '\(m.title)' away=\(m.navigatedAway ? 1 : 0)"
+    }
+
     /// `cra://debug?fadedRows=<label>`: each shown tab row by its tab's address, with 1 where its icon and title are drawn
     /// faded ("Fade pinned tabs that aren’t loaded", "Fade Today tabs that aren’t loaded", UnloadedTabFade), sorted.
     func fadedRowsReadout(_ label: String) -> String {
@@ -719,7 +730,7 @@ extension MainWindowController {
     }
 
     /// Scenarios (cra://debug?rowAgentMark=<label>&row=<text in its address>): what marks that tab's row besides the agent's
-    /// face (Settings ▸ Agents ▸ Mark in the sidebar): "ring around=1", "tint" or "none".
+    /// face (Settings ▸ AI ▸ Agents ▸ Mark in the sidebar): "ring around=1", "tint" or "none".
     func rowAgentMarkReadout(_ label: String, row part: String) -> String {
         window?.contentView?.layoutSubtreeIfNeeded()
         let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }

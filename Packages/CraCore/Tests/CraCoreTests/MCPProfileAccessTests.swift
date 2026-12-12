@@ -2,7 +2,7 @@ import CraCore
 import Foundation
 import Testing
 
-/// Settings ▸ Agents ▸ Profiles agents can access (Discussion #1183).
+/// Settings ▸ AI ▸ Agents ▸ Profiles agents can access (Discussion #1183).
 struct MCPProfileAccessTests {
     let work = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B1")!
     let personal = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B2")!

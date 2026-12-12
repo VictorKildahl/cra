@@ -20,6 +20,25 @@ public enum TrafficLightLayout {
     /// buttons), 20 pt before.
     public static func systemPitch(macOSMajor: Int) -> Double { macOSMajor >= 26 ? 23 : 20 }
 
+    /// One traffic light as it sits in its window: its frame in points and its opacity.
+    public struct Light: Equatable, Sendable {
+        public var x, y, width, height, alpha: Double
+        public init(x: Double, y: Double, width: Double, height: Double, alpha: Double) {
+            self.x = x; self.y = y; self.width = width; self.height = height; self.alpha = alpha
+        }
+    }
+
+    /// Whether close, minimize and zoom show as three equal discs: the same size, on one row, evenly spaced and equally
+    /// opaque (#1548). AppKit draws all three; Cra only moves them, together.
+    public static func equalDiscs(_ lights: [Light]) -> Bool {
+        guard lights.count == 3, let first = lights.first else { return false }
+        let same = lights.allSatisfy {
+            abs($0.width - first.width) < 0.5 && abs($0.height - first.height) < 0.5 && abs($0.y - first.y) < 0.5
+                && abs($0.alpha - first.alpha) < 0.01
+        }
+        return same && abs((lights[1].x - lights[0].x) - (lights[2].x - lights[1].x)) < 0.5
+    }
+
     /// Whether the buttons AppKit drew are that macOS's own. AppKit picks them by the SDK a binary records: 0.1.59
     /// recorded SDK 14.0 (Xcode 27.2's `swift build`) and got macOS 14's flat buttons, 20 pt apart, on macOS 26
     /// (GitHub #876). `pitch` is the gap between the close and minimize buttons' left edges.

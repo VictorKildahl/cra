@@ -249,6 +249,11 @@ extension KeyBindingRegistry {
                       triggers: ["switch light mode", "light mode", "light websites"], symbol: "sun.max"),
             KeyAction(id: "appearanceDark", name: "Switch to Dark Mode", section: .none, shortcuts: [],
                       triggers: ["switch dark mode", "dark mode", "night mode", "dark websites"], symbol: "moon.stars.fill"),
+            // Settings ▸ General ▸ Pages ▸ Dark websites and the Site Control Center's Dark Website row (#1529), by their names.
+            KeyAction(id: "toggleDarkWebsites", name: "Dark Websites", section: .view, shortcuts: [],
+                      triggers: ["dark websites", "adaptive dark mode", "darken websites", "force dark"], symbol: "moon.fill"),
+            KeyAction(id: "toggleDarkWebsiteForSite", name: "Dark Website for This Site", section: .view, shortcuts: [],
+                      triggers: ["dark website for this site", "adaptive dark mode for this site", "keep site light"], symbol: "moon.circle"),
             // Arc: View ▸ Collapse Pinned Tabs / Expand Pinned Tabs.
             KeyAction(id: "collapsePinned", name: "Collapse Pinned Tabs", section: .view, shortcuts: [], triggers: ["collapse pinned", "expand pinned"]),
             // Not in Arc (#1202, Victor's call; Arc Search's Reader on the iPhone): the page's article alone, over the page.
@@ -271,8 +276,10 @@ extension KeyBindingRegistry {
                       triggers: ["clear storage", "clear local storage", "reset site", "site data"], symbol: "trash"),
             // The profile's saved passwords, on the site the window shows (#905): ⌥⌘P, P for Passwords (free in Cra and
             // in Chrome; Victor chose a key of its own, 28 Nov).
+            // Arc 1.177 calls it Manage Passwords and finds it by "manage passwords" (#1543).
             KeyAction(id: "openPasswords", name: "Open Passwords", section: .none, shortcuts: [Shortcut("p", cmdOpt)],
-                      triggers: ["passwords", "password manager", "saved passwords", "logins", "keychain"], symbol: "key.fill"),
+                      triggers: ["passwords", "manage passwords", "password manager", "saved passwords", "logins", "keychain"],
+                      symbol: "key.fill"),
             // Arc: View ▸ Developer ▸ "Turn on/off Developer Mode for this site" (⌃D).
             KeyAction(id: "toggleDeveloperMode", name: "Toggle Developer Mode for this Site", section: .view, shortcuts: [Shortcut("d", .control)], triggers: ["developer mode", "dev mode"]),
             KeyAction(id: "resetZoom", name: "Zoom to Actual Size", section: .view, shortcuts: [Shortcut("0", cmd)], triggers: ["reset zoom"]),
@@ -388,7 +395,7 @@ extension KeyBindingRegistry {
             // Arc's app menu shows ⌘♡ beside it, a glyph no key types (see buildMenus).
             KeyAction(id: "setDefaultBrowser", name: "Set as Default Browser", section: .app, shortcuts: [], triggers: ["default browser"]),
             KeyAction(id: "importData", name: "Import from Arc or Dia…", section: .app, shortcuts: [], triggers: ["import", "arc", "dia"]),
-            // Not in Arc: Settings ▸ Agents, where Claude, Codex, Cursor and the others get Cra with one click (1 Dec 2026).
+            // Not in Arc: Settings ▸ AI ▸ Agents, where Claude, Codex, Cursor and the others get Cra with one click (1 Dec 2026).
             KeyAction(id: "connectAgent", name: "Connect an Agent…", section: .app, shortcuts: [],
                       triggers: ["agent", "agents", "mcp", "claude", "claude code", "codex", "cursor", "ai agent"],
                       symbol: "cursorarrow.motionlines"),

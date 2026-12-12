@@ -106,8 +106,16 @@ public enum MCPAgentLaunch {
         case openCra(newCopy: Bool)
     }
 
+    /// Whether Cra comes to the front once it has launched. Not when an agent's bridge opened it (`environment` has
+    /// environmentKey): the bridge opens it hidden and in the background, and activating it unhid it, so an agent that
+    /// only started had Cra's window in plain view (#1570). Nor when it is `measured` in the background (a scenario, a
+    /// benchmark) or restarted into an update (`autoUpdate`) while the user was away.
+    public static func activatesAtLaunch(environment: [String: String], measured: Bool, autoUpdate: Bool) -> Bool {
+        environment[environmentKey] != "1" && !measured && !autoUpdate
+    }
+
     /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
-    public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ Agents: turn on Allow local agents to control Cra."
+    public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents: turn on Allow local agents to control Cra."
 
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
     /// setting, which the Cra it would open reads too), the copies of this app that run (`copies`) and the bridge's

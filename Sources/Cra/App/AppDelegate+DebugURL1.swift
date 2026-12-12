@@ -114,21 +114,29 @@ extension AppDelegate {
             CraLog.note("spell check setting: \(SpellCheckSetting.isOn(profilePath: path) ? "on" : "off")")
             return true
         }
-        // darkWebsites=on|off|state: Settings ▸ Pages ▸ Dark websites (Discussion #751), then Chromium's force-dark pref
-        // in the Default profile as it holds it now.
+        // darkWebsites=on|off|state: Settings ▸ Pages ▸ Dark websites (Discussion #751), then whether every page is drawn
+        // dark now: the engine's plan from engine -30 on (#1529, per page), Chromium's force-dark pref before it.
         if let v = dict["darkWebsites"] {
             if v == "on" || v == "off" { store.settings.darkenWebsites = v == "on" }
             DispatchQueue.main.async { [store] in
                 DarkWebsitesSetting.apply(store: store)
-                CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref="
-                            + (CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"))
+                let everywhere = DarkWebsitesSetting.engineSupportsAdaptiveDark
+                    ? String(DarkWebsitesSetting.plan(store.settings).dark && DarkWebsitesSetting.plan(store.settings).everywhere)
+                    : CraCEFRuntime.preference(DarkWebsites.pref, forProfile: nil) ?? "none"
+                CraLog.note("dark websites setting: \(store.settings.darkenWebsites ? "on" : "off") pref=\(everywhere)")
             }
             return true
         }
         // keptLight=state: Dark websites' sites kept light (#1452) and the open pages that have their stylesheet, by host.
         if dict["keptLight"] != nil {
             let sites = store.settings.lightWebsiteList.map(\.host).joined(separator: ",")
-            let pages = mainWindows.flatMap(\.browsers.keptLightHosts).joined(separator: ",")
+            // From engine -30 the engine keeps a site light by the plan (#1529); before it, a stylesheet does.
+            let plan = DarkWebsitesSetting.plan(store.settings)
+            let pages = (DarkWebsitesSetting.engineSupportsAdaptiveDark
+                ? (plan.dark && plan.everywhere
+                    ? mainWindows.flatMap(\.browsers.openPageURLs).filter { !plan.adapts(url: $0) }.compactMap { URL(string: $0)?.host }.sorted()
+                    : [])
+                : mainWindows.flatMap(\.browsers.keptLightHosts)).joined(separator: ",")
             CraLog.note("kept light: sites=\(sites.isEmpty ? "none" : sites) pages=\(pages.isEmpty ? "none" : pages)")
             return true
         }
@@ -227,7 +235,7 @@ extension AppDelegate {
             main.openHomeSite(site, modifiers: dict["command"] == "1" ? .command : [])
             return true
         }
-        // toolbar=out|in|sample|state: the floating toolbar (Settings ▸ Tabs), and where it is.
+        // toolbar=out|in|sample|at:x,y|state: the floating toolbar (Settings ▸ Design ▸ Pages), and where it is.
         if let toggle = dict["toolbarSidebarToggle"] {
             if toggle == "settling" { main.debugSettleLibraryClosed() }
             let bar = main.shell.paneCards.first?.toolbarHost as? PaneToolbarView
@@ -292,6 +300,7 @@ extension AppDelegate {
             CraLog.note("page marks \(label): " + windows.joined(separator: " | "))
             return true
         }
+        if let label = dict["rowTitle"], let part = dict["row"] { CraLog.note(main.rowTitleReadout(label, row: part)); return true }
         if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return true }
         // rowCloses=<label>: "row closes <label>: <address> minus "Close and Keep Pinned" | …", the button under the pointer
         // at each shown tab row's end (SidebarClose: minus keeps a pinned tab, xmark archives).
@@ -557,6 +566,12 @@ extension AppDelegate {
         if let v = dict["fadeUnloadedPinnedTabs"] { store.settings.fadeUnloadedPinnedTabs = v == "on"; return true }
         // autoArchiveToast=on|off: Settings ▸ Tabs ▸ "Show a toast when tabs are archived" switched (#1422).
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
+        // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
+        if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
+        // recentTabsInCurrentSpace=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the current Space" switched (#1526).
+        if let v = dict["recentTabsInCurrentSpace"] { store.settings.recentTabsInCurrentSpace = v == "on"; return true }
+        // tabSwitcherRingsAcrossSpaces=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Ring tabs the tab switcher brings from another Space" switched (#1526).
+        if let v = dict["tabSwitcherRingsAcrossSpaces"] { store.settings.tabSwitcherRingsAcrossSpaces = v == "on"; return true }
         // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return true }
         // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
@@ -573,8 +588,12 @@ extension AppDelegate {
         if let v = dict["editAddressInPlace"] { store.settings.editAddressInPlace = v == "on"; return true }
         // pageMarginSetting=<points>: Settings ▸ Pages ▸ Margin moved to that value, as the slider does (Ideas #366).
         if let v = dict["pageMarginSetting"].flatMap(Double.init) { store.settings.pageMargin = v; return true }
+        // edgeToEdgeSetting=on|off: Settings ▸ General ▸ Pages ▸ Edge to edge (#1521's slimmest split gap).
+        if let v = dict["edgeToEdgeSetting"] { store.settings.edgeToEdgeContent = v == "on"; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
+        // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
+        if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.
         if let v = dict["reduceTransparency"] { ReduceTransparency.shared.force(v == "system" ? nil : v == "on"); return true }
         // reduceMotion=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce motion.

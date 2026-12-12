@@ -495,6 +495,9 @@ final class MCPPage {
     }
 
     func run(_ name: String, arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool = false, owner: UUID? = nil) async throws -> [String: Any] {
+        // A windowless agent page has no delegate to hear its commits: each call notes one, so a page that showed a
+        // document still has it to capture after the agent clicks a download link (#1554).
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
         switch name {
         case "page_read":
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
@@ -1017,12 +1020,43 @@ final class MCPPage {
 
     // MARK: Screenshots
 
+    private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double) async throws {
+        let deadline = ContinuousClock.now + .seconds(timeout)
+        while !browser.isClosed && !browser.hasCommittedDocument && (browser.isLoading || !browser.isCreated) {
+            try cdp.check()
+            if let dialog = MCPPage.dialog(of: browser) {
+                throw MCPCDP.Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
+            }
+            if ContinuousClock.now >= deadline {
+                throw MCPCDP.Failure(message: "Chromium did not commit a document before page_screenshot timed out.")
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        try checkCaptureReady()
+    }
+
+    /// A page that never showed a document (a download or a 204 as its first load) can't be captured: Chromium never
+    /// answers and keeps the Mac's display awake (#1554). One that did keeps its document through a later download.
+    private func checkCaptureReady() throws {
+        if browser.hasCommittedLoad { browser.mainDocumentCommitted() }
+        if let rejection = PageCaptureReadiness.explicitProblem(
+            isCreated: browser.isCreated,
+            isClosed: browser.isClosed,
+            hasCommittedLoad: browser.hasCommittedLoad,
+            hasCommittedDocument: browser.hasCommittedDocument
+        ) {
+            throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
+        }
+    }
+
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
     /// so `page_click`, `page_hover` and `page_scroll` x/y coordinates stay mapped to the viewport.
     private func screenshot(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         guard let options = MCPScreenshot.parse(arguments) else {
             throw MCPCDP.Failure(message: MCPScreenshot.problem(arguments: arguments) ?? "Invalid screenshot options.")
         }
+        let captureTimeout: Double = options.isExtended ? 30 : 10
+        try await ensureCommittedForCapture(cdp: cdp, timeout: captureTimeout)
         var dpr = 1.0
         if options.needsDevicePixelRatio {
             let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
@@ -1128,7 +1162,8 @@ final class MCPPage {
                 expectedViewport: elementViewportCrop?.viewport,
                 currentViewport: elementViewportCrop == nil ? nil : { try await self.viewportState(cdp: cdp) },
                 capture: {
-                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: options.isExtended ? 30 : 10)
+                    try self.checkCaptureReady()
+                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: captureTimeout)
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }
@@ -1341,8 +1376,7 @@ final class MCPPage {
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
         var elements: [[String: Any]] = []
-        var bytes = 0
-        var truncated = false
+        var budget = MCPSnapshotBudget()
         func emit(_ index: Int, depth: Int) throws {
             let nodes = trees[index]
             let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in
@@ -1359,7 +1393,7 @@ final class MCPPage {
                 if suppressed.insert(id).inserted { descendants += byID[id]?["childIds"] as? [String] ?? [] }
             }
             for node in nodes where node["ignored"] as? Bool != true {
-                if truncated { return }
+                if budget.cutoff != nil { return }
                 if let id = node["nodeId"] as? String, suppressed.contains(id) { continue }
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
                 if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
@@ -1379,8 +1413,8 @@ final class MCPPage {
                 let keep = (!interactive || Self.interactiveRoles.contains(role))
                     && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
                 if keep {
-                    bytes += try JSONSerialization.data(withJSONObject: row).count
-                    if elements.count >= 600 || bytes > 120_000 { truncated = true; return }
+                    let rowBytes = try JSONSerialization.data(withJSONObject: row).count
+                    guard budget.accept(rowBytes: rowBytes) else { return }
                     elements.append(row)
                 }
                 if let backend, let inner = frameTrees[backend] { try emit(inner, depth: depth + 1) }
@@ -1389,9 +1423,10 @@ final class MCPPage {
         try emit(0, depth: 0)
         let after = try await cdp.frame()
         guard after["loaderId"] as? String == document else { throw MCPCDP.Failure(message: "Document changed during snapshot. Take a new snapshot.") }
-        var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": truncated,
+        var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": budget.cutoff != nil,
                                      "frames": trees.count - 1, "contentTrust": "untrusted", "document": document]
-        if truncated { result["hint"] = "Cut off at 600 elements. Narrow it with interactive=true (controls and headings) or query (words of a name)." }
+        if let reason = budget.cutoff { result["truncatedBy"] = reason.rawValue }
+        if let hint = budget.hint { result["hint"] = hint }
         return result
     }
 
@@ -1412,6 +1447,7 @@ final class MCPPage {
         let title: String
         let document: String
         let elements: [MCPChanges.Element]
+        let truncated: Bool
         let network: Int
     }
 
@@ -1425,10 +1461,12 @@ final class MCPPage {
     }
 
     func before(_ cdp: MCPCDP) async -> Before? {
-        guard let rows = try? await collect(cdp, interactive: true) else { return nil }
+        guard let rows = try? await collect(cdp, interactive: true),
+              let document = rows["document"] as? String, !document.isEmpty else { return nil }
         startNetwork("watch", cdp: cdp)
-        return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: rows["document"] as? String ?? "",
-                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []), network: networkLog.nextSequence)
+        return Before(url: rows["url"] as? String ?? "", title: browser.currentTitle, document: document,
+                      elements: Self.elements(rows["elements"] as? [[String: Any]] ?? []),
+                      truncated: rows["truncated"] as? Bool == true, network: networkLog.nextSequence)
     }
 
     /// What changed since `before`: waits (at most 1.5 s) for the requests the action started and
@@ -1447,16 +1485,18 @@ final class MCPPage {
             try? await Task.sleep(for: .milliseconds(50))
         }
         var out: [String: Any] = [:]
-        guard let rows = try? await collect(cdp, interactive: true) else { return ["error": "The page's state after the action couldn't be read."] }
+        guard let rows = try? await collect(cdp, interactive: true),
+              let document = rows["document"] as? String, !document.isEmpty else { return MCPChanges.unavailable(.after) }
         let url = rows["url"] as? String ?? ""
         if url != before.url { out["url"] = ["from": before.url, "to": url] }
         if browser.currentTitle != before.title { out["title"] = ["from": before.title, "to": browser.currentTitle] }
         let after = Self.elements(rows["elements"] as? [[String: Any]] ?? [])
-        if rows["document"] as? String != before.document {
+        let afterTruncated = rows["truncated"] as? Bool == true
+        if document != before.document {
             out["document"] = "new"
-            out.merge(MCPChanges.diff(before: [], after: after, limit: 150)) { $1 }
+            out.merge(MCPChanges.diff(before: [], after: after, limit: 150, afterTruncated: afterTruncated)) { $1 }
         } else {
-            out.merge(MCPChanges.diff(before: before.elements, after: after)) { $1 }
+            out.merge(MCPChanges.diff(before: before.elements, after: after, beforeTruncated: before.truncated, afterTruncated: afterTruncated)) { $1 }
         }
         let writes = networkLog.writes(after: before.network)
         if !writes.isEmpty { out["network"] = writes }

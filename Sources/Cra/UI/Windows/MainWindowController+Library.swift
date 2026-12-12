@@ -269,7 +269,7 @@ extension MainWindowController {
     func installFloatingSidebar() {
         guard let window, floatingSidebar == nil else { return }
         let f = FloatingSidebarController(shell: shell, window: window, palette: { [weak self] in
-            self?.focusedSpace.theme.palette ?? SpaceTheme.presets[0].palette
+            self.map { $0.sidebarUI.shownPalette(of: $0.focusedSpace) } ?? SpaceTheme.presets[0].palette
         }, makeBackground: { [store, sidebarUI] in
             SpaceBackgroundView(store: store, ui: sidebarUI, floating: true)
         })
@@ -1120,14 +1120,17 @@ extension MainWindowController {
         let swipe = sidebarUI.spaceSwipe
         let other = min(spaces.count - 1, max(0, index + (swipe < 0 ? -1 : 1)))
         let progress = other == index ? 0 : min(1, abs(Double(swipe)))
-        let theme = spaces[index].theme
-        let target = progress == 0 ? theme : spaces[other].theme
+        // The space the swipe leaves may show its page's colour (PageTint); the one it heads to shows its own.
+        let theme = sidebarUI.shownTheme(of: spaces[index])
+        let target = progress == 0 ? theme : sidebarUI.shownTheme(of: spaces[other])
+        let palette = sidebarUI.shownPalette(of: spaces[index])
+        let targetPalette = progress == 0 ? palette : sidebarUI.shownPalette(of: spaces[other])
         let tracking = sidebarUI.spaceSwipeTracking
         let settling = swipe == 0 && !tracking
         let velocity = sidebarUI.spaceSettleVelocity
-        shell.followSpaceBackdrop(from: theme.palette, to: target.palette,
+        shell.followSpaceBackdrop(from: palette, to: targetPalette,
                                   progress: progress, settling: settling, velocity: velocity)
-        floatingSidebar?.followSpaceGround(from: theme.palette, to: target.palette,
+        floatingSidebar?.followSpaceGround(from: palette, to: targetPalette,
                                            progress: progress, tracking: tracking, settling: settling, velocity: velocity)
         shell.followEmptyCard(from: theme, to: target, progress: progress,
                               tracking: tracking, settling: settling, velocity: velocity)

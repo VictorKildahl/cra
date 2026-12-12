@@ -267,7 +267,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         self.ui = ui
         self.actions = actions
         self.favicons = favicons
-        palette = (store.space(spaceID) ?? store.focusedSpace(window: ui.windowID)).theme.palette
+        palette = ui.shownPalette(of: store.space(spaceID) ?? store.focusedSpace(window: ui.windowID))
         super.init(frame: .zero)
         wantsLayer = true
         scrollView.drawsBackground = false
@@ -493,7 +493,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func build() -> Built? {
         guard let space = store.space(spaceID) else { return nil }
-        let palette = space.theme.palette
+        let palette = ui.shownPalette(of: space)
         let window = ui.windowID
         let drop = ui.listDrop
         let picks = ui.multiSelection
@@ -504,7 +504,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let shared = ui.sharedTabIDs
         let shareInstead = ui.shareInsteadTabIDs
         let agents = ui.agentTabIDs
-        // Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
+        // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
         let agentMark = MCPServer.shared.sidebarMark
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs
@@ -679,7 +679,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 let title = Self.shownTitle(item)
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil
                     ? row.parent.flatMap { store.liveFolder(containing: $0) }?.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon }
-                    : HomePage.rowShowsMark(emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
+                    : HomePage.rowShowsMark(opens: store.settings.newTabOpens, emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
                 return .tab(TabRowModel(
                     id: item.id, depth: row.depth, pinned: pinned, title: title, customTitle: item.title != nil,
                     renameText: item.title ?? title, subtitle: subtitle,
@@ -1603,6 +1603,21 @@ final class SpaceListView: NSView, NSDraggingSource {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
             return (row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil), w)
+        }
+        return nil
+    }
+
+    /// Scenarios (cra://debug?splitPaneButtons=<label>, #1539): the first shown split row, hovered, as its panes in order,
+    /// each "<title> <xmark|separate|none>".
+    static func debugSplitPaneButtons(ui: SidebarUIState) -> [SplitCellView]? {
+        for l in all.allObjects where l.ui === ui {
+            guard let w = l.window, w.isVisible, !l.isHiddenOrHasHiddenAncestor else { continue }
+            let splits = l.views.values.compactMap { $0 as? SplitRowView }.filter { !$0.isHiddenOrHasHiddenAncestor }
+                .sorted { $0.convert($0.bounds, to: nil).maxY > $1.convert($1.bounds, to: nil).maxY }
+            guard let row = splits.first else { continue }
+            if l.hovered !== row { l.debugHover(row) }
+            w.contentView?.layoutSubtreeIfNeeded()
+            return row.cells
         }
         return nil
     }

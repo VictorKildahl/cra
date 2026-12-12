@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings ▸ Agents ▸ Profiles agents can access: the profiles, what agents may use now, and the two changes.
+/// Settings ▸ AI ▸ Agents ▸ Profiles agents can access: the profiles, what agents may use now, and the two changes.
 @MainActor
 struct AgentProfilesModel {
     let store: SidebarStore

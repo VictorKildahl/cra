@@ -21,6 +21,22 @@ struct SidebarPresentationTests {
         #expect(withTab.mayRetract)
     }
 
+    /// With New tab opens ▸ Home Page the window with no tab shows the home page, not Arc's blank window: hiding the
+    /// sidebar there hides it, and it goes when the pointer leaves, as over a page. Victor found ⌘S leaving it out over
+    /// the home page, and the pointer moving away didn't send it in.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1569"))
+    func theHomePageInAWindowWithNoTabLetsTheSidebarHide() {
+        let home = SidebarPresentation(sidebarVisible: false, hasSelectedTab: false, homePageFillsWindow: true)
+        #expect(home.mode == .hidden)
+        #expect(home.mayRetract)
+        // Docking it still docks it, and a folder's preview still keeps it out.
+        #expect(SidebarPresentation(sidebarVisible: true, hasSelectedTab: false, homePageFillsWindow: true).mode == .docked)
+        #expect(!SidebarPresentation(sidebarVisible: false, hasSelectedTab: false, folderPreviewOpen: true, homePageFillsWindow: true).mayRetract)
+        // Only the home page: New tab opens ▸ Command Bar (the default) keeps #483's blank window, held open.
+        #expect(HomePage.fillsEmptyWindow(opens: .homePage))
+        #expect(!HomePage.fillsEmptyWindow(opens: .commandBar))
+    }
+
     /// A docked sidebar is docked with or without a tab, and one floating over a full-screen page goes
     /// as it did.
     @Test func aDockedSidebarStaysDocked() {

@@ -38,6 +38,8 @@ final class PaneCardView: NSView {
         }
     }
     private(set) var toolbarRevealed = false
+    /// The no-wait setting keeps the slide in both directions but makes it quick.
+    var toolbarQuickSlide = false
     /// Whether the bar floats right now: asked to, and there is a page to float over.
     var toolbarIsFloating: Bool { floatsToolbar && showToolbar && hasPage }
     /// What the bar takes from the top of the card: its height, or nothing while it floats or is hidden.
@@ -276,13 +278,29 @@ final class PaneCardView: NSView {
     /// CardVeil). Off for an empty pane's card and square cards.
     private let shadowView = CardShadowView()
     var castsShadow = false { didSet { syncShadow() } }
+    /// Arc's glow round the focused pane on a dark space (#1522, SplitPaneLook.glow), nil for none. Drawn under
+    /// every card, so it lightens the window round this card and never the next pane's bar.
+    var focusGlow: SplitPaneLook.Glow? {
+        didSet {
+            guard focusGlow != oldValue else { return }
+            glowView?.removeFromSuperview()
+            glowView = focusGlow.map { CardShadowView(look: .glow($0)) }
+            if let glowView, let superview { superview.addSubview(glowView, positioned: .below, relativeTo: nil) }
+            syncShadow()
+        }
+    }
+    private var glowView: CardShadowView?
+    /// `cra://debug?splitLook`: whether the card glows.
+    var glows: Bool { glowView.map { !$0.isHidden && $0.superview != nil } ?? false }
 
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         if let superview {
             if shadowView.superview !== superview { superview.addSubview(shadowView, positioned: .below, relativeTo: self) }
+            if let glowView, glowView.superview !== superview { superview.addSubview(glowView, positioned: .below, relativeTo: nil) }
         } else {
             shadowView.removeFromSuperview()
+            glowView?.removeFromSuperview()
             pageTopGrabber.removeFromSuperview()
         }
         syncShadow()
@@ -290,7 +308,7 @@ final class PaneCardView: NSView {
 
     override func setFrameOrigin(_ newOrigin: NSPoint) { super.setFrameOrigin(newOrigin); syncShadow() }
     override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); syncShadow() }
-    override var alphaValue: CGFloat { didSet { shadowView.alphaValue = alphaValue } }
+    override var alphaValue: CGFloat { didSet { shadowView.alphaValue = alphaValue; glowView?.alphaValue = alphaValue } }
     override var isHidden: Bool { didSet { syncShadow() } }
 
     /// What the card draws behind its page, or in place of one: the white veil and its shadow.
@@ -300,6 +318,12 @@ final class PaneCardView: NSView {
     }
 
     private func syncShadow() {
+        if let glowView {
+            glowView.isHidden = isHidden || superview == nil
+            glowView.cornerRadius = cornerRadius
+            let g = frame.insetBy(dx: -glowView.look.pad, dy: -glowView.look.pad)
+            if glowView.frame != g { glowView.frame = g }
+        }
         let on = castsShadow && (hasPage || tabID == ShellView.noTabID) && cornerRadius > 0 && !isHidden && superview != nil
         shadowView.isHidden = !on
         guard on else { return }
@@ -396,7 +420,8 @@ final class PaneCardView: NSView {
         let frames = barFrames()
         if revealed { toolbarHost.isHidden = false; toolbarBackground.isHidden = false; floatingEdge.isHidden = false }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
+            ctx.duration = revealed ? ToolbarAutoHide.revealDuration(atOnce: toolbarQuickSlide)
+                                     : ToolbarAutoHide.hideDuration(atOnce: toolbarQuickSlide)
             ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
             toolbarHost.animator().frame = frames.bar
             toolbarBackground.animator().frame = frames.bar
@@ -512,13 +537,30 @@ final class FocusRingView: NSView {
 /// stretches with the card while its frame animates. The card's own area is cut out: a card
 /// whose page has not painted yet shows the window behind it, not the shadow.
 final class CardShadowView: NSView {
-    static let alpha: CGFloat = 0.31, blur: CGFloat = 6.5, drop: CGFloat = 0.8, sigma: CGFloat = 3.6
-    /// How far the shadow reaches past the card.
-    static let pad: CGFloat = ceil(3 * sigma + drop)
+    /// A blurred edge round the card: grey `white` at `alpha` under a Core Graphics `blur`, `drop` low, reaching `pad`.
+    struct Look: Hashable {
+        var white: CGFloat, alpha: CGFloat, blur: CGFloat, drop: CGFloat, pad: CGFloat
+
+        /// Arc's glow round the focused pane (SplitPaneLook.Glow). Core Graphics' blur is not a Gaussian of a fixed
+        /// sigma: at the shadow's 3.6 pt it took 1.8× the sigma and 1.2× the strength (`card`), at the glow's 8 pt
+        /// 2.6× and 1.6× (fitted on Cra's window capture against Arc 1.177's, dark space, 11 Dec 2026).
+        static func glow(_ g: SplitPaneLook.Glow) -> Look {
+            Look(white: CGFloat(g.white), alpha: CGFloat(g.alpha) * 1.82, blur: CGFloat(g.sigma) * 2.13, drop: 0,
+                 pad: ceil(4 * CGFloat(g.sigma)))
+        }
+
+        /// Arc's card shadow.
+        static let card = Look(white: 0, alpha: 0.31, blur: 6.5, drop: 0.8, pad: ceil(3 * 3.6 + 0.8))
+    }
+
+    /// How far the card shadow reaches past the card.
+    static let pad: CGFloat = Look.card.pad
+    let look: Look
     var cornerRadius: CGFloat = 0 { didSet { if cornerRadius != oldValue { refresh() } } }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(look: Look = .card) {
+        self.look = look
+        super.init(frame: .zero)
         wantsLayer = true
         layer?.contentsGravity = .resize
     }
@@ -530,18 +572,19 @@ final class CardShadowView: NSView {
 
     private func refresh() {
         let scale = window?.backingScaleFactor ?? 2
-        guard let image = Self.image(radius: cornerRadius, scale: scale) else { layer?.contents = nil; return }
+        guard let image = Self.image(look, radius: cornerRadius, scale: scale) else { layer?.contents = nil; return }
         layer?.contents = image
         layer?.contentsScale = scale
         // The middle stretches: one point between the corners on each axis.
-        let side = CGFloat(image.width) / scale, mid = Self.pad + cornerRadius
+        let side = CGFloat(image.width) / scale, mid = look.pad + cornerRadius
         layer?.contentsCenter = CGRect(x: mid / side, y: mid / side, width: 1 / side, height: 1 / side)
     }
 
     private static var cache: [String: CGImage] = [:]
 
-    private static func image(radius: CGFloat, scale: CGFloat) -> CGImage? {
-        let key = "\(radius)@\(scale)"
+    private static func image(_ look: Look, radius: CGFloat, scale: CGFloat) -> CGImage? {
+        let key = "\(look)/\(radius)@\(scale)"
+        let pad = look.pad
         if let hit = cache[key] { return hit }
         // The card is the middle (2·radius + 1 pt square), the shadow pad around it.
         let card = 2 * radius + 1, side = card + 2 * pad
@@ -556,8 +599,8 @@ final class CardShadowView: NSView {
         // shadow lands.
         let far: CGFloat = 10_000
         ctx.saveGState()
-        ctx.setShadow(offset: CGSize(width: far * scale, height: -drop * scale), blur: blur * scale,
-                      color: NSColor.black.withAlphaComponent(alpha).cgColor)
+        ctx.setShadow(offset: CGSize(width: far * scale, height: -look.drop * scale), blur: look.blur * scale,
+                      color: NSColor(white: look.white, alpha: look.alpha).cgColor)
         ctx.translateBy(x: -far, y: 0)
         ctx.addPath(path)
         ctx.setFillColor(NSColor.black.cgColor)

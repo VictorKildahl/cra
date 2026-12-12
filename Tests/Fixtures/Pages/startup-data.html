@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Startup data</title>
+<!-- #1549: a mail app that boots from JSON it fetches, as Outlook.com does from /owa/startupdata.ashx. -->
+<script>
+window.boot = 'waiting';
+fetch('/startup-data.json?n=1').then(r => r.text()).then(t => {
+  try { window.boot = 'ok:' + JSON.parse(t).features.join(' '); } catch (e) { window.boot = 'fail:' + e.name; }
+});
+</script>
+<p>Startup data</p>

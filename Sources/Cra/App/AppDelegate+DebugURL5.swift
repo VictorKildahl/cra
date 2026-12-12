@@ -304,7 +304,7 @@ extension AppDelegate {
         // switcher=held: open as from ⌃Tab with ⌃ held, so keys go to it and letting go switches (#696);
         // switcher=state logs the selected card.
         if dict["switcher"] == "state" { main.debugTabSwitcherState(); return true }
-        if let mode = dict["switcher"] { main.debugTabSwitcher(allSpaces: mode == "all", held: mode == "held" ? .control : []); return true }
+        if let mode = dict["switcher"] { main.debugTabSwitcher(action: mode == "all" ? "recentTabAllSpaces" : "recentTab", held: mode == "held" ? .control : []); return true }
         // modifierFlags=<bits>: keys held or let go, a flagsChanged event through the app's queue.
         if let bits = dict["modifierFlags"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
@@ -323,6 +323,29 @@ extension AppDelegate {
         // webEngine=<label> logs Settings ▸ General's Web engine, "web engine <label>: setting webkit, menu WebKit,
         // items Chromium 21x16,WebKit 21x16" (each item's image size, the logo and the gap after it, or "no logo"; menu none while General isn't
         // showing); with pick=<title> that menu item is chosen first, as a click in the open menu would.
+        // settingsRows=<label>&find=<title>|<title>…: "settings rows <label>: <title>=shown|hidden, …", whether the open
+        // Settings pane holds a row by that title (SettingsShownRows; SettingsGate hides rows, 10 Dec 2026).
+        if let label = dict["settingsRows"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings rows \(label): " + titles.map { "\($0)=\(SettingsShownRows.contains($0) ? "shown" : "hidden")" }.joined(separator: ", "))
+            return true
+        }
+        // settingsPictures=<label>&find=<title>|<title>…: "settings pictures <label>: <title>=picture|none|hidden", whether
+        // each shown row of the open Settings page carries a picture (Victor, 11 Dec 2026).
+        if let label = dict["settingsPictures"] {
+            let titles = (dict["find"] ?? "").split(separator: "|").map(String.init)
+            CraLog.note("settings pictures \(label): " + titles.map {
+                "\($0)=\(!SettingsShownRows.contains($0) ? "hidden" : SettingsShownRows.hasPicture($0) ? "picture" : "none")"
+            }.joined(separator: ", "))
+            return true
+        }
+        // settingsLayout=<label>: "settings layout <label>: ok" when every shown row of the open Settings page starts at the
+        // page's left edge and no card mixes rows with and without pictures, the rows out of line otherwise.
+        if let label = dict["settingsLayout"] {
+            let problems = SettingsRowLayout.problems()
+            CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
+            return true
+        }
         if let label = dict["webEngine"] {
             func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
             let menu = settingsWindow?.contentView.flatMap { root in
@@ -531,6 +554,19 @@ extension AppDelegate {
             }
             CraLog.note("click row: \(store.item(id)?.displayTitle ?? "?")")
             TestGesture.click(at: p, in: w, modifiers: NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0))
+            return true
+        }
+        // splitPaneButtons=<label>: the first split row in the sidebar with the pointer on it, as "split pane buttons <label>: <title>
+        // <xmark|separate|none> | …", what each pane's button draws (⌥ turns ✕ into Arc's separate button, #1539).
+        // press=<n>&mods=<modifier bits>: then the n-th pane's button pressed with those keys held (a background copy's
+        // window turns down a posted first click on it, as on every sidebar button).
+        if let label = dict["splitPaneButtons"] {
+            guard let cells = SpaceListView.debugSplitPaneButtons(ui: main.sidebarUI) else { CraLog.note("split pane buttons \(label): none"); return true }
+            CraLog.note("split pane buttons \(label): " + cells.map(\.debugReadout).joined(separator: " | "))
+            if let n = dict["press"].flatMap(Int.init), cells.indices.contains(n - 1) {
+                let mods = NSEvent.ModifierFlags(rawValue: dict["mods"].flatMap(UInt.init) ?? 0)
+                cells[n - 1].pressButton(option: mods.contains(.option))
+            }
             return true
         }
         // dividerCursor=<label>: the real pointer on a split's first divider, as a hand uses it (#1417): a click on the left
@@ -849,6 +885,9 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 let glyph = sidebar?.debugReloadGlyph ?? "-"
                 CraLog.note("dev refresh \(label): checked=\(checked) glyph=\(glyph)")
+                // The ⌄'s rows as the menu draws them, a separator as "—" (#1544).
+                let rows = menu.items.map { $0.isSeparatorItem ? "—" : $0.title }.joined(separator: "|")
+                CraLog.note("dev refresh \(label) menu: chevron=\(sidebar?.debugDevChevron == true) rows=\(rows)")
             }
             return true
         }

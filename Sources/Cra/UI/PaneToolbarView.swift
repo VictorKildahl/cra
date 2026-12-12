@@ -205,7 +205,7 @@ final class PaneToolbarView: NSView {
 
     private func build() -> Model {
         var m = Model()
-        let palette = store.focusedSpace(window: ui.windowID).theme.palette
+        let palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         let item = paneTabID.flatMap { store.item($0) } ?? (paneTabID == nil ? store.selectedTab(window: ui.windowID) : nil)
         m.inSplit = paneTabID != nil && ui.splitPaneIDs.count > 1
         m.focusedPane = paneTabID == nil || store.selectedTabID(window: ui.windowID) == paneTabID
@@ -1085,8 +1085,8 @@ final class ToolbarGlyphButton: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // From the pointer, also when it is already inside (#1546).
+        trackPointer()
     }
 
     override func mouseEntered(with event: NSEvent) { hovering = true }
@@ -1539,5 +1539,21 @@ extension ToolbarComposition.GlyphWeight {
         case .bold: .bold
         case .heavy: .heavy
         }
+    }
+}
+
+extension ToolbarGlyphButton: PointerHovering {
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovering != inside else { return }
+        hovering = inside
+    }
+}
+
+/// Only the leaving half (#1546): which part of the address is hovered is mouseMoved's to say.
+extension ToolbarURLButton: PointerHovering {
+    var pointerHovered: Bool { region != .none }
+    func pointerHoverChecked(_ inside: Bool) {
+        if !inside { region = .none }
     }
 }

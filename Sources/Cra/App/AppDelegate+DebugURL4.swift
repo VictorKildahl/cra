@@ -745,6 +745,19 @@ extension AppDelegate {
             CraLog.note("pane frames \(label): \(shell.showsGrid ? "grid" : shell.showsStacks ? "stacks" : shell.splitOrientation.rawValue) \(frames.joined(separator: " | ")) columns=\(list(grid?.columns)) rows=\(list(grid?.rows))")
             return true
         }
+        // splitLook=<label>[&pillHover=1]: the gap between the first two panes, each divider's pill (its size and white,
+        // as hovered with pillHover=1) and which cards glow, in pane order: "split look <label>: gap=10 pill=2x24 white=0.18
+        // glow=0,1" (#1521, #1522).
+        if let label = dict["splitLook"] {
+            let shell = main.shell!
+            let cards = shell.paneCards
+            let gap = cards.count > 1 ? (shell.splitOrientation == .horizontal ? cards[1].frame.minX - cards[0].frame.maxX
+                                                                                : cards[0].frame.minY - cards[1].frame.maxY) : 0
+            for h in shell.dividerHandles { h.showHover(dict["pillHover"] == "1") }
+            let pills = shell.dividerHandles.map(\.pillReadout).joined(separator: " | ")
+            CraLog.note(String(format: "split look \(label): gap=%.0f ", gap) + "\(pills.isEmpty ? "pill=none" : pills) glow=\(cards.map { $0.glows ? "1" : "0" }.joined(separator: ","))")
+            return true
+        }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:
         // 1200x748 shown | 595x748 hidden" (a page in full screen hides the other panes, #1111).
         if let label = dict["paneCards"] {

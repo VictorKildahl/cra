@@ -1,0 +1,31 @@
+# promise: #1554
+# Chromium never answers Page.captureScreenshot on a page that has shown no document yet (a download or a 204 as its
+# first load), and holds the Mac's display awake ("Capturing") until the tab goes. MCP's page_screenshot on such a tab
+# is refused without asking Chromium. A page that did show one keeps it through a later download link, as the agent
+# clicking "Download" and then looking sees: that screenshot still comes back.
+requires screen
+home
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${ORIGIN}/page.html?n=shot
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?mcpScreenshot=page
+expect-log mcp screenshot page: image [1-9][0-9]+x[1-9][0-9]+ says
+# A download link on the page: a new navigation that never commits, the page stays on screen.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${TRICKLE}/trickle.bin';'went'"}
+expect-log "value":"went"
+cra://debug?downloadState=link&until=progress
+wait 1
+cra://debug?mcpScreenshot=after-link
+expect-log mcp screenshot after-link: image [1-9][0-9]+x[1-9][0-9]+ says
+cra://debug?download=cancel
+wait 1
+# A tab whose first load is a download: nothing to capture, refused at once.
+cra://open?url=${TRICKLE}/trickle.bin
+cra://debug?downloadState=first&until=progress
+wait 1
+cra://debug?mcpScreenshot=first-load
+expect-log mcp screenshot first-load: failed: The page has no committed document to capture\.
+cra://debug?download=cancel
+wait 1

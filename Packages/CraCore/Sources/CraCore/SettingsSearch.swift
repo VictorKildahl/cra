@@ -1,10 +1,12 @@
 import Foundation
 
 /// One thing Settings names that a search can find (Discussion #1089): a row, a section, or a switch or button
-/// inside one, with the tab it is on. `SettingsIndex.entries` lists them, generated from the panes by
+/// inside one, with the tab and page it is on. `SettingsIndex.entries` lists them, generated from the panes by
 /// scripts/settings-index.py.
 public struct SettingsEntry: Hashable, Sendable {
     public let tab: SettingsTab
+    /// The page of the tab it is on, for a tab with pages (SettingsTab.pages).
+    public let page: SettingsPage?
     /// The section header it is under, if any ("" for none, and for a section itself).
     public let section: String
     public let title: String
@@ -13,12 +15,21 @@ public struct SettingsEntry: Hashable, Sendable {
     /// doesn't: picking it goes to its section's header instead.
     public let marked: Bool
 
-    public init(tab: SettingsTab, section: String, title: String, detail: String, marked: Bool) {
+    public init(tab: SettingsTab, page: SettingsPage? = nil, section: String, title: String, detail: String, marked: Bool) {
         self.tab = tab
+        self.page = page
         self.section = section
         self.title = title
         self.detail = detail
         self.marked = marked
+    }
+
+    /// Where picking it goes: its tab, on its page.
+    public var place: SettingsPlace { SettingsPlace(tab, page: page) }
+
+    /// "Design ▸ Sidebar ▸ Folders": the tab, its page and the section, each when there is one.
+    public func trail(fullName: String = "") -> String {
+        [tab.title(fullName: fullName), page?.title ?? "", section].filter { !$0.isEmpty }.joined(separator: " ▸ ")
     }
 
     /// The title of the row its pane scrolls to and lights when it is picked: its own, or its section's. Nil when
@@ -44,7 +55,7 @@ public enum SettingsSearch {
         let phrase = terms.joined(separator: " ")
         var scored: [(entry: SettingsEntry, score: Int, order: Int)] = []
         for (order, e) in entries.enumerated() {
-            let title = words(e.title), place = words(e.section + " " + e.tab.title), detail = words(e.detail)
+            let title = words(e.title), place = words(e.section + " " + (e.page?.title ?? "") + " " + e.tab.title), detail = words(e.detail)
             var score = 0
             var all = true
             for t in terms {
@@ -62,7 +73,7 @@ public enum SettingsSearch {
         return scored
             .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
             .map(\.entry)
-            .filter { seen.insert($0.tab.rawValue + "/" + $0.title).inserted }
+            .filter { seen.insert($0.place.name + "/" + $0.title).inserted }
             .prefix(limit)
             .map { $0 }
     }

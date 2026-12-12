@@ -624,6 +624,9 @@ extension AppDelegate {
                     + "material=\(m.shell.activeAppearance.isActive.map { $0 ? "active" : "inactive" } ?? "-")")
                 // The floating sidebar's buttons, which follow the browser window's (#1321); `-` while it isn't out.
                 CraLog.note("window buttons \(label): main\(i) floating colour=\(m.floatingSidebar?.lightsColourReadout ?? "-")")
+                // Close, minimize and zoom as three equal discs, the window's and the floating sidebar's (#1548).
+                CraLog.note("window buttons \(label): main\(i) discs \(Self.discsReadout(w))"
+                    + " floating=\((m.floatingSidebar?.isShown == true ? m.floatingSidebar?.panelWindow : nil).map(Self.discsReadout) ?? "-")")
             }
         }
         // fullScreenSpaces=<label>: the full-screen Spaces the displays have beyond those at `&baseline=1` (other apps'
@@ -841,8 +844,11 @@ extension AppDelegate {
                       m.window?.isOpaque == false && !(m.shell.vibrancy.isHidden && m.shell.backdropHost.isHidden) ? 1 : 0,
                       space.theme.shown.vibrant ? 1 : 0, space.theme.shown.intensity, m.shell.windowActive ? 1 : 0, ground)
                 // The gradient's first colour on screen, after an inactive window's shift (#1401).
+                // fade: Sidebar follows the page under the glass, the opacity its ground fades to (PageTint.glassFade).
+                let background = m.shell.backgroundHost as? SpaceBackgroundView
                 NSLog("Cra theme colour %@: space=%@ active=%d top=%@", label, space.title, m.shell.windowActive ? 1 : 0,
-                      (m.shell.backgroundHost as? SpaceBackgroundView)?.topColour ?? "-")
+                      background?.topColour ?? "-")
+                NSLog("Cra theme fade %@: %@", label, background?.fadeReadout ?? "-")
             }
             return true
         }
@@ -858,5 +864,19 @@ extension AppDelegate {
             return true
         }
         return false
+    }
+}
+
+extension AppDelegate {
+    /// The window's three traffic lights (#1548): `equal` or `unequal`, then each one's size and alpha; `hidden` without any.
+    static func discsReadout(_ w: NSWindow) -> String {
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { type -> TrafficLightLayout.Light? in
+            guard let b = w.standardWindowButton(type), !b.isHidden else { return nil }
+            let f = b.convert(b.bounds, to: nil)
+            return TrafficLightLayout.Light(x: f.minX, y: f.minY, width: f.width, height: f.height, alpha: b.alphaValue)
+        }
+        if lights.isEmpty { return "hidden" }
+        let each = lights.map { String(format: "%.0fx%.0f@%.1f", $0.width, $0.height, $0.alpha) }.joined(separator: ",")
+        return (TrafficLightLayout.equalDiscs(lights) ? "equal " : "unequal ") + each
     }
 }
