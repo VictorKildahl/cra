@@ -147,6 +147,14 @@ public struct SpaceTheme: Codable, Equatable {
         return t
     }
 
+    /// The colour a space's own accents are drawn from (the tab switcher's selected card, the developer bar): the
+    /// accent or first colour of the half macOS shows. An Auto space on a dark Mac took its light half's, so a fresh
+    /// install's first space (Sky over Graphite) ringed ⌃Tab's card in Sky's blue while its sidebar was Graphite.
+    public func accentSource(systemDark: Bool) -> String {
+        let shown = resolved(systemDark: systemDark)
+        return shown.accent ?? shown.colors.first ?? "#808080"
+    }
+
     /// Whether a one-colour sidebar is drawn over Arc's light material rather than its dark one. Arc's
     /// follows its own appearance (View ▸ Appearance, which the theme editor's sun and moon set) and
     /// never changes the colour for it (offline Arc 1.172, 17 Nov 2026); a Cra space's Light or Dark

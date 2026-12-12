@@ -1292,7 +1292,8 @@ final class ShellView: NSView {
         let cardOnScreen = window.convertToScreen(card.convert(card.bounds, to: nil))
         let followers = toolbarFollowers()
         return (window.childWindows ?? []).contains { child in
-            child.isVisible && child.alphaValue > 0 && !followers.contains { $0 === child }
+            // The window's drawn shadow is round all of it, under the bar too, and hangs from nothing.
+            !(child is DrawnShadowPanel) && child.isVisible && child.alphaValue > 0 && !followers.contains { $0 === child }
                 && ToolbarAutoHide.hangsFromBar(child.frame, card: cardOnScreen, barHeight: card.toolbarHeight)
         }
     }

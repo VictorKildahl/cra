@@ -375,6 +375,12 @@ extension AppDelegate {
             }
             return true
         }
+        // systemLooks=<label> (#1584): how often the default browser, the Dock and the login item were looked up.
+        if let label = dict["systemLooks"] {
+            let looks = SystemIntegration.shared.looks
+            CraLog.note("system looks \(label): browser=\(looks.browser) dock=\(looks.dock) loginItem=\(looks.loginItem)")
+            return true
+        }
         if let title = dict["menuRows"] {
             let menu = NSApp.mainMenu?.items.first { $0.title == title }?.submenu
             if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
@@ -482,9 +488,18 @@ extension AppDelegate {
         // pipPinch=<m>,<m>… pinches it, one trackpad magnification per value (#534).
         if let label = dict["pip"] { NSLog("Cra pip %@: %@", label, PictureInPictureChrome.shared.readout()); return true }
         // animations=<label>: every layer in Cra's windows with an animation attached (#1068).
-        // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068).
+        // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068). shadow= is whether
+        // the window casts one, the system's or the drawn one; drawnShadow=<label> tells them apart.
         if let label = dict["windowShadow"], let w = main.window {
-            CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
+            let casts = w.hasShadow || main.drawnShadow?.isShown == true
+            CraLog.note("window shadow \(label): shadow=\(casts) opaque=\(w.isOpaque)")
+            return true
+        }
+        // drawnShadow=<label>: "drawn shadow <label>: system=… drawn=active|inactive|none visible=… below=… frame=… window=…
+        // shadowWindow=…", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
+        if let label = dict["drawnShadow"], let w = main.window {
+            CraLog.note("drawn shadow \(label): system=\(w.hasShadow) " + (main.drawnShadow?.readout ?? "drawn=none")
+                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
         // backdropCutout=<label>: "backdrop cutout <label>: …" with the holes left out of the window's blur under the page

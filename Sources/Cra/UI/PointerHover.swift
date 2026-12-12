@@ -42,12 +42,25 @@ enum PointerHover {
     /// Where the pointer is in a window's coordinates. Scenarios put it somewhere of their own
     /// (`cra://debug?hoverPointer=`), so a check runs without moving the real one. A test copy behind other apps
     /// (CRA_TEST_BACKGROUND) takes the real pointer only while it's the active app (screen scenarios): otherwise
-    /// wherever the pointer rests on this Mac would hover whatever of the copy's window sits under it.
+    /// wherever the pointer rests on this Mac would hover whatever of the copy's window sits under it. A scenario that
+    /// never moves the real pointer (CRA_TEST_IGNORE_POINTER) has none at all, active or not: a pointer resting over
+    /// the toolbar hovered its buttons into the toolbar-split-pane snapshot (12 Dec 2026).
     static var pointer: (NSWindow) -> NSPoint = realPointer
     static let realPointer: (NSWindow) -> NSPoint = { w in
-        testBackground && !NSApp.isActive ? NSPoint(x: -100_000, y: -100_000) : w.mouseLocationOutsideOfEventStream
+        ignoresPointer || testBackground && !NSApp.isActive ? NSPoint(x: -100_000, y: -100_000) : w.mouseLocationOutsideOfEventStream
     }
     private static let testBackground = ProcessInfo.processInfo.environment["CRA_TEST_BACKGROUND"] == "1"
+    private static let ignoresPointer = ProcessInfo.processInfo.environment["CRA_TEST_IGNORE_POINTER"] == "1"
+
+    /// A test copy with no pointer (CRA_TEST_IGNORE_POINTER) drops AppKit's own entered, exited and moved events too:
+    /// a pane's toolbar laid out under the resting real pointer got its mouseEntered and showed its hover buttons in
+    /// the toolbar-split-pane snapshot. Scenarios hover with cra://debug?hover= and hoverPointer=, which need neither.
+    private static var ignoredPointerEvents: Any?
+    static func ignoreRealPointerEventsInTests() {
+        guard ignoresPointer, ignoredPointerEvents == nil else { return }
+        ignoredPointerEvents = NSEvent.addLocalMonitorForEvents(matching: [.mouseEntered, .mouseExited, .mouseMoved]) { _ in nil }
+        CraLog.note("hover: the real pointer is ignored (CRA_TEST_IGNORE_POINTER)")
+    }
 
     static func inside(_ view: PointerHovering) -> Bool {
         guard let w = view.window else { return false }

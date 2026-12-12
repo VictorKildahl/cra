@@ -1,0 +1,36 @@
+# The drawn shadow of a see-through window (#1068, window-drawn-shadow) takes the system's two looks: the key window's
+# larger one and the smaller one of a window not in use. Full screen has no shadow, and back out of it the drawn one is
+# under the window again; a minimized window leaves no drawn shadow behind on the screen. A window not in use draws a flat
+# fill on the layer backdrop and is opaque (window-opaque-when-flat), so it is back on the system's shadow.
+# promise: #1068
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=drawn
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+cra://debug?activate=1
+wait 2
+cra://debug?drawnShadow=active
+expect-log drawn shadow active: system=false drawn=active visible=true below=true frame=-?\d+,-?\d+,1512x1012 window=
+cra://debug?deactivate=1
+wait 2
+cra://debug?drawnShadow=inactive
+expect-log drawn shadow inactive: system=(false drawn=inactive visible=true below=true frame=-?\d+,-?\d+,1468x968|true drawn=none) window=
+cra://debug?activate=1
+wait 2
+cra://debug?fullscreen=1
+wait 4
+cra://debug?drawnShadow=full
+expect-log drawn shadow full: system=\w+ drawn=none window=
+cra://debug?fullscreen=0
+wait 4
+cra://debug?drawnShadow=left
+expect-log drawn shadow left: system=false drawn=active visible=true below=true frame=-?\d+,-?\d+,1512x1012 window=
+cra://debug?minimize=1
+wait 2
+cra://debug?drawnShadow=minimized
+expect-log drawn shadow minimized: system=\w+ drawn=(none|\w+ visible=false)
+reject-log fault:

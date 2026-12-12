@@ -197,6 +197,8 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var lastRenaming: UUID?
     /// The active row at the last build: a change scrolls the new one into view.
     private var lastActive: RowKey?
+    /// A tab made behind the page since the last build, whose row the next build scrolls into view (showOpenedTab).
+    private var openedBehind: UUID?
     let autoscroller = DragAutoscroller()
     let edgePager = SidebarEdgePager()
     private static let all = NSHashTable<SpaceListView>.weakObjects()
@@ -2164,22 +2166,38 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// A tab made behind the page (a ⌘-click, a middle click, ⌘Return in the command bar): the shown list brings its row,
+    /// or its closed group's, into view at its next build, and the selection stays, as Arc 1.177 and Dia 1.61 do
+    /// (SidebarReveal).
+    static func showOpenedTab(_ id: UUID, ui: SidebarUIState) {
+        guard let list = shownList(ui: ui) else { return }
+        list.openedBehind = id
+        list.scheduleSync()
+    }
+
     /// Arc 1.171 (1 Nov 2026) brings whatever becomes active into view, whatever made it so: ⌘T's
     /// New Tab row, the tab a commit opens, the tab Escape goes back to, Next Tab, a tab picked
-    /// anywhere. It scrolls as little as shows the whole row, which lands on the top or bottom
-    /// edge, and not at all when the row already shows, so a scroll by hand stays put.
+    /// anywhere. Arc 1.177 does the same for a tab made behind the page (showOpenedTab). It scrolls
+    /// as little as shows the whole row, which lands on the top or bottom edge, and not at all when
+    /// the row already shows, so a scroll by hand stays put (SidebarReveal).
     private func revealActiveRow() {
-        let key = activeRowKey()
-        defer { lastActive = key }
-        guard let key, key != lastActive, showsNewTab, ui.listDrop == nil,
+        let active = activeRowKey()
+        let opened = openedBehind.flatMap { id in
+            SidebarReveal.shownItem(for: id, parent: { store.item($0)?.parentID },
+                                    hasRow: { item in rows.contains { $0.key == .item(item) } })
+        }
+        defer {
+            lastActive = active
+            openedBehind = nil
+        }
+        guard showsNewTab,
+              let key = SidebarReveal.row(active: active, lastActive: lastActive, openedBehind: opened.map(RowKey.item),
+                                          dragging: ui.listDrop != nil),
               let row = rows.first(where: { $0.key == key }) else { return }
         let clip = scrollView.contentView
         let visible = clip.bounds
-        guard visible.height > 0 else { return }
-        var y: CGFloat
-        if row.frame.minY < visible.minY { y = row.frame.minY } else if row.frame.maxY > visible.maxY { y = row.frame.maxY - visible.height } else { return }
-        y = min(max(0, y), max(0, document.frame.height - visible.height))
-        guard abs(y - visible.minY) > 0.5 else { return }
+        guard let y = SidebarReveal.origin(top: row.frame.minY, bottom: row.frame.maxY, shownTop: visible.minY,
+                                           shownHeight: visible.height, documentHeight: document.frame.height) else { return }
         guard window != nil else {
             clip.setBoundsOrigin(NSPoint(x: 0, y: y))
             scrollView.reflectScrolledClipView(clip)
@@ -2197,21 +2215,45 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Hover
 
     func pointerMoved(_ event: NSEvent?) {
+        guard !Self.hasDebugPointer else { return }
         hoverAt(event?.locationInWindow)
     }
 
+    // tabHoverCardRow rests at one point in the test window until the next card command.
+    // A rebuild can move a different row under that point.
+    private static weak var debugCardList: SpaceListView?
+    private static var debugCardPoint = NSPoint.zero
+
+    static var hasDebugPointer: Bool { debugCardList != nil }
+    static func endCardRest() { debugCardList = nil }
+
     fileprivate func refreshHover() {
         guard let w = window else { return }
+        if Self.hasDebugPointer {
+            hoverAt(Self.debugCardList === self && w.isVisible ? Self.debugCardPoint : nil)
+            return
+        }
         let p = w.mouseLocationOutsideOfEventStream
         let inside = document.shownRect.contains(document.convert(p, from: nil)) && w.isVisible
         hoverAt(inside && document.isMouseInside ? p : nil)
     }
 
     /// Scenarios (cra://debug?hover=): `row` takes the hover as if the pointer were on its middle.
-    /// The pointer's next move, or the list's next sync, puts it back where the pointer is.
-    func debugHover(_ row: SidebarRowView) {
-        hoverAt(row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil))
+    /// A background card scenario holds that point through a sync. Other hovers last until the next move or sync.
+    func debugHover(_ row: SidebarRowView, restForCard: Bool = false) {
+        let point = row.convert(NSPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil)
+        // Opening a window can briefly activate even a background test instance.
+        if restForCard, HitchMonitor.background {
+            Self.debugCardList = self
+            Self.debugCardPoint = point
+            // Crossing windows leaves the other list even when neither window has rebuilt.
+            for list in Self.all.allObjects where list !== self && list.hovered != nil { list.hoverAt(nil) }
+        }
+        hoverAt(point)
     }
+
+    // A press in the foreground app doesn't belong to the scenario's pointer.
+    private var isButtonDown: Bool { !Self.hasDebugPointer && NSEvent.pressedMouseButtons != 0 }
 
     /// Scenarios (cra://debug?pointerOn=): the title of the hovered tab row, or "none" (#527).
     var debugHoveredTitle: String {
@@ -2266,7 +2308,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             previewRow = nil
         }
         guard let tab = row as? TabRowView, tab !== previewRow, let m = tab.model, m.pinned, !m.selected, !m.editing,
-              ui.draggingID == nil, NSEvent.pressedMouseButtons == 0, let tabURL = store.item(m.id)?.tab?.url else { return }
+              ui.draggingID == nil, !isButtonDown, let tabURL = store.item(m.id)?.tab?.url else { return }
         let item = LiveFolderManager.shared.pullRequestItem(for: m.id)
         let url = item?.url ?? tabURL
         guard let kind = SidebarTabPreview.kind(for: url, settings: store.settings),
@@ -2299,7 +2341,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let setting = store.settings.tabHoverCard
         guard setting, let m = tab.model else { return false }
         return TabHoverCard.opens(setting: setting, row: TabHoverCard.Row(
-            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: NSEvent.pressedMouseButtons != 0,
+            renaming: m.editing, dragging: ui.draggingID != nil, buttonDown: isButtonDown,
             scrolling: scrolling, picks: closeGroup(for: m.id).count, previewCard: tab === previewRow))
     }
 

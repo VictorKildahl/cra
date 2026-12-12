@@ -1358,12 +1358,22 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             l.add(a, forKey: "slide1492")
         }
         slidesRunning += 1
-        pillLayer.masksToBounds = true
+        // The field clips to its own rounded edge with a mask, not masksToBounds: once masksToBounds has been on and off,
+        // AppKit draws the field's rounded fill without antialiasing (jagged corners in the url-pill snapshot, 12 Dec).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let clip = CALayer()
+        clip.frame = pillLayer.bounds
+        clip.cornerRadius = pillLayer.cornerRadius
+        clip.cornerCurve = pillLayer.cornerCurve
+        clip.backgroundColor = NSColor.black.cgColor
+        pillLayer.mask = clip
+        CATransaction.commit()
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             guard let self else { return }
             self.slidesRunning -= 1
-            if self.slidesRunning == 0 { self.layer?.masksToBounds = false }
+            if self.slidesRunning == 0 { self.layer?.mask = nil }
         }
         slide(labelLayer, from: dx, to: 0)
         if !glass.isHidden { slide(glass, from: dx, to: 0) }

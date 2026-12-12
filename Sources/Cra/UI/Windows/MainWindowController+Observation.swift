@@ -34,12 +34,26 @@ extension MainWindowController {
     /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
+    /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
+    /// every change on screen; during a live resize and in full screen it is the system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
-        let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
-        if w.hasShadow != shadow { w.hasShadow = shadow }
+        let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
+                                     fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize)
+        // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
+        if isTornDown { drawnShadow?.hide(); return }
+        // The new shadow goes on before the old one comes off, so no frame shows the window without one.
+        if kind == .system, !w.hasShadow { w.hasShadow = true }
+        if kind == .drawn {
+            let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
+            drawnShadow = drawn
+            drawn.show(active: shell.windowActive)
+        } else {
+            drawnShadow?.hide()
+        }
+        if kind != .system, w.hasShadow { w.hasShadow = false }
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
         shell.loadingIndicator.powerSaving = saving
     }
