@@ -66,6 +66,8 @@ extension BrowserViewController {
             host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.view.alpha = 0
             self.summaryHost = host
+            self.setNeedsStatusBarAppearanceUpdate()
+            self.traceNewTabDrawer()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             let present = {
                 self.addChild(host)
@@ -121,6 +123,8 @@ extension BrowserViewController {
     func closeSummary() {
         guard let host = summaryHost else { return }
         summaryHost = nil
+        setNeedsStatusBarAppearanceUpdate()
+        traceNewTabDrawer()
         pageContainer.transform = Self.summaryCardTransform(in: view.bounds)
         UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: []) {
             host.view.alpha = 0
