@@ -3774,6 +3774,9 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (NSString*)pageHostBrowserViewReadout {
   return @"no engine";
 }
++ (NSString*)pageHostPaintsActiveReadout {
+  return @"no engine";
+}
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden {
 }
 + (void)reuseRendererInsideExitNotice {

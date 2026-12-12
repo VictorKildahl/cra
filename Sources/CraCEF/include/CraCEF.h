@@ -711,6 +711,10 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// "element=<0|1> shown=<0|1>" per profile's hidden Browser on the engine: whether Chrome finds the browser element its
 /// Settings look for, for cra://debug?hostBrowserView=. "no engine" on CEF.
 @property (class, nonatomic, readonly) NSString *pageHostBrowserViewReadout;
+/// "cra=<0|1> active=<0|1>" per profile's hidden Browser on the engine: whether the Cra window it rides along with is
+/// key or main in the active app, and whether Chrome paints it (and the bubbles on it) as active, for
+/// cra://debug?hostPaintsActive= (GitHub #1595). "no engine" on CEF.
+@property (class, nonatomic, readonly) NSString *pageHostPaintsActiveReadout;
 /// Scenarios only: hides (or shows again) each hidden Browser's view, so Chrome finds no browser element, as on the
 /// Mac where Clear browsing data's Cancel crashed. Does nothing on CEF.
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden;
