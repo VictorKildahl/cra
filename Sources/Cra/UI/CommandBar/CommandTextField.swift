@@ -180,9 +180,19 @@ final class CommandTextField {
             }
             undo?.adopt(field.currentEditor())
             undo?.typed(from: lastTyped, to: text)
+            let previousCompletion = pendingCompletion
+            let extendsPrefix = text.count > lastTyped.count && text.hasPrefix(lastTyped)
             lastTyped = text
             pendingCompletion = nil
             controller.update(query: text, allowCompletion: !deleting)
+            // AppKit replaces the selected suffix as the key goes in. If the refreshed rows still
+            // complete to the same address, restore its selection in this edit, not in the view's
+            // queued update: otherwise the typed prefix can draw by itself for a frame.
+            if extendsPrefix, !deleting, let previousCompletion,
+               controller.allowCompletion, controller.result.inlineCompletion == previousCompletion,
+               let editor = field.currentEditor() as? NSTextView, !editor.hasMarkedText() {
+                applyCompletion(previousCompletion)
+            }
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

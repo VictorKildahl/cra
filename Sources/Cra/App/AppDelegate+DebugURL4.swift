@@ -241,6 +241,12 @@ extension AppDelegate {
             CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0)")
             return true
         }
+        // Insert through the live AppKit editor and read it before a queued view update can hide a gap.
+        if let input = dict["commandBarEdit"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            editor.insertText(input, replacementRange: editor.selectedRange())
+            CraLog.note("command bar edit: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) suffix=\(editor.selectedRange().length)")
+            return true
+        }
         if let label = dict["commandBarField"] {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
             return true
