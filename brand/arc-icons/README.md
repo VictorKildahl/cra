@@ -10,7 +10,7 @@ C (`resources/AppIcon-Original.icon`, PR #935), rendered by `scripts/render-app-
 
 These SVGs are the sources: 1024 × 1024, on Apple's icon grid (the tile is 824 px, centred), with shadows,
 blurs and glows as SVG filters. The app uses 512 px PNGs of them in `resources/app-icons/<id>.png`, listed in
-`AppIconManager.presets` (Settings ▸ Icon). `swift scripts/make-arc-icons.swift [id …]` renders them (WebKit, at
+`AppIconManager.presets` (Settings ▸ Design ▸ App icon). `swift scripts/make-arc-icons.swift [id …]` renders them (WebKit, at
 512 px with their transparency).
 
 The iPhone app has them too (`MobileAppIcon`, Settings ▸ App Icon): `swift scripts/make-arc-icons.swift --ios [id …]`

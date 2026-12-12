@@ -1025,7 +1025,7 @@ public struct MCPNetworkLog: Sendable {
     /// can't know every field that holds something private (a card number, a one-time code), so bodies go to an agent
     /// only when the user lets it run JavaScript in pages, which could read them anyway.
     public static func bodyRefusal(allowsScripts: Bool) -> String? {
-        allowsScripts ? nil : "Bodies need Settings ▸ Agents ▸ Let agents run JavaScript in pages, since a body can hold what a page's fields do. Without body, id gives headers, redirects and timing."
+        allowsScripts ? nil : "Bodies need Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages, since a body can hold what a page's fields do. Without body, id gives headers, redirects and timing."
     }
 
     public static func isXMLMIME(_ mimeType: String?) -> Bool {

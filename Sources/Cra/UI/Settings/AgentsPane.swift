@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings ▸ Agents, Cra's own tab (Arc has no agents), beside Max: AI agents on this Mac use Cra's tabs through MCP.
+/// Settings ▸ AI ▸ Agents, Cra's own tab (Arc has no agents), beside Max: AI agents on this Mac use Cra's tabs through MCP.
 /// It was a section at the foot of Advanced, under import and export, and its "Add Cra to an agent" tiles showed only
 /// once its switch was on, so people didn't find it (Victor, 1 Dec 2026). Now a band like Max's heads it, a card says
 /// whether agents can use Cra and holds the switch, and the agents' cards always show: a click adds Cra to that agent

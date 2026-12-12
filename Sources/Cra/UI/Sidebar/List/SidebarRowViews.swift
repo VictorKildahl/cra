@@ -1228,7 +1228,7 @@ struct TabRowModel: Equatable {
     var canShareInstead: Bool = false
     /// An MCP agent works in the tab: its face sits where the close button shows on hover.
     var agent: Bool = false
-    /// What else marks it while the agent works (Settings ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
+    /// What else marks it while the agent works (Settings ▸ AI ▸ Agents ▸ Mark in the sidebar, Discussion #1123): a ring
     /// round its icon or a tint over the row; `.none` with no agent.
     var agentMark: MCPAgentPresence.SidebarMark = .none
     var audible: Bool

@@ -14,7 +14,7 @@ public enum SettingsGate: CaseIterable, Sendable {
     case playerTint, playerArtwork
     case agentScripts, agentHistory, agentApproves, agentLinger, agentGlow, agentPill, agentCard, agentMark
 
-    /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ Agents).
+    /// What a gate reads: the settings, and the one switch that lives outside them (Settings ▸ AI ▸ Agents).
     public struct State: Equatable {
         public var settings: AppSettings
         public var localAgents: Bool

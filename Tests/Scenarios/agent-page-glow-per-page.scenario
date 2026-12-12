@@ -1,5 +1,5 @@
-# With a pill per page (Settings ▸ Agents ▸ "Show the pill only on pages the agent works in" on, Discussion #1123): the
-# glow follows the pills. The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ Agents ▸ Glow on the page an
+# With a pill per page (Settings ▸ AI ▸ Agents ▸ "Show the pill only on pages the agent works in" on, Discussion #1123): the
+# glow follows the pills. The page an agent controls glows softly from its edges in Dia's gradient (Settings ▸ AI ▸ Agents ▸ Glow on the page an
 # agent controls, off until the user turns it on). With the switch off, the pill alone, as before. With it on, the glow
 # comes in with the pill over the agent's tab, exactly over its page, brightens at the agent's next step, goes when
 # another tab comes to the front (at once, not fading over that page), comes back with the agent's tab or with the window

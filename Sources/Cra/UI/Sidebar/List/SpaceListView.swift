@@ -504,7 +504,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let shared = ui.sharedTabIDs
         let shareInstead = ui.shareInsteadTabIDs
         let agents = ui.agentTabIDs
-        // Settings ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
+        // Settings ▸ AI ▸ Agents ▸ Mark in the sidebar (Discussion #1123): a ring or a tint on an agent tab's row as well.
         let agentMark = MCPServer.shared.sidebarMark
         let audible = ui.audibleTabIDs
         let awake = ui.awakeTabIDs

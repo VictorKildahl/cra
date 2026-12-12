@@ -162,7 +162,7 @@ request, a WebKit page stays in WebKit wherever it goes by itself, and its cooki
 - **The command bar** has it as **Open in Safari's Engine** on a Chromium page and **Open in Chromium**
   on a WebKit one (`SafariEngineCommand`, found by "safari", "webkit", "chromium" or "engine"). It
   presses the switch. It isn't in the page menu, which matches Arc's.
-- **Settings ▸ Advanced ▸ Sites with their own engine** lists the sites with a choice, each with its
+- **Settings ▸ System ▸ Environment ▸ Sites with their own engine** lists the sites with a choice, each with its
   engine (`ProtectedMediaChoices.siteEngines`; a host the switch kept under a service's entry, as
   www.netflix.com under netflix.com, is that entry's row). Removing one (`forgetting`) gives the site
   back the engine Cra picks: Safari's for a listed service, Chromium for the rest. Tabs already open

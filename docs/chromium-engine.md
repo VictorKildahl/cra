@@ -428,7 +428,7 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   removed iframe's realm while its V8 context lives, and SharedArrayBuffers still aren't shared from it. Scenario
   `userscript-detached-event-detail` (on -26: `details live null`).
 - 2 Dec 2026: **engine-159.0.8154.45-28**, a call's automatic Picture in Picture stays up after a space switch (#1044).
-  With Settings ▸ Advanced ▸ "Also when you switch to another space" on, Google Meet's window opened and Chrome closed
+  With Settings ▸ Tabs & Links ▸ Behavior ▸ "Also when you switch to another space" on, Google Meet's window opened and Chrome closed
   it again 10–25 ms later: `AutoPictureInPictureTabHelper::MediaPictureInPictureChanged` shuts an automatic window
   whose tab is still active and visible, and on a switch to an empty space or to another profile's space nothing else
   became the active tab of the call's Chrome window. `auto-pip-tab-hidden.patch` now marks the tab hidden from
