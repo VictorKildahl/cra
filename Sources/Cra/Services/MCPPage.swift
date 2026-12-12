@@ -1017,12 +1017,37 @@ final class MCPPage {
 
     // MARK: Screenshots
 
+    private func ensureCommittedForCapture(cdp: MCPCDP, timeout: Double) async throws {
+        let deadline = ContinuousClock.now + .seconds(timeout)
+        while !browser.isClosed && !browser.hasCommittedLoad && (browser.isLoading || !browser.isCreated) {
+            try cdp.check()
+            if let dialog = MCPPage.dialog(of: browser) {
+                throw MCPCDP.Failure(message: MCPPage.dialogMessage(dialog), dialog: dialog)
+            }
+            if ContinuousClock.now >= deadline {
+                throw MCPCDP.Failure(message: "Chromium did not commit a document before page_screenshot timed out.")
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        if let rejection = PageCaptureReadiness.explicitProblem(
+            isCreated: browser.isCreated,
+            isClosed: browser.isClosed,
+            hasCommittedLoad: browser.hasCommittedLoad,
+            hasCommittedDocument: false,
+            allowsPriorDocument: false
+        ) {
+            throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
+        }
+    }
+
     /// Works on hidden tabs too (attach()). Only inline viewport screenshots update `screenshotScale`
     /// so `page_click`, `page_hover` and `page_scroll` x/y coordinates stay mapped to the viewport.
     private func screenshot(_ arguments: [String: Any], cdp: MCPCDP) async throws -> [String: Any] {
         guard let options = MCPScreenshot.parse(arguments) else {
             throw MCPCDP.Failure(message: MCPScreenshot.problem(arguments: arguments) ?? "Invalid screenshot options.")
         }
+        let captureTimeout: Double = options.isExtended ? 30 : 10
+        try await ensureCommittedForCapture(cdp: cdp, timeout: captureTimeout)
         var dpr = 1.0
         if options.needsDevicePixelRatio {
             let view = try await cdp.inspect("({scale:devicePixelRatio})") as? [String: Any] ?? [:]
@@ -1128,7 +1153,16 @@ final class MCPPage {
                 expectedViewport: elementViewportCrop?.viewport,
                 currentViewport: elementViewportCrop == nil ? nil : { try await self.viewportState(cdp: cdp) },
                 capture: {
-                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: options.isExtended ? 30 : 10)
+                    if let rejection = PageCaptureReadiness.explicitProblem(
+                        isCreated: browser.isCreated,
+                        isClosed: browser.isClosed,
+                        hasCommittedLoad: browser.hasCommittedLoad,
+                        hasCommittedDocument: false,
+                        allowsPriorDocument: false
+                    ) {
+                        throw MCPCDP.Failure(message: PageCaptureReadiness.message(for: rejection))
+                    }
+                    let shot = try await cdp.call("Page.captureScreenshot", captureParams, timeout: captureTimeout)
                     guard let rawData = shot["data"] as? String else {
                         throw MCPCDP.Failure(message: "Screenshot data unavailable.")
                     }

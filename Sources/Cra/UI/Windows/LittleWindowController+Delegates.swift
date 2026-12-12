@@ -278,7 +278,7 @@ extension LittleWindowController {
         if !loading, browser === self.browser { finder.pageUpdated() }
         peekParent?.syncPeekAddress()
         // Peek's bar takes the page's colour as the main window's does (#629): its top-right corner, once per page.
-        if !loading, browser === self.browser, !stripColor.isRead {
+        if !loading, browser === self.browser, browser.hasCommittedLoad, !stripColor.isRead {
             let page = stripColor.page
             ToolbarSampler.sample(browser, background: { [weak self] in self?.pageBackground }) { [weak self, weak browser] hex in
                 guard let self, let hex, let browser, browser === self.browser, !browser.isLoading else { return }
@@ -295,7 +295,10 @@ extension LittleWindowController {
             state.isLoading = browser.showsPageLoading
             peekParent?.syncPeekAddress()
         }
-        if committed, browser === self.browser { stripColor.committed() }
+        if committed {
+            browser.mainDocumentCommitted()
+            if browser === self.browser { stripColor.committed() }
+        }
         if committed { AppLinkPrompt.pageLoaded(browser) }
         syncSlowResponse(browser)
     }

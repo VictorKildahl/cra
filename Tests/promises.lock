@@ -3322,6 +3322,11 @@
 #1546  Tests/Scenarios/hover-follows-resting-pointer.scenario  8919d7e15ac2
 #1549  Packages/CraCore/Tests/CraCoreTests/ScriptletsTests.swift::quotesOnlyGoWhenTheyWrapTheWholeArgument  93429df26ac9
 #1549  Tests/Scenarios/filter-quoted-json-argument.scenario  1096c8702e94
+#1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::committedPageIsAllowedWhenAutomaticIsIdle  1a08fabd96e7
+#1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::priorDocumentAllowsExplicitCaptureAfterSubsequentDownloadButSkipsAutomaticAndStrictMCP  48c4492f7ea7
+#1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::uncommittedDownloadOr204IsRejectedEverywhere  9cd640e84f2a
+#1554  Packages/CraCore/Tests/CraCoreTests/PageCaptureReadinessTests.swift::uncreatedAndClosedPagesTakePrecedenceAndHaveMessages  10227ad6f1de
+#1554  Tests/BrowserManagerLifecycleTests.swift::uncommittedLoadSkipsCapturesCase  7cd170d3a1cc
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
