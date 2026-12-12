@@ -81,6 +81,10 @@ extension AppDelegate {
             let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
             let flipped = page.isFlipped ? y : Double(page.bounds.height) - y
             let at = page.convert(NSPoint(x: x, y: flipped), to: nil)
+            guard window.contentView?.hitTest(at) === page else {
+                CraLog.note("page click \(label): missed the page")
+                return true
+            }
             let time = ProcessInfo.processInfo.systemUptime
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: time,
@@ -89,7 +93,7 @@ extension AppDelegate {
                     if type == .leftMouseDown { page.mouseDown(with: e) } else { page.mouseUp(with: e) }
                 }
             }
-            CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(window.contentView?.hitTest(at).map { String(describing: type(of: $0)) } ?? "none")")
+            CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
             return true
         }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
@@ -1002,7 +1006,7 @@ extension AppDelegate {
               views.allSatisfy({ $0.superview === pane }) else { return "inCard=0 drawn=0" }
         guard !compositor.isHiddenOrHasHiddenAncestor, !compositor.visibleRect.isEmpty,
               let page = EmbeddedPages.renderView(in: input), !page.isHiddenOrHasHiddenAncestor,
-              let layer = page.layer else { return "inCard=1 drawn=0" }
+              !page.visibleRect.isEmpty, let layer = page.layer else { return "inCard=1 drawn=0" }
 
         // A live remote frame can have zero-sized host bounds. Check the view's visible area above.
         func frameHost(in root: CALayer) -> CALayer? {

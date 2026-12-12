@@ -12,7 +12,7 @@ cra://open?url=${PAGE}?n=first
 expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 2
 cra://debug?pageDrawn=first
-expect-log page drawn first: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+expect-log page drawn first: inCard=1 drawn=1 view=0,0 [1-9][0-9]*x[1-9][0-9]* host=0,0 [0-9]+x[0-9]+
 
 # The first tab still has a page. Neither its old frame nor the front tab's should count for it.
 cra://open?url=${PAGE}?n=second
@@ -27,12 +27,12 @@ cra://debug?selectTab=first
 cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(resolve=>requestAnimationFrame(()=>resolve('resumed '+location.search+' '+document.visibilityState)))","awaitPromise":true}
 expect-log resumed \?n=first visible
 cra://debug?pageDrawn=back&tab=first
-expect-log page drawn back: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+expect-log page drawn back: inCard=1 drawn=1 view=0,0 [1-9][0-9]*x[1-9][0-9]* host=0,0 [0-9]+x[0-9]+
 
 # On CEF mouse events go to the input view above the compositor.
-cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__click='none';addEventListener('click',e=>window.__click=e.clientX+','+e.clientY,{once:true});'listening'"}
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__clicks=[];addEventListener('click',e=>window.__clicks.push(e.clientX+','+e.clientY));'listening'"}
 expect-log listening
 cra://debug?pageClick=back&x=100&y=100
 expect-log page click back: sent at 100,100
-cra://debug?cdp=Runtime.evaluate&params={"expression":"'first page click: '+window.__click"}
-expect-log first page click: 100,100"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'first page clicks: '+window.__clicks.join(' ')"}
+expect-log first page clicks: 100,100"
