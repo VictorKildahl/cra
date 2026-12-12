@@ -704,12 +704,59 @@ private final class TrafficLight: NSView {
 /// 25×25 to 800×600, following it as it changes) and closed when it loses focus.
 @MainActor
 final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency CraBrowserDelegate {
+    private struct LayoutKey: Hashable, Codable {
+        var url: String
+        var profilePath: String?
+    }
+    private struct SavedLayout: Codable {
+        var size: NSSize
+        var signature: String
+        var startup: Set<String>
+        var storedAt: Date
+    }
+    private static var savedLayouts: [LayoutKey: SavedLayout] = {
+        guard let data = try? Data(contentsOf: AppPaths.file("extension-popup-layouts.json")),
+              data.count < 64_000,
+              let layouts = try? JSONDecoder().decode([LayoutKey: SavedLayout].self, from: data) else { return [:] }
+        return layouts.filter { Date().timeIntervalSince($0.value.storedAt) < 7 * 86400 }
+    }()
+    private static func recentLayout(_ key: LayoutKey) -> SavedLayout? {
+        guard let layout = savedLayouts[key], Date().timeIntervalSince(layout.storedAt) < 7 * 86400 else { return nil }
+        return layout
+    }
+    private static func save(_ layout: SavedLayout, for key: LayoutKey) {
+        if savedLayouts.count >= 32, savedLayouts[key] == nil,
+           let oldest = savedLayouts.min(by: { $0.value.storedAt < $1.value.storedAt })?.key {
+            savedLayouts.removeValue(forKey: oldest)
+        }
+        savedLayouts[key] = layout
+        // Bounded geometry, in this browser profile's own local storage, not page contents.
+        if let data = try? JSONEncoder().encode(savedLayouts) {
+            try? data.write(to: AppPaths.file("extension-popup-layouts.json"), options: .atomic)
+        }
+    }
+
     private static var current: ExtensionPageWindow?
     static var shown: ExtensionPageWindow? { current?.isVisible == true ? current : nil }
     nonisolated static let minSize = NSSize(width: 25, height: 25)
     nonisolated static let maxSize = NSSize(width: 800, height: 600)
 
     private unowned let app: AppDelegate
+    private weak var owner: NSWindow?
+    private let extensionID: String?
+    private let profilePath: String?
+    private let triggerInOwner: NSRect?
+    private let triggerWindowNumber: Int?
+    private let showOnFirstFrame: Bool
+    private var firstFrameSettlingUntil: TimeInterval?
+    private var resizeMotion: Timer?
+    private var layoutKey: LayoutKey?
+    private var warmLayout: SavedLayout?
+    private var measuredSignature: String?
+    private var startupMeasurements = Set<String>()
+    private var holdKnownFrameUntil: TimeInterval?
+    private var pointerMonitor: Any?
+    private var revealTimeout: DispatchWorkItem?
     private var browser: CraBrowser?
     /// Arc's titled window, or a popover with an arrow at the button (#1379).
     private let style: ExtensionPopupStyle
@@ -723,29 +770,72 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private var pageSize: NSSize?
     private var measureTimer: Timer?
     private var closing = false
+    private var measuring = false
+    private var candidate: (size: NSSize, since: TimeInterval)?
+    private var revealed = false
+
+    // Geometry only, no labels, URLs, input values or other page content.
+    private static let layoutFingerprint = """
+        (() => {
+          const nodes = [...document.querySelectorAll('header, main, form, img, input, button, [role], body > *')]
+            .filter(e => e.getBoundingClientRect().width > 0).slice(0, 20);
+          if (!nodes.length) return null;
+          return JSON.stringify([innerWidth, innerHeight, scrollX, scrollY,
+            ...nodes.map(e => {
+              const r = e.getBoundingClientRect();
+              return [e.tagName, ...[r.x, r.y, r.width, r.height, e.scrollTop, e.scrollLeft].map(Math.round)];
+            })]);
+        })()
+        """
 
     /// The page's natural size: its max-content width, then its height at that width.
     private static let measureScript = """
-        (() => { const d = document.documentElement, b = document.body; if (!b) return null;
+        (() => { const d = document.documentElement, b = document.body; if (!b || document.readyState !== 'complete') return null;
           const old = d.style.width; d.style.width = 'max-content';
           const w = Math.ceil(d.getBoundingClientRect().width); d.style.width = old;
           const h = Math.ceil(Math.max(b.getBoundingClientRect().bottom + parseFloat(getComputedStyle(b).marginBottom || '0'),
                                        b.scrollHeight));
-          return [w, h]; })()
+          const moving = document.getAnimations().some(a => a.playState === 'running' &&
+                Number.isFinite(a.effect?.getComputedTiming().endTime));
+          const tags = [...b.querySelectorAll('header, main, form, img, input, button, [role], body > *')]
+            .filter(e => e.getBoundingClientRect().width > 0).slice(0, 20).map(e => e.tagName);
+          return [w, h, moving ? null : \(layoutFingerprint),
+            tags.length && !moving ? JSON.stringify([w, h, ...tags]) : null]; })()
         """
 
-    static func open(url: String, anchor: NSPoint, app: AppDelegate, profilePath: String? = nil) {
+    static func closeIfShowing(id: String, owner: NSWindow) -> Bool {
+        guard let w = current, w.owner === owner, w.extensionID == id, !w.closing else { return false }
+        CraLog.note("extension page window toggled closed")
+        w.close()
+        return true
+    }
+
+    static func dismiss(owner: NSWindow) {
+        guard let w = current, w.owner === owner else { return }
+        w.close()
+    }
+
+    static func open(url: String, anchor: NSPoint, app: AppDelegate, owner: NSWindow, profilePath: String? = nil,
+                     triggerFrame: NSRect? = nil, showOnFirstFrame: Bool = false) {
         current?.close()
-        let w = ExtensionPageWindow(url: url, anchor: anchor, app: app, profilePath: profilePath)
+        let w = ExtensionPageWindow(url: url, anchor: anchor, app: app, owner: owner, profilePath: profilePath,
+                                    triggerFrame: triggerFrame, showOnFirstFrame: showOnFirstFrame)
         current = w
     }
 
-    private init(url: String, anchor: NSPoint, app: AppDelegate, profilePath: String?) {
+    private init(url: String, anchor: NSPoint, app: AppDelegate, owner: NSWindow, profilePath: String?,
+                 triggerFrame: NSRect?, showOnFirstFrame: Bool) {
         self.app = app
+        self.owner = owner
+        self.extensionID = URL(string: url)?.host
+        self.profilePath = profilePath
+        self.triggerInOwner = triggerFrame.map { owner.convertFromScreen($0) }
+        self.triggerWindowNumber = triggerFrame == nil ? nil : NSApp.currentEvent?.windowNumber
+        self.showOnFirstFrame = showOnFirstFrame
         self.anchor = anchor
         style = ExtensionPopupWindow.style()
         popoverBackground = style == .popover ? ExtensionPopoverBackground() : nil
-        let start = NSSize(width: 360, height: 240)
+        let start = Self.recentLayout(LayoutKey(url: url, profilePath: profilePath))?.size ?? NSSize(width: 360, height: 240)
         let tl = ExtensionPopupWindow.placement(anchor: anchor, width: start.width)
         topRight = NSPoint(x: tl.x + start.width, y: tl.y)
         super.init(contentRect: NSRect(origin: .zero, size: start),
@@ -771,11 +861,44 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         delegate = self
         alphaValue = 0   // shown once the page has a size
         place(start, display: false)
+        // The popup takes keyboard focus, but still belongs to the window behind it.
+        // Set the parent before the Chromium host or the popup can take the keys.
+        owner.addChildWindow(self, ordered: .above)
 
-        // No tab to the extension, as Chrome's popup has none: `tabs.getCurrent()` gives undefined and its messages carry no
-        // tab. Chromium counts every page Cra hosts as a tab, and Bitwarden, which takes its own width only outside a tab,
-        // filled the window instead, which then shrank to the page's natural width: a sliver (#1378). The side panel's way
-        // of making a page no tab (#265) does it; Chrome's active tab stays the page beside it too (#1182).
+        loadPage(url)
+        makeKeyAndOrderFront(nil)
+        pointerMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handleOwnerPress(event) == true ? nil : event
+            }
+        }
+    }
+
+    private func handleOwnerPress(_ event: NSEvent) -> Bool {
+        guard !closing, let owner, let target = event.window else { return false }
+        var ancestor: NSWindow? = target
+        while let window = ancestor, window !== owner {
+            if window === self { return false } // Clicks in the popup and its page must still reach them.
+            ancestor = window.parent
+        }
+        guard ancestor === owner || target.windowNumber == triggerWindowNumber else { return false }
+        let point = owner.convertPoint(fromScreen: target.convertPoint(toScreen: event.locationInWindow))
+        let sameButton = !event.modifierFlags.contains(.control) && triggerInOwner?.contains(point) == true
+        // Handle the down before AppKit moves focus. The same button must not receive the
+        // press and reopen the popup on release. A different control still receives its click.
+        CraLog.note(sameButton ? "extension page window toggled closed at its button" : "extension page window closed by an outside click")
+        close()
+        return sameButton
+    }
+
+    private func loadPage(_ url: String) {
+        let key = LayoutKey(url: url, profilePath: profilePath)
+        layoutKey = key
+        warmLayout = Self.recentLayout(key)
+        measuredSignature = nil
+        startupMeasurements.removeAll()
+        holdKnownFrameUntil = nil
+        // The popup is not a browser tab. Keep the extension's own origin and same profile.
         let b = CraBrowser(frame: pageRect, extensionSidePanelURL: url, delegate: self, profilePath: profilePath)
         browser = b
         let v = b.containerView
@@ -783,12 +906,14 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         v.autoresizingMask = [.width, .height]
         contentView?.addSubview(v)
         if let host = b.hostWindow { attach(host) }
-        makeKeyAndOrderFront(nil)
-        // Show it even if the page never reports a size.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.alphaValue = 1 }
-        measureTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.measure() }
-        }
+        // Match the native popup's first-ready-frame behavior when a verified layout
+        // is already available. Poll more frequently only until this window is drawn.
+        pollSize(every: warmLayout == nil ? 0.04 : 1.0 / 60.0)
+        measure()
+        revealTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in self?.reveal() }
+        revealTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: timeout)
     }
 
     /// A borderless popover still takes the keyboard, as the titled window does: its page has it.
@@ -821,27 +946,147 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         return NSRect(x: tl.x, y: tl.y - h, width: page.width, height: h)
     }
 
+    private func pollSize(every interval: TimeInterval) {
+        measureTimer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.measure() }
+        }
+        measureTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
     private func measure() {
-        guard let b = browser, !closing else { return }
+        guard let b = browser, !closing, !measuring, resizeMotion == nil else { return }
+        measuring = true
         let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": Self.measureScript, "returnByValue": true])) ?? Data(), as: UTF8.self)
         b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self] result, _ in
-            guard let result, let o = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
-                  let value = (o["result"] as? [String: Any])?["value"] as? [Double], value.count == 2 else { return }
-            let size = NSSize(width: min(max(value[0], Self.minSize.width), Self.maxSize.width),
-                              height: min(max(value[1], Self.minSize.height), Self.maxSize.height))
-            DispatchQueue.main.async { self?.apply(size) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.measuring = false
+                guard let result, let o = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
+                      let value = (o["result"] as? [String: Any])?["value"] as? [Any], value.count == 4,
+                      let width = value[0] as? Double, let height = value[1] as? Double,
+                      width.isFinite, height.isFinite, width > 0, height > 0 else { return }
+                let size = NSSize(width: min(max(width, Self.minSize.width), Self.maxSize.width),
+                                  height: min(max(height, Self.minSize.height), Self.maxSize.height))
+                self.observe(size, signature: value[2] as? String, startup: value[3] as? String)
+            }
         }
     }
 
-    private func apply(_ size: NSSize) {
+    private func observe(_ size: NSSize, signature: String?, startup: String?) {
         guard !closing else { return }
-        if let old = pageSize, abs(old.width - size.width) < 1, abs(old.height - size.height) < 1 { return }
-        pageSize = size
-        // For scenarios (#1378): the page's size as the window takes it.
-        CraLog.note("extension page window: \(Int(size.width))x\(Int(size.height))")
-        place(size, display: true)
+        let now = ProcessInfo.processInfo.systemUptime
+        measuredSignature = signature
+        if let deadline = holdKnownFrameUntil {
+            // The late controls may fill the space we already reserved, but must not
+            // shrink and then regrow the frame. A genuinely different layout can
+            // still resize later after the ordinary stability check.
+            if size == pageSize || now >= deadline { holdKnownFrameUntil = nil }
+            else { return }
+        }
+        if !revealed, let signature, let warmLayout,
+           warmLayout.size == size, warmLayout.signature == signature {
+            candidate = (size, now)
+            CraLog.note("extension popup reused stable layout")
+            reveal(remember: true)
+            return
+        }
+        if !revealed, let startup {
+            if let warmLayout, warmLayout.startup.contains(startup), warmLayout.size.width == size.width,
+               (warmLayout.size.height - 110...warmLayout.size.height).contains(size.height) {
+                candidate = (warmLayout.size, now)
+                holdKnownFrameUntil = now + 0.65
+                CraLog.note("extension popup revealed in its learned frame")
+                reveal()
+                return
+            }
+            if startupMeasurements.count < 8 { startupMeasurements.insert(startup) }
+        }
+        if !revealed, showOnFirstFrame, warmLayout == nil, signature != nil {
+            // Like the native toolbar popup, draw the first real page frame. If late
+            // controls change the size, move the bottom edge smoothly, never the anchor.
+            candidate = (size, now)
+            firstFrameSettlingUntil = now + 0.60
+            CraLog.note("extension popup presents first content frame")
+            reveal()
+            return
+        }
+        if let deadline = firstFrameSettlingUntil {
+            if let startup, startupMeasurements.count < 8 { startupMeasurements.insert(startup) }
+            if let sample = candidate, sample.size == size {
+                if now - sample.since >= 0.04, pageSize != size { apply(size, animated: true) }
+                if now >= deadline, resizeMotion == nil, pageSize == size, let signature {
+                    remember(size, signature: signature)
+                    firstFrameSettlingUntil = nil
+                    pollSize(every: 0.25)
+                }
+            } else {
+                candidate = (size, now)
+            }
+            return
+        }
+        if let candidate, candidate.size == size {
+            guard now - candidate.since >= (revealed ? 0.16 : 0.26) else { return }
+            if revealed { apply(size) } else { reveal(remember: true) }
+            return
+        }
+        candidate = (size, now)
+        if !revealed {
+            place(size, display: false)
+            positionHost()
+        }
+    }
+
+    private func reveal(remember: Bool = false) {
+        guard !revealed, !closing else { return }
+        revealTimeout?.cancel()
+        revealTimeout = nil
+        if let candidate {
+            apply(candidate.size)
+            if remember, let signature = measuredSignature { self.remember(candidate.size, signature: signature) }
+        }
+        revealed = true
+        CraLog.note("extension page window revealed: \(Int(pageRect.width))x\(Int(pageRect.height))")
         positionHost()
         alphaValue = 1
+        browser?.hostWindow?.alphaValue = 1
+        pollSize(every: firstFrameSettlingUntil == nil ? 0.25 : 0.04)
+    }
+
+    private func remember(_ size: NSSize, signature: String) {
+        guard let key = layoutKey else { return }
+        let prior = warmLayout.flatMap { $0.size == size ? $0.startup : nil } ?? []
+        let known = Set(startupMeasurements.union(prior).sorted().prefix(8))
+        Self.save(SavedLayout(size: size, signature: signature, startup: known, storedAt: Date()), for: key)
+    }
+
+    private func apply(_ size: NSSize, animated: Bool = false) {
+        guard pageSize != size else { return }
+        pageSize = size
+        CraLog.note("extension page window: \(Int(size.width))x\(Int(size.height))")
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            place(size, display: true)
+            positionHost()
+            return
+        }
+        let start = pageRect.size
+        let startTime = ProcessInfo.processInfo.systemUptime
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, !self.closing else { timer.invalidate(); return }
+                let t = min(1, (ProcessInfo.processInfo.systemUptime - startTime) / 0.10)
+                let ease = t * t * (3 - 2 * t)
+                let next = NSSize(width: start.width + (size.width - start.width) * ease,
+                                  height: start.height + (size.height - start.height) * ease)
+                self.place(next, display: true)
+                self.positionHost()
+                if t >= 1 { timer.invalidate(); self.resizeMotion = nil }
+            }
+        }
+        resizeMotion = timer
+        RunLoop.main.add(timer, forMode: .common)
+        CraLog.note("extension popup animates late content size")
     }
 
     private func attach(_ host: NSWindow) {
@@ -868,6 +1113,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
                 : cv.isFlipped ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner] : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
             cv.layer?.masksToBounds = true
         }
+        host.alphaValue = revealed ? 1 : 0
         addChildWindow(host, ordered: .above)
         positionHost()
         host.orderFront(nil)
@@ -907,10 +1153,14 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     override func close() {
         guard !closing else { return }
         closing = true
+        if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor); self.pointerMonitor = nil }
+        revealTimeout?.cancel()
         measureTimer?.invalidate()
+        resizeMotion?.invalidate()
         if let host = browser?.hostWindow { removeChildWindow(host); host.orderOut(nil) }
         browser?.close()
         browser = nil
+        parent?.removeChildWindow(self)
         super.close()
         if Self.current === self { Self.current = nil }
     }
@@ -955,7 +1205,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         // window.close() from the popup page (Bitwarden's, once it has filled a login).
         CraLog.note("extension page window: its page closed it")
         browser.containerView.removeFromSuperview()
-        if !closing { close() }
+        if !closing, browser === self.browser { close() }
     }
 }
 

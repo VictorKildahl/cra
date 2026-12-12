@@ -936,7 +936,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let inBar = button.map { self.isInPaneBar($0) } ?? false
             self.runExtensionAction(id, buttonRightX: button?.maxX ?? NSEvent.mouseLocation.x + 17,
                                     buttonBottomY: inBar ? self.toolbarBottomOnScreen()?.y
-                                        : self.store.settings.showToolbar == false ? button?.minY : nil)
+                                        : self.store.settings.showToolbar == false ? button?.minY : nil,
+                                    triggerFrame: button)
         }
         sidebarActions.showExtensionsMenu = { [weak self] in self?.showToolbarExtensionsMenu() }
         sidebarActions.showTranslate = { [weak self] id, anchor in self?.showTranslate(id, from: anchor) }
@@ -1958,6 +1959,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// Close whatever transient UI is up (used by cra://dismiss for scripting).
     func dismissTransientUI() {
+        if let window { ExtensionPageWindow.dismiss(owner: window) }
         LinkSummaryPreviewController.shared.stop(windowID: windowID)
         cancelSpaceCreation()
         if let sheet = window?.attachedSheet { window?.endSheet(sheet) }

@@ -1,0 +1,14 @@
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":true}
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+wait 1
+cra://debug?pinExtension=${POPUP_LAYOUT_EXTENSION_ID}
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension page window revealed:
+cra://debug?extensionToolbarClick=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension page window toggled closed at its button
+wait 1
+cra://debug?extensionPageWindow=real-paired-release
+expect-log extension page window real-paired-release: closed$
+reject-log fault:

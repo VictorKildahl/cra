@@ -162,10 +162,13 @@ extension MainWindowController {
     /// Dia's Extensions menu. The popup hangs under the toolbar, its right edge at `buttonRightX`
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
-    func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil) {
+    func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
+                            triggerFrame: NSRect? = nil) {
+        if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
         (NSApp.delegate as? AppDelegate)?.noteExtensionUse(profile: profileDirectoryName)
         let bar = toolbarBottomOnScreen()
         let browser = currentBrowser
+        let actualTrigger = triggerFrame ?? (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.extensionButtonFrameOnScreen(id)
         let anchor = bar.map { bar in
             // Under the URL bar, or under a grid pin lower down.
             buttonRightX.map { x in NSPoint(x: x, y: buttonBottomY ?? urlBarBottomOnScreen() ?? bar.y) } ?? extensionPopupAnchor(id) ?? NSPoint(x: bar.cardMaxX - 8, y: bar.y)
@@ -180,10 +183,10 @@ extension MainWindowController {
             Task {
                 if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: inDefaultProfile),
                    let e = available.first(where: { $0.id == id }) {
-                    self.perform(ExtensionLaunch.fallback(e), anchor: anchor)
+                    self.perform(ExtensionLaunch.fallback(e), anchor: anchor, triggerFrame: actualTrigger)
                 }
             }
-        case let fallback: perform(fallback, anchor: anchor)
+        case let fallback: perform(fallback, anchor: anchor, triggerFrame: actualTrigger)
         }
     }
 
@@ -240,16 +243,18 @@ extension MainWindowController {
     /// No page for Chrome's popup to attach to (no tab open, no DevTools pipe, a page it
     /// cannot reach): ExtensionLaunch picks the popup page in a popup-sized window under the
     /// button, else the options page, else Chrome's details page for the extension.
-    private func perform(_ launch: ExtensionLaunch, anchor: NSPoint?) {
+    private func perform(_ launch: ExtensionLaunch, anchor: NSPoint?, triggerFrame: NSRect?) {
         switch launch {
         case .nothing, .runAction: break
         case .popupWindow(let url):
+            guard let window else { return }
             CraLog.note("extension popup page in its own window")
-            let fallback = window.map { NSPoint(x: $0.frame.maxX - 16, y: $0.frame.maxY - CraMetrics.toolbarHeight) } ?? .zero
-            // In the focused page's profile, where the extension keeps its sign-in (a space may have its own). Never
-            // off the record: an extension's pages live in the regular profile, also for an incognito window.
-            ExtensionPageWindow.open(url: url, anchor: anchor ?? fallback, app: app,
-                                     profilePath: ExtensionStore.profilePath(profileDirectoryName))
+            let fallback = NSPoint(x: window.frame.maxX - 16, y: window.frame.maxY - CraMetrics.toolbarHeight)
+            // The extension's own origin and the profile it was opened from.
+            ExtensionPageWindow.open(url: url, anchor: anchor ?? fallback, app: app, owner: window,
+                                     profilePath: ExtensionStore.profilePath(profileDirectoryName),
+                                     triggerFrame: triggerFrame,
+                                     showOnFirstFrame: selectedTabID == nil)
         case .openTab(let url):
             app.openExtensionPage(url, window: windowID)
         }
@@ -554,6 +559,7 @@ extension MainWindowController {
     /// Scenario hook (#1379): "extension page window <label>: closed", "window", or "popover, tip over <id>".
     func debugExtensionPageWindow(_ label: String) {
         guard let w = ExtensionPageWindow.shown else { return CraLog.note("extension page window \(label): closed") }
+        CraLog.note("extension page window \(label) owner: " + (w.parent === window ? "main" : "other"))
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")

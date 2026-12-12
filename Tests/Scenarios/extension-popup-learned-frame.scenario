@@ -1,0 +1,26 @@
+# A popup with late content learns its final frame. After relaunch, the same startup
+# markup is shown in that frame without showing its small placeholder geometry.
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":true}
+cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
+relaunch
+cra://open?url=${PAGE}?n=delayedlayout
+expect-log loaded 127
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension popup presents first content frame
+expect-log extension page window: 320x144$
+wait 1
+cra://dismiss
+wait .5
+relaunch
+wait 1
+cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
+expect-log extension popup revealed in its learned frame
+wait 1
+cra://debug?extensionPageWindow=learned
+expect-log extension page window learned owner: main$
+expect-log extension page window learned: window$
+expect-log extension page window revealed: 320x144$
+cra://dismiss
