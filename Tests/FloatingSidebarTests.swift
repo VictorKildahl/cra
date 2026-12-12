@@ -175,6 +175,7 @@ enum FloatingSidebarTests {
         hidden = false
         sidebar.sidebarVisibilityChanged()
         expect(!sidebar.isPolling, "showing it again stops it")
+        inFrontEventsBringTheMoves(window: window, sidebar: sidebar, hide: { hidden = $0 })
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
         print("Floating sidebar: \(checks) checks passed")
@@ -400,6 +401,30 @@ enum FloatingSidebarTests {
         window.removeChildWindow(page)
         page.close()
         front.close()
+    }
+
+    // promise: #1068
+    /// In front with the sidebar hidden, mouse events bring the pointer's moves and the timer is a slow backstop: it
+    /// looked 30 times a second, ~30 of an idle Cra's wake-ups a second. At the edge it looks at its full beat.
+    @MainActor
+    private static func inFrontEventsBringTheMoves(window: NSWindow, sidebar: FloatingSidebarController, hide: (Bool) -> Void) {
+        let bounds = sidebar.shell.bounds
+        sidebar.shell.sidebarSide = .left
+        sidebar.pointerOverWindow = { _ in true }
+        hide(true)
+        sidebar.sidebarVisibilityChanged()
+        expect(sidebar.isMonitoringPointer, "in front, mouse events bring the moves")
+        expect(sidebar.pollInterval == FloatingSidebarController.backstopPoll && FloatingSidebarController.backstopPoll >= 0.25,
+               "away from the edge the timer is a backstop: \(String(describing: sidebar.pollInterval))")
+        sidebar.pointerSample(at: CGPoint(x: bounds.minX + 2, y: bounds.midY))
+        expect(!sidebar.isShown && sidebar.pollInterval == FloatingSidebarController.edgePoll,
+               "waiting at the edge the timer looks at its full beat: \(String(describing: sidebar.pollInterval))")
+        sidebar.pointerSample(at: CGPoint(x: bounds.midX, y: bounds.midY))
+        expect(sidebar.pollInterval == FloatingSidebarController.backstopPoll, "back from the edge it slows again")
+        hide(false)
+        sidebar.sidebarVisibilityChanged()
+        expect(!sidebar.isPolling && !sidebar.isMonitoringPointer, "an anchored sidebar watches nothing")
+        sidebar.pointerOverWindow = nil
     }
 
     // promise: #1229

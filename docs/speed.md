@@ -288,10 +288,11 @@ The engine itself is at Chrome's level, measured in the same round: 10 real site
 and 32 wake-ups/s idle against Chrome's 1.98 GB, 2.10 % and 25; hidden tabs get no animation frames and about one timer
 tick a second; the performance recorder costs nothing measurable.
 
-Left for a decision, as it changes the mechanism #1229's locked test pins: with the sidebar hidden and Cra in front, the
-floating sidebar samples the pointer 30 times a second (+27–33 wake-ups/s of the browser process, about 0.3 % CPU, and
-a window-server query each). The background path already waits for mouse events and runs a timer only while the pointer
-waits at the edge; the front could do the same.
+With the sidebar hidden and Cra in front, the floating sidebar sampled the pointer 30 times a second (+27–33 wake-ups/s
+of the browser process, about 0.3 % CPU, and a window-server query each). Now mouse events bring the moves in front as
+they already did behind (a local monitor, with Cra's own drags, and a global one), and the timer is a 4 Hz backstop for a
+window that moves under a still pointer; it looks at its full 30 Hz beat only while the pointer waits at the edge, where
+a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #1229's wait still ends on its own timer).
 
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
