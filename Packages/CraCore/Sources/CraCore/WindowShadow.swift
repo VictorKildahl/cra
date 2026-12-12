@@ -8,9 +8,9 @@ public enum WindowShadow {
     public static func casts(seeThrough: Bool, powerSaving: Bool) -> Bool { !(seeThrough && powerSaving) }
 
     /// Who draws the shadow a window casts. macOS redraws the system shadow of a see-through window whenever anything on
-    /// screen changes, an idle window included: with another window animating on the same screen, WindowServer's GPU went
-    /// from 12-15 % (no shadow, an opaque window, or the shadow drawn once in a window of its own) to 37-57 % with the
-    /// system's (M2 Max, 12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
+    /// screen changes, an idle window included: with another window animating on the same screen, WindowServer's GPU was
+    /// several times busier than with no shadow, an opaque window, or the shadow drawn once in a window of its own
+    /// (12 Dec 2026). So a see-through window's shadow is drawn once (`DrawnShadowLook`), under it, and
     /// looks the same; an opaque window keeps the system's, which costs nothing. In full screen there is none to draw, and
     /// while the user drags its size the system's follows every frame where a drawn one would trail by one.
     public enum Kind: String, Sendable {

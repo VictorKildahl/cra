@@ -405,7 +405,7 @@ enum FloatingSidebarTests {
 
     // promise: #1068
     /// In front with the sidebar hidden, mouse events bring the pointer's moves and the timer is a slow backstop: it
-    /// looked 30 times a second, ~30 of an idle Cra's wake-ups a second. At the edge it looks at its full beat.
+    /// looked 30 times a second, most of an idle Cra's wake-ups. At the edge it looks at its full beat.
     @MainActor
     private static func inFrontEventsBringTheMoves(window: NSWindow, sidebar: FloatingSidebarController, hide: (Bool) -> Void) {
         let bounds = sidebar.shell.bounds

@@ -1,6 +1,6 @@
 # A see-through window's shadow is drawn once, in a click-through window right under it (#1068). macOS redrew the system
 # shadow of a see-through window whenever anything on the screen changed, so an idle Cra window in front kept
-# WindowServer's GPU at 57 % with a video playing behind it, against 11 % with the drawn one. The window still casts its
+# WindowServer's GPU busy with a video playing behind it, and the drawn one doesn't. The window still casts its
 # shadow (Arc's); it reaches as far as the system's, follows the window's size, and goes with power saving.
 # promise: #1068
 budget rss=900 stalls50=40

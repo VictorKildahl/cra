@@ -158,7 +158,7 @@ final class FloatingSidebarController {
     /// timer looks 30 times a second only while the pointer waits at the edge, where a resting pointer sends
     /// nothing. In front a slow one goes on as a backstop, for a window that moves under a still pointer.
     /// A continuous 30 Hz timer was most of the run loop's background wake-ups (#136), and in front, with the
-    /// sidebar hidden, ~30 of the browser process's wake-ups a second (#1068).
+    /// sidebar hidden, most of the browser process's wake-ups (#1068).
     func install() {
         guard activation.isEmpty else { return }
         let center = NotificationCenter.default

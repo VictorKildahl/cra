@@ -9,7 +9,7 @@ final class DrawnShadowPanel: NSPanel {
 
 /// A see-through browser window's shadow, drawn once in a click-through window right under it (WindowShadow.Kind, #1068).
 /// macOS redraws the system shadow of a see-through window whenever anything on the screen changes, so an idle Cra
-/// window kept WindowServer's GPU busy (37-57 % against 12-15 % without it). This shadow is a still picture the window
+/// window kept WindowServer's GPU busy, several times as busy as without it. This shadow is a still picture the window
 /// server only places: a nine-part image of the system's shadow (DrawnShadowLook), stretched to the window's size.
 @MainActor
 final class DrawnWindowShadow {
