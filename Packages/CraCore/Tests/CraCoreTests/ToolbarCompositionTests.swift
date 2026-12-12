@@ -29,6 +29,15 @@ struct ToolbarCompositionTests {
         #expect(ToolbarComposition.navigationGlyphWeight == .medium)
     }
 
+    /// The sidebar toggle stays regular beside the medium ← → ↻, in the bar and in the sidebar's header: already as heavy
+    /// as Arc's (Victor's eye, 9 Dec 2026, #1400). A heavier toggle, to match the arrows, was offered and kept as it is
+    /// (#1597).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1597"))
+    func theSidebarToggleStaysRegular() {
+        #expect(ToolbarComposition.toggleGlyphWeight == .regular)
+        #expect(ToolbarComposition.toggleGlyphWeight != ToolbarComposition.navigationGlyphWeight)
+    }
+
     /// The sidebar's address pill: Copy URL, Reader and Extensions take the navigation's medium, where they were regular
     /// and read thinner than the ← → ↻ beside them (PR #1475, after #1400 made the navigation medium).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
