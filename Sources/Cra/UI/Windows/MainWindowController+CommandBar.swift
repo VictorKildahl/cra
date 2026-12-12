@@ -361,9 +361,12 @@ extension MainWindowController {
     }
 
     /// A tab opened behind the page, from the bar or from a page (#543): with the sidebar out the
-    /// new row shows there; hidden, Arc says so in its toast.
+    /// list scrolls to the new row, as Arc's and Dia's do (SidebarReveal); hidden, Arc says so in its toast.
     func toastBackgroundTab(_ id: UUID) {
         let space = store.spaceID(ofItem: id)
+        if SidebarReveal.showsOpenedTab(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID) {
+            SpaceListView.showOpenedTab(id, ui: sidebarUI)
+        }
         guard let text = BackgroundTabToast.text(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
                                                  tabSpaceTitle: space.flatMap { store.space($0)?.title }) else { return }
         backgroundTabToasts += 1
