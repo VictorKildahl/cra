@@ -3322,7 +3322,7 @@
 #1526  Tests/Scenarios/tab-switcher-all-spaces.scenario  30af1245300b
 #1526  Tests/Scenarios/tab-switcher-ring-across-spaces.scenario  c0ed1d09e9e5
 #1526  Tests/Scenarios/tab-switcher-ring-goes-with-selection.scenario  7d55e0c4fd5e
-#1526  Tests/Scenarios/tab-switcher-ring-option.scenario  44a01225b6a6
+#1526  Tests/Scenarios/tab-switcher-ring-option.scenario  0925ccbd823f
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::aPreviewStillHangingFromAHiddenSidebarIsTakenAway  82e79dd2decf
 #1527  Packages/CraCore/Tests/CraCoreTests/FolderPreviewPresenceTests.swift::offScreenItGoesWithoutAFade  7b134ee4c8a2
 #1527  Tests/Scenarios/folder-preview-floating-hide.scenario  27538f7b7b26
