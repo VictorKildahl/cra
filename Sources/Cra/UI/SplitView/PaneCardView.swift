@@ -38,6 +38,8 @@ final class PaneCardView: NSView {
         }
     }
     private(set) var toolbarRevealed = false
+    /// The no-wait setting keeps the slide in both directions but makes it quick.
+    var toolbarQuickSlide = false
     /// Whether the bar floats right now: asked to, and there is a page to float over.
     var toolbarIsFloating: Bool { floatsToolbar && showToolbar && hasPage }
     /// What the bar takes from the top of the card: its height, or nothing while it floats or is hidden.
@@ -396,7 +398,8 @@ final class PaneCardView: NSView {
         let frames = barFrames()
         if revealed { toolbarHost.isHidden = false; toolbarBackground.isHidden = false; floatingEdge.isHidden = false }
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
+            ctx.duration = revealed ? ToolbarAutoHide.revealDuration(atOnce: toolbarQuickSlide)
+                                     : ToolbarAutoHide.hideDuration(atOnce: toolbarQuickSlide)
             ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
             toolbarHost.animator().frame = frames.bar
             toolbarBackground.animator().frame = frames.bar

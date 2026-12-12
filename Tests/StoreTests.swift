@@ -7937,6 +7937,7 @@ enum StoreTests {
         syncWritesThroughACraLinkTheUserMade()
         syncWritesThroughACraLinkSetUpOnAnOlderCra()
         syncPrunesATempFileAWriteLeftBehind()
+        syncRemovesProviderConflictCopies()
         syncReadsNoPictureThroughALinkSwappedInWhileTheTaskWaits()
         syncReadsNoFIFOSwappedInWhileTheTaskWaits()
         syncReadsNoFIFONamedAsAnEaselFile()
@@ -8349,6 +8350,31 @@ enum StoreTests {
         macs.clockA.advance(by: 10); macs.syncA.poll()
         let kept = left.filter { FileManager.default.fileExists(atPath: $0.path) }.map(\.lastPathComponent)
         expect(kept.isEmpty, "the next write removes the temp files left behind (\(kept))")
+    }
+
+    // promise: #1562
+    /// Two macOS users of one Mac on a OneDrive folder (Discord #help, 11 Dec): OneDrive kept every write that crossed the
+    /// other's as `sidebar-<computer>-<n>.json` and the folder filled with them. The next write removes the providers'
+    /// copies of the bundle's four files, and leaves the iPhone's pin file, the easels and a file of the user's.
+    @MainActor
+    private static func syncRemovesProviderConflictCopies() {
+        let macs = EaselMacs()
+        defer { macs.done() }
+        let copies = ["sidebar-hector's mbp.json", "sidebar-hector's mbp-44.json", "manifest-hector's mbp-34.json",
+                      "settings-hector's mbp.json", "sidebar (Studio's conflicted copy 2026-12-11).json", "keybindings 2.json",
+                      "manifest.sync-conflict-20261211-184200-ABCDEFG.json"]
+        let kept = ["phone-pins-iPhone.json", "notes.json"]
+        for name in copies + kept { try? Data("{}".utf8).write(to: macs.bundle.appendingPathComponent(name)) }
+        let folder = macs.bundle.appendingPathComponent("sidebar 3.json", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let tab = macs.a.createTab(url: "https://example.com/a-change-to-write")
+        macs.clockA.advance(by: 10); macs.syncA.poll()
+        let names = Set((try? FileManager.default.contentsOfDirectory(atPath: macs.bundle.path)) ?? [])
+        expect(names.isDisjoint(with: copies), "the next write removes the providers' conflict copies (\(names.intersection(copies).sorted()))")
+        expect(names.isSuperset(of: kept + ["sidebar 3.json"] + [SettingsSync.manifestName] + SettingsSync.fileNames),
+               "and leaves the bundle, the iPhone's pins, a file of the user's and a folder (\(names.sorted()))")
+        macs.clockB.advance(by: 10); macs.syncB.poll()
+        expect(macs.b.item(tab.id)?.tab?.url == "https://example.com/a-change-to-write", "the other Mac still applies the bundle")
     }
 
     /// Settings turns Export… and Import… off while one runs, and back on once it answers.

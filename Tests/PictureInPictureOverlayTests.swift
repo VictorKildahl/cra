@@ -23,9 +23,11 @@ enum PictureInPictureOverlayTests {
         aPinchAfterRestingFingersResizes()
         aPinchTheAppIsHandedResizes()
         aBackgroundPinchStaysWithTheVideoThatItStartedOn()
-        retryingMotion("a pinch settles") { aPinchSettlesInBothDirections() }
         pinchKeepsThePointUnderThePointer()
-        retryingMotion("a docked pinch") { aDockedPinchMovesAndReturnsToTheSameCorner() }
+        for step in [1.0 / 60, 1.0 / 120] {
+            aPinchSettlesInBothDirections(frameStep: step)
+            aDockedPinchMovesAndReturnsToTheSameCorner(frameStep: step)
+        }
         interruptingACornerReturnKeepsTheCorner()
         liftingAfterHoldingStillDoesNotBounce()
         aCancelledPinchDoesNotBounce()
@@ -572,34 +574,51 @@ enum PictureInPictureOverlayTests {
     }
 
     @MainActor
-    private static func aPinchSettlesInBothDirections() {
+    private static func useManualPinchFrames(on overlay: PictureInPictureOverlay) -> PictureInPictureOverlayView {
+        guard let view = overlay.contentView as? PictureInPictureOverlayView else {
+            fatalError("PiP overlay has no gesture view")
+        }
+        view.drivesPinchFramesManually = true
+        return view
+    }
+
+    /// Drive the same tick used by the display link, but sample at known times.
+    @MainActor
+    private static func advancePinch(_ view: PictureInPictureOverlayView, for duration: TimeInterval,
+                                     step: TimeInterval, sample: () -> Void) {
+        for _ in 0..<Int((duration / step).rounded(.up)) {
+            view.advancePinchFrame(by: step)
+            sample()
+        }
+    }
+
+    @MainActor
+    private static func aPinchSettlesInBothDirections(frameStep: TimeInterval) {
         for delta: CGFloat in [0.24, -0.22] {
             let (target, overlay) = pip()
+            let view = useManualPinchFrames(on: overlay)
             let start = target.frame, width = (start.width * (1 + delta)).rounded()
             forget()
             let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             send(magnify(.began), to: overlay)
             send(magnify(.changed, delta), to: overlay)
             var travelled = Set<CGFloat>()
-            let lift = Date().addingTimeInterval(0.07)
-            while Date() < lift {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.006))
+            advancePinch(view, for: 0.07, step: frameStep) {
                 if target.frame.width != start.width, target.frame.width != width { travelled.insert(target.frame.width) }
                 expect(overlay.frame == target.frame && overlay.controls.bounds.size == target.frame.size && overlay.controls.dimmerFrame == overlay.controls.bounds,
                        "video and dimmer reach every frame together")
             }
-            motion(reduceMotion || travelled.count >= 2, "the window eases while the fingers are still down")
+            expect(reduceMotion || travelled.count >= 2, "the window eases while the fingers are still down")
             send(magnify(.ended), to: overlay)
-            let limit = Date().addingTimeInterval(0.40)
             var overshoot: CGFloat = 0
-            while Date() < limit {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.006))
+            advancePinch(view, for: 0.55, step: frameStep) {
                 let shown = target.frame
                 overshoot = max(overshoot, (shown.width - width) * (delta > 0 ? 1 : -1))
                 expect(abs(shown.midX - start.midX) <= 1, "the centre is unchanged during the settle")
                 expect(overlay.frame == shown && overlay.controls.dimmerFrame == overlay.controls.bounds,
                        "video and dimmer finish the pinch together")
             }
+            expect(!view.hasPinchMotion, "pinch has settled")
             expect(overshoot <= 5, "a small settle, not a second resize")
             expect(target.frame.width == width && remembered() == target.frame, "the original logical size settles and is saved")
             close(target, overlay)
@@ -623,7 +642,7 @@ enum PictureInPictureOverlayTests {
     }
 
     @MainActor
-    private static func aDockedPinchMovesAndReturnsToTheSameCorner() {
+    private static func aDockedPinchMovesAndReturnsToTheSameCorner(frameStep: TimeInterval) {
         let v = NSScreen.main!.visibleFrame
         let margin: CGFloat = 10
         let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -631,6 +650,7 @@ enum PictureInPictureOverlayTests {
             for top in [false, true] {
                 for delta in [0.46, -0.36] {
                     let (target, overlay) = pip()
+                    let view = useManualPinchFrames(on: overlay)
                     let w: CGFloat = 448, h: CGFloat = 252
                     let x = right ? v.maxX - margin - w : v.minX + margin
                     let y = top ? v.maxY - margin - h : v.minY + margin
@@ -641,9 +661,7 @@ enum PictureInPictureOverlayTests {
                     var positionMovedAfterWidthSettled = false
                     var previous = target.frame
                     pinchUsingLogicalDeltas([delta], at: middle(of: overlay), in: overlay)
-                    let deadline = Date().addingTimeInterval(0.42)
-                    while Date() < deadline {
-                        RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+                    advancePinch(view, for: 0.65, step: frameStep) {
                         let f = target.frame
                         let dx = right ? v.maxX - f.maxX : f.minX - v.minX
                         let dy = top ? v.maxY - f.maxY : f.minY - v.minY
@@ -661,20 +679,21 @@ enum PictureInPictureOverlayTests {
                         overshoot = max(overshoot, (f.width - final) * (delta > 0 ? 1 : -1))
                     }
                     if !reduceMotion {
-                        motion(drift >= (delta < 0 ? 12 : 4), "the frame itself moves during the pinch: \(drift) pt")
+                        expect(drift >= (delta < 0 ? 12 : 4), "the frame itself moves during the pinch: \(drift) pt")
                         if delta < 0 {
-                            motion(positionMovedAfterWidthSettled, "the frame returns after its width has settled")
+                            expect(positionMovedAfterWidthSettled, "the frame returns after its width has settled")
                         } else {
-                            motion(crossedSide, "the live window can momentarily cross a side edge")
-                            motion(crossedVertical, "the live window can momentarily cross its top or bottom work-area edge")
+                            expect(crossedSide, "the live window can momentarily cross a side edge")
+                            expect(crossedVertical, "the live window can momentarily cross its top or bottom work-area edge")
                         }
                     }
                     let f = target.frame
+                    expect(!view.hasPinchMotion, "docked pinch has settled")
                     let endX = right ? v.maxX - f.maxX : f.minX - v.minX
                     let endY = top ? v.maxY - f.maxY : f.minY - v.minY
                     expect(abs(endX - margin) <= 1 && abs(endY - margin) <= 1, "the frame returns to the original corner")
                     expect(overshoot <= 5, "docked pinch rebounds no more than 5 pt: \(overshoot) pt")
-                    motion(reduceMotion || overshoot > 0, "docked pinch has one restrained rebound: \(overshoot) pt")
+                    expect(reduceMotion || overshoot > 0, "docked pinch has one restrained rebound: \(overshoot) pt")
                     expect(target.frame.width == final, "docked pinch settles at the requested width")
                     close(target, overlay)
                 }
@@ -831,30 +850,6 @@ enum PictureInPictureOverlayTests {
         let hit = overlay.contentView?.superview?.hitTest(e.locationInWindow)
         expect(hit.map { $0.isDescendant(of: overlay.contentView!) } == true, "the event lands on the overlay: \(e.locationInWindow)")
         overlay.sendEvent(e)
-    }
-
-    /// What a pinch's spring shows on the way (it eases, crosses an edge, rebounds) is seen only in the frames the display
-    /// link delivers in a fraction of a second, and a busy Mac (test.sh's parallel suites, another build) drops them while
-    /// the window still ends where it should. Those checks are `motion`: a run of the case that misses one is tried again,
-    /// and only a case that misses it three times fails. Where the window ends, its size and its bounds stay `expect`.
-    private static var missedMotion: [String]?
-    private static func motion(_ condition: Bool, _ message: String) {
-        guard missedMotion != nil else { return expect(condition, message) }
-        checks += 1
-        if !condition { missedMotion?.append(message) }
-    }
-
-    @MainActor
-    private static func retryingMotion(_ name: String, _ body: () -> Void) {
-        var missed: [String] = []
-        for _ in 1...3 {
-            missedMotion = []
-            body()
-            missed = missedMotion ?? []
-            missedMotion = nil
-            if missed.isEmpty { return }
-        }
-        expect(false, "\(name), three times: \(missed.joined(separator: "; "))")
     }
 
     private static func expect(_ condition: Bool, _ message: String) {

@@ -29,8 +29,8 @@ struct GeneralPage: View {
             .settingsSearchTarget("Address bar")
             SettingsFootnote("\(KeyBindingRegistry.shared.action("toggleToolbar")?.primary?.display ?? "⇧⌘D") in any window, or the View menu’s Show Toolbar, switches it too. Design ▸ Address bar has the rest.")
 
-            // Victor, 4 Dec 2026, after Dia (not in Arc): what ⌘T opens (CraCore HomePage). A window with no tab shows the
-            // home page either way.
+            // Victor, 4 Dec 2026, after Dia (not in Arc): what ⌘T opens (CraCore HomePage). Only Home Page shows the page, in
+            // a window with no tab too; Command Bar is Arc throughout (Victor, 12 Dec 2026).
             SettingsHeader("New tab opens").padding(.top, 20)
             SettingsFeatureCard {
                 HStack(spacing: 12) {
@@ -42,7 +42,7 @@ struct GeneralPage: View {
                 .padding(.bottom, 8)
                 .frame(maxWidth: .infinity)
             }
-            SettingsFootnote("A window or space with no tab shows the home page either way: a search that works as the command bar does. Right-click the page to add your own sites under it.")
+            SettingsFootnote("With Home Page, a window or space with no tab shows the home page too: a search that works as the command bar does. Right-click the page to add your own sites under it. With Command Bar, a window with no tab stays empty, as in Arc.")
 
             SettingsHeader("Browsing").padding(.top, 20)
             SettingsFeatureCard {
