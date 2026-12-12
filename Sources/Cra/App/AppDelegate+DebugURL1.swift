@@ -51,27 +51,29 @@ extension AppDelegate {
             }
             return true
         }
-        // pageDrawn=<label>: whether the front tab's page is in its card and draws there. Its frames
-        // come in Chromium's CALayerHost under the page's view; a page Chrome attached to its own
-        // never-shown window drew there instead, and the tab stayed blank (GitHub #469).
+        // pageDrawn=<label>: whether the front tab draws in its card (#469). With tab=<address
+        // fragment>, inspect that tab without bringing it to the front.
         if let label = dict["pageDrawn"] {
-            func hosts(_ layer: CALayer?) -> Bool {
-                guard let layer else { return false }
-                return String(describing: type(of: layer)) == "CALayerHost" || (layer.sublayers ?? []).contains { hosts($0) }
+            let id: UUID?
+            if let address = dict["tab"] {
+                guard let tab = store.allTabs().first(where: { $0.tab?.url.contains(address) == true }),
+                      main.browsers.runtime(for: tab.id) != nil else {
+                    CraLog.note("page drawn \(label): no live tab")
+                    return true
+                }
+                id = tab.id
+            } else {
+                id = main.browsers.visibleTabID
             }
-            let id = main.browsers.visibleTabID
-            let view = id.flatMap { main.browsers.runtime(for: $0) }?.browser.containerView
-            let inCard = id.map { !main.browsers.waitsForItsPane($0) && view?.window === main.window } ?? false
-            CraLog.note("page drawn \(label): inCard=\(inCard ? 1 : 0) drawn=\(hosts(view?.layer) ? 1 : 0)\(Self.pageFrameReadout(view))")
+            CraLog.note("page drawn \(label): \(pageDrawingReadout(for: id))")
             return true
         }
         // pageClick=<label>&x=<pt>&y=<pt>: a mouse press and release at that point of the front tab's page (top left
         // origin), handed to the page's view as AppKit hands it a click it hit-tested there, not through Chromium's
         // input as page_click goes. With Cra in the background (scenarios) the window drops a click sent to it (#1431).
         if let label = dict["pageClick"] {
-            let id = main.browsers.visibleTabID
-            let container = id.flatMap { main.browsers.runtime(for: $0) }?.browser.containerView
-            guard let container, let page = EmbeddedPages.renderView(in: container), let window = page.window else {
+            guard let input = main.browsers.visibleRuntime?.pageViews.last,
+                  let page = EmbeddedPages.renderView(in: input), let window = page.window else {
                 CraLog.note("page click \(label): no page")
                 return true
             }
@@ -990,21 +992,37 @@ extension AppDelegate {
         return false
     }
 
-    /// pageDrawn's placement part (#1431): where the page's view sits in its tab's card, and where Chromium's
-    /// CALayerHost (the page's frames) sits under that view. An adopted page drew its whole frame shifted.
-    static func pageFrameReadout(_ container: NSView?) -> String {
-        guard let container, let page = EmbeddedPages.renderView(in: container), let layer = page.layer else { return "" }
-        func find(_ l: CALayer) -> CALayer? {
-            if String(describing: type(of: l)) == "CALayerHost" { return l }
-            for s in l.sublayers ?? [] { if let f = find(s) { return f } }
+    /// Chromium puts its frames under the page's view. On CEF the compositor and input
+    /// view move into the card separately, leaving the browser's empty container behind.
+    private func pageDrawingReadout(for id: UUID?) -> String {
+        guard let id, let runtime = main.browsers.runtime(for: id), let window = main.window,
+              let pane = main.browsers.paneHost?(id), pane.window === window else { return "inCard=0 drawn=0" }
+        let views = runtime.pageViews
+        guard let compositor = views.first, let input = views.last,
+              views.allSatisfy({ $0.superview === pane }) else { return "inCard=0 drawn=0" }
+        guard !compositor.isHiddenOrHasHiddenAncestor, !compositor.visibleRect.isEmpty,
+              let page = EmbeddedPages.renderView(in: input), !page.isHiddenOrHasHiddenAncestor,
+              let layer = page.layer else { return "inCard=1 drawn=0" }
+
+        // A live remote frame can have zero-sized host bounds. Check the view's visible area above.
+        func frameHost(in root: CALayer) -> CALayer? {
+            guard !root.isHidden, root.opacity > 0 else { return nil }
+            if String(describing: type(of: root)) == "CALayerHost" { return root }
+            for child in root.sublayers ?? [] {
+                if let host = frameHost(in: child) { return host }
+            }
             return nil
         }
-        let inCard = page.convert(page.bounds, to: container)
-        var line = " view=\(Int(inCard.minX)),\(Int(inCard.minY)) \(Int(page.bounds.width))x\(Int(page.bounds.height))"
-        if let host = find(layer) {
-            let r = host.convert(host.bounds, to: layer)
-            let top = layer.isGeometryFlipped || page.isFlipped ? r.minY : layer.bounds.height - r.maxY
-            line += " host=\(Int(r.minX)),\(Int(top)) \(Int(r.width))x\(Int(r.height))"
+
+        // #1431: the frame can be shifted even when the page's view is in the right place.
+        let embedded = compositor !== input
+        let host = (embedded ? compositor.layer : layer).flatMap { frameHost(in: $0) }
+        let inCard = page.convert(page.bounds, to: embedded ? pane : input)
+        var line = "inCard=1 drawn=\(host == nil ? 0 : 1) view=\(Int(inCard.minX)),\(Int(inCard.minY)) \(Int(page.bounds.width))x\(Int(page.bounds.height))"
+        if let host {
+            let frame = host.convert(host.bounds, to: layer)
+            let top = layer.isGeometryFlipped || page.isFlipped ? frame.minY : layer.bounds.height - frame.maxY
+            line += " host=\(Int(frame.minX)),\(Int(top)) \(Int(frame.width))x\(Int(frame.height))"
         }
         return line
     }

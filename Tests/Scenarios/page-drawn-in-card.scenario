@@ -1,0 +1,38 @@
+# promise: #469
+# A frame belongs to this tab's card. On CEF the compositor and input view are siblings,
+# while the browser's placeholder stays hidden even when the page is on screen.
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://debug?pageDrawn=empty
+expect-log page drawn empty: inCard=0 drawn=0
+
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?pageDrawn=first
+expect-log page drawn first: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+
+# The first tab still has a page. Neither its old frame nor the front tab's should count for it.
+cra://open?url=${PAGE}?n=second
+expect-log GET /page\.html\?n=second
+wait 2
+cra://debug?pageDrawn=second
+expect-log page drawn second: inCard=1 drawn=1
+cra://debug?pageDrawn=parked&tab=first
+expect-log page drawn parked: inCard=0 drawn=0
+cra://debug?selectTab=first
+# The old surface may still be there after switching back. Wait for a new frame from the first page.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Promise(resolve=>requestAnimationFrame(()=>resolve('resumed '+location.search+' '+document.visibilityState)))","awaitPromise":true}
+expect-log resumed \?n=first visible
+cra://debug?pageDrawn=back&tab=first
+expect-log page drawn back: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+
+# On CEF mouse events go to the input view above the compositor.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.__click='none';addEventListener('click',e=>window.__click=e.clientX+','+e.clientY,{once:true});'listening'"}
+expect-log listening
+cra://debug?pageClick=back&x=100&y=100
+expect-log page click back: sent at 100,100
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'first page click: '+window.__click"}
+expect-log first page click: 100,100"
