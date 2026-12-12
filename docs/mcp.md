@@ -225,8 +225,10 @@ a target: ref, selector or x/y.`).
 
 `page_snapshot` returns the page's elements with refs. A ref points at one node and never moves
 to another: if the page replaces the node, the ref is stale and the tool says so; take a new
-snapshot. Big pages are cut off at 600 elements; `interactive=true` keeps only controls and
-headings, and `query` keeps elements whose name has those words (or whose role is that word).
+snapshot. Big pages are cut off at 600 elements or 120,000 serialized bytes (`truncated: true`
+with `truncatedBy: "elements"` or `"bytes"` and a matching `hint`); `interactive=true` keeps only
+controls and headings, and `query` keeps elements whose name has those words (or whose role is
+that word).
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
 
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
