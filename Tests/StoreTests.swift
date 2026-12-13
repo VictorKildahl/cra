@@ -228,6 +228,7 @@ enum StoreTests {
             { backToReferrer() },
             { recentTabsTakeBackgroundTabs() },
             { recentTabsOnlyThisSession() },
+            { recentTabsKeepTheLaunchTabLeftBySpace() },
             { recentTabsInAllSpacesGoBack() },
             { recentCardsKeepSplitsWhole() },
             { incognitoSpaceKeepsItsContext() },
@@ -10085,6 +10086,36 @@ enum StoreTests {
         store.selectTab(b.id)
         expect(store.recentTabs(in: sid, limit: .max) == [b.id, a.id], "a tab picked now joins, and the one on screen before it stays")
         expect(!store.recentTabs(in: sid, limit: .max).contains(c.id), "the one not shown since stays out")
+    }
+
+    // promise: #1576
+    /// The tab on screen since launch, left by switching space (⌘2, a swipe, the space dots) rather than by picking
+    /// another tab, was shown this session too: ⌃Tab, which lists every space's tabs, keeps it.
+    @MainActor
+    private static func recentTabsKeepTheLaunchTabLeftBySpace() {
+        let earlierClock = ManualScheduler()
+        let earlier = AppComposition(clock: earlierClock).store
+        let first = earlier.createSpace(title: "First", emoji: "1️⃣").id
+        let x = earlier.createTab(url: "https://example.com/x", in: first)
+        earlierClock.advance(by: 1)
+        let second = earlier.createSpace(title: "Second", emoji: "2️⃣").id
+        let y = earlier.createTab(url: "https://example.com/y", in: second)
+        earlierClock.advance(by: 1)
+        earlier.focusSpace(first)
+        earlier.selectTab(x.id)
+        earlier.saveAll()
+
+        let clock = ManualScheduler()
+        clock.advance(by: 30 * 86_400)
+        let store = AppComposition(clock: clock).store
+        expect(store.focusedSpaceID == first && store.selectedTabID(in: first) == x.id, "the relaunch shows the tab left on screen")
+        clock.advance(by: 1)
+        store.focusSpace(second)
+        expect(store.recentTabsInAllSpaces(limit: .max).contains(x.id),
+               "after ⌘2 ⌃Tab still lists the tab that was on screen since launch")
+        clock.advance(by: 1)
+        store.focusSpace(first)
+        expect(store.recentTabsInAllSpaces(limit: .max).contains(y.id), "and the other space's tab shown since, once left the same way")
     }
 
     /// Arc's ⌃Tab after a ⌘-click: the tab the link opened in the background is next after the

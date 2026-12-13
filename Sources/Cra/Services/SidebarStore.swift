@@ -4158,6 +4158,9 @@ extension SidebarStore {
     func focusSpace(_ id: UUID, window: UUID? = nil) {
         let w = self.window(window).id
         guard spaces[id] != nil, id != focusedSpaceID(window: w), !isStandalone(window: w), !isStandalone(space: id) else { return }
+        // The tab left on screen by a space switch was shown this session, as one left by picking another tab: ⌃Tab
+        // keeps it (RecentTabOrder, #1576).
+        if let left = self.window(w).selectedTabPerSpace[focusedSpaceID(window: w)] { noteOnScreenSinceLaunch(left) }
         updateWindow(w) { $0.focusedSpaceID = id }
         revision &+= 1
     }

@@ -3401,6 +3401,7 @@
 #1570  Tests/Scenarios/mcp-agent-launch-stays-hidden.scenario  72037f09058d
 #1576  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::onlyThisSessionsTabs  ec9f6901db55
 #1576  Tests/Scenarios/tab-switcher-this-session.scenario  0981b9c56b1f
+#1576  Tests/StoreTests.swift::recentTabsKeepTheLaunchTabLeftBySpace  5d2667693c7f
 #1576  Tests/StoreTests.swift::recentTabsOnlyThisSession  e441cf6e061e
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::commandIDRoundTrips  8483b3c3a011
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::rowsForTurnedOnExtensions  16fb583d5bbc
