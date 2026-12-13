@@ -670,7 +670,8 @@ extension AppDelegate {
                     + "onTop=\(flag(m.staysOnTop)) sheet=\(flag(w.attachedSheet != nil)) \(m.shell.loadingReadout) \(m.pageCornerReadout) "
                     + "frameAdjust=\(CraWindow.frameAdjustment)")
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
-                    + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-")")
+                    + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
+                    + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

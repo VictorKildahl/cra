@@ -99,6 +99,12 @@ final class SpaceColumnView: NSView {
 
     func endFavoritesHold() { favorites.layer?.removeAnimation(forKey: Self.holdKey) }
 
+    var debugFavoriteSwipeFill: String? { favorites.debugSwipeFill }
+
+    func setFavoriteSwipeTint(_ tint: FavoriteSwipeTint?, settlingTo palette: SpacePalette? = nil, velocity: Double? = nil) {
+        favorites.setSwipeTint(tint, settlingTo: palette, velocity: velocity)
+    }
+
     /// How far right of their place the favorites show now, mid-hold.
     var favoritesHoldOffset: CGFloat {
         guard let layer = favorites.layer, let shown = layer.presentation() else { return 0 }
@@ -762,6 +768,12 @@ enum MenuItems {
 
 // MARK: - Favorites
 
+struct FavoriteSwipeTint {
+    let from: SpacePalette
+    let to: SpacePalette
+    let progress: Double
+}
+
 /// Arc's "top apps": a 4-wide grid of favorite tiles, 8 pt apart, and under it a strip that
 /// opens into "Add to Favorites" while a tab is dragged over it. With none, Arc's empty-state
 /// card stands in for the tiles until its × closes it. Arc shares them between spaces; in Cra
@@ -971,6 +983,14 @@ final class FavoritesGridView: NSView {
     private var extensionOrder: [String] = []
     private var favoritesID: UUID?
     private(set) var palette: SpacePalette?
+    private var swipeTint: FavoriteSwipeTint?
+
+    var debugSwipeFill: String? { order.first.flatMap { tiles[$0]?.debugFillReadout } }
+
+    func setSwipeTint(_ tint: FavoriteSwipeTint?, settlingTo palette: SpacePalette?, velocity: Double?) {
+        swipeTint = tint
+        for tile in tiles.values { tile.setSwipeTint(tint, settlingTo: palette, velocity: velocity) }
+    }
     private var syncQueued = false
     /// A change came while the grid's window wasn't on screen: it syncs when the window shows (#1077).
     private var stale = false
@@ -1183,7 +1203,10 @@ final class FavoritesGridView: NSView {
                 addSubview(t, positioned: .below, relativeTo: notesHost)
                 return t
             }()
-            if let palette { t.show(m, palette: palette) }
+            if let palette {
+                t.swipeTint = swipeTint
+                t.show(m, palette: palette)
+            }
         }
         showNotes(playing)
         order = ids
@@ -2011,6 +2034,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     private var focusRing: FocusRingLayer?
     private var model: FavoriteTileModel?
     private var palette: SpacePalette?
+    var swipeTint: FavoriteSwipeTint?
+    private static let swipeFillKey = "favorite swipe fill"
     private var hoveredCell: Int? { didSet { if hoveredCell != oldValue { ArcTooltipController.shared.mouseExited(self) } } }
     private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
     private var press: NSEvent?
@@ -2032,6 +2057,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         return String(format: "%@ %.2f", hex.joined(separator: ","), rim.opacity)
     }
     /// Scenarios (cra://debug?favoriteFills=): the open tile's fill as "#RRGGBB 0.56", nil for a tile that isn't open (#1396).
+    var debugFillReadout: String? {
+        guard let c = layer?.backgroundColor.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return nil }
+        return String(format: "%.2f/%.3f", c.redComponent, c.alphaComponent)
+    }
+
     var fillReadout: String? {
         guard model?.selected == true, let c = layer?.backgroundColor.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return nil }
         return String(format: "#%02X%02X%02X %.2f", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
@@ -2211,6 +2241,43 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         return m.tileColor.flatMap(HexColor.luminance).map { $0 < 0.5 } ?? palette.isDark
     }
 
+    /// Only the theme-derived fill follows the swipe. A custom fill stays put.
+    func setSwipeTint(_ tint: FavoriteSwipeTint?, settlingTo destination: SpacePalette?, velocity: Double?) {
+        swipeTint = tint
+        guard let layer, let model, model.tileColor == nil, let palette else { return }
+        let previous = layer.backgroundColor
+        let fill = resolvedFill(model, palette: destination ?? palette).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.removeAnimation(forKey: Self.swipeFillKey)
+        layer.backgroundColor = fill
+        if let velocity, let previous, previous != fill {
+            let spring = SpacePagerView.settleSpring(from: 0, velocity: velocity)
+            spring.keyPath = "backgroundColor"
+            spring.isAdditive = false
+            spring.fromValue = previous
+            spring.toValue = fill
+            layer.add(spring, forKey: Self.swipeFillKey)
+        }
+        CATransaction.commit()
+    }
+
+    private func resolvedFill(_ model: FavoriteTileModel, palette: SpacePalette) -> NSColor {
+        func fill(_ palette: SpacePalette) -> NSColor {
+            guard model.selected else { return NSColor(hovering ? palette.pillHoverFill : palette.pillFill) }
+            // Arc's selected fill is white on a light Space and leans to the icon's color on a dark one (#1396).
+            let cell = model.cells.first { $0.id == model.openCell } ?? model.cells.first
+            let appearance = FavoriteFill.arc(mainColor: cell?.rimColor, dark: palette.isDark)
+            return NSColor(hex: appearance.color).withAlphaComponent(CGFloat(appearance.alpha))
+        }
+        guard let tint = swipeTint else { return fill(palette) }
+        let start = fill(tint.from)
+        let end = fill(tint.to)
+        // SwiftUI can supply named colors. Resolve both before asking AppKit to interpolate.
+        guard let a = start.usingColorSpace(.sRGB), let b = end.usingColorSpace(.sRGB) else { return start }
+        return a.blended(withFraction: CGFloat(tint.progress), of: b) ?? start
+    }
+
     private func refresh() {
         guard let m = model, let palette else { return }
         let dark = tileIsDark
@@ -2221,12 +2288,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             layer?.backgroundColor = NSColor(hex: hex).cgColor
             shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
         } else {
-            // Arc's open tile: plain white on a light space, a light fill leaning to the icon's colour on a dark one (#1396).
-            let openCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
-            let arcFill = FavoriteFill.arc(mainColor: openCell?.rimColor, dark: palette.isDark)
-            let fill: NSColor = m.selected ? NSColor(hex: arcFill.color).withAlphaComponent(CGFloat(arcFill.alpha))
-                : NSColor(hovering ? palette.pillHoverFill : palette.pillFill)
-            layer?.backgroundColor = fill.cgColor
+            layer?.backgroundColor = resolvedFill(m, palette: palette).cgColor
             shade.backgroundColor = NSColor.clear.cgColor
         }
         if m.logoOutline {

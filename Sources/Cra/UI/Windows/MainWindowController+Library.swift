@@ -800,7 +800,16 @@ extension MainWindowController {
             let controls = LibrarySwipe.dockedWindowControls(reveal: reveal, base: base, library: width,
                                                            side: shell.sidebarSide, windowWidth: shell.bounds.width,
                                                            detached: detached)
-            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity)
+            let outgoingShift: CGFloat?
+            if !detached, base > 0, reveal < LibrarySwipe.contentFade.upperBound {
+                let origin = shell.sidebarSide == .left ? 0
+                    : shell.bounds.width - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: width)
+                outgoingShift = controls.offset - origin
+            } else {
+                outgoingShift = nil
+            }
+            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity,
+                                                outgoingToggleShift: outgoingShift)
         } else {
             chrome.dockedLibraryControls = nil
         }
@@ -1137,6 +1146,9 @@ extension MainWindowController {
                                   progress: progress, settling: settling, velocity: velocity)
         floatingSidebar?.followSpaceGround(from: palette, to: targetPalette,
                                            progress: progress, tracking: tracking, settling: settling, velocity: velocity)
+        (shell.sidebarHost as? SidebarView)?.followSharedFavoriteTint(
+            from: spaces[index], to: spaces[other], palette: palette, target: targetPalette,
+            progress: progress, settleVelocity: settling ? velocity : nil)
         shell.followEmptyCard(from: theme, to: target, progress: progress,
                               tracking: tracking, settling: settling, velocity: velocity)
     }

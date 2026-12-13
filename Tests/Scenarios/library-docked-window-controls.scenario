@@ -8,19 +8,23 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?libraryReveal=0.35
 cra://debug?windowState=outgoing-row
+expect-log window lights outgoing-row: main0 .* libraryToggle=0\.4
 expect-log window state outgoing-row: main0 .* lights=0\.4,0\.4,0\.4
 cra://debug?libraryReveal=0.65
 cra://debug?windowState=off-edge
+expect-log window lights off-edge: main0 .* libraryToggle=hidden
 expect-log window state off-edge: main0 .* lightsIn=-1[0-9][0-9],
 cra://debug?libraryReveal=0.35
 cra://debug?libraryReveal=lift
 wait 1
 cra://debug?windowState=cancelled-row
+expect-log window lights cancelled-row: main0 .* libraryToggle=1\.0
 expect-log window state cancelled-row: main0 .* lights=1\.0,1\.0,1\.0
 cra://debug?libraryReveal=0.9
 cra://debug?libraryReveal=lift
 wait 1
 cra://debug?windowState=landed-row
+expect-log window lights landed-row: main0 .* libraryToggle=hidden
 expect-log window state landed-row: main0 .* lights=1\.0,1\.0,1\.0
 # The AppKit menu action still works while the controls are off the edge.
 cra://debug?libraryReveal=0.65
@@ -40,13 +44,16 @@ cra://debug?sidebarSide=right
 wait 0.3
 cra://debug?libraryReveal=0.65
 cra://debug?windowState=right-hidden-controls
+expect-log window lights right-hidden-controls: main0 .* libraryToggle=hidden
 expect-log window state right-hidden-controls: main0 .* lights=hidden,hidden,hidden .* lightsIn=-9[0-9][0-9],
 cra://debug?libraryReveal=0.99
 cra://debug?windowState=right-incoming-controls
+expect-log window lights right-incoming-controls: main0 .* libraryToggle=hidden
 expect-log window state right-incoming-controls: main0 .* lights=0\.7,0\.7,0\.7 .* lightsIn=[89][0-9][0-9],
 cra://debug?libraryReveal=lift
 wait 1
 cra://debug?windowState=right-landed-controls
+expect-log window lights right-landed-controls: main0 .* libraryToggle=hidden
 expect-log window state right-landed-controls: main0 .* lights=1\.0,1\.0,1\.0 .* lightsIn=[89][0-9][0-9],
 # Parking the right-side buttons must not break the native Window menu action.
 cra://debug?libraryReveal=0.65
