@@ -23,7 +23,7 @@ wait 0.5
 cra://debug?sidebarBuild=changed
 expect-log sidebar build changed: [1-9]\d* rebuilds
 cra://debug?tabHoverCard=after
-expect-log tab hover card after: \d+x\d+ .*site=127\.0\.0\.1 buttons=pin:1,favorite:1,split:1 help=.*Open in Split View$
+expect-log tab hover card after: \d+x\d+ .*site=127\.0\.0\.1 icon=globe buttons=pin:1,favorite:1,split:1 help=.*Open in Split View$
 
 # Close the tab above the row. The resting pointer is now over empty space.
 cra://debug?todayOrder=before

@@ -174,6 +174,14 @@ extension TabSwitcher {
         onHide()
     }
 
+    /// A key press a window got without the app's key monitors seeing it: Chrome hands the keys of a page that has
+    /// the keyboard straight to its window, so the open switcher saw ⌃Tab (its shortcut, through the menu) but none of
+    /// its other keys, the arrows among them (#1611). True when the switcher took it.
+    func takesKey(_ event: NSEvent) -> Bool {
+        guard isOpen, monitor != nil, event.type == .keyDown else { return false }
+        return handle(event) == nil
+    }
+
     /// Every key goes to the switcher while it is open; releasing the held modifier switches.
     /// A click anywhere else closes it and goes through.
     private func handle(_ event: NSEvent) -> NSEvent? {
