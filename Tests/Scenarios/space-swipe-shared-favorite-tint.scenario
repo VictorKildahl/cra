@@ -1,0 +1,26 @@
+# Shared tiles keep one blended fill across both pages before and after the midpoint.
+# Check the anchored and floating sidebar, then cancel back to the original Space.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "sharedFavorites": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"\ud83d\udcbc","theme":{"colors":["#203060","#203060"],"intensity":0.5,"noise":0,"appearance":"dark","accent":"#203060","solid":true,"key":["#203060"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":["F0000000-0000-0000-0000-000000000101"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"F0000000-0000-0000-0000-000000000101","parentID":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"data:text/html,n=favoritetab","savedURL":"data:text/html,n=favoritetab","title":"Favorite"}}}}]}
+cra://debug?windowSize=1280x800
+wait 1
+cra://debug?spaceGradient=quarter&backdropProgress=0.25&hold=1&favoritesTint=1
+expect-log shared favorites tint quarter: 0\.[23][0-9]/0\.05[78],0\.[23][0-9]/0\.05[78]$
+cra://debug?spaceGradient=three-quarter&backdropProgress=0.75&hold=1&favoritesTint=1
+expect-log shared favorites tint three-quarter: 0\.[78][0-9]/0\.08[23],0\.[78][0-9]/0\.08[23]$
+cra://debug?spaceGradient=cancel&backdropState=1&release=1
+cra://debug?spaceGradient=rest&backdropState=1&favoritesTint=1
+expect-log shared favorites tint rest: rest$
+wait 1
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 1
+cra://debug?spaceGradient=quarter&backdropProgress=0.25&hold=1&favoritesTint=1
+expect-log shared favorites tint quarter: 0\.[23][0-9]/0\.05[78],0\.[23][0-9]/0\.05[78]$
+cra://debug?spaceGradient=three-quarter&backdropProgress=0.75&hold=1&favoritesTint=1
+expect-log shared favorites tint three-quarter: 0\.[78][0-9]/0\.08[23],0\.[78][0-9]/0\.08[23]$
+cra://debug?spaceGradient=cancel&backdropState=1&release=1
+cra://debug?spaceGradient=rest&backdropState=1&favoritesTint=1
+expect-log shared favorites tint rest: rest$
+wait 1

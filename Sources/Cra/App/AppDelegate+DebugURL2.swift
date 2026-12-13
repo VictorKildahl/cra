@@ -550,6 +550,9 @@ extension AppDelegate {
                 }
                 CraLog.note("space backdrop window \(label): material=\(main.shell.drawnBackdrop == nil ? 0 : 1)"
                             + " opaque=\(main.window?.isOpaque == true ? 1 : 0)")
+                if dict["favoritesTint"] == "1", let sidebar = main.shell.sidebarHost as? SidebarView {
+                    CraLog.note("shared favorites tint \(label): \(sidebar.debugSharedFavoriteTint)")
+                }
                 if progress != nil, dict["hold"] != "1" {
                     main.sidebarUI.spaceSwipe = swipe
                     main.sidebarUI.spaceSwipeTracking = wasTracking

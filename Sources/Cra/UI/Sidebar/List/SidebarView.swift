@@ -168,6 +168,14 @@ final class SidebarView: NSView {
     /// The palette drawn now; the theme-shown scenario hook reads it (#155).
     private(set) var palette: SpacePalette
     private var lastSpaceID: UUID?
+
+    var debugSharedFavoriteTint: String { pager.debugSharedFavoriteTint }
+
+    func followSharedFavoriteTint(from: Space, to: Space, palette: SpacePalette, target: SpacePalette,
+                                  progress: Double, settleVelocity: Double?) {
+        pager.followSharedFavoriteTint(from: from, to: to, palette: palette, target: target,
+                                        progress: progress, settleVelocity: settleVelocity)
+    }
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
     private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
