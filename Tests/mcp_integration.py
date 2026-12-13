@@ -729,7 +729,56 @@ try:
           and cli_payload.get("result", {}).get("text") == "Root Link Label"
           and cli_payload.get("result", {}).get("links") == [{"text": "Root Link Label", "url": url + "/root-dest"}],
           {"rc": cli_scoped.returncode, "out": cli_scoped.stdout, "err": cli_scoped.stderr})
-    value(client.tool("tab_close", {"tabId": read_tab}))
+    # Compact page_snapshot on existing multi-row /read-selector (links, password, iframe, emoji).
+    def decode_compact(payload):
+        if payload.get("columns") != ["role", "name", "ref", "attrs"]: return None
+        rows = []
+        for row in payload.get("elements", []):
+            if not isinstance(row, list) or len(row) not in (3, 4) or not isinstance(row[0], str) or not isinstance(row[1], str) or (row[2] is not None and not isinstance(row[2], str)): return None
+            item = {"role": row[0], "name": row[1]}
+            if row[2] is not None: item["ref"] = row[2]
+            if len(row) == 4:
+                if not isinstance(row[3], dict) or not row[3]: return None
+                item.update(row[3])
+            rows.append(item)
+        return {**{k: v for k, v in payload.items() if k != "columns"}, "elements": rows}
+    def exact_equal(a, b):
+        if type(a) is not type(b): return False
+        if isinstance(a, dict): return a.keys() == b.keys() and all(exact_equal(a[k], b[k]) for k in a)
+        if isinstance(a, list): return len(a) == len(b) and all(exact_equal(x, y) for x, y in zip(a, b))
+        return a == b
+    value(evaluate(client, read_tab, "document.body.insertAdjacentHTML('beforeend','<button id=compact-act aria-expanded=false onclick=\"window.__cClick=(window.__cClick||0)+1\">Go &quot;x&quot; \\\\ 标题 🦊</button>'); true"))
+    value(client.tool("site_notes", {"site": url, "action": "set", "text": "Compact note"}))
+    try:
+        raw_def = client.tool("page_snapshot", {"tabId": read_tab})["result"]["content"][0]["text"]
+        raw_cmp = client.tool("page_snapshot", {"tabId": read_tab, "compact": True})["result"]["content"][0]["text"]
+        snap_def, snap_cmp = json.loads(raw_def), json.loads(raw_cmp)
+        snap_false = value(client.tool("page_snapshot", {"tabId": read_tab, "compact": False}))
+        def_bytes, cmp_bytes = len(raw_def.encode()), len(raw_cmp.encode())
+        check("default and compact=false omit columns and match", "columns" not in snap_def and "columns" not in snap_false and exact_equal(snap_def, snap_false))
+        check("compact snapshot decodes identically to default", exact_equal(decode_compact(snap_cmp), snap_def))
+        check("compact snapshot shrinks multi-row JSON bytes", len(snap_def["elements"]) >= 100 and cmp_bytes < def_bytes * 0.85, (def_bytes, cmp_bytes))
+        check("compact preserves no-ref, false state, escaped Unicode, frame, notes, trust, document and omits password",
+              any(r[0] == "StaticText" and r[2] is None and len(r) == 3 for r in snap_cmp["elements"])
+              and any(r[0] == "button" and '"' in r[1] and '\\' in r[1] and '标题' in r[1] and '🦊' in r[1] and len(r) == 4 and r[3].get("expanded") is False for r in snap_cmp["elements"])
+              and any(len(r) == 4 and r[3].get("frame") == 1 for r in snap_cmp["elements"])
+              and snap_cmp.get("notes", {}).get("text") == "Compact note"
+              and snap_cmp.get("contentTrust") == "untrusted" and snap_cmp.get("document") == snap_def.get("document")
+              and "SECRET_FIELD_PW" not in raw_def and "SECRET_FIELD_PW" not in raw_cmp)
+        for label, extra in [("interactive", {"interactive": True}), ("query", {"query": "Item 2"}), ("offset", {"interactive": True, "offset": 15})]:
+            check(f"compact matches default with {label}",
+                  exact_equal(decode_compact(value(client.tool("page_snapshot", {"tabId": read_tab, "compact": True, **extra}))),
+                              value(client.tool("page_snapshot", {"tabId": read_tab, **extra}))))
+        check("compact rejects non-boolean (-32602)", client.tool("page_snapshot", {"tabId": read_tab, "compact": "true"}).get("error", {}).get("code") == -32602)
+        batch_cmp = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_snapshot", "arguments": {"compact": True, "interactive": True, "offset": 5}}]})["result"]
+        check("page_batch supports compact page_snapshot",
+              not batch_cmp["isError"] and exact_equal(decode_compact(json.loads(batch_cmp["content"][0]["text"].removeprefix("1. page_snapshot: "))), value(client.tool("page_snapshot", {"tabId": read_tab, "interactive": True, "offset": 5}))))
+        act_ref = next(r[2] for r in snap_cmp["elements"] if r[0] == "button" and "标题" in r[1])
+        clicked = value(client.tool("page_click", {"tabId": read_tab, "ref": act_ref}))
+        check("real ref from compact snapshot clicks target", value(evaluate(client, read_tab, "window.__cClick"))["result"]["value"] == 1 and "changes" in clicked)
+    finally:
+        value(client.tool("site_notes", {"site": url, "action": "delete"}))
+        value(client.tool("tab_close", {"tabId": read_tab}))
     check("large result returns an explicit error", evaluate(client, tab, "'🦊'.repeat(100000)")["result"]["isError"])
     check("JS exception is a tool error", evaluate(client, tab, "throw new Error('fixture')")["result"]["isError"])
     check("forbidden navigation", client.tool("page_navigate", {"tabId": tab, "url": "file:///etc/passwd"})["result"]["isError"])

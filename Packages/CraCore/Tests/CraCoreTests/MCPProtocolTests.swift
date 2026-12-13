@@ -455,5 +455,11 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": 1.5]) == "offset must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": true]) == "offset must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": "10"]) == "offset must be a whole number.")
+        #expect(props["compact"]?["type"] as? String == "boolean")
+        #expect((props["compact"]?["description"] as? String)?.contains("columns") == true)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "compact": true, "offset": 5]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "compact": false]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "compact": "true"]) == "compact must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "compact": 1]) == "compact must be true or false.")
     }
 }
