@@ -483,6 +483,38 @@ try:
     check("display:none element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#hidden-box"})["result"]["isError"])
     check("zero-size element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#zero-box"})["result"]["isError"])
     check("multi-match selector screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": ".dup"})["result"]["isError"])
+    value(evaluate(client, scrolled_tab, """
+        document.body.insertAdjacentHTML('beforeend', `
+          <button id="next" style="position:fixed;inset:0 auto auto 0;width:100px;height:50px">
+            <span>Next</span></button>
+          <div id="mask" style="position:fixed;inset:0"></div>
+          <button id="far" style="position:absolute;top:9000px">Far</button>`);
+        window.clicks = 0; document.addEventListener('click', () => clicks++); true
+    """))
+    def wait_target(selector, state="actionable", timeout=0):
+        return client.tool("page_wait", {"tabId": scrolled_tab, "selector": selector, "state": state, "timeoutMs": timeout})
+    def wait_state():
+        return value(evaluate(client, scrolled_tab, "[scrollY, window.clicks, document.activeElement.tagName]"))["result"]["value"]
+    before_wait = wait_state()
+    value(wait_target("#next", "visible"))
+    check("covered button is not actionable", wait_target("#next")["result"]["isError"])
+    value(evaluate(client, scrolled_tab, "document.querySelector('#mask').style.pointerEvents = 'none'"))
+    value(wait_target("#next"))
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = true"))
+    check("visible disabled button is not actionable", wait_target("#next")["result"]["isError"])
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = false"))
+    check("actionable requires one match", wait_target("button")["result"]["isError"])
+    check("actionable does not reveal offscreen controls", wait_target("#far")["result"]["isError"])
+    value(wait_target("#next"))
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = true; setTimeout(() => document.querySelector('#next').disabled = false, 200)"))
+    value(wait_target("#next", timeout=3000))
+    for selector in ["#absent", "#hidden-box", "#zero-box"]:
+        check(selector + " has no actionable hit area", wait_target(selector)["result"]["isError"])
+    after_wait = wait_state()
+    check("waiting did not scroll, click or focus", before_wait == after_wait and before_wait[1] == 0,
+          (before_wait, after_wait))
+    value(client.tool("page_click", {"tabId": scrolled_tab, "selector": "#next"}))
+    check("explicit click after actionable wait fires once", wait_state()[1] == 1)
     value(client.tool("tab_close", {"tabId": scrolled_tab}))
     # Negative validation cases rejected at JSON-RPC parameter level (-32602).
     check("fullPage with selector rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "selector": "#go"}).get("error", {}).get("code") == -32602)

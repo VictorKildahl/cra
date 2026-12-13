@@ -61,7 +61,7 @@ struct MCPCommandLineTests {
         // Required arguments first.
         #expect(usage.components(separatedBy: "\n").filter { $0.hasPrefix("  ") && $0.contains("=<") }.first == "  tabId=<string> (required)")
         #expect(usage.contains("  selector=<string>"))
-        #expect(MCPCommandLine.usage("page_wait").contains("state=<string: visible|hidden|attached|detached>"))
+        #expect(MCPCommandLine.usage("page_wait").contains("state=<string: visible|hidden|attached|detached|actionable>"))
         #expect(MCPCommandLine.requests(for: .help).isEmpty)
     }
 

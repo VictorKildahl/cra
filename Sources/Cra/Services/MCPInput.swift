@@ -696,6 +696,30 @@ final class MCPInput {
           const value = plain ? n.textContent.replace(/\\u00a0/g,' ') : field ? n.value || '' : kind === 'rich' ? n.innerText : '';
     """
 
+    /// The read-only wait and input must test the same point. Keep field values out of this probe.
+    static let pointerChecks = """
+          const disabled = n => {
+            return n.matches(':disabled') || n.closest('[inert],button:disabled,[aria-disabled="true"]');
+          };
+          const visible = n => {
+            for (let a = n; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null)) {
+              const style = getComputedStyle(a);
+              if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+            }
+            return true;
+          };
+          const hitPoint = n => {
+            const rects = Array.from(n.getClientRects()).map(r => ({left:Math.max(0,r.left),top:Math.max(0,r.top),right:Math.min(innerWidth,r.right),bottom:Math.min(innerHeight,r.bottom)}));
+            const r = rects.filter(r => r.right > r.left && r.bottom > r.top).sort((a,b) => (b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top))[0];
+            if (!r) return null;
+            const x = (r.left+r.right)/2, y = (r.top+r.bottom)/2;
+            let top = document.elementFromPoint(x,y);
+            while (top && top.shadowRoot) { const inner = top.shadowRoot.elementFromPoint(x,y); if (!inner || inner === top) break; top = inner; }
+            for (let p = top; p; p = p.parentNode || p.host) if (p === n) return {x, y, covered: false};
+            return {x, y, covered: true};
+          };
+    """
+
     private func inspect(editing: Bool = false, focused: Bool = false, hit: Bool = false) async throws -> [String: Any] {
         let response = try await function("""
         function(editing, focused, hit) {
@@ -704,23 +728,17 @@ final class MCPInput {
           let active = document.activeElement;
           while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
           if (!n.isConnected || n.ownerDocument !== document) return refuse('detached', 'Target was detached or replaced. Resolve it again.');
-          if (n.matches(':disabled') || n.closest('[inert],button:disabled,[aria-disabled="true"]')) return refuse('disabled', 'Target is disabled or inert.');
-          for (let a = n; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null)) {
-            const style = getComputedStyle(a);
-            if (style.visibility !== 'visible' || Number(style.opacity) === 0) return refuse('not_visible', 'Target is not visible.');
-          }
+          \(Self.pointerChecks)
+          if (disabled(n)) return refuse('disabled', 'Target is disabled or inert.');
+          if (!visible(n)) return refuse('not_visible', 'Target is not visible.');
           \(Self.fieldInspection)
           if (editing && kind === 'none') return refuse('not_editable', 'Nothing editable here. Click a field or editor first, or pass its ref or selector.');
           if (editing && n.readOnly) return refuse('read_only', 'Target is read-only.');
           if (focused && active !== n) return refuse('focus_changed', 'Focus changed; refusing to type into another element.');
-          const rects = Array.from(n.getClientRects()).map(r => ({left:Math.max(0,r.left),top:Math.max(0,r.top),right:Math.min(innerWidth,r.right),bottom:Math.min(innerHeight,r.bottom)}));
-          const r = rects.filter(r => r.right > r.left && r.bottom > r.top).sort((a,b) => (b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top))[0];
-          if (hit && !r) return refuse('no_hit_area', 'Target has no visible hit area.');
-          const x = r ? (r.left+r.right)/2 : 0, y = r ? (r.top+r.bottom)/2 : 0;
-          let top = r && document.elementFromPoint(x,y);
-          while (top && top.shadowRoot) { const inner = top.shadowRoot.elementFromPoint(x,y); if (!inner || inner === top) break; top = inner; }
-          const inside = (outer, inner) => { for (let p = inner; p; p = p.parentNode || p.host) if (p === outer) return true; return false; };
-          if (hit && !inside(n, top)) return refuse('covered', 'Target is covered by another element.');
+          const point = hitPoint(n);
+          if (hit && !point) return refuse('no_hit_area', 'Target has no visible hit area.');
+          if (hit && point.covered) return refuse('covered', 'Target is covered by another element.');
+          const {x, y} = point || {x: 0, y: 0};
           let start = n.selectionStart, end = n.selectionEnd;
           if (plain) {
             const selection = getSelection();

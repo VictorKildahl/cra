@@ -15,6 +15,13 @@ struct MCPProtocolTests {
         }
     }
 
+    @Test func actionableWaitNeedsASelector() {
+        let args = ["tabId": "id", "state": "actionable"]
+        #expect(!MCPProtocol.validate(name: "page_wait", arguments: args))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "actionable"]))
+        #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "unknown"]))
+    }
+
     @Test func toolArguments() {
         #expect(MCPProtocol.validate(name: "tabs_list", arguments: [:]))
         #expect(!MCPProtocol.validate(name: "tabs_list", arguments: ["extra": "x"]))

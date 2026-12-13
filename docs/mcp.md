@@ -293,6 +293,13 @@ without the user's draft.
 
 ### Input
 
+For a button behind a loading overlay, use `page_wait` with a CSS `selector` and
+`state: "actionable"`. Exactly one element must match in the main document. It must be
+visible, enabled and reachable at the point Cra would click in the current viewport.
+The wait never scrolls, focuses or clicks. An offscreen button can match `visible` but
+will not match `actionable` until it comes into view. The page can change after a match,
+so input still checks its target. This state says nothing about editability.
+
 Input goes through Chromium's own input path (DevTools `Input.dispatchMouseEvent`,
 `Input.dispatchKeyEvent` and `Input.insertText`), so pages see trusted events. Cra never clicks
 from JavaScript or dispatches synthetic DOM events; the one value it sets directly is a date,
