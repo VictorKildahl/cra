@@ -574,6 +574,10 @@ extension AppDelegate {
         if let v = dict["autoArchiveToast"] { store.settings.autoArchiveToast = v == "on"; return true }
         // revealToolbarAtOnce=on|off: Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting" switched.
         if let v = dict["revealToolbarAtOnce"] { store.settings.revealToolbarAtOnce = v == "on"; return true }
+        // memberName=<name>: the name chosen for the member card, empty for macOS's (Discussion #1585).
+        if let v = dict["memberName"] { store.settings.memberName = v.isEmpty ? nil : v; return true }
+        // memberNameReadout=<label>: the name the card uses now, chosen or macOS's.
+        if let label = dict["memberNameReadout"] { CraLog.note("member name \(label): \(store.settings.memberName ?? NSFullUserName())"); return true }
         // recentTabsInCurrentSpace=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "⌃Tab stays in the current Space" switched (#1526).
         if let v = dict["recentTabsInCurrentSpace"] { store.settings.recentTabsInCurrentSpace = v == "on"; return true }
         // tabSwitcherRingsAcrossSpaces=on|off: Settings ▸ Tabs & Links ▸ Behavior ▸ "Ring tabs the tab switcher brings from another Space" switched (#1526).

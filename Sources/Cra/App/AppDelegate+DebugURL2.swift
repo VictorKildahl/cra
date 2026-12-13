@@ -387,6 +387,8 @@ extension AppDelegate {
         // memberCardReduceMotion=1|0|off: Reduce Motion on, off, or the system's, for that card only.
         if let v = dict["memberCardReduceMotion"] { MemberCardHover.shared.reduceMotion = v == "off" ? nil : v == "1"; return true }
         if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return true }
+        // memberCardName=<label>: the name on the card last drawn, for the custom-name scenario.
+        if let label = dict["memberCardName"] { CraLog.note("member card name \(label): \(MemberCardHover.shared.name)"); return true }
         if let v = dict["memberCardPoint"] {
             CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
             return true
