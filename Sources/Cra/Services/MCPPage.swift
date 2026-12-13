@@ -254,6 +254,7 @@ final class MCPPage {
     }
 
     func detach() {
+        downloadObservation = nil
         guard attached else { return }
         attached = false
         browser.agentFocus.attached = false
@@ -1521,6 +1522,23 @@ final class MCPPage {
     }
 
     // MARK: Changes after an action
+
+    private var downloadObservation: MCPDownloadObservation?
+
+    func beginDownloadObservation() {
+        downloadObservation = MCPDownloadObservation()
+    }
+
+    func noteDownload(id: UInt32, state: MCPDownloadObservation.State, firstReport: Bool, browser sourceBrowser: CraBrowser) {
+        guard downloadObservation != nil, sourceBrowser === browser else { return }
+        downloadObservation?.record(id: id, state: state, firstReport: firstReport)
+    }
+
+    func endDownloadObservation() {
+        downloadObservation = nil
+    }
+
+    var observedDownload: Bool { downloadObservation?.observed == true }
 
     struct Before {
         let url: String

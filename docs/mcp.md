@@ -375,7 +375,15 @@ lists its controls, and the site's notes when it's another site. If the before o
 couldn't be read, the action still succeeds and `changes` reports `diffUnavailable: true` with an
 `error` instead of claiming nothing changed; when either interactive snapshot was truncated,
 `changes` sets `diffUnavailable: true` and `truncated: true` and omits additions or removals that
-could have crossed the other snapshot's cutoff. `changes=false` skips it.
+could have crossed the other snapshot's cutoff. On a regular allowed tab, if the browser first
+reports a new non-failed download for that tab during the `changes` window, `changes` includes
+`observedDownload: true` (presence only: no download ID, filename, path, URL or size, and without
+claiming that the action caused the download or that it completed; ownerless downloads Chromium
+attributes to the active tab can also be reported for that tab). Only downloads known to be
+cancelled or failed before the `changes` window ends are excluded, and omitting `observedDownload`
+does not prove no download occurred. Pre-existing downloads, duplicate progress updates, unrelated
+tabs, windowless `page_download` transfers and `changes=false` do not set it. `changes=false` skips
+`changes`.
 
 ### Batches, network, notes and history
 

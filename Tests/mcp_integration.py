@@ -30,6 +30,8 @@ bundle_id = info["CFBundleIdentifier"]
 folder = Path(tempfile.mkdtemp(prefix="cra-mcp-integration-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
+downloads_dir = folder / "downloads"
+downloads_dir.mkdir()
 (profile / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
 commands = folder / "commands"
 commands.touch()
@@ -39,6 +41,13 @@ process = None
 clients = []
 checks = []
 seen_paths = set()
+download_hits = {}
+download_hits_lock = threading.Lock()
+slow_download_started = threading.Event()
+slow_download_release = threading.Event()
+slow_download_finished = threading.Event()
+other_tab_in_window = threading.Event()
+other_tab_release = threading.Event()
 
 def check(name, condition, detail=None):
     assert condition, name if detail is None else f"{name}: {detail}"
@@ -178,6 +187,73 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 'document.getElementById("container-with-shadow-input").attachShadow({mode:"open"}).innerHTML="<input type=password value=SECRET_FIELD_SHADOW>";'
                 '</script>'
             )
+        if self.path == "/download-observe":
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Download observation fixture</title>'
+                '<style>a,button{display:block;margin:8px 0;padding:6px 12px}</style>'
+                '<a id="dl-once" href="/download/observed-once.txt">Download once</a>'
+                '<a id="dl-slow" href="/download/observed-slow.txt">Download slow</a>'
+                '<a id="dl-quiet" href="/download/observed-quiet.txt">Download quiet</a>'
+                '<a id="dl-batch" href="/download/observed-batch.txt">Download batch</a>'
+                '<a id="dl-cli" href="/download/observed-cli.txt">Download cli</a>'
+                '<a id="dl-hidden" href="/download/observed-hidden.txt">Download hidden</a>'
+                '<a id="dl-other" href="/download/observed-other.txt">Download other</a>'
+                '<button id="noop" type="button">No-op</button>'
+                '<button id="release-slow" type="button" onclick="fetch(\'/download/release-slow\')">Release slow</button>'
+                '<button id="wait-other" type="button" onclick="fetch(\'/download/wait-other\')">Wait other</button>'
+            )
+        if self.path in (
+            "/download/observed-once.txt",
+            "/download/observed-quiet.txt",
+            "/download/observed-batch.txt",
+            "/download/observed-cli.txt",
+            "/download/observed-hidden.txt",
+            "/download/observed-other.txt",
+        ):
+            name = self.path.rsplit("/", 1)[-1]
+            with download_hits_lock:
+                download_hits[self.path] = download_hits.get(self.path, 0) + 1
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            self.wfile.write(f"synthetic:{name}\n".encode())
+            return
+        if self.path == "/download/observed-slow.txt":
+            with download_hits_lock:
+                download_hits[self.path] = download_hits.get(self.path, 0) + 1
+            part1 = b"a" * 4096
+            part2 = b"b" * 4096
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Disposition", 'attachment; filename="observed-slow.txt"')
+            self.send_header("Content-Length", str(len(part1) + len(part2)))
+            self.end_headers()
+            self.wfile.write(part1)
+            self.wfile.flush()
+            slow_download_started.set()
+            slow_download_release.wait(timeout=15)
+            self.wfile.write(part2)
+            self.wfile.flush()
+            slow_download_finished.set()
+            return
+        if self.path == "/download/release-slow":
+            slow_download_release.set()
+            slow_download_finished.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"released")
+            return
+        if self.path == "/download/wait-other":
+            other_tab_in_window.set()
+            other_tab_release.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"done")
+            return
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -203,7 +279,8 @@ def command(value):
 def launch(enabled):
     global process
     # localhost is listed as a DRM service, so its pages open in WebKit as Spotify's and Netflix's do (ProtectedMediaSites).
-    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost")
+    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands),
+                       CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost", CRA_TEST_DOWNLOADS_DIR=str(downloads_dir))
     process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
@@ -730,6 +807,107 @@ try:
           and cli_payload.get("result", {}).get("links") == [{"text": "Root Link Label", "url": url + "/root-dest"}],
           {"rc": cli_scoped.returncode, "out": cli_scoped.stdout, "err": cli_scoped.stderr})
     value(client.tool("tab_close", {"tabId": read_tab}))
+    # Presence-only download observation on regular tabs (isolated CRA_TEST_DOWNLOADS_DIR, never ~/Downloads).
+    forbidden_download_keys = {"downloadId", "filename", "suggestedName", "path", "size", "bytes", "receivedBytes", "totalBytes"}
+    def observed_download_only(reply, filename):
+        ch = reply.get("changes")
+        if not isinstance(ch, dict) or ch.get("observedDownload") is not True:
+            return False
+        if forbidden_download_keys & set(ch):
+            return False
+        text = json.dumps(ch)
+        return filename not in text and str(downloads_dir) not in text
+
+    dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe"}))["tabId"]
+    eventually(lambda: any(t["id"] == dl_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": dl_tab, "url": url + "/download-observe"}))
+    dl_once = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-once"}))
+    eventually(lambda: (downloads_dir / "observed-once.txt").exists())
+    check("regular tab page_click reports presence-only observedDownload once in isolated folder",
+          observed_download_only(dl_once, "observed-once.txt")
+          and download_hits.get("/download/observed-once.txt") == 1,
+          {"reply": dl_once, "hits": dict(download_hits)})
+    slow_download_started.clear()
+    slow_download_release.clear()
+    slow_download_finished.clear()
+    dl_slow = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-slow"}))
+    check("in-progress download is observed on its first report",
+          observed_download_only(dl_slow, "observed-slow.txt")
+          and slow_download_started.is_set()
+          and download_hits.get("/download/observed-slow.txt") == 1,
+          {"reply": dl_slow, "hits": dict(download_hits)})
+    # #release-slow triggers /download/release-slow inside this click's changes window so the old download finishes in-window.
+    dl_after_slow = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#release-slow"}))
+    eventually(lambda: (downloads_dir / "observed-slow.txt").exists() and (downloads_dir / "observed-slow.txt").stat().st_size == 8192)
+    check("old download progress and completion do not repeat observedDownload",
+          slow_download_finished.is_set() and "observedDownload" not in json.dumps(dl_after_slow),
+          dl_after_slow)
+    # Deterministic unrelated-tab isolation: keep other_tab's changes window open while dl_tab downloads.
+    other_dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe"}))["tabId"]
+    eventually(lambda: any(t["id"] == other_dl_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": other_dl_tab, "url": url + "/download-observe"}))
+    other_tab_in_window.clear()
+    other_tab_release.clear()
+    other_reply = {}
+    other_client = Client()
+    def click_other():
+        other_reply["value"] = value(other_client.tool("page_click", {"tabId": other_dl_tab, "selector": "#wait-other"}))
+    other_thread = threading.Thread(target=click_other, daemon=True)
+    other_thread.start()
+    assert other_tab_in_window.wait(timeout=10), "other tab click never entered changes window"
+    try:
+        dl_from_first = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-other"}))
+        eventually(lambda: (downloads_dir / "observed-other.txt").exists())
+    finally:
+        other_tab_release.set()
+    other_thread.join(timeout=10)
+    other_client.close()
+    check("download in another tab does not trigger observedDownload on an unrelated tab",
+          observed_download_only(dl_from_first, "observed-other.txt")
+          and "value" in other_reply
+          and "observedDownload" not in json.dumps(other_reply["value"])
+          and download_hits.get("/download/observed-other.txt") == 1,
+          {"dl_tab": dl_from_first, "other_tab": other_reply.get("value")})
+    value(client.tool("tab_close", {"tabId": other_dl_tab}))
+    dl_quiet = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-quiet", "changes": False}))
+    eventually(lambda: (downloads_dir / "observed-quiet.txt").exists())
+    check("changes=false omits observedDownload",
+          "changes" not in dl_quiet and "observedDownload" not in json.dumps(dl_quiet)
+          and download_hits.get("/download/observed-quiet.txt") == 1,
+          dl_quiet)
+    batch_dl = client.tool("page_batch", {"tabId": dl_tab, "steps": [
+        {"tool": "page_click", "arguments": {"selector": "#dl-batch"}},
+        {"tool": "page_click", "arguments": {"selector": "#noop"}},
+    ]})["result"]
+    eventually(lambda: (downloads_dir / "observed-batch.txt").exists())
+    batch_step1 = json.loads(batch_dl["content"][0]["text"].split(": ", 1)[1])
+    batch_step2 = json.loads(batch_dl["content"][1]["text"].split(": ", 1)[1])
+    check("page_batch reports observedDownload only on the step that triggered it",
+          not batch_dl["isError"]
+          and observed_download_only(batch_step1, "observed-batch.txt")
+          and "observedDownload" not in json.dumps(batch_step2)
+          and download_hits.get("/download/observed-batch.txt") == 1,
+          {"step1": batch_step1, "step2": batch_step2})
+    cli_dl = subprocess.run([str(executable), "--cli", "--json", "page_click", f"tabId={dl_tab}", "selector=#dl-cli"],
+                            env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_dl_payload = json.loads(cli_dl.stdout) if cli_dl.stdout.strip() else {}
+    eventually(lambda: (downloads_dir / "observed-cli.txt").exists())
+    check("CLI page_click reports observedDownload",
+          cli_dl.returncode == 0 and cli_dl_payload.get("ok") is True
+          and observed_download_only(cli_dl_payload.get("result", {}), "observed-cli.txt")
+          and download_hits.get("/download/observed-cli.txt") == 1,
+          {"rc": cli_dl.returncode, "out": cli_dl.stdout, "err": cli_dl.stderr})
+    hidden_dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe", "windowless": True}))["tabId"]
+    value(client.tool("page_wait", {"tabId": hidden_dl_tab, "url": url + "/download-observe"}))
+    hidden_click = value(client.tool("page_click", {"tabId": hidden_dl_tab, "selector": "#dl-hidden"}))
+    hidden_transfer = value(client.tool("page_download", {"tabId": hidden_dl_tab, "url": url + "/download/sample.txt"}))
+    check("windowless tab click and page_download never report observedDownload",
+          "observedDownload" not in json.dumps(hidden_click)
+          and "changes" not in hidden_transfer and "observedDownload" not in json.dumps(hidden_transfer)
+          and not (downloads_dir / "observed-hidden.txt").exists(),
+          {"click": hidden_click, "transfer": hidden_transfer})
+    value(client.tool("tab_close", {"tabId": hidden_dl_tab}))
+    value(client.tool("tab_close", {"tabId": dl_tab}))
     check("large result returns an explicit error", evaluate(client, tab, "'🦊'.repeat(100000)")["result"]["isError"])
     check("JS exception is a tool error", evaluate(client, tab, "throw new Error('fixture')")["result"]["isError"])
     check("forbidden navigation", client.tool("page_navigate", {"tabId": tab, "url": "file:///etc/passwd"})["result"]["isError"])
@@ -819,6 +997,8 @@ except Exception:
         pass
     raise
 finally:
+    slow_download_release.set()
+    other_tab_release.set()
     for client in clients:
         if client.proc.poll() is None:
             client.proc.terminate()
