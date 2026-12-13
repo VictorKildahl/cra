@@ -1840,7 +1840,7 @@ struct MobileSummaryTests {
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/NNNN")) func aSectionDropsItsEchoedSymbol() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1618")) func aSectionDropsItsEchoedSymbol() {
         let answer = MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
             .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry. clock.fill", symbol: "clock.fill"),
             .init(title: "Reusable Rockets", body: " Boosters land and fly again, which increases efficiency.  rocket.fill\n", symbol: " rocket.fill "),
