@@ -47,6 +47,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// "Incognito" in an incognito tab's band, under the status bar.
     let incognitoBandLabel = UILabel.incognitoBandWord()
     private var statusBandFill: String?
+    /// The page's band colour for the bottom bar, including while a loader covers it.
+    private var pageBandFill: String?
     /// How far the page is pulled below its top, so the status band can grow behind it; nil when
     /// the page is not being pulled.
     var pagePull: CGFloat?
@@ -568,8 +570,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     override var preferredStatusBarStyle: UIStatusBarStyle {
         // The new tab drawer over the pushed-back page takes white status bar text while it is up;
         // over the home screen there is no page to push back, so the text stays the app's own (#1189).
+        let fill: String?
+        if let loading = browseLoading, loading.tabID == shownPage?.tabID, !statusBand.isHidden {
+            fill = statusBandFill
+        } else {
+            fill = shownFill(\.shownUnderStatus)
+        }
         switch MobileStatusBand.lightText(drawerFromBar: isSearching && drawer.growsFromBar,
-                                          pageBehind: shownPage != nil, fill: shownFill(\.shownUnderStatus),
+                                          pageBehind: shownPage != nil, fill: fill,
                                           summaryShown: summaryHost != nil) {
         case true?: return .lightContent
         case false?: return .darkContent
@@ -586,18 +594,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
     }
 
-    /// The band the status bar's text sits on, as hex; nil when there is none showing. While a
-    /// tab is flying in, the bar over it is that tab's, not the page still behind; it keeps it
-    /// until that page's own band is known, so the bar does not flash on landing.
+    /// The page's band as hex, with the colour a tab brings while it flies in taking precedence
+    /// until the page's own band is known.
     private var statusBarFill: String? {
-        flick.statusFill ?? growingFill ?? shownBandFill ?? (statusBand.isHidden ? nil : statusBandFill)
+        flick.statusFill ?? growingFill ?? shownBandFill ?? pageBandFill
     }
 
     /// The colour that decides light or dark for the bar (`\.shownUnderBar`) or the status bar's
     /// text (`\.shownUnderStatus`): the band's where one shows, else what the page shows there
     /// (`MobilePageColor`). A tab flying in or growing keeps the band it brings until it lands.
     private func shownFill(_ shown: KeyPath<WebPage, String?>) -> String? {
-        if flick.statusFill != nil || growingFill != nil || statusBand.isHidden { return statusBarFill }
+        if flick.statusFill != nil || growingFill != nil || pageBandFill == nil { return statusBarFill }
         return MobilePageColor.fill(safeTop: view.safeAreaInsets.top, declared: statusBarFill,
                                     shown: shownPage?[keyPath: shown],
                                     over: readerView.flatMap { Palette.hex($0.backgroundColor, traits: traitCollection) })
@@ -616,11 +623,19 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The solid band behind the status bar over a page, in the page's colour, as in Arc Search (#657).
     func updateStatusBand() {
         let page = shownPage
-        let pageFill = page.flatMap(bandFill(for:))
+        let pageFill = page.flatMap { bandFill(for: $0) }
         // The page that was picked now knows its own band: it takes over from the tab's picture.
         // With no page (the home screen) there is no tab to carry a band.
         if page == nil || pageFill != nil { shownBandFill = nil }
-        let fill = pageFill ?? shownBandFill
+        let pageColour = pageFill ?? shownBandFill
+        let loaderColour = browseLoading.flatMap {
+            $0.tabID == page?.tabID ? Palette.hex($0.backgroundColor, traits: traitCollection) : nil
+        }
+        let fill = if let page, let loaderColour {
+            bandFill(for: page, over: loaderColour)
+        } else {
+            pageColour
+        }
         // The page the flick brought now knows its band: it takes the bar back from the estimate.
         if let id = flick.statusPage, page?.tabID == id, pageFill != nil {
             flick.statusPage = nil
@@ -630,6 +645,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The band is the page's top: it shrinks from the status bar to nothing as the page is
         // pushed back, its bottom staying at the card's top edge.
         let shown = MobileStatusBand.shown(hasPage: fill != nil, switching: switcher != nil, covered: coveredPage != nil)
+        pageBandFill = shown ? pageColour : nil
         let safeTop = view.safeAreaInsets.top
         let pageScale = MobilePageBehindSearch.transform(in: pageContainer.bounds.size, safeTop: safeTop,
                                                          progress: drawerProgress).scale
@@ -658,18 +674,18 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             // With no band, the time's ink follows what the page shows under it, which scrolling changes.
             setNeedsStatusBarAppearanceUpdate()
         }
-        // The bar's white overlay follows the status bar's own text: dark ink means a light page.
+        // The bar's white overlay follows the page colour while Browse for Me paints the status band.
         bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: shownFill(\.shownUnderBar),
                                                       darkMode: traitCollection.userInterfaceStyle == .dark)
         applyDrawerChrome()
     }
 
-    /// The band's colour for a page, as hex: its theme-color, else its own background.
-    private func bandFill(for page: WebPage) -> String? {
+    /// The band's colour for a page, as hex: its loader, theme-color or background.
+    private func bandFill(for page: WebPage, over: String? = nil) -> String? {
         let theme = Palette.hex(page.webView.themeColor, traits: traitCollection)
         return MobileStatusBand.fill(themeColor: page.isDrawnDark ? theme.flatMap(MobileDarkWebsites.drawn) : theme,
                                      underPage: Palette.hex(page.webView.underPageBackgroundColor, traits: traitCollection),
-                                     incognito: page.isIncognito)
+                                     incognito: page.isIncognito, over: over)
     }
 
     /// The band's bottom edge stays on the page's visible top as the pull grows it; the ring sits
@@ -1123,11 +1139,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the field, and whether the drawer's colour is over the bar's material.
     func newTabDrawerTrace() -> String {
         String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f "
-               + "incognito %@ under black %.2f status %@ plus %.2f",
+               + "incognito %@ under black %.2f status %@ plus %.2f bar page %@",
                bar.drawerRise, sheet.fieldOpenness, bar.drawerAppearance, bar.materialAlpha,
                sheet.listOpenness, sheet.incognitoWordOpacity,
                bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha,
-               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace, bar.pillVisibility)
+               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace, bar.pillVisibility,
+               bar.pageIsLight ? "light" : "dark")
     }
 
     /// Keeps a drag's last frame for `-CraTraceNewTabDrawer`: the release overwrites the settled

@@ -1699,6 +1699,28 @@ final class ReadingTests: BrowserTestCase {
 }
 
 final class BrowseForMeTests: BrowserTestCase {
+    // promise: #1619
+    func testBrowseForMeLoaderTakesOverTheStatusBand() {
+        launch(["-CraAppearance", "light", "-CraTraceNewTabDrawer", "YES", "-CraFakeModel", "YES",
+                "-CraSearch", "NO", "-CraOpenURL", Self.page("Dark", color: "black")])
+        waitForPage("Dark")
+        waitForTrace("light status text over the dark page") { $0.contains("status light") }
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("pizza ovens")
+        let chip = app.buttons["browse-for-me"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        let reading = app.staticTexts["browse-reading"]
+        XCTAssertTrue(reading.waitForExistence(timeout: 5))
+        waitForTrace("dark status text over the white loader") { $0.contains("status dark") && reading.exists }
+        waitForTrace("dark page colours for the bottom bar over the loader") {
+            $0.contains("bar page dark") && reading.exists
+        }
+        keep("browse-loading-band")
+    }
+
     /// "Browse for Me" on a suggestion shows the sites being read, then the page made from them,
     /// in a tab of its own.
     func testBrowseForMeReadsSitesAndMakesAPage() {
