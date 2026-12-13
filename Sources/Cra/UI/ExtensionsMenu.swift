@@ -29,7 +29,7 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
             item.target = self
             item.representedObject = e.extensionID
             // Arc lists the manifest's action icon here, not the one the extension set (#106).
-            item.image = Self.menuIcon(e.icon)
+            item.setVisibleImage(Self.menuIcon(e.icon))
             menu.addItem(item)
         }
         if !entries.isEmpty { menu.addItem(.separator()) }
