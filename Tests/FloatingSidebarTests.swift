@@ -17,6 +17,7 @@ enum FloatingSidebarTests {
         ReduceTransparency.shared.force(false)
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
+        groundIsOpaqueUnderItsCapture()
         opaqueCoverSurvivesPaletteChanges()
         nativeLightMaterialSurvivesSpaceSwipe()
         equivalentLightMaterialsDoNotNeedACover()
@@ -1221,6 +1222,33 @@ enum FloatingSidebarTests {
         let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
         expect(ground.substitutesWhileResolving == false,
                "the floating sidebar's ground keeps its blur while the group resolves (\(String(describing: ground.substitutesWhileResolving)))")
+    }
+
+    /// PR #1608: with Translucent sidebar off, a floating sidebar shown again could reach the screen before its capture
+    /// drew a frame (the capture has no substitute colour, #1461), and the page's text showed through it sharp until the
+    /// blur resolved. The ground keeps an opaque dark base under a live capture, which the capture draws over unchanged;
+    /// the flat inactive look and a hidden ground have none.
+    @MainActor
+    static func groundIsOpaqueUnderItsCapture() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        func backdrop(active: Bool) -> SidebarBackdrop? {
+            SidebarBackdrop.floatingGround(solid: true, glass: false, active: active, reduceTransparency: false,
+                                           lightMaterial: false, darkGradient: false, oneColour: true, macOSDark: true)
+        }
+        guard let live = backdrop(active: true), live.source == .blur else {
+            expect(false, "an active macOS Dark ground draws the blur (\(String(describing: backdrop(active: true))))")
+            return
+        }
+        ground.draw(live)
+        let base = ground.layer?.backgroundColor
+        expect(base?.alpha == 1, "a live ground has an opaque base under its capture (\(String(describing: base)))")
+        if let flat = backdrop(active: false), flat.source != .blur {
+            ground.draw(flat)
+            expect(ground.layer?.backgroundColor == nil, "the flat inactive ground has no base")
+            ground.draw(live)
+        }
+        ground.draw(nil)
+        expect(ground.layer?.backgroundColor == nil, "a hidden ground has no base")
     }
 
     /// GitHub #1491: a click in the floating sidebar of a window in the background brings that window into use, as
