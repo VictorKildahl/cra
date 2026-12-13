@@ -664,9 +664,80 @@ try:
     value(client.tool("tab_show", {"tabId": agent_tab}))
     value(client.tool("page_wait", {"tabId": agent_tab, "selector": "#next"}))
     value(evaluate(client, agent_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/link-child'}); true"))
-    value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next"}))
+    opened_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next"}))
     child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/link-child"), None))
     check("a new link tab names its live source", child.get("openerTabId") == agent_tab, child)
+    check("changes reports new child tab ID in observedChildTabIds",
+          isinstance(opened_click.get("changes"), dict) and opened_click["changes"].get("observedChildTabIds") == [child["id"]],
+          opened_click)
+    # Clicking again without opening a tab omits observedChildTabIds and does not re-report the older child.
+    value(evaluate(client, agent_tab, "(() => { const b = document.createElement('button'); b.id = 'plain-btn'; b.textContent = 'Plain'; document.body.appendChild(b); return true; })()"))
+    plain_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#plain-btn"}))
+    plain_changes = plain_click.get("changes")
+    check("older child is not re-reported and observedChildTabIds is omitted when none appeared",
+          not (isinstance(plain_changes, dict) and "observedChildTabIds" in plain_changes), plain_click)
+    # changes=false preserves no-changes semantics even when a new child tab opens.
+    value(evaluate(client, agent_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/link-child-quiet'}); true"))
+    quiet_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next", "changes": False}))
+    quiet_child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/link-child-quiet"), None))
+    check("changes=false omits changes and observedChildTabIds", "changes" not in quiet_click, quiet_click)
+    value(client.tool("tab_close", {"tabId": quiet_child["id"]}))
+    # A delayed open on the same parent tab landing in the observation window is reported as co-occurring (not causal),
+    # while a tab opened concurrently elsewhere during the same window is excluded.
+    value(evaluate(client, agent_tab, """(() => {
+        const b = document.createElement('button'); b.id = 'slow-btn'; b.textContent = 'Slow';
+        b.onclick = () => {
+            setTimeout(() => window.open('/delayed-child', '_blank'), 80);
+            fetch('/slow-navigation');
+        };
+        document.body.appendChild(b);
+        return true;
+    })()"""))
+    concurrent_other = []
+    def open_other_during_window():
+        time.sleep(0.08)
+        other_client = Client()
+        try:
+            concurrent_other.append(value(other_client.tool("tab_open", {"url": url + "/next?other=1"}))["tabId"])
+        finally:
+            other_client.close()
+    other_thread = threading.Thread(target=open_other_during_window)
+    other_thread.start()
+    delayed_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#slow-btn"}))
+    other_thread.join(timeout=10)
+    check("concurrent unrelated tab opened", len(concurrent_other) == 1, concurrent_other)
+    other_tab = concurrent_other[0]
+    delayed_child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/delayed-child"), None))
+    delayed_ids = delayed_click["changes"].get("observedChildTabIds", []) if isinstance(delayed_click.get("changes"), dict) else []
+    check("co-occurring delayed child of same parent is observed while concurrent unrelated tab is excluded",
+          delayed_child["id"] in delayed_ids and other_tab not in delayed_ids and child["id"] not in delayed_ids,
+          {"observed": delayed_ids, "delayed": delayed_child["id"], "other": other_tab})
+    value(client.tool("tab_close", {"tabId": delayed_child["id"]}))
+    value(client.tool("tab_close", {"tabId": other_tab}))
+    # A child opened and closed before the changes window ends is not reported.
+    value(evaluate(client, agent_tab, """(() => {
+        const b = document.createElement('button'); b.id = 'close-child-btn'; b.textContent = 'Ephemeral';
+        b.onclick = () => {
+            const w = window.open('/ephemeral-child', '_blank');
+            setTimeout(() => { if (w) w.close(); }, 20);
+            fetch('/slow-navigation');
+        };
+        document.body.appendChild(b);
+        return true;
+    })()"""))
+    ephemeral_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#close-child-btn"}))
+    ephemeral_changes = ephemeral_click.get("changes")
+    check("a child closed during the observation window is omitted",
+          not (isinstance(ephemeral_changes, dict) and "observedChildTabIds" in ephemeral_changes), ephemeral_click)
+    # A windowless parent never reports observedChildTabIds.
+    wl_tab = value(client.tool("tab_open", {"url": url + "/next?wl=1", "windowless": True}))["tabId"]
+    value(client.tool("page_wait", {"tabId": wl_tab, "selector": "#next"}))
+    value(evaluate(client, wl_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/wl-child'}); true"))
+    wl_click = value(client.tool("page_click", {"tabId": wl_tab, "selector": "#next"}))
+    wl_changes = wl_click.get("changes")
+    check("windowless parent omits observedChildTabIds",
+          not (isinstance(wl_changes, dict) and "observedChildTabIds" in wl_changes), wl_click)
+    value(client.tool("tab_close", {"tabId": wl_tab}))
     # Today tabs close from any connection, like ⌘W.
     foreign = Client()
     value(foreign.tool("tab_close", {"tabId": agent_tab}))
