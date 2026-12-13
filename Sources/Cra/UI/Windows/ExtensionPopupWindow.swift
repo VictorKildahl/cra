@@ -700,8 +700,8 @@ private final class TrafficLight: NSView {
 
 /// An extension's popup page when there is no page for Chrome's real popup to attach to
 /// (no tab open, or no DevTools pipe): the same frame as ExtensionPopupWindow around a
-/// Cra browser on the popup URL, sized the way Chrome sizes popups (the page's own size,
-/// 25×25 to 800×600, following it as it changes) and closed when it loses focus.
+/// Cra browser on the popup URL, sized to its content within the available screen space,
+/// following it as it changes and closing when it loses focus.
 @MainActor
 final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency CraBrowserDelegate {
     private struct LayoutKey: Hashable, Codable {
@@ -739,7 +739,6 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private static var current: ExtensionPageWindow?
     static var shown: ExtensionPageWindow? { current?.isVisible == true ? current : nil }
     nonisolated static let minSize = NSSize(width: 25, height: 25)
-    nonisolated static let maxSize = NSSize(width: 800, height: 600)
 
     private unowned let app: AppDelegate
     private weak var owner: NSWindow?
@@ -788,13 +787,22 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         })()
         """
 
-    /// The page's natural size: its max-content width, then its height at that width.
-    private static let measureScript = """
+    /// Measure height at the width we can actually give the page, not at the old viewport's width.
+    private static func measureScript(maxWidth: Int) -> String {
+        """
         (() => { const d = document.documentElement, b = document.body; if (!b || document.readyState !== 'complete') return null;
-          const old = d.style.width; d.style.width = 'max-content';
-          const w = Math.ceil(d.getBoundingClientRect().width); d.style.width = old;
-          const h = Math.ceil(Math.max(b.getBoundingClientRect().bottom + parseFloat(getComputedStyle(b).marginBottom || '0'),
-                                       b.scrollHeight));
+          const old = d.style.getPropertyValue('width'), priority = d.style.getPropertyPriority('width');
+          let w, h;
+          try {
+            d.style.setProperty('width', 'max-content', 'important');
+            w = Math.ceil(d.getBoundingClientRect().width);
+            d.style.setProperty('width', Math.min(Math.max(25, w), \(maxWidth)) + 'px', 'important');
+            h = Math.ceil(Math.max(b.getBoundingClientRect().bottom + parseFloat(getComputedStyle(b).marginBottom || '0'),
+                                  b.scrollHeight));
+          } finally {
+            if (old) d.style.setProperty('width', old, priority);
+            else d.style.removeProperty('width');
+          }
           const moving = document.getAnimations().some(a => a.playState === 'running' &&
                 Number.isFinite(a.effect?.getComputedTiming().endTime));
           const tags = [...b.querySelectorAll('header, main, form, img, input, button, [role], body > *')]
@@ -802,6 +810,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
           return [w, h, moving ? null : \(layoutFingerprint),
             tags.length && !moving ? JSON.stringify([w, h, ...tags]) : null]; })()
         """
+    }
 
     static func closeIfShowing(id: String, owner: NSWindow) -> Bool {
         guard let w = current, w.owner === owner, w.extensionID == id, !w.closing else { return false }
@@ -894,7 +903,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private func loadPage(_ url: String) {
         let key = LayoutKey(url: url, profilePath: profilePath)
         layoutKey = key
-        warmLayout = Self.recentLayout(key)
+        warmLayout = Self.recentLayout(key).flatMap { fittedPageSize($0.size) == $0.size ? $0 : nil }
         measuredSignature = nil
         startupMeasurements.removeAll()
         holdKnownFrameUntil = nil
@@ -925,8 +934,26 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         return NSRect(x: 0, y: 0, width: frame.width, height: max(0, frame.height - top))
     }
 
+    /// Fit to the display, not a single size shared by all extensions. Keep the attached
+    /// popover below its arrow; the titled window can move up to remain fully on screen.
+    private var pageLimit: NSSize? {
+        guard let visible = (ExtensionPopupWindow.screen(at: anchor) ?? screen ?? NSScreen.main)?.visibleFrame else { return nil }
+        let margin = ExtensionPopover.screenMargin
+        let chrome = style == .popover ? ExtensionPopover.arrowHeight : ExtensionPopupWindow.titleBarHeight
+        let top = style == .popover ? min(anchor.y, visible.maxY) : visible.maxY
+        return NSSize(width: max(Self.minSize.width, floor(visible.width - 2 * margin)),
+                      height: max(Self.minSize.height, floor(top - visible.minY - margin - chrome)))
+    }
+
+    private func fittedPageSize(_ size: NSSize) -> NSSize {
+        let limit = pageLimit
+        return NSSize(width: max(Self.minSize.width, min(size.width, limit?.width ?? size.width)),
+                      height: max(Self.minSize.height, min(size.height, limit?.height ?? size.height)))
+    }
+
     /// The window around a page of `page` size: Arc's hanging from its top-right, or the popover on its button.
-    private func place(_ page: NSSize, display: Bool) {
+    private func place(_ size: NSSize, display: Bool) {
+        let page = fittedPageSize(size)
         guard style == .popover else { return setFrame(frame(for: page), display: display) }
         let visible = (ExtensionPopupWindow.screen(at: anchor) ?? screen ?? NSScreen.main)?.visibleFrame
         let l = ExtensionPopover.layout(page: page, anchor: anchor, visible: visible)
@@ -958,7 +985,8 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private func measure() {
         guard let b = browser, !closing, !measuring, resizeMotion == nil else { return }
         measuring = true
-        let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": Self.measureScript, "returnByValue": true])) ?? Data(), as: UTF8.self)
+        let script = Self.measureScript(maxWidth: Int(pageLimit?.width ?? 10_000))
+        let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true])) ?? Data(), as: UTF8.self)
         b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self] result, _ in
             DispatchQueue.main.async { self?.receiveMeasurement(result) }
         }
@@ -971,8 +999,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
               let value = (object["result"] as? [String: Any])?["value"] as? [Any], value.count == 4,
               let width = value[0] as? Double, let height = value[1] as? Double,
               width.isFinite, height.isFinite, width > 0, height > 0 else { return }
-        let size = NSSize(width: min(max(width, Self.minSize.width), Self.maxSize.width),
-                          height: min(max(height, Self.minSize.height), Self.maxSize.height))
+        let size = fittedPageSize(NSSize(width: width, height: height))
         observe(size, signature: value[2] as? String, startup: value[3] as? String)
     }
 
