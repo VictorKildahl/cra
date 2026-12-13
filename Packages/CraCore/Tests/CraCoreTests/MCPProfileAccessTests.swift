@@ -27,6 +27,58 @@ struct MCPProfileAccessTests {
         #expect(!all.allowsOpener(child, profile: nil, of: child, profile: nil, listed: [child]))
     }
 
+    @Test func observedChildTabIdsReportsOnlyNewLiveAllowedChildrenInOrder() {
+        let parent = UUID(), otherParent = UUID()
+        let oldChild = UUID(), newChild1 = UUID(), newChild2 = UUID()
+        let otherChild = UUID(), noOpener = UUID(), crossProfileChild = UUID(), hiddenOldChild = UUID()
+        let all = MCPProfileAccess()
+        let workOnly = MCPProfileAccess(allowed: [work.uuidString])
+
+        let beforeAll: Set<UUID> = [parent, otherParent, oldChild, hiddenOldChild]
+        let after: [MCPProfileAccess.ObservedTab] = [
+            .init(id: oldChild, profile: work, opener: parent),
+            .init(id: newChild1, profile: work, opener: parent),
+            .init(id: otherChild, profile: work, opener: otherParent),
+            .init(id: noOpener, profile: work, opener: nil),
+            .init(id: crossProfileChild, profile: personal, opener: parent),
+            .init(id: hiddenOldChild, profile: work, opener: parent),
+            .init(id: newChild2, profile: work, opener: parent),
+            .init(id: newChild1, profile: work, opener: parent),
+            .init(id: parent, profile: work, opener: parent),
+            .init(id: otherParent, profile: work, opener: nil)
+        ]
+
+        // Only new live children of `parent` in the same allowed profile are reported, deduplicated in sidebar order.
+        #expect(workOnly.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: after)
+                == [newChild1.uuidString, newChild2.uuidString])
+
+        // Permission change mid-action: an old child hidden before must not look new after access expands.
+        #expect(all.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: [
+            .init(id: parent, profile: work, opener: nil),
+            .init(id: hiddenOldChild, profile: work, opener: parent)
+        ]).isEmpty)
+
+        // Revoked permission at the end of the observation window omits new children.
+        let personalOnly = MCPProfileAccess(allowed: [personal.uuidString])
+        #expect(personalOnly.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: after).isEmpty)
+
+        // A child closed before the end of the window (absent from `after`) is omitted.
+        #expect(workOnly.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: [
+            .init(id: parent, profile: work, opener: nil)
+        ]).isEmpty)
+
+        // Windowless or private parent (absent from `after` sidebar listing) reports nothing.
+        let withoutParent = after.filter { $0.id != parent }
+        #expect(workOnly.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: withoutParent).isEmpty)
+
+        // Restored tab (live opener cleared to nil) is never reported even if its ID was absent before.
+        let restored = UUID()
+        #expect(all.observedChildTabIds(of: parent, profile: work, beforeAllTabIDs: beforeAll, after: [
+            .init(id: parent, profile: work, opener: nil),
+            .init(id: restored, profile: work, opener: nil)
+        ]).isEmpty)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
     func aDamagedFieldElsewhereKeepsTheCheckedProfiles() {
         let inputs = [

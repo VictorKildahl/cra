@@ -811,6 +811,8 @@ extension MCPServer {
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
                     let wantsChanges = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false
                     let before = wantsChanges ? await page.before(cdp) : nil
+                    // Include currently hidden profiles so a permission change cannot make an old tab appear new.
+                    let beforeTabs = before != nil && agentTabs[id] == nil ? Set(app.store.allTabs().map(\.id)) : nil
                     // Copy/paste or caret movement could turn the original draft into an apparent addition.
                     if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
                         ["page_click", "page_type"].contains(name) &&
@@ -825,7 +827,14 @@ extension MCPServer {
                     pointerPositions[id] = input.position
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }
-                        else { result = Self.adding(await page.changes(since: before, cdp: cdp), to: result) }
+                        else {
+                            var changes = await page.changes(since: before, cdp: cdp)
+                            if let beforeTabs {
+                                let observed = observedChildTabIds(parent: id, beforeAllTabIDs: beforeTabs, app: app)
+                                if !observed.isEmpty { changes["observedChildTabIds"] = observed }
+                            }
+                            result = Self.adding(changes, to: result)
+                        }
                     } else if wantsChanges {
                         result = Self.adding(MCPChanges.unavailable(.before), to: result)
                     }
@@ -1267,6 +1276,36 @@ extension MCPServer {
              "owned": true, "loaded": tab.browser.isCreated && !tab.browser.isClosed, "closed": tab.browser.isClosed, "windowless": true]
         }
         return tabs
+    }
+
+    /// New live child tabs of `parent` present in the allowed sidebar at the end of `changes` that
+    /// did not exist before the action. Never adds extra waits or reads child page content.
+    private func observedChildTabIds(parent: UUID, beforeAllTabIDs: Set<UUID>, app: AppDelegate) -> [String] {
+        guard beforeAllTabIDs.contains(parent), agentTabs[parent] == nil else { return [] }
+        var seen: Set<UUID> = []
+        var candidates: [MCPProfileAccess.ObservedTab] = []
+        for sid in app.store.spaceOrder {
+            guard let space = app.store.space(sid), profileAccess.allows(app.store.profileID(space: sid)) else { continue }
+            for container in [space.favoritesContainerID, space.pinnedContainerID, space.todayContainerID] {
+                for item in app.store.tabs(under: container) where item.id == parent || !beforeAllTabIDs.contains(item.id) {
+                    guard seen.insert(item.id).inserted, allows(tab: item.id, store: app.store) else { continue }
+                    let opener: UUID?
+                    if item.tab?.referrerID == parent, let runtime = app.runtime(for: item.id),
+                       runtime.liveOpener(in: app.store, runtime: app.runtime(for:)) == parent {
+                        opener = parent
+                    } else {
+                        opener = nil
+                    }
+                    candidates.append(.init(id: item.id, profile: app.store.profileID(item: item.id), opener: opener))
+                }
+            }
+        }
+        return profileAccess.observedChildTabIds(
+            of: parent,
+            profile: app.store.profileID(item: parent),
+            beforeAllTabIDs: beforeAllTabIDs,
+            after: candidates
+        )
     }
 
     private static func text(_ result: [String: Any]) -> String {

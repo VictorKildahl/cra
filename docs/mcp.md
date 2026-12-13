@@ -349,7 +349,13 @@ lists its controls, and the site's notes when it's another site. If the before o
 couldn't be read, the action still succeeds and `changes` reports `diffUnavailable: true` with an
 `error` instead of claiming nothing changed; when either interactive snapshot was truncated,
 `changes` sets `diffUnavailable: true` and `truncated: true` and omits additions or removals that
-could have crossed the other snapshot's cutoff. `changes=false` skips it.
+could have crossed the other snapshot's cutoff. When live child tabs whose `openerTabId` is this
+tab did not exist before the action and are still present in the allowed sidebar at the end of the
+`changes` window, `changes` includes `observedChildTabIds` (their tab IDs in sidebar order,
+omitted when none appeared). Cra does not add extra waiting or read those child pages' content,
+excludes older, restored, closed, private, disallowed-profile and windowless tabs, and never
+claims the action caused the opening (a delayed script on the same parent tab can also open a tab
+during the window). `changes=false` skips it.
 
 ### Batches, network, notes and history
 
