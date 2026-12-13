@@ -830,42 +830,35 @@ extension AppDelegate {
         }
         // favoriteRims=<label>: the open favorite tiles' rims (colours and opacity), in grid order (#1048).
         if let label = dict["favoriteRims"] {
-            var tiles: [FavoriteTileView] = []
-            func collect(_ v: NSView) {
-                if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
-                v.subviews.forEach(collect)
-            }
-            main.window?.contentView.map(collect)
-            tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            let tiles = visibleFavoriteTiles()
             let rims = tiles.enumerated().compactMap { i, t in t.rimReadout.map { "tile\(i + 1) \($0)" } }
             NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
             return true
         }
         // favoriteFills=<label>: the open favorite tiles' fills (colour and opacity), in grid order (#1396).
         if let label = dict["favoriteFills"] {
-            var tiles: [FavoriteTileView] = []
-            func collect(_ v: NSView) {
-                if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
-                v.subviews.forEach(collect)
-            }
-            main.window?.contentView.map(collect)
-            tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            let tiles = visibleFavoriteTiles()
             let fills = tiles.enumerated().compactMap { i, t in t.fillReadout.map { "tile\(i + 1) \($0)" } }
             NSLog("Cra favorite fills %@: %@", label, fills.isEmpty ? "none" : fills.joined(separator: ", "))
             return true
         }
         // favoriteShadows=<label>: the shadow each favorite tile casts, in grid order (#1237).
         if let label = dict["favoriteShadows"] {
-            var tiles: [FavoriteTileView] = []
-            func collect(_ v: NSView) {
-                if let t = v as? FavoriteTileView, !t.isHiddenOrHasHiddenAncestor { tiles.append(t) }
-                v.subviews.forEach(collect)
-            }
-            main.window?.contentView.map(collect)
-            tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+            let tiles = visibleFavoriteTiles()
             NSLog("Cra favorite shadows %@: %@", label, tiles.enumerated().map { "tile\($0 + 1) \($1.shadowReadout)" }.joined(separator: ", "))
             return true
         }
         return false
+    }
+
+    private func visibleFavoriteTiles() -> [FavoriteTileView] {
+        var tiles: [FavoriteTileView] = []
+        func collect(_ view: NSView) {
+            if let tile = view as? FavoriteTileView, !tile.isHiddenOrHasHiddenAncestor { tiles.append(tile) }
+            view.subviews.forEach(collect)
+        }
+        if let root = main.window?.contentView { collect(root) }
+        tiles.sort { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }
+        return tiles
     }
 }
