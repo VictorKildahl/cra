@@ -759,7 +759,13 @@ final class SidebarTopBarView: NSView {
         return pill.isHidden ? nil : pill.shownItems
     }
 
-    func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { !pill.isHidden && pill.debugPress(item) }
+    /// A press on one of the field's buttons, as a click: the pointer is on the field then, so its buttons are out. Since
+    /// the shade follows where the real pointer rests (#1546), a hover set earlier may have gone by now.
+    func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool {
+        guard !pill.isHidden else { return false }
+        if !hoverHeader { hoverHeader = true; layoutSubtreeIfNeeded() }
+        return pill.debugPress(item)
+    }
 
     /// Scenario hooks (#344): a click on the URL field, then what it shows ("editing <text>" or
     /// "not editing"); typing into the field being edited, then Return or Escape.
