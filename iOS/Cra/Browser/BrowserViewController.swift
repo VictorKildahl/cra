@@ -569,7 +569,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // The new tab drawer over the pushed-back page takes white status bar text while it is up;
         // over the home screen there is no page to push back, so the text stays the app's own (#1189).
         switch MobileStatusBand.lightText(drawerFromBar: isSearching && drawer.growsFromBar,
-                                          pageBehind: shownPage != nil, fill: shownFill(\.shownUnderStatus)) {
+                                          pageBehind: shownPage != nil, fill: shownFill(\.shownUnderStatus),
+                                          summaryShown: summaryHost != nil) {
         case true?: return .lightContent
         case false?: return .darkContent
         case nil: return .default

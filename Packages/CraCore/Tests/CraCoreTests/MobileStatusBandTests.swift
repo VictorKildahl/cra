@@ -3,6 +3,16 @@ import Testing
 
 /// The band behind the status bar over a page (#657).
 struct MobileStatusBandTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1617"))
+    func theSummaryKeepsTheAppsOwnStatusBarText() {
+        for fill in ["#FFFFFF", "#000000", nil] {
+            #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: true, fill: fill,
+                                               summaryShown: true) == nil)
+        }
+        #expect(MobileStatusBand.lightText(drawerFromBar: true, pageBehind: true, fill: "#FFFFFF",
+                                           summaryShown: true) == nil)
+    }
+
     /// An incognito tab's band is the incognito bar's dark whatever the page, so its white status bar text and its
     /// "Incognito" read on it.
     @Test func anIncognitoTabsBandIsTheIncognitoBarsDark() {
