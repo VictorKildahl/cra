@@ -305,7 +305,8 @@ extension MainWindowController {
         guard !tabs.isEmpty else { return }
         // The last press can now close the page on screen. Give it the same "Leave site?"
         // protection as the tab's own close button, without changing bulk Clear.
-        if tabs.count == 1, let last = tabs.first, last == selectedTabID,
+        // On a Spaces card that space's own tab, the one it shows, though another space is in front (#1612).
+        if tabs.count == 1, let last = tabs.first, last == store.selectedTabID(in: sid, window: windowID),
            askPagesBeforeClosing([last], then: { window in
                guard window.store.todayClearing(sid, playing: window.sidebarUI.audibleTabIDs, windowID: window.windowID) == [last] else { return }
                window.store.clearToday(sid, playing: window.sidebarUI.audibleTabIDs, windowID: window.windowID)

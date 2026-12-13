@@ -176,6 +176,21 @@ extension AppDelegate {
             CraLog.note("new tab opens: \(v.rawValue)")
             return true
         }
+        // clearTodayIn=<space title>: that space's Clear on its Spaces card, as the card's button runs it (#1612).
+        if let title = dict["clearTodayIn"] {
+            guard let sid = store.spaceOrder.first(where: { store.spaces[$0]?.title == title }) else {
+                CraLog.note("clear today in \(title): no such space"); return true
+            }
+            main.clearToday(sid, fromSidebar: true)
+            CraLog.note("clear today in \(title): pressed")
+            return true
+        }
+        // renameSelectedTab=<title>: the selected tab named, as Rename Tab's field leaves it.
+        if let title = dict["renameSelectedTab"], let id = main.selectedTabID {
+            store.rename(id, to: title)
+            CraLog.note("renamed selected tab: \(store.item(id)?.displayTitle ?? "?")")
+            return true
+        }
         // homePageLightSlow=<factor>: the page's light plays that many times slower (1 for its own speed).
         if let v = dict["homePageLightSlow"].flatMap(Double.init), v > 0 { HomePowerUp.debugSlowdown = v; return true }
         // homePageGround=<label>: the home card's dark veil with New Tab ▸ Home Page, the page's light, the card's fill.
