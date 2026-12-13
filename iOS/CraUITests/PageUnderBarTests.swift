@@ -202,6 +202,7 @@ final class PageUnderBarTests: BrowserTestCase {
         keep("incognito tab row")
     }
 
+    // promise: #1620
     func testAnIncognitoTabsRowButtonsKeepTheRowsInk() throws {
         try checkIncognitoTabRowInk(appearance: "light", brightest: false)
     }

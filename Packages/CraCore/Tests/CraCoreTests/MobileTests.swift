@@ -170,7 +170,7 @@ struct MobileChromeTests {
         #expect(!light(floats: true), "the buttons floating over the home or the tab row")
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/NNNN"))
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1620"))
     func anIncognitoTabsRowButtonsTakeTheAppsAppearance() {
         #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: false))
         #expect(!MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: false))
