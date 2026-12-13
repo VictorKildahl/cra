@@ -403,6 +403,29 @@ struct LinkTabPlacementTests {
     /// the top of Today). Behind the page (⌘-click, middle click) it keeps
     /// its rules: the ⌘-click group first, below the source only with the setting on (#532), else the source's Tidy
     /// Tabs group, else where new tabs go.
+    /// Arc puts a page's ⌘-clicked tabs right below it in Today, in the order clicked (GitHub #1607's recording, as
+    /// tonibiocic measured on Arc 1.176.0). Cra does that with Settings ▸ Links ▸ "Open background tabs below the current
+    /// tab" on, which Victor keeps off by default (30 Nov 2026); tabs a page opens in front go below it either way (#1106).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1607"))
+    func withTheSettingOnCommandClickedTabsLineUpBelowTheirPage() {
+        typealias P = LinkTabPlacement
+        #expect(!AppSettings().backgroundTabsBelowCurrent)
+        #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: true)
+                == [.belowSource(afterEarlierLinks: true)])
+        #expect(P.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: true)
+                == [.belowSource(afterEarlierLinks: true)])
+        // Letitia Wright's page between Black Panther and Lupita Nyong'o: its first ⌘-click goes right below it, the
+        // next after that one, and Lupita Nyong'o stays below them all.
+        var s = Sidebar()
+        s.tab("https://imdb.com/black-panther", in: s.today)
+        let page = s.tab("https://imdb.com/letitia-wright", in: s.today)
+        s.tab("https://imdb.com/lupita-nyongo", in: s.today)
+        #expect(s.slot(below: page) == .init(parent: s.today, index: 2))
+        s.items[s.today]!.children.insert(s.tab("https://imdb.com/title/black-panther", in: s.today, from: page), at: 2)
+        s.items[s.today]!.children.removeLast()
+        #expect(s.slot(below: page) == .init(parent: s.today, index: 3))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1106"))
     func aForegroundPopupTabGoesBelowItsSource() {
         typealias P = LinkTabPlacement

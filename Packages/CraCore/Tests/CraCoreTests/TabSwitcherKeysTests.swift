@@ -24,6 +24,16 @@ struct TabSwitcherKeysTests {
         #expect(TabSwitcherKeys.action(keyCode: 76, shift: false) == .commit)    // Enter
         #expect(TabSwitcherKeys.action(keyCode: 0, shift: false) == nil)         // A
     }
+
+    /// ⌃→ the next card, ⌃← the one before, as in Arc, whichever way the switcher went so far; ⇧ held too
+    /// doesn't turn them round (⇧ turns Tab and ` round). Letting go of ⌃ switches (tab-switcher-arrows.scenario).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1611"))
+    func theArrowsMoveEitherWayAsInArc() {
+        for shift in [false, true] {
+            #expect(TabSwitcherKeys.action(keyCode: 124, shift: shift) == .move(1))
+            #expect(TabSwitcherKeys.action(keyCode: 123, shift: shift) == .move(-1))
+        }
+    }
 }
 
 struct TabSwitcherRingTests {
