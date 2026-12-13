@@ -278,8 +278,14 @@ final class ShellView: NSView {
     /// the card's top brings it out (ToolbarAutoHide).
     var autoHideToolbar = false { didSet { if autoHideToolbar != oldValue { needsLayout = true } } }
     /// Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating bar comes out on
-    /// the first pointer sample in the strip instead of after `ToolbarAutoHide.revealDwell`.
-    var revealToolbarAtOnce = false { didSet { toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce) } }
+    /// the first pointer sample in the strip and goes on the first one away, with no waits at all;
+    /// only the quick slide still plays in both directions.
+    var revealToolbarAtOnce = false {
+        didSet {
+            toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce)
+            toolbarTracker.hideDelay = ToolbarAutoHide.hideDelay(atOnce: revealToolbarAtOnce)
+        }
+    }
     /// Whether the card's bar floats over its page instead of sitting above it.
     var toolbarFloats: Bool { floats(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func floats(panes: Int, fullscreen: Bool) -> Bool {
