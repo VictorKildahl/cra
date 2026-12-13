@@ -136,11 +136,12 @@ public enum PeekLayout {
         return CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h)
     }
 
-    /// One moment of a Peek's motion: the card's frame, the link picture's and the buttons' opacity, and
+    /// One moment of a Peek's motion: the card's frame, its crossfade with the source, the buttons' opacity, and
     /// where the buttons are when they don't ride the card's corner (a swipe moves them on their own, #944).
     public struct Moment: Equatable, Sendable {
         public var frame: CGRect
         public var sourceOpacity: Double
+        public var cardOpacity: Double { 1 - sourceOpacity }
         public var buttonsOpacity: Double
         public var column: CGRect?
         public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double, column: CGRect? = nil) {
@@ -163,6 +164,20 @@ public enum PeekLayout {
         return Moment(frame: frame(from: card, to: source, p: p, q: p),
                       sourceOpacity: progress(t, delay: closeFadeDelay, duration: closeFadeDuration, .easeOut),
                       buttonsOpacity: 1 - progress(t, delay: 0, duration: closeButtonsDuration, .easeOut))
+    }
+
+    public static let originTravelDuration: Double = 0.22
+    public static let originCloseDuration: Double = 0.27
+
+    /// Ease away from the held card and into the opening rect. Keep the card visible until
+    /// it reaches that rect; only then hand its pixels back to the real link underneath.
+    public static func closingToOrigin(from held: Moment, to source: CGRect, at t: Double) -> Moment {
+        let u = min(max(t / originTravelDuration, 0), 1)
+        let travel = u * u * (3 - 2 * u)
+        return Moment(frame: u == 1 ? source : frame(from: held.frame, to: source, p: travel, q: travel),
+                      sourceOpacity: progress(t, delay: originTravelDuration, duration: originCloseDuration - originTravelDuration, .easeOut),
+                      buttonsOpacity: held.buttonsOpacity * (1 - progress(t, delay: 0, duration: closeButtonsDuration, .easeOut)),
+                      column: held.column)
     }
 
     /// How long the whole close runs.
@@ -250,12 +265,9 @@ public enum PeekLayout {
         return .click(CGRect(x: x, y: y, width: w, height: h))
     }
 
-    /// What a Peek asks Chromium's Page.captureScreenshot for: the picture of the page it grows out of
-    /// and closes back into. Chromium encodes the picture on its UI thread, Cra's main thread. On a 5K
-    /// display a PNG of the page (4124 × 2660 px) held it ~110 ms and came after the card had stopped
-    /// waiting, so the card opened at ~195 ms instead of ~85 ms and without the link (GitHub #989). A
-    /// JPEG came back in ~75 ms there. No `clip`: Chromium applies one by emulating the viewport,
-    /// which lays the live page out again under the card.
+    /// The page picture used when a Peek follows a swipe or closes. Chromium encodes it on Cra's main
+    /// thread. A 5K PNG took ~110 ms; a JPEG took ~75 ms (#989). A `clip` would emulate the viewport
+    /// and re-layout the live page, so capture the entire Peek page.
     public static let screenshotParams = #"{"format":"jpeg","quality":85,"optimizeForSpeed":true}"#
 
     /// The page script that finds the link a Peek opens from: the link under `pointer` (fractions

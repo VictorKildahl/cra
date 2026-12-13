@@ -98,9 +98,12 @@ struct PeekSwipeTests {
         #expect(short.end() == .settle)
         var far = Self.swipe(Array(repeating: 10, count: Int(PeekSwipe.closeTravel / 10)))
         #expect(far.end() == .close)
-        // Past the whole shrink the card stays shrunk all the way.
+        // Long, slow swipes keep shrinking under the fingers, with diminishing motion.
+        let atLimit = Self.swipe(Array(repeating: 10, count: 10)).progress
+        let pastLimit = Self.swipe(Array(repeating: 10, count: 11)).progress
         var further = Self.swipe(Array(repeating: 10, count: 30))
-        #expect(further.progress == 1)
+        #expect(atLimit < pastLimit && pastLimit < further.progress && further.progress < 1)
+        #expect(pastLimit - atLimit < 0.1)
         #expect(further.end() == .close)
         // The system took the gesture: back to its place.
         var taken = Self.swipe(Array(repeating: 10, count: 10))
@@ -118,6 +121,28 @@ struct PeekSwipeTests {
         }
         #expect(PeekSwipe.settling(from: 0.7, at: PeekSwipe.settleDuration) == 0)
         #expect(PeekSwipe.settling(from: 0.7, at: 0) == 0.7)
+    }
+
+    @Test func aCloseReachesTheOpeningRectBeforeDissolving() {
+        let held = PeekSwipe.moment(card: Self.card, column: Self.column, at: 0.9)
+        let target = CGRect(x: 150, y: 120, width: 60, height: 18)
+        let travel = PeekLayout.originTravelDuration
+        let first = PeekLayout.closingToOrigin(from: held, to: target, at: 0)
+        let mid = PeekLayout.closingToOrigin(from: held, to: target, at: travel / 2)
+        let landed = PeekLayout.closingToOrigin(from: held, to: target, at: travel)
+        let end = PeekLayout.closingToOrigin(from: held, to: target, at: PeekLayout.originCloseDuration)
+        #expect(first.frame == held.frame)
+        #expect(first.column == held.column)
+        #expect(abs(mid.frame.width - (held.frame.width + target.width) / 2) < 0.01)
+        #expect(mid.sourceOpacity == 0)
+        #expect(landed.frame == target && landed.sourceOpacity == 0)
+        #expect(end.frame == target && end.sourceOpacity == 1)
+        var previous = first.frame.width
+        for frameIndex in 1...13 {
+            let frame = PeekLayout.closingToOrigin(from: held, to: target, at: Double(frameIndex) / 60).frame
+            #expect(frame.width < previous)
+            previous = frame.width
+        }
     }
 
     // MARK: ⇧⌘T

@@ -228,8 +228,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var swipe = PeekSwipe()
     /// What the swipe shows: nothing yet, its picture being made, the picture following the fingers, or the
     /// picture on its way back to the card's place.
-    enum SwipeLook { case none, picturing, following(PeekTransition), settling }
+    enum SwipeLook { case none, picturing(UUID), following(PeekTransition), settling }
     var swipeLook = SwipeLook.none
+    var swipeCloseAnswer: PeekLayout.SourceAnswer?
     /// The Peek closed, and its page is asked whether it may go ("Leave site?", #944): Cancel brings it back.
     var closeQuestion: PageCloseAsk?
     /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
