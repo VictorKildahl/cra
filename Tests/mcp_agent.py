@@ -86,6 +86,36 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"\x89PNG\r\n\x1a\n\x00\x01\x02\xff")
             return
+        if path == "/api/net-ok":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"ok":true}')
+            return
+        if path == "/api/net-redir-ok":
+            self.send_response(302)
+            self.send_header("Location", "/api/net-ok?from=redir&token=redir_ok_sec")
+            self.end_headers()
+            return
+        if path == "/api/net-redir-only":
+            self.send_response(302)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path == "/api/net-404":
+            self.send_response(404)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":"not_found"}')
+            return
+        if path == "/api/net-redir-404":
+            self.send_response(302)
+            self.send_header("Location", "/api/net-404?from=redir&token=redir_404_sec")
+            self.end_headers()
+            return
+        if path == "/api/net-fail":
+            self.close_connection = True
+            return
         if path == "/changes-reload":
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -321,6 +351,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 "ok": True,
                 "token": "resp_large_tok_secret",
             }).encode())
+            return
+        if path == "/api/net-500":
+            self.send_response(500)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":"server_error"}')
             return
         if path == "/api/mock-submit":
             self.send_response(200)
@@ -1077,9 +1113,11 @@ try:
     value(client.tool("page_wait", tabId=net_tab, selector="#net-small", state="visible"))
     value(client.tool("page_network", tabId=net_tab))
     check("page_network refuses invalid id/body combinations",
-          "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
-          and "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
-          and "id doesn't go with writesOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
+          "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, writesOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=True))
+          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, failedOnly=False))
+          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, clear=True))
+          and "id doesn't go with writesOnly, failedOnly, clear or resourceTypes" in failure(client.tool("page_network", tabId=net_tab, id=1, resourceTypes=["Fetch"]))
           and "body needs id" in failure(client.tool("page_network", tabId=net_tab, body=True)))
     value(client.tool("page_click", tabId=net_tab, selector="#net-small", changes=False))
     value(client.tool("page_click", tabId=net_tab, selector="#net-large", changes=False))
@@ -1142,6 +1180,34 @@ try:
     check("page_network skips binary response body without emitting base64",
           "responseBody" not in bin_bodies and bin_bodies.get("responseBodySkipped") == "binary",
           bin_bodies)
+
+    js(net_tab, """Promise.allSettled([
+        fetch('/api/net-ok?token=ok_sec').then(r => r.text()),
+        fetch('/api/net-redir-ok?token=rok_sec').then(r => r.text()),
+        fetch('/api/net-redir-only?token=ro_sec').then(r => r.text()),
+        fetch('/api/net-404?token=nf_sec').then(r => r.text()),
+        fetch('/api/net-redir-404?token=r404_sec').then(r => r.text()),
+        fetch('/api/net-500?token=err500_sec', {method: 'POST', body: 'x'}).then(r => r.text()),
+        fetch('/api/net-fail?token=drop_sec').then(r => r.text())
+    ]).then(() => 'done')""")
+    failed_list = eventually(lambda: (lambda r: r if len(r["requests"]) == 4 and all(x.get("state") != "pending" for x in r["requests"]) else None)(
+        value(client.tool("page_network", tabId=net_tab, failedOnly=True))))
+    failed_reqs = failed_list["requests"]
+    failed_serialized = json.dumps(failed_list)
+    failed_writes = value(client.tool("page_network", tabId=net_tab, failedOnly=True, writesOnly=True, resourceTypes=["fetch"]))["requests"]
+    ok_row = next(r for r in value(client.tool("page_network", tabId=net_tab))["requests"] if "/api/net-ok?token=" in r["url"])
+    ok_detail = value(client.tool("page_network", tabId=net_tab, id=ok_row["id"]))
+    check("page_network failedOnly keeps 4xx, 5xx, redirect-to-404 and network errors while excluding 200 and redirects",
+          failed_list.get("count") == 4
+          and any("/api/net-404?token=…" in r["url"] and r.get("status") == "404" for r in failed_reqs)
+          and any("/api/net-404?from=redir&token=…" in r["url"] and r.get("status") == "302 → 404" for r in failed_reqs)
+          and any("/api/net-500?token=…" in r["url"] and r.get("method") == "POST" and r.get("status") == "500" for r in failed_reqs)
+          and any("/api/net-fail?token=…" in r["url"] and r.get("state") == "failed" for r in failed_reqs)
+          and not any("/api/net-ok" in r["url"] or "/api/net-redir-only" in r["url"] for r in failed_reqs)
+          and all(s not in failed_serialized for s in ("nf_sec", "r404_sec", "redir_404_sec", "err500_sec", "drop_sec"))
+          and len(failed_writes) == 1 and "/api/net-500" in failed_writes[0]["url"]
+          and ok_detail.get("id") == ok_row["id"] and ok_detail.get("status") == "200" and "ok_sec" not in json.dumps(ok_detail),
+          {"failed": failed_list, "writes": failed_writes, "ok_detail": ok_detail})
 
     # With page_evaluate off a body is refused: redaction goes by field name and can't know every private field. id
     # alone still gives headers, redirects and timing.

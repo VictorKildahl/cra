@@ -644,6 +644,7 @@ final class MCPPage {
             }
             return try MCPCDP.content(try await networkList(
                 writesOnly: arguments["writesOnly"] as? Bool == true,
+                failedOnly: arguments["failedOnly"] as? Bool == true,
                 resourceTypes: arguments["resourceTypes"] as? [String],
                 clear: arguments["clear"] as? Bool == true,
                 cdp: cdp
@@ -1630,9 +1631,9 @@ final class MCPPage {
         networkLog.recordEvent(method: method, params: object)
     }
 
-    private func networkList(writesOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
+    private func networkList(writesOnly: Bool, failedOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
         let started = try await enableNetworkCapture(cdp)
-        return networkLog.list(writesOnly: writesOnly, resourceTypes: resourceTypes, clear: clear,
+        return networkLog.list(writesOnly: writesOnly, failedOnly: failedOnly, resourceTypes: resourceTypes, clear: clear,
                                note: MCPNetworkLog.listNote(startedOnThisCall: started))
     }
 

@@ -401,8 +401,14 @@ could have crossed the other snapshot's cutoff. `changes=false` skips it.
   overhead). `page_navigate` with `captureNetwork=true` starts capture before navigating if it is
   not already running, while omitting it or passing `false` preserves the current capture state.
   When capture was already started via `tab_open` or `page_navigate`, the first `page_network`
-  list omits the "Capture started" note. `writesOnly`, `resourceTypes` (case-insensitive CDP `ResourceType`), and `clear`
-  narrow and reset it. Pass `id` alone for redacted headers (sensitive and non-allowlisted
+  list omits the "Capture started" note. The list includes only requests matching all supplied
+  filters: `writesOnly`, `failedOnly` and `resourceTypes` (case-insensitive CDP `ResourceType`).
+  `failedOnly` matches network failures and final HTTP 4xx/5xx responses. For example, `302 → 404`
+  matches and `302 → 200` does not. Pending, canceled and redirect-only requests are excluded by
+  this filter. Filtering preserves the log for later `id` lookups. With `clear=true`, the response
+  still contains only matching requests, but Cra then clears the entire log, including requests
+  that did not match. Pass `id` alone (not with `writesOnly`, `failedOnly`, `clear` or
+  `resourceTypes`) for redacted headers (sensitive and non-allowlisted
   headers keep their lowercase name with value `…`; URL-bearing headers and credentials are
   scrubbed), redirect chain, timing (`durationMs`, `ttfbMs`), and redacted initiator; opt in with
   `body=true` for bounded (16 KB), credential-redacted UTF-8 text request/response bodies, only
