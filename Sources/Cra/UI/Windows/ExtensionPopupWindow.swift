@@ -700,8 +700,8 @@ private final class TrafficLight: NSView {
 
 /// An extension's popup page when there is no page for Chrome's real popup to attach to
 /// (no tab open, or no DevTools pipe): the same frame as ExtensionPopupWindow around a
-/// Cra browser on the popup URL, sized to its content within the available screen space,
-/// following it as it changes and closing when it loses focus.
+/// Cra browser on the popup URL, sized the way Chrome sizes popups (the page's own size,
+/// 25×25 to 800×600, and within the screen), following it as it changes and closing when it loses focus.
 @MainActor
 final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency CraBrowserDelegate {
     private struct LayoutKey: Hashable, Codable {
@@ -739,6 +739,9 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private static var current: ExtensionPageWindow?
     static var shown: ExtensionPageWindow? { current?.isVisible == true ? current : nil }
     nonisolated static let minSize = NSSize(width: 25, height: 25)
+    /// Chrome's limit for an extension popup's page, which Chrome's own popup over a tab keeps too: the same
+    /// extension opens at the same size with or without a tab.
+    nonisolated static let maxSize = NSSize(width: 800, height: 600)
 
     private unowned let app: AppDelegate
     private weak var owner: NSWindow?
@@ -934,21 +937,21 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
         return NSRect(x: 0, y: 0, width: frame.width, height: max(0, frame.height - top))
     }
 
-    /// Fit to the display, not a single size shared by all extensions. Keep the attached
-    /// popover below its arrow; the titled window can move up to remain fully on screen.
-    private var pageLimit: NSSize? {
-        guard let visible = (ExtensionPopupWindow.screen(at: anchor) ?? screen ?? NSScreen.main)?.visibleFrame else { return nil }
+    /// Chrome's 800x600, and within the display: keep the attached popover below its arrow;
+    /// the titled window can move up to remain fully on screen.
+    private var pageLimit: NSSize {
+        guard let visible = (ExtensionPopupWindow.screen(at: anchor) ?? screen ?? NSScreen.main)?.visibleFrame else { return Self.maxSize }
         let margin = ExtensionPopover.screenMargin
         let chrome = style == .popover ? ExtensionPopover.arrowHeight : ExtensionPopupWindow.titleBarHeight
         let top = style == .popover ? min(anchor.y, visible.maxY) : visible.maxY
-        return NSSize(width: max(Self.minSize.width, floor(visible.width - 2 * margin)),
-                      height: max(Self.minSize.height, floor(top - visible.minY - margin - chrome)))
+        return NSSize(width: min(Self.maxSize.width, max(Self.minSize.width, floor(visible.width - 2 * margin))),
+                      height: min(Self.maxSize.height, max(Self.minSize.height, floor(top - visible.minY - margin - chrome))))
     }
 
     private func fittedPageSize(_ size: NSSize) -> NSSize {
         let limit = pageLimit
-        return NSSize(width: max(Self.minSize.width, min(size.width, limit?.width ?? size.width)),
-                      height: max(Self.minSize.height, min(size.height, limit?.height ?? size.height)))
+        return NSSize(width: max(Self.minSize.width, min(size.width, limit.width)),
+                      height: max(Self.minSize.height, min(size.height, limit.height)))
     }
 
     /// The window around a page of `page` size: Arc's hanging from its top-right, or the popover on its button.
@@ -985,7 +988,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Cra
     private func measure() {
         guard let b = browser, !closing, !measuring, resizeMotion == nil else { return }
         measuring = true
-        let script = Self.measureScript(maxWidth: Int(pageLimit?.width ?? 10_000))
+        let script = Self.measureScript(maxWidth: Int(pageLimit.width))
         let params = String(decoding: (try? JSONSerialization.data(withJSONObject: ["expression": script, "returnByValue": true])) ?? Data(), as: UTF8.self)
         b.sendDevToolsMethod("Runtime.evaluate", params: params) { [weak self] result, _ in
             DispatchQueue.main.async { self?.receiveMeasurement(result) }

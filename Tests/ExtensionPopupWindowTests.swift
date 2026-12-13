@@ -634,24 +634,25 @@ enum ExtensionPopupWindowTests {
             popup.receiveMeasurement(String(decoding: data, as: UTF8.self))
         }
 
-        // A wide popup must not retain the old 800 x 600 ceiling on a display that fits it.
+        // A wide popup keeps Chrome's 800 x 600 ceiling, as Chrome's popup over a tab does, and fits the display.
         let (wide, wideBrowser) = open(profilePath: "wide-profile")
         let requestedWidth = 1_000
         let requestedHeight = 750
-        let expectedWidth = min(CGFloat(requestedWidth), floor(visible.width - 8))
-        let expectedHeight = min(CGFloat(requestedHeight), floor(visible.height - 4 - ExtensionPopupFrame.titleBarHeight))
+        let expectedWidth = min(800, floor(visible.width - 8))
+        let expectedHeight = min(600, floor(visible.height - 4 - ExtensionPopupFrame.titleBarHeight))
         try sample(wide, wideBrowser, width: requestedWidth, height: requestedHeight, signature: "wide", startup: "wide")
         expect(wide.frame.width == expectedWidth && wide.frame.height == expectedHeight + ExtensionPopupFrame.titleBarHeight,
-               "a wide extension uses its content size, bounded by the current display rather than 800x600")
+               "a wide extension is held to Chrome's 800x600 and the display (\(wide.frame.size))")
         try sample(wide, wideBrowser, width: 10_000, height: 10_000, signature: "oversized", startup: "oversized")
         Thread.sleep(forTimeInterval: 0.06)
         try sample(wide, wideBrowser, width: 10_000, height: 10_000, signature: "oversized", startup: "oversized")
         let boundsDeadline = Date(timeIntervalSinceNow: 1)
-        while wide.frame.width != floor(visible.width - 8) && Date() < boundsDeadline {
+        while wide.frame.width != expectedWidth && Date() < boundsDeadline {
             RunLoop.current.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
         }
-        expect(visible.contains(wide.frame) && wide.frame.width == floor(visible.width - 8),
-               "late content can expand but the window still fits on the display")
+        expect(visible.contains(wide.frame) && wide.frame.width == expectedWidth
+               && wide.frame.height == expectedHeight + ExtensionPopupFrame.titleBarHeight,
+               "late content can grow but stays within 800x600 and on the display (\(wide.frame.size))")
         wide.close()
 
         let (cold, coldBrowser) = open()
