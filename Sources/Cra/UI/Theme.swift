@@ -358,7 +358,7 @@ struct SpaceBackground: View {
 
     /// Approximate the material over a neutral dark surface when previewing a
     /// Space without letting the outgoing page tint the floating sidebar.
-    static func opaquePreview(_ palette: SpacePalette) -> [NSColor] {
+    static func opaquePreview(_ palette: SpacePalette, emptyDestination: Bool) -> [NSColor] {
         let ground: Double
         if palette.glass {
             ground = SidebarGlass.ground(dark: !palette.lightMaterial)
@@ -367,7 +367,11 @@ struct SpaceBackground: View {
         } else if palette.solid {
             let shade = palette.darkGradient ? SidebarBackdrop.solidActiveDarkGradient
                 : palette.macOSDark && palette.oneColour ? .solidActiveDarkOneColour : .solidActive
-            let neutral = 0.18
+            // An empty dark Space has no bright page under the floating panel.
+            // Use the calibrated dark ground as the neutral reference instead of
+            // making the preview brighter than the blur it hands off to.
+            let neutral = emptyDestination && palette.macOSDark
+                ? SidebarBackdrop.solidInactiveDark.liftTop : 0.18
             ground = shade.liftTop + (1 - shade.liftTop) * (1 - shade.dim) * neutral
         } else {
             // The dark floating material's measured black offset plus its
@@ -615,7 +619,7 @@ final class PagedGradientView: NSView {
                 // Composite against a neutral approximation of the material,
                 // rather than displaying the raw, fully saturated tint.
                 let origin = SpaceBackground.samples(palettes[index])
-                let destination = SpaceBackground.opaquePreview(palettes[neighbor])
+                let destination = SpaceBackground.opaquePreview(palettes[neighbor], emptyDestination: !hasLivePage(in: ids[neighbor]))
                 let progress = min(1, abs(Double(swipe)))
                 target = zip(origin, destination).map { Self.mix($0, $1, progress).cgColor }
             }
