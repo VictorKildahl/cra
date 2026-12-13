@@ -1684,35 +1684,49 @@ final class MCPPage {
         let expression = """
         (() => {
           const a = \(literal);
-          if (document.readyState !== 'complete' || a.url && location.href !== a.url || a.text && !document.body?.innerText.includes(a.text)) return false;
-          if (!a.selector) return true;
-          const n = document.querySelector(a.selector), state = a.state || 'visible';
-          if (state === 'attached') return !!n;
-          if (state === 'detached') return !n;
-          let visible = !!n && !!n.getClientRects().length;
-          for (let p = n; p && visible; p = p.parentElement) { const s=getComputedStyle(p); visible=s.visibility==='visible' && Number(s.opacity)!==0; }
-          return state === 'hidden' ? !visible : visible;
+          if (document.readyState !== 'complete') return 'readyState';
+          if (a.url && location.href !== a.url) return 'url';
+          if (a.text && !document.body?.innerText.includes(a.text)) return 'text';
+          if (!a.selector) return 'matched';
+          function selectorMatches() {
+            const n = document.querySelector(a.selector), state = a.state || 'visible';
+            if (state === 'attached') return !!n;
+            if (state === 'detached') return !n;
+            let visible = !!n && !!n.getClientRects().length;
+            for (let p = n; p && visible; p = p.parentElement) { const s=getComputedStyle(p); visible=s.visibility==='visible' && Number(s.opacity)!==0; }
+            return state === 'hidden' ? !visible : visible;
+          }
+          return selectorMatches() ? 'matched' : 'selector';
         })()
         """
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .milliseconds((arguments["timeoutMs"] as? Int) ?? 10000))
+        enum Unmet: String { case navigation, readyState, url, text, selector, unavailable }
+        var unmet = Unmet.navigation
         repeat {
             try cdp.check()
             do {
                 let current = try await cdp.frame()
                 let navigationReady = pendingNavigation.map { current["loaderId"] as? String != $0.document || current["url"] as? String != $0.url } ?? true
-                if navigationReady, try await cdp.inspect(expression) as? Bool == true {
-                    pendingNavigation = nil
-                    return try MCPCDP.content(["status": "matched"])
+                if navigationReady {
+                    let observation = try await cdp.inspect(expression) as? String
+                    if observation == "matched" { return try MCPCDP.content(["status": "matched"]) }
+                    unmet = observation.flatMap(Unmet.init(rawValue:)) ?? .unavailable
+                } else {
+                    unmet = .navigation
                 }
             } catch {
                 // Read-only observation may race a navigation; never retry a mutating command.
                 let changing = ["Cannot find context", "Execution context was destroyed", "Cannot find default execution context", "Cannot find frame", "Main document unavailable"]
                 guard changing.contains(where: error.localizedDescription.contains) else { throw error }
+                // The previous observation may belong to a different document.
+                unmet = .unavailable
             }
             if clock.now >= deadline { break }
             try await Task.sleep(for: .milliseconds(100))
         } while clock.now < deadline
-        throw MCPCDP.Failure(message: "Wait timed out; the requested page condition was not observed.")
+        var result = MCPProtocol.content("Wait timed out; the requested page condition was not observed.", failed: true)
+        result["structuredContent"] = ["wait": ["unmet": unmet.rawValue]]
+        return result
     }
 }
