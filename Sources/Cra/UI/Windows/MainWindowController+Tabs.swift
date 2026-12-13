@@ -299,6 +299,35 @@ extension MainWindowController {
         store.deleteFolder(id, closing: closing)
     }
 
+    func clearToday(_ spaceID: UUID? = nil, fromSidebar: Bool = false) {
+        let sid = spaceID ?? focusedSpaceID
+        let tabs = store.todayClearing(sid, playing: sidebarUI.audibleTabIDs, windowID: windowID)
+        guard !tabs.isEmpty else { return }
+        // The last press can now close the page on screen. Give it the same "Leave site?"
+        // protection as the tab's own close button, without changing bulk Clear.
+        if tabs.count == 1, let last = tabs.first, last == selectedTabID,
+           askPagesBeforeClosing([last], then: { window in
+               guard window.store.todayClearing(sid, playing: window.sidebarUI.audibleTabIDs, windowID: window.windowID) == [last] else { return }
+               window.store.clearToday(sid, playing: window.sidebarUI.audibleTabIDs, windowID: window.windowID)
+               if fromSidebar { window.focusChromeAfterSidebarClear() }
+           }) { return }
+        store.clearToday(sid, playing: sidebarUI.audibleTabIDs, windowID: windowID)
+        if fromSidebar { focusChromeAfterSidebarClear() }
+    }
+
+    /// The click was on browser UI, so the page must not get the next ⌘Z just because
+    /// Clear left it visible. A normal click back in the page gives it its keys again.
+    private func focusChromeAfterSidebarClear() {
+        guard let window else { return }
+        // Clear can reveal a different page (such as the last-used pinned tab). Lay
+        // that page out now without giving it focus, before the store observer does it.
+        if selectedTabID != browsers.visibleTabID { refresh(focusPageOnSelectionChange: false) }
+        embedFocusTab = nil
+        // The floating sidebar need not take key, and the renderer can be in a child window.
+        if window.isVisible, NSApp.isActive, !window.isKeyWindow { window.makeKey() }
+        window.makeFirstResponder(nil)
+    }
+
     /// The row's ✕ on a tab it archives (#944): its page is asked first, as for ⌘W.
     func archiveTabAsking(_ id: UUID) {
         let pages = app.runtime(for: id) == nil ? [] : [id]
@@ -668,7 +697,7 @@ extension MainWindowController {
         // clearable Today row: AppKit checks every row on each menu check, at any sidebar size.
         let count = store.visibleTabCount(in: focusedSpaceID, upTo: 2, window: windowID, including: selectedTabID)
         return TabsMenu.Facts(selection: selection, tabs: count,
-                              clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs),
+                              clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs, windowID: windowID),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
                               littleWindowInFront: littleWindowInFront, makingSpace: sidebarUI.spaceCreation != nil,

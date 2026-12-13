@@ -773,6 +773,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
+        sidebarActions.clearToday = { [weak self] space in self?.clearToday(space, fromSidebar: true) }
         sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }

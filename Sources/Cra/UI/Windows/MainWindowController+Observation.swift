@@ -58,7 +58,9 @@ extension MainWindowController {
         shell.loadingIndicator.powerSaving = saving
     }
 
-    func refresh() {
+    func refresh() { refresh(focusPageOnSelectionChange: true) }
+
+    func refresh(focusPageOnSelectionChange: Bool) {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
         let space = focusedSpace
@@ -156,7 +158,8 @@ extension MainWindowController {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
             let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
                                                                     alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
-            browsers.show(live, focused: liveFocus, focus: !commandBar.isOpen, autoPictureInPicture: autoPiP)
+            browsers.show(live, focused: liveFocus, focus: focusPageOnSelectionChange && !commandBar.isOpen,
+                          autoPictureInPicture: autoPiP)
         } else if pagesShownForSpace != focusedSpaceID {
             browsers.spaceChanged(to: focusedSpaceID)
         }

@@ -243,6 +243,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         return line.debugClearLook(hover: hover)
     }
 
+    static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear() ?? false
+    }
+
     /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
     private static func shownList(ui: SidebarUIState) -> SpaceListView? {
         all.allObjects.first { $0.ui === ui && $0.window != nil && $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }

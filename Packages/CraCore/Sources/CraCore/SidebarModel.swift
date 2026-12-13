@@ -530,9 +530,12 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// the command bar suggests it on that profile only. nil for a tab closed in a space, and for a Little Window's
     /// page archived before Cra kept it, which is suggested everywhere as before.
     public var sourceProfile: String? = nil
+    /// A single Clear invocation. Undo restores its surviving entries together.
+    public var clearBatchID: UUID? = nil
 
     public init(archivedAt: Date, reason: ArchiveReason, sourceSpaceID: UUID?, wasPinned: Bool, item: SidebarItem,
-                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil) {
+                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil,
+                clearBatchID: UUID? = nil) {
         self.archivedAt = archivedAt
         self.reason = reason
         self.sourceSpaceID = sourceSpaceID
@@ -542,6 +545,7 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
         self.sourceFolderID = sourceFolderID
         self.sourceIndex = sourceIndex
         self.sourceProfile = sourceProfile
+        self.clearBatchID = clearBatchID
     }
 }
 
