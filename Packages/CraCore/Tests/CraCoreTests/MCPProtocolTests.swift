@@ -57,6 +57,17 @@ struct MCPProtocolTests {
         #expect(properties["ref"]?["maxLength"] as? Int == 100)
         #expect(properties["ref"]?["description"] as? String != nil)
         #expect(properties["offset"]?["type"] as? String == "integer")
+        #expect(properties["selector"]?["type"] as? String == "string")
+        #expect(properties["selector"]?["maxLength"] as? Int == 2048)
+        #expect(properties["selector"]?["description"] as? String != nil)
+        #expect(MCPProtocol.validate(name: "page_read", arguments: ["tabId": "id", "selector": "#article"]))
+        #expect(MCPProtocol.validate(name: "page_read", arguments: ["tabId": "id", "selector": "#article", "offset": 20_000]))
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "ref": "e-1", "selector": "#article"]) == "Give one target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "ref": "e-1", "selector": "#article", "offset": 0]) == "Give one target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "selector": ""]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "selector": String(repeating: "a", count: 2049)]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "selector": "a" + String(repeating: "é", count: 1024)]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_read", arguments: ["tabId": "id", "selector": 42]) == "selector must be a string.")
     }
 
     /// Two agents, each with windowless pages: a page is its connection's alone (only it lists and closes it), so

@@ -204,7 +204,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
-| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
+| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it, and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
@@ -258,6 +258,18 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+`page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
+to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
+its paginated `innerText` (keeping UTF-16 `offset`, `nextOffset`, truncation, and document-change
+checks) and up to 50 visible HTML links inside it (including the root element when it is an
+`<a href>`). Invalid selectors, zero or multiple matches, non-HTML/non-container targets, hidden
+or non-rendered roots (such as `display: none`, `display: contents`, `visibility: hidden`,
+`opacity: 0`, `content-visibility: hidden`, closed `<details>`, or unslotted shadow light DOM),
+editable fields, elements inside editable fields, and containers holding editable fields (`input`,
+`textarea`, `select`, or `contenteditable`) are refused rather than falling back to the whole
+page. Hidden links inside a matched container are skipped so `innerText` never degrades to
+`textContent`.
 
 `page_read` with `ref` reads only text added to a main-document textarea or plain-text
 contenteditable field since the agent first touched it in this tab's current document
