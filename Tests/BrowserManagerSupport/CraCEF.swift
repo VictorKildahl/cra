@@ -90,10 +90,12 @@ open class CraBrowser {
 
     /// An extension's page made as a side panel's is, no tab to its extension (#265; the page window that stands in
     /// for a popup, #1378).
+    public static var extensionPageCreated: ((CraBrowser) -> Void)?
     public private(set) var isExtensionSidePanel = false
     public convenience init(frame: NSRect, extensionSidePanelURL url: String, delegate: CraBrowserDelegate?, profilePath: String?) {
         self.init(frame: frame, url: url, delegate: delegate, incognito: false, profilePath: profilePath)
         isExtensionSidePanel = true
+        Self.extensionPageCreated?(self)
     }
 
     /// A page made ahead for the next tab (SparePages); `takenURL` is what the tab that took it loads.

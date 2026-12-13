@@ -10,5 +10,5 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$
   -Xlinker -rpath -Xlinker @executable_path \
   Sources/Cra/UI/Windows/ExtensionPopupWindow.swift Packages/CraCore/Sources/CraCore/ExtensionPopupFrame.swift Packages/CraCore/Sources/CraCore/ExtensionPopupFocus.swift Packages/CraCore/Sources/CraCore/ExtensionPopover.swift Tests/ExtensionPopupWindowTests.swift \
   -o "$TEST_DIR/popup-window-tests"
-"$TEST_DIR/popup-window-tests"
+env -u CRA_DATA_DIR CRA_POPUP_TEST_DATA_DIR="$TEST_DIR" "$TEST_DIR/popup-window-tests"
 [ -z "${CRA_TEST_KEEP:-}" ] || cp "$TEST_DIR/popup-window-tests" "$CRA_TEST_KEEP/"

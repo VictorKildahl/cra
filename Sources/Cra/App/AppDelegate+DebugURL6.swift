@@ -14,6 +14,12 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        if let id = dict["extensionToolbarClick"], let w = main.window,
+           let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView,
+           let frame = bar.extensionButtonFrameOnScreen(id) {
+            TestGesture.click(at: w.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY)), in: w)
+            return true
+        }
         if let id = dict["extensionAction"] { main.runExtensionAction(id); return true }
         // pinnedButtons=<label>: the focused bar's pinned extensions, on or dimmed (a WebKit page dims those without a popup).
         if let label = dict["pinnedButtons"] {

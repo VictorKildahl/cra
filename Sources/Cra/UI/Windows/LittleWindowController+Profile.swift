@@ -88,7 +88,7 @@ extension LittleWindowController {
     /// Runs extension `id` on this window's page, as its row in a normal window's menu does; its popup hangs under
     /// the puzzle piece, right edges aligned.
     private func runExtension(_ id: String) {
-        guard let window else { return }
+        guard let window, !ExtensionPageWindow.closeIfShowing(id: id, owner: window) else { return }
         let profile = pageProfileDirectory, incognito = isIncognito
         let available = ExtensionStore.shared.entries.filter { $0.isInstalled(inProfile: profile) }.map {
             ExtensionLaunch.Extension(id: $0.extensionID, popupPath: $0.popupPath, optionsPath: $0.optionsPath,
@@ -101,7 +101,7 @@ extension LittleWindowController {
             switch launch {
             case .nothing, .runAction: break
             case .popupWindow(let url):
-                ExtensionPageWindow.open(url: url, anchor: anchor, app: app, profilePath: ExtensionStore.profilePath(profile))
+                ExtensionPageWindow.open(url: url, anchor: anchor, app: app, owner: window, profilePath: ExtensionStore.profilePath(profile))
             case .openTab(let url): app.openInNormalWindow(url)
             }
         }
