@@ -120,4 +120,42 @@ struct MCPSnapshotTests {
         let zeroEmpty = MCPSnapshotBudget(offset: 0)
         #expect(zeroEmpty.cutoff == nil && zeroEmpty.nextOffset == nil && zeroEmpty.hint == nil)
     }
+
+    @Test func customMaxElementsPaginatesToExactBoundaryAndPreservesSingularHint() {
+        var page1 = MCPSnapshotBudget(offset: 1, maxElements: 1)
+        let skipped = page1.skip()
+        #expect(skipped)
+        let first = page1.accept(rowBytes: 50)
+        let second = page1.accept(rowBytes: 50)
+        #expect(first && !second)
+        #expect(page1.cutoff == .elements)
+        #expect(page1.nextOffset == 2)
+        #expect(page1.hint?.hasPrefix("Cut off at 1 element.") == true)
+        #expect(page1.hint?.contains("offset=2") == true)
+
+        var exact = MCPSnapshotBudget(offset: 0, maxElements: 3)
+        let exactAccepted = (0..<3).filter { _ in exact.accept(rowBytes: 50) }
+        #expect(exactAccepted.count == 3)
+        #expect(exact.cutoff == nil && exact.nextOffset == nil && exact.hint == nil)
+    }
+
+    @Test func byteLimitStillAppliesUnderCustomMaxElementsAndClampsBounds() {
+        var byteCapped = MCPSnapshotBudget(offset: 0, maxElements: 10)
+        let b1 = byteCapped.accept(rowBytes: 70_000)
+        let b2 = byteCapped.accept(rowBytes: 70_000)
+        #expect(b1 && !b2)
+        #expect(byteCapped.cutoff == .bytes)
+        #expect(byteCapped.nextOffset == 1)
+        #expect(byteCapped.hint?.contains("120,000-byte limit after 1 element.") == true)
+
+        var clampedLow = MCPSnapshotBudget(offset: 0, maxElements: 0)
+        let c1 = clampedLow.accept(rowBytes: 10)
+        let c2 = clampedLow.accept(rowBytes: 10)
+        #expect(c1 && !c2)
+        #expect(clampedLow.cutoff == .elements)
+
+        var clampedHigh = MCPSnapshotBudget(offset: 0, maxElements: 999)
+        let accepted = (0..<601).filter { _ in clampedHigh.accept(rowBytes: 10) }
+        #expect(accepted.count == 600 && clampedHigh.cutoff == .elements)
+    }
 }
