@@ -57,10 +57,10 @@ delegate	MaximizeFromWebAPI	n/a: installed web apps' windows only	window.maximiz
 delegate	RestoreFromWebAPI	n/a: installed web apps' windows only	window.restore()
 delegate	SetResizableFromWebAPI	n/a: installed web apps' windows only	window.setResizable()
 delegate	GetWindowShowState	n/a: installed web apps' windows only	display-state media queries
-delegate	CanEnterFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen	requestFullscreen
-delegate	EnterFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen	requestFullscreen
-delegate	FullscreenStateChangedForTab	scenarios page-fullscreen-keyboard-lock	a page's full screen changing
-delegate	ExitFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen	exitFullscreen and Esc
+delegate	CanEnterFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen,peek-fullscreen	requestFullscreen
+delegate	EnterFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen,peek-fullscreen	requestFullscreen
+delegate	FullscreenStateChangedForTab	scenarios page-fullscreen-keyboard-lock,peek-fullscreen	a page's full screen changing
+delegate	ExitFullscreenModeForTab	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen,peek-fullscreen	exitFullscreen and Esc
 delegate	IsFullscreenForTabOrPending	scenarios page-fullscreen-keyboard-lock,little-window-fullscreen-bar	document.fullscreenElement
 delegate	GetFullscreenState	scenarios page-fullscreen-keyboard-lock	a page's full screen, as Cra shows it
 delegate	GetDisplayMode	n/a: installed web apps only (display-mode media query)	@media (display-mode)
@@ -168,7 +168,7 @@ feature	infobars	scenarios debugger-infobar	Chrome's bars over a page
 feature	extension dialogs	scenarios extension-popup-shown,extension-window-focus	an extension's popup and windows
 feature	extension popup from the extension	scenarios extension-open-popup,extension-popup-after-unlock	chrome.action.openPopup(): an extension opening its own popup (1Password's inline menu, and after it unlocks)
 feature	extension options from its popup	scenarios extension-popup-opens-options	a popup's Settings opening the options page as a tab (chrome.runtime.openOptionsPage, tabs.create)
-feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,page-pointer-lock,little-window-fullscreen	Chrome's exclusive-access notice for a page's full screen, pointer lock and keyboard lock, as Arc's toast
+feature	full screen and pointer notices	scenarios page-fullscreen-keyboard-lock,page-pointer-lock,little-window-fullscreen,peek-fullscreen	Chrome's exclusive-access notice for a page's full screen, pointer lock and keyboard lock, as Arc's toast
 feature	file drop	scenarios extension-crx-drop	a file from the Finder let go on a page (a .crx on chrome://extensions)
 feature	page canvas before the first frame	scenarios page-pre-frame-canvas	a new page, a Peek or a site moving to another process before it draws: Arc's black (websites dark) or white, never Chromium's white or Chrome's grey
 feature	Leave site? on close	scenarios tab-leave-site,tab-leave-site-handoff,peek-leave-site,quit-leave-site,site-saves-on-close	a page with a beforeunload that asks, closed by the user: a tab asks "Leave site?" before it closes and Cancel keeps it, a Peek asks once it has closed and Cancel brings it back, as in Arc; quitting asks and Cancel stops the quit (#944); its beforeunload and unload run either way (#705)

@@ -216,6 +216,7 @@ extension MainWindowController {
         (self.window as? CraWindow)?.fullScreenChanged()
         // Asked to close (#1238): it closes all the same.
         if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
+        drainAfterFullScreen()
     }
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
@@ -238,6 +239,7 @@ extension MainWindowController {
         shell.needsLayout = true
         // Out of full screen to close (#1238): now it closes, after AppKit has finished with the way out.
         if leavingFullScreenToClose { DispatchQueue.main.async { [weak self] in self?.closeAfterLeavingFullScreen() } }
+        drainAfterFullScreen()
     }
 
     /// The sidebar header's toggle, the card and the glass follow WindowFullscreenLayout, which reads the style mask
@@ -805,6 +807,10 @@ extension MainWindowController {
     /// The window got to full screen: what was to happen there happens.
     private func runAfterFullScreen() {
         fullScreenEntry.ended()
+        drainAfterFullScreen()
+    }
+
+    private func drainAfterFullScreen() {
         let then = afterFullScreen
         afterFullScreen = nil
         then?()

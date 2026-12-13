@@ -1626,6 +1626,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func browserManager(fullscreen: Bool, tabID: UUID) {
         guard let window else { return }
+        if fullScreenTransitioning {
+            let earlier = afterFullScreen
+            afterFullScreen = { [weak self] in
+                earlier?()
+                self?.browserManager(fullscreen: fullscreen, tabID: tabID)
+            }
+            return
+        }
         // A sidebar that came out over the page's full screen goes home when the shown one comes back (#315).
         if !fullscreen, sidebarVisible { floatingSidebar?.hide(animated: false) }
         shell.contentFullscreen = fullscreen
@@ -1636,7 +1644,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             pendingNoticeToast = nil
         }
         let step = pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
-                                             closing: isTornDown || isPutAway)
+                                             closing: isTornDown || isPutAway || leavingFullScreenToClose)
         // Arc's "To exit full screen, press ⎋.", only when the page takes the window full screen with it: none in a
         // window the user had made full screen (#1373). Cra takes a page full screen itself (cra-fullscreen-status.patch),
         // so Chrome's own notice for it never comes; it shows once the window is full screen.

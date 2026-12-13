@@ -497,6 +497,8 @@ extension LittleWindowController {
             parent.showToast("Cannot Add New Pane")
             return
         }
+        let wasFullscreen = pageFullscreen
+        pageFullscreen = false
         closePopup()
         commandBar.close()
         let sid = store.spaceID(ofItem: source) ?? parent.focusedSpaceID
@@ -510,5 +512,9 @@ extension LittleWindowController {
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
         movePage(b, to: tab.id, in: parent)
         parent.joinSplit(tab.id, with: partner)
+        if wasFullscreen {
+            parent.refresh()
+            parent.browsers.syncAdoptedFullscreen(for: tab.id)
+        }
     }
 }

@@ -2840,6 +2840,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
+    /// Syncs an adopted live page's element full screen into this window (#1642).
+    func syncAdoptedFullscreen(for tabID: UUID) {
+        guard let rt = runtimes[tabID],
+              AdoptedPageFullscreen.shouldSync(inPageFullscreen: true, isWebKit: rt.browser is WebKitBrowser) else { return }
+        browser(rt.browser, didChangeFullscreen: true)
+    }
+
     /// Each tab's notices from Chrome (full screen, pointer and keyboard locks): ExclusiveAccessNotices.
     private var exclusiveAccessNotices: [UUID: ExclusiveAccessNotices] = [:]
 

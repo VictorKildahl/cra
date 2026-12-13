@@ -3425,6 +3425,12 @@
 #1620  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anIncognitoTabsRowButtonsTakeTheAppsAppearance  c8403357eee4
 #1620  iOS/CraUITests/PageUnderBarTests.swift::testAnIncognitoTabsRowButtonsKeepTheRowsInk  2fcec09d1940
 #1640  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
+#1642  Packages/CraCore/Tests/CraCoreTests/PeekFullscreenTests.swift::adoptedPageFullscreenSkipsWebKitAndNonFullscreen  85c36d13620c
+#1642  Packages/CraCore/Tests/CraCoreTests/PeekFullscreenTests.swift::littleWindowKeepsOwnFullscreenBehaviour  d2c8a770736e
+#1642  Packages/CraCore/Tests/CraCoreTests/PeekFullscreenTests.swift::peekEnteringFullscreenPromotesOnlyWhenOpenWithPage  ce2f5259e4b9
+#1642  Packages/CraCore/Tests/CraCoreTests/PeekFullscreenTests.swift::peekLeavingFullscreenResetsOnly  4d54c5fe6a68
+#1642  Tests/BrowserManagerLifecycleTests.swift::adoptedFullscreenCase  2620c6450c01
+#1642  Tests/Scenarios/peek-fullscreen.scenario  a3048840794b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -278,10 +278,73 @@ enum BrowserManagerLifecycleTests {
         manager.closeAll()
     }
 
+    // promise: #1642
+    @MainActor
+    private static func adoptedFullscreenCase() {
+        let store = SidebarStore()
+        let pane = NSView()
+        let container = NSView()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: container)
+        manager.paneHost = { _ in pane }
+        let observer = Observer()
+        manager.delegate = observer
+
+        // 1. Default setting (fullscreenVideosOwnSpace off): adopted fullscreen page enters window fullscreen and exits cleanly.
+        store.settings.fullscreenVideosOwnSpace = false
+        let windowTab = store.createTab(url: "https://example.test/peek-video").id
+        let windowPage = CraBrowser(frame: .zero, url: "https://example.test/peek-video", delegate: nil, incognito: false, profilePath: nil)
+        manager.adopt(windowPage, for: windowTab, from: "a Peek's")
+        manager.show(windowTab, focus: false)
+        manager.syncAdoptedFullscreen(for: windowTab)
+        expect(observer.fullscreenChanges.count == 1 && observer.fullscreenChanges.last.map { $0.fullscreen && $0.tab == windowTab } == true,
+               "adopted fullscreen page enters window fullscreen when fullscreenVideosOwnSpace is off")
+        expect(observer.videoSpaces.isEmpty, "no separate video Space opens when fullscreenVideosOwnSpace is off")
+
+        manager.browser(windowPage, didChangeFullscreen: false)
+        expect(observer.fullscreenChanges.count == 2 && observer.fullscreenChanges.last.map { !$0.fullscreen && $0.tab == windowTab } == true,
+               "subsequent fullscreen exit reaches the window")
+
+        // 2. fullscreenVideosOwnSpace on: adopted fullscreen page opens a VideoSpaceWindow and exits cleanly back into its pane.
+        store.settings.fullscreenVideosOwnSpace = true
+        let spaceTab = store.createTab(url: "https://example.test/peek-space").id
+        let spacePage = CraBrowser(frame: .zero, url: "https://example.test/peek-space", delegate: nil, incognito: false, profilePath: nil)
+        manager.adopt(spacePage, for: spaceTab, from: "a Peek's")
+        manager.show(spaceTab, focus: false)
+        manager.syncAdoptedFullscreen(for: spaceTab)
+        expect(observer.videoSpaces.count == 1 && observer.videoSpaces.last.map { $0.opens && $0.tab == spaceTab } == true,
+               "adopted fullscreen page opens its own Space when fullscreenVideosOwnSpace is on")
+        expect(spacePage.containerView.superview === observer.videoSpaceHost, "adopted page moves into its video Space host")
+        expect(observer.fullscreenChanges.count == 2, "window fullscreen does not change when opening a video Space")
+
+        manager.browser(spacePage, didChangeFullscreen: false)
+        expect(observer.videoSpaces.count == 2 && observer.videoSpaces.last.map { !$0.opens && $0.tab == spaceTab && $0.pageStays } == true,
+               "exiting adopted fullscreen closes its video Space with pageStays")
+        manager.bringPageHome(spaceTab)
+        expect(spacePage.containerView.superview === pane && !spacePage.containerView.isHidden,
+               "page returns to its tab pane after exiting video Space")
+
+        // 3. WebKit pages own their native fullscreen window and are skipped.
+        let webKitTab = store.createTab(url: "https://example.test/webkit").id
+        let webKitPage = WebKitBrowser(frame: .zero, url: "https://example.test/webkit", delegate: nil, incognito: false, profilePath: nil)
+        manager.adopt(webKitPage, for: webKitTab, from: "a Peek's")
+        manager.show(webKitTab, focus: false)
+        manager.syncAdoptedFullscreen(for: webKitTab)
+        expect(observer.fullscreenChanges.count == 2 && observer.videoSpaces.count == 2,
+               "WebKit pages skip adopted fullscreen sync")
+
+        // 4. Unknown tab ID is a safe no-op.
+        manager.syncAdoptedFullscreen(for: UUID())
+        expect(observer.fullscreenChanges.count == 2 && observer.videoSpaces.count == 2,
+               "unknown tab ID skips adopted fullscreen sync")
+
+        manager.closeAll()
+    }
+
     @MainActor
     static func main() async {
         mainDocumentLoadingCase()
         fullscreenVideoOwnSpaceCase()
+        adoptedFullscreenCase()
         downloadSourceAdoptionCase()
         fullscreenTabClosedCase()
         askedPageCloseCase()

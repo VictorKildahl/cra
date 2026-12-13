@@ -859,6 +859,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// live browser goes with it, so history, scroll position and logins stay.
     func promote(to spaceID: UUID?) {
         guard let b = browser, hasPage else { return }
+        let wasFullscreen = pageFullscreen
+        pageFullscreen = false
         closeCapture()
         (b as? EaselBrowser)?.usePageLook()
         closePopup()
@@ -872,6 +874,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             movePage(b, to: tab.id, in: parent)
             parent.showWindow(nil)
             parent.window?.makeKeyAndOrderFront(nil)
+            parent.refresh()
+            if wasFullscreen { parent.browsers.syncAdoptedFullscreen(for: tab.id) }
             return
         }
         app.useNormalWindow()
@@ -879,7 +883,12 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         let wanted = spaceID ?? state.targetSpaceID
         let sid = store.space(wanted) != nil && !store.isIncognito(space: wanted) ? wanted : store.focusedSpaceID
         // Held: closing this window can make another browser window key, which changes app.main.
-        let target = alternate ?? app.useNormalWindow(forSpace: sid)
+        let target: MainWindowController
+        if isPeek, spaceID == nil, let parent = peekParent, !parent.isTornDown, !parent.isStandalone, parent.focusedSpaceID == sid {
+            target = parent
+        } else {
+            target = alternate ?? app.useNormalWindow(forSpace: sid)
+        }
         store.activeWindowID = target.windowID
         let tab = store.createTab(url: b.currentURL, title: b.currentTitle, in: sid, select: true, window: target.windowID)
         if let favicon, let key = FaviconKey.key(for: b.currentURL) { app.favicons.store(favicon, forKey: key, persist: !isIncognito) }
@@ -888,6 +897,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         target.showWindow(nil)
         target.window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        target.refresh()
+        if wasFullscreen { target.browsers.syncAdoptedFullscreen(for: tab.id) }
     }
 
     func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
@@ -928,18 +939,46 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     func browser(_ browser: CraBrowser, didChangeFullscreen fullscreen: Bool) {
-        guard let window else { return }
-        pageFullscreen = fullscreen
-        if !fullscreen { keyboardLockEscape.reset() }
-        syncFloatingBar()
-        // Only a full-screen-primary window gets a full-screen Space of its own (#277: not while it opens).
-        if fullscreen, !isPeek {
-            fullScreenHost = app.mainWindows.lazy.compactMap(\.window).first {
-                $0.styleMask.contains(.fullScreen) && $0.isOnActiveSpace && $0.screen == window.screen
+        guard browser === self.browser, let window else { return }
+        switch PeekFullscreen.action(isPeek: isPeek, fullscreen: fullscreen, hasPage: hasPage, closing: closingPeek || promoted) {
+        case .promoteAndEnterFullscreen:
+            pageFullscreen = true
+            if openingPeek {
+                openingPeek = false
+                transition?.remove()
+                transition = nil
+                window.alphaValue = 1
+                window.ignoresMouseEvents = false
+                for w in pageWindows {
+                    w.contentView?.isHidden = false
+                    w.alphaValue = 1
+                    w.ignoresMouseEvents = false
+                }
+                controls?.alphaValue = 1
             }
-            window.collectionBehavior.insert(.fullScreenPrimary)
+            promote(to: nil)
+        case .exitPageFullscreen:
+            pageFullscreen = false
+            keyboardLockEscape.reset()
+            syncFloatingBar()
+            browser.exitFullscreen()
+        case .resetOnly:
+            pageFullscreen = false
+            keyboardLockEscape.reset()
+            syncFloatingBar()
+        case .littleWindow(let fullscreen):
+            pageFullscreen = fullscreen
+            if !fullscreen { keyboardLockEscape.reset() }
+            syncFloatingBar()
+            // Only a full-screen-primary window gets a full-screen Space of its own (#277: not while it opens).
+            if fullscreen {
+                fullScreenHost = app.mainWindows.lazy.compactMap(\.window).first {
+                    $0.styleMask.contains(.fullScreen) && $0.isOnActiveSpace && $0.screen == window.screen
+                }
+                window.collectionBehavior.insert(.fullScreenPrimary)
+            }
+            if fullscreen != window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
         }
-        if fullscreen != window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
     }
 
     /// Arc's toast for what the page took (Little Arc: only the pointer, "Your cursor is hidden…").

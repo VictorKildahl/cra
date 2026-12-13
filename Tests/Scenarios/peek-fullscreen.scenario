@@ -1,0 +1,80 @@
+# promise: #1642
+# A page in a Peek calling requestFullscreen() promotes to a Today tab and enters fullscreen in its
+# browser window instead of getting stuck in fake fullscreen or turning the Peek into a full-screen window.
+# Leaving fullscreen returns the browser window to windowed (with the promoted Today tab kept), or keeps
+# an already-fullscreen browser window in fullscreen without a duplicate "To exit full screen" toast.
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=1000 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=pinned
+expect-log GET /features\.html\?n=pinned
+wait 2
+cra://action/pinTab
+wait 1
+cra://debug?activate=1
+wait 1
+cra://debug?todayOrder=before
+expect-log today order before: $
+
+# Already-fullscreen main window: Peek requestFullscreen() promotes to Today tab, stays fullscreen with no page notice toast.
+cra://debug?fullscreen=1
+wait 3
+cra://debug?windowState=userfull
+expect-log window state userfull: main0 fullscreen=1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/features.html?n=fullpeek'))","userGesture":true}
+expect-log GET /features\.html\?n=fullpeek
+wait 1.5
+cra://debug?peeks=openfull
+expect-log Cra peeks openfull: shown \S+n=fullpeek
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered fullpeek')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered fullpeek"
+wait 2
+cra://debug?peeks=afterfull
+expect-log Cra peeks afterfull: none$
+cra://debug?todayOrder=fullpromoted
+expect-log today order fullpromoted: .*n=fullpeek
+cra://debug?windowState=fullstayed
+expect-log window state fullstayed: main0 fullscreen=1
+reject-log page notice: To exit full screen
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left fullpeek')","awaitPromise":true}
+expect-log "value":"left fullpeek"
+wait 2
+cra://debug?windowState=fullafterexit
+expect-log window state fullafterexit: main0 fullscreen=1
+cra://debug?todayOrder=fullafterexit
+expect-log today order fullafterexit: .*n=fullpeek
+
+# Plain window: Peek requestFullscreen() promotes to Today tab, enters fullscreen, shows toast, and exitFullscreen() returns windowed.
+cra://debug?fullscreen=0
+wait 3
+cra://debug?windowState=plain
+expect-log window state plain: main0 fullscreen=0
+cra://debug?selectTab=n=pinned
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/features.html?n=plainpeek'))","userGesture":true}
+expect-log GET /features\.html\?n=plainpeek
+wait 1.5
+cra://debug?peeks=openplain
+expect-log Cra peeks openplain: shown \S+n=plainpeek
+cra://debug?cdp=Runtime.evaluate&target=little&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered plainpeek')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered plainpeek"
+wait 3
+cra://debug?peeks=afterplain
+expect-log Cra peeks afterplain: none$
+cra://debug?todayOrder=plainpromoted
+expect-log today order plainpromoted: .*n=plainpeek
+cra://debug?windowState=plainfull
+expect-log window state plainfull: main0 fullscreen=1
+expect-log page notice: To exit full screen, press ⎋\.$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left plainpeek')","awaitPromise":true}
+expect-log "value":"left plainpeek"
+wait 3
+cra://debug?windowState=plainleft
+expect-log window state plainleft: main0 fullscreen=0
+cra://debug?todayOrder=plainleft
+expect-log today order plainleft: .*n=plainpeek
+reject-log fault:
