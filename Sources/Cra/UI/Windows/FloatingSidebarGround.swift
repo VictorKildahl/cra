@@ -45,12 +45,18 @@ final class FloatingSidebarGround: NSView {
         CATransaction.setDisableActions(true)
         if let backdrop {
             let live = backdrop.source == .blur
+            // A reused panel can reach the screen before its behind-window capture
+            // produces a frame. Keep an opaque, dark base underneath that capture,
+            // not a cover above it: a live capture still draws unchanged. This
+            // calibrated ground is not used by the Translucent sidebar.
+            layer?.backgroundColor = live ? NSColor(white: 0.05, alpha: 1).cgColor : nil
             if let capture, live != (capture.superlayer != nil) {
                 if live { layer?.insertSublayer(capture, at: 0) } else { capture.removeFromSuperlayer() }
             }
             dim.opacity = Float(backdrop.dim)
             lift.backgroundColor = NSColor(white: 1, alpha: backdrop.liftTop).cgColor
         } else {
+            layer?.backgroundColor = nil
             capture?.removeFromSuperlayer()
         }
         CATransaction.commit()
