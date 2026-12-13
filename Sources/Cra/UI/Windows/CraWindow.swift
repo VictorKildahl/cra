@@ -185,6 +185,8 @@ final class CraWindow: NSWindow {
         // sees it, and the page would make it Escape before the menu's Stop Loading.
         if event.type == .keyDown, AgentPill.isTakeOverKey(event),
            (windowController as? MainWindowController)?.takeOverFromAgent() == true { return }
+        // The open tab switcher (⌃Tab held) has every key, a page's too, which reach here past the app's monitors (#1611).
+        if event.type == .keyDown, (windowController as? MainWindowController)?.tabSwitcher.takesKey(event) == true { return }
         // ⌥⌘⌫ in the home page's search deletes the selected visited page, as the ⌘T bar's panel does (#779): the field
         // editor never turns it into a command.
         if event.type == .keyDown, SuggestionDeletion.isShortcut(keyCode: event.keyCode, modifiers: event.modifierFlags.rawValue),

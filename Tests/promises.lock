@@ -3411,6 +3411,7 @@
 #1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleStaysRegular  a4cf24108a3f
 #1607  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  f4cd05e04eb7
 #1611  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theArrowsMoveEitherWayAsInArc  2dbf7f84c8a2
+#1611  Tests/Scenarios/tab-switcher-arrows-page.scenario  470365ac8ccd
 #1611  Tests/Scenarios/tab-switcher-arrows.scenario  59940dae0163
 #1617  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theSummaryKeepsTheAppsOwnStatusBarText  7da694268d10
 #1617  iOS/CraUITests/BrowserTests.swift::testSummaryStatusBarTextFollowsItsAppearance  7e64ef817105
