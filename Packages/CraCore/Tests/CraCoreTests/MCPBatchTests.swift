@@ -146,6 +146,31 @@ struct MCPBatchTests {
         }
     }
 
+    @Test func pageSnapshotViewportValidatedInBatch() async throws {
+        let id = UUID()
+        var captured: [String: Any]?
+        let ok = await MCPBatch.run([["tool": "page_snapshot", "arguments": ["viewport": true, "interactive": true, "offset": 5]]],
+                                    on: id, disabledTools: { [] }, canContinue: { true }) { tool, arguments in
+            #expect(tool == "page_snapshot")
+            captured = arguments
+            return MCPProtocol.content(#"{"elements":[]}"#)
+        }
+        #expect(ok["isError"] as? Bool == false)
+        #expect(try statuses(ok) == ["succeeded"])
+        #expect(captured?["tabId"] as? String == id.uuidString)
+        #expect(captured?["viewport"] as? Bool == true)
+        #expect(captured?["interactive"] as? Bool == true)
+        #expect(captured?["offset"] as? Int == 5)
+
+        let bad = await MCPBatch.run([["tool": "page_snapshot", "arguments": ["viewport": "true"]], ["tool": "page_read"]],
+                                     on: id, disabledTools: { [] }, canContinue: { true }) { _, _ in
+            Issue.record("Invalid page_snapshot viewport step ran")
+            return [:]
+        }
+        #expect(bad["isError"] as? Bool == true)
+        #expect(try statuses(bad) == ["failed", "not_run"])
+    }
+
     private func statuses(_ result: [String: Any]) throws -> [String] {
         let structured = try #require(result["structuredContent"] as? [String: Any])
         let rows = try #require(structured["steps"] as? [[String: Any]])

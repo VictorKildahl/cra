@@ -498,4 +498,19 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": true]) == "maxElements must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": "10"]) == "maxElements must be a whole number.")
     }
+
+    @Test func pageSnapshotViewportSchemaAndValidation() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(props["viewport"]?["type"] as? String == "boolean")
+        #expect((props["viewport"]?["description"] as? String)?.contains("viewport") == true)
+
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": true]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": false]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": true, "interactive": true, "query": "save", "offset": 10]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": "true"]) == "viewport must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": 1]) == "viewport must be true or false.")
+    }
 }
