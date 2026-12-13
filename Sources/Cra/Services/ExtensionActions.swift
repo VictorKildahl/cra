@@ -75,7 +75,7 @@ final class ExtensionActions {
             HitchMonitor.mark("extension trigger \(extensionID)")
             _ = try await call("Extensions.triggerAction", ["id": extensionID, "targetId": tab])
             HitchMonitor.mark("extension trigger-replied \(extensionID)")
-            placePopup(appearingAfter: before, anchor: anchor, sourceHost: browser.hostWindow)
+            placePopup(appearingAfter: before, anchor: anchor, sourceHost: browser.hostWindow, own: true)
             return true
         } catch {
             placingOwnPopup = false
@@ -109,9 +109,11 @@ final class ExtensionActions {
     /// under the anchor (ExtensionPopupWindow, Arc's BrowserExtensionWindow). Checked every
     /// frame: Chrome first shows it under its hidden toolbar, so a bubble created after
     /// `before` stays transparent until it is in the frame.
-    /// `target`: the popup's page when known (a popup Cra did not ask for); `run`'s own is `ownPopupTarget`.
+    /// `target`: the popup's page when known (a popup Cra did not ask for); `run`'s own (`own`) is `ownPopupTarget`.
+    /// `own` says it is `run`'s, not `sourceHost`: on the Chromium engine a page has no Chrome window of its own, so
+    /// `sourceHost` is nil there, and a popup from its button whose page loaded longer than 3 s was left unframed.
     private func placePopup(appearingAfter before: WindowSnapshot, anchor: NSPoint, sourceHost: NSWindow? = nil,
-                            target: String? = nil, startedAt: Date = Date(), shownAt: Date? = nil) {
+                            own: Bool = false, target: String? = nil, startedAt: Date = Date(), shownAt: Date? = nil) {
         for w in NSApp.windows where !before.all.contains(ObjectIdentifier(w)) && w.alphaValue == 1
                                      && ExtensionPopupCandidate.mayBecomePopup(w) {
             w.alphaValue = 0
@@ -150,7 +152,7 @@ final class ExtensionActions {
             }
         }
         // No popup yet (its page still loading), or an action without one (onClicked): keep looking a while.
-        let page = target ?? (sourceHost != nil ? ownPopupTarget : nil)
+        let page = target ?? (own ? ownPopupTarget : nil)
         let elapsed = Date().timeIntervalSince(startedAt)
         guard ExtensionPopupPlacement.keepsLooking(elapsed: elapsed, pageLoading: page.map(popupPageTargets.contains) ?? false) else {
             HitchMonitor.mark("extension placement-expired source=\(sourceHost?.windowNumber ?? -1)")
@@ -162,7 +164,7 @@ final class ExtensionActions {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in
             MainActor.assumeIsolated {
-                self?.placePopup(appearingAfter: before, anchor: anchor, sourceHost: sourceHost, target: target,
+                self?.placePopup(appearingAfter: before, anchor: anchor, sourceHost: sourceHost, own: own, target: target,
                                  startedAt: startedAt, shownAt: shownAt)
             }
         }

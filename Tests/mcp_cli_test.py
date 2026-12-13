@@ -194,4 +194,56 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert off.returncode == 3 and not off.stdout and "Allow local agents to control Cra" in off.stderr, off
     off_json = subprocess.run([binary, "--cli-at", path + "-missing", "--json", "tabs_list"], capture_output=True, timeout=5, text=True)
     assert off_json.returncode == 3 and json.loads(off_json.stdout)["code"] == "unreachable", off_json
-print("MCP CLI: approval wait, control characters, stdin, timeout, dropped call, typed call, sessions, --json, image to a private file, failure on stderr, tools, mistakes with suggestions, skill, install, Cra off")
+
+    # Passive doctor --mcp: never connects to a fake listener, distinguishes missing/bad paths/permissions,
+    # rejects invalid arguments, and never prints paths.
+    doc_dir = pathlib.Path(folder) / "doctor"
+    doc_dir.mkdir(mode=0o700)
+    fake_sock_path = str(doc_dir / "mcp.sock")
+    fake_listener = socket.socket(socket.AF_UNIX)
+    fake_listener.bind(fake_sock_path)
+    fake_listener.listen(1)
+    fake_listener.setblocking(False)
+    try:
+        doc_ok = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        assert doc_ok.returncode == 0 and "preflight_passed" in doc_ok.stdout and not doc_ok.stderr, doc_ok
+        assert folder not in doc_ok.stdout and "reachable" not in doc_ok.stdout.lower(), doc_ok.stdout
+        doc_json = subprocess.run([binary, "--cli-at", fake_sock_path, "--json", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+        payload = json.loads(doc_json.stdout)
+        assert doc_json.returncode == 0 and payload["ok"] is True and payload["result"]["status"] == "preflight_passed", doc_json
+        assert payload["result"]["passiveOnly"] is True and "live_connection" in payload["result"]["notChecked"], payload
+        assert folder not in doc_json.stdout and "reachable" not in payload["result"], payload
+        # Non-blocking accept proves doctor made zero socket connections.
+        try:
+            conn, _ = fake_listener.accept()
+            conn.close()
+            raise AssertionError("doctor connected to the listening socket")
+        except BlockingIOError:
+            pass
+    finally:
+        fake_listener.close()
+        os.unlink(fake_sock_path)
+
+    doc_missing = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+    assert doc_missing.returncode == 3 and not doc_missing.stdout and "no_socket" in doc_missing.stderr and folder not in doc_missing.stderr, doc_missing
+    doc_missing_json = subprocess.run([binary, "--cli-at", fake_sock_path, "--json", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+    miss_payload = json.loads(doc_missing_json.stdout)
+    assert doc_missing_json.returncode == 3 and miss_payload["ok"] is False and miss_payload["code"] == "unreachable" and "no_socket" in miss_payload["error"], doc_missing_json
+
+    (doc_dir / "mcp.sock").write_text("not a socket")
+    doc_file = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+    assert doc_file.returncode == 3 and "invalid_endpoint" in doc_file.stderr and (doc_dir / "mcp.sock").read_text() == "not a socket", doc_file
+    os.unlink(fake_sock_path)
+
+    doc_long = subprocess.run([binary, "--cli-at", "/tmp/" + "a" * 110 + "/mcp.sock", "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+    assert doc_long.returncode == 3 and "path_too_long" in doc_long.stderr and "aaaaaaaaaa" not in doc_long.stderr, doc_long
+
+    os.chmod(doc_dir, 0o777)
+    doc_perm = subprocess.run([binary, "--cli-at", fake_sock_path, "doctor", "--mcp"], capture_output=True, timeout=5, text=True)
+    os.chmod(doc_dir, 0o700)
+    assert doc_perm.returncode == 3 and "permission_denied" in doc_perm.stderr, doc_perm
+
+    for bad_args in (["doctor"], ["doctor", "--bad"], ["doctor", "--mcp", "extra"], ["--json", "doctor"]):
+        bad = subprocess.run([binary, "--cli-at", fake_sock_path, *bad_args], capture_output=True, timeout=5, text=True)
+        assert bad.returncode == 2, (bad_args, bad)
+print("MCP CLI: approval wait, control characters, stdin, timeout, dropped call, typed call, sessions, --json, image to a private file, failure on stderr, tools, mistakes with suggestions, skill, install, Cra off, doctor --mcp")

@@ -66,6 +66,8 @@ extension BrowserViewController {
             host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.view.alpha = 0
             self.summaryHost = host
+            self.setNeedsStatusBarAppearanceUpdate()
+            self.traceNewTabDrawer()
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             let present = {
                 self.addChild(host)
@@ -121,6 +123,8 @@ extension BrowserViewController {
     func closeSummary() {
         guard let host = summaryHost else { return }
         summaryHost = nil
+        setNeedsStatusBarAppearanceUpdate()
+        traceNewTabDrawer()
         pageContainer.transform = Self.summaryCardTransform(in: view.bounds)
         UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0, options: []) {
             host.view.alpha = 0
@@ -217,6 +221,7 @@ extension BrowserViewController {
         pageContainer.insertSubview(loading, belowSubview: pageDim)
         browseLoading?.removeFromSuperview()
         browseLoading = loading
+        updateStatusBand()
         let engine = settings.value.search
         Task { @MainActor [weak self] in
             await BrowseForMe.run(query: query, engine: engine) { step in
@@ -239,14 +244,20 @@ extension BrowserViewController {
                     }
                     UIView.animate(withDuration: 0.4, delay: 0.25, options: []) { loading.alpha = 0 } completion: { _ in
                         loading.removeFromSuperview()
-                        if self?.browseLoading === loading { self?.browseLoading = nil }
+                        if let self, self.browseLoading === loading {
+                            self.browseLoading = nil
+                            self.updateStatusBand()
+                        }
                     }
                 case .failed:
                     page.isBrowsing = false
                     page.load(engine.searchURL(query))
                     UIView.animate(withDuration: 0.3) { loading.alpha = 0 } completion: { _ in
                         loading.removeFromSuperview()
-                        if self?.browseLoading === loading { self?.browseLoading = nil }
+                        if let self, self.browseLoading === loading {
+                            self.browseLoading = nil
+                            self.updateStatusBand()
+                        }
                     }
                 }
             }

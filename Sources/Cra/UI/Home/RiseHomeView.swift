@@ -13,6 +13,8 @@ final class RiseHomeView: HomeDesignView {
     private let shadowB = NSView()
     private let bar = HomeFlippedView()
     private let border = NSView()
+    /// The line under the field row, inset from the bar's sides, as Arc's command bar draws it.
+    private let divider = NSView()
     private let glyph = NSImageView()
     private let placeholderLabel = NSTextField(labelWithString: "")
     private let target = HomeSearchTarget()
@@ -85,17 +87,18 @@ final class RiseHomeView: HomeDesignView {
             s.layer?.shadowColor = NSColor.black.cgColor
             addSubview(s)
         }
-        shadowA.layer?.shadowOpacity = 0.08
-        shadowA.layer?.shadowRadius = 2
-        shadowA.layer?.shadowOffset = CGSize(width: 0, height: -0.5)
-        shadowB.layer?.shadowOpacity = 0.04
-        shadowB.layer?.shadowRadius = 1
-        shadowB.layer?.shadowOffset = CGSize(width: 0, height: -2)
+        // One soft shadow under the bar (ikoshura's look: 0 6 20 at 16 %).
+        shadowA.layer?.shadowOpacity = 0.16
+        shadowA.layer?.shadowRadius = 10
+        shadowA.layer?.shadowOffset = CGSize(width: 0, height: -6)
+        shadowB.layer?.shadowOpacity = 0
         bar.wantsLayer = true
         bar.layer?.cornerRadius = RiseLayout.barRadius
         bar.layer?.cornerCurve = .continuous
         bar.layer?.masksToBounds = true
         addSubview(bar)
+        divider.wantsLayer = true
+        bar.addSubview(divider)
         target.onClick = { [weak self] in self?.host?.designSearch() }
         target.setAccessibilityRole(.button)
         target.setAccessibilityLabel("Search or enter address")
@@ -104,7 +107,7 @@ final class RiseHomeView: HomeDesignView {
             .withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
         glyph.imageScaling = .scaleNone
         bar.addSubview(glyph)
-        placeholderLabel.font = .systemFont(ofSize: 17)
+        placeholderLabel.font = .systemFont(ofSize: 17, weight: .medium)
         placeholderLabel.stringValue = "Search or enter address"
         placeholderLabel.lineBreakMode = .byTruncatingTail
         bar.addSubview(placeholderLabel)
@@ -115,7 +118,7 @@ final class RiseHomeView: HomeDesignView {
         scopePillLabel.textColor = .white
         scopePill.addSubview(scopePillLabel)
         scopeHint.font = .systemFont(ofSize: 13, weight: .semibold)
-        scopeKey.text = "tab"
+        scopeKey.text = "Tab"
         infoBadge.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
         infoBadge.imageScaling = .scaleNone
         infoBadge.onPress = { [weak self] in self?.search?.controller.showNotice() }
@@ -137,6 +140,7 @@ final class RiseHomeView: HomeDesignView {
         go.title = "Go"
         go.symbol = "return"
         go.onPress = { [weak self] in self?.goPressed() }
+        for b in [chip, mic, go] { b.squared = true }
         bar.addSubview(go)
         border.wantsLayer = true
         border.layer?.cornerRadius = RiseLayout.barRadius
@@ -206,6 +210,8 @@ final class RiseHomeView: HomeDesignView {
             let fh = ceil(field.intrinsicContentSize.height)
             field.frame = NSRect(x: textX, y: 0.5 + (60 - fh) / 2, width: max(0, right - textX), height: fh)
         }
+        let px = 1 / (window?.backingScaleFactor ?? 2)
+        divider.frame = NSRect(x: 16, y: 0.5 + 60 - px, width: max(0, bw - 32), height: px)
         listView?.frame = NSRect(x: 0.5, y: 0.5 + 60 + 2, width: bw - 1, height: listView?.fullHeight ?? 0)
         let bottomTop = f.height - 0.5 - 8 - 43
         let cy = bottomTop + (43 - 32) / 2
@@ -229,21 +235,26 @@ final class RiseHomeView: HomeDesignView {
 
     override func restyle() {
         appearance = NSAppearance(named: light ? .aqua : .darkAqua)
-        bar.layer?.backgroundColor = (light ? NSColor(srgbRed: 254 / 255, green: 1, blue: 1, alpha: 1) : NSColor(white: 45 / 255, alpha: 1)).cgColor
+        // Arc's command bar: a dark card a step under the page with a hairline rim, white on Light (ikoshura's look).
+        bar.layer?.backgroundColor = (light ? NSColor.white : NSColor(white: 25 / 255, alpha: 1)).cgColor
         let px = 1 / (window?.backingScaleFactor ?? 2)
-        border.layer?.borderWidth = px
-        border.layer?.borderColor = (light ? NSColor(white: 0, alpha: 0.07)
-            : NSColor(srgbRed: 120 / 255, green: 125 / 255, blue: 134 / 255, alpha: 0.32)).cgColor
+        let line = light ? NSColor(white: 0, alpha: 0.17) : NSColor(white: 1, alpha: 0.135)
+        border.layer?.borderWidth = max(px, 1)
+        border.layer?.borderColor = line.cgColor
+        divider.layer?.backgroundColor = line.cgColor
         glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.5)
         placeholderLabel.textColor = light ? NSColor(white: 0, alpha: 0.4) : NSColor(white: 1, alpha: 0.53)
         if let text = search?.text.placeholderOverride?.string { setPlaceholder(text, force: true) }
         for c in [chip, mic, go] { c.light = light }
-        listView?.selection = power.withAlphaComponent(light ? 0.30 : 0.56)
+        listView?.selection = rowSelection
         mark.tint = power
         for t in tiles { t.light = light }
         restyleExtras()
         syncGo()
     }
+
+    /// The selected row: a neutral grey, as the command bar's (ikoshura's look), not the space's colour.
+    private var rowSelection: NSColor { light ? NSColor(white: 0, alpha: 0.09) : NSColor(white: 1, alpha: 0.14) }
 
     override func sitesChanged() {
         // Dropped into a new order, the cards are already where the sites now say: nothing to build again. A card edited
@@ -298,7 +309,7 @@ final class RiseHomeView: HomeDesignView {
 
     override func searchBegan(_ search: HomeSearch) {
         super.searchBegan(search)
-        search.setFont(size: 17, weight: .regular)
+        search.setFont(size: 17, weight: .medium)
         // Ending in "…" on a narrow bar rather than cut through a letter.
         setPlaceholder("Search or enter address")
         bar.addSubview(search.field)
@@ -306,7 +317,7 @@ final class RiseHomeView: HomeDesignView {
         list.style = .light(height: 36, pitch: 40, radius: 8, titleSize: 15)
         list.inset = 8
         list.animatesRows = false
-        list.selection = power.withAlphaComponent(light ? 0.30 : 0.56)
+        list.selection = rowSelection
         list.layer?.masksToBounds = false
         bar.addSubview(list)
         listView = list
@@ -360,7 +371,7 @@ final class RiseHomeView: HomeDesignView {
         let tail = NSMutableParagraphStyle()
         tail.lineBreakMode = .byTruncatingTail
         search.text.placeholderOverride = NSAttributedString(string: text, attributes: [
-            .font: NSFont.systemFont(ofSize: 17), .foregroundColor: light ? NSColor(white: 0, alpha: 0.4) : NSColor(white: 1, alpha: 0.53),
+            .font: NSFont.systemFont(ofSize: 17, weight: .medium), .foregroundColor: light ? NSColor(white: 0, alpha: 0.4) : NSColor(white: 1, alpha: 0.53),
             .paragraphStyle: tail,
         ])
     }
@@ -789,6 +800,9 @@ final class RiseCapsule: NSView {
     var light = true { didSet { restyle() } }
     /// Filled, with a rim, rather than outlined (HomeContrast.raised); the mic a disc.
     var raised = false { didSet { if raised != oldValue { restyle() } } }
+    /// One of the search bar's buttons: 8 pt corners, as rows and buttons inside Cra's 12 pt panels have them (menus, the
+    /// sidebar's header). The Default Browser bar's buttons and the corner button keep their round ends.
+    var squared = false { didSet { if squared != oldValue { needsLayout = true } } }
     /// A chip on a narrow bar: its symbol alone in a round button, its title as its tooltip (RiseLayout.buttonRow).
     var compact = false {
         didSet {
@@ -900,7 +914,7 @@ final class RiseCapsule: NSView {
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = kind == .mic && !raised ? 7 : bounds.height / 2
+        layer?.cornerRadius = squared ? RiseLayout.buttonRadius : kind == .mic && !raised ? 7 : bounds.height / 2
         let h = bounds.height
         let lh = ceil(label.intrinsicContentSize.height)
         let lw = ceil(label.attributedStringValue.size().width) + 4

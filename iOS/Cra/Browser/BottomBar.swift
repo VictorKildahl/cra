@@ -91,6 +91,7 @@ final class BottomBar: UIView {
     var drawerActive = false {
         didSet {
             guard drawerActive != oldValue else { return }
+            applyAppearance()
             applyFade()
             // Gone, the drawer hands the material back to the bar. A let-go drawer has already taken
             // it down over the home or the tab row; this only catches a close that never let go.
@@ -106,7 +107,7 @@ final class BottomBar: UIView {
         }
     }
 
-    /// The bar carries an incognito tab or search: the whole bar is dark, drawer or not.
+    /// The bar carries an incognito tab or search: its slab and drawer are dark.
     var isIncognito = false {
         didSet {
             guard isIncognito != oldValue else { return }
@@ -327,6 +328,7 @@ final class BottomBar: UIView {
     /// The drawer's material and edge once it shows. Over the home or the switcher the bar has no
     /// slab of its own; the drawer brings the material back with it.
     private func applyDrawer() {
+        applyAppearance()
         applyDrawerColour()
         drawerEdge.alpha = drawerAppearance
         blur.alpha = slabAlpha
@@ -356,9 +358,15 @@ final class BottomBar: UIView {
     private func applyIncognitoLook() {
         incognitoSwapCover = CGFloat(incognitoTint.layer.presentation()?.opacity ?? Float(incognitoTint.alpha))
         looksIncognito = isIncognito
-        overrideUserInterfaceStyle = looksIncognito ? .dark : .unspecified
+        applyAppearance()
         applyDrawer()
         onIncognitoLookSwap?()
+    }
+
+    private func applyAppearance() {
+        let dark = MobileBottomBar.darkAppearance(incognito: looksIncognito, floats: mode == .tabs,
+                                                  drawerShowing: drawerAppearance > 0 || keepsDrawerMaterial)
+        overrideUserInterfaceStyle = dark ? .dark : .unspecified
     }
 
     /// The pill's ink and glass follow the page's bar: dark grey over a light page, the app's own
@@ -379,6 +387,7 @@ final class BottomBar: UIView {
     /// Shows the page's controls or the tab switcher's, faded as the bar slides away. Animates
     /// inside an animation block.
     private func applyMode() {
+        applyAppearance()
         applyFade()
         let tabs = mode == .tabs
         // Over the switcher the bar has no slab of its own: the buttons float on the backdrop,

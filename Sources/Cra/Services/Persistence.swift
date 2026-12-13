@@ -37,14 +37,18 @@ enum ProfileCleanup {
 }
 
 enum AppPaths {
-    static let supportDir: URL = {
+    private static var configuredSupportDir: URL {
         // CRA_DATA_DIR runs a second, independent Cra (testing next to the installed one).
         // Finder launches have no shell environment. The dev bundle must still stay
         // out of the signed application's profile when opened directly.
         let folder = Bundle.main.bundleIdentifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra"
-        let base = ProcessInfo.processInfo.environment["CRA_DATA_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let custom = ProcessInfo.processInfo.environment["CRA_DATA_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+        return custom.map { URL(fileURLWithPath: $0, isDirectory: true) }
             ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent(folder, isDirectory: true)
+    }
+    static let supportDir: URL = {
+        let base = configuredSupportDir
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         // Through any symbolic link, as Chromium names its user data folder: a folder moved to another disk with a
         // link left in its place made every profile but Default fail to load (#906).
@@ -58,6 +62,10 @@ enum AppPaths {
     }
     static var log: URL { supportDir.appendingPathComponent("chromium.log") }
     static func file(_ name: String) -> URL { supportDir.appendingPathComponent(name) }
+    /// Resolves a data-folder file without creating the data folder (used by read-only CLI paths such as `cra doctor --mcp`).
+    static func readOnlyFile(_ name: String) -> URL {
+        DataFolderPath.resolved(configuredSupportDir).appendingPathComponent(name)
+    }
 }
 
 /// Where every JSONStore encodes and writes, one file at a time and in call order. Off the
