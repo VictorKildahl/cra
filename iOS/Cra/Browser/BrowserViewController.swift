@@ -1125,11 +1125,12 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the field, and whether the drawer's colour is over the bar's material.
     func newTabDrawerTrace() -> String {
         String(format: "rise %.0f field %.2f material %.2f base %.2f list %.2f word %.2f tabs %@ sheet %.2f "
-               + "incognito %@ under black %.2f status %@ plus %.2f",
+               + "incognito %@ under black %.2f status %@ plus %.2f bar page %@",
                bar.drawerRise, sheet.fieldOpenness, bar.drawerAppearance, bar.materialAlpha,
                sheet.listOpenness, sheet.incognitoWordOpacity,
                bar.tabsButton.isUserInteractionEnabled ? "live" : "off", sheet.alpha,
-               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace, bar.pillVisibility)
+               bar.isIncognito ? "on" : "off", bar.incognitoSwapCover, statusTextTrace, bar.pillVisibility,
+               bar.pageIsLight ? "light" : "dark")
     }
 
     /// Keeps a drag's last frame for `-CraTraceNewTabDrawer`: the release overwrites the settled

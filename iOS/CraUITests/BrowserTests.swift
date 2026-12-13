@@ -1687,6 +1687,9 @@ final class BrowseForMeTests: BrowserTestCase {
         let reading = app.staticTexts["browse-reading"]
         XCTAssertTrue(reading.waitForExistence(timeout: 5))
         waitForTrace("dark status text over the white loader") { $0.contains("status dark") && reading.exists }
+        waitForTrace("dark page colours for the bottom bar over the loader") {
+            $0.contains("bar page dark") && reading.exists
+        }
         keep("browse-loading-band")
     }
 
