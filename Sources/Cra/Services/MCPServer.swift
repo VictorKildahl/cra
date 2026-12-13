@@ -684,6 +684,12 @@ extension MCPServer {
         disconnect(agent.id)
     }
 
+    /// Forwards a regular-window download update to that tab's active input observation, if any.
+    func noteDownload(id: UInt32, state: MCPDownloadObservation.State, firstReport: Bool, tabID: UUID, browser: CraBrowser) {
+        guard agentTabs[tabID] == nil, let page = pages[tabID] else { return }
+        page.noteDownload(id: id, state: state, firstReport: firstReport, browser: browser)
+    }
+
     private func disconnect(_ id: String) {
         for (fd, identity) in identities where identity == id { shutdown(fd, SHUT_RDWR) }
     }
@@ -823,6 +829,9 @@ extension MCPServer {
                     let before = wantsChanges ? await page.before(cdp) : nil
                     // Include currently hidden profiles so a permission change cannot make an old tab appear new.
                     let beforeTabs = before != nil && agentTabs[id] == nil ? Set(app.store.allTabs().map(\.id)) : nil
+                    let observingDownload = wantsChanges && agentTabs[id] == nil && !browser.isAgent && !browser.isIncognito
+                    if observingDownload { page.beginDownloadObservation() }
+                    defer { if observingDownload { page.endDownloadObservation() } }
                     // Copy/paste or caret movement could turn the original draft into an apparent addition.
                     if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
                         ["page_click", "page_type"].contains(name) &&
@@ -835,6 +844,10 @@ extension MCPServer {
                         page.fields.touch(node: touched.node, document: touched.document, value: touched.value)
                     }
                     pointerPositions[id] = input.position
+                    let addChanges: ([String: Any]) -> Void = { changes in
+                        let observedDownload = observingDownload && cdp.canContinue() && page.observedDownload
+                        result = Self.adding(MCPChanges.addingObservedDownload(observedDownload, to: changes), to: result)
+                    }
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }
                         else {
@@ -843,10 +856,10 @@ extension MCPServer {
                                 let observed = observedChildTabIds(parent: id, beforeAllTabIDs: beforeTabs, app: app)
                                 if !observed.isEmpty { changes["observedChildTabIds"] = observed }
                             }
-                            result = Self.adding(changes, to: result)
+                            addChanges(changes)
                         }
                     } else if wantsChanges {
-                        result = Self.adding(MCPChanges.unavailable(.before), to: result)
+                        addChanges(MCPChanges.unavailable(.before))
                     }
                     if result["isError"] as? Bool == true,
                        arguments["targetRef"] == nil,

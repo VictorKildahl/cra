@@ -407,7 +407,15 @@ tab did not exist before the action and are still present in the allowed sidebar
 omitted when none appeared). Cra does not add extra waiting or read those child pages' content,
 excludes older, restored, closed, private, disallowed-profile and windowless tabs, and never
 claims the action caused the opening (a delayed script on the same parent tab can also open a tab
-during the window). `changes=false` skips it.
+during the window). On a regular allowed tab, if the browser first
+reports a new non-failed download for that tab during the `changes` window, `changes` includes
+`observedDownload: true` (presence only: no download ID, filename, path, URL or size, and without
+claiming that the action caused the download or that it completed; ownerless downloads Chromium
+attributes to the active tab can also be reported for that tab). Only downloads known to be
+cancelled or failed before the `changes` window ends are excluded, and omitting `observedDownload`
+does not prove no download occurred. Pre-existing downloads, duplicate progress updates, unrelated
+tabs, windowless `page_download` transfers and `changes=false` do not set it. `changes=false` skips
+`changes`.
 
 ### Batches, network, notes and history
 
