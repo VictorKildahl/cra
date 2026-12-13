@@ -21,6 +21,8 @@ public enum MCPCommandLine {
         case install
         /// `--version`: this Cra's version.
         case version
+        /// `doctor --mcp`: passive local MCP preflight without connecting to the socket or opening Cra.
+        case doctorMCP
     }
 
     /// How long a command waits for Cra's answer by default: longer than the longest call Cra allows (page_batch, 600 s).
@@ -42,7 +44,7 @@ public enum MCPCommandLine {
     }
 
     /// What the command's exit status says. Agents tell "Cra is off" from "the tool failed" by it.
-    public enum Exit: Int32 {
+    public enum Exit: Int32, Sendable {
         case ok = 0
         /// The tool failed, or Cra refused the call (waiting for the user's Allow included).
         case failed = 1
@@ -78,6 +80,7 @@ public enum MCPCommandLine {
                cra <tool> -               the arguments as one JSON object on stdin
                cra tools          every tool the running Cra offers
                cra help <tool>    one tool's arguments
+               cra doctor --mcp   passive local MCP preflight without connecting or opening Cra
                cra skill          how an agent uses cra, as a skill
                cra install        cra on your PATH (~/.local/bin) and its skill where agents find it
 
@@ -143,6 +146,9 @@ public enum MCPCommandLine {
         if first == "tools", words.count == 1 { return .success(.tools) }
         if first == "skill", words.count == 1 { return .success(.skill) }
         if first == "install", words.count == 1 { return .success(.install) }
+        if first == "doctor" {
+            return words == ["doctor", "--mcp"] ? .success(.doctorMCP) : .failure(Failure(message: "Usage: cra [--json] doctor --mcp"))
+        }
         guard let schema = schema(first) else { return .failure(unknown(first)) }
         var rest = Array(words.dropFirst())
         let properties = schema["properties"] as? [String: [String: Any]] ?? [:]
@@ -200,7 +206,7 @@ public enum MCPCommandLine {
         let ready: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
         let ask: [String: Any]
         switch command {
-        case .help, .usage, .skill, .install, .version: return []
+        case .help, .usage, .skill, .install, .version, .doctorMCP: return []
         case .tools: ask = ["jsonrpc": "2.0", "id": 2, "method": "tools/list"]
         case .call(let name, let json):
             let arguments = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? [:]
@@ -284,7 +290,7 @@ public enum MCPCommandLine {
     }
 
     private static func unknown(_ name: String) -> Failure {
-        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + ["tools", "help", "skill", "install"]
+        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + ["tools", "help", "doctor", "skill", "install"]
         let guess = nearest(name, among: names).map { " Did you mean \($0)?" } ?? ""
         return Failure(message: "Cra has no tool \(name).\(guess) `cra tools` lists them.")
     }
@@ -388,6 +394,138 @@ public enum MCPCommandLine {
             }
         }
         return out
+    }
+
+    // MARK: Doctor
+
+    /// Passive local MCP preflight (`cra doctor --mcp` / `cra --json doctor --mcp`).
+    /// Uses filesystem, saved-setting, and running-copy clues only: never connects to the socket
+    /// (connecting would occupy a client slot and mutate MCPAutoQuit), never takes locks, never
+    /// launches Cra, never requests approval, never runs tools, and never outputs user paths or secrets.
+    public enum Doctor {
+        public enum Probe: Equatable, Sendable {
+            case socketPresent
+            case missing
+            case pathTooLong(bytes: Int, maxBytes: Int)
+            case permissionDenied(String)
+            case invalidEndpoint(String)
+            case invalidPath(Int32)
+        }
+
+        public struct Report: Equatable, Sendable {
+            public let status: String
+            public let exit: Exit
+            public let summary: String
+            public let next: String
+
+            public func text() -> String {
+                """
+                MCP preflight: \(status)
+                \(summary)
+                Not checked (passive preflight): live connection, peer identity, authorization, available tools, live client count.
+                Next: \(next)
+                """
+            }
+
+            public func json() -> String {
+                let object: [String: Any] = [
+                    "status": status,
+                    "summary": summary,
+                    "next": next,
+                    "passiveOnly": true,
+                    "notChecked": ["live_connection", "peer_identity", "authorization", "available_tools", "live_client_count"]
+                ]
+                let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+                return String(decoding: data, as: UTF8.self)
+            }
+
+            public func errorMessage() -> String {
+                "\(status): \(summary) Next: \(next)"
+            }
+        }
+
+        public static func diagnose(probe: Probe, agentsOn: Bool? = nil, copies: MCPAgentLaunch.Copies? = nil,
+                                    noOpen: Bool = false) -> Report {
+            switch probe {
+            case .pathTooLong(let bytes, let maxBytes):
+                return Report(
+                    status: "path_too_long", exit: .unreachable,
+                    summary: "MCP socket path is too long (\(bytes) UTF-8 bytes; macOS limit is \(maxBytes) bytes).",
+                    next: "Use a shorter data folder path (or CRA_DATA_DIR) so mcp.sock fits within \(maxBytes) UTF-8 bytes.")
+            case .permissionDenied(let reason):
+                return Report(
+                    status: "permission_denied", exit: .unreachable,
+                    summary: reason,
+                    next: "Ensure the data folder is a real directory owned by your user (not group/world writable, e.g. chmod 0700) and mcp.sock is owned by you (mode 0600).")
+            case .invalidEndpoint(let kind):
+                return Report(
+                    status: "invalid_endpoint", exit: .unreachable,
+                    summary: "MCP socket path is a \(kind) rather than a local Unix socket.",
+                    next: "Check CRA_DATA_DIR and inspect the non-socket entry manually; doctor did not modify or remove it.")
+            case .invalidPath(let code):
+                let detail = code == ENOTDIR ? "a parent component is not a directory"
+                    : code == ELOOP ? "too many levels of symbolic links"
+                    : "POSIX error \(code)"
+                return Report(
+                    status: "invalid_path", exit: .unreachable,
+                    summary: "MCP socket path is invalid (\(detail)).",
+                    next: "Check CRA_DATA_DIR and ensure it resolves to a valid directory.")
+            case .missing:
+                if agentsOn == false {
+                    let detail = copies == .thisFolder
+                        ? "Cra is running on this data folder, but Allow local agents to control Cra is off in saved settings and no MCP socket file exists."
+                        : MCPAgentLaunch.agentsOffMessage
+                    return Report(
+                        status: "disabled", exit: .unreachable, summary: detail,
+                        next: "Open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra.")
+                }
+                if copies == .thisFolder {
+                    return Report(
+                        status: "no_socket", exit: .unreachable,
+                        summary: "Cra is running on this data folder, but no MCP socket file exists yet.",
+                        next: "Wait if Cra is still starting, or check Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra for that run.")
+                }
+                if let copies {
+                    let detail = copies == .otherFoldersOnly
+                        ? "Cra is not running on this data folder (another Cra instance is using a different data folder; doctor did not launch Cra)."
+                        : "Cra is not running on this data folder (doctor did not launch Cra)."
+                    let next = noOpen
+                        ? "CRA_MCP_NO_OPEN=1 disables automatic launch; open Cra manually on this data folder or unset CRA_MCP_NO_OPEN."
+                        : "Open Cra, or run a normal `cra` / `Cra --mcp` command to launch Cra hidden on demand."
+                    return Report(status: "not_running", exit: .unreachable, summary: detail, next: next)
+                }
+                return Report(
+                    status: "no_socket", exit: .unreachable,
+                    summary: "No MCP socket file exists at the target path.",
+                    next: "Open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra.")
+            case .socketPresent:
+                if copies == .thisFolder {
+                    return Report(
+                        status: "preflight_passed", exit: .ok,
+                        summary: "Local MCP socket file is present and a Cra process is running on this data folder (passive file and process clues only; no socket connection was made).",
+                        next: "Run `cra tools` to verify live MCP connectivity and available tools.")
+                }
+                if copies != nil {
+                    if agentsOn == false {
+                        return Report(
+                            status: "disabled", exit: .unreachable,
+                            summary: "Allow local agents to control Cra is off in saved settings and no Cra is running on this data folder (existing socket file left untouched).",
+                            next: "Open Cra and turn on Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra.")
+                    }
+                    let next = noOpen
+                        ? "CRA_MCP_NO_OPEN=1 disables automatic launch; open Cra manually on this data folder or unset CRA_MCP_NO_OPEN."
+                        : "Open Cra, or run a normal `cra` / `Cra --mcp` command (Cra replaces its own stale socket when MCP starts)."
+                    return Report(
+                        status: "not_running", exit: .unreachable,
+                        summary: "No Cra process is running on this data folder, though a socket file is present (passive check only; doctor did not connect to it, remove it, or launch Cra).",
+                        next: next)
+                }
+                return Report(
+                    status: "preflight_passed", exit: .ok,
+                    summary: "Local MCP socket file is present (passive file clues only; no socket connection or process check was made).",
+                    next: "Run `cra tools` to verify live MCP connectivity and available tools.")
+            }
+        }
     }
 
     // MARK: The skill
