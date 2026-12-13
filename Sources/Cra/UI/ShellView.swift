@@ -51,6 +51,27 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
+    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card.
+    private let peekGround = NSView()
+    private var peekGroundRelease: DispatchWorkItem?
+    var hasPeekGround: Bool { !peekGround.isHidden }
+
+    func setPeekGround(_ color: NSColor?, after duration: TimeInterval) {
+        peekGroundRelease?.cancel()
+        peekGroundRelease = nil
+        if let color {
+            peekGround.frame = contentContainer.frame
+            peekGround.layer?.cornerRadius = paneCornerRadius
+            peekGround.layer?.backgroundColor = color.withAlphaComponent(1).cgColor
+            peekGround.isHidden = false
+        } else if duration > 0 {
+            let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
+            peekGroundRelease = release
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: release)
+        } else {
+            peekGround.isHidden = true
+        }
+    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
@@ -663,6 +684,9 @@ final class ShellView: NSView {
         vibrancyLift.isHidden = true
         addSubview(vibrancyLift)
         addSubview(backgroundHost)
+        peekGround.wantsLayer = true
+        peekGround.isHidden = true
+        addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
@@ -1557,6 +1581,7 @@ final class ShellView: NSView {
             resizeHandle.isHidden = f.handle.isEmpty || !sidebarResizable
         }
         contentContainer.frame = f.content
+        if hasPeekGround { peekGround.frame = f.content; peekGround.layer?.cornerRadius = f.cornerRadius }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: f.content)
         cardCornerRadius = f.cornerRadius
@@ -1846,6 +1871,7 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
+        if hasPeekGround { peekGround.frame = content }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
         slideAlongside?(p)

@@ -501,7 +501,7 @@ extension LittleWindowController {
                                cardImage: PeekTransition.picture(of: shell, page: closingPicture, pageRect: shell.page.frame),
                                column: controls.map { pw.convertFromScreen($0.frame) } ?? .zero,
                                columnImage: controls?.contentView.flatMap { PeekTransition.picture(of: $0) },
-                               source: source, sourceImage: nil)
+                               source: source)
         closingPicture = nil
         transition = t
         let peek = peekID

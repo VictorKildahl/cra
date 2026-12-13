@@ -30,7 +30,7 @@ import Foundation
 /// How far the fingers travel for the whole shrink isn't in a recording; Cra takes `fullTravel`, and a close
 /// at `closeTravel`, Little Arc's address-bar swipe distance (LittleBarSwipe, #495).
 public struct PeekSwipe: Sendable {
-    /// Finger travel (points) for the whole shrink (progress 1) or the whole grow (−1).
+    /// Finger travel (points) used to scale gesture progress.
     public static let fullTravel: CGFloat = 100
     /// Finger travel to the right a swipe needs when it ends to close the Peek.
     public static let closeTravel: CGFloat = LittleBarSwipe.distance
@@ -75,7 +75,16 @@ public struct PeekSwipe: Sendable {
     public init() {}
 
     /// −1 (grown all the way) … 1 (shrunk all the way).
-    public var progress: Double { Double(min(max(travelX / Self.fullTravel, -1), 1)) }
+    public var progress: Double {
+        let raw = Double(travelX / Self.fullTravel)
+        let magnitude = abs(raw)
+        // Keep tracking near the limit instead of stopping while the fingers are still moving.
+        let resistanceStart = 0.8
+        let remaining = 1 - resistanceStart
+        let excess = max(0, magnitude - resistanceStart)
+        let resisted = min(magnitude, resistanceStart) + remaining * excess / (remaining + excess)
+        return raw < 0 ? -resisted : resisted
+    }
 
     /// Two fingers touched (the scroll's `.mayBegin` or `.began`).
     public mutating func begin() {

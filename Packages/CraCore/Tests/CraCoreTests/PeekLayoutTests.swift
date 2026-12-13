@@ -88,10 +88,10 @@ struct PeekLayoutTests {
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func opensFromTheLinkAndLandsOnTheCard() {
         let start = PeekLayout.opening(from: Self.link, to: Self.card, at: 0)
         #expect(start.frame == Self.link)
-        #expect(start.sourceOpacity == 1 && start.buttonsOpacity == 0)
+        #expect(start.cardOpacity == 0 && start.buttonsOpacity == 0)
         let end = PeekLayout.opening(from: Self.link, to: Self.card, at: PeekLayout.openDuration)
         #expect(end.frame == Self.card)
-        #expect(end.sourceOpacity == 0 && end.buttonsOpacity == 1)
+        #expect(end.cardOpacity == 1 && end.buttonsOpacity == 1)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func heightLagsWidthAsInArc() {
@@ -104,8 +104,8 @@ struct PeekLayoutTests {
         // The centre goes with the width.
         let p = (f.midX - Self.link.midX) / (Self.card.midX - Self.link.midX)
         #expect(abs(p - 0.603) < 0.01)
-        // The link's picture was mostly gone by then (Arc: 0.065).
-        #expect(PeekLayout.opening(from: Self.link, to: Self.card, at: t).sourceOpacity < 0.12)
+        // The opening card is almost fully visible by then.
+        #expect(PeekLayout.opening(from: Self.link, to: Self.card, at: t).cardOpacity > 0.88)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/204")) func closesBackIntoTheLink() {
