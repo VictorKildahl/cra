@@ -238,7 +238,9 @@ to another: if the page replaces the node, the ref is stale and the tool says so
 snapshot. Big pages are cut off at 600 elements or 120,000 serialized bytes (`truncated: true`
 with `truncatedBy: "elements"` or `"bytes"` and a matching `hint`). `interactive=true` keeps only
 controls and headings, and `query` keeps elements whose name has those words (or whose role is
-that word).
+that word). `compact=true` keeps the same elements, stable refs, states (including `false`),
+notes, pagination and budgets, returning top-level `columns` (`["role", "name", "ref", "attrs"]`)
+and `[role, name, ref, attrs?]` rows (with `attrs` omitted when empty).
 
 If the result has `nextOffset`, pass that number as `offset` with the same filters to resume at
 the first omitted match. Offsets count matching elements from zero. Each call reads the live page,

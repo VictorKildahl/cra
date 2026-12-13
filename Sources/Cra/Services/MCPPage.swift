@@ -622,7 +622,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, offset: arguments["offset"] as? Int ?? 0)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, offset: arguments["offset"] as? Int ?? 0, compact: arguments["compact"] as? Bool == true)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1414,12 +1414,13 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0, compact: Bool = false) async throws -> [String: Any] {
         var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, offset: offset)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
         }
+        if compact { result = MCPSnapshotCompact.encode(result) }
         return try MCPCDP.content(result)
     }
 

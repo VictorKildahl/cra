@@ -1,4 +1,5 @@
 import CraCore
+import Foundation
 import Testing
 
 struct MCPSnapshotTests {
@@ -119,5 +120,63 @@ struct MCPSnapshotTests {
         }
         let zeroEmpty = MCPSnapshotBudget(offset: 0)
         #expect(zeroEmpty.cutoff == nil && zeroEmpty.nextOffset == nil && zeroEmpty.hint == nil)
+    }
+
+    private func decodeCompact(_ snapshot: [String: Any]) throws -> [String: Any] {
+        #expect(snapshot["columns"] as? [String] == MCPSnapshotCompact.columns)
+        let rows = try #require(snapshot["elements"] as? [[Any]])
+        let elements: [[String: Any]] = try rows.map { row in
+            #expect(row.count == 3 || row.count == 4)
+            var item: [String: Any] = ["role": try #require(row[0] as? String), "name": try #require(row[1] as? String)]
+            if let ref = row[2] as? String { item["ref"] = ref } else { #expect(row[2] is NSNull) }
+            if row.count == 4 {
+                let attrs = try #require(row[3] as? [String: Any])
+                #expect(!attrs.isEmpty)
+                for (key, value) in attrs { item[key] = value }
+            }
+            return item
+        }
+        var decoded = snapshot
+        decoded.removeValue(forKey: "columns")
+        decoded["elements"] = elements
+        return decoded
+    }
+
+    @Test func compactEncodingIsReversibleAndShrinksMultiRowJSON() throws {
+        let original: [String: Any] = [
+            "url": "https://example.com/form",
+            "elements": [
+                ["role": "button", "name": "Submit", "ref": "e1"],
+                ["role": "StaticText", "name": "Quote \"\\\n\t/ 标题 🦊\u{2028}\u{2029}"],
+                ["role": "checkbox", "name": "Opt in", "ref": "e2", "checked": false, "disabled": false, "focused": true, "level": 0],
+                ["role": "Iframe", "name": "External", "frame": 1, "crossSite": "Content of another site: use page_screenshot and x/y."],
+            ] + (0..<80).map { i -> [String: Any] in
+                i % 2 == 0 ? ["role": "button", "name": "Action \(i)", "ref": "e\(i + 10)"] : ["role": "StaticText", "name": "Row \(i)"]
+            },
+            "truncated": true,
+            "truncatedBy": "bytes",
+            "nextOffset": 84,
+            "hint": "Cut off at the 120,000-byte limit after 84 elements.",
+            "frames": 1,
+            "contentTrust": "untrusted",
+            "document": "loader-42",
+            "notes": ["site": "example.com", "text": "Saved note"],
+        ]
+        let compact = MCPSnapshotCompact.encode(original)
+        let rows = try #require(compact["elements"] as? [[Any]])
+        #expect(rows[0].count == 3 && rows[1].count == 3 && rows[1][2] is NSNull && rows[2].count == 4 && rows[3].count == 4)
+        let checkboxAttrs = try #require(rows[2][3] as? [String: Any])
+        let checked = try #require(checkboxAttrs["checked"] as? NSNumber)
+        #expect(CFGetTypeID(checked) == CFBooleanGetTypeID() && checked.boolValue == false)
+        let defaultBytes = try JSONSerialization.data(withJSONObject: original, options: [.withoutEscapingSlashes]).count
+        let compactData = try JSONSerialization.data(withJSONObject: compact, options: [.withoutEscapingSlashes])
+        #expect(compactData.count < defaultBytes)
+        let parsed = try #require(try JSONSerialization.jsonObject(with: compactData) as? [String: Any])
+        let decoded = try decodeCompact(parsed)
+        let canonical: (Any) throws -> Data = { try JSONSerialization.data(withJSONObject: $0, options: [.sortedKeys, .withoutEscapingSlashes]) }
+        #expect(try canonical(decoded) == canonical(original))
+
+        let empty: [String: Any] = ["url": "https://example.com/", "elements": [[String: Any]](), "truncated": false, "frames": 0, "contentTrust": "untrusted", "document": "d"]
+        #expect(try canonical(try decodeCompact(MCPSnapshotCompact.encode(empty))) == canonical(empty))
     }
 }
