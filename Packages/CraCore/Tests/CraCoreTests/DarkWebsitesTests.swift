@@ -94,6 +94,29 @@ struct DarkWebsitesTests {
         #expect(!optedIn.adapts(url: "https://other.example/"))
     }
 
+    /// The row flips what it shows (#1529): a subdomain opted in under a site kept light goes light by losing its own
+    /// opt-in, and the site kept light stays so; a site turned off on its own goes dark by losing that, not by joining
+    /// the light list.
+    @Test func theRowFlipsWhatItShowsUnderAnotherSitesChoice() {
+        var settings = AppSettings()
+        settings.darkenWebsites = true
+        settings.lightWebsites = [KeepActiveSite(host: "example.com", includesSubdomains: true)]
+        settings.adaptiveDarkSites = ["docs.example.com": true]
+        #expect(settings.darkensSite(url: "https://docs.example.com/a"))
+        settings.toggleAdaptiveDarkWebsite(url: "https://docs.example.com/a")
+        #expect(!settings.darkensSite(url: "https://docs.example.com/a"), "the row's Off: the subdomain light again")
+        #expect(!settings.darkensSite(url: "https://example.com/"), "the site kept light stays light")
+        #expect(settings.lightWebsites?.map(\.host) == ["example.com"], "the light list as it was")
+
+        var off = AppSettings()
+        off.darkenWebsites = true
+        off.adaptiveDarkSites = ["news.example": false]
+        #expect(!off.darkensSite(url: "https://news.example/"))
+        off.toggleAdaptiveDarkWebsite(url: "https://news.example/")
+        #expect(off.darkensSite(url: "https://news.example/"), "the row's On: the site dark again")
+        #expect(off.lightWebsites == nil, "and not kept light")
+    }
+
     @Test func togglingSiteWhenGlobalIsOffOptsInAndForgetsOnSecondToggle() {
         var settings = AppSettings()
         settings.darkenWebsites = false

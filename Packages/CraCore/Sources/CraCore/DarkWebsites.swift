@@ -189,12 +189,18 @@ extension AppSettings {
     /// with no web host change nothing. nil stays nil while the list is empty, so settings.json is as it was.
     public mutating func toggleDarkWebsite(url: String) {
         guard let host = AppSettings.filterHost(url) else { return }
+        // The row flips what it shows: a site's own choice goes first, and the light list changes only if that wasn't
+        // enough (a subdomain opted in under a site kept light goes light by losing its opt-in alone, #1529).
+        // Read as while websites are dark, the only time the light list counts (#1452 toggles it with the switch off too).
+        func darkWhileDark() -> Bool { darkWebsiteSiteChoice(url: url) != .off }
+        let wasDark = darkWhileDark()
         if let exactHost = AdaptiveDarkPolicy.siteHost(of: url), var overrides = adaptiveDarkSites {
             overrides.removeValue(forKey: exactHost)
             adaptiveDarkSites = overrides.isEmpty ? nil : overrides
         }
+        guard darkWhileDark() == wasDark else { return }
         var sites = lightWebsites ?? []
-        if keepsLight(url: url) {
+        if !wasDark {
             sites.removeAll { $0.matches(url: url) }
         } else {
             let site = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
