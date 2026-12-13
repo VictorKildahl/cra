@@ -622,7 +622,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1414,8 +1414,8 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset)
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements) async throws -> [String: Any] {
+        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset, maxElements: maxElements)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
@@ -1430,7 +1430,7 @@ final class MCPPage {
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
-    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
@@ -1456,7 +1456,7 @@ final class MCPPage {
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
         var elements: [[String: Any]] = []
-        var budget = MCPSnapshotBudget(offset: offset)
+        var budget = MCPSnapshotBudget(offset: offset, maxElements: maxElements)
         func emit(_ index: Int, depth: Int) throws {
             let nodes = trees[index]
             let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in

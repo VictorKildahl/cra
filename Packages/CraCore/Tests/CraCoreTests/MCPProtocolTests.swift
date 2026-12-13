@@ -472,4 +472,24 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": true]) == "offset must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": "10"]) == "offset must be a whole number.")
     }
+
+    @Test func pageSnapshotMaxElementsSchemaAndValidation() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(props["maxElements"]?["type"] as? String == "integer")
+        #expect(props["maxElements"]?["minimum"] as? Int == 1)
+        #expect(props["maxElements"]?["maximum"] as? Int == 600)
+        #expect((props["maxElements"]?["description"] as? String)?.contains("600") == true)
+
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 1]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 50, "offset": 100, "interactive": true]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 600]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 0]) == "maxElements must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": -5]) == "maxElements must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 601]) == "maxElements must be at most 600.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 1.5]) == "maxElements must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": true]) == "maxElements must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": "10"]) == "maxElements must be a whole number.")
+    }
 }

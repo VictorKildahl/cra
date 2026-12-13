@@ -3,16 +3,18 @@ import Foundation
 /// A snapshot is truncated only when an otherwise matching row was left out.
 public struct MCPSnapshotBudget {
     public enum Cutoff: String { case elements, bytes }
-    private static let maxElements = 600
+    public static let maxElements = 600
     private static let maxBytes = 120_000
     private let offset: Int
+    private let maxElements: Int
     private var skipped = 0
     private var elements = 0
     private var bytes = 0
     public private(set) var cutoff: Cutoff?
 
-    public init(offset: Int = 0) {
+    public init(offset: Int = 0, maxElements: Int = Self.maxElements) {
         self.offset = max(0, offset)
+        self.maxElements = min(Self.maxElements, max(1, maxElements))
     }
 
     /// Consumes a matching row before `offset` without spending element or byte budget.
@@ -24,7 +26,7 @@ public struct MCPSnapshotBudget {
 
     public mutating func accept(rowBytes: Int) -> Bool {
         guard cutoff == nil else { return false }
-        if elements >= Self.maxElements { cutoff = .elements; return false }
+        if elements >= maxElements { cutoff = .elements; return false }
         if rowBytes > Self.maxBytes - bytes { cutoff = .bytes; return false }
         elements += 1
         bytes += rowBytes
@@ -41,7 +43,8 @@ public struct MCPSnapshotBudget {
         let prefix: String
         switch cutoff {
         case .elements:
-            prefix = "Cut off at \(Self.maxElements) elements."
+            let noun = maxElements == 1 ? "element" : "elements"
+            prefix = "Cut off at \(maxElements) \(noun)."
         case .bytes:
             let limit = Self.maxBytes.formatted(.number.locale(Locale(identifier: "en_US")))
             let noun = elements == 1 ? "element" : "elements"
