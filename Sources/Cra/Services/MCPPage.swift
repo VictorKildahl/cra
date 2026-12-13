@@ -701,7 +701,8 @@ final class MCPPage {
             }
             let level = arguments["level"] as? String ?? "all"
             let clear = arguments["clear"] as? Bool == true
-            let (payload, toRelease) = console.list(level: level, clear: clear, note: note)
+            let sinceId = (arguments["sinceId"] as? NSNumber)?.intValue
+            let (payload, toRelease) = console.list(level: level, clear: clear, sinceId: sinceId, note: note)
             releaseObjects(toRelease)
             return try MCPCDP.content(payload)
         case "page_pdf":

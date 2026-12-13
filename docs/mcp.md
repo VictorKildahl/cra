@@ -220,7 +220,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
-| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
+| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; optional `sinceId` returns only newer retained entries; pass `id` for full text, stack trace and deeper object details |
 | `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
 | `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
@@ -515,10 +515,15 @@ ones stay for you or the agent. A download still running after 60 seconds closes
 from before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
 exceptions and browser messages such as failed requests. Each entry carries a monotonic `id` and
 one-level previews for object arguments, plus `hasMore: true` when full text, nested properties or
-more stack frames are available. `level` narrows to warnings or errors; `clear=true` empties the
-buffer after reading.
+more stack frames are available. `level` narrows to warnings or errors; optional `sinceId`
+(non-negative integer) returns only retained entries with `id > sinceId`, combines with `level`,
+and leaves older entries in the buffer so they can still be expanded by `id`. Callers pass the
+highest `id` they have already seen; `sinceId` scopes only to this tab's current 300-entry capture
+buffer (not a lossless subscription: entries evicted before the next call are counted in `dropped`,
+and a new capture starts ids at 1). `clear=true` empties the buffer after reading and cannot be
+combined with `sinceId`.
 
-Pass `id` (without `level` or `clear`) to inspect one entry in full: text up to 20 KB, up to 25
+Pass `id` (without `level`, `clear` or `sinceId`) to inspect one entry in full: text up to 20 KB, up to 25
 stack frames (including uncaught exceptions, with raw URLs and 1-based line and column numbers; no
 source maps are fetched or resolved), and up to 3 levels of object properties while the tab stays
 on the same document. Properties are read through DevTools without running JavaScript in the page,

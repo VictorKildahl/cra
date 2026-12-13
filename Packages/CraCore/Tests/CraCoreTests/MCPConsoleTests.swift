@@ -567,4 +567,104 @@ struct MCPConsoleTests {
         #expect(prefixArgs.count <= 3)
         #expect(prefixArgs.dropFirst().allSatisfy { $0 is String })
     }
+
+    @Test func sinceIdFiltersBatchesCombinesWithLevelAndKeepsOldObjectsExpandable() throws {
+        var log = MCPConsoleLog()
+        _ = log.recordConsoleAPI(api("log", args: [
+            ["type": "string", "value": "batch1-obj"],
+            obj(id: "old-obj", props: [["name": "tag", "type": "string", "value": "kept"]]),
+        ]))
+        _ = log.recordConsoleAPI(api("warning", args: [["type": "string", "value": "batch1-warn"]]))
+
+        let (fromZero, rel0) = log.list(level: "all", clear: false, sinceId: 0, note: nil)
+        #expect(rel0.isEmpty && fromZero["count"] as? Int == 2)
+        #expect(Set(fromZero.keys) == ["entries", "count", "contentTrust"])
+        let zeroEntries = try #require(fromZero["entries"] as? [[String: Any]])
+        #expect(zeroEntries.compactMap { $0["id"] as? Int } == [1, 2])
+
+        let (caughtUp, _) = log.list(level: "all", clear: false, sinceId: 2, note: nil)
+        #expect(caughtUp["count"] as? Int == 0 && (caughtUp["entries"] as? [[String: Any]])?.isEmpty == true)
+        #expect(Set(caughtUp.keys) == ["entries", "count", "contentTrust"])
+
+        let (future, _) = log.list(level: "all", clear: false, sinceId: 999, note: nil)
+        #expect(future["count"] as? Int == 0 && (future["entries"] as? [[String: Any]])?.isEmpty == true)
+
+        _ = log.recordConsoleAPI(api("log", args: [["type": "string", "value": "batch2-log"]]))
+        _ = log.recordConsoleAPI(api("warning", args: [["type": "string", "value": "batch2-warn"]]))
+        _ = log.recordConsoleAPI(api("error", args: [["type": "string", "value": "batch2-err"]]))
+
+        let (allNew, _) = log.list(level: "all", clear: false, sinceId: 2, note: nil)
+        #expect(allNew["count"] as? Int == 3)
+        #expect((allNew["entries"] as? [[String: Any]])?.compactMap { $0["id"] as? Int } == [3, 4, 5])
+
+        let (warnNew, _) = log.list(level: "warning", clear: false, sinceId: 2, note: nil)
+        #expect(warnNew["count"] as? Int == 2)
+        #expect((warnNew["entries"] as? [[String: Any]])?.compactMap { $0["id"] as? Int } == [4, 5])
+
+        let (errNew, _) = log.list(level: "error", clear: false, sinceId: 2, note: nil)
+        #expect(errNew["count"] as? Int == 1)
+        #expect((errNew["entries"] as? [[String: Any]])?.compactMap { $0["id"] as? Int } == [5])
+
+        // Filtering with sinceId leaves older entries and live handles intact for id detail expansion.
+        guard case .found(let plan) = log.detailPlan(id: 1) else { Issue.record("Expected entry 1"); return }
+        #expect(plan.liveObjects.count == 1 && plan.liveObjects[0].objectId == "old-obj")
+    }
+
+    @Test func sinceIdPreservesTruncationByteCapAndEvictionSemantics() throws {
+        var log = MCPConsoleLog()
+        for i in 1...350 {
+            let level = i % 2 == 0 ? "error" : "log"
+            _ = log.recordConsoleAPI(api(level, args: [["type": "string", "value": "msg-\(i)"]]))
+        }
+
+        // Entries 1...50 were evicted (bufferLimit 300), leaving 51...350 with dropped == 50.
+        let (beforeEvicted, _) = log.list(level: "all", clear: false, sinceId: 20, note: nil)
+        #expect(beforeEvicted["count"] as? Int == 300 && beforeEvicted["dropped"] as? Int == 50)
+        #expect(beforeEvicted["truncated"] as? String == "Showing the last 100.")
+        let beforeEntries = try #require(beforeEvicted["entries"] as? [[String: Any]])
+        #expect(beforeEntries.count == 100 && beforeEntries.first?["id"] as? Int == 251 && beforeEntries.last?["id"] as? Int == 350)
+
+        // Retained sinceId with >100 newer matching entries truncates to the last 100.
+        let (truncatedNew, _) = log.list(level: "all", clear: false, sinceId: 200, note: nil)
+        #expect(truncatedNew["count"] as? Int == 150 && truncatedNew["dropped"] as? Int == 50)
+        #expect(truncatedNew["truncated"] as? String == "Showing the last 100.")
+        let truncEntries = try #require(truncatedNew["entries"] as? [[String: Any]])
+        #expect(truncEntries.count == 100 && truncEntries.first?["id"] as? Int == 251 && truncEntries.last?["id"] as? Int == 350)
+
+        // Combined with level="error" after 200: 75 even ids (202, 204, ..., 350) fit without truncation.
+        let (errorsNew, _) = log.list(level: "error", clear: false, sinceId: 200, note: nil)
+        #expect(errorsNew["count"] as? Int == 75 && errorsNew["truncated"] == nil && errorsNew["dropped"] as? Int == 50)
+        let errEntries = try #require(errorsNew["entries"] as? [[String: Any]])
+        #expect(errEntries.count == 75 && errEntries.first?["id"] as? Int == 202 && errEntries.last?["id"] as? Int == 350)
+
+        // Tail slice within limit has no truncation while still surfacing buffer dropped count.
+        let (tailNew, _) = log.list(level: "all", clear: false, sinceId: 345, note: nil)
+        #expect(tailNew["count"] as? Int == 5 && tailNew["truncated"] == nil && tailNew["dropped"] as? Int == 50)
+        #expect((tailNew["entries"] as? [[String: Any]])?.compactMap { $0["id"] as? Int } == [346, 347, 348, 349, 350])
+
+        // Caught up after eviction returns empty entries while preserving dropped count.
+        let (caughtUp, _) = log.list(level: "all", clear: false, sinceId: 350, note: nil)
+        #expect(caughtUp["count"] as? Int == 0 && (caughtUp["entries"] as? [[String: Any]])?.isEmpty == true)
+        #expect(caughtUp["truncated"] == nil && caughtUp["dropped"] as? Int == 50)
+
+        // Oversized entries after sinceId stay under the 200 KB reply budget while preserving count.
+        var bigLog = MCPConsoleLog()
+        let ctrl = String(repeating: "\u{0001}", count: 600)
+        for _ in 0..<110 {
+            _ = bigLog.recordConsoleAPI(api(args: [["type": "string", "value": ctrl]]))
+        }
+        let (bigPayload, bigRel) = bigLog.list(level: "all", clear: false, sinceId: 5, note: "kept")
+        let bigData = try JSONSerialization.data(withJSONObject: bigPayload, options: [.sortedKeys])
+        let bigEntries = try #require(bigPayload["entries"] as? [[String: Any]])
+        #expect(bigRel.isEmpty && bigData.count <= 200_000 && bigPayload["count"] as? Int == 105)
+        #expect(bigEntries.count == 100 && bigEntries.first?["id"] as? Int == 11 && bigEntries.last?["id"] as? Int == 110)
+        #expect(bigPayload["truncated"] as? String == "Showing the last 100." && bigPayload["note"] as? String == "kept")
+
+        // Clearing zeroes dropped while ids keep increasing monotonically.
+        _ = log.clearAll()
+        _ = log.recordConsoleAPI(api("log", args: [["type": "string", "value": "post-clear"]]))
+        let (afterClear, _) = log.list(level: "all", clear: false, sinceId: 350, note: nil)
+        #expect(afterClear["count"] as? Int == 1 && afterClear["dropped"] == nil)
+        #expect((afterClear["entries"] as? [[String: Any]])?.compactMap { $0["id"] as? Int } == [351])
+    }
 }
