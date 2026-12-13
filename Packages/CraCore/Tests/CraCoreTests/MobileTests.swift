@@ -170,6 +170,17 @@ struct MobileChromeTests {
         #expect(!light(floats: true), "the buttons floating over the home or the tab row")
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1620"))
+    func anIncognitoTabsRowButtonsTakeTheAppsAppearance() {
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: false))
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: true))
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: true))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: false, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: true, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: true, drawerShowing: true))
+    }
+
     /// The page is light when the status bar's text over it is dark; with no band, the app's own
     /// appearance decides.
     @Test func thePageIsLightWhenTheStatusBarTextIsDark() {
