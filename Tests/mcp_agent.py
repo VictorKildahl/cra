@@ -575,7 +575,42 @@ try:
                   0 < count < 300 and f"120,000-byte limit after {count} elements" in snap["hint"], snap["hint"])
         else:
             check("short names still reach the element cap", count == 600 and "600 elements" in snap["hint"], snap["hint"])
+        expected_total = 300 if limit == "bytes" else 601
+        check(f"truncated {limit} snapshot returns nextOffset", snap.get("nextOffset") == count and f"offset={count}" in snap.get("hint", ""), snap)
+        collected = list(snap["elements"])
+        cursor = snap["nextOffset"]
+        while cursor is not None:
+            page = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=cursor))
+            collected.extend(page["elements"])
+            next_cursor = page.get("nextOffset")
+            if next_cursor is not None:
+                check(f"{limit} pagination strictly advances", next_cursor > cursor, page)
+            else:
+                check(f"final {limit} page is untruncated without hint", page["truncated"] is False and "truncatedBy" not in page and "hint" not in page, page)
+            cursor = next_cursor
+        names = [e["name"] for e in collected]
+        check(f"{limit} pagination covers all {expected_total} items without duplicates or gaps",
+              len(names) == expected_total and len(set(names)) == expected_total and names[0].startswith("0 ") and names[-1].startswith(f"{expected_total - 1} "),
+              (len(names), names[0] if names else None, names[-1] if names else None))
+        again_first = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=0))["elements"][0]["ref"]
+        check(f"{limit} pagination keeps stable refs", again_first == snap["elements"][0]["ref"])
+        past = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=expected_total))
+        check(f"{limit} past-end offset returns empty with staleness hint",
+              past["elements"] == [] and past["truncated"] is False and "nextOffset" not in past and "offset=0" in past.get("hint", ""), past)
+        if limit == "elements":
+            filtered_all = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50"))["elements"]
+            filtered_tail = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", offset=5))["elements"]
+            check("snapshot offset applies after query filter", [e["ref"] for e in filtered_tail] == [e["ref"] for e in filtered_all[5:]], (len(filtered_all), len(filtered_tail)))
+            js(large, "document.querySelectorAll('button').forEach((b, i) => { if (i >= 10) b.remove(); })")
+            shrunk = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=600))
+            check("dynamic shrink reports empty page with staleness hint",
+                  shrunk["elements"] == [] and shrunk["truncated"] is False and "nextOffset" not in shrunk and "page changes" in shrunk.get("hint", ""), shrunk)
         value(client.tool("tab_close", tabId=large))
+    check("invalid snapshot offset is rejected", all("error" in client.tool("page_snapshot", tabId=tab, offset=bad) for bad in (-1, 1.5, "1")))
+    iframe_idx = next(i for i, e in enumerate(elements) if e["role"] == "Iframe" and not e.get("crossSite"))
+    after_iframe = value(client.tool("page_snapshot", tabId=tab, offset=iframe_idx + 1))["elements"]
+    check("offset past iframe row still emits same-site iframe descendants with stable ref",
+          any(e["name"] == "Frame button" and e.get("frame") == 1 and e.get("ref") == ref("Frame button") for e in after_iframe))
 
     value(client.tool("page_click", tabId=tab, ref=ref("Shadow button")))
     check("shadow DOM click by ref", "shadow click trusted=true" in events(tab))
@@ -698,10 +733,38 @@ try:
           and "nested-root" in detail_entry["text"] and "{tag:" in detail_entry["text"] and "[1, 2, 3]" in detail_entry["text"]
           and detail_entry.get("hasMore") is True and boom_entry.get("hasMore") is True,
           {"detail": detail_entry, "boom": boom_entry})
-    check("page_console refuses id combined with level or clear",
-          "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
-          and "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True)))
-    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off.
+    check("page_console refuses invalid sinceId and mutually exclusive combinations",
+          "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
+          and "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True))
+          and "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], sinceId=0))
+          and "sinceId doesn't go with clear=true" in failure(client.tool("page_console", tabId=console_tab, sinceId=0, clear=True))
+          and "sinceId must be at least 0" in failure(client.tool("page_console", tabId=console_tab, sinceId=-1))
+          and "sinceId must be at most 1000000000" in failure(client.tool("page_console", tabId=console_tab, sinceId=1_000_000_001))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId=1.5))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId=True))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId="1")))
+    since_baseline = value(client.tool("page_console", tabId=console_tab, sinceId=0, clear=False))
+    batch1_max = max(e["id"] for e in since_baseline["entries"])
+    caught_up = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max))
+    future_since = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max + 500))
+    check("page_console sinceId returns empty results when caught up or past latest id",
+          detail_entry["id"] <= batch1_max
+          and caught_up == {"entries": [], "count": 0, "contentTrust": "untrusted"}
+          and future_since == {"entries": [], "count": 0, "contentTrust": "untrusted"},
+          {"caught_up": caught_up, "future": future_since})
+    js(console_tab, "console.log('since-batch-log'); console.warn('since-batch-warn'); console.error('since-batch-err'); true")
+    batch2 = eventually(lambda: (lambda r: r if len(r["entries"]) == 3 else None)(value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max))))
+    batch2_warn = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max, level="warning"))
+    batch2_err = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max, level="error"))
+    check("page_console sinceId returns only newer batch entries and combines with level",
+          batch2["count"] == 3 and all(e["id"] > batch1_max for e in batch2["entries"])
+          and [e["text"] for e in batch2["entries"]] == ["since-batch-log", "since-batch-warn", "since-batch-err"]
+          and set(batch2.keys()) == {"entries", "count", "contentTrust"}
+          and batch2_warn["count"] == 2 and [e["text"] for e in batch2_warn["entries"]] == ["since-batch-warn", "since-batch-err"]
+          and batch2_err["count"] == 1 and [e["text"] for e in batch2_err["entries"]] == ["since-batch-err"],
+          {"batch2": batch2, "warn": batch2_warn, "err": batch2_err})
+    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off,
+    # and still expands older entries (id <= batch1_max) after incremental sinceId reads.
     command("cra://debug?mcpScripts=off")
     eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
     detail = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
@@ -752,6 +815,28 @@ try:
           cleared["count"] >= 2 and empty_console["count"] == 0 and empty_console["entries"] == []
           and "no longer in the buffer" in cleared_missing,
           {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
+    js(console_tab, "console.log('since-evict-base'); true")
+    evict_base = eventually(lambda: (lambda e: e[-1] if e and e[-1]["text"] == "since-evict-base" else None)(value(client.tool("page_console", tabId=console_tab))["entries"]))["id"]
+    js(console_tab, "for (let i = 1; i <= 120; i++) console.log('since-trunc-' + i); true")
+    trunc_res = eventually(lambda: (lambda r: r if r["count"] == 120 else None)(value(client.tool("page_console", tabId=console_tab, sinceId=evict_base))))
+    check("page_console sinceId preserves 100-entry truncation and count",
+          len(trunc_res["entries"]) == 100 and trunc_res.get("truncated") == "Showing the last 100."
+          and "dropped" not in trunc_res
+          and trunc_res["entries"][0]["text"] == "since-trunc-21"
+          and trunc_res["entries"][-1]["text"] == "since-trunc-120",
+          {"count": trunc_res["count"], "len": len(trunc_res["entries"]), "truncated": trunc_res.get("truncated"), "first": trunc_res["entries"][0]["text"], "last": trunc_res["entries"][-1]["text"]})
+    js(console_tab, "for (let i = 121; i <= 370; i++) console.log('since-trunc-' + i); true")
+    evict_res = eventually(lambda: (lambda r: r if r.get("dropped", 0) >= 71 and r["entries"] and r["entries"][-1]["text"] == "since-trunc-370" else None)(value(client.tool("page_console", tabId=console_tab, sinceId=evict_base))))
+    evict_last_id = evict_res["entries"][-1]["id"]
+    evict_tail = value(client.tool("page_console", tabId=console_tab, sinceId=evict_last_id - 5))
+    check("page_console sinceId preserves dropped count across ring-buffer eviction",
+          evict_res["count"] == 300 and len(evict_res["entries"]) == 100
+          and evict_res.get("truncated") == "Showing the last 100." and evict_res.get("dropped") == 71
+          and evict_res["entries"][0]["text"] == "since-trunc-271" and evict_res["entries"][-1]["text"] == "since-trunc-370"
+          and evict_tail["count"] == 5 and len(evict_tail["entries"]) == 5
+          and "truncated" not in evict_tail and evict_tail.get("dropped") == 71
+          and evict_tail["entries"][0]["text"] == "since-trunc-366",
+          {"evict_count": evict_res["count"], "dropped": evict_res.get("dropped"), "tail": evict_tail})
     value(client.tool("tab_close", tabId=console_tab))
 
     # CSS styles & cascade inspection: works with page_evaluate off, reads cross-origin stylesheets,

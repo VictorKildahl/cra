@@ -8,6 +8,25 @@ struct MCPProfileAccessTests {
     let personal = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B2")!
     let added = UUID(uuidString: "D0000000-0000-0000-0000-0000000000B3")!
 
+    @Test func openerRequiresTwoListedTabsInOneAllowedProfile() {
+        let child = UUID(), source = UUID()
+        let all = MCPProfileAccess()
+        let limited = MCPProfileAccess(allowed: [work.uuidString])
+        let cases: [(MCPProfileAccess, UUID?, UUID?, Set<UUID>, Bool)] = [
+            (all, nil, nil, [child, source], true),
+            (limited, work, work, [child, source], true),
+            (all, work, personal, [child, source], false),
+            (all, nil, work, [child, source], false),
+            (limited, personal, personal, [child, source], false),
+            (all, nil, nil, [child], false),
+            (all, nil, nil, [source], false)
+        ]
+        for (access, profile, origin, listed, expected) in cases {
+            #expect(access.allowsOpener(source, profile: origin, of: child, profile: profile, listed: listed) == expected)
+        }
+        #expect(!all.allowsOpener(child, profile: nil, of: child, profile: nil, listed: [child]))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1361"))
     func aDamagedFieldElsewhereKeepsTheCheckedProfiles() {
         let inputs = [

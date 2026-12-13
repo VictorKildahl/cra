@@ -3409,6 +3409,9 @@
 #1584  Tests/Scenarios/app-menu-cheap-validation.scenario  60d2899386ad
 #1595  Tests/Scenarios/host-paints-active.scenario  0089a4c859fa
 #1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleStaysRegular  a4cf24108a3f
+#1607  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  f4cd05e04eb7
+#1611  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theArrowsMoveEitherWayAsInArc  2dbf7f84c8a2
+#1611  Tests/Scenarios/tab-switcher-arrows.scenario  59940dae0163
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

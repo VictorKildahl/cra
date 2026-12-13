@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Drag targetRef fixture</title>
+<style>
+body{font:14px -apple-system,sans-serif;margin:20px;display:grid;gap:16px;max-width:760px}
+.row{display:flex;gap:16px;align-items:stretch}
+.item,.slot{padding:14px;border-radius:10px;min-width:150px;min-height:60px;display:grid;place-items:center;user-select:none}
+.item{background:#dcecae;cursor:grab}
+.slot{border:2px dashed #8a9677;background:#f7f9f2;position:relative}
+.slot-wrap{position:relative}
+#cover{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:20}
+iframe{border:1px solid #bbb;width:260px;height:80px}
+</style>
+<div class="row">
+  <div id="drag-card" class="item" role="button" tabindex="0" draggable="true">Drag card</div>
+  <div class="slot drop-slot" data-slot="first" role="region" aria-label="Drop zone">Drop zone</div>
+  <div class="slot-wrap">
+    <div class="slot drop-slot" data-slot="second" role="region" aria-label="Drop zone">Drop zone</div>
+    <div id="cover" hidden>Cover</div>
+  </div>
+</div>
+<div class="row">
+  <div id="ptr-handle" class="item" role="slider" aria-label="Pointer card" tabindex="0">Pointer card</div>
+  <div class="slot ptr-slot" data-slot="first" role="region" aria-label="Pointer lane">Pointer lane</div>
+  <div class="slot ptr-slot" data-slot="second" role="region" aria-label="Pointer lane">Pointer lane</div>
+</div>
+<iframe id="drag-frame" src="/drag-target-frame"></iframe>
+<script>
+window.dragStats = {pointerdown: 0, pointermove: 0, htmlDrops: {first: 0, second: 0}, pointerUps: {first: 0, second: 0}};
+window.resetDragStats = () => { window.dragStats.pointerdown = 0; window.dragStats.pointermove = 0; };
+window.addEventListener('pointerdown', e => { if (e.isTrusted) window.dragStats.pointerdown++; }, true);
+window.addEventListener('pointermove', e => { if (e.isTrusted) window.dragStats.pointermove++; }, true);
+document.querySelector('#drag-card').addEventListener('dragstart', e => {
+  e.dataTransfer.setData('text/plain', 'card-payload');
+  e.dataTransfer.effectAllowed = 'copy';
+});
+for (const slot of document.querySelectorAll('.drop-slot')) {
+  slot.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  slot.addEventListener('drop', e => {
+    e.preventDefault();
+    if (e.isTrusted && e.dataTransfer.getData('text/plain') === 'card-payload') {
+      window.dragStats.htmlDrops[slot.dataset.slot]++;
+    }
+  });
+}
+for (const slot of document.querySelectorAll('.ptr-slot')) {
+  slot.addEventListener('mouseup', e => {
+    if (e.isTrusted) window.dragStats.pointerUps[slot.dataset.slot]++;
+  });
+}
+</script></html>
