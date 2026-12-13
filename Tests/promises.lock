@@ -3410,6 +3410,13 @@
 #1595  Tests/Scenarios/host-paints-active.scenario  0089a4c859fa
 #1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleStaysRegular  a4cf24108a3f
 #1607  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  f4cd05e04eb7
+#1617  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theSummaryKeepsTheAppsOwnStatusBarText  7da694268d10
+#1617  iOS/CraUITests/BrowserTests.swift::testSummaryStatusBarTextFollowsItsAppearance  7e64ef817105
+#1618  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aSectionDropsItsEchoedSymbol  4f3e186caa53
+#1619  Packages/CraCore/Tests/CraCoreTests/MobileStatusBandTests.swift::theBandTakesTheBrowseLoadersColour  8c1e9a34c6a9
+#1619  iOS/CraUITests/BrowserTests.swift::testBrowseForMeLoaderTakesOverTheStatusBand  65938e11b836
+#1620  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anIncognitoTabsRowButtonsTakeTheAppsAppearance  c8403357eee4
+#1620  iOS/CraUITests/PageUnderBarTests.swift::testAnIncognitoTabsRowButtonsKeepTheRowsInk  2fcec09d1940
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
