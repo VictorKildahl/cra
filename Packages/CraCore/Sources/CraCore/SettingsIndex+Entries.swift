@@ -10,6 +10,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .sync, section: "Your data", title: "Export…", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Your data", title: "Export spaces and tabs as text", detail: "Save every space, with its favorites, pinned tabs, folders and Today tabs, as one Markdown file, as Arc’s Export Data does.", marked: true),
         SettingsEntry(tab: .sync, section: "Your data", title: "Export Data", detail: "", marked: false),
+        SettingsEntry(tab: .sync, section: "Your data", title: "Use macOS name", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "", title: "Use That Sidebar", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "", title: "Replace It with This Mac’s", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "", title: "Import", detail: "", marked: false),
