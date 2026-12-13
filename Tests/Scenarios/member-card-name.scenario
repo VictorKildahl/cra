@@ -1,0 +1,26 @@
+# Discussion #1585: a name of your own for the member card, without changing macOS's account name.
+# The card uses the chosen name; an empty choice goes back to macOS's full name. Both the setting
+# and the name the card actually drew are read back, so the pencil's wiring is covered.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "memberName": "Ada Lovelace"}
+
+cra://debug?settingsPane=sync
+wait 2
+cra://debug?memberNameReadout=chosen
+expect-log member name chosen: Ada Lovelace$
+cra://debug?memberCardName=chosen
+expect-log member card name chosen: Ada Lovelace$
+
+# Empty means "use macOS's name", the same as a settings file written before this option existed.
+cra://debug?memberName=
+wait 1
+cra://debug?memberNameReadout=cleared
+expect-log member name cleared: .+$
+cra://debug?memberCardName=cleared
+expect-log member card name cleared: .+$
+
+# A chosen name is set through the same path the editor uses.
+cra://debug?memberName=Grace Hopper
+wait 1
+cra://debug?memberCardName=typed
+expect-log member card name typed: Grace Hopper$

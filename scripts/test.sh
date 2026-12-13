@@ -60,6 +60,7 @@ if [ "${1:-}" != core ]; then
   suite "Ask on Page quote scripts" scripts/test-ask-on-page-quotes.sh
   suite "Ask on Page service" scripts/test-ask-on-page-service.sh
   suite "Ask on Page lifecycle" scripts/test-ask-on-page-lifecycle.sh
+  suite "Live Calendar lifecycle" scripts/test-live-calendar-lifecycle.sh
   suite "iOS popup ownership" scripts/test-mobile-popup.sh
   suite "iPhone SDK check" scripts/test-ios-sdk-check.sh
   suite "CraCore for iPhone" scripts/test-cracore-ios.sh

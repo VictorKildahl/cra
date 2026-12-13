@@ -375,11 +375,14 @@ public struct MCPConsoleLog {
 
     public mutating func releaseAllLiveObjects() -> [String] { invalidateLive(reason: .released) { _ in true } }
 
-    public mutating func list(level: String, clear: Bool, note: String?) -> (payload: [String: Any], releaseObjectIDs: [String]) {
+    public mutating func list(level: String, clear: Bool, sinceId: Int? = nil, note: String?) -> (payload: [String: Any], releaseObjectIDs: [String]) {
         // Snapshot dropped before clearAll() zeroes it so callers still see how many messages were lost.
         let droppedCount = dropped
         let wanted: Set<String> = level == "error" ? ["error", "assert"] : level == "warning" ? ["error", "assert", "warning"] : []
-        let matching = entries.filter { wanted.isEmpty || wanted.contains($0.level) }
+        let matching = entries.filter { entry in
+            if let sinceId, entry.id <= sinceId { return false }
+            return wanted.isEmpty || wanted.contains(entry.level)
+        }
         var shown = matching.suffix(Self.listLimit).map { e -> [String: Any] in
             var d: [String: Any] = ["id": e.id, "level": e.level, "text": e.listText]
             if let url = e.url { d["url"] = url }

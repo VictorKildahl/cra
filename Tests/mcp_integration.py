@@ -128,6 +128,56 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 '<div id="red-box"></div><div id="hidden-box"></div><div id="zero-box"></div>'
                 '<div class="dup"></div><div class="dup"></div>'
             )
+        if self.path == "/read-selector":
+            many_links = (
+                '<a href="/hidden-before-1" style="display:none">Hidden Before 1</a>'
+                '<a href="/hidden-before-2" style="visibility:hidden">Hidden Before 2</a>'
+                '<a href="/hidden-before-3" style="opacity:0">Hidden Before 3</a>'
+                + '<a href="/item-0">' + ('x' * 149) + '🦊</a>'
+                + ''.join(f'<a href="/item-{i}">Item {i}</a>' for i in range(1, 60))
+            )
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Scoped read fixture</title>'
+                '<main>'
+                '<article id="target-article">'
+                '<h1>Scoped Article</h1>'
+                '<p>Visible paragraph text.</p>'
+                '<a href="/clean-link"><span style="display:none">HIDDEN_SPAN</span>Visible Link</a>'
+                '<div style="display:none">SECRET_DISPLAY_NONE<a href="/secret-dn">Secret DN</a></div>'
+                '<div style="visibility:hidden">SECRET_VIS_HIDDEN<a href="/secret-vh">Secret VH</a></div>'
+                '<div hidden>SECRET_ATTR_HIDDEN<a href="/secret-attr">Secret Attr</a></div>'
+                '<div style="content-visibility:hidden">SECRET_CV_HIDDEN<a href="/secret-cv">Secret CV</a></div>'
+                '<a href="/secret-op" style="opacity:0">Secret Op</a>'
+                '<a href="/secret-dc" style="display:contents"><span style="display:none">SECRET_DC</span>DC Link</a>'
+                '<details><summary>Summary Visible</summary><p id="root-closed-details">SECRET_DETAILS_BODY<a href="/secret-det">Secret Det</a></p></details>'
+                '<svg id="svg-box"><a id="svg-anchor" href="/secret-svg"><text>SVG Link</text></a></svg>'
+                '</article>'
+                '<section id="sibling-section"><p>SIBLING_ONLY_TEXT</p><a href="/sibling-link">Sibling Link</a></section>'
+                '<a id="root-link" href="/root-dest">Root Link Label</a>'
+                f'<section id="many-links">{many_links}</section>'
+                '<section id="emoji-long">' + ('a' * 19999) + '🦊' + ('b' * 500) + '</section>'
+                '<div class="dup-section">Dup 1</div><div class="dup-section">Dup 2</div>'
+                '<div id="root-display-none" style="display:none">SECRET_ROOT_DN<div id="root-ancestor-hidden">SECRET_ROOT_ANC</div></div>'
+                '<div id="root-attr-hidden" hidden>SECRET_ROOT_ATTR</div>'
+                '<div id="root-until-found" hidden="until-found">SECRET_ROOT_UF</div>'
+                '<div id="root-cv-hidden" style="content-visibility:hidden">SECRET_ROOT_CV</div>'
+                '<div id="root-display-contents" style="display:contents"><span style="display:none">SECRET_ROOT_DC</span>DC Text</div>'
+                '<div id="root-vis-hidden" style="visibility:hidden">SECRET_ROOT_VH</div>'
+                '<div id="root-opacity-zero" style="opacity:0">SECRET_ROOT_OP</div>'
+                '<div id="shadow-unslotted-host"><div id="root-unslotted">SECRET_ROOT_UNSLOTTED</div></div>'
+                '<div id="container-with-input"><p>Public</p><input id="secret-password" type="password" value="SECRET_FIELD_PW"><input id="secret-input" type="text" value="SECRET_FIELD_INPUT"></div>'
+                '<div id="container-with-textarea"><p>Public</p><textarea id="secret-textarea">SECRET_FIELD_TEXTAREA</textarea></div>'
+                '<div id="container-with-select"><p>Public</p><select id="secret-select"><option selected>SECRET_FIELD_SELECT</option></select></div>'
+                '<div id="container-with-ce"><p>Public</p><div id="secret-ce" contenteditable="true">SECRET_FIELD_CE <span id="secret-ce-child">SECRET_FIELD_CE_CHILD</span><span id="secret-ce-false" contenteditable="false">SECRET_FIELD_CE_FALSE</span><a href="/secret-ce-link">Secret CE Link</a></div></div>'
+                '<div id="container-with-shadow-input"><p>Public shadow</p></div>'
+                '<canvas id="empty-canvas" width="20" height="20"></canvas>'
+                '<iframe id="empty-frame" srcdoc="<p>Frame text</p>"></iframe>'
+                '</main>'
+                '<script>'
+                'document.getElementById("shadow-unslotted-host").attachShadow({mode:"open"}).innerHTML="<p>Shadow only</p>";'
+                'document.getElementById("container-with-shadow-input").attachShadow({mode:"open"}).innerHTML="<input type=password value=SECRET_FIELD_SHADOW>";'
+                '</script>'
+            )
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -290,8 +340,20 @@ try:
     check("native fill replaces existing content", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "replacement")
     value(input_tool("page_fill", "#name", text=""))
     check("empty fill clears field", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "")
-    for selector in ["#missing", "button", "#disabled", "#hidden", "#covered", "#readonly", "#inert-field", "#transparent-field"]:
-        check("refuses unsafe target " + selector, input_tool("page_fill", selector, text="must not arrive")["result"]["isError"])
+    for selector, reason in [("#missing", "no_match"), ("button", "ambiguous_selector"),
+                             ("#disabled", "disabled"), ("#covered", "covered"), ("#readonly", "read_only"),
+                             ("#inert-field", "disabled"), ("#transparent-field", "not_visible")]:
+        refusal = input_tool("page_fill", selector, text="must not arrive")["result"]
+        outcome = refusal["structuredContent"]["input"]
+        check("target reason for " + selector, refusal["isError"] and outcome["reason"] == reason
+              and outcome["status"] == "not_dispatched" and not outcome["dispatchAttempted"], outcome)
+        if selector == "button":
+            count = value(evaluate(client, tab, "document.querySelectorAll('button').length"))["result"]["value"]
+            check("ambiguous selector reports only tags", outcome["matchCount"] == count
+                  and outcome["candidates"] == [{"tag": "button"}] * min(count, 5), outcome)
+        elif selector == "#missing":
+            check("missing selector has no candidates", outcome["matchCount"] == 0 and "candidates" not in outcome)
+    check("refuses hidden target", input_tool("page_fill", "#hidden", text="must not arrive")["result"]["isError"])
     check("rejects unsupported key", "error" in input_tool("page_press", "#name", key="F999"))
     check("rejects oversized text", "error" in input_tool("page_type", "#name", text="x" * 20001))
     value(input_tool("page_fill", "#multiline", text="first\nsecond"))
@@ -481,11 +543,21 @@ try:
     check("the user's tab stays on screen", next(t for t in tabs(client) if t["id"] == tab).get("active") is True)
     search = value(client.tool("tabs_search", {"query": "agent 1", "space": listed["space"], "section": "today"}))
     check("tabs_search finds a tab by URL with space and section filters", search["count"] == 1 and search["tabs"][0]["id"] == agent_tab)
+    check("tab_open has no source page", "openerTabId" not in listed)
+    value(client.tool("tab_show", {"tabId": agent_tab}))
+    value(client.tool("page_wait", {"tabId": agent_tab, "selector": "#next"}))
+    value(evaluate(client, agent_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/link-child'}); true"))
+    value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next"}))
+    child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/link-child"), None))
+    check("a new link tab names its live source", child.get("openerTabId") == agent_tab, child)
     # Today tabs close from any connection, like ⌘W.
     foreign = Client()
     value(foreign.tool("tab_close", {"tabId": agent_tab}))
     foreign.close()
     check("a today tab closes", agent_tab not in [t["id"] for t in tabs(client)])
+    remaining = next(t for t in tabs(client) if t["id"] == child["id"])
+    check("a closed source is omitted", "openerTabId" not in remaining, remaining)
+    value(client.tool("tab_close", {"tabId": child["id"]}))
     value(client.tool("tab_show", {"tabId": tab}))
     check("tab show restores existing tab", True)
     # Cancellation and ping share the same connection while the input operation is running.
@@ -573,6 +645,91 @@ try:
     check("page read ignores page-world JSON overrides", value(client.tool("page_read", {"tabId": tab}))["url"] == url + "/#different")
     value(client.tool("page_history", {"tabId": tab, "action": "reload"}))
     value(client.tool("page_wait", {"tabId": tab, "text": "MCP integration"}))
+    # Scoped page_read with selector: container text/links, root link, emoji pagination, 50-link cap, and strict refusals.
+    read_tab = value(client.tool("tab_open", {"url": url + "/read-selector"}))["tabId"]
+    eventually(lambda: any(t["id"] == read_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": read_tab, "url": url + "/read-selector"}))
+    default_read = value(client.tool("page_read", {"tabId": read_tab}))
+    check("default page_read without selector keeps whole-document behavior",
+          "Scoped Article" in default_read["text"] and "SIBLING_ONLY_TEXT" in default_read["text"]
+          and set(default_read) == {"title", "url", "text", "nextOffset", "links", "contentTrust"})
+    scoped = value(client.tool("page_read", {"tabId": read_tab, "selector": "#target-article"}))
+    scoped_json = json.dumps(scoped)
+    check("scoped page_read returns only container text and visible links without siblings or hidden content",
+          set(scoped) == {"title", "url", "text", "nextOffset", "links", "contentTrust"}
+          and scoped["contentTrust"] == "untrusted"
+          and "Scoped Article" in scoped["text"]
+          and "Visible paragraph text." in scoped["text"]
+          and "Summary Visible" in scoped["text"]
+          and "SIBLING_ONLY_TEXT" not in scoped_json
+          and "/sibling-link" not in scoped_json
+          and "SECRET_" not in scoped_json
+          and "HIDDEN_SPAN" not in scoped_json
+          and scoped["links"] == [{"text": "Visible Link", "url": url + "/clean-link"}],
+          scoped)
+    root_link = value(client.tool("page_read", {"tabId": read_tab, "selector": "#root-link"}))
+    check("scoped page_read includes root anchor element in links",
+          root_link["text"] == "Root Link Label"
+          and root_link["links"] == [{"text": "Root Link Label", "url": url + "/root-dest"}],
+          root_link)
+    many = value(client.tool("page_read", {"tabId": read_tab, "selector": "#many-links"}))
+    check("scoped page_read skips hidden links and caps visible links at 50 with safe truncation",
+          len(many["links"]) == 50
+          and many["links"][0] == {"text": "x" * 149, "url": url + "/item-0"}
+          and many["links"][-1] == {"text": "Item 49", "url": url + "/item-49"}
+          and all("/hidden-before" not in link["url"] for link in many["links"]),
+          {"count": len(many["links"]), "first": many["links"][0], "last": many["links"][-1]})
+    p1 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long"}))
+    p2 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": p1["nextOffset"]}))
+    mid = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": 20000}))
+    check("scoped page_read paginates UTF-16 emoji boundary without splitting surrogates or leaking siblings",
+          p1["text"] == "a" * 19999 and p1["nextOffset"] == 19999
+          and p2["text"] == "🦊" + "b" * 500 and p2["nextOffset"] is None
+          and mid["text"] == "b" * 500 and mid["nextOffset"] is None
+          and "SIBLING_ONLY_TEXT" not in p1["text"] and "SIBLING_ONLY_TEXT" not in p2["text"],
+          {"p1_len": len(p1["text"]), "p1_next": p1["nextOffset"], "p2_prefix": p2["text"][:5], "mid_prefix": mid["text"][:5]})
+    for bad_sel in [
+        "[invalid", "   ", "#does-not-exist", ".dup-section",
+        "#svg-box", "#svg-anchor", "head", "script", "#empty-canvas", "#empty-frame",
+        "#root-display-none", "#root-ancestor-hidden", "#root-attr-hidden", "#root-until-found",
+        "#root-cv-hidden", "#root-display-contents", "#root-vis-hidden", "#root-opacity-zero",
+        "#root-closed-details", "#root-unslotted",
+        "#secret-password", "#secret-input", "#secret-textarea", "#secret-select",
+        "#secret-ce", "#secret-ce-child", "#secret-ce-false",
+        "#container-with-input", "#container-with-textarea", "#container-with-select",
+        "#container-with-ce", "#container-with-shadow-input",
+    ]:
+        bad_resp = client.tool("page_read", {"tabId": read_tab, "selector": bad_sel})
+        bad_text = json.dumps(bad_resp)
+        check("scoped page_read refuses " + bad_sel,
+              bad_resp.get("result", {}).get("isError") is True
+              and "SECRET_" not in bad_text
+              and "SIBLING_ONLY_TEXT" not in bad_text
+              and "Scoped Article" not in bad_text,
+              bad_resp)
+    check("page_read rejects ref combined with selector (-32602)",
+          client.tool("page_read", {"tabId": read_tab, "ref": "e-1", "selector": "#target-article"}).get("error", {}).get("code") == -32602)
+    check("page_read rejects empty selector (-32602)",
+          client.tool("page_read", {"tabId": read_tab, "selector": ""}).get("error", {}).get("code") == -32602)
+    batch_scoped = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_read", "arguments": {"selector": "#root-link"}}]})["result"]
+    check("page_batch supports scoped page_read",
+          not batch_scoped["isError"] and "Root Link Label" in batch_scoped["content"][0]["text"]
+          and "SIBLING_ONLY_TEXT" not in batch_scoped["content"][0]["text"],
+          batch_scoped)
+    batch_conflict = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_read", "arguments": {"ref": "e-1", "selector": "#root-link"}}]})["result"]
+    check("page_batch refuses page_read with both ref and selector",
+          batch_conflict["isError"] and "Give one target" in batch_conflict["content"][0]["text"],
+          batch_conflict)
+    cli_env = dict(os.environ, CRA_DATA_DIR=str(profile))
+    cli_scoped = subprocess.run([str(executable), "--cli", "--json", "page_read", f"tabId={read_tab}", "selector=#root-link"],
+                                env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_payload = json.loads(cli_scoped.stdout) if cli_scoped.stdout.strip() else {}
+    check("CLI page_read works with selector",
+          cli_scoped.returncode == 0 and cli_payload.get("ok") is True
+          and cli_payload.get("result", {}).get("text") == "Root Link Label"
+          and cli_payload.get("result", {}).get("links") == [{"text": "Root Link Label", "url": url + "/root-dest"}],
+          {"rc": cli_scoped.returncode, "out": cli_scoped.stdout, "err": cli_scoped.stderr})
+    value(client.tool("tab_close", {"tabId": read_tab}))
     check("large result returns an explicit error", evaluate(client, tab, "'🦊'.repeat(100000)")["result"]["isError"])
     check("JS exception is a tool error", evaluate(client, tab, "throw new Error('fixture')")["result"]["isError"])
     check("forbidden navigation", client.tool("page_navigate", {"tabId": tab, "url": "file:///etc/passwd"})["result"]["isError"])
