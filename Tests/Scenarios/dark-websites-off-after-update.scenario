@@ -1,0 +1,13 @@
+# Dark websites off after an update from a Cra that wrote Chromium's force-dark pref (0.1.70, engine -28): from engine -30 the
+# engine decides per page (#1529) only once Cra hands it a plan, and a copy whose plan is all off never did, so the true
+# that 0.1.70 saved in the profile darkened every page with the switch off. The pref is cleared and a light page stays white.
+budget rss=700 stalls50=10
+profile ${FIXTURES}/DarkWebsitesOldPref
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "websiteAppearance": "dark", "darkenWebsites": false}
+cra://open?url=${ORIGIN}/dark-websites-light.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?chromePref=webkit.webprefs.force_dark_mode_enabled
+expect-log chrome pref webkit\.webprefs\.force_dark_mode_enabled: false$
+cra://debug?pagePixel=off-after-update&x=20&y=20
+expect-log Cra page pixel off-after-update: 255/255/255$
