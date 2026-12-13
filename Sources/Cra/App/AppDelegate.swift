@@ -832,10 +832,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Window closes back to it. Panels (command bars, menus, a Peek) don't count.
     private func noteKeyWindow(_ top: NSWindow) {
         if let little = littleWindows.first(where: { $0.window === top }) {
+            lastUsedWindow = top
             little.focusReturn.littleWindowBecameKey()
             return
         }
         guard !(top is NSPanel), top.isVisible, top.alphaValue > 0 else { return }
+        // Kept even as Cra comes forward: when AppKit makes the browser window key on the way (#659), the Little
+        // Window it gives the keyboard back to becomes the one used last after it.
+        lastUsedWindow = top
         for w in littleWindows { w.focusReturn.otherWindowBecameKey(whileComingForward: comingForward) }
     }
 
@@ -850,10 +854,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The browser window, Little Window or Settings window that last had the keyboard (noteKeyWindow).
+    private weak var lastUsedWindow: NSWindow?
+
+    /// The Dock icon clicked, or Cra opened again by a launcher (Raycast, Spotlight, `open -a`): the window used last
+    /// comes back in front, a Little Window too; the browser window only when none is on screen (ReopenWindow).
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         leaveMenuBarForWindow()
         if main?.raiseImport() == true { return true }
-        main?.showWindow(nil)
+        let last = lastUsedWindow
+        let onScreen = last.map { $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0 } ?? false
+        switch ReopenWindow.on(lastUsedOnScreen: onScreen) {
+        case .lastUsed:
+            guard let last else { return true }
+            CraLog.note("reopen: window used last stays in front (\(NSStringFromClass(type(of: last))))")
+            if let c = mainWindows.first(where: { $0.window === last }) { c.showWindow(nil) } else { last.makeKeyAndOrderFront(nil) }
+        case .browserWindow:
+            main?.showWindow(nil)
+        }
         return true
     }
 
