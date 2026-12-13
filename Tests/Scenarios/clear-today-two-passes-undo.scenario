@@ -1,4 +1,4 @@
-# Arc: the first invocation keeps the active Today tab; the next takes it.
+# Cra's own, beyond Arc's "Clear unselected Today tabs" (PR #1612): the first Clear keeps the active Today tab; the next takes it.
 # Cmd-Z reverses the two actions, each as a unit.
 budget rss=1000 stalls50=35
 pace 0.4
