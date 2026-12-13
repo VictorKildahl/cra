@@ -61,3 +61,22 @@ public struct MCPSnapshotBudget {
         return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
     }
 }
+
+/// Reversible row-array encoding for `page_snapshot` with `compact=true`.
+public enum MCPSnapshotCompact {
+    public static let columns = ["role", "name", "ref", "attrs"]
+
+    public static func encode(_ snapshot: [String: Any]) -> [String: Any] {
+        var result = snapshot
+        let rows = snapshot["elements"] as? [[String: Any]] ?? []
+        result["columns"] = columns
+        result["elements"] = rows.map { row -> [Any] in
+            let role = row["role"] as? String ?? ""
+            let name = row["name"] as? String ?? ""
+            let ref: Any = (row["ref"] as? String) ?? NSNull()
+            let attrs = row.filter { $0.key != "role" && $0.key != "name" && $0.key != "ref" }
+            return attrs.isEmpty ? [role, name, ref] : [role, name, ref, attrs]
+        }
+        return result
+    }
+}
