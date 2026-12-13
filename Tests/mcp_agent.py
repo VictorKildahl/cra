@@ -698,10 +698,38 @@ try:
           and "nested-root" in detail_entry["text"] and "{tag:" in detail_entry["text"] and "[1, 2, 3]" in detail_entry["text"]
           and detail_entry.get("hasMore") is True and boom_entry.get("hasMore") is True,
           {"detail": detail_entry, "boom": boom_entry})
-    check("page_console refuses id combined with level or clear",
-          "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
-          and "id doesn't go with level or clear" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True)))
-    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off.
+    check("page_console refuses invalid sinceId and mutually exclusive combinations",
+          "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], level="error"))
+          and "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], clear=True))
+          and "id doesn't go with level, clear or sinceId" in failure(client.tool("page_console", tabId=console_tab, id=detail_entry["id"], sinceId=0))
+          and "sinceId doesn't go with clear=true" in failure(client.tool("page_console", tabId=console_tab, sinceId=0, clear=True))
+          and "sinceId must be at least 0" in failure(client.tool("page_console", tabId=console_tab, sinceId=-1))
+          and "sinceId must be at most 1000000000" in failure(client.tool("page_console", tabId=console_tab, sinceId=1_000_000_001))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId=1.5))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId=True))
+          and "sinceId must be a whole number" in failure(client.tool("page_console", tabId=console_tab, sinceId="1")))
+    since_baseline = value(client.tool("page_console", tabId=console_tab, sinceId=0, clear=False))
+    batch1_max = max(e["id"] for e in since_baseline["entries"])
+    caught_up = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max))
+    future_since = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max + 500))
+    check("page_console sinceId returns empty results when caught up or past latest id",
+          detail_entry["id"] <= batch1_max
+          and caught_up == {"entries": [], "count": 0, "contentTrust": "untrusted"}
+          and future_since == {"entries": [], "count": 0, "contentTrust": "untrusted"},
+          {"caught_up": caught_up, "future": future_since})
+    js(console_tab, "console.log('since-batch-log'); console.warn('since-batch-warn'); console.error('since-batch-err'); true")
+    batch2 = eventually(lambda: (lambda r: r if len(r["entries"]) == 3 else None)(value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max))))
+    batch2_warn = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max, level="warning"))
+    batch2_err = value(client.tool("page_console", tabId=console_tab, sinceId=batch1_max, level="error"))
+    check("page_console sinceId returns only newer batch entries and combines with level",
+          batch2["count"] == 3 and all(e["id"] > batch1_max for e in batch2["entries"])
+          and [e["text"] for e in batch2["entries"]] == ["since-batch-log", "since-batch-warn", "since-batch-err"]
+          and set(batch2.keys()) == {"entries", "count", "contentTrust"}
+          and batch2_warn["count"] == 2 and [e["text"] for e in batch2_warn["entries"]] == ["since-batch-warn", "since-batch-err"]
+          and batch2_err["count"] == 1 and [e["text"] for e in batch2_err["entries"]] == ["since-batch-err"],
+          {"batch2": batch2, "warn": batch2_warn, "err": batch2_err})
+    # Detail expansion uses Runtime.getProperties without running page JS, so it works with page_evaluate off,
+    # and still expands older entries (id <= batch1_max) after incremental sinceId reads.
     command("cra://debug?mcpScripts=off")
     eventually(lambda: not any(t["name"] == "page_evaluate" for t in client.call("tools/list")["result"]["tools"]))
     detail = value(client.tool("page_console", tabId=console_tab, id=detail_entry["id"]))
@@ -752,6 +780,28 @@ try:
           cleared["count"] >= 2 and empty_console["count"] == 0 and empty_console["entries"] == []
           and "no longer in the buffer" in cleared_missing,
           {"cleared_count": cleared["count"], "empty": empty_console, "missing": cleared_missing})
+    js(console_tab, "console.log('since-evict-base'); true")
+    evict_base = eventually(lambda: (lambda e: e[-1] if e and e[-1]["text"] == "since-evict-base" else None)(value(client.tool("page_console", tabId=console_tab))["entries"]))["id"]
+    js(console_tab, "for (let i = 1; i <= 120; i++) console.log('since-trunc-' + i); true")
+    trunc_res = eventually(lambda: (lambda r: r if r["count"] == 120 else None)(value(client.tool("page_console", tabId=console_tab, sinceId=evict_base))))
+    check("page_console sinceId preserves 100-entry truncation and count",
+          len(trunc_res["entries"]) == 100 and trunc_res.get("truncated") == "Showing the last 100."
+          and "dropped" not in trunc_res
+          and trunc_res["entries"][0]["text"] == "since-trunc-21"
+          and trunc_res["entries"][-1]["text"] == "since-trunc-120",
+          {"count": trunc_res["count"], "len": len(trunc_res["entries"]), "truncated": trunc_res.get("truncated"), "first": trunc_res["entries"][0]["text"], "last": trunc_res["entries"][-1]["text"]})
+    js(console_tab, "for (let i = 121; i <= 370; i++) console.log('since-trunc-' + i); true")
+    evict_res = eventually(lambda: (lambda r: r if r.get("dropped", 0) >= 71 and r["entries"] and r["entries"][-1]["text"] == "since-trunc-370" else None)(value(client.tool("page_console", tabId=console_tab, sinceId=evict_base))))
+    evict_last_id = evict_res["entries"][-1]["id"]
+    evict_tail = value(client.tool("page_console", tabId=console_tab, sinceId=evict_last_id - 5))
+    check("page_console sinceId preserves dropped count across ring-buffer eviction",
+          evict_res["count"] == 300 and len(evict_res["entries"]) == 100
+          and evict_res.get("truncated") == "Showing the last 100." and evict_res.get("dropped") == 71
+          and evict_res["entries"][0]["text"] == "since-trunc-271" and evict_res["entries"][-1]["text"] == "since-trunc-370"
+          and evict_tail["count"] == 5 and len(evict_tail["entries"]) == 5
+          and "truncated" not in evict_tail and evict_tail.get("dropped") == 71
+          and evict_tail["entries"][0]["text"] == "since-trunc-366",
+          {"evict_count": evict_res["count"], "dropped": evict_res.get("dropped"), "tail": evict_tail})
     value(client.tool("tab_close", tabId=console_tab))
 
     # CSS styles & cascade inspection: works with page_evaluate off, reads cross-origin stylesheets,

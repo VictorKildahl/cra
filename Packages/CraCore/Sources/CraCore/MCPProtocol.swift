@@ -101,7 +101,7 @@ public enum MCPProtocol {
         tool("tab_move", "Move a tab in the sidebar like a drag: to another space (space name), to its favorites, pinned or today section, into a folder (folder name, in the pinned section), after another tab (after: tabId). Pinned tabs move too.", ["tabId": "string", "space": "string", "section": "string", "folder": "string", "after": "string"], ["tabId"]),
         tool("tab_update", "Change a tab like its menu does: title renames it (empty restores the page's own), sleep true unloads it and false wakes it in the background, muted mutes or unmutes it. A tab on screen doesn't sleep.", ["tabId": "string", "title": "string", "sleep": "boolean", "muted": "boolean"], ["tabId"]),
         tool("folder_create", "Make a folder in a space's pinned section (the current space unless space names one) and move tabIds into it.", ["name": "string", "space": "string", "tabIds": "array"], ["name"]),
-        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level or clear) for full text, stack trace and expanded object arguments. level all, warning or error; clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer"], ["tabId"]),
+        tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level, clear or sinceId) for full text, stack trace and expanded object arguments. level all, warning or error; sinceId returns only retained entries with id > sinceId from this tab's current capture (not a lossless subscription, and not with id or clear=true); clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
         tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock or fail matching HTTP(S) requests on a loopback tab (localhost, 127.0.0.1, ::1) without hitting the network (only when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on). action set installs or replaces a mock for url (same-origin URL or /path, optional * wildcards in path/query) and optional method, fulfilling with status (200-599, default 200), inline text body (default Content-Type application/json; charset=utf-8), contentType, and headers, or failing with error. action list inspects active rules; action clear removes one (url, optional method) or all rules. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"])
     ]
@@ -169,6 +169,9 @@ public enum MCPProtocol {
             fields["id"]?["minimum"] = 1
             fields["id"]?["maximum"] = 1_000_000_000
             fields["id"]?["description"] = "Monotonic entry id from an earlier page_console list call; returns full text, stack trace and expanded arguments."
+            fields["sinceId"]?["minimum"] = 0
+            fields["sinceId"]?["maximum"] = 1_000_000_000
+            fields["sinceId"]?["description"] = "Only return retained entries with id greater than sinceId from this tab's current capture (not a lossless subscription). Cannot be combined with id or clear=true."
         }
         if name == "page_styles" {
             fields["properties"]?["items"] = ["type": "string", "maxLength": MCPStyles.propertyNameLimit]
@@ -285,9 +288,14 @@ public enum MCPProtocol {
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
         }
-        if name == "page_console", arguments["id"] != nil,
-           arguments["level"] != nil || arguments["clear"] != nil {
-            return "id doesn't go with level or clear."
+        if name == "page_console" {
+            if arguments["id"] != nil,
+               arguments["level"] != nil || arguments["clear"] != nil || arguments["sinceId"] != nil {
+                return "id doesn't go with level, clear or sinceId."
+            }
+            if arguments["sinceId"] != nil, arguments["clear"] as? Bool == true {
+                return "sinceId doesn't go with clear=true."
+            }
         }
         if name == "page_network" {
             if arguments["id"] != nil,
