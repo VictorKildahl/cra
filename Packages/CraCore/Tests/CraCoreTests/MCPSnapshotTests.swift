@@ -120,4 +120,189 @@ struct MCPSnapshotTests {
         let zeroEmpty = MCPSnapshotBudget(offset: 0)
         #expect(zeroEmpty.cutoff == nil && zeroEmpty.nextOffset == nil && zeroEmpty.hint == nil)
     }
+
+    private func metrics(x: Double = 0, y: Double = 0, w: Double = 800, h: Double = 500) -> [String: Any] {
+        ["cssVisualViewport": ["pageX": x, "pageY": y, "clientWidth": w, "clientHeight": h]]
+    }
+
+    private func doc(
+        frameIdIndex: Int,
+        scrollX: Double = 0,
+        scrollY: Double = 0,
+        nodes: [(backend: Int, bounds: [Double], clientRect: [Double]?, childDoc: Int?)]
+    ) -> [String: Any] {
+        var contentIndex: [Int] = []
+        var contentValue: [Int] = []
+        for (i, node) in nodes.enumerated() {
+            if let child = node.childDoc {
+                contentIndex.append(i)
+                contentValue.append(child)
+            }
+        }
+        var nodeDict: [String: Any] = ["backendNodeId": nodes.map(\.backend)]
+        if !contentIndex.isEmpty {
+            nodeDict["contentDocumentIndex"] = ["index": contentIndex, "value": contentValue]
+        }
+        let layoutDict: [String: Any] = [
+            "nodeIndex": Array(0..<nodes.count),
+            "bounds": nodes.map(\.bounds),
+            "clientRects": nodes.map { $0.clientRect ?? [] },
+        ]
+        return [
+            "frameId": frameIdIndex,
+            "scrollOffsetX": scrollX,
+            "scrollOffsetY": scrollY,
+            "nodes": nodeDict,
+            "layout": layoutDict,
+        ]
+    }
+
+    @Test func viewportPositiveAreaIntersectionRules() throws {
+        let snap: [String: Any] = [
+            "strings": ["main"],
+            "documents": [doc(frameIdIndex: 0, nodes: [
+                (1, [10, 10, 100, 40], nil, nil),      // fully inside
+                (2, [790, 10, 40, 40], nil, nil),      // partially intersecting right edge
+                (3, [-20, 490, 40, 40], nil, nil),     // partially intersecting left+bottom edge
+                (4, [800, 10, 40, 40], nil, nil),      // touching right edge (0 area)
+                (5, [10, 500, 40, 40], nil, nil),      // touching bottom edge (0 area)
+                (6, [10, 10, 0, 40], nil, nil),        // zero width
+                (7, [10, 10, 40, 0], nil, nil),        // zero height
+                (8, [10, 900, 100, 40], nil, nil),     // below viewport
+                (9, [1200, 10, 100, 40], nil, nil),    // right of viewport
+            ])],
+        ]
+        let filter = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(), rootFrameID: "main"))
+        #expect(filter.contains(backendNodeID: 1, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 2, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 3, frameID: "main"))
+        for excluded in [4, 5, 6, 7, 8, 9, 999] {
+            #expect(!filter.contains(backendNodeID: excluded, frameID: "main"))
+        }
+    }
+
+    @Test func viewportTracksScrollHorizontalAndRejectsInvalidInputs() throws {
+        let nodes: [(Int, [Double], [Double]?, Int?)] = [
+            (1, [20, 20, 100, 40], nil, nil),          // top-left
+            (2, [20, 1200, 100, 40], nil, nil),        // below fold
+            (3, [1500, 1200, 100, 40], nil, nil),      // far bottom-right
+            (4, [1420, 1210, 100, 40], nil, nil),      // fixed header projected at scrolled viewport
+        ]
+        let snap: [String: Any] = ["strings": ["main"], "documents": [doc(frameIdIndex: 0, scrollX: 1400, scrollY: 1100, nodes: nodes)]]
+        let scrolled = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(x: 1400, y: 1100, w: 800, h: 500), rootFrameID: "main"))
+        #expect(!scrolled.contains(backendNodeID: 1, frameID: "main"))
+        #expect(!scrolled.contains(backendNodeID: 2, frameID: "main"))
+        #expect(scrolled.contains(backendNodeID: 3, frameID: "main"))
+        #expect(scrolled.contains(backendNodeID: 4, frameID: "main"))
+
+        // Missing or mismatched geometry returns nil so callers fail explicitly instead of falling back.
+        #expect(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: [:], rootFrameID: "main") == nil)
+        #expect(MCPSnapshotViewport(domSnapshot: [:], layoutMetrics: metrics(), rootFrameID: "main") == nil)
+        #expect(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(), rootFrameID: "other") == nil)
+        let zeroViewport = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(w: 0, h: 500), rootFrameID: "main"))
+        #expect(!zeroViewport.contains(backendNodeID: 1, frameID: "main"))
+        #expect(!zeroViewport.frameHasVisibleArea(frameID: "main"))
+    }
+
+    @Test func viewportProjectsSameOriginAndNestedIframesWithCrossSiteOuterOnly() throws {
+        // Main viewport: (0, 0, 800, 500).
+        // Frame 1 at (100, 100, 320, 220) with 10px border (clientRect [10, 10, 300, 200]), scrolled by y=50.
+        // Nested Frame 2 inside Frame 1 at (20, 100, 200, 120) -> visible slice in Frame 1 is y=[100, 250], so Frame 2 y=[0, 120] visible.
+        // Offscreen Frame 3 at (100, 900, 300, 200) -> completely outside main viewport.
+        // Cross-site iframe (no child doc) at (500, 100, 200, 100) -> outer box visible.
+        let snap: [String: Any] = [
+            "strings": ["main", "child1", "child2", "offscreen"],
+            "documents": [
+                doc(frameIdIndex: 0, nodes: [
+                    (10, [100, 100, 320, 220], [10, 10, 300, 200], 1),
+                    (11, [100, 900, 300, 200], [0, 0, 300, 200], 3),
+                    (12, [500, 100, 200, 100], nil, nil),
+                ]),
+                doc(frameIdIndex: 1, scrollY: 50, nodes: [
+                    (20, [10, 10, 80, 30], nil, nil),          // scrolled above child1 top (y=10..40 < scrollY=50)
+                    (21, [10, 60, 80, 30], nil, nil),          // inside child1 visible window (y=50..250)
+                    (22, [10, 260, 80, 30], nil, nil),         // below child1 visible window (y=260 > 250)
+                    (23, [20, 100, 200, 120], [0, 0, 200, 120], 2),
+                ]),
+                doc(frameIdIndex: 2, nodes: [
+                    (30, [10, 10, 50, 30], nil, nil),          // visible inside nested child2
+                    (31, [10, 150, 50, 30], nil, nil),         // below nested child2 height (120)
+                ]),
+                doc(frameIdIndex: 3, nodes: [
+                    (40, [10, 10, 50, 30], nil, nil),          // inside offscreen iframe
+                ]),
+            ],
+        ]
+        let filter = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(), rootFrameID: "main"))
+        #expect(filter.contains(backendNodeID: 10, frameID: "main"))
+        #expect(!filter.contains(backendNodeID: 11, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 12, frameID: "main"))
+        #expect(filter.frameHasVisibleArea(frameID: "child1"))
+        #expect(!filter.contains(backendNodeID: 20, frameID: "child1"))
+        #expect(filter.contains(backendNodeID: 21, frameID: "child1"))
+        #expect(!filter.contains(backendNodeID: 22, frameID: "child1"))
+        #expect(filter.frameHasVisibleArea(frameID: "child2"))
+        #expect(filter.contains(backendNodeID: 30, frameID: "child2"))
+        #expect(!filter.contains(backendNodeID: 31, frameID: "child2"))
+        #expect(!filter.frameHasVisibleArea(frameID: "offscreen"))
+        #expect(!filter.contains(backendNodeID: 40, frameID: "offscreen"))
+    }
+
+    @Test func viewportFiltersBeforeOffsetAndBudget() throws {
+        var nodes: [(Int, [Double], [Double]?, Int?)] = []
+        for i in 1...650 {
+            nodes.append((i, [10, 1000 + Double(i * 40), 100, 30], nil, nil))
+        }
+        nodes.append((701, [10, 20, 100, 30], nil, nil))
+        nodes.append((702, [10, 70, 100, 30], nil, nil))
+        nodes.append((703, [10, 120, 100, 30], nil, nil))
+        let snap: [String: Any] = ["strings": ["main"], "documents": [doc(frameIdIndex: 0, nodes: nodes)]]
+        let filter = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: metrics(), rootFrameID: "main"))
+
+        var budget = MCPSnapshotBudget(offset: 1)
+        var emitted: [Int] = []
+        for node in nodes where filter.contains(backendNodeID: node.0, frameID: "main") {
+            if budget.skip() { continue }
+            guard budget.accept(rowBytes: 60) else { break }
+            emitted.append(node.0)
+        }
+        #expect(emitted == [702, 703])
+        #expect(budget.cutoff == nil)
+        #expect(budget.nextOffset == nil)
+    }
+
+    @Test func viewportCalibratesRetinaLayoutScaleForBoundsScrollAndIframeClientRects() throws {
+        // Simulates Retina 2x Blink output: cssVisualViewport & clientRects in CSS px,
+        // while DOMSnapshot bounds, scrollOffset and contentWidth are 2x physical layout px.
+        let retinaMetrics: [String: Any] = [
+            "cssVisualViewport": ["pageX": 0.0, "pageY": 1000.0, "clientWidth": 800.0, "clientHeight": 500.0],
+            "cssContentSize": ["width": 2200.0, "height": 2200.0],
+            "cssLayoutViewport": ["clientWidth": 800.0, "clientHeight": 500.0],
+            "layoutViewport": ["clientWidth": 1600.0, "clientHeight": 1000.0],
+        ]
+        var mainDoc = doc(frameIdIndex: 0, scrollY: 2000, nodes: [
+            (1, [40, 40, 280, 80], nil, nil),                     // top (CSS y=20) -> offscreen
+            (2, [1560, 2040, 160, 80], nil, nil),                 // partial right at CSS x=780, y=1020 -> visible
+            (3, [1600, 2040, 160, 80], nil, nil),                 // touching right at CSS x=800 -> excluded
+            (4, [520, 2300, 456, 296], [4, 4, 220, 140], 1),      // iframe with 4px CSS border
+        ])
+        mainDoc["contentWidth"] = 4400.0
+        let snap: [String: Any] = [
+            "strings": ["main", "child"],
+            "documents": [
+                mainDoc,
+                doc(frameIdIndex: 1, scrollY: 400, nodes: [
+                    (10, [20, 420, 200, 60], nil, nil),           // inside child visible window (2x y=400..680)
+                    (11, [20, 20, 200, 60], nil, nil),            // scrolled above child top
+                ]),
+            ],
+        ]
+        let filter = try #require(MCPSnapshotViewport(domSnapshot: snap, layoutMetrics: retinaMetrics, rootFrameID: "main"))
+        #expect(!filter.contains(backendNodeID: 1, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 2, frameID: "main"))
+        #expect(!filter.contains(backendNodeID: 3, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 4, frameID: "main"))
+        #expect(filter.contains(backendNodeID: 10, frameID: "child"))
+        #expect(!filter.contains(backendNodeID: 11, frameID: "child"))
+    }
 }

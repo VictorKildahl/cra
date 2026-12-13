@@ -622,7 +622,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0, viewport: arguments["viewport"] as? Bool == true)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1413,8 +1413,8 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset)
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0, viewport: Bool = false) async throws -> [String: Any] {
+        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset, viewport: viewport)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
@@ -1429,12 +1429,14 @@ final class MCPPage {
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
-    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0, viewport: Bool = false) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
-        let tree = try await cdp.call("Accessibility.getFullAXTree", ["frameId": frame["id"] ?? ""], timeout: 10)
+        let mainFrameID = frame["id"] as? String ?? ""
+        let tree = try await cdp.call("Accessibility.getFullAXTree", ["frameId": mainFrameID], timeout: 10)
         var trees: [[[String: Any]]] = [tree["nodes"] as? [[String: Any]] ?? []]
+        var treeFrameIDs: [String] = [mainFrameID]
         // Same-site iframes render in this page's process, so their trees come from this session
         // and their refs work like any other. A cross-site frame's process is out of reach: it
         // shows as a row to point at with page_screenshot and x/y.
@@ -1450,14 +1452,27 @@ final class MCPPage {
                let nodes = inner["nodes"] as? [[String: Any]], !nodes.isEmpty {
                 frameTrees[backend] = trees.count
                 trees.append(nodes)
+                treeFrameIDs.append(frameID)
                 queue += nodes
             } else { crossSite.insert(backend) }
+        }
+        let viewportFilter: MCPSnapshotViewport?
+        if viewport {
+            let metrics = try await cdp.call("Page.getLayoutMetrics", timeout: 5)
+            let domSnapshot = try await cdp.call("DOMSnapshot.captureSnapshot", MCPSnapshotViewport.captureParams, timeout: 10)
+            guard let filter = MCPSnapshotViewport(domSnapshot: domSnapshot, layoutMetrics: metrics, rootFrameID: mainFrameID) else {
+                throw MCPCDP.Failure(message: "Could not read viewport layout geometry for page_snapshot.")
+            }
+            viewportFilter = filter
+        } else {
+            viewportFilter = nil
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
         var elements: [[String: Any]] = []
         var budget = MCPSnapshotBudget(offset: offset)
         func emit(_ index: Int, depth: Int) throws {
             let nodes = trees[index]
+            let frameID = treeFrameIDs[index]
             let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in
                 guard let id = node["nodeId"] as? String else { return nil }; return (id, node)
             }, uniquingKeysWith: { first, _ in first })
@@ -1478,7 +1493,12 @@ final class MCPPage {
                 if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
                 let name = (node["name"] as? [String: Any])?["value"] as? String ?? ""
                 let backend = node["backendDOMNodeId"] as? Int
-                let keep = (!interactive || Self.interactiveRoles.contains(role))
+                let inViewport = viewportFilter.map { filter in
+                    guard let backend else { return false }
+                    return filter.contains(backendNodeID: backend, frameID: frameID)
+                } ?? true
+                let keep = inViewport
+                    && (!interactive || Self.interactiveRoles.contains(role))
                     && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
                 if keep, !budget.skip() {
                     var row: [String: Any] = ["role": role, "name": String(name.prefix(500))]
@@ -1496,7 +1516,10 @@ final class MCPPage {
                     guard budget.accept(rowBytes: rowBytes) else { return }
                     elements.append(row)
                 }
-                if let backend, let inner = frameTrees[backend] { try emit(inner, depth: depth + 1) }
+                if let backend, let inner = frameTrees[backend],
+                   viewportFilter == nil || viewportFilter?.frameHasVisibleArea(frameID: treeFrameIDs[inner]) == true {
+                    try emit(inner, depth: depth + 1)
+                }
             }
         }
         try emit(0, depth: 0)

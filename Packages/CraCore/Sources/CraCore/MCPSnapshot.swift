@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A snapshot is truncated only when an otherwise matching row was left out.
@@ -56,5 +57,224 @@ public struct MCPSnapshotBudget {
             return "\(prefix) The next element alone exceeds the limit, so pagination cannot continue. Narrow it with \(narrow)"
         }
         return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
+    }
+}
+
+/// Filters accessibility rows to those whose layout box has a positive-area intersection with the
+/// current viewport (including recursively projected same-origin iframe viewports), using one batch
+/// `DOMSnapshot.captureSnapshot` plus `Page.getLayoutMetrics`.
+///
+/// Only numeric bounds, scroll offsets, backend node IDs, iframe document links, and `frameId` are
+/// consumed; DOM text, attributes, styles, and form values are never read or retained. Layout-box
+/// intersection does not evaluate nested ancestor `overflow` clipping, `clip-path`, `mask`,
+/// `opacity`, occlusion, or CSS transforms on iframes.
+public struct MCPSnapshotViewport {
+    /// Parameters for `DOMSnapshot.captureSnapshot`. No computed styles are requested.
+    public static let captureParams: [String: Any] = [
+        "computedStyles": [] as [String],
+        "includeDOMRects": true,
+    ]
+
+    private struct Document {
+        let frameID: String
+        let scrollX: Double
+        let scrollY: Double
+        let contentWidth: Double?
+        let backendNodeIDs: [Int]
+        let contentDocumentIndex: [Int: Int]
+        let layoutNodeIndices: [Int]
+        let bounds: [CGRect?]
+        let clientRects: [CGRect?]
+    }
+
+    private let visibleByFrame: [String: Set<Int>]
+    private let visibleFrames: Set<String>
+
+    /// Builds a viewport filter from CDP `DOMSnapshot.captureSnapshot` and `Page.getLayoutMetrics`.
+    /// Returns `nil` when required viewport metrics or document layout arrays are missing so callers
+    /// fail explicitly rather than falling back to an unfiltered full-page snapshot.
+    public init?(domSnapshot: [String: Any], layoutMetrics: [String: Any], rootFrameID: String? = nil) {
+        guard let strings = domSnapshot["strings"] as? [String],
+              let rawDocuments = domSnapshot["documents"] as? [[String: Any]],
+              !rawDocuments.isEmpty else {
+            return nil
+        }
+
+        var documents: [Document] = []
+        documents.reserveCapacity(rawDocuments.count)
+        for raw in rawDocuments {
+            guard let doc = Self.parseDocument(raw, strings: strings) else { return nil }
+            documents.append(doc)
+        }
+
+        if let rootFrameID, !rootFrameID.isEmpty, !documents[0].frameID.isEmpty, documents[0].frameID != rootFrameID {
+            return nil
+        }
+
+        let scale = Self.layoutScale(metrics: layoutMetrics, rootContentWidth: documents[0].contentWidth)
+        guard let rootViewport = Self.parseViewportRect(layoutMetrics, scale: scale) else {
+            return nil
+        }
+
+        var visibleByFrame: [String: Set<Int>] = [:]
+        var visibleFrames: Set<String> = []
+        var visitedDocs: Set<Int> = []
+
+        func evaluate(docIndex: Int, visibleRect: CGRect) {
+            guard visitedDocs.insert(docIndex).inserted, Self.hasPositiveArea(visibleRect) else { return }
+            let doc = documents[docIndex]
+            let frameKey = doc.frameID.isEmpty && docIndex == 0 ? (rootFrameID ?? "") : doc.frameID
+            visibleFrames.insert(frameKey)
+            var frameNodes = visibleByFrame[frameKey] ?? []
+
+            for i in 0..<doc.layoutNodeIndices.count {
+                let nodeIndex = doc.layoutNodeIndices[i]
+                guard nodeIndex >= 0, nodeIndex < doc.backendNodeIDs.count,
+                      let box = doc.bounds[i] else { continue }
+                let backend = doc.backendNodeIDs[nodeIndex]
+                if backend > 0, Self.positiveIntersection(box, visibleRect) != nil {
+                    frameNodes.insert(backend)
+                }
+                if let childDocIndex = doc.contentDocumentIndex[nodeIndex],
+                   childDocIndex >= 0, childDocIndex < documents.count {
+                    let innerBox = Self.iframeBox(bounds: box, clientRect: i < doc.clientRects.count ? doc.clientRects[i] : nil, scale: scale)
+                    if let visibleInParent = Self.positiveIntersection(innerBox, visibleRect) {
+                        let child = documents[childDocIndex]
+                        let childVisible = CGRect(
+                            x: visibleInParent.minX - innerBox.minX + child.scrollX,
+                            y: visibleInParent.minY - innerBox.minY + child.scrollY,
+                            width: visibleInParent.width,
+                            height: visibleInParent.height
+                        )
+                        evaluate(docIndex: childDocIndex, visibleRect: childVisible)
+                    }
+                }
+            }
+
+            visibleByFrame[frameKey] = frameNodes
+        }
+
+        evaluate(docIndex: 0, visibleRect: rootViewport)
+        self.visibleByFrame = visibleByFrame
+        self.visibleFrames = visibleFrames
+    }
+
+    public func contains(backendNodeID: Int, frameID: String) -> Bool {
+        visibleByFrame[frameID]?.contains(backendNodeID) == true
+    }
+
+    public func frameHasVisibleArea(frameID: String) -> Bool {
+        visibleFrames.contains(frameID)
+    }
+
+    /// Positive-area intersection: disjoint, edge-touching, and zero-size rects return `nil`.
+    public static func positiveIntersection(_ a: CGRect, _ b: CGRect) -> CGRect? {
+        guard hasPositiveArea(a), hasPositiveArea(b) else { return nil }
+        let inter = a.intersection(b)
+        guard !inter.isNull, hasPositiveArea(inter) else { return nil }
+        return inter
+    }
+
+    private static func hasPositiveArea(_ rect: CGRect) -> Bool {
+        rect.origin.x.isFinite && rect.origin.y.isFinite
+            && rect.size.width.isFinite && rect.size.height.isFinite
+            && rect.size.width > 0 && rect.size.height > 0
+    }
+
+    /// Blink reports `DOMSnapshot` `bounds` and `scrollOffset` in physical/zoomed layout pixels
+    /// (e.g. 2x on Retina) while `cssVisualViewport` and `clientRects` are in CSS pixels.
+    private static func layoutScale(metrics: [String: Any], rootContentWidth: Double?) -> Double {
+        if let snapW = rootContentWidth, snapW.isFinite, snapW > 0,
+           let cssContent = metrics["cssContentSize"] as? [String: Any],
+           let cssW = (cssContent["width"] as? NSNumber)?.doubleValue,
+           cssW.isFinite, cssW > 0 {
+            return snapW / cssW
+        }
+        if let layout = metrics["layoutViewport"] as? [String: Any],
+           let cssLayout = metrics["cssLayoutViewport"] as? [String: Any],
+           let layoutW = (layout["clientWidth"] as? NSNumber)?.doubleValue,
+           let cssW = (cssLayout["clientWidth"] as? NSNumber)?.doubleValue,
+           layoutW.isFinite, cssW.isFinite, layoutW > 0, cssW > 0 {
+            return layoutW / cssW
+        }
+        return 1
+    }
+
+    private static func iframeBox(bounds: CGRect, clientRect: CGRect?, scale: Double) -> CGRect {
+        guard let clientRect, clientRect.width >= 0, clientRect.height >= 0 else { return bounds }
+        return CGRect(
+            x: bounds.minX + clientRect.minX * scale,
+            y: bounds.minY + clientRect.minY * scale,
+            width: clientRect.width * scale,
+            height: clientRect.height * scale
+        )
+    }
+
+    private static func parseViewportRect(_ metrics: [String: Any], scale: Double) -> CGRect? {
+        guard let viewport = (metrics["cssVisualViewport"] ?? metrics["cssLayoutViewport"]) as? [String: Any],
+              let pageX = (viewport["pageX"] as? NSNumber)?.doubleValue,
+              let pageY = (viewport["pageY"] as? NSNumber)?.doubleValue,
+              let width = (viewport["clientWidth"] as? NSNumber)?.doubleValue,
+              let height = (viewport["clientHeight"] as? NSNumber)?.doubleValue,
+              pageX.isFinite, pageY.isFinite, width.isFinite, height.isFinite,
+              width >= 0, height >= 0 else {
+            return nil
+        }
+        return CGRect(x: pageX * scale, y: pageY * scale, width: width * scale, height: height * scale)
+    }
+
+    private static func parseDocument(_ raw: [String: Any], strings: [String]) -> Document? {
+        guard let nodes = raw["nodes"] as? [String: Any],
+              let layout = raw["layout"] as? [String: Any],
+              let backendNodeIDs = (nodes["backendNodeId"] as? [NSNumber])?.map(\.intValue),
+              let layoutNodeIndices = (layout["nodeIndex"] as? [NSNumber])?.map(\.intValue),
+              let rawBounds = layout["bounds"] as? [[NSNumber]],
+              layoutNodeIndices.count == rawBounds.count else {
+            return nil
+        }
+
+        let frameID: String
+        if let idx = (raw["frameId"] as? NSNumber)?.intValue, idx >= 0, idx < strings.count {
+            frameID = strings[idx]
+        } else {
+            frameID = ""
+        }
+        let scrollX = (raw["scrollOffsetX"] as? NSNumber)?.doubleValue ?? 0
+        let scrollY = (raw["scrollOffsetY"] as? NSNumber)?.doubleValue ?? 0
+        guard scrollX.isFinite, scrollY.isFinite else { return nil }
+        let contentWidth = (raw["contentWidth"] as? NSNumber)?.doubleValue
+
+        var contentDocumentIndex: [Int: Int] = [:]
+        if let rare = nodes["contentDocumentIndex"] as? [String: Any],
+           let indices = (rare["index"] as? [NSNumber])?.map(\.intValue),
+           let values = (rare["value"] as? [NSNumber])?.map(\.intValue),
+           indices.count == values.count {
+            for i in 0..<indices.count {
+                contentDocumentIndex[indices[i]] = values[i]
+            }
+        }
+
+        let bounds = rawBounds.map(parseRect)
+        let clientRects = (layout["clientRects"] as? [[NSNumber]])?.map(parseRect) ?? []
+
+        return Document(
+            frameID: frameID,
+            scrollX: scrollX,
+            scrollY: scrollY,
+            contentWidth: contentWidth,
+            backendNodeIDs: backendNodeIDs,
+            contentDocumentIndex: contentDocumentIndex,
+            layoutNodeIndices: layoutNodeIndices,
+            bounds: bounds,
+            clientRects: clientRects
+        )
+    }
+
+    private static func parseRect(_ values: [NSNumber]) -> CGRect? {
+        guard values.count == 4 else { return nil }
+        let x = values[0].doubleValue, y = values[1].doubleValue
+        let w = values[2].doubleValue, h = values[3].doubleValue
+        guard x.isFinite, y.isFinite, w.isFinite, h.isFinite else { return nil }
+        return CGRect(x: x, y: y, width: w, height: h)
     }
 }
