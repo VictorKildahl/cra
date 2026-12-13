@@ -46,8 +46,15 @@ public enum MobileSummary {
             let overview = overview.trimmingCharacters(in: .whitespacesAndNewlines)
             let sections = sections.compactMap { section -> Section? in
                 let title = section.title.trimmingCharacters(in: .whitespacesAndNewlines)
-                let body = section.body.trimmingCharacters(in: .whitespacesAndNewlines)
+                var body = section.body.trimmingCharacters(in: .whitespacesAndNewlines)
                 let symbol = section.symbol?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let symbol, symbol.contains("."),
+                   let suffix = body.range(of: symbol, options: [.anchored, .backwards, .literal]) {
+                    let prefix = body[..<suffix.lowerBound]
+                    if prefix.isEmpty || prefix.last?.isWhitespace == true {
+                        body = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
                 return title.isEmpty || body.isEmpty ? nil : Section(title: title, body: body, symbol: symbol?.isEmpty == false ? symbol : nil)
             }
             return overview.isEmpty && sections.isEmpty ? nil : Answer(overview: overview, sections: Array(sections.prefix(maxSections)))
