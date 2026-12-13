@@ -1,0 +1,13 @@
+# promise: #1606
+# The menu bar's Extensions menu shows each extension's icon beside its name, as Arc does. macOS 27 hides menu icons
+# it takes for decoration, so the rows listed names only; each row now asks for its icon to show (setVisibleImage).
+# On older macOS every icon shows anyway; requestsVisibleImage reads the request there, so this fails without it.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?installExtension=${FIXTURES}/Extension
+relaunch
+cra://open?url=${PAGE}?n=extensions-menu
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?menuRows=Extensions&icons=visible&label=extensions
+expect-log menu rows extensions: \[icon\]Cra Scenario Fixture\|──\|Add Extension…\|Manage Extensions…\|Pin Extensions…\|Toolbar Icons$

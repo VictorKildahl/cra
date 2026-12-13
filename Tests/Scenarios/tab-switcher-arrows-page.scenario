@@ -1,0 +1,49 @@
+# promise: #1611
+# With a page holding the keyboard, as it usually does: Chrome hands its keys straight to the window, past the
+# app's key monitors, so the switcher took ⌃Tab (its shortcut) but never saw the arrows (#1611).
+# With ⌃ held in the tab switcher (⌃Tab), ⌃→ moves to the next card and ⌃← to the one before, both wrapping,
+# and the direction can change without the switcher closing; letting go of ⌃ switches to the card, as in Arc.
+# The arrows come with ⌃, fn and the keypad flag, as macOS sends them. They reach Cra (and Arc) only with
+# Mission Control's "Move left/right a space" (⌃← ⌃→) turned off; macOS keeps them otherwise.
+# Cards: n=4 (this tab) 0, n=3 1, n=2 2, n=1 3.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=1
+wait 1
+cra://open?url=${PAGE}?n=2
+wait 1
+cra://open?url=${PAGE}?n=3
+wait 1
+cra://open?url=${PAGE}?n=4
+wait 2
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/4
+cra://debug?key=%EF%9C%83,124,10747904&page=1
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=2/4
+cra://debug?key=%EF%9C%83,124,10747904&page=1
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=3/4
+cra://debug?key=%EF%9C%83,124,10747904&page=1
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=0/4
+cra://debug?key=%EF%9C%82,123,10747904&page=1
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=3/4
+cra://debug?key=%EF%9C%82,123,10747904&page=1
+wait 0.3
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=2/4
+# Letting go of ⌃ switches to the card: n=2.
+cra://debug?modifierFlags=0
+wait 1.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=0
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'switched:'+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"switched:\?n=2"

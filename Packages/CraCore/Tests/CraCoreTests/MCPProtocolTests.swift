@@ -15,6 +15,13 @@ struct MCPProtocolTests {
         }
     }
 
+    @Test func actionableWaitNeedsASelector() {
+        let args = ["tabId": "id", "state": "actionable"]
+        #expect(!MCPProtocol.validate(name: "page_wait", arguments: args))
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "actionable"]))
+        #expect(!MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "selector": "#go", "state": "unknown"]))
+    }
+
     @Test func toolArguments() {
         #expect(MCPProtocol.validate(name: "tabs_list", arguments: [:]))
         #expect(!MCPProtocol.validate(name: "tabs_list", arguments: ["extra": "x"]))
@@ -224,6 +231,18 @@ struct MCPProtocolTests {
         #expect(networkProps["resourceTypes"]?["maxItems"] as? Int == 20)
         #expect((networkProps["resourceTypes"]?["items"] as? [String: Any])?["maxLength"] as? Int == 32)
         #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "interactive": true, "query": "search"]))
+        let snapshotTool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let snapshotSchema = try #require(snapshotTool["inputSchema"] as? [String: Any])
+        let snapshotProps = try #require(snapshotSchema["properties"] as? [String: [String: Any]])
+        #expect(snapshotProps["rootRef"]?["type"] as? String == "string")
+        #expect(snapshotProps["rootRef"]?["maxLength"] as? Int == 100)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": "e-abc-1", "interactive": true, "query": "save", "offset": 10]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": ""]) == "rootRef is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": String(repeating: "x", count: 101)]) == "rootRef is not one page_snapshot returned.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": 42]) == "rootRef must be a string.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "rootRef": true]) == "rootRef must be a string.")
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "space": "Work", "select": true, "activate": false]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "captureNetwork": true]))
         #expect(MCPProtocol.validate(name: "tab_open", arguments: ["url": "https://a.b", "windowless": true, "clean": true, "width": 390, "captureNetwork": true]))
@@ -464,5 +483,46 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": 1.5]) == "offset must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": true]) == "offset must be a whole number.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "offset": "10"]) == "offset must be a whole number.")
+        #expect(props["compact"]?["type"] as? String == "boolean")
+        #expect((props["compact"]?["description"] as? String)?.contains("columns") == true)
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "compact": true, "offset": 5]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "compact": false]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "compact": "true"]) == "compact must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "compact": 1]) == "compact must be true or false.")
+    }
+
+    @Test func pageSnapshotMaxElementsSchemaAndValidation() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(props["maxElements"]?["type"] as? String == "integer")
+        #expect(props["maxElements"]?["minimum"] as? Int == 1)
+        #expect(props["maxElements"]?["maximum"] as? Int == 600)
+        #expect((props["maxElements"]?["description"] as? String)?.contains("600") == true)
+
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 1]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 50, "offset": 100, "interactive": true]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 600]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 0]) == "maxElements must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": -5]) == "maxElements must be at least 1.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 601]) == "maxElements must be at most 600.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": 1.5]) == "maxElements must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": true]) == "maxElements must be a whole number.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "maxElements": "10"]) == "maxElements must be a whole number.")
+    }
+
+    @Test func pageSnapshotViewportSchemaAndValidation() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        let props = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(props["viewport"]?["type"] as? String == "boolean")
+        #expect((props["viewport"]?["description"] as? String)?.contains("viewport") == true)
+
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id"]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": true]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": false]))
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "viewport": true, "interactive": true, "query": "save", "offset": 10]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": "true"]) == "viewport must be true or false.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": 1]) == "viewport must be true or false.")
     }
 }

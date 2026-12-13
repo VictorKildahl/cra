@@ -170,6 +170,17 @@ struct MobileChromeTests {
         #expect(!light(floats: true), "the buttons floating over the home or the tab row")
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1620"))
+    func anIncognitoTabsRowButtonsTakeTheAppsAppearance() {
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: false))
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: true, drawerShowing: true))
+        #expect(MobileBottomBar.darkAppearance(incognito: true, floats: false, drawerShowing: true))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: false, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: true, drawerShowing: false))
+        #expect(!MobileBottomBar.darkAppearance(incognito: false, floats: true, drawerShowing: true))
+    }
+
     /// The page is light when the status bar's text over it is dark; with no band, the app's own
     /// appearance decides.
     @Test func thePageIsLightWhenTheStatusBarTextIsDark() {
@@ -1838,6 +1849,22 @@ struct MobileSummaryTests {
         #expect(answer.cleaned == MobileSummary.Answer(overview: "About pizza.", sections: [.init(title: "Dough", body: "Flour and water.")]))
         #expect(MobileSummary.Answer(overview: " ", sections: []).cleaned == nil)
         #expect(MobileSummary.fakeAnswer(title: "T", text: "One. Two. Three.").sections.map(\.body) == ["Two.", "Three."])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1618")) func aSectionDropsItsEchoedSymbol() {
+        let answer = MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
+            .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry. clock.fill", symbol: "clock.fill"),
+            .init(title: "Reusable Rockets", body: " Boosters land and fly again, which increases efficiency.  rocket.fill\n", symbol: " rocket.fill "),
+            .init(title: "Only A Symbol", body: "leaf.fill", symbol: "leaf.fill"),
+            .init(title: "Another Name", body: "Crews train for months. heart.fill", symbol: "person.fill"),
+            .init(title: "A Plain Word", body: "Teams work around the clock", symbol: "clock"),
+        ])
+        #expect(answer.cleaned == MobileSummary.Answer(overview: "SpaceX makes rockets.", sections: [
+            .init(title: "Reliable Launches", body: "Falcon 9 flies often. That sets it apart in the industry.", symbol: "clock.fill"),
+            .init(title: "Reusable Rockets", body: "Boosters land and fly again, which increases efficiency.", symbol: "rocket.fill"),
+            .init(title: "Another Name", body: "Crews train for months. heart.fill", symbol: "person.fill"),
+            .init(title: "A Plain Word", body: "Teams work around the clock", symbol: "clock"),
+        ]))
     }
 
     /// The model refused a CNN Lite politics story ("May contain sensitive content"); asked again for plain

@@ -1596,6 +1596,33 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertFalse(app.staticTexts["summary-overview"].waitForExistence(timeout: 1))
     }
 
+    // promise: #1617
+    func testSummaryStatusBarTextFollowsItsAppearance() {
+        let darkArticle = Self.article.replacingOccurrences(of: "<nav>", with: "<body bgcolor=black text=white><nav>")
+        for (appearance, article, pageStatus, summaryStatus) in [
+            ("dark", Self.article, "dark", "light"),
+            ("light", darkArticle, "light", "dark")
+        ] {
+            launch(["-CraOpenURL", article, "-CraSearch", "NO", "-CraFakeModel", "YES",
+                    "-CraAppearance", appearance, "-CraTraceNewTabDrawer", "YES"])
+            waitForPage("About Pizza")
+            waitForTrace("status over the page in \(appearance) mode") { $0.contains("status \(pageStatus)") }
+            app.buttons["bar-menu"].tap()
+            XCTAssertTrue(app.buttons["menu-tile-summarize"].waitForExistence(timeout: 5))
+            app.buttons["menu-tile-summarize"].tap()
+            XCTAssertTrue(app.staticTexts["summary-overview"].waitForExistence(timeout: 10))
+            // Report the summary's contrast in both appearances even if the first is wrong.
+            continueAfterFailure = true
+            waitForTrace("status over the summary in \(appearance) mode") { $0.contains("status \(summaryStatus)") }
+            continueAfterFailure = false
+            keep("summary-\(appearance)-status-bar")
+            app.buttons["summary-close"].tap()
+            XCTAssertTrue(app.buttons["bar-menu"].waitForExistence(timeout: 5))
+            waitForTrace("status after closing the summary in \(appearance) mode") { $0.contains("status \(pageStatus)") }
+            app.terminate()
+        }
+    }
+
     // promise: #1294
     /// A refused summary is asked for again as plain text and shows its sections; a page the model declines
     /// altogether says so, not that it has too little text.
@@ -1672,6 +1699,28 @@ final class ReadingTests: BrowserTestCase {
 }
 
 final class BrowseForMeTests: BrowserTestCase {
+    // promise: #1619
+    func testBrowseForMeLoaderTakesOverTheStatusBand() {
+        launch(["-CraAppearance", "light", "-CraTraceNewTabDrawer", "YES", "-CraFakeModel", "YES",
+                "-CraSearch", "NO", "-CraOpenURL", Self.page("Dark", color: "black")])
+        waitForPage("Dark")
+        waitForTrace("light status text over the dark page") { $0.contains("status light") }
+        app.buttons["bar-search"].tap()
+        let field = app.textFields["search-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("pizza ovens")
+        let chip = app.buttons["browse-for-me"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        chip.tap()
+        let reading = app.staticTexts["browse-reading"]
+        XCTAssertTrue(reading.waitForExistence(timeout: 5))
+        waitForTrace("dark status text over the white loader") { $0.contains("status dark") && reading.exists }
+        waitForTrace("dark page colours for the bottom bar over the loader") {
+            $0.contains("bar page dark") && reading.exists
+        }
+        keep("browse-loading-band")
+    }
+
     /// "Browse for Me" on a suggestion shows the sites being read, then the page made from them,
     /// in a tab of its own.
     func testBrowseForMeReadsSitesAndMakesAPage() {

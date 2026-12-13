@@ -17,6 +17,15 @@ struct HomeExtrasTests {
         #expect(Set(HomeExtra.allCases.map(\.title)).count == HomeExtra.allCases.count)
     }
 
+    /// ikoshura's tighter corners (Discord #ideas, 12 Dec 2026) in Cra's own measures: the search bar as Cra's panels
+    /// (12 pt, not 20), its buttons as the rows inside them (8 pt, not round).
+    @Test func theSearchHasCrasPanelCornersAndItsButtonsCrasRowCorners() {
+        #expect(RiseLayout.barRadius == 12)
+        #expect(RiseLayout.buttonRadius == 8)
+        #expect(FloatingSidebarGeometry.cornerRadius == RiseLayout.barRadius)
+        #expect(LittleExtensionsMenu.rowRadius == RiseLayout.buttonRadius)
+    }
+
     /// settings.json without "homePage", or with only some of it, loads the rest as the defaults, and what's stored
     /// comes back as it was.
     @Test func theChoicesLoadWithDefaultsForWhatIsMissingAndRoundTrip() throws {
