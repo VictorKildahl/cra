@@ -1,9 +1,11 @@
 # promise: #1640
+# promise: #1582
 # An extension's popup whose page takes longer than 3 s to load, opened from its button (#1640, Victor 13 Dec 2026: Detailed
 # SEO's popup showed without Cra's frame, no title bar or lights, where Chrome put it, and a click elsewhere left it up).
 # Chrome shows a popup only once its page has loaded. Cra kept looking for its own popup's window only 3 s, the wait
 # for an action that has no popup: it counted the popup's page as loading only when the page had a Chrome window of
-# its own, and on the Chromium engine pages have none. The fixture's popup page loads 5 s.
+# its own, and on the Chromium engine pages have none. The fixture's popup page loads 5 s. #1582 was the same: an
+# extension's shortcut runs the same action, and in full screen on a busy Mac its popup came up unframed.
 requires screen
 env CRA_TEST_BACKGROUND=0
 budget rss=700 stalls50=10
