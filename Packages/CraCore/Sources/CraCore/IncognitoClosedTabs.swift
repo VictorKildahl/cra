@@ -36,6 +36,15 @@ public struct IncognitoClosedTabs: Equatable {
         return last
     }
 
+    /// In reverse closing order. Restore only a batch whose newest member was just undone.
+    public mutating func remainingClearBatch(_ batch: UUID, in space: UUID) -> [ArchivedItem] {
+        guard var list = bySpace[space] else { return [] }
+        let entries = list.reversed().filter { $0.clearBatchID == batch }
+        list.removeAll { $0.clearBatchID == batch }
+        bySpace[space] = list.isEmpty ? nil : list
+        return entries
+    }
+
     /// The window showing `space` closed: what was closed in it goes too.
     public mutating func forget(_ space: UUID) { bySpace[space] = nil }
 }

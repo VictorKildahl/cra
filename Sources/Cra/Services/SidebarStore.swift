@@ -3112,14 +3112,14 @@ extension SidebarStore {
     /// lot. Clear Today, auto-archive, deleting a space and Archive Tabs Above/Below archive thousands
     /// at 5,000 tabs; a full touch() per tab (the document copied, empty groups pruned, a save) made
     /// them quadratic (#614).
-    func archiveTabs<S: Sequence>(_ ids: S, reason: ArchiveReason) where S.Element == UUID {
+    func archiveTabs<S: Sequence>(_ ids: S, reason: ArchiveReason, clearBatchID: UUID? = nil) where S.Element == UUID {
         var archived = false
-        for id in ids { archived = archiveOne(id, reason: reason) || archived }
+        for id in ids { archived = archiveOne(id, reason: reason, clearBatchID: clearBatchID) || archived }
         if archived { touch() }
     }
 
     /// One tab out to the archive, without the touch() that saves: archiveTabs does that once.
-    private func archiveOne(_ id: UUID, reason: ArchiveReason) -> Bool {
+    private func archiveOne(_ id: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil) -> Bool {
         guard let it = items[id], it.isTab else { return false }
         // ⌘Z now brings this tab back, not the tidy or the new group before it (Arc's undo stack).
         lastTidy = nil
@@ -3149,10 +3149,10 @@ extension SidebarStore {
         // kept in memory for its window's ⇧⌘T only, as Arc and Chrome do (#1369).
         if !it.isEmptyTab, isIncognito(space: sid) {
             closedIncognito.closed(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                                sourceFolderID: folder, sourceIndex: index))
+                                                sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID))
         } else if !it.isEmptyTab {
             archive.insert(ArchivedItem(archivedAt: clock.now, reason: reason, sourceSpaceID: sid, wasPinned: pinned, item: it,
-                                        sourceFolderID: folder, sourceIndex: index), at: 0)
+                                        sourceFolderID: folder, sourceIndex: index, clearBatchID: clearBatchID), at: 0)
             if !settings.reopenClosedTabKeepsSelection || selectedIn.contains(where: { w, space in focusedSpaceID(window: w) == space }) {
                 closedWhileUnselected.remove(id)
             } else {
@@ -3478,8 +3478,7 @@ extension SidebarStore {
         return true
     }
 
-    /// ⇧⌘T, and ⌘Z with `undo` (AppDelegate.undoClosedTab): the two differ only after Delete Folder, where ⌘Z brings the
-    /// folder back with its tabs at once and ⇧⌘T the folder first (ReopenClosedGroup.next).
+    /// ⇧⌘T reopens a tab; ⌘Z can also undo a whole Clear or bring back a deleted folder with its tabs.
     @discardableResult
     func reopenLastClosed(in windowID: UUID? = nil, peek: ReopenClosedTab.ClosedPeek? = nil,
                           undo: Bool = false) -> ReopenClosedTab.Restoration? {
@@ -3489,8 +3488,12 @@ extension SidebarStore {
         let here = focusedSpaceID(window: w)
         if isIncognito(space: here) {
             guard let entry = closedIncognito.reopen(in: here) else { return nil }
-            let it = putBackClosed(entry, in: here, select: true, inPlace: true, window: w)
-            return .archived(it.id)
+            if undo, let batch = entry.clearBatchID {
+                putBackClear([entry] + closedIncognito.remainingClearBatch(batch, in: here), window: w)
+            } else {
+                putBackClosed(entry, in: here, select: true, inPlace: true, window: w)
+            }
+            return .archived(entry.id)
         }
         let currentSelected = selectedTabID(window: w)
         // #601, not in Arc: only what was closed in the window's space, which ⇧⌘T then stays in.
@@ -3524,11 +3527,31 @@ extension SidebarStore {
             }
             selectTab(id, window: w)
         case .archived(let id):
+            if undo, let batch = archive.first(where: { $0.id == id })?.clearBatchID {
+                let entries = archive.filter { $0.clearBatchID == batch }
+                archive.removeAll { $0.clearBatchID == batch }
+                putBackClear(entries, window: w)
+                return decision.restoration
+            }
             restoreArchived(id, select: decision.selects, inPlace: true, undo: undo)
         case .peek, .favorite:
             break
         }
         return decision.restoration
+    }
+
+    /// Reversing the close order restores each tab at its original index. A bulk Clear
+    /// spared the selected tab, so don't switch away from it as the background tabs return.
+    private func putBackClear(_ entries: [ArchivedItem], window: UUID) {
+        let focused = focusedSpaceID(window: window)
+        let select = selectedTabID(window: window) == nil
+        asOneChange {
+            for entry in entries {
+                let sid = entry.sourceSpaceID.flatMap { spaces[$0] != nil ? $0 : nil } ?? focused
+                putBackClosed(entry, in: sid, select: false, inPlace: true, window: window)
+            }
+            if select, let tab = entries.first { selectTab(tab.id, window: window) }
+        }
     }
 
     /// Settings ▸ Tabs ▸ "Reopen tabs from this Space only" (#601): whether a closed tab is space
@@ -3763,32 +3786,48 @@ extension SidebarStore {
         }, today: today, reason: .manual)
     }
 
-    /// Arc's Clear on Today (`TodayClear`): the tab each window has on screen in this space and
-    /// the tabs in `playing` (the speaker's audible set) stay, with the split or group they're in.
-    func clearToday(_ sid: UUID? = nil, playing: Set<UUID>) {
-        guard let space = spaces[sid ?? focusedSpaceID] else { return }
-        archiveTodayTabs(todayClearing(space.id, playing: playing), today: space.todayContainerID, reason: .clear)
+    /// Clear archives background Today tabs first, then the last selected tab on a separate press (Arc).
+    func clearToday(_ sid: UUID? = nil, playing: Set<UUID>, windowID: UUID? = nil) {
+        let w = window(windowID).id
+        guard let space = spaces[sid ?? focusedSpaceID(window: w)] else { return }
+        let tabs = todayClearing(space.id, playing: playing, windowID: w)
+        guard !tabs.isEmpty else { return }
+        // A background Clear restores without changing the open page, even if it
+        // archived just one tab. The last selected tab returns as a normal close.
+        let clearsSelected = tabs.count == 1 && tabs.first == selectedTabID(in: space.id, window: w)
+        archiveTodayTabs(tabs, today: space.todayContainerID, reason: .clear,
+                         clearBatchID: clearsSelected ? nil : UUID())
     }
 
-    /// Whether Clear on Today would archive anything now: the Tabs menu dims Clear Today when not
-    /// (#622). It reads Today's rows one at a time and stops at the first Clear would take.
-    func todayHasClearable(_ sid: UUID? = nil, playing: Set<UUID>) -> Bool {
-        guard let space = spaces[sid ?? focusedSpaceID] else { return false }
-        let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] })
-        let rows = (items[space.todayContainerID]?.children ?? []).lazy.compactMap { self.items[$0] }.map { r in
-            TodayClear.Row(id: r.id, tabs: r.isTab ? [r.id] : self.tabs(under: r.id).map(\.id))
-        }
-        return TodayClear.archivesAny(rows, selected: selected, playing: playing)
+    /// The Tabs menu can stop at the first ordinarily clearable row.
+    func todayHasClearable(_ sid: UUID? = nil, playing: Set<UUID>, windowID: UUID? = nil) -> Bool {
+        let w = window(windowID).id
+        guard let space = spaces[sid ?? focusedSpaceID(window: w)] else { return false }
+        let selections = clearSelections(space.id, window: w)
+        let rows = (items[space.todayContainerID]?.children ?? []).lazy.compactMap { self.items[$0] }.map { self.clearRow($0) }
+        return TodayClear.archivesAny(rows, selected: selections.all, playing: playing)
+            || TodayClear.remainingSelected(rows, active: selections.active, otherSelections: selections.others, playing: playing) != nil
     }
 
     /// The tabs Clear on Today would archive now.
-    func todayClearing(_ sid: UUID? = nil, playing: Set<UUID>) -> [UUID] {
-        guard let space = spaces[sid ?? focusedSpaceID] else { return [] }
-        let selected = Set(prefs.windows.compactMap { $0.selectedTabPerSpace[space.id] })
-        let rows = children(of: space.todayContainerID).map { r in
-            TodayClear.Row(id: r.id, tabs: r.isTab ? [r.id] : tabs(under: r.id).map(\.id))
-        }
-        return TodayClear.archived(rows, selected: selected, playing: playing)
+    func todayClearing(_ sid: UUID? = nil, playing: Set<UUID>, windowID: UUID? = nil) -> [UUID] {
+        let w = window(windowID).id
+        guard let space = spaces[sid ?? focusedSpaceID(window: w)] else { return [] }
+        let selections = clearSelections(space.id, window: w)
+        let rows = children(of: space.todayContainerID).map(clearRow)
+        let archived = TodayClear.archived(rows, selected: selections.all, playing: playing)
+        if !archived.isEmpty { return archived }
+        return TodayClear.remainingSelected(rows, active: selections.active, otherSelections: selections.others, playing: playing).map { [$0] } ?? []
+    }
+
+    private func clearRow(_ item: SidebarItem) -> TodayClear.Row {
+        TodayClear.Row(id: item.id, tabs: item.isTab ? [item.id] : tabs(under: item.id).map(\.id))
+    }
+
+    private func clearSelections(_ sid: UUID, window: UUID) -> (active: UUID?, all: Set<UUID>, others: Set<UUID>) {
+        let others = Set(prefs.windows.filter { $0.id != window }.compactMap { $0.selectedTabPerSpace[sid] })
+        let active = selectedTabID(in: sid, window: window)
+        return (active, active.map { others.union([$0]) } ?? others, others)
     }
 
     /// Today tabs idle longer than their space's profile's timer are archived (Arc:
@@ -3815,11 +3854,11 @@ extension SidebarStore {
     /// person removed it, so a tab brought back comes back loose at the top of Today. A tab closed on its own leaves its
     /// group. A Tidy Tabs group or a ⌘-click group may have gone by itself already, and a group inside another with it.
     /// The tabs and the groups go in one change (#614).
-    private func archiveTodayTabs(_ ids: [UUID], today: UUID, reason: ArchiveReason) {
+    private func archiveTodayTabs(_ ids: [UUID], today: UUID, reason: ArchiveReason, clearBatchID: UUID? = nil) {
         let emptied = settings.folderCards && !ids.isEmpty
             ? TabGroupEdits.goneWithArchive(Set(ids), today: today, item: { self.items[$0] }) : []
         asOneChange {
-            archiveTabs(ids, reason: reason)
+            archiveTabs(ids, reason: reason, clearBatchID: clearBatchID)
             for group in emptied where items[group] != nil { deleteFolder(group) }
         }
     }

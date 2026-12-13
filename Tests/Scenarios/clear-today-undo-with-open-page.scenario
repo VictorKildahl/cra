@@ -1,0 +1,44 @@
+# A canvas retains Cmd-Z when clicked into, but clicking Clear in the floating
+# sidebar must give the browser chrome the key, even with that canvas still visible.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=1000 stalls50=35
+pace 0.4
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://open?url=${PAGE}?n=clear-background
+wait 1
+cra://open?url=${ORIGIN}/canvas-undo.html
+wait 2
+cra://debug?activate=1
+wait 1
+# Prove the canvas has the key and keeps this undo when the user is in the page.
+cra://debug?key=z,6,1048576&page=1&app=1
+wait 1
+cra://debug?selectedTab=canvasOwnUndo
+expect-log selected tab canvasOwnUndo: \S+/canvas-undo\.html\?undos=1$
+cra://action/toggleSidebar
+cra://debug?floatingSidebar=hold
+expect-log floating sidebar out: a scenario
+wait 1
+cra://debug?clickTodayClear=first
+expect-log today clear click first: posted
+cra://debug?todayOrder=first
+expect-log today order first: \S+/canvas-undo\.html\?undos=1$
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+cra://debug?todayOrder=afterUndo
+expect-log today order afterUndo: \S+/canvas-undo\.html\?undos=1 \| \S+n=clear-background$
+cra://debug?selectedTab=afterUndo
+expect-log selected tab afterUndo: \S+/canvas-undo\.html\?undos=1$
+
+# Clearing the last Today tab can reveal a previously opened pinned page.
+# The same key still restores the tab just closed without the pinned canvas taking it.
+cra://action/pinTab
+cra://debug?selectTab=n=clear-background
+wait 1
+cra://debug?floatingSidebar=hold
+cra://debug?clickTodayClear=last
+expect-log today clear click last: posted
+until-log cra://debug?selectedTab=fallback selected tab fallback: \S+/canvas-undo\.html\?undos=1$
+cra://debug?key=z,6,1048576&target=key&source=keyboard
+cra://debug?selectedTab=lastBack
+expect-log selected tab lastBack: \S+n=clear-background$

@@ -488,6 +488,8 @@ extension AppDelegate {
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
+                    : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                    : dict["target"] == "key" ? NSApp.keyWindow
                     : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                 // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
                 TestGesture.key(String(k[0]), keyCode: code, modifiers: flags, in: target ?? w, fromKeyboard: dict["source"] == "keyboard")
@@ -768,6 +770,11 @@ extension AppDelegate {
         // above Today shows ↓ Clear in the shown space and on the Library ▸ Spaces cards.
         if let label = dict["todayClear"] {
             CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
+            return true
+        }
+        if let label = dict["clickTodayClear"] {
+            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI)
+            CraLog.note("today clear click \(label): \(clicked ? "posted" : "missing")")
             return true
         }
         // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>

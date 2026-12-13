@@ -29,6 +29,19 @@ public enum TodayClear {
         return rows.contains { !$0.tabs.isEmpty && $0.tabs.allSatisfy { !kept.contains($0) } }
     }
 
+    /// If there is nothing else left to clear, a second press can take the remaining
+    /// selected tab. Never take a playing tab, a row with other tabs, or another window's tab.
+    public static func remainingSelected<Rows: Sequence>(_ rows: Rows, active: UUID?, otherSelections: Set<UUID>,
+                                                         playing: Set<UUID>) -> UUID? where Rows.Element == Row {
+        guard let active, !otherSelections.contains(active), !playing.contains(active) else { return nil }
+        var found = false
+        for row in rows where !row.tabs.isEmpty {
+            guard !found, row.id == active, row.tabs == [active] else { return nil }
+            found = true
+        }
+        return found ? active : nil
+    }
+
     /// Whether the line above Today shows ↓ Clear (and Tidy before it, when offered). Arc 1.176 shows it while the
     /// pointer is anywhere over the window's sidebar and hides it once the pointer has left (a screen recording, 30 Nov
     /// 2026). Cra showed it only with the pointer on the 18 pt line itself, where few looked for it. The line's own

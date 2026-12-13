@@ -3497,6 +3497,12 @@ final class DividerRowView: SidebarRowView {
     /// Scenarios (cra://debug?todayClear=): whether the line shows ↓ Clear now.
     var debugClear: String { !hasToday ? "no line" : clear != nil ? "shown" : "hidden" }
     func debugClearLook(hover: Bool?) -> String { clear?.debugLook(hover: hover) ?? "no button" }
+    func debugClickClear() -> Bool {
+        guard let clear, let window = clear.window else { return false }
+        let center = clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil)
+        TestGesture.click(at: center, in: window)
+        return true
+    }
 
     private func refresh() {
         line.layer?.backgroundColor = colors.separator.cgColor
@@ -3509,7 +3515,7 @@ final class DividerRowView: SidebarRowView {
         if show, clearButton == nil, let list {
             let b = ClearButton(colors: colors) { [weak list] in
                 guard let list else { return }
-                list.store.clearToday(list.spaceID, playing: list.ui.audibleTabIDs)
+                list.actions.clearToday(list.spaceID)
             }
             b.alphaValue = 0
             addSubview(b)

@@ -355,6 +355,7 @@ final class SidebarActions {
     var closeTabFromItsMenu: (UUID) -> Void = { _ in }
     /// The row's ✕ on a tab it archives: the page is asked first, as for ⌘W (#944).
     var archiveTab: (UUID) -> Void = { _ in }
+    var clearToday: (UUID) -> Void = { _ in }
     /// A group's ✕ or Close/Delete on cards (SidebarStore.deleteFolder, `closing` as there): each loaded page in it is
     /// asked first, as for ⌘W (#944), and Cancel on one keeps the group whole.
     var closeGroup: (UUID, Bool) -> Void = { _, _ in }
