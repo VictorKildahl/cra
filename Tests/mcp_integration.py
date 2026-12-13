@@ -178,6 +178,76 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 'document.getElementById("container-with-shadow-input").attachShadow({mode:"open"}).innerHTML="<input type=password value=SECRET_FIELD_SHADOW>";'
                 '</script>'
             )
+        if self.path == "/snapshot-viewport":
+            cross_src = f"http://localhost:{self.server.server_port}/snapshot-viewport-cross"
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Snapshot viewport fixture</title>'
+                '<style>'
+                'html,body{margin:0;padding:0}'
+                'body{width:2200px;height:2200px;position:relative}'
+                'button,input{box-sizing:border-box}'
+                '</style>'
+                '<button id="vp-top" style="position:absolute;left:20px;top:20px;width:140px;height:40px">Top Button</button>'
+                '<button id="vp-partial-right" style="position:absolute;left:780px;top:20px;width:80px;height:40px">Partial Right</button>'
+                '<button id="vp-partial-bottom" style="position:absolute;left:20px;top:480px;width:120px;height:60px">Partial Bottom</button>'
+                '<button id="vp-touch-right" style="position:absolute;left:800px;top:20px;width:80px;height:40px">Touch Right</button>'
+                '<button id="vp-touch-bottom" style="position:absolute;left:20px;top:500px;width:120px;height:40px">Touch Bottom</button>'
+                '<button id="vp-zero-w" aria-label="Zero Width" style="position:absolute;left:200px;top:20px;width:0;height:40px;padding:0;border:0"></button>'
+                '<button id="vp-zero-h" aria-label="Zero Height" style="position:absolute;left:250px;top:20px;width:80px;height:0;padding:0;border:0"></button>'
+                '<button id="vp-fixed" style="position:fixed;left:360px;top:10px;width:120px;height:36px">Fixed Action</button>'
+                '<button id="vp-fixed-off" style="position:fixed;left:360px;top:-100px;width:120px;height:36px">Offscreen Fixed</button>'
+                '<button id="vp-below" style="position:absolute;left:20px;top:1100px;width:140px;height:40px">Below Fold</button>'
+                '<button id="vp-far-right" style="position:absolute;left:1500px;top:20px;width:140px;height:40px">Far Right</button>'
+                '<button id="vp-transformed" style="position:absolute;left:500px;top:310px;width:120px;height:36px;transform:scale(1.1)">Transformed Button</button>'
+                '<input id="vp-secret-pw" type="password" aria-label="Secret Password" value="SECRET_VP_PW_123" data-secret="SECRET_VP_ATTR" style="position:absolute;left:20px;top:90px;width:140px;height:30px">'
+                '<input id="vp-secret-text" type="text" aria-label="Secret Text" value="SECRET_VP_TEXT_456" style="position:absolute;left:180px;top:90px;width:140px;height:30px">'
+                '<div id="vp-secret-ce" contenteditable="true" role="textbox" aria-label="Secret Editor" style="position:absolute;left:340px;top:90px;width:140px;height:30px">SECRET_VP_CE_789</div>'
+                '<div id="vp-clip" style="position:absolute;left:20px;top:150px;width:220px;height:80px;overflow:auto;border:1px solid #000">'
+                '<button id="vp-clip-in" style="display:block;height:30px">Clip Inside</button>'
+                '<div style="height:260px"></div>'
+                '<button id="vp-clip-out" style="display:block;height:30px">Clip Below</button>'
+                '</div>'
+                '<iframe id="vp-same-frame" title="Same Origin Frame" src="/snapshot-viewport-frame" style="position:absolute;left:260px;top:150px;width:220px;height:140px;border:4px solid #000"></iframe>'
+                '<iframe id="vp-offscreen-frame" title="Offscreen Same Frame" src="/snapshot-viewport-offscreen-frame" style="position:absolute;left:20px;top:1200px;width:220px;height:120px;border:0"></iframe>'
+                f'<iframe id="vp-cross-frame" title="Cross Site Frame" src="{cross_src}" style="position:absolute;left:500px;top:150px;width:220px;height:120px;border:0"></iframe>'
+            )
+        if self.path == "/snapshot-viewport-frame":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}body{height:700px;position:relative}</style>'
+                '<button id="frame-top" style="position:absolute;left:10px;top:10px;width:120px;height:32px">Frame Top Button</button>'
+                '<button id="frame-bottom" style="position:absolute;left:10px;top:400px;width:140px;height:32px">Frame Bottom Button</button>'
+                '<iframe id="vp-nested-frame" title="Nested Frame" src="/snapshot-viewport-nested" style="position:absolute;left:10px;top:60px;width:160px;height:60px;border:0"></iframe>'
+            )
+        if self.path == "/snapshot-viewport-nested":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}body{height:400px;position:relative}</style>'
+                '<button id="nested-vis" style="position:absolute;left:5px;top:5px;width:120px;height:30px">Nested Visible</button>'
+                '<button id="nested-off" style="position:absolute;left:5px;top:200px;width:120px;height:30px">Nested Offscreen</button>'
+            )
+        if self.path == "/snapshot-viewport-offscreen-frame":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}</style>'
+                '<button id="off-frame-btn" style="position:absolute;left:10px;top:10px;width:160px;height:32px">Offscreen Frame Button</button>'
+            )
+        if self.path == "/snapshot-viewport-cross":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}</style>'
+                '<button id="cross-secret-btn">CROSS_SITE_SECRET_BTN</button>'
+            )
+        if self.path == "/snapshot-viewport-budget":
+            offscreen_buttons = "".join(
+                f'<button style="position:absolute;left:20px;top:{1000 + i * 40}px;width:140px;height:30px">Offscreen {i}</button>'
+                for i in range(650)
+            )
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Snapshot viewport budget fixture</title>'
+                '<style>html,body{margin:0;padding:0}body{height:30000px;position:relative}</style>'
+                + offscreen_buttons
+                + '<button style="position:absolute;left:20px;top:20px;width:160px;height:32px">Visible Match 1</button>'
+                + '<button style="position:absolute;left:20px;top:70px;width:160px;height:32px">Visible Match 2</button>'
+                + '<button style="position:absolute;left:20px;top:120px;width:160px;height:32px">Visible Match 3</button>'
+                + '<button style="position:absolute;left:20px;top:170px;width:160px;height:32px">Visible Other</button>'
+            )
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -730,6 +800,116 @@ try:
           and cli_payload.get("result", {}).get("links") == [{"text": "Root Link Label", "url": url + "/root-dest"}],
           {"rc": cli_scoped.returncode, "out": cli_scoped.stdout, "err": cli_scoped.stderr})
     value(client.tool("tab_close", {"tabId": read_tab}))
+    vp_tab = value(client.tool("tab_open", {"url": url + "/snapshot-viewport", "windowless": True, "width": 800, "height": 500}))["tabId"]
+    value(client.tool("page_wait", {"tabId": vp_tab, "url": url + "/snapshot-viewport"}))
+    eventually(lambda: value(evaluate(client, vp_tab,
+        "Boolean(document.getElementById('vp-same-frame')?.contentDocument?.getElementById('vp-nested-frame')?.contentDocument?.getElementById('nested-vis'))"))["result"]["value"])
+    def snap_names(snap):
+        return {e["name"] for e in snap["elements"] if e.get("name")}
+    def snap_ref(snap, name):
+        return next(e["ref"] for e in snap["elements"] if e.get("name") == name)
+    full_vp = value(client.tool("page_snapshot", {"tabId": vp_tab}))
+    full_vp_false = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": False}))
+    check("page_snapshot default and viewport=false keep full-page behavior",
+          {"Top Button", "Below Fold", "Far Right", "Offscreen Frame Button", "Frame Bottom Button", "Nested Offscreen"}
+          <= snap_names(full_vp)
+          and snap_names(full_vp) == snap_names(full_vp_false))
+    top_ref_full = snap_ref(full_vp, "Top Button")
+    below_ref_full = snap_ref(full_vp, "Below Fold")
+    value(evaluate(client, vp_tab, "document.getElementById('vp-top').focus()"))
+    vp_initial = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_initial_names = snap_names(vp_initial)
+    vp_initial_json = json.dumps(vp_initial)
+    after_state = value(evaluate(client, vp_tab, "({x:window.scrollX,y:window.scrollY,active:document.activeElement?.id})"))["result"]["value"]
+    check("viewport snapshot does not scroll or change focus",
+          after_state == {"x": 0, "y": 0, "active": "vp-top"}, after_state)
+    check("viewport snapshot includes visible, partial, fixed, transformed, and same-origin/nested iframe targets",
+          {"Top Button", "Partial Right", "Partial Bottom", "Fixed Action", "Transformed Button",
+           "Clip Inside", "Clip Below", "Frame Top Button", "Nested Visible"} <= vp_initial_names,
+          sorted(vp_initial_names))
+    check("viewport snapshot excludes offscreen, touching-edge, zero-size, offscreen-fixed, and offscreen-iframe targets",
+          vp_initial_names.isdisjoint({"Touch Right", "Touch Bottom", "Zero Width", "Zero Height", "Offscreen Fixed",
+                                       "Below Fold", "Far Right", "Frame Bottom Button", "Nested Offscreen", "Offscreen Frame Button"}),
+          sorted(vp_initial_names))
+    check("viewport snapshot preserves cross-site iframe marker without leaking interior",
+          any(e.get("role") == "Iframe" and e.get("crossSite") for e in vp_initial["elements"])
+          and "CROSS_SITE_SECRET_BTN" not in vp_initial_json)
+    check("viewport snapshot preserves privacy for editable values and DOM attributes",
+          all(secret not in vp_initial_json for secret in ("SECRET_VP_PW_123", "SECRET_VP_TEXT_456", "SECRET_VP_CE_789", "SECRET_VP_ATTR"))
+          and all("value" not in e for e in vp_initial["elements"]))
+    check("viewport snapshot keeps stable ref with full snapshot",
+          snap_ref(vp_initial, "Top Button") == top_ref_full)
+    # Scroll inside nested overflow container: scrolled-above item moves out of main viewport; revealed item stays in.
+    value(evaluate(client, vp_tab, "document.getElementById('vp-clip').scrollTop = 260"))
+    vp_clip_scrolled = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("nested scroll container updates layout-box positions in viewport snapshot",
+          "Clip Below" in snap_names(vp_clip_scrolled) and "Clip Inside" not in snap_names(vp_clip_scrolled),
+          sorted(snap_names(vp_clip_scrolled)))
+    # Scroll inside same-origin iframe: Frame Bottom Button enters iframe viewport while Frame Top Button leaves.
+    value(evaluate(client, vp_tab, "document.getElementById('vp-same-frame').contentWindow.scrollTo(0, 360)"))
+    vp_frame_scrolled = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("same-origin iframe scroll updates viewport snapshot",
+          "Frame Bottom Button" in snap_names(vp_frame_scrolled)
+          and "Frame Top Button" not in snap_names(vp_frame_scrolled),
+          sorted(snap_names(vp_frame_scrolled)))
+    # Vertical scroll on main page: Below Fold, Offscreen Frame Button, and Fixed Action visible; Top Button gone; ref stays stable.
+    value(evaluate(client, vp_tab, "window.scrollTo(0, 1000)"))
+    vp_vscroll = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_vscroll_names = snap_names(vp_vscroll)
+    check("vertical scroll updates viewport snapshot and keeps fixed element and stable ref",
+          {"Below Fold", "Offscreen Frame Button", "Fixed Action"} <= vp_vscroll_names
+          and "Top Button" not in vp_vscroll_names
+          and snap_ref(vp_vscroll, "Below Fold") == below_ref_full,
+          sorted(vp_vscroll_names))
+    # Horizontal scroll: Far Right and Fixed Action visible; Top Button and Cross Site Frame excluded.
+    value(evaluate(client, vp_tab, "window.scrollTo(1400, 0)"))
+    vp_hscroll = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_hscroll_names = snap_names(vp_hscroll)
+    check("horizontal scroll updates viewport snapshot and excludes offscreen cross-site iframe",
+          {"Far Right", "Fixed Action"} <= vp_hscroll_names
+          and "Top Button" not in vp_hscroll_names
+          and not any(e.get("crossSite") for e in vp_hscroll["elements"]),
+          sorted(vp_hscroll_names))
+    # Scroll back to top and check Retina DPR=2 alignment + ref stability.
+    value(evaluate(client, vp_tab, "window.scrollTo(0, 0)"))
+    value(client.tool("page_viewport", {"tabId": vp_tab, "deviceScaleFactor": 2}))
+    vp_retina = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("viewport snapshot aligns with CSS pixels at deviceScaleFactor=2 and preserves refs",
+          {"Top Button", "Partial Right", "Fixed Action"} <= snap_names(vp_retina)
+          and "Below Fold" not in snap_names(vp_retina)
+          and "Far Right" not in snap_names(vp_retina)
+          and snap_ref(vp_retina, "Top Button") == top_ref_full,
+          sorted(snap_names(vp_retina)))
+    # Batch and CLI support viewport=true; invalid boolean is rejected.
+    batch_vp = client.tool("page_batch", {"tabId": vp_tab, "steps": [{"tool": "page_snapshot", "arguments": {"viewport": True, "interactive": True, "query": "Top Button"}}]})["result"]
+    check("page_batch supports page_snapshot viewport=true",
+          not batch_vp["isError"] and "Top Button" in batch_vp["content"][0]["text"] and "Below Fold" not in batch_vp["content"][0]["text"],
+          batch_vp)
+    check("page_snapshot rejects non-boolean viewport (-32602)",
+          client.tool("page_snapshot", {"tabId": vp_tab, "viewport": "true"}).get("error", {}).get("code") == -32602)
+    cli_vp = subprocess.run([str(executable), "--cli", "--json", "page_snapshot", f"tabId={tab}", "viewport=true", "interactive=true"],
+                            env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_vp_payload = json.loads(cli_vp.stdout) if cli_vp.stdout.strip() else {}
+    cli_vp_elements = cli_vp_payload.get("result", {}).get("elements", [])
+    check("CLI page_snapshot works with viewport=true",
+          cli_vp.returncode == 0 and cli_vp_payload.get("ok") is True and len(cli_vp_elements) > 0,
+          {"rc": cli_vp.returncode, "out": cli_vp.stdout, "err": cli_vp.stderr})
+    # Budget + query + offset: 650 offscreen buttons before 4 visible buttons.
+    value(client.tool("page_navigate", {"tabId": vp_tab, "url": url + "/snapshot-viewport-budget"}))
+    value(client.tool("page_wait", {"tabId": vp_tab, "url": url + "/snapshot-viewport-budget"}))
+    full_budget = value(client.tool("page_snapshot", {"tabId": vp_tab, "interactive": True}))
+    vp_budget = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True}))
+    vp_query = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True, "query": "Visible Match"}))
+    vp_offset = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True, "query": "Visible Match", "offset": 1}))
+    check("viewport filters before budget, query, and offset",
+          full_budget["truncated"] is True
+          and vp_budget["truncated"] is False
+          and [e["name"] for e in vp_budget["elements"]] == ["Visible Match 1", "Visible Match 2", "Visible Match 3", "Visible Other"]
+          and [e["name"] for e in vp_query["elements"]] == ["Visible Match 1", "Visible Match 2", "Visible Match 3"]
+          and [e["name"] for e in vp_offset["elements"]] == ["Visible Match 2", "Visible Match 3"],
+          {"full_trunc": full_budget["truncated"], "vp": [e["name"] for e in vp_budget["elements"]],
+           "q": [e["name"] for e in vp_query["elements"]], "off": [e["name"] for e in vp_offset["elements"]]})
+    value(client.tool("tab_close", {"tabId": vp_tab}))
     check("large result returns an explicit error", evaluate(client, tab, "'🦊'.repeat(100000)")["result"]["isError"])
     check("JS exception is a tool error", evaluate(client, tab, "throw new Error('fixture')")["result"]["isError"])
     check("forbidden navigation", client.tool("page_navigate", {"tabId": tab, "url": "file:///etc/passwd"})["result"]["isError"])

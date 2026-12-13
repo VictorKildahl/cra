@@ -358,4 +358,19 @@ struct MCPCommandLineTests {
         #expect(usage.contains("targetRef=<string>") && usage.contains("targetSelector=<string>"))
         #expect(failure(["page_drag", "tabId=ABC", "ref=e-1", "targetref=e-2"])?.contains("Did you mean targetRef?") == true)
     }
+
+    @Test func pageSnapshotViewportArguments() throws {
+        let enabled = try call(["page_snapshot", "tabId=ABC", "viewport=true", "interactive=true", "offset=2"])
+        #expect(enabled["tabId"] as? String == "ABC")
+        #expect(enabled["viewport"] as? Bool == true)
+        #expect(enabled["interactive"] as? Bool == true)
+        #expect(enabled["offset"] as? Int == 2)
+        let disabled = try call(["page_snapshot", "tabId=ABC", "viewport=false"])
+        #expect(disabled["viewport"] as? Bool == false)
+        let jsonForm = try call(["page_snapshot", #"{"tabId":"ABC","viewport":true}"#])
+        #expect(jsonForm["viewport"] as? Bool == true)
+        let usage = MCPCommandLine.usage("page_snapshot")
+        #expect(usage.contains("viewport=<boolean>"))
+        #expect(failure(["page_snapshot", "tabId=ABC", "viewport=maybe"]) != nil)
+    }
 }
