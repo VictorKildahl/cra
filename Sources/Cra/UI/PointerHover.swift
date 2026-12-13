@@ -50,7 +50,7 @@ enum PointerHover {
         ignoresPointer || testBackground && !NSApp.isActive ? NSPoint(x: -100_000, y: -100_000) : w.mouseLocationOutsideOfEventStream
     }
     private static let testBackground = ProcessInfo.processInfo.environment["CRA_TEST_BACKGROUND"] == "1"
-    private static let ignoresPointer = ProcessInfo.processInfo.environment["CRA_TEST_IGNORE_POINTER"] == "1"
+    static let ignoresPointer = ProcessInfo.processInfo.environment["CRA_TEST_IGNORE_POINTER"] == "1"
 
     /// A test copy with no pointer (CRA_TEST_IGNORE_POINTER) drops AppKit's own entered, exited and moved events too:
     /// a pane's toolbar laid out under the resting real pointer got its mouseEntered and showed its hover buttons in
