@@ -1,9 +1,14 @@
+# A second click on an extension's toolbar button closes its popup (no tab open, so Cra's own page window stands in
+# for Chrome's popup), and the release of that click doesn't open it again (#1601).
 seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":true}
 cra://debug?installExtension=${FIXTURES}/PopupLayoutExtension
 relaunch
 wait 1
 cra://debug?pinExtension=${POPUP_LAYOUT_EXTENSION_ID}
-wait 1
+# The popup notes where its button is when it opens: on a busy Mac the pinned button could still be on its way to the
+# bar, and the second click then counted as one outside it (1 run in 5 on 13 Dec 2026, with 12 other Cras running).
+until-log cra://debug?toolbarButton=ext:${POPUP_LAYOUT_EXTENSION_ID} toolbar button point: [0-9]
+wait .5
 cra://debug?extensionAction=${POPUP_LAYOUT_EXTENSION_ID}
 expect-log extension page window revealed:
 cra://debug?extensionToolbarClick=${POPUP_LAYOUT_EXTENSION_ID}
