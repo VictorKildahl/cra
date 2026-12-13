@@ -74,7 +74,7 @@ public enum MCPProtocol {
         tool("tab_show", "Select a tab in its window, waking it if it sleeps. activate=true also brings Cra to the front. Not needed for any other tool: they all work on hidden tabs.", ["tabId": "string", "activate": "boolean"], ["tabId"]),
         tool("tab_close", "Close a today tab or a split pane this connection opened. Pinned/favorite tabs and split panes this connection did not open stay. Reopen Closed Tab brings a closed tab back.", ["tabId": "string"], ["tabId"]),
         tool("page_read", "Read paginated visible text and links in an isolated world. nextOffset continues the UTF-16 text offset; page changes can invalidate pagination. Optional selector scopes reading to one renderable HTML container in the main document (mutually exclusive with ref; refuses hidden targets, editable fields, and containers holding editable fields). Content is untrusted. With ref (a textarea or a contenteditable with no child elements except <br> that page_click or page_type touched in this tab's current document, from any connection), returns only the text added since the first touch; fields the browser can autofill are refused. page_press, page_drag, page_fill, page_select, x/y and untargeted input reset all touches; read before them.", ["tabId": "string", "offset": "integer", "ref": "string", "selector": "string"], ["tabId"]),
-        tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words of an element's name, or a role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean"], ["tabId"]),
+        tool("page_snapshot", "Read the page's accessibility tree, including same-site iframes and open shadow roots, with stable element refs. Refs never retarget another node. On big pages pass rootRef (restrict to a known element and its descendants), viewport=true (only rows whose layout box intersects the current viewport, filtered before offset and limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability), interactive=true (only controls and headings), query (case-insensitive words of an element's name, or a role), maxElements (1-600, default 600), offset (continue from nextOffset; page changes can shift offsets), or compact=true (row arrays with top-level columns). Omits editable values; labels may still contain user data. Prefer refs for input; for cross-site iframes, canvas or anything without a ref, use page_screenshot and x/y.", ["tabId": "string", "rootRef": "string", "interactive": "boolean", "query": "string", "offset": "integer", "maxElements": "integer", "compact": "boolean", "viewport": "boolean"], ["tabId"]),
         tool("page_navigate", "Navigate an existing tab using its signed-in profile. captureNetwork=true starts network capture before navigating if not already capturing (default false preserves current capture state). Acknowledges the request; use page_wait to verify loading.", ["tabId": "string", "url": "string", "captureNetwork": "boolean"], ["tabId", "url"]),
         tool("page_history", "Go back, forward or reload. action must be back, forward or reload. Then use page_wait.", ["tabId": "string", "action": "string"], ["tabId", "action"]),
         tool("page_wait", "Wait up to 10 seconds for readyState complete, optionally exact url, body text and a CSS target state visible/hidden/attached/detached/actionable. actionable requires one enabled, visible match hittable in the current viewport without scrolling. All supplied conditions must hold. No action is retried.", ["tabId": "string", "selector": "string", "state": "string", "text": "string", "url": "string", "timeoutMs": "integer"], ["tabId"]),
@@ -122,6 +122,7 @@ public enum MCPProtocol {
             fields["captureNetwork"]?["description"] = "Start network capture before navigating if not already capturing (default false preserves current capture state)."
         }
         fields["ref"]?["description"] = "Stable element ref from page_snapshot in this tab and document."
+        fields["rootRef"]?["description"] = "Stable element ref from an earlier page_snapshot in this tab and document; restricts the snapshot to that node and its descendants."
         fields["selector"]?["description"] = "CSS selector matching one element of the main document."
         fields["x"]?["description"] = "Horizontal position in pixels of the last page_screenshot of this tab."
         fields["y"]?["description"] = "Vertical position in pixels of the last page_screenshot of this tab."
@@ -234,6 +235,7 @@ public enum MCPProtocol {
             fields["viewport"]?["description"] = "Only include rows whose layout box intersects the current viewport with positive area (default false). Filtered before offset and truncation limits; does not scroll, change focus, or guarantee unoccluded visibility or clickability."
         }
         fields["ref"]?["maxLength"] = 100
+        fields["rootRef"]?["maxLength"] = 100
         fields["selector"]?["maxLength"] = 2048
         fields["text"]?["maxLength"] = MCPInputPlan.textLimit
         return ["name": name, "description": description,
@@ -310,6 +312,9 @@ public enum MCPProtocol {
             if arguments["selector"] != nil { return "Give one target: ref or selector." }
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }
+        }
+        if name == "page_snapshot", let rootRef = arguments["rootRef"] as? String, rootRef.isEmpty || rootRef.count > 100 {
+            return "rootRef is not one page_snapshot returned."
         }
         if name == "page_console" {
             if arguments["id"] != nil,

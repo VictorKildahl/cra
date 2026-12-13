@@ -205,7 +205,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
-| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
+| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
@@ -254,6 +254,12 @@ the first omitted match. Offsets count matching elements from zero. Each call re
 so inserts and removals can shift the results. An offset past the end returns an empty `elements`
 list and a hint to restart. If even the first match cannot fit, there is no `nextOffset`.
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
+
+Pass `rootRef` to restrict `page_snapshot` to a known node and its descendants before applying
+`interactive`, `query`, `offset`, and the element/byte budget (same-site iframes, open shadow roots,
+and editable-value suppression keep their usual rules). A stale, removed, hidden, cross-page, or
+wrong-tab `rootRef` fails rather than falling back to the whole page, and taking a scoped
+snapshot leaves other live refs on the page valid.
 
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
 position: take an inline viewport `page_screenshot`, then pass `x`/`y` in pixels of that image to
