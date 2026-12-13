@@ -871,10 +871,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// The Dock icon clicked, or Cra opened again by a launcher (Raycast, Spotlight, `open -a`): macOS has put the
+    /// window used last in front as Cra came forward, a Little Window too, and it stays there. The browser window comes
+    /// back only when nothing of Cra's is on screen (ReopenWindow). Not AppKit's hasVisibleWindows: it counts panels and
+    /// Picture in Picture, which leave nothing to come back to.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         leaveMenuBarForWindow()
         if main?.raiseImport() == true { return true }
-        main?.showWindow(nil)
+        let windows = mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
+            + [settingsWindow].compactMap { $0 }
+        let onScreen = windows.contains { $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0 }
+        switch ReopenWindow.on(craWindowOnScreen: onScreen) {
+        case .leaveAsIs: CraLog.note("reopen: windows stay as macOS put them")
+        case .browserWindow: main?.showWindow(nil)
+        }
         return true
     }
 

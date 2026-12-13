@@ -1,0 +1,29 @@
+# Cra opened again while it runs (its Dock icon, Raycast, `open -a Cra`) with a Little Window the one in use: the
+# Little Window stays in front with the keyboard. Cra raised the browser window over it every time, and getting back
+# to the Little Window took a window switch. Another app (`cover`, as Raycast) brings Cra forward, then Cra gets the
+# reopen event. Cra has to come forward for real and take the keyboard, so it runs only with CRA_SCENARIO_SCREEN=1.
+requires screen
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cra://debug?externalURL=${PAGE}?n=little
+wait 2
+cra://debug?littleFocus=opened
+expect-log little focus opened: active=1 key=little0 over=0 windows=1
+# Away to another app, which then opens Cra again.
+cover
+cra://debug?yieldTo=${COVER}
+wait 1
+cover link
+wait 1
+cra://debug?reopen=1
+wait 1.5
+cra://debug?littleFocus=reopened
+expect-log little focus reopened: active=1 key=little0 over=0 windows=1
+cra://debug?littleOrder=reopened
+expect-log little order reopened: little0 main0
