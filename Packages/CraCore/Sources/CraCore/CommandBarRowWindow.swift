@@ -18,9 +18,9 @@ public enum CommandBarRowWindow {
     public static let recentRowChoices = [5, 10, 15, 20]
     public static let rowChoices = [15, 20, 30]
 
-    /// Recent tabs the empty bar lists (#1333): the setting, between one and the largest choice.
+    /// Recent tabs the empty bar lists (#1333): the setting, from none (the field alone, not in Arc) to the largest choice.
     public static func recentRows(_ settings: AppSettings) -> Int {
-        min(max(1, settings.commandBarRecentRows), recentRowChoices.last ?? visibleRows)
+        min(max(0, settings.commandBarRecentRows), recentRowChoices.last ?? visibleRows)
     }
 
     /// Rows the bar holds for a query (#1333): the setting, no fewer than the rows in view and no more than the

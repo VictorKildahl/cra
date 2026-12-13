@@ -71,8 +71,9 @@ extension MainWindowController {
     /// ⌘T made and the person left while it was still empty closes.
     func syncHomePage(panes: [UUID], inSplit: Bool) {
         // An empty tab on its own that this window didn't make this launch (one restored from before quitting) is a New
-        // Tab all the same: it closes when left, and Escape closes it (review, 11 Dec 2026).
-        if homeTabID == nil, !inSplit, let id = selectedTabID, panes == [id], store.item(id)?.isEmptyTab == true { homeTabID = id }
+        // Tab all the same: it closes when left, and Escape closes it (review, 11 Dec 2026). Only with Home Page: with
+        // Command Bar an empty tab stays as in Arc.
+        if homeTabID == nil, !inSplit, store.settings.newTabOpens == .homePage, let id = selectedTabID, panes == [id], store.item(id)?.isEmptyTab == true { homeTabID = id }
         if let id = homeTabID {
             // Moved to another window, or made a pane of a split (Add Split View): no longer this window's New Tab to close.
             let elsewhere = app.mainWindows.contains { $0 !== self && $0.selectedTabID == id }
@@ -88,7 +89,7 @@ extension MainWindowController {
             }
         }
         let lone = panes.count == 1 ? store.item(panes[0]) : nil
-        let shows = HomePage.shows(panes: panes.count, noTab: panes.isEmpty, emptyTab: lone?.isEmptyTab == true, inSplit: inSplit)
+        let shows = HomePage.shows(opens: store.settings.newTabOpens, panes: panes.count, noTab: panes.isEmpty, emptyTab: lone?.isEmptyTab == true, inSplit: inSplit)
         let card = shows ? shell.paneCards.first : nil
         for c in shell.paneCards where c !== card && c.homeView != nil { c.homeView = nil; c.homeDim = nil }
         let wasShown = homeShown

@@ -28,9 +28,9 @@ public enum ExtensionCommands {
             var modifiers: KeyChord.Modifiers = []
             for p in parts {
                 switch p {
-                // On a Mac, Chromium's "Ctrl" is ⌘ and "MacCtrl" is ⌃.
-                case "Command", "Ctrl": modifiers.insert(.command)
-                case "MacCtrl": modifiers.insert(.control)
+                // Chromium normalizes manifest "MacCtrl" to "Ctrl" before saving the accelerator.
+                case "Command": modifiers.insert(.command)
+                case "Ctrl", "MacCtrl": modifiers.insert(.control)
                 case "Alt": modifiers.insert(.option)
                 case "Shift": modifiers.insert(.shift)
                 default: return nil

@@ -64,8 +64,12 @@ profiles are checked, Cra pauses it as if **Allow local agents to control Cra** 
 connection it has ends too). Agents connected to Cra itself keep working, and **All profiles**
 brings Claude in Chrome back.
 
-Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge opens Cra
-in the background with its windows hidden and connects once Cra is ready (up to 45 seconds). That
+Cra doesn't have to be open. When an agent starts and no Cra is listening, its bridge answers the
+agent's handshake (initialize, ping and the tool list, without the tools turned off in that Cra's
+settings) by itself, so an agent session that never uses Cra doesn't open it: Claude Code starts
+every MCP server with each session (`MCPOnDemand`, #1570). On the agent's first tool call the bridge
+opens Cra in the background with its windows hidden, and the call goes through once Cra is ready (up
+to 45 seconds); if Cra can't be reached, that call fails with the reason and the next one tries again. That
 Cra quits by itself 15 seconds after the last agent disconnects (90 seconds if no agent ever
 connected, so you have time to allow a new one), without asking, unless you have clicked or typed
 in one of its windows or taken over from an agent, in which case it stays like any Cra you opened.
@@ -75,7 +79,8 @@ on that data folder isn't opened again: an agent that starts while another agent
 starting waits for that one. A copy on another data folder (`CRA_DATA_DIR`) doesn't count: the
 bridge opens its own beside it. **Allow local agents to control Cra** still decides: with it off, the bridge opens
 nothing and fails at once with "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents"
-(`MCPAgentLaunch`, `MCPAutoQuit`). After moving the app or changing profiles, the tiles
+(`MCPAgentLaunch`, `MCPAutoQuit`). A Cra opened that way doesn't bring itself to the front when it has
+started (`MCPAgentLaunch.activatesAtLaunch`). After moving the app or changing profiles, the tiles
 say **Update**.
 CraDev has its own profile and socket.
 
@@ -170,6 +175,11 @@ or minimised windows and with Cra in the background:
 - `tabs_list` lists your tabs in sidebar order with their space, section (favorites, pinned,
   today), folder, and split membership (`splitId`, `splitPaneIndex`, `splitPaneCount`). `active`
   marks the tab on screen in the window you used last; `selected` marks each window's shown tab.
+  A link or popup tab can include `openerTabId`, the `id` of the tab it came from. Both
+  must appear in this list, in the same profile, with their original page instances still
+  live. Cra omits it for windowless pages, restored tabs and openings where the new page
+  was unavailable at creation. This records a tab relationship. It does not attribute
+  the opening to a particular click or imply that scripts can access `window.opener`.
 - `tab_close` closes today tabs, as ⌘W does, and split panes this connection opened. Pinned tabs,
   favorites and split panes this connection did not open stay.
 - `tabs_search` finds open tabs when every query word appears in the title or URL. Optional `space`,
@@ -194,8 +204,8 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
-| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
-| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it |
+| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
+| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it, and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
@@ -210,9 +220,9 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
-| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
+| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; optional `sinceId` returns only newer retained entries; pass `id` for full text, stack trace and deeper object details |
 | `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
-| `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
+| `page_drag`, `page_upload` | Native HTML or pointer drags from a main-document `ref`/`selector` to `targetRef`/`targetSelector`, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
@@ -225,8 +235,15 @@ a target: ref, selector or x/y.`).
 
 `page_snapshot` returns the page's elements with refs. A ref points at one node and never moves
 to another: if the page replaces the node, the ref is stale and the tool says so; take a new
-snapshot. Big pages are cut off at 600 elements; `interactive=true` keeps only controls and
-headings, and `query` keeps elements whose name has those words (or whose role is that word).
+snapshot. Big pages are cut off at 600 elements or 120,000 serialized bytes (`truncated: true`
+with `truncatedBy: "elements"` or `"bytes"` and a matching `hint`). `interactive=true` keeps only
+controls and headings, and `query` keeps elements whose name has those words (or whose role is
+that word).
+
+If the result has `nextOffset`, pass that number as `offset` with the same filters to resume at
+the first omitted match. Offsets count matching elements from zero. Each call reads the live page,
+so inserts and removals can shift the results. An offset past the end returns an empty `elements`
+list and a hint to restart. If even the first match cannot fit, there is no `nextOffset`.
 Refs work for nodes in open shadow roots and in iframes from the same site as the page.
 
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
@@ -241,6 +258,18 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+`page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
+to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
+its paginated `innerText` (keeping UTF-16 `offset`, `nextOffset`, truncation, and document-change
+checks) and up to 50 visible HTML links inside it (including the root element when it is an
+`<a href>`). Invalid selectors, zero or multiple matches, non-HTML/non-container targets, hidden
+or non-rendered roots (such as `display: none`, `display: contents`, `visibility: hidden`,
+`opacity: 0`, `content-visibility: hidden`, closed `<details>`, or unslotted shadow light DOM),
+editable fields, elements inside editable fields, and containers holding editable fields (`input`,
+`textarea`, `select`, or `contenteditable`) are refused rather than falling back to the whole
+page. Hidden links inside a matched container are skipped so `innerText` never degrades to
+`textContent`.
 
 `page_read` with `ref` reads only text added to a main-document textarea or plain-text
 contenteditable field since the agent first touched it in this tab's current document
@@ -307,6 +336,32 @@ Read the page before trying again; never replay blindly. If the page navigates d
 the result is `navigation_observed`. A stale ref whose element the page redrew (one element with
 the same role and name) is named in the error.
 
+For `page_click`, `page_hover`, `page_scroll`, `page_type`, `page_fill`, `page_press`,
+`page_select`, `page_drag` and `page_upload`, look for `structuredContent.input` alongside
+`content` and `isError`. Its `status` is `completed`, `navigation_observed` or `dialog_opened`
+when Cra observed that result. On failure, `not_dispatched` means Cra never started sending
+input, while `unknown` means some or all of it may have reached the page. `dispatchAttempted`
+counts even the first pointer move. It can be false on success, as when the requested option
+was already selected. Preparation can still scroll the page. No status guarantees a site
+accepted an action or that repeating it is safe. A missing result (including a connection
+timeout) gives no dispatch information.
+
+On tool errors, `input.code` identifies the stage that refused or failed the request.
+`tool_disabled` and `authorization` cover access checks. `tab_unavailable` covers both
+closed and inaccessible tabs, and `tab_busy` means another action holds the tab.
+`page_unavailable` means the page could not run the tool. `reference_unavailable` means
+Cra could not resolve a ref before starting input. `input_failed` covers failures inside
+the input operation itself. JSON-RPC errors, including invalid arguments, are unchanged.
+
+A failed target check can also give `input.reason`. A selector with `no_match` or
+`ambiguous_selector` has a `matchCount`. For multiple matches, `candidates` lists the
+first five in document order at most, each with just a common `tag` or `other`.
+No text, attribute, value or selector is included in those hints. Narrow the selector
+or use a ref from `page_snapshot`. Other reasons are `disabled` (including inert),
+`not_visible`, `covered`, `no_hit_area`, `not_editable`, `read_only`, `focus_changed`,
+`detached` and `moved`. Checks can fail after input starts. Always check `status` and
+`dispatchAttempted` before deciding what to do next.
+
 ### What an action changed
 
 `page_click`, `page_type`, `page_fill`, `page_press`, `page_select`, `page_drag` and `page_upload`
@@ -316,13 +371,27 @@ and removed, and the writes the action sent (POST, PUT, PATCH, DELETE: method, U
 credentials and token-like values shown as `…`, status). Cra compares the interactive snapshot
 from before the action with one taken after the requests it started are answered and a new page
 has loaded, at most 1.5 s. A long run of one role (a menu's 48 options) is one line. A new page
-lists its controls, and the site's notes when it's another site. `changes=false` skips it.
+lists its controls, and the site's notes when it's another site. If the before or after snapshot
+couldn't be read, the action still succeeds and `changes` reports `diffUnavailable: true` with an
+`error` instead of claiming nothing changed; when either interactive snapshot was truncated,
+`changes` sets `diffUnavailable: true` and `truncated: true` and omits additions or removals that
+could have crossed the other snapshot's cutoff. `changes=false` skips it.
 
 ### Batches, network, notes and history
 
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run. A step that names
   another tab is refused, not run on the batch's tab.
+  `structuredContent.steps` indexes the original `content` in request order. Each entry gives
+  the one-based `step`, `tool`, `status`, zero-based `contentStart` and `contentCount`. A
+  screenshot and its description occupy two items. A skipped step points to its “not run”
+  line. The entry includes the tool's own `structuredContent` when present.
+  `succeeded` and `failed` describe the tool reply. `unknown` marks a failed call interrupted
+  in flight or an input error that explicitly reports an uncertain outcome. Both error
+  statuses stop the batch. `not_run` marks steps skipped after a failure or cancellation.
+  A failure alone says nothing about side effects. Inspect the page before repeating an
+  action. The index is absent if the whole request is refused before the batch starts or
+  adding it would take the response over the 1 MB message limit.
 - `page_network` starts capturing on its first list call — or before navigation when you pass
   `captureNetwork=true` to `tab_open` or `page_navigate` (Cra's own DevTools session; pages can't
   see it) — and returns the last 100 of up to 1,000 requests: monotonic `id`, method, redacted
@@ -446,10 +515,15 @@ ones stay for you or the agent. A download still running after 60 seconds closes
 from before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
 exceptions and browser messages such as failed requests. Each entry carries a monotonic `id` and
 one-level previews for object arguments, plus `hasMore: true` when full text, nested properties or
-more stack frames are available. `level` narrows to warnings or errors; `clear=true` empties the
-buffer after reading.
+more stack frames are available. `level` narrows to warnings or errors; optional `sinceId`
+(non-negative integer) returns only retained entries with `id > sinceId`, combines with `level`,
+and leaves older entries in the buffer so they can still be expanded by `id`. Callers pass the
+highest `id` they have already seen; `sinceId` scopes only to this tab's current 300-entry capture
+buffer (not a lossless subscription: entries evicted before the next call are counted in `dropped`,
+and a new capture starts ids at 1). `clear=true` empties the buffer after reading and cannot be
+combined with `sinceId`.
 
-Pass `id` (without `level` or `clear`) to inspect one entry in full: text up to 20 KB, up to 25
+Pass `id` (without `level`, `clear` or `sinceId`) to inspect one entry in full: text up to 20 KB, up to 25
 stack frames (including uncaught exceptions, with raw URLs and 1-based line and column numbers; no
 source maps are fetched or resolved), and up to 3 levels of object properties while the tab stays
 on the same document. Properties are read through DevTools without running JavaScript in the page,

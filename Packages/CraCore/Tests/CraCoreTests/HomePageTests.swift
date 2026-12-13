@@ -27,29 +27,40 @@ struct HomePageTests {
         #expect(UsageStats.changedSettings(settings)["newTabOpens"] == "homePage")
     }
 
-    /// A window with no tab, and a lone New Tab, show it; a page, a split and a split's empty pane don't.
     @Test func aNewTabsRowWearsTheCraMarkUnlessItHasItsOwnIcon() {
-        #expect(HomePage.rowShowsMark(emptyTab: true, customIcon: false))
-        #expect(!HomePage.rowShowsMark(emptyTab: true, customIcon: true))
-        #expect(!HomePage.rowShowsMark(emptyTab: false, customIcon: false))
+        #expect(HomePage.rowShowsMark(opens: .homePage, emptyTab: true, customIcon: false))
+        #expect(!HomePage.rowShowsMark(opens: .homePage, emptyTab: true, customIcon: true))
+        #expect(!HomePage.rowShowsMark(opens: .homePage, emptyTab: false, customIcon: false))
+        // With Command Bar there is no home page: an empty tab's row is Arc's (Victor, 12 Dec 2026).
+        #expect(!HomePage.rowShowsMark(opens: .commandBar, emptyTab: true, customIcon: false))
         // One shade a segment, lighter from the foot to the top, the top the row's icon colour itself.
         #expect(HomePage.rowMarkShades.count == HomeMark.segments.count)
         #expect(zip(HomePage.rowMarkShades, HomePage.rowMarkShades.dropFirst()).allSatisfy { $0 < $1 })
         #expect(HomePage.rowMarkShades.last == 1)
     }
 
+    /// With Home Page, a window with no tab and a lone New Tab show it; a page, a split and a split's empty pane don't.
     @Test func showsOnACardWithNothingToShow() {
-        #expect(HomePage.shows(panes: 0, noTab: true, emptyTab: false, inSplit: false))
-        #expect(HomePage.shows(panes: 1, noTab: false, emptyTab: true, inSplit: false))
-        #expect(!HomePage.shows(panes: 1, noTab: false, emptyTab: false, inSplit: false))
-        #expect(!HomePage.shows(panes: 2, noTab: false, emptyTab: true, inSplit: true))
-        #expect(!HomePage.shows(panes: 1, noTab: false, emptyTab: true, inSplit: true))
+        #expect(HomePage.shows(opens: .homePage, panes: 0, noTab: true, emptyTab: false, inSplit: false))
+        #expect(HomePage.shows(opens: .homePage, panes: 1, noTab: false, emptyTab: true, inSplit: false))
+        #expect(!HomePage.shows(opens: .homePage, panes: 1, noTab: false, emptyTab: false, inSplit: false))
+        #expect(!HomePage.shows(opens: .homePage, panes: 2, noTab: false, emptyTab: true, inSplit: true))
+        #expect(!HomePage.shows(opens: .homePage, panes: 1, noTab: false, emptyTab: true, inSplit: true))
+    }
+
+    /// Victor, 12 Dec 2026, after ikoshura on Discord ("I can't open the command bar with Cmd+T when there are no tabs
+    /// open"): with Command Bar, Arc's default, there is no home page anywhere. A window or space with no tab keeps Arc's
+    /// blank card, and so does a New Tab left from Home Page.
+    @Test func commandBarShowsNoHomePage() {
+        #expect(!HomePage.shows(opens: .commandBar, panes: 0, noTab: true, emptyTab: false, inSplit: false))
+        #expect(!HomePage.shows(opens: .commandBar, panes: 1, noTab: false, emptyTab: true, inSplit: false))
     }
 
     @Test func commandTFollowsTheSetting() {
-        // Arc's bar by default; on a window that shows the page already, the bar opens on its box.
+        // Command Bar: Arc's bar, also in a window with no tab (Victor, 12 Dec 2026: it opened the page's search there).
         #expect(HomePage.newTab(opens: .commandBar, homeShown: false, forGroup: false) == .bar)
-        #expect(HomePage.newTab(opens: .commandBar, homeShown: true, forGroup: false) == .barOnHome)
+        #expect(HomePage.newTab(opens: .commandBar, homeShown: true, forGroup: false) == .bar)
+        #expect(HomePage.newTab(opens: .commandBar, homeShown: false, forGroup: false, standalone: true) == .bar)
         // Home Page: a New Tab, unless the window shows the page already (no second empty tab).
         #expect(HomePage.newTab(opens: .homePage, homeShown: false, forGroup: false) == .homeTab)
         #expect(HomePage.newTab(opens: .homePage, homeShown: true, forGroup: false) == .barOnHome)
@@ -58,11 +69,6 @@ struct HomePageTests {
         #expect(HomePage.newTab(opens: .homePage, homeShown: true, forGroup: true) == .bar)
         #expect(HomePage.newTab(opens: .homePage, homeShown: false, forGroup: false, standalone: true) == .bar)
         #expect(HomePage.newTab(opens: .homePage, homeShown: true, forGroup: false, standalone: true) == .barOnHome)
-        // Victor, 11 Dec 2026: a New Tab left open after the setting went to Command Bar gets Arc's bar over it on ⌘T, not
-        // its own search; on Home Page it keeps opening on the box, and so does a window with no tab either way.
-        #expect(HomePage.newTab(opens: .commandBar, homeShown: true, onTab: true, forGroup: false) == .bar)
-        #expect(HomePage.newTab(opens: .homePage, homeShown: true, onTab: true, forGroup: false) == .barOnHome)
-        #expect(HomePage.newTab(opens: .commandBar, homeShown: true, onTab: false, forGroup: false) == .barOnHome)
     }
 
     @Test func escapeOnAnEmptyNewTabClosesIt() {

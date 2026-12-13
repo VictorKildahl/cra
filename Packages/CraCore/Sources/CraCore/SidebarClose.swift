@@ -47,6 +47,25 @@ public enum SidebarClose {
                            help: (keep ? "Close this item" : "Archive this item") + (current ? " (⌘W)" : "")))
     }
 
+    /// What a pane's button in an open Today split shows. Holding ⌥ turns its ✕ into Arc's separate
+    /// button, which moves the page out of the split into a tab of its own (Arc flag
+    /// option-click-split-tab-close-button-to-unsplit; GitHub #1539).
+    public enum PaneButton: Equatable, Sendable {
+        case close(Button)
+        case separate
+
+        public var help: String {
+            switch self {
+            case .close(let b): b.help
+            case .separate: "Separate from Split View"
+            }
+        }
+    }
+
+    public static func splitPane(_ close: Button, option: Bool) -> PaneButton {
+        option ? .separate : .close(close)
+    }
+
     /// ⌘W on the open tab, or on every picked tab when it is one of them: if any is a Today tab
     /// they are all archived, pinned ones and favorites too; otherwise they all keep their place.
     public static func commandW(anyToday: Bool) -> Action { anyToday ? .archive : .keep }

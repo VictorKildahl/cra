@@ -1,0 +1,23 @@
+# promise: #1583
+# Capture (⇧⌘2) with the sidebar hidden: a selection dragged to the window's edge left the sidebar to come out over the
+# page being captured, covering it (GitHub #1583, mareszhar). The pointer at the edge leaves it in while the capture is
+# up. The capture menu's hook opens Capture as Capture Image… does, and keeps it up without the keys.
+requires real-mac the capture overlay never opens on GitHub's virtual Mac, as in easel (7 Dec 2026)
+budget rss=900 stalls50=30
+pace 0.5
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=capture-edge
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?floatingSidebar=state-before
+expect-log floating sidebar before: in$
+cra://debug?captureMenu=-
+expect-log capture menu: 
+cra://debug?floatingSidebar=restPointerEdge
+expect-log floating sidebar rest pointer: at the edge
+wait 1.5
+cra://debug?floatingSidebar=state-capturing
+expect-log floating sidebar capturing: in$
+reject-log floating sidebar out: the edge strip
+reject-log capture menu: none

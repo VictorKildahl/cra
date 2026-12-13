@@ -16,6 +16,7 @@
 #import "chrome/browser/chrome_browser_application_mac.h"
 #import "cra/CraCEF.h"
 
+#include "cra/adaptive_dark_policy.h"
 #include "cra/bridge.h"
 #include "cra/CraContentBlocker.h"
 #include "cra/downloads.h"
@@ -43,6 +44,7 @@
 #include "base/no_destructor.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
 #include "base/files/file.h"
@@ -379,6 +381,26 @@ CraBrowser* BrowserFor(content::WebContents* contents) {
 std::string BoostTint(content::WebContents* contents) {
   CraBrowser* page = BrowserFor(contents);
   return page ? [page boostTintForPrefs] : std::string();
+}
+
+// Engine-level Adaptive Dark Mode (Safari 27.3 design; cra_engine_hooks.h): decides per WebContents
+// whether Blink's paint-time DarkModeFilter should darken the page.
+cra::adaptive_dark::Policy& CurrentAdaptiveDarkPolicy() {
+  static base::NoDestructor<cra::adaptive_dark::Policy> policy;
+  return *policy;
+}
+
+const GURL& AdaptiveDarkPageUrl(content::WebContents* contents) {
+  const GURL& committed = contents->GetLastCommittedURL();
+  return committed.is_valid() ? committed : contents->GetVisibleURL();
+}
+
+bool AdaptsWebContents(content::WebContents* contents) {
+  if (!contents) {
+    return false;
+  }
+  const GURL& url = AdaptiveDarkPageUrl(contents);
+  return cra::adaptive_dark::Adapts(CurrentAdaptiveDarkPolicy(), url.scheme(), url.host());
 }
 
 // A page Cra is closing (-[CraBrowser close]): its "Leave site?" is answered Leave without showing (#705).
@@ -838,6 +860,59 @@ void MakeHostWindow(NSWindow* window) {
   NeverKeyOrMain(window);
 }
 
+// Chrome's bubbles over a page (Google's "Continue as" sign-in, Save password, a site's prompt) have the hidden host
+// window as their parent. On the Mac Chrome draws a bubble's buttons disabled while neither the bubble nor its parent
+// is active, and the host never is (NeverKeyOrMain): Google's blue "Continue as" button had grey text (GitHub #1595).
+// The host paints as active while the Cra window it rides along with (PageHost::FollowWindow) is key or main in the
+// active app, as Chrome's own window would be; behind another app the bubble's buttons go grey again, as Chrome's do.
+bool HostShouldPaintAsActive(NSWindow* host) {
+  NSWindow* cra = host.parentWindow;
+  return cra && NSApp.isActive && (cra.isKeyWindow || cra.isMainWindow);
+}
+
+std::vector<std::pair<NSWindow* __weak, std::unique_ptr<views::Widget::PaintAsActiveLock>>>& HostPaintLocks() {
+  static auto* locks =
+      new std::vector<std::pair<NSWindow* __weak, std::unique_ptr<views::Widget::PaintAsActiveLock>>>();
+  return *locks;
+}
+
+void UpdateHostsPaintAsActive() {
+  auto& locks = HostPaintLocks();
+  std::erase_if(locks, [](const auto& entry) {
+    NSWindow* host = entry.first;
+    return !host || !HostShouldPaintAsActive(host);
+  });
+  for (NSWindow* host in g_host_windows) {
+    if (!HostShouldPaintAsActive(host) ||
+        std::any_of(locks.begin(), locks.end(), [host](const auto& entry) { return entry.first == host; })) {
+      continue;
+    }
+    if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(host))) {
+      locks.emplace_back(host, widget->LockPaintAsActive());
+    }
+  }
+}
+
+void WatchKeyWindowsForHosts() {
+  static bool watching = false;
+  if (watching) {
+    return;
+  }
+  watching = true;
+  for (NSNotificationName name in @[
+         NSWindowDidBecomeKeyNotification, NSWindowDidResignKeyNotification, NSWindowDidBecomeMainNotification,
+         NSWindowDidResignMainNotification, NSApplicationDidBecomeActiveNotification,
+         NSApplicationDidResignActiveNotification
+       ]) {
+    [NSNotificationCenter.defaultCenter addObserverForName:name
+                                                    object:nil
+                                                     queue:nil
+                                                usingBlock:^(NSNotification*) {
+                                                  UpdateHostsPaintAsActive();
+                                                }];
+  }
+}
+
 // The DevTools frontend of a page of Cra's: the panel it shows, on load and on every switch, so ⌥⌘J and Network
 // tell a switch from a close (GitHub #138), as the CEF bridge's frontend hooks report it. And when the element
 // picker lets go (an element picked on the page, or Esc), the frontend asks for the keys: the click that picked
@@ -961,6 +1036,7 @@ class PageHost : public TabStripModelObserver {
     browser->GetTabStripModel()->AddObserver(this);
     MakeHostWindow(window());
     StopDrawing();
+    WatchKeyWindowsForHosts();
   }
 
   // The window is never seen, but on screen (a bubble Chrome anchors to it, an extension's popup, only shows over a
@@ -993,6 +1069,7 @@ class PageHost : public TabStripModelObserver {
     [hidden setFrame:cra.frame display:NO];
     [cra addChildWindow:hidden ordered:NSWindowAbove];
     StopDrawing();
+    UpdateHostsPaintAsActive();
   }
 
   // Makes the blank page the active one, so a popup that opened in front leaves Chrome's window before Cra
@@ -4994,6 +5071,22 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
   }
   return hosts.count ? [hosts componentsJoinedByString:@"; "] : @"no host";
 }
+// "cra=<0|1> active=<0|1>" per profile's hidden Browser: whether the Cra window it rides along with is key or main in
+// the active app, and whether Chrome paints the hidden window (and so the bubbles on it) as active, for
+// cra://debug?hostPaintsActive= (GitHub #1595).
++ (NSString*)pageHostPaintsActiveReadout {
+  NSMutableArray<NSString*>* hosts = [NSMutableArray array];
+  for (auto& [profile, host] : Hosts()) {
+    NSWindow* window = host->window();
+    views::Widget* widget = window ? views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window)) : nullptr;
+    if (!widget) {
+      continue;
+    }
+    [hosts addObject:[NSString stringWithFormat:@"cra=%d active=%d", HostShouldPaintAsActive(window) ? 1 : 0,
+                                                widget->ShouldPaintAsActive() ? 1 : 0]];
+  }
+  return hosts.count ? [hosts componentsJoinedByString:@"; "] : @"no host";
+}
 // Scenarios only: every hidden Browser's view out of sight, so Chrome finds no browser element for its pages, the
 // state a Mac was in when Clear browsing data's Cancel crashed (crash-clear-browsing-data-cancel).
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden {
@@ -5149,6 +5242,54 @@ views::View* PageHostBrowserView(BrowserWindowInterface* browser) {
 }
 + (void)setWebsiteAppearanceChangeHandler:(void (^)(NSInteger))handler {
   cra::SetWebsiteAppearanceHandler(handler);
+}
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString*, NSNumber*>*)sites
+        lightSubdomainHosts:(NSArray<NSString*>*)lightSubdomainHosts {
+  cra::adaptive_dark::Policy policy;
+  policy.dark = dark;
+  policy.everywhere = everywhere;
+  for (NSString* key in sites) {
+    if (![key isKindOfClass:[NSString class]]) {
+      continue;
+    }
+    NSNumber* value = sites[key];
+    if (![value isKindOfClass:[NSNumber class]]) {
+      continue;
+    }
+    std::string host = base::SysNSStringToUTF8([key lowercaseString]);
+    if (cra::adaptive_dark::TakesSite(policy, host)) {
+      policy.sites.emplace(std::move(host), [value boolValue]);
+    }
+  }
+  for (NSString* domain in lightSubdomainHosts) {
+    if (![domain isKindOfClass:[NSString class]]) {
+      continue;
+    }
+    std::string host = base::SysNSStringToUTF8([domain lowercaseString]);
+    if (cra::adaptive_dark::TakesLightSubdomainHost(policy, host)) {
+      policy.light_subdomain_hosts.push_back(std::move(host));
+    }
+  }
+  CurrentAdaptiveDarkPolicy() = std::move(policy);
+  cra::g_adaptive_dark_web_content = &AdaptsWebContents;
+  if (g_quitting) {
+    return;
+  }
+  std::vector<content::WebContents*> open;
+  open.reserve(PagesByContents().size());
+  for (const auto& [contents, page] : PagesByContents()) {
+    if (contents && page) {
+      open.push_back(contents);
+    }
+  }
+  for (content::WebContents* contents : open) {
+    const bool adapts = AdaptsWebContents(contents);
+    if (contents->GetOrCreateWebPreferences().force_dark_mode_enabled != adapts) {
+      contents->OnWebPreferencesChanged();
+    }
+  }
 }
 + (NSString*)secureDNSMode {
   return g_quitting ? nil : cra::SecureDNSPreference("dns_over_https.mode");

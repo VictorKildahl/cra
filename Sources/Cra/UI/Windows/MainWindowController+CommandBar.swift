@@ -37,7 +37,7 @@ extension MainWindowController {
         }
         // Settings ▸ Tabs ▸ "New tab opens": Home Page makes a New Tab that shows the home page, and the bar opens on its
         // box once it is on screen.
-        let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown, onTab: selectedTabID != nil,
+        let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
                                      forGroup: group != nil, standalone: isStandalone)
         if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
             // A bar open elsewhere goes first: what's asked of the new one (a ChatGPT scope, a query) waits for it.
@@ -59,8 +59,8 @@ extension MainWindowController {
         commandBarOverDeveloperBar = ToolbarAddressPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
                                                                barShown: devBar != nil, developer: devBar?.developer == true,
                                                                enabled: store.settings.suggestionsUnderToolbarAddress)
-        // On the home page the bar opens on its box (CraCore HomePage), except from the sidebar's address, and except ⌘T on a
-        // New Tab after Settings went to Command Bar: Arc's bar over it (the page's own box and keys still open its search).
+        // On the home page the bar opens on its box (CraCore HomePage), except from the sidebar's address, and except ⌘T from
+        // a folder's + row: Arc's bar over it (the page's own box and keys still open its search).
         let arcBarOverPage = mode == .newTab && !homeSearchFromPage && newTab == .bar
         commandBarOnHome = homeShown && !fromSidebarAddress && !commandBarOverDeveloperBar && homePage.boxOnScreen != nil && !arcBarOverPage
         // One presentation at a time. The panel takes over from the page's own search when that is open: left open, the
@@ -318,7 +318,14 @@ extension MainWindowController {
         case .history, .topDomain:
             open(s.url ?? "", address: true)
         case .command(let id):
-            app.perform(id)
+            // Arc's "Extension: <name>" (#1580): its action on the page in front, as its toolbar button runs it.
+            if let ext = ExtensionCommand.extensionID(commandID: id) {
+                store.recordCommandUse(id)
+                CraLog.note("command bar: extension \(ext) runs its action")
+                runExtensionAction(ext)
+            } else {
+                app.perform(id)
+            }
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
@@ -361,9 +368,12 @@ extension MainWindowController {
     }
 
     /// A tab opened behind the page, from the bar or from a page (#543): with the sidebar out the
-    /// new row shows there; hidden, Arc says so in its toast.
+    /// list scrolls to the new row, as Arc's and Dia's do (SidebarReveal); hidden, Arc says so in its toast.
     func toastBackgroundTab(_ id: UUID) {
         let space = store.spaceID(ofItem: id)
+        if SidebarReveal.showsOpenedTab(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID) {
+            SpaceListView.showOpenedTab(id, ui: sidebarUI)
+        }
         guard let text = BackgroundTabToast.text(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
                                                  tabSpaceTitle: space.flatMap { store.space($0)?.title }) else { return }
         backgroundTabToasts += 1

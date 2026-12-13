@@ -7,6 +7,11 @@ enum MCPTransportTests {
         if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
             MCPConnection.bridge(path: CommandLine.arguments[2])
         }
+        // A bridge that answers the handshake itself and reaches the socket on the first tool call (MCPOnDemand, #1570),
+        // as one that would open Cra does (mcp_bridge_test.py); this test binary is in no app, so it can't open one.
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp-on-demand" {
+            MCPConnection.bridge(path: CommandLine.arguments[2], start: { _ in nil }, connect: MCPConnection.connectSocket)
+        }
         // `Cra --cli`, on a socket of the test's own (mcp_cli_test.py). The installed `cra` script puts --cli first.
         let words = CommandLine.arguments.dropFirst().drop { $0 == "--cli" }
         if words.count >= 2, words.first == "--cli-at" {

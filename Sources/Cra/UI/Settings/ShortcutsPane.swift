@@ -326,6 +326,8 @@ enum ShortcutDescriptions {
         "toggleSidebar": "Show or hide the sidebar.",
         "toggleToolbar": "Show or hide the toolbar above the page.",
         "readerMode": "Show the page’s article alone as clean text, or go back to the page.",
+        "toggleDarkWebsites": "Turn Dark websites on or off: light sites drawn dark while websites are in dark mode.",
+        "toggleDarkWebsiteForSite": "Draw the current site dark, or keep it light as it draws itself.",
         "stop": "Stop loading the page.",
         ExitShortcut.id: ExitShortcut.summary,
         "reload": "Reload the page.",

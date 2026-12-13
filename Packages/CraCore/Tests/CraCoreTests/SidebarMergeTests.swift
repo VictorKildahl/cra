@@ -540,6 +540,37 @@ struct SidebarMergeTests {
         #expect(SidebarMerge.mergeList(base: [a, b], local: [a, b], remote: [b, a]) == [b, a])
     }
 
+    @Test func openingOrClosingAnotherTabDoesNotUndoAReorder() {
+        let a = UUID(), b = UUID(), c = UUID(), d = UUID(), link = UUID()
+        let base = [a, b, c, d], moved = [d, a, b, c], edited = [a, link, c, d]
+        #expect(SidebarMerge.mergeList(base: base, local: moved, remote: edited) == [d, a, link, c])
+        #expect(SidebarMerge.mergeList(base: base, local: edited, remote: moved) == [d, a, link, c])
+        // Both reordered the surviving tabs. Keep the incoming order as for other conflicting edits.
+        #expect(SidebarMerge.mergeList(base: base, local: moved, remote: [c, a, d]) == [c, a, d])
+    }
+
+    @Test func todayTabsKeepTheirPlacesWithoutACommonBundle() throws {
+        let f = Fixture()
+        let today = f.doc.spaces[0].todayContainerID
+        let last = SidebarItem.tab("https://example.com/last", parent: today)
+        let shared = added(last, under: today, f.doc)
+        let active = SidebarItem.tab("https://example.com/active", parent: today)
+        let link = SidebarItem.tab("https://example.com/link", parent: today)
+        let there = SidebarItem.tab("https://example.com/there", parent: today)
+        var local = shared
+        // The bundle stores items by id. Only Today's children give their positions.
+        local.items += [link, active]
+        let order = [active.id, f.today.id, link.id, last.id]
+        let index = try #require(local.items.firstIndex { $0.id == today })
+        local.items[index].children = order
+        local.sortItemsForSync()
+        let remote = added(there, under: today, shared)
+        let merged = SidebarMerge.mergeWithoutBase(local: local, remote: remote)
+        #expect(item(today, in: merged)?.children == order + [there.id])
+        let again = SidebarMerge.mergeWithoutBase(local: merged, remote: remote)
+        #expect(item(today, in: again)?.children == order + [there.id])
+    }
+
     @Test func historyKeepsTheLastFewBundlesNewestFirst() throws {
         var history = SyncHistory()
         let docs = (0..<(SyncHistory.limit + 2)).map { _ in SidebarDocument.fresh() }

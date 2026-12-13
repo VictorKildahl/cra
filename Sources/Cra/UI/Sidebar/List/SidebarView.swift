@@ -38,6 +38,8 @@ final class SidebarView: NSView {
     func holdURLFieldAccessories(_ on: Bool) { topBar.accessoriesHeld = on }
     /// For scenarios: the header's ↻ glyph, "double-headed" for a site that refreshes ignoring the cache (#942).
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
+    /// Whether Developer Mode's ⌄ stands after ↻ (#942, #1544).
+    var debugDevChevron: Bool { topBar.debugDevChevron }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
@@ -176,7 +178,7 @@ final class SidebarView: NSView {
         self.ui = ui
         self.actions = actions
         self.favicons = favicons
-        palette = store.focusedSpace(window: ui.windowID).theme.palette
+        palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         topBar = SidebarTopBarView(store: store, ui: ui, actions: actions)
         pager = SpacePagerView(store: store, ui: ui, actions: actions, favicons: favicons)
         trayHost = DownloadsTrayView(ui: ui)
@@ -275,6 +277,8 @@ final class SidebarView: NSView {
         var bannerHeight: CGFloat = 0
         let (space, library, trayOpen, recentCount) = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
+            // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
+            _ = ui.pageTint
             _ = SystemAppearance.shared.isDark
             _ = store.settings.nowPlayingTint
             _ = store.settings.nowPlayingStyle
@@ -290,21 +294,23 @@ final class SidebarView: NSView {
                           reduceTransparency: ReduceTransparency.shared.isOn)
         player.setStyle(store.settings.nowPlayingStyle)
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
-        let paletteChanged = lastSpaceID == nil || space.theme.shown != shownTheme || changingSpace
+        let theme = ui.shownTheme(of: space)
+        let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace
             || shownPlayerLook.map { $0 != playerLook } ?? true
-        shownTheme = space.theme.shown
+        shownTheme = theme.shown
         shownPlayerLook = playerLook
         if space.id != lastSpaceID {
             // A drag that hovered another space's icon carries the picks there; its end clears them.
             if lastSpaceID != nil, ui.draggingID == nil { ui.clearPicks() }
             lastSpaceID = space.id
         }
-        if paletteChanged || palette.isDark != space.theme.palette.isDark {
-            palette = space.theme.palette
+        let shownPalette = ui.shownPalette(of: space)
+        if paletteChanged || palette.isDark != shownPalette.isDark {
+            palette = shownPalette
             let colors = SidebarColors(palette)
             trayHost.colors = colors
             bannerHost.colors = colors
-            let shown = space.theme.shown
+            let shown = theme.shown
             bannerHost.themeColor = shown.accent ?? shown.colors.first
             // Under the translucent sidebar the player is glass too, whatever its tint: the sidebar's own layers at
             // its bottom over a capture of what is behind the window (NowPlayingTint.glassOverlay). In the auto-hiding
@@ -314,7 +320,8 @@ final class SidebarView: NSView {
                 bottom.flatMap { c in
                     NowPlayingTint.glassOverlay(sidebarGlass: palette.glass,
                                                 colour: (Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent)),
-                                                colourAlpha: Double(c.alphaComponent), dark: palette.isDark,
+                                                // A page's colour fading into the glass is the glass's at the bottom (PageTint).
+                                                colourAlpha: palette.glassFade ?? Double(c.alphaComponent), dark: palette.isDark,
                                                 reduceTransparency: playerLook.reduceTransparency, floatingLift: floatingLift)
                 }
             }
@@ -710,6 +717,7 @@ final class SidebarTopBarView: NSView {
 
     var debugShownItems: [ToolbarComposition.Item]? { pill.isHidden ? nil : pill.shownItems }
     var debugReloadGlyph: String { lastReloadSymbol == SidebarSymbols.ignoreCacheReload ? "double-headed" : lastReloadSymbol }
+    var debugDevChevron: Bool { chevron != nil }
     private var lastReloadSymbol = ""
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
@@ -829,6 +837,7 @@ final class SidebarTopBarView: NSView {
         CGFloat(narrow ? ToolbarComposition.narrowNavigationGlyphPointSize : ToolbarComposition.navigationGlyphPointSize)
     }
     private var navWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
+    private var toggleWeight: NSFont.Weight { ToolbarComposition.toggleGlyphWeight.nsWeight }
     /// The narrow header's arrows are semibold and its ••• bold.
     private var narrowNavWeight: NSFont.Weight { ToolbarComposition.narrowNavigationGlyphWeight.nsWeight }
     private var narrowMoreWeight: NSFont.Weight { ToolbarComposition.narrowMoreGlyphWeight.nsWeight }
@@ -837,9 +846,11 @@ final class SidebarTopBarView: NSView {
         let wasCompact = compact
         let wasHeight = preferredHeight
         compact = !store.settings.showToolbar
-        colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
+        colors = SidebarColors(ui.shownPalette(of: store.focusedSpace(window: ui.windowID)))
         let tab = store.selectedTab(window: ui.windowID)
-        devNav = !compact && (tab?.tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false)
+        // Arc's developer title row, ← → ↻⌄, whether or not the toolbar is shown (#1544): the ⌄ is how a Developer
+        // Mode site's refresh menu opens.
+        devNav = tab?.tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false
         let active = ui.appActive
         // A Peek in front takes the address row while the address is in the sidebar, as in Arc (#648).
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
@@ -862,8 +873,8 @@ final class SidebarTopBarView: NSView {
             p.dismiss()
         }
         let toggle = narrowWidth
-            ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, active: active) { [weak self] in self?.actions.toggleSidebar() }
-            : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, active: active) { [weak self] in self?.actions.toggleSidebar() }
+            ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
+            : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
         var shown = narrow ? [] : [toggle]
         if narrow {
             shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
@@ -871,14 +882,14 @@ final class SidebarTopBarView: NSView {
             // The ••• shrink with the arrows they sit beside, and stay heavier than them (#1400).
             shown.append(button("more", symbol: morePanel == nil ? "ellipsis" : "xmark", help: "More options", size: 28, height: 28,
                                 iconSize: navIconSize(narrow: true), weight: narrowMoreWeight, active: active) { [weak self] in self?.toggleMorePanel() })
+        } else if devNav {
+            shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 24, height: 24, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
         } else if compact {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
-        } else if devNav {
-            shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: ui.canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: ui.canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 24, height: 24, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {
             b.removeFromSuperview()
@@ -978,13 +989,14 @@ final class SidebarTopBarView: NSView {
         }
         if compact {
             // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
-            if !narrow {
+            if !narrow, !devNav {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                     b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
                 }
             }
             pill.frame = NSRect(x: 8, y: CraMetrics.titleAreaHeight + 2, width: w - 16, height: pill.height)
-        } else if devNav, !narrow {
+        }
+        if devNav, !narrow {
             let y = CraMetrics.titleRowCenter - 14
             var x = w - 6
             if let c = chevron {
@@ -1347,12 +1359,22 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             l.add(a, forKey: "slide1492")
         }
         slidesRunning += 1
-        pillLayer.masksToBounds = true
+        // The field clips to its own rounded edge with a mask, not masksToBounds: once masksToBounds has been on and off,
+        // AppKit draws the field's rounded fill without antialiasing (jagged corners in the url-pill snapshot, 12 Dec).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let clip = CALayer()
+        clip.frame = pillLayer.bounds
+        clip.cornerRadius = pillLayer.cornerRadius
+        clip.cornerCurve = pillLayer.cornerCurve
+        clip.backgroundColor = NSColor.black.cgColor
+        pillLayer.mask = clip
+        CATransaction.commit()
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             guard let self else { return }
             self.slidesRunning -= 1
-            if self.slidesRunning == 0 { self.layer?.masksToBounds = false }
+            if self.slidesRunning == 0 { self.layer?.mask = nil }
         }
         slide(labelLayer, from: dx, to: 0)
         if !glass.isHidden { slide(glass, from: dx, to: 0) }
@@ -1842,7 +1864,7 @@ final class SpaceDockView: NSView {
                 agentTabs = ui.agentTabIDs
                 agentNames = ui.agentNames
             }
-            colors = SidebarColors(store.focusedSpace(window: ui.windowID).theme.palette)
+            colors = SidebarColors(ui.shownPalette(of: store.focusedSpace(window: ui.windowID)))
             incognito = store.window(ui.windowID).isIncognito
             let f = store.focusedSpaceID(window: ui.windowID)
             focused = f
@@ -1945,26 +1967,27 @@ final class SpaceDockView: NSView {
         SpaceDock.wide(open: focused, hovered: reorder.map { $0.moved ? nil : $0.id } ?? hovered)
     }
 
-    private func refreshCells(animated: Bool = false) {
+    private func refreshCells(animated: Bool = false, settleSwipe: Bool = false) {
         let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
         let wide = wide
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
                        wide: id == wide, squeezed: squeezed, colors: colors, animated: animated)
+            if settleSwipe { c.setSwipeInk(nil, settleVelocity: ui.spaceSettleVelocity) }
         }
         updateSwipeInk()
     }
 
     private func spaceSwipeChanged() {
         // endSpaceSwipe commits the new Space before sending the final offset and flushing the
-        // page's settle to Core Animation. The dock's store observation is queued: light the
-        // committed Space now, rather than letting the old one reappear for that frame.
+        // page's settle to Core Animation. Commit the dock's ink in the same frame and let
+        // it spring from the last held sample, so the outgoing icon never flashes lit again.
         if !ui.spaceSwipeTracking, !creating, ui.libraryPage == nil {
             let committed = store.focusedSpace(window: ui.windowID)
             if committed.id != focused, order.contains(committed.id) {
                 focused = committed.id
-                colors = SidebarColors(committed.theme.palette)
-                refreshCells()
+                colors = SidebarColors(ui.shownPalette(of: committed))
+                refreshCells(settleSwipe: true)
                 needsLayout = true
                 return
             }
@@ -2003,7 +2026,7 @@ final class SpaceDockView: NSView {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
     }
 
-    /// The rendered icon opacity (or dot opacity), in dock order, for a held-swipe scenario.
+    /// The dock's ink and any settle's starting opacity, in dock order, for scenarios.
     static func debugInk(ui: SidebarUIState) -> String? {
         guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
         return dock.order.compactMap { dock.cells[$0]?.debugInk }.joined(separator: " ")
@@ -2222,6 +2245,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
     private var swipeInk: CGFloat?
+    private static let inkSettleKey = "inkSettle"
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
         self.spaceID = spaceID
@@ -2298,40 +2322,72 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshFill(pressed || (hovered && !squeezed))
     }
 
-    func setSwipeInk(_ ink: CGFloat?) {
+    func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {
         guard swipeInk != ink else { return }
+        let target = ink ?? (lit ? 1 : 0)
+        let delta = (swipeInk ?? target) - target
         swipeInk = ink
-        refreshInk(immediate: true)
+        refreshInk(immediate: true, settle: delta == 0 ? nil : settleVelocity.map { (delta, $0) })
     }
 
-    private func refreshInk(immediate: Bool = false) {
+    private func refreshInk(immediate: Bool = false, settle: (delta: CGFloat, velocity: Double)? = nil) {
         let ink = swipeInk ?? (lit ? 1 : 0)
+        let layer = emojiHolder.layer
         if emojiHolder.isHidden {
+            layer?.removeAnimation(forKey: Self.inkSettleKey)
             let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
             let full = SpaceDock.dotAlpha(dark: colors.isDark, lit: true)
             dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
                 .withAlphaComponent(dim + (full - dim) * ink).cgColor
         } else {
-            // The samples already describe the animation. Do not have Core Animation lag behind the fingers.
+            let opacity = 0.45 + 0.55 * ink
+            // The queued store refresh keeps a settle whose destination hasn't changed.
+            if !immediate, emojiHolder.alphaValue == opacity, layer?.animation(forKey: Self.inkSettleKey) != nil { return }
             if immediate {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
             }
-            emojiHolder.alphaValue = 0.45 + 0.55 * ink
-            emojiHolder.layer?.filters = ink == 1 ? nil : [
-                CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])!
-            ]
+            layer?.removeAnimation(forKey: Self.inkSettleKey)
+            emojiHolder.alphaValue = opacity
+            let filter = ink == 1 && settle == nil ? nil
+                : CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])
+            if settle != nil { filter?.name = Self.inkSettleKey }
+            layer?.filters = filter.map { [$0] }
+            if let layer, let settle { settleInk(on: layer, by: settle.delta, velocity: settle.velocity) }
             if immediate { CATransaction.commit() }
         }
+    }
+
+    private func settleInk(on layer: CALayer, by delta: CGFloat, velocity: Double) {
+        let opacity = SpacePagerView.settleSpring(from: 0.55 * delta, velocity: velocity)
+        opacity.keyPath = "opacity"
+        let saturation = SpacePagerView.settleSpring(from: 0.8 * delta, velocity: velocity)
+        saturation.keyPath = "filters.\(Self.inkSettleKey).\(kCIInputSaturationKey)"
+        let group = CAAnimationGroup()
+        group.animations = [opacity, saturation]
+        group.duration = opacity.duration
+        CATransaction.setCompletionBlock { [weak layer] in
+            MainActor.assumeIsolated {
+                // Drop the identity filter only if a new swipe hasn't taken over the layer.
+                if let layer, layer.animation(forKey: Self.inkSettleKey) == nil, layer.opacity == 1 { layer.filters = nil }
+            }
+        }
+        layer.add(group, forKey: Self.inkSettleKey)
     }
 
     var debugInk: String {
         if emojiHolder.isHidden {
             return String(format: "dot=%.3f", dot.backgroundColor?.alpha ?? 0)
         }
-        let saturation = emojiHolder.layer?.filters?.first
+        let layer = emojiHolder.layer
+        let saturation = layer?.filters?.first
             .flatMap { ($0 as? CIFilter)?.value(forKey: kCIInputSaturationKey) as? NSNumber }?.doubleValue ?? 1
-        return String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
+        let ink = String(format: "icon=%.3f/%.3f", emojiHolder.alphaValue, saturation)
+        if let settle = layer?.animation(forKey: Self.inkSettleKey) as? CAAnimationGroup,
+           let delta = (settle.animations?.first as? CABasicAnimation)?.fromValue as? NSNumber {
+            return ink + String(format: " from=%.3f", Double(emojiHolder.alphaValue) + delta.doubleValue)
+        }
+        return ink
     }
 
     private func showSymbol(_ name: String?) {

@@ -1631,7 +1631,20 @@ final class PictureInPictureOverlayView: NSView {
         NSCursor.unhide()
     }
 
+    #if CRA_PIP_OVERLAY_HARNESS
+    // Exercise the real frame updates without depending on WindowServer delivery.
+    var drivesPinchFramesManually = false
+
+    func advancePinchFrame(by elapsed: CFTimeInterval) {
+        guard let target else { return }
+        tickPinchMotion(target, elapsed: elapsed)
+    }
+    #endif
+
     private func startLink() {
+        #if CRA_PIP_OVERLAY_HARNESS
+        if drivesPinchFramesManually { return }
+        #endif
         guard link == nil else { return }
         let l = displayLink(target: self, selector: #selector(tick(_:)))
         l.add(to: .main, forMode: .common)

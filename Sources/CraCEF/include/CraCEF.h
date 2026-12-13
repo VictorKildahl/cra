@@ -577,6 +577,15 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// calls `handler` on the main thread with its mode (0, 1 or 2, as above), and every profile
 /// already shows it (#630). Cra's own setWebsiteAppearance: doesn't call it. Not on CEF.
 + (void)setWebsiteAppearanceChangeHandler:(nullable void (^)(NSInteger mode))handler;
+/// Engine-level Adaptive Dark Mode (Safari 27.3 design): darkens eligible light websites at paint time
+/// via Blink's DarkModeFilter per WebContents, with no DOM/CSS injection. `dark` is whether websites
+/// are in dark appearance, `everywhere` is the global switch, `sites` maps exact lowercase hosts to
+/// YES (force dark) / NO (keep light), and `lightSubdomainHosts` lists lowercase domains whose
+/// subdomains are kept light. Updates open pages live without reloading. Not on CEF.
++ (void)setAdaptiveDarkMode:(BOOL)dark
+                 everywhere:(BOOL)everywhere
+                      sites:(NSDictionary<NSString *, NSNumber *> *)sites
+        lightSubdomainHosts:(NSArray<NSString *> *)lightSubdomainHosts;
 /// Chromium's secure DNS setting (chrome://settings/security), app-wide in Local State:
 /// `dns_over_https.mode` and `dns_over_https.templates` as Chromium holds them now. nil
 /// before Chromium is ready and once quitting starts.
@@ -702,6 +711,10 @@ CRA_EXPORT @interface CraCEFRuntime : NSObject
 /// "element=<0|1> shown=<0|1>" per profile's hidden Browser on the engine: whether Chrome finds the browser element its
 /// Settings look for, for cra://debug?hostBrowserView=. "no engine" on CEF.
 @property (class, nonatomic, readonly) NSString *pageHostBrowserViewReadout;
+/// "cra=<0|1> active=<0|1>" per profile's hidden Browser on the engine: whether the Cra window it rides along with is
+/// key or main in the active app, and whether Chrome paints it (and the bubbles on it) as active, for
+/// cra://debug?hostPaintsActive= (GitHub #1595). "no engine" on CEF.
+@property (class, nonatomic, readonly) NSString *pageHostPaintsActiveReadout;
 /// Scenarios only: hides (or shows again) each hidden Browser's view, so Chrome finds no browser element, as on the
 /// Mac where Clear browsing data's Cancel crashed. Does nothing on CEF.
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden;

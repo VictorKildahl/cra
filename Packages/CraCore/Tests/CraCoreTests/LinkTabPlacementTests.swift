@@ -336,6 +336,26 @@ struct LinkTabPlacementTests {
         #expect(s.slot(below: pinnedTab, afterEarlierLinks: false, today: s.today) == nil)
     }
 
+    /// Arc puts a page's ⌘-clicked tabs right below it in Today, in the order clicked (GitHub #1607's recording, as
+    /// tonibiocic measured on Arc 1.176.0). Cra does that for every tab a page opens, behind it (#532) and in front of it
+    /// (#1106).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1607"))
+    func commandClickedTabsLineUpBelowTheirPage() {
+        typealias P = LinkTabPlacement
+        #expect(P.popupSlots(background: true, standalone: true) == [.belowSource])
+        #expect(P.popupSlots(background: false, standalone: true) == [.belowSource])
+        // Letitia Wright's page between Black Panther and Lupita Nyong'o: its first ⌘-click goes right below it, the
+        // next after that one, and Lupita Nyong'o stays below them all.
+        var s = Sidebar()
+        s.tab("https://imdb.com/black-panther", in: s.today)
+        let page = s.tab("https://imdb.com/letitia-wright", in: s.today)
+        s.tab("https://imdb.com/lupita-nyongo", in: s.today)
+        #expect(s.slot(below: page) == .init(parent: s.today, index: 2))
+        s.items[s.today]!.children.insert(s.tab("https://imdb.com/title/black-panther", in: s.today, from: page), at: 2)
+        s.items[s.today]!.children.removeLast()
+        #expect(s.slot(below: page) == .init(parent: s.today, index: 3))
+    }
+
     /// A page's new tab Chromium makes in front of it (a plain click on a target=_blank link, window.open from a click,
     /// ⇧⌘-click) goes right below the tab it came from, after that tab's list, as Arc 1.175 puts every tab a page opens
     /// (measured 3 Dec 2026; #1106: PeopleSoft's "New Window" went to the top of Today). Behind the page (⌘-click, middle

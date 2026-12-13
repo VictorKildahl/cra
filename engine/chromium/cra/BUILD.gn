@@ -5,6 +5,7 @@ source_set("core") {
   sources = [
     "CraCEF.h",
     "CraContentBlocker.h",
+    "adaptive_dark_policy.h",
     "bridge.h",
     "bridge.mm",
     "downloads.h",

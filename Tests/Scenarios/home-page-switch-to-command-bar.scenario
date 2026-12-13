@@ -1,6 +1,7 @@
-# A New Tab (New tab opens ▸ Home Page) left open while Settings goes to Command Bar (Victor, 11 Dec 2026): ⌘T there opens
-# Arc's bar over it, what it opens loads in that New Tab, and the bar closes. It stayed open over the page and wouldn't
-# close. Twice: the New Tab's own search still open when the setting changes, and gone first as Settings takes the keys.
+# A New Tab (New tab opens ▸ Home Page) left open while Settings goes to Command Bar (Victor, 11 Dec 2026): the page goes
+# (Victor, 12 Dec 2026: no home page with Command Bar), ⌘T there opens Arc's bar, what it opens loads in that New Tab, and
+# the bar closes. It stayed open over the page and wouldn't close. Twice: the New Tab's own search still open when the
+# setting changes, and gone first as Settings takes the keys.
 budget rss=700 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "chatGPTInCommandBar": true}
 cra://debug?windowSize=1280x800
@@ -13,13 +14,17 @@ cra://debug?homePage=a-newtab
 expect-log home page a-newtab: shown=1 on=newtab .* bar=1 onBox=1 inPage=1
 cra://debug?newTabOpens=commandBar
 expect-log new tab opens: commandBar
+wait 1
+# The page goes, and its search with it.
+cra://debug?homePage=a-commandbar
+expect-log home page a-commandbar: shown=0 bar=0
 cra://action/newTab
 wait 1
 cra://debug?homePage=a-cmdt
-# Arc's panel, and the New Tab's own search closed under it (inPage=-: no search in the page).
+# Arc's panel, and no search in the page.
 cra://debug?commandPanelShown=a-cmdt
 expect-log command panel shown a-cmdt: visible=1 .*open=1 pageSearch=0
-expect-log home page a-cmdt: shown=1 on=newtab .* bar=1 onBox=0 inPage=-
+expect-log home page a-cmdt: shown=0 bar=1
 cra://commandbar?query=${PAGE}?n=two
 wait 1
 cra://debug?commandBarReturn=a
@@ -45,7 +50,7 @@ cra://debug?homePage=b-settings
 cra://action/newTab
 wait 1
 cra://debug?homePage=b-cmdt
-expect-log home page b-cmdt: shown=1 on=newtab .* bar=1 onBox=0 inPage=-
+expect-log home page b-cmdt: shown=0 bar=1
 cra://commandbar?query=${PAGE}?n=three
 wait 1
 cra://debug?commandBarReturn=b

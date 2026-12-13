@@ -165,7 +165,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// How this window presents its sidebar now, from what it shows (CraCore SidebarPresentation).
     var sidebarPresentation: SidebarPresentation {
         SidebarPresentation(sidebarVisible: sidebarVisible, hasSelectedTab: selectedTabID != nil,
-                            folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen)
+                            folderPreviewOpen: FolderPreviewController.shared.isOpen, pageFullscreen: shell.contentFullscreen,
+                            homePageFillsWindow: HomePage.fillsEmptyWindow(opens: store.settings.newTabOpens))
     }
     var selectedTab: SidebarItem? { store.selectedTab(window: windowID) }
     var sidebarVisible: Bool {
@@ -241,6 +242,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.sidebarVisible = sidebarVisible
         shell.showToolbar = store.settings.showsBar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
         shell.autoHideToolbar = store.settings.hidesToolbar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
+        shell.revealToolbarAtOnce = store.settings.revealToolbarAtOnce
         shell.edgeToEdge = store.settings.edgeToEdgeContent
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
@@ -347,9 +349,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, id != self.selectedTabID else { return }
             let space = self.focusedSpaceID
             self.store.selectTab(id, window: self.windowID)
-            // Arc rings a tab chosen from the keyboard only when it had to change space to show
-            // it; within a space the selection alone marks it (issue #12, ⌃⌥Tab #1526).
-            if TabSwitcherRing.rings(changedSpace: self.focusedSpaceID != space) { self.sidebarUI.keyboardFocusID = id }
+            // Arc 1.177 shows a switcher pick from another space only as selected (#1526); the setting brings back
+            // the keyboard ring Cra drew on it before (issue #12's ring).
+            if TabSwitcherRing.rings(changedSpace: self.focusedSpaceID != space,
+                                     ringsAcrossSpaces: self.store.settings.tabSwitcherRingsAcrossSpaces) { self.sidebarUI.keyboardFocusID = id }
         }
         tabSwitcher.direction = { [weak app] event in
             switch app?.bindings.action(for: event)?.id {
@@ -474,6 +477,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self else { return }
             self.sidebarUI.windowActive = self.shell.windowActive
             self.floatingSidebar?.refreshBackdrop()
+            // The system's shadow is smaller round a window not in use; so is the drawn one.
+            self.refreshShadow()
         }
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
@@ -517,6 +522,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     required init?(coder: NSCoder) { fatalError() }
 
     var offScreenTimer: Timer?
+    /// A see-through window's shadow, drawn once under it (refreshShadow).
+    var drawnShadow: DrawnWindowShadow?
 
     var offScreenWait = WindowCoverage.OffScreenWait()
 

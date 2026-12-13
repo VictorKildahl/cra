@@ -176,7 +176,7 @@ final class PaneToolbarView: NSView {
         hoverArea = area
         if let window {
             let inside = !isHiddenOrHasHiddenAncestor && (superview as? PaneCardView)?.toolbarInSight != false
-                && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+                && bounds.contains(convert(PointerHover.pointer(window), from: nil))
             if inside != hovered { hovered = inside }
         }
     }
@@ -205,7 +205,7 @@ final class PaneToolbarView: NSView {
 
     private func build() -> Model {
         var m = Model()
-        let palette = store.focusedSpace(window: ui.windowID).theme.palette
+        let palette = ui.shownPalette(of: store.focusedSpace(window: ui.windowID))
         let item = paneTabID.flatMap { store.item($0) } ?? (paneTabID == nil ? store.selectedTab(window: ui.windowID) : nil)
         m.inSplit = paneTabID != nil && ui.splitPaneIDs.count > 1
         m.focusedPane = paneTabID == nil || store.selectedTabID(window: ui.windowID) == paneTabID
@@ -489,7 +489,8 @@ final class PaneToolbarView: NSView {
             case .toggleSidebar:
                 // At the bar's right end with the sidebar on the right, a right-hand box like its neighbours (#464).
                 return glyph("toggle", m.sidebarSide.toggleSymbol, help: m.sidebarVisible ? "Hide Sidebar (⌘S)" : "Show Sidebar (⌘S)",
-                             width: m.sidebarSide == .right ? rightBox : 37, iconSize: 15.5) { $0.actions.toggleSidebar() }
+                             width: m.sidebarSide == .right ? rightBox : 37, iconSize: 15.5,
+                             weight: ToolbarComposition.toggleGlyphWeight.nsWeight) { $0.actions.toggleSidebar() }
             case .back(let enabled):
                 return glyph("back", "arrow.left", help: wide ? "" : "Go Back (⌘[)", enabled: enabled, width: 37, iconSize: navSize,
                              weight: navWeight, history: wide ? nil : .back) { if !wide { $0.navigate("goBack") } }

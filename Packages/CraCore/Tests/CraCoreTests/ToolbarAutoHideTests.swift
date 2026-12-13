@@ -25,6 +25,26 @@ struct ToolbarAutoHideTests {
         #expect(saved == settings)
     }
 
+    @Test func theRevealCanSkipTheWait() throws {
+        #expect(!AppSettings().revealToolbarAtOnce)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.revealToolbarAtOnce)
+        #expect(ToolbarAutoHide.revealWait(atOnce: false) == ToolbarAutoHide.revealDwell)
+        #expect(ToolbarAutoHide.revealWait(atOnce: true) == 0)
+        #expect(ToolbarAutoHide.revealDuration(atOnce: true) < ToolbarAutoHide.revealDuration)
+        #expect(ToolbarAutoHide.hideDuration(atOnce: true) < ToolbarAutoHide.hideDuration)
+        #expect(ToolbarAutoHide.revealInside == 6, "both reveal settings keep Arc's strip")
+        var settings = AppSettings()
+        settings.revealToolbarAtOnce = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.revealToolbarAtOnce)
+        var tracker = ToolbarAutoHideTracker()
+        tracker.revealWait = ToolbarAutoHide.revealWait(atOnce: true)
+        tracker.sample(.strip, at: 10)
+        #expect(tracker.shown)
+        #expect(UsageStats.reportedSettings.contains("revealToolbarAtOnce"))
+    }
+
     @Test func onlyAShownToolbarHides() {
         var settings = AppSettings()
         settings.autoHideToolbar = true
@@ -154,6 +174,19 @@ struct ToolbarAutoHideTests {
         #expect(look == 10 + ToolbarAutoHide.revealDwell)
         // The pointer rests: no more samples, only the look the first one asked for.
         #expect(tracker.tick(at: 10 + ToolbarAutoHide.revealDwell) == nil)
+        #expect(tracker.shown)
+    }
+
+    /// A fresh sample starts the wait over: a scenario can ask what one pointer sample at a point does.
+    @Test func aFreshArrivalStartsTheWaitAgain() {
+        var tracker = ToolbarAutoHideTracker()
+        #expect(tracker.arrive(.strip, at: 10) == 10 + ToolbarAutoHide.revealDwell)
+        #expect(!tracker.shown)
+        #expect(tracker.arrive(.strip, at: 20) == 20 + ToolbarAutoHide.revealDwell)
+        #expect(!tracker.shown)
+        // Without the wait the same fresh sample brings it out at once.
+        tracker.revealWait = ToolbarAutoHide.revealWait(atOnce: true)
+        #expect(tracker.arrive(.strip, at: 30) == nil)
         #expect(tracker.shown)
     }
 
@@ -326,6 +359,14 @@ struct ToolbarAutoHideTests {
         tracker.reset()
         #expect(!tracker.shown)
         #expect(tracker == ToolbarAutoHideTracker())
+    }
+
+    /// The reveal wait comes from the setting: a bar that stopped floating keeps it for next time.
+    @Test func resetKeepsTheRevealWait() {
+        var tracker = ToolbarAutoHideTracker()
+        tracker.revealWait = ToolbarAutoHide.revealWait(atOnce: true)
+        tracker.reset()
+        #expect(tracker.revealWait == 0)
     }
 }
 

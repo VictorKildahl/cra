@@ -171,6 +171,13 @@ extension MCPServer {
         set { settings.pageGlow = newValue }
     }
 
+    /// Pages agents open come to the front as sidebar tabs (Settings ▸ AI ▸ Agents ▸ Show what agents do, #1557; off by
+    /// default): off, agents open them as they ask, a windowless page or a tab behind.
+    var showsWork: Bool {
+        get { settings.showsWork }
+        set { settings.showsWork = newValue }
+    }
+
     /// The pill only over the pages an agent works in, one per page (Settings ▸ AI ▸ Agents, Discussion #1123, off by
     /// default): off, one pill per window with its face over the other tabs (#579). A switch takes every pill down,
     /// so the next step shows the chosen one.
@@ -485,7 +492,9 @@ extension MCPServer {
                     if let key { state.requests[key] = reply }
                     protocolSession.receive(line, perform: { name, arguments, completion in
                         // Nothing runs before the user allowed this agent.
-                        guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: completion) else { return }
+                        guard self.authorize(client: client, name: protocolSession.clientName ?? "", peer: peer, completion: {
+                            completion(MCPInputOutcome.rejected($0, for: name, code: .authorization))
+                        }) else { return }
                         // A `cra` command's initialize named the session it shares with the agent's earlier commands: it
                         // joins it at its first allowed call, so a program the user hasn't allowed never keeps one.
                         if !owner.adopted, let clientName = protocolSession.clientName, let named = protocolSession.sessionName {
@@ -681,9 +690,12 @@ extension MCPServer {
 
     private func perform(_ name: String, arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
                          woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
-        guard let app else { completion(MCPProtocol.content("Browser is unavailable", failed: true)); return }
+        func reject(_ code: MCPInputOutcome.Failure, _ message: String) {
+            completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code))
+        }
+        guard let app else { reject(.pageUnavailable, "Browser is unavailable"); return }
         if name == "tabs_list" {
-            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app))) ?? MCPProtocol.content("Could not list tabs", failed: true))
+            completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true))) ?? MCPProtocol.content("Could not list tabs", failed: true))
             return
         }
         if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
@@ -693,7 +705,7 @@ extension MCPServer {
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
         // A tab in a profile closed to agents is as unknown as a closed one (Discussion #1183).
         guard let text = arguments["tabId"] as? String, let id = UUID(uuidString: text), allowsTab(id, owner: owner, app: app) else {
-            completion(MCPProtocol.content(MCPProtocol.unknownTab, failed: true)); return
+            reject(.tabUnavailable, MCPProtocol.unknownTab); return
         }
         if name == "page_batch" { batch(id, arguments, owner: owner, canContinue: canContinue, completion: completion); return }
         if name == "tab_move" || name == "tab_update" {
@@ -702,7 +714,7 @@ extension MCPServer {
             return
         }
         guard busyTabs[id] == nil else {
-            completion(MCPProtocol.content("Tab is busy with another MCP action. Inspect its result before continuing.", failed: true)); return
+            reject(.tabBusy, "Tab is busy with another MCP action. Inspect its result before continuing."); return
         }
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
@@ -738,19 +750,19 @@ extension MCPServer {
                 }
                 for _ in 0..<100 where !loaded() && canContinue() { try? await Task.sleep(for: .milliseconds(100)) }
                 guard let self, !woke, loaded(), canContinue() else {
-                    completion(MCPProtocol.content("The tab was asleep and is still loading. Try again in a moment.", failed: true)); return
+                    reject(.pageUnavailable, "The tab was asleep and is still loading. Try again in a moment."); return
                 }
                 self.perform(name, arguments: arguments, owner: owner, canContinue: canContinue, woke: true, completion: completion)
             }
             return
         }
         guard browser.isCreated, !browser.isClosed, !browser.isIncognito else {
-            completion(MCPProtocol.content("Page is not ready or has closed.", failed: true)); return
+            reject(.pageUnavailable, "Page is not ready or has closed."); return
         }
         // Only web pages: Chrome's settings and password pages, extension pages (a password
         // manager's vault), DevTools and local files stay out of an agent's reach.
         guard MCPProtocol.navigable(browser.currentURL) else {
-            completion(MCPProtocol.content("This tab isn't a web page (\(browser.currentURL.prefix(40))). Agents only work in http and https pages.", failed: true)); return
+            reject(.pageUnavailable, "This tab isn't a web page (\(browser.currentURL.prefix(40))). Agents only work in http and https pages."); return
         }
         for tabID in Array(transfers.keys) where agentTabs[tabID] == nil && (app.store.mcpTab(tabID) == nil || app.runtime(for: tabID)?.browser !== pages[tabID]?.browser) {
             transfers.removeValue(forKey: tabID)?.close()
@@ -768,6 +780,7 @@ extension MCPServer {
         Task { @MainActor in
             defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             await page.attach(cdp)
+            var resolvingRef: String?
             do {
                 var result: [String: Any]
                 if name == "page_download" {
@@ -782,8 +795,17 @@ extension MCPServer {
                     result = try transfers[id]!.run(name, arguments: arguments)
                 } else if MCPProtocol.inputTools.contains(name) {
                     let reference: (node: Int, document: String)?
-                    if let ref = arguments["ref"] as? String { reference = try await page.resolve(ref, cdp: cdp) } else { reference = nil }
-                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths in
+                    if let ref = arguments["ref"] as? String {
+                        resolvingRef = ref
+                        reference = try await page.resolve(ref, cdp: cdp)
+                    } else { reference = nil }
+                    let targetReference: (node: Int, document: String)?
+                    if name == "page_drag", let targetRef = arguments["targetRef"] as? String {
+                        resolvingRef = targetRef
+                        targetReference = try await page.resolve(targetRef, cdp: cdp)
+                    } else { targetReference = nil }
+                    resolvingRef = nil
+                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, targetReference: targetReference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths in
                         guard let self = server else { throw MCPCDP.Failure(message: "Upload staging is unavailable.") }
                         if self.transfers[id] == nil {
                             guard self.transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached.") }
@@ -797,7 +819,8 @@ extension MCPServer {
                         if server?.transfers[id]?.isEmpty == true { server?.transfers.removeValue(forKey: id) }
                     }, canContinue: cdp.canContinue)
                     if agentTabs[id] == nil { input.pointer = app.mainWindows.first { !$0.isIncognito && $0.browsers.runtime(for: id) != nil }?.agentPointer(for: id) }
-                    let before = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false ? await page.before(cdp) : nil
+                    let wantsChanges = MCPProtocol.changeTools.contains(name) && arguments["changes"] as? Bool != false
+                    let before = wantsChanges ? await page.before(cdp) : nil
                     // Copy/paste or caret movement could turn the original draft into an apparent addition.
                     if ["page_press", "page_drag", "page_fill", "page_select"].contains(name) ||
                         ["page_click", "page_type"].contains(name) &&
@@ -813,11 +836,17 @@ extension MCPServer {
                     if let before {
                         if result["isError"] as? Bool == true || Self.text(result).contains("\"dialog_opened\"") { page.stopNetwork("watch") }
                         else { result = Self.adding(await page.changes(since: before, cdp: cdp), to: result) }
+                    } else if wantsChanges {
+                        result = Self.adding(MCPChanges.unavailable(.before), to: result)
                     }
-                    if result["isError"] as? Bool == true, let ref = arguments["ref"] as? String, Self.text(result).contains("tale"),
+                    if result["isError"] as? Bool == true,
+                       arguments["targetRef"] == nil,
+                       let ref = arguments["ref"] as? String,
+                       Self.text(result).contains("tale"),
                        let fresh = await page.redrawn(ref, cdp: cdp) {
                         result = MCPProtocol.content(Self.text(result) + " The page redrew it: \(fresh) has the same role and name.", failed: true)
                     }
+                    result = input.reportingOutcome(in: result)
                 } else if name == "page_evaluate" {
                     let expression = arguments["expression"] as! String
                     // Non-input stdio EOF still drains the response, as the bridge contract promises.
@@ -829,10 +858,10 @@ extension MCPServer {
                 completion(result)
             } catch {
                 var message = error.localizedDescription
-                if let ref = arguments["ref"] as? String, message.contains("tale"), let fresh = await page.redrawn(ref, cdp: cdp) {
+                if let ref = resolvingRef ?? (arguments["ref"] as? String), message.contains("tale"), let fresh = await page.redrawn(ref, cdp: cdp) {
                     message += " The page redrew it: \(fresh) has the same role and name."
                 }
-                completion(MCPProtocol.content(message, failed: true))
+                reject(.referenceUnavailable, message)
             }
         }
     }
@@ -902,13 +931,43 @@ extension MCPServer {
             completion(MCPProtocol.content("Opening a tab requires an HTTP(S) URL and a normal browser window.", failed: true)); return
         }
         let captureNetwork = MCPNetworkLog.captureRequested(arguments)
-        if arguments["windowless"] as? Bool == true {
+        // Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557): the page comes to the front, a sidebar tab picked.
+        var arguments = arguments
+        let asked = MCPOpenInView.Open(windowless: arguments["windowless"] as? Bool == true, select: arguments["select"] as? Bool == true)
+        let opens = MCPOpenInView.open(windowless: asked.windowless, select: asked.select, clean: arguments["clean"] as? Bool == true,
+                                       showsWork: showsWork)
+        arguments["windowless"] = opens.windowless
+        arguments["select"] = opens.select
+        if opens != asked { arguments[Self.shownBySettings] = true }
+        if opens.windowless {
             openWindowlessTab(url: url, arguments: arguments, captureNetwork: captureNetwork, window: window,
                               owner: owner, app: app, canContinue: canContinue, completion: completion)
             return
         }
         openSidebarTab(url: url, splitWithID: splitWithID, arguments: arguments, captureNetwork: captureNetwork,
                        window: window, owner: owner, app: app, canContinue: canContinue, completion: completion)
+    }
+
+    /// The key openTab adds to the arguments when the user's setting, not the agent, put the page in front.
+    private static let shownBySettings = "\u{1}shownBySettings"
+
+    /// cra://debug?mcpOpen=<url>[&windowless=1][&select=1]: tab_open from a test agent, as an MCP call makes it, its reply
+    /// logged as "mcp open: windowless=… selected=… shown=…" and whether the new tab is the one in front (#1557).
+    func debugOpenTab(url: String, windowless: Bool, select: Bool) {
+        guard let app else { return }
+        let session = debugSessions["Test agent"] ?? UUID()
+        debugSessions["Test agent"] = session
+        var arguments: [String: Any] = ["url": url]
+        if windowless { arguments["windowless"] = true }
+        if select { arguments["select"] = true }
+        openTab(arguments, owner: session, app: app, canContinue: { true }) { [weak app] result in
+            let text = ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+            let reply = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+            let id = (reply["tabId"] as? String).flatMap(UUID.init(uuidString:))
+            let front = id.map { id in app?.mainWindows.contains { $0.selectedTabID == id } == true } ?? false
+            CraLog.note("mcp open: windowless=\(reply["windowless"] as? Bool == true ? 1 : 0) selected=\(reply["selected"] as? Bool == true ? 1 : 0) "
+                + "front=\(front ? 1 : 0) shown=\(reply["shownToUser"] == nil ? 0 : 1)")
+        }
     }
 
     private func openWindowlessTab(url: String, arguments: [String: Any], captureNetwork: Bool, window: MainWindowController,
@@ -1066,6 +1125,10 @@ extension MCPServer {
             tabID = tab.id
             reply = ["tabId": tab.id.uuidString, "status": "opened", "selected": select]
         }
+        // Tell the agent why the page is in front, when it asked for one out of sight (#1557).
+        if arguments[Self.shownBySettings] as? Bool == true {
+            reply["shownToUser"] = "The user's setting (Settings ▸ AI ▸ Agents ▸ Show what agents do) opens agents' pages in front of them."
+        }
         ownedTabs[owner, default: []].insert(tabID)
         if !captureNetwork {
             if isSplit || !select { _ = window.browsers.ensureRuntime(for: tabID) }
@@ -1165,13 +1228,14 @@ extension MCPServer {
         completion(try! MCPCDP.content(["status": name == "tab_close" ? "closed" : "shown"]))
     }
 
-    private func sidebarTabs(owner: UUID, app: AppDelegate) -> [[String: Any]] {
+    private func sidebarTabs(owner: UUID, app: AppDelegate, includeOpeners: Bool = false) -> [[String: Any]] {
         // Sidebar order: spaces left to right, then favorites, pinned and today, folders inline.
         // `active` is the tab on screen in the window the user last used.
         let activeWindow = app.store.activeWindowID
         let activeTab = app.store.selectedTabID(window: activeWindow)
         var seen: Set<UUID> = []
         var tabs: [[String: Any]] = []
+        var openers: [(row: Int, child: UUID, source: UUID)] = []
         for sid in app.store.spaceOrder {
             guard let space = app.store.space(sid), profileAccess.allows(app.store.profileID(space: sid)) else { continue }
             let selected = Set(app.mainWindows.filter { !$0.isIncognito }.compactMap { app.store.selectedTabID(in: sid, window: $0.windowID) })
@@ -1195,10 +1259,21 @@ extension MCPServer {
                     if selected.contains(item.id) { row["selected"] = true }
                     if item.id == activeTab { row["active"] = true }
                     if let url = item.tab?.url, !url.isEmpty, !MCPProtocol.navigable(url) { row["webPage"] = false }
-                    if let runtime = app.runtime(for: item.id), let dialog = MCPPage.dialog(of: runtime.browser) { row["dialog"] = dialog }
+                    if let runtime = app.runtime(for: item.id) {
+                        if let dialog = MCPPage.dialog(of: runtime.browser) { row["dialog"] = dialog }
+                        if includeOpeners, let source = runtime.liveOpener(in: app.store, runtime: app.runtime(for:)),
+                           item.tab?.referrerID == source {
+                            openers.append((tabs.count, item.id, source))
+                        }
+                    }
                     tabs.append(row)
                 }
             }
+        }
+        // A background tab may precede its source. Check both against the complete sidebar listing.
+        for (row, child, source) in openers where profileAccess.allowsOpener(
+            source, profile: app.store.profileID(item: source), of: child, profile: app.store.profileID(item: child), listed: seen) {
+            tabs[row]["openerTabId"] = source.uuidString
         }
         tabs += agentTabs.filter { $0.value.owner == owner && allows(path: $0.value.browser.profilePath, store: app.store) }.map { id, tab in
             ["id": id.uuidString, "title": tab.browser.currentTitle, "url": tab.browser.currentURL,
@@ -1590,37 +1665,13 @@ extension MCPServer {
     private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
-            var content: [[String: Any]] = []
-            var failed = false
-            for (index, step) in steps.enumerated() {
-                let tool = step["tool"] as? String ?? ""
-                var stepArguments = step["arguments"] as? [String: Any] ?? [:]
-                // A step naming another tab would act on this one: an agent that thought a batch spans tabs would type
-                // into the wrong page. It is refused, not retargeted.
-                let otherTab = (stepArguments["tabId"] as? String).map { UUID(uuidString: $0) != id } ?? (stepArguments["tabId"] != nil)
-                stepArguments["tabId"] = id.uuidString
-                var result: [String: Any]
-                if failed || !canContinue() {
-                    content.append(["type": "text", "text": "\(index + 1). \(tool): not run"]); continue
-                } else if otherTab {
-                    result = MCPProtocol.content("This step names another tab. A batch runs on its own tab only: leave tabId out of its steps, or batch the other tab separately.", failed: true)
-                } else if !tool.hasPrefix("page_") || tool == "page_batch" || settings.disabledTools.contains(tool) {
-                    result = MCPProtocol.content("\(tool) can't run in a batch\(settings.disabledTools.contains(tool) ? " (it is turned off)" : ""): only this tab's page_ tools.", failed: true)
-                } else if let problem = MCPProtocol.problem(name: tool, arguments: stepArguments) {
-                    result = MCPProtocol.content(problem, failed: true)
-                } else {
-                    if let agent = self.agentNames[owner] { self.noteActivity(agent: agent, session: owner, tool: tool, arguments: stepArguments) }
-                    result = await withCheckedContinuation { continuation in
-                        self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
-                    }
-                }
-                failed = result["isError"] as? Bool == true
-                for item in result["content"] as? [[String: Any]] ?? [] {
-                    if item["type"] as? String == "text" { content.append(["type": "text", "text": "\(index + 1). \(tool)\(failed ? " failed" : ""): " + (item["text"] as? String ?? "")]) }
-                    else { content.append(item) }
+            let result = await MCPBatch.run(steps, on: id, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
+                if let agent = self.agentNames[owner] { self.noteActivity(agent: agent, session: owner, tool: tool, arguments: stepArguments) }
+                return await withCheckedContinuation { continuation in
+                    self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }
                 }
             }
-            completion(["content": content, "isError": failed])
+            completion(result)
         }
     }
 }

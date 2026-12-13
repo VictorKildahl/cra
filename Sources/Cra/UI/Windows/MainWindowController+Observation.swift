@@ -34,12 +34,26 @@ extension MainWindowController {
     /// Advanced ▸ Power saving mode: a see-through window without the system shadow, always, on battery (#1068) or on a
     /// battery at 20% or lower (#1483).
     /// See-through is the window's own opacity, which also follows the window going inactive (ShellView.onOpacityChange).
+    /// A see-through window's shadow is drawn once under it (DrawnWindowShadow) instead of by macOS, which redraws it on
+    /// every change on screen; during a live resize and in full screen it is the system's, which follows every frame.
     func refreshShadow() {
         guard let w = window else { return }
         let saving = store.settings.powerSaving.isActive(onBattery: PowerSource.shared.onBattery,
                                                          batteryLevel: PowerSource.shared.batteryLevel)
-        let shadow = WindowShadow.casts(seeThrough: !w.isOpaque, powerSaving: saving)
-        if w.hasShadow != shadow { w.hasShadow = shadow }
+        let kind = WindowShadow.kind(seeThrough: !w.isOpaque, powerSaving: saving,
+                                     fullScreen: w.styleMask.contains(.fullScreen) || fullScreenTransitioning, liveResize: w.inLiveResize)
+        // A closed window's children are gone (teardown); a late call doesn't hang a shadow on it again.
+        if isTornDown { drawnShadow?.hide(); return }
+        // The new shadow goes on before the old one comes off, so no frame shows the window without one.
+        if kind == .system, !w.hasShadow { w.hasShadow = true }
+        if kind == .drawn {
+            let drawn = drawnShadow ?? DrawnWindowShadow(owner: w)
+            drawnShadow = drawn
+            drawn.show(active: shell.windowActive)
+        } else {
+            drawnShadow?.hide()
+        }
+        if kind != .system, w.hasShadow { w.hasShadow = false }
         // The loading bar holds still in a window behind while power saving is active (LoadingIndicator.animates).
         shell.loadingIndicator.powerSaving = saving
     }
@@ -75,6 +89,8 @@ extension MainWindowController {
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
         // A space change under an open ⌘T bar lists that space's tabs, as Arc's bar does (#721).
         commandBar.follow(space: space.id)
+        // Before the theme: a switch to another tab shows its colour in the same frame, not the last tab's (#84).
+        syncPageTint()
         refreshSpaceAppearance(for: space)
 
         refreshShadow()
@@ -99,6 +115,7 @@ extension MainWindowController {
         // That bar floats over the page when the setting says so (ToolbarAutoHide); a split's bars never do.
         let hidesBar = store.settings.hidesToolbar(above: panes.count == 1 ? store.item(panes[0])?.tab?.url : nil)
         if shell.autoHideToolbar != hidesBar { shell.autoHideToolbar = hidesBar }
+        shell.revealToolbarAtOnce = store.settings.revealToolbarAtOnce
         if shell.edgeToEdge != store.settings.edgeToEdgeContent { shell.edgeToEdge = store.settings.edgeToEdgeContent }
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
@@ -201,22 +218,24 @@ extension MainWindowController {
 
     /// Apply the current Space material without rebuilding panes or waiting for the website repaint.
     func refreshSpaceAppearance(for space: Space) {
-        let palette = space.theme.palette
+        // The sidebar's theme: the space's, or its front page's colour (Settings ▸ Tabs ▸ Sidebar follows the page).
+        let theme = sidebarUI.shownTheme(of: space)
+        let palette = sidebarUI.shownPalette(of: space)
         // refresh runs on every store change (each page title, each window move). A new root
         // view rebuilds its whole SwiftUI tree, and a new window appearance or background redraws
         // every view, so all of these follow the theme only when it changes. What the root
         // views show beyond the palette they observe themselves.
         // The material too: View ▸ Appearance picks it for every space without changing the theme (#700).
-        if shownTheme != space.theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
+        if shownTheme != theme.shown || shownGlass != palette.glass || shownLightMaterial != palette.lightMaterial
             || shownMacOSDark != palette.macOSDark {
-            shownTheme = space.theme.shown
+            shownTheme = theme.shown
             shownGlass = palette.glass
             shownLightMaterial = palette.lightMaterial
             shownMacOSDark = palette.macOSDark
             // A swipe in the floating sidebar changes space under it (issue #12).
             floatingSidebar?.refreshBackdrop()
             shell.isDarkTheme = palette.isDark
-            shell.cardGround = space.theme.emptyCardGround
+            shell.cardGround = theme.emptyCardGround
             // The space's light or dark goes to the window's content (sidebar, toolbar, pages'
             // frame), not to the window: AppKit hands a window's appearance to every menu, sheet,
             // alert and popover it presents, and those follow macOS as Arc's do, whatever the
@@ -227,6 +246,21 @@ extension MainWindowController {
             commandBar.theme = space.theme.shown
             shell.setSpaceTheme(palette)
         }
+    }
+
+    /// Settings ▸ Tabs ▸ "Sidebar follows the page" (PageTint): the selected tab's toolbar colour (the focused pane in a
+    /// split), as ToolbarColor reads it but with no canvas stand-in, so a page whose colour isn't known yet leaves the
+    /// space's own. Returns whether it changed.
+    @discardableResult
+    func syncPageTint() -> Bool {
+        var tint: SidebarUIState.PageTintState?
+        if store.settings.sidebarFollowsPage, let tab = selectedTabID,
+           let hex = ToolbarColor.hex(reported: browsers.runtime(for: tab)?.themeColor, remembered: store.item(tab)?.tab?.themeColor) {
+            tint = .init(spaceID: focusedSpaceID, color: hex)
+        }
+        guard sidebarUI.pageTint != tint else { return false }
+        sidebarUI.pageTint = tint
+        return true
     }
 
     /// The browser window the user is in (AppDelegate follows the key window).
@@ -710,6 +744,8 @@ extension MainWindowController {
                          tab: browsers.visibleTabID)
         let themeColor = browsers.visibleRuntime?.themeColor ?? ""
         if sidebarUI.pageThemeColor != themeColor { sidebarUI.pageThemeColor = themeColor }
+        // A colour read while the page is up (its load ended, a reload) reaches the sidebar too.
+        if syncPageTint() { refreshSpaceAppearance(for: focusedSpace) }
         for (id, rt) in browsers.runtimes where sidebarUI.progress[id] != rt.progress { sidebarUI.progress[id] = rt.progress }
         syncNavStates(browsers.visibleTabIDs)
         syncSlowResponse()

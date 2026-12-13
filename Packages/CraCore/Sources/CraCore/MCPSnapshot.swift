@@ -1,0 +1,60 @@
+import Foundation
+
+/// A snapshot is truncated only when an otherwise matching row was left out.
+public struct MCPSnapshotBudget {
+    public enum Cutoff: String { case elements, bytes }
+    private static let maxElements = 600
+    private static let maxBytes = 120_000
+    private let offset: Int
+    private var skipped = 0
+    private var elements = 0
+    private var bytes = 0
+    public private(set) var cutoff: Cutoff?
+
+    public init(offset: Int = 0) {
+        self.offset = max(0, offset)
+    }
+
+    /// Consumes a matching row before `offset` without spending element or byte budget.
+    public mutating func skip() -> Bool {
+        guard skipped < offset else { return false }
+        skipped += 1
+        return true
+    }
+
+    public mutating func accept(rowBytes: Int) -> Bool {
+        guard cutoff == nil else { return false }
+        if elements >= Self.maxElements { cutoff = .elements; return false }
+        if rowBytes > Self.maxBytes - bytes { cutoff = .bytes; return false }
+        elements += 1
+        bytes += rowBytes
+        return true
+    }
+
+    /// Next matching-row offset when truncated after making progress; nil when complete or no row fits.
+    public var nextOffset: Int? {
+        guard cutoff != nil, elements > 0 else { return nil }
+        return skipped + elements
+    }
+
+    public var hint: String? {
+        let prefix: String
+        switch cutoff {
+        case .elements:
+            prefix = "Cut off at \(Self.maxElements) elements."
+        case .bytes:
+            let limit = Self.maxBytes.formatted(.number.locale(Locale(identifier: "en_US")))
+            let noun = elements == 1 ? "element" : "elements"
+            prefix = "Cut off at the \(limit)-byte limit after \(elements) \(noun)."
+        case nil:
+            guard offset > 0, elements == 0 else { return nil }
+            let noun = skipped == 1 ? "element" : "elements"
+            return "Offset \(offset) is past the end of the \(skipped) matching \(noun) (page changes can shift results). Read again from offset=0."
+        }
+        let narrow = "interactive=true (controls and headings) or query (words of a name)."
+        guard let nextOffset else {
+            return "\(prefix) The next element alone exceeds the limit, so pagination cannot continue. Narrow it with \(narrow)"
+        }
+        return "\(prefix) Pass offset=\(nextOffset) to continue (page changes can shift offsets), or narrow it with \(narrow)"
+    }
+}

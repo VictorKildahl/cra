@@ -72,8 +72,9 @@ let package = Package(
             publicHeadersPath: "include",
             cxxSettings: [.unsafeFlags(cefCXXFlags + ["-fobjc-arc"])],
             linkerSettings: [
-                // Cra links the framework at launch, like the helpers (Sources/CraHelper/main.cc).
-                .unsafeFlags(cefLinkerFlags + ["-F", "\(cefRoot)/Release", "-Xlinker", "-needed_framework",
+                // As with Chrome, a sandboxed Cra --mcp must reach main without loading the browser.
+                // CraHelper below always needs CEF.
+                .unsafeFlags(cefLinkerFlags + ["-F", "\(cefRoot)/Release", "-Xlinker", "-weak_framework",
                                                "-Xlinker", "Chromium Embedded Framework"]),
                 .linkedLibrary("cef_dll_wrapper"),
                 .linkedFramework("AppKit"),

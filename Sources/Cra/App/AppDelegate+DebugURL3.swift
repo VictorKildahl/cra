@@ -598,12 +598,14 @@ extension AppDelegate {
         // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
         // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
         // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header
-        // and the rows above it in place, and only the rows below move up.
+        // and the rows above it in place, and only the rows below move up. listRow= also takes a part of a tab's address,
+        // as selectTab= does, for a tab a ⌘-click made.
         if let to = dict["listScroll"] {
             if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
             return true
         }
-        if let r = dict["listRow"], let id = UUID(uuidString: r) {
+        if let r = dict["listRow"],
+           let id = UUID(uuidString: r) ?? store.allTabs().first(where: { $0.tab?.url.contains(r) == true })?.id {
             CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
             return true
         }
@@ -844,8 +846,11 @@ extension AppDelegate {
                       m.window?.isOpaque == false && !(m.shell.vibrancy.isHidden && m.shell.backdropHost.isHidden) ? 1 : 0,
                       space.theme.shown.vibrant ? 1 : 0, space.theme.shown.intensity, m.shell.windowActive ? 1 : 0, ground)
                 // The gradient's first colour on screen, after an inactive window's shift (#1401).
+                // fade: Sidebar follows the page under the glass, the opacity its ground fades to (PageTint.glassFade).
+                let background = m.shell.backgroundHost as? SpaceBackgroundView
                 NSLog("Cra theme colour %@: space=%@ active=%d top=%@", label, space.title, m.shell.windowActive ? 1 : 0,
-                      (m.shell.backgroundHost as? SpaceBackgroundView)?.topColour ?? "-")
+                      background?.topColour ?? "-")
+                NSLog("Cra theme fade %@: %@", label, background?.fadeReadout ?? "-")
             }
             return true
         }

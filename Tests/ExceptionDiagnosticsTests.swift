@@ -81,6 +81,12 @@ enum ExceptionDiagnosticsTests {
                 print("Exception diagnostics: no crash report on this machine, the report checks are skipped")
                 return
             }
+            // macOS keeps at most 25 crash reports a day for the whole Mac; past that it formulates the report and
+            // drops it. A crash loop elsewhere (a Homebrew watchman missing its libfmt, 12 Dec 2026) spends them all.
+            if let refusal = reportRefusedForTheDailyLimit(of: child.processIdentifier, image: image) {
+                print("Exception diagnostics: macOS kept no report for the child (\(refusal)), the report checks are skipped")
+                return
+            }
             return expect(false, "macOS wrote a crash report for the child (pid \(child.processIdentifier))")
         }
         defer { try? FileManager.default.removeItem(at: url) }
@@ -93,6 +99,27 @@ enum ExceptionDiagnosticsTests {
         let faulting = (report["faultingThread"] as? Int).flatMap { threads.indices.contains($0) ? threads[$0] : nil }
         expect(faulting?["queue"] as? String == "Cra stopped on CraLayoutTest: a view threw in layout",
                "and the crashed thread's queue names it too: \(faulting?["queue"] ?? "none")")
+    }
+
+    /// Why macOS dropped `pid`'s report, when its own log says the day's crash reports are used up: ReportCrash
+    /// formulated it and osanalyticshelper refused to save it.
+    private static func reportRefusedForTheDailyLimit(of pid: Int32, image: String) -> String? {
+        let log = Process()
+        log.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+        log.arguments = ["show", "--last", "3m", "--style", "compact", "--predicate",
+                         "process == \"ReportCrash\" OR process == \"osanalyticshelper\""]
+        let out = Pipe()
+        log.standardOutput = out
+        log.standardError = FileHandle.nullDevice
+        guard (try? log.run()) != nil else { return nil }
+        let text = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        log.waitUntilExit()
+        let lines = text.components(separatedBy: "\n")
+        guard let formulated = lines.firstIndex(where: { $0.contains("report for corpse[\(pid)] \(image)") }),
+              let refused = lines[formulated...].first(where: { $0.contains("not saved because the limit of") }),
+              let reason = refused.range(of: "the limit of [0-9]+ logs has been reached", options: .regularExpression)
+        else { return nil }
+        return String(refused[reason])
     }
 
     /// The .ips macOS writes for `pid`: a header line, then the report.

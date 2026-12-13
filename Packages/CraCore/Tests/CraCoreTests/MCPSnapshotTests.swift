@@ -1,0 +1,123 @@
+import CraCore
+import Testing
+
+struct MCPSnapshotTests {
+    @Test func exactLimitsFitUntilAnotherElementMatches() {
+        for size in [50, 200] { // 600 × 200 reaches both limits at once.
+            var budget = MCPSnapshotBudget()
+            let accepted = (0..<600).filter { _ in budget.accept(rowBytes: size) }
+            #expect(accepted.count == 600)
+            #expect(budget.cutoff == nil && budget.hint == nil)
+            let extra = budget.accept(rowBytes: size)
+            #expect(!extra && budget.cutoff == .elements)
+            #expect(budget.hint?.hasPrefix("Cut off at 600 elements.") == true)
+        }
+    }
+
+    @Test func byteLimitCountsOnlyAcceptedRows() {
+        var budget = MCPSnapshotBudget()
+        let accepted = (0..<300).filter { _ in budget.accept(rowBytes: 542) }
+        #expect(accepted.count == 221)
+        #expect(budget.cutoff == .bytes)
+        #expect(budget.hint?.contains("120,000-byte limit after 221 elements") == true)
+        let smaller = budget.accept(rowBytes: 1)
+        #expect(!smaller)
+    }
+
+    @Test func oneByteOverBudget() {
+        var budget = MCPSnapshotBudget()
+        let first = budget.accept(rowBytes: 120_000)
+        #expect(first && budget.cutoff == nil)
+        let extra = budget.accept(rowBytes: 1)
+        #expect(!extra && budget.cutoff == .bytes)
+        #expect(budget.hint?.contains("after 1 element.") == true)
+        var empty = MCPSnapshotBudget()
+        let oversized = empty.accept(rowBytes: 120_001)
+        #expect(!oversized && empty.cutoff == .bytes)
+        #expect(empty.nextOffset == nil)
+        #expect(empty.hint?.contains("after 0 elements") == true)
+    }
+
+    @Test func paginatesAcrossElementCutoffToExactBoundary() {
+        var page1 = MCPSnapshotBudget(offset: 0)
+        var emitted1: [Int] = []
+        for index in 0..<1200 {
+            if page1.skip() { continue }
+            guard page1.accept(rowBytes: 50) else { break }
+            emitted1.append(index)
+        }
+        #expect(emitted1 == Array(0..<600))
+        #expect(page1.cutoff == .elements)
+        #expect(page1.nextOffset == 600)
+        #expect(page1.hint?.hasPrefix("Cut off at 600 elements.") == true)
+        #expect(page1.hint?.contains("offset=600") == true)
+        #expect(page1.hint?.contains("page changes") == true)
+
+        var page2 = MCPSnapshotBudget(offset: page1.nextOffset!)
+        var emitted2: [Int] = []
+        for index in 0..<1200 {
+            if page2.skip() { continue }
+            guard page2.accept(rowBytes: 50) else { break }
+            emitted2.append(index)
+        }
+        #expect(emitted2 == Array(600..<1200))
+        #expect(page2.cutoff == nil)
+        #expect(page2.nextOffset == nil)
+        #expect(page2.hint == nil)
+    }
+
+    @Test func paginatesAcrossByteCutoffWithoutDuplicatesOrGaps() {
+        let total = 300
+        var offset = 0
+        var collected: [Int] = []
+        var pages = 0
+        while true {
+            pages += 1
+            var budget = MCPSnapshotBudget(offset: offset)
+            for index in 0..<total {
+                if budget.skip() { continue }
+                guard budget.accept(rowBytes: 542) else { break }
+                collected.append(index)
+            }
+            if let next = budget.nextOffset {
+                #expect(budget.cutoff == .bytes)
+                #expect(next > offset)
+                #expect(budget.hint?.contains("offset=\(next)") == true)
+                offset = next
+            } else {
+                #expect(budget.cutoff == nil)
+                #expect(budget.hint == nil)
+                break
+            }
+        }
+        #expect(pages == 2)
+        #expect(collected == Array(0..<total))
+    }
+
+    @Test func noProgressOversizedRowOmitsNextOffsetAtAnyOffset() {
+        var budget = MCPSnapshotBudget(offset: 5)
+        for _ in 0..<5 { let skipped = budget.skip(); #expect(skipped) }
+        let atOffset = budget.skip()
+        #expect(!atOffset)
+        let accepted = budget.accept(rowBytes: 120_001)
+        #expect(!accepted)
+        #expect(budget.cutoff == .bytes)
+        #expect(budget.nextOffset == nil)
+        #expect(budget.hint?.contains("after 0 elements") == true)
+        #expect(budget.hint?.contains("cannot continue") == true)
+    }
+
+    @Test func pastEndOffsetReportsStalenessHintWithoutTruncation() {
+        for (offset, total) in [(600, 600), (25, 10), (1, 0)] {
+            var budget = MCPSnapshotBudget(offset: offset)
+            for _ in 0..<total { let skipped = budget.skip(); #expect(skipped) }
+            #expect(budget.cutoff == nil)
+            #expect(budget.nextOffset == nil)
+            #expect(budget.hint?.contains("Offset \(offset)") == true)
+            #expect(budget.hint?.contains("offset=0") == true)
+            #expect(budget.hint?.contains("page changes") == true)
+        }
+        let zeroEmpty = MCPSnapshotBudget(offset: 0)
+        #expect(zeroEmpty.cutoff == nil && zeroEmpty.nextOffset == nil && zeroEmpty.hint == nil)
+    }
+}

@@ -24,13 +24,45 @@ struct TabSwitcherKeysTests {
         #expect(TabSwitcherKeys.action(keyCode: 76, shift: false) == .commit)    // Enter
         #expect(TabSwitcherKeys.action(keyCode: 0, shift: false) == nil)         // A
     }
+
+    /// ⌃→ the next card, ⌃← the one before, as in Arc, whichever way the switcher went so far; ⇧ held too
+    /// doesn't turn them round (⇧ turns Tab and ` round). Letting go of ⌃ switches (tab-switcher-arrows.scenario).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1611"))
+    func theArrowsMoveEitherWayAsInArc() {
+        for shift in [false, true] {
+            #expect(TabSwitcherKeys.action(keyCode: 124, shift: shift) == .move(1))
+            #expect(TabSwitcherKeys.action(keyCode: 123, shift: shift) == .move(-1))
+        }
+    }
 }
 
 struct TabSwitcherRingTests {
+    /// Arc 1.177 (measured 12 Dec 2026): ⌃Tab to a tab in another space shows it only as selected.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
-    func onlyAPickFromAnotherSpaceIsRinged() {
-        #expect(TabSwitcherRing.rings(changedSpace: true), "⌃⌥Tab into another space: Arc's ring on the tab it lands on")
-        #expect(!TabSwitcherRing.rings(changedSpace: false), "⌃Tab within the space: the selection marks it")
+    func aSwitcherPickIsNotRingedAsInArc() {
+        #expect(!TabSwitcherRing.rings(changedSpace: true, ringsAcrossSpaces: false), "into another space: no ring, as in Arc")
+        #expect(!TabSwitcherRing.rings(changedSpace: false, ringsAcrossSpaces: false), "within the space: the selection marks it")
+    }
+
+    /// "Ring tabs the tab switcher brings from another Space": the ring Cra drew before, on a pick that changed space only.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theSettingRingsOnlyAPickFromAnotherSpace() {
+        #expect(TabSwitcherRing.rings(changedSpace: true, ringsAcrossSpaces: true))
+        #expect(!TabSwitcherRing.rings(changedSpace: false, ringsAcrossSpaces: true))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theTwoSwitchesAreOffByDefaultAndRemembered() throws {
+        #expect(!AppSettings().recentTabsInCurrentSpace)
+        #expect(!AppSettings().tabSwitcherRingsAcrossSpaces)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.recentTabsInCurrentSpace && !older.tabSwitcherRingsAcrossSpaces)
+        var settings = AppSettings()
+        settings.recentTabsInCurrentSpace = true
+        settings.tabSwitcherRingsAcrossSpaces = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.recentTabsInCurrentSpace && saved.tabSwitcherRingsAcrossSpaces)
+        #expect(UsageStats.reportedSettings.isSuperset(of: ["recentTabsInCurrentSpace", "tabSwitcherRingsAcrossSpaces"]))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
@@ -40,5 +72,30 @@ struct TabSwitcherRingTests {
         #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: other), "⌃Tab or ⌘1 on: no ring left behind on the old tab")
         #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: nil), "no tab selected: nothing to ring")
         #expect(TabSwitcherRing.stays(on: ringed, isTab: false, selected: other), "a folder the command bar revealed keeps its ring")
+    }
+}
+
+/// What the tab switcher lists (#1526): Arc 1.177's ⌃Tab lists every space's recent tabs.
+struct TabSwitcherScopeTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func controlTabListsEverySpaceAsInArc() {
+        #expect(TabSwitcherScope.allSpaces(action: "recentTab", inCurrentSpace: false))
+        #expect(TabSwitcherScope.allSpaces(action: "recentTabBackward", inCurrentSpace: false))
+        #expect(!TabSwitcherScope.labelsSpaces(action: "recentTab"), "Arc's cards show the page alone")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1526"))
+    func theSettingKeepsControlTabInItsSpace() {
+        #expect(!TabSwitcherScope.allSpaces(action: "recentTab", inCurrentSpace: true))
+        #expect(!TabSwitcherScope.allSpaces(action: "recentTabBackward", inCurrentSpace: true))
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/467"))
+    func controlOptionTabAlwaysListsEverySpaceAndNamesThem() {
+        for inSpace in [false, true] {
+            #expect(TabSwitcherScope.allSpaces(action: "recentTabAllSpaces", inCurrentSpace: inSpace))
+            #expect(TabSwitcherScope.allSpaces(action: "recentTabAllSpacesBackward", inCurrentSpace: inSpace))
+        }
+        #expect(TabSwitcherScope.labelsSpaces(action: "recentTabAllSpaces"))
     }
 }

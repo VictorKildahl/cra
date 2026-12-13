@@ -26,6 +26,13 @@ public struct MCPProfileAccess: Equatable, Sendable {
         allowed?.contains(Self.key(profile)) ?? true
     }
 
+    /// The sidebar listing has already excluded private tabs and windowless pages.
+    public func allowsOpener(_ source: UUID, profile sourceProfile: UUID?, of child: UUID, profile childProfile: UUID?,
+                             listed: Set<UUID>) -> Bool {
+        source != child && listed.contains(source) && listed.contains(child)
+            && sourceProfile == childProfile && allows(childProfile)
+    }
+
     /// Whether agents can use any of `profiles` (Default included by the caller), so Settings can say none is checked.
     public func allowsAny(of profiles: [UUID?]) -> Bool {
         profiles.contains { allows($0) }

@@ -4,13 +4,15 @@
 # and behind another app: 220 219 241 → 232 232 254, 37 37 55 → 11 11 28). Cra drew the same colours either way, so
 # an inactive Cra window read deeper than Arc's beside it. deactivate=<label> makes Cra inactive without bringing
 # another app forward; themeShown logs the gradient's first colour on screen.
+# Its active colours are Arc 1.177's (12 Dec 2026, OpaqueThemeLight): the gradient over Arc's grey of 233, not
+# pulled toward white (220/220/253 before, 9 bluer than Arc's 219 219 242).
 budget rss=600 stalls50=10
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
 seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Day","emoji":"☀️","theme":{"colors":["#CDCDFC","#FFE5E5"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#C8CAFF"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-09T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Night","emoji":"🌙","theme":{"colors":["#2C273B","#32263A"],"intensity":1,"noise":0,"appearance":"dark","accent":"#010220"},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-12-09T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-12-09T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
 cra://debug?systemAppearance=light
 wait 1
 cra://debug?themeShown=light-active
-expect-log Cra theme colour light-active: space=Day active=1 top=220/220/253$
+expect-log Cra theme colour light-active: space=Day active=1 top=216/216/24[45]$
 cra://action/space2
 wait 1
 cra://debug?themeShown=dark-active
@@ -25,5 +27,5 @@ cra://debug?deactivate=light
 expect-log deactivated light: active=0
 wait 1
 cra://debug?themeShown=light-inactive
-expect-log Cra theme colour light-inactive: space=Day active=0 top=23[23]/23[23]/255$
+expect-log Cra theme colour light-inactive: space=Day active=0 top=22[89]/22[89]/255$
 cra://debug?systemAppearance=system

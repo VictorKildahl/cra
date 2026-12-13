@@ -7,6 +7,9 @@ import Foundation
 /// button still docks it and detaches it again, and selecting a tab ends the hold. GitHub #483 (the
 /// reporter's recording of Arc), and Arc observed on 17 Nov 2026. Another reason to hold the sidebar
 /// out is one more fact here.
+///
+/// Only a blank window holds it: with New tab opens ▸ Home Page the window with no tab shows the home page, and the
+/// sidebar hides there as over a page (GitHub #1569).
 public struct SidebarPresentation: Equatable, Sendable {
     public enum Mode: Equatable, Sendable {
         /// Beside the page.
@@ -28,9 +31,12 @@ public struct SidebarPresentation: Equatable, Sendable {
     ///   - folderPreviewOpen: a folder's preview is open beside the sidebar, which still belongs to it.
     ///   - pageFullscreen: a page is in element full screen (a video). The docked sidebar is out of sight
     ///     then, and the window's edge brings it out over the page (`FloatingSidebarGeometry.mayReveal`, #315).
-    public init(sidebarVisible: Bool, hasSelectedTab: Bool, folderPreviewOpen: Bool = false, pageFullscreen: Bool = false) {
+    ///   - homePageFillsWindow: the window with no tab shows the home page (`HomePage.fillsEmptyWindow`), so it isn't
+    ///     blank (#1569).
+    public init(sidebarVisible: Bool, hasSelectedTab: Bool, folderPreviewOpen: Bool = false, pageFullscreen: Bool = false,
+                homePageFillsWindow: Bool = false) {
         // A page in full screen has a tab, so it is never the empty window held open.
-        mode = pageFullscreen ? .hidden : sidebarVisible ? .docked : hasSelectedTab ? .hidden : .heldOpen
+        mode = pageFullscreen ? .hidden : sidebarVisible ? .docked : hasSelectedTab || homePageFillsWindow ? .hidden : .heldOpen
         mayRetract = mode != .heldOpen && !folderPreviewOpen
     }
 }

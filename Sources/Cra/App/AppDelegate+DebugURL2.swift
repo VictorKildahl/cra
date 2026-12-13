@@ -308,6 +308,15 @@ extension AppDelegate {
         if dict["mcpStop"] != nil { MCPServer.shared.stopLatestPill(); return true }
         // mcpPill=close|takeover: a click on the × of the pill over the focused tab, or ⌘. there.
         if let part = dict["mcpPill"] { main.pressAgentPill(part); return true }
+        // mcpShowsWork=on|off: Settings ▸ AI ▸ Agents ▸ Show what agents do (#1557). mcpOpen=<url>[&windowless=1][&select=1]:
+        // tab_open from a test agent, its reply logged (MCPServer.debugOpenTab).
+        if let v = dict["mcpShowsWork"] {
+            MCPServer.shared.showsWork = v == "on"
+            CraLog.note("mcp shows work: \(MCPServer.shared.showsWork ? "on" : "off")"); return true
+        }
+        if let url = dict["mcpOpen"] {
+            MCPServer.shared.debugOpenTab(url: url, windowless: dict["windowless"] == "1", select: dict["select"] == "1"); return true
+        }
         // mcpStep=<tool>&tab=<id, or text in its address>[&agent=<name>]: a step of a test agent in that tab, noted as
         // an MCP call is (the pill, the face on its row), with no agent connected; each agent name is its own session.
         // Without tab=, a step that names no tab (tab_open).
@@ -766,6 +775,12 @@ extension AppDelegate {
             let inWindow = window.contentView.map { $0.bounds.contains($0.convert(p, from: nil)) } ?? false
             let time = ProcessInfo.processInfo.systemUptime
             for view in all(host) {
+                // A background test copy can lack tracking areas even after layout (#527). Only prepare them
+                // when the scenario ignores the real pointer, so a real hover still needs AppKit to install them.
+                if HitchMonitor.background, PointerHover.ignoresPointer, view is SpaceListDocument || view is FavoriteTileView,
+                   !view.trackingAreas.contains(where: { $0.owner === view }) {
+                    view.updateTrackingAreas()
+                }
                 for area in view.trackingAreas {
                     let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
                     guard view.convert(rect, to: nil).contains(p), let owner = area.owner as? NSResponder else { continue }

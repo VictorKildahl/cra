@@ -1,0 +1,29 @@
+# promise: #1576
+# After a launch ⌃Tab lists only tabs shown in this session, as Arc does (nothing until a tab is clicked, then each tab as
+# it is shown). The three tabs were last active in an earlier session (6 Nov). Before the fix ⌃Tab listed all three on a
+# fresh launch, with no previews, since previews exist only for pages shown since launch. The decision is RecentTabOrder's
+# `since` (RecentTabOrderTests), the tab left on screen since launch is SidebarStore's (StoreTests); this is the wiring.
+budget rss=900 stalls50=20
+port 47153
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"\ud83c\udfe0","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002","E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=one","savedTitle":"Fixture one","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=two","savedTitle":"Fixture two","timeLastActiveAt":"2026-11-06T08:30:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47153/page.html?n=three","savedTitle":"Fixture three","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+# At most the tab on screen since launch, never the last session's three.
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: (open=0|open=1 card=0/1 )
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?selectTab=n=two
+expect-log n=two HTTP
+wait 1
+cra://debug?selectTab=n=three
+expect-log n=three HTTP
+wait 1
+# The two shown since, and the tab on screen at launch if there was one: n=one only if it was that tab.
+cra://debug?switcher=held
+wait 0.5
+cra://debug?switcher=state
+expect-log tab switcher state: open=1 card=1/[23] Fixture two
+cra://debug?key=%1B,53,0

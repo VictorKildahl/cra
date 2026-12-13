@@ -1,0 +1,26 @@
+# Typing Space over a suggested site's inline completion should put the typed search first,
+# as in Arc. The site remains selectable, and an explicitly entered URL is still an address.
+arg --host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"searchSuggestions":false,"searchEngine":"duckduckgo"}
+seed history.json [{"url":"https://www.youtube.com/","title":"Video site","lastVisit":"2025-01-01T00:00:00Z","visitCount":20}]
+cra://open?url=${PAGE}
+expect-log loaded 127\.0\.0\.1
+cra://commandbar?query=yout
+wait 1
+cra://debug?commandBarRows=before-space
+expect-log Cra command bar rows before-space: open=[01] mode=newTab selected=0 history:https://www\.youtube\.com/ .*completion=youtube\.com$
+
+cra://debug?commandBarScope=space
+expect-log command bar space after "yout": scope=none field="yout "$
+cra://debug?commandBarRows=after-space
+expect-log Cra command bar rows after-space: open=[01] mode=newTab selected=0 other:https://duckduckgo\.com/\?q=yout[^ ]* \| history:https://www\.youtube\.com/.*completion=-$
+cra://debug?commandBarReturn=search
+expect-log command bar return search: (pressed|no bar)
+cra://debug?browserWindows=search
+expect-log Cra browser windows search: .*open=https://duckduckgo\.com/\?q=yout
+
+cra://commandbar?query=${PAGE}?n=explicit%20
+wait 1
+cra://debug?commandBarReturn=explicit
+cra://debug?browserWindows=explicit
+expect-log Cra browser windows explicit: .*open=http://127\.0\.0\.1:[0-9]+/page\.html\?n=explicit

@@ -9,20 +9,20 @@ seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-0000000000
 cra://debug?systemAppearance=light
 wait 1
 cra://debug?themeShown=faint-active
-expect-log Cra theme colour faint-active: space=Faint active=1 top=229/229/253$
+expect-log Cra theme colour faint-active: space=Faint active=1 top=22[45]/22[45]/2(39|40)$
 cra://action/space2
 wait 1
 cra://debug?themeShown=full-active
-expect-log Cra theme colour full-active: space=Full active=1 top=205/205/252$
+expect-log Cra theme colour full-active: space=Full active=1 top=21[01]/21[01]/24[89]$
 cra://debug?deactivate=full
 expect-log deactivated full: active=0
 wait 1
 cra://debug?themeShown=full-inactive
-expect-log Cra theme colour full-inactive: space=Full active=0 top=21[01]/21[01]/255$
+expect-log Cra theme colour full-inactive: space=Full active=0 top=21[56]/21[56]/25[45]$
 cra://action/space1
 cra://debug?deactivate=faint
 expect-log deactivated faint: active=0
 wait 1
 cra://debug?themeShown=faint-inactive
-expect-log Cra theme colour faint-inactive: space=Faint active=0 top=25[01]/25[01]/255$
+expect-log Cra theme colour faint-inactive: space=Faint active=0 top=24[56]/24[56]/255$
 cra://debug?systemAppearance=system

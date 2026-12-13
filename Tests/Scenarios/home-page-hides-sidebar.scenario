@@ -1,0 +1,38 @@
+# promise: #1569
+# With New tab opens ▸ Home Page, a window with no tab shows the home page, so it isn't the blank window #483 holds the
+# sidebar open over: hiding the sidebar there hides it, as over a page. Closing the last tab with the sidebar hidden
+# leaves it hidden, and ⌘S in the empty window hides it again after docking it. The default (Command Bar) still holds
+# it open: sidebar-empty-held-open.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+seed sidebar.json {"version":1,"spaceOrder":["A4830000-0000-0000-0000-000000000001","A4830000-0000-0000-0000-000000000002"],"spaces":[{"id":"A4830000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","favoritesContainerID":"C4830000-0000-0000-0000-000000000011","pinnedContainerID":"C4830000-0000-0000-0000-000000000012","todayContainerID":"C4830000-0000-0000-0000-000000000013","createdAt":"2026-11-18T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}},{"id":"A4830000-0000-0000-0000-000000000002","title":"Empty","emoji":"🫧","favoritesContainerID":"C4830000-0000-0000-0000-000000000021","pinnedContainerID":"C4830000-0000-0000-0000-000000000022","todayContainerID":"C4830000-0000-0000-0000-000000000023","createdAt":"2026-11-18T08:00:00Z","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]}}],"items":[{"id":"C4830000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A4830000-0000-0000-0000-000000000001"}}}}},{"id":"C4830000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A4830000-0000-0000-0000-000000000001"}}}}},{"id":"C4830000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A4830000-0000-0000-0000-000000000001"}}}}},{"id":"C4830000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A4830000-0000-0000-0000-000000000002"}}}}},{"id":"C4830000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A4830000-0000-0000-0000-000000000002"}}}}},{"id":"C4830000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-18T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A4830000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=home
+expect-log GET \S*\?n=home
+wait 1
+
+# Hidden over a page, then the last tab closes: the home page fills the window and the sidebar stays hidden.
+cra://action/toggleSidebar
+wait 1
+cra://action/closeTab
+wait 1
+cra://debug?selectedTab=closed
+expect-log selected tab closed: none
+cra://debug?homePage=closed
+expect-log home page closed: shown=1
+cra://debug?sidebarShown=closed
+expect-log sidebar shown closed: visible=0 .* presentation=hidden
+cra://debug?windowState=closed
+expect-log window state closed: main0 .* floating=none
+
+# ⌘S docks it, and ⌘S again hides it: it goes, not held out over the home page.
+cra://action/toggleSidebar
+wait 1
+cra://debug?sidebarShown=docked
+expect-log sidebar shown docked: visible=1 .* presentation=docked
+cra://action/toggleSidebar
+wait 1
+cra://debug?sidebarShown=hidden
+expect-log sidebar shown hidden: visible=0 .* presentation=hidden
+cra://debug?windowState=hidden
+expect-log window state hidden: main0 .* floating=none

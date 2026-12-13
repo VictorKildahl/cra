@@ -7,6 +7,10 @@ import Foundation
 /// Arc's switcher lists sidebar items, so a split is one card holding its panes (#554): it counts
 /// as recent as its newest pane, and picking it goes back to the pane used last.
 ///
+/// Only this session's tabs (#1576): after a launch, a tab last active before it (`since`) stays out until it is shown
+/// again, so ⌃Tab before any tab is used lists nothing, or only the tab on screen. Arc 1.177 (ikoshura's recording, 12 Dec
+/// 2026) lists nothing until a tab is clicked, then that one, then each tab as it is shown.
+///
 /// "Next Recent Tab in All Spaces" (⌃⌥Tab, #467, not in Arc) lists every space's tabs in the same
 /// order. Picking another space's tab shows it, so it becomes the newest and the tab left behind
 /// the next newest: a second tap goes back to where it started.
@@ -45,7 +49,9 @@ public enum RecentTabOrder {
     /// `entries` in sidebar order (spaces in their order, each one's favorites, pinned, Today; a
     /// split's panes one after another). A tab listed twice (a favorite shared by several spaces,
     /// #154) counts once; cards shown at the same moment keep the sidebar's order.
-    public static func cards(_ entries: [Entry], current: UUID?) -> [Card] {
+    /// `since`: when this session began (#1576); a tab last active before it counts as never shown, except the tab on
+    /// screen, which always counts.
+    public static func cards(_ entries: [Entry], current: UUID?, since: Date? = nil) -> [Card] {
         var seen = Set<UUID>()
         var groups: [(key: UUID, split: Bool, panes: [UUID], newest: (id: UUID, at: Date)?)] = []
         var index: [UUID: Int] = [:]
@@ -57,7 +63,7 @@ public enum RecentTabOrder {
                 return groups.count - 1
             }()
             groups[i].panes.append(e.id)
-            if let at = e.lastActive, at > (groups[i].newest?.at ?? .distantPast) { groups[i].newest = (e.id, at) }
+            if let at = shown(e, current: current, since: since), at > (groups[i].newest?.at ?? .distantPast) { groups[i].newest = (e.id, at) }
         }
         let listed = groups.enumerated().compactMap { offset, g -> (offset: Int, at: Date, card: Card)? in
             guard let newest = g.newest else { return nil }
@@ -73,7 +79,15 @@ public enum RecentTabOrder {
     }
 
     /// The tabs the cards open, one per card.
-    public static func ordered(_ entries: [Entry], current: UUID?) -> [UUID] {
-        cards(entries, current: current).map(\.opens)
+    public static func ordered(_ entries: [Entry], current: UUID?, since: Date? = nil) -> [UUID] {
+        cards(entries, current: current, since: since).map(\.opens)
+    }
+
+    /// When `entry` was last shown, as the switcher counts it: nil before `since` (another session's), and never nil
+    /// for the tab on screen once a session is given.
+    private static func shown(_ entry: Entry, current: UUID?, since: Date?) -> Date? {
+        guard let since else { return entry.lastActive }
+        if entry.id == current { return entry.lastActive.flatMap { $0.isAtOrAfter(since) ? $0 : nil } ?? since }
+        return entry.lastActive.flatMap { $0.isAtOrAfter(since) ? $0 : nil }
     }
 }

@@ -101,7 +101,12 @@ public enum SidebarMerge {
         case (nil, nil, nil): return nil
         case (nil, let l?, nil): return l
         case (nil, nil, let r?): return r
-        case (nil, _?, let r?): return r
+        case (nil, let l?, let r?):
+            // Without a common bundle even Today has no base. Taking only its remote children
+            // left local tabs for the repair pass to append at the bottom in UUID order.
+            var m = r
+            m.children = mergeList(base: [], local: l.children, remote: r.children)
+            return m
         case (_?, nil, _): return nil
         case (_?, _, nil): return nil
         case (let b?, let l?, let r?):
@@ -180,24 +185,37 @@ public enum SidebarMerge {
         }
     }
 
-    /// An ordered list of ids (a folder's children, the space order): the other Mac's list, less
-    /// what was taken out here, plus what was added here, each after the item it follows here.
+    /// Opening or closing a tab on the other Mac shouldn't undo a drag here. Compare only the
+    /// rows that survived on both Macs. If both reordered them or there is no common bundle,
+    /// keep the other Mac's order of shared rows.
     public static func mergeList(base: [UUID], local: [UUID], remote: [UUID]) -> [UUID] {
         if local == base { return remote }
         if remote == base { return local }
-        let baseSet = Set(base), localSet = Set(local)
-        var result = remote.filter { !(baseSet.contains($0) && !localSet.contains($0)) }
-        var inResult = Set(result)
-        for (i, id) in local.enumerated() where !baseSet.contains(id) && !inResult.contains(id) {
-            if let before = local[..<i].last(where: { inResult.contains($0) }), let at = result.firstIndex(of: before) {
-                result.insert(id, at: at + 1)
-            } else {
-                result.insert(id, at: 0)
-            }
-            inResult.insert(id)
-        }
+        let shared = Set(local).intersection(remote)
+        let original = base.filter(shared.contains)
+        let surviving = Set(original)
+        let keepLocalOrder = original.count > 1
+            && remote.filter(surviving.contains) == original && local.filter(surviving.contains) != original
+
+        // Each run of new rows stays after the last shared row it followed, or at the top.
+        // Collect the runs in one pass since thousands of tabs can be missing from an older bundle.
+        let baseSet = Set(base)
+        var after: [UUID?: [UUID]] = [:]
         var seen = Set<UUID>()
-        return result.filter { seen.insert($0).inserted }
+        for list in [local, remote] {
+            var previous: UUID?
+            for id in list {
+                if shared.contains(id) { previous = id }
+                else if !baseSet.contains(id), seen.insert(id).inserted { after[previous, default: []].append(id) }
+            }
+        }
+        let order = keepLocalOrder ? local : remote
+        var result = after[nil] ?? []
+        for id in order where shared.contains(id) && seen.insert(id).inserted {
+            result.append(id)
+            if let added = after[id] { result += added }
+        }
+        return result
     }
 
     private static func table<T: Identifiable>(_ items: [T]) -> [UUID: T] where T.ID == UUID {
@@ -285,8 +303,7 @@ public struct SyncHistory: Codable, Equatable {
     }
 
     /// What to merge a bundle against: the newest of the bundles its writer had (`parentIDs`,
-    /// newest first) that this Mac has too. Nil, so the bundle is applied whole, for a bundle from
-    /// an older Cra or one written from bundles all gone from here.
+    /// newest first) that this Mac has too. With none in common, sync uses `SidebarMerge.mergeWithoutBase`.
     public func base(for manifest: SyncManifest) -> SidebarDocument? {
         baseEntry(for: manifest)?.document
     }

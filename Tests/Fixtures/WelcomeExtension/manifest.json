@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Cra Welcome Fixture",
+  "version": "1.0",
+  "description": "Made up for scripts/scenario.sh: opens its welcome page when Chromium says it was installed, as Dark Reader and Browsec do (GitHub #1558).",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqw2JP0k6ZxpamTihj8JdMYWptb53xCIEGlw33+U21+mR9oVW95QF8KXEXjETOnKSIixS41WUp2FIxCWr65nuCM8S0hwcjpuB1LN73q+zJMozTQxo/JaJyZWVQOdWseAKdLHrLQ/nmIMlBfCGPMPttLdwbLYpxm8tyu04VNsyJ9mxs1NdznZ0TM//O3zXotB/NQd4mB47ac9NT842Lwsw69eeUFzizw17x2UNQTJgT+yYTZNkWwas6iJeZpu9gHwjy7j3zvDsff7DA1Z3SpOO5CM+GGAMqYlIfoCr/xRBX5xY5pifM0PuSw8UahgQH38N7w0jeQh+ZKVLGOIT8chlmQIDAQAB",
+  "background": { "service_worker": "worker.js" }
+}

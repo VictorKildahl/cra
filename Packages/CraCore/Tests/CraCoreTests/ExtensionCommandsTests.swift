@@ -34,6 +34,27 @@ struct ExtensionCommandsTests {
         #expect(ExtensionCommands.binding(in: b, characters: ".", keyCode: 47, modifiers: Self.control) == nil)
     }
 
+    @Test(arguments: [
+        ("Ctrl+Shift+Comma", "<", 43, control, command),
+        ("Ctrl+Shift+Period", ">", 47, control, command),
+        ("Command+Shift+Comma", "<", 43, command, control),
+        ("MacCtrl+Shift+Period", ">", 47, control, command),
+    ])
+    func storedMacShortcutsDistinguishControlAndCommand(
+        accelerator: String, characters: String, keyCode: UInt16, matchingModifier: UInt, otherModifier: UInt
+    ) {
+        let pref = """
+            {"mac:\(accelerator)":{"command_name":"example-command","extension":"abcdefghijklmnopabcdefghijklmnop","global":false}}
+            """
+        let bindings = ExtensionCommands.bindings(prefJSON: pref)
+        let matching = ExtensionCommands.binding(in: bindings, characters: characters, keyCode: keyCode,
+                                                 modifiers: matchingModifier | Self.shift)
+        let other = ExtensionCommands.binding(in: bindings, characters: characters, keyCode: keyCode,
+                                              modifiers: otherModifier | Self.shift)
+        #expect(matching?.command == "example-command")
+        #expect(other == nil)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/701"))
     func theActionCommandsOpenThePopup() {
         #expect(ExtensionCommands.opensPopup("_execute_action"))

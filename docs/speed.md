@@ -259,6 +259,31 @@ the loop 6.7 times a second, and every wake woke the watchdog too), timer tolera
 instead of one more for a page that joins it, and making a new window's command bar, tab switcher, toast and find
 panels on first use (new window → first paint read 123–138 ms against 93–123).
 
+### Done 12 Dec 2026: a see-through window's shadow is drawn once
+
+The battery reports (#1068, #1402) came down to one cost, and it isn't Cra's own processes: macOS redraws the system
+shadow of a non-opaque window whenever anything else on the screen changes, and every space theme but the flat ones
+makes Cra's window non-opaque. Measured with WindowServer's `accumulatedGPUTime` (`ioreg -r -c AGXDeviceUserClient`)
+over 15 s, a 1700 × 1050 Cra window in front of another one playing a 120 fps animation: a see-through window with the
+system shadow kept WindowServer's GPU several times busier than an opaque window, Power saving mode (no shadow), or the
+drawn shadow. A test app with nothing but windows showed the same: the cost is a non-opaque window's system shadow, and
+a separate window holding a picture of the shadow costs nothing.
+
+So a see-through window's shadow is now that picture (`WindowShadow.kind`, `DrawnShadowLook`, `DrawnWindowShadow`): a
+click-through child window ordered right under the browser window, whose layer holds a nine-part image of the system's
+shadow, made once per look, corner radius and scale and stretched to the window. The window server only places it. Its
+two looks (key window and not) were fitted to captures of the system's, with continuous corners of
+`NSWindow._cornerRadius` (16 pt on macOS 26); the shadow is cut out under the window, so the see-through sidebar isn't
+darkened. Opaque windows, full screen and a live resize (where a picture would trail the window by a frame) keep the
+system's. `window-drawn-shadow.scenario` and its screen twin pin it.
+
+With the sidebar hidden and Cra in front, the floating sidebar sampled the pointer 30 times a second, most of an idle
+front window's wake-ups in the browser process, and a window-server query each. Now mouse events bring the moves in
+front as they already did behind (a local monitor, with Cra's own drags, and a global one), and the timer is a 4 Hz
+backstop for a window that moves under a still pointer; it looks at its full 30 Hz beat only while the pointer waits at
+the edge, where a resting pointer sends nothing (`inFrontEventsBringTheMoves`; #1229's wait still ends on its own
+timer).
+
 ### 3. Leave CEF (browser process, ~50 MB at 20 tabs; any Chromium version)
 
 Build Chrome's own framework with a thin Cra layer instead of CEF: one Chrome browser per profile

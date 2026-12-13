@@ -21,6 +21,9 @@ struct MCPCommandLineTests {
         #expect(open["windowless"] as? Bool == false)
         let read = try call(["page_read", "tabId=ABC", "offset=200"])
         #expect(read["offset"] as? Int == 200)
+        let scopedRead = try call(["page_read", "tabId=ABC", "selector=article[data-id=\"1\"]", "offset=40"])
+        #expect(scopedRead["selector"] as? String == "article[data-id=\"1\"]")
+        #expect(scopedRead["offset"] as? Int == 40)
         let click = try call(["page_click", "tabId=ABC", "x=10.5", "y=20"])
         #expect(click["x"] as? Double == 10.5)
         let upload = try call(["page_upload", "tabId=ABC", "ref=r1", "paths=/tmp/a.png,/tmp/b.png"])
@@ -57,6 +60,7 @@ struct MCPCommandLineTests {
         #expect(usage.hasPrefix("cra page_read\n"))
         // Required arguments first.
         #expect(usage.components(separatedBy: "\n").filter { $0.hasPrefix("  ") && $0.contains("=<") }.first == "  tabId=<string> (required)")
+        #expect(usage.contains("  selector=<string>"))
         #expect(MCPCommandLine.usage("page_wait").contains("state=<string: visible|hidden|attached|detached>"))
         #expect(MCPCommandLine.requests(for: .help).isEmpty)
     }
@@ -336,5 +340,22 @@ struct MCPCommandLineTests {
         #expect(!MCPCommandLineInstall.refreshesAtLaunch(testCopy: true, ownHome: false))
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: true, ownHome: true))
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: false, ownHome: false))
+    }
+
+    @Test func dragTargetRefArguments() throws {
+        let byRefs = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetRef=e-2"])
+        #expect(byRefs["tabId"] as? String == "ABC")
+        #expect(byRefs["ref"] as? String == "e-1")
+        #expect(byRefs["targetRef"] as? String == "e-2")
+        let mixed = try call(["page_drag", "tabId=ABC", "selector=#card", "targetRef=e-2"])
+        #expect(mixed["selector"] as? String == "#card")
+        #expect(mixed["targetRef"] as? String == "e-2")
+        let legacySelector = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetSelector=#drop"])
+        #expect(legacySelector["targetSelector"] as? String == "#drop")
+        let jsonForm = try call(["page_drag", #"{"tabId":"ABC","ref":"e-1","targetRef":"e-2"}"#])
+        #expect(jsonForm["targetRef"] as? String == "e-2")
+        let usage = MCPCommandLine.usage("page_drag")
+        #expect(usage.contains("targetRef=<string>") && usage.contains("targetSelector=<string>"))
+        #expect(failure(["page_drag", "tabId=ABC", "ref=e-1", "targetref=e-2"])?.contains("Did you mean targetRef?") == true)
     }
 }

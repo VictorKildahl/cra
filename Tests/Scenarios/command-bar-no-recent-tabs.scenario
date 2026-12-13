@@ -1,0 +1,10 @@
+# promise: #1563
+# Settings ▸ Advanced ▸ Command bar ▸ Recent tabs ▸ None (Discussions #1563, not in Arc, which lists five): an empty ⌘T is the field alone.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "commandBarRecentRows": 0}
+cra://open?url=${PAGE}?n=01
+cra://open?url=${PAGE}?n=02
+wait 3
+cra://commandbar
+wait 2
+cra://debug?commandBarShown=none
+expect-log command bar shown none: listed=0 first=0 inView= selected=0 height=0 sliding=0

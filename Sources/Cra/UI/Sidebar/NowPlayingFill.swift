@@ -39,7 +39,6 @@ final class NowPlayingFillView: NSView {
         wantsLayer = true
         autoresizingMask = [.width, .height]
         overlay.wantsLayer = true
-        overlay.autoresizingMask = [.width, .height]
         overlay.isHidden = true
         addSubview(overlay)
         NotificationCenter.default.addObserver(self, selector: #selector(reduceTransparencyChanged),
@@ -108,7 +107,8 @@ final class NowPlayingFillView: NSView {
         CATransaction.setDisableActions(true)
         for l in [capture, tint].compactMap({ $0 }) where l.frame != frame { l.frame = frame }
         CATransaction.commit()
-        // The material moves only once the card has outgrown it (a far wider sidebar), never as it opens or folds.
+        // The overlay and material move only once the card has outgrown them, never as it opens or folds.
+        if !bounds.isEmpty, !overlay.frame.contains(bounds) { overlay.frame = frame }
         if let material, !material.frame.contains(bounds) { material.frame = frame }
     }
 
@@ -173,9 +173,14 @@ final class NowPlayingFillView: NSView {
         return cover + " material=\(size(material.frame))"
     }
 
+    /// The glass overlay's size while shown, e.g. "612x833", or nil while hidden.
+    var overlaySizeReadout: String? {
+        guard !overlay.isHidden else { return nil }
+        return "\(Int(overlay.frame.width.rounded()))x\(Int(overlay.frame.height.rounded()))"
+    }
+
     override func layout() {
         super.layout()
-        if overlay.frame != bounds { overlay.frame = bounds }
         placeGround()
     }
 }

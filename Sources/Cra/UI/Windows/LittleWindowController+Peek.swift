@@ -64,7 +64,7 @@ extension LittleWindowController {
         if hasPage || isPopupHost { focusPage() } else { openCommandBar() }
         // The card waits, invisible at its place, for the link it grows out of (at most
         // PeekSource.wait); a close meanwhile ends it unseen (closePeekAnimated).
-        parent.peekSource(fromTab: tabID, reopenedAt: pointer) { [weak self] source in
+        parent.peekSource(fromTab: tabID, reopenedAt: pointer) { [weak self, parent] source in
             guard let self, let window = self.window, let controls = self.controls, self.openingPeek, !self.closingPeek else { return }
             self.peekSource = source
             let t = PeekTransition(over: pw, card: pw.convertFromScreen(window.frame), cardImage: PeekTransition.picture(of: self.shell),
@@ -72,7 +72,7 @@ extension LittleWindowController {
                                    source: source?.rect ?? pw.convertFromScreen(parent.peekArea()), sourceImage: source?.image)
             self.transition = t
             // Next turn, with the panel on its way to the screen.
-            DispatchQueue.main.async { [weak self, weak t] in
+            DispatchQueue.main.async { [weak self, weak t, weak parent] in
                 guard let self, let t, self.transition === t, !self.closingPeek else { return }
                 // A Peek gone by then (Expand, Add To Split, a close) never veils the page, nor
                 // one waiting on its tab.

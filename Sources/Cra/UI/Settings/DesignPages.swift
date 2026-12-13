@@ -73,6 +73,11 @@ struct DesignSidebarPage: View {
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
                 SettingsCardDivider()
+                // Not in Arc (Safari's bar): the sidebar takes the colour the toolbar takes from the page (PageTint).
+                SettingsSwitchRow("Sidebar follows the page",
+                                  detail: "The sidebar and the window around your pages take the color at the top of the page you’re on, like the toolbar, so the two read as one band, as in Safari. A new tab, or a page whose color isn’t known yet, keeps the space’s color.",
+                                  isOn: $store.settings.sidebarFollowsPage) { SettingsArt.sidebarFollowsPage }
+                SettingsCardDivider()
                 // GitHub #464, not in Arc: the window's layout in a mirror (SidebarSide).
                 SettingsSwitchRow("Sidebar on the right",
                                   detail: "The sidebar, with the window’s close, minimize and zoom buttons, sits on the right of the window. Hidden, it slides in from the right edge.",
@@ -240,6 +245,11 @@ struct DesignPagesPage: View {
                     SettingsSwitchRow("Hide the toolbar until you need it",
                                       detail: "The page takes the toolbar’s room. Move the pointer to the top of the page and the toolbar slides in over it.",
                                       isOn: $store.settings.autoHideToolbar) { SettingsArt.autoHideToolbar }
+                    SettingsCardDivider()
+                    // Not in Arc (#404): the same edge and strip, without the pause (ToolbarAutoHide.revealWait).
+                    SettingsSwitchRow("Show the toolbar without waiting",
+                                      detail: "With the toolbar hidden, it slides in as soon as the pointer reaches the top of the page, instead of after a short pause. Like the sidebar’s edge reveal.",
+                                      isOn: $store.settings.revealToolbarAtOnce) { SettingsArt.autoHideToolbar }
                 }
                 SettingsCardDivider()
                 // Discussion #751, not in Arc: Chromium darkens pages with no dark look of their own (DarkWebsites).
@@ -299,6 +309,9 @@ struct DesignCommandBarPage: View {
                                  trailing: {
                                      Picker("Recent tabs", selection: $store.settings.commandBarRecentRows) {
                                          ForEach(CommandBarRowWindow.recentRowChoices, id: \.self) { Text("\($0)").tag($0) }
+                                         // Discussions #1563, not in Arc: an empty ⌘T is the field alone.
+                                         Divider()
+                                         Text("None").tag(0)
                                      }
                                      .labelsHidden().fixedSize()
                                  })

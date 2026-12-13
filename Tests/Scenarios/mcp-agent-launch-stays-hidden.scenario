@@ -1,0 +1,10 @@
+# promise: #1570
+# A Cra an agent's bridge opened (CRA_LAUNCHED_BY_AGENT, opened with `open -g -j`) stays in the background: it used to
+# activate itself at the end of its launch like any Cra, and activating the hidden app unhid it, so its window was in
+# plain view while no agent had used it yet. Run in the foreground (CRA_TEST_BACKGROUND=0), as a real launch is: on a build
+# without the fix Cra makes itself the active app.
+env CRA_TEST_BACKGROUND=0
+env CRA_LAUNCHED_BY_AGENT=1
+expect-log launch: opened by an agent, left hidden in the background
+cra://debug?activations=launched
+expect-log activations launched: active=0

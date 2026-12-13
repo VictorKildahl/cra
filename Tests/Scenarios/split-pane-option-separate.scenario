@@ -1,0 +1,44 @@
+# promise: #1539
+# In an open Today split, holding ⌥ turns each pane's ✕ into Arc's separate button (a ↙ arrow into a window), and
+# letting go brings the ✕ back; a ⌥-click on it moves that page out of the split into a tab of its own instead of
+# archiving it (casey on the Cra Discord, 11 Dec 2026). The keys and the click go through the app's event queue,
+# as the keyboard's and the mouse's do. What the button is with ⌥ down is CraCore's (SidebarClose.splitPane).
+budget rss=900 stalls50=40
+# Auto-archive is off: the seeded Today tabs have a fixed date, and 12 hours later Cra would archive them at launch.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-27T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102"], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=left", "savedURL": "http://127.0.0.1/page.html?n=left", "savedTitle": "Left"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-27T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=right", "savedURL": "http://127.0.0.1/page.html?n=right", "savedTitle": "Right"}}}}]}
+
+wait 2
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000101
+expect-log click row: Left
+wait 1
+cra://debug?clickRow=B0000000-0000-0000-0000-000000000102&mods=524288
+wait 1.5
+cra://debug?split=made
+expect-log split made: panes=\S*n=left \| \S*n=right selected=\S*n=right
+# The pointer on the split: every pane of an open Today split has its ✕.
+cra://debug?splitPaneButtons=hover
+wait 0.6
+cra://debug?splitPaneButtons=plain
+expect-log split pane buttons plain: [^|]+ xmark \| [^|]+ xmark$
+# ⌥ down: Arc's separate button in each pane.
+cra://debug?flags=524288
+wait 0.4
+cra://debug?splitPaneButtons=option
+expect-log split pane buttons option: [^|]+ separate \| [^|]+ separate$
+# ⌥ up: the ✕ again.
+cra://debug?flags=0
+wait 0.4
+cra://debug?splitPaneButtons=released
+expect-log split pane buttons released: [^|]+ xmark \| [^|]+ xmark$
+# A ⌥-click on Right's button: Right leaves the split and stays in the sidebar, not archived; a split of one dissolves.
+cra://debug?flags=524288
+wait 0.4
+cra://debug?splitPaneButtons=press&press=2&mods=524288
+expect-log split pane buttons press: [^|]+ separate \| [^|]+ separate$
+wait 1.5
+cra://debug?flags=0
+cra://debug?split=after
+expect-log split after: panes=none
+cra://debug?rowCloses=after
+expect-log row closes after: \S*n=left .* \| \S*n=right

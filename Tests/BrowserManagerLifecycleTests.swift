@@ -371,6 +371,7 @@ enum BrowserManagerLifecycleTests {
         loadingTabCase()
         themeDataCase()
         keptLightCase()
+        keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
         boostAfterRedirectCase()
         await sleepCase("an unchanged idle page sleeps", shouldSleep: true) { _, _ in }
@@ -467,6 +468,7 @@ enum BrowserManagerLifecycleTests {
         await protectedVideoCase()
         closedVideoStateCase()
         await widevineFailureCase()
+        liveTabOpenerCase()
         await backgroundTabToastCase()
         backgroundTabsBelowCurrentCase()
         optionShiftClickInGroupCase()
@@ -1114,6 +1116,62 @@ enum BrowserManagerLifecycleTests {
         original.finishClose()
         expect(answer == .closed && manager.runtime(for: copy.id) != nil, "closing the original preserves the split copy")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func liveTabOpenerCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { manager.closeAll() }
+        let url = "https://example.test/same"
+        let source = store.createTab(url: url).id
+        let other = store.createTab(url: url).id
+        manager.show(source, focus: false)
+        let page = manager.runtime(for: source)!.browser
+        manager.show(other, focus: false)
+        let popup = manager.browser(page, popupHostForURL: url, inBackground: false)!
+        let child = manager.tabID(of: popup)!
+        let observer = Observer()
+        manager.delegate = observer
+        manager.browser(page, requestsNewTabWithURL: url, inBackground: true)
+        let link = observer.backgroundTabs.last!
+        func opener(_ id: UUID) -> UUID? {
+            manager.runtime(for: id)?.liveOpener(in: store, runtime: manager.runtime(for:))
+        }
+        expect(opener(child) == source, "the popup keeps its actual source even with identical URLs")
+        expect(opener(link) == source, "the background link keeps its page's source")
+        expect(opener(other) == nil, "an unrelated tab has no opener")
+        store.profilePaths[source] = "/tmp/other-profile"
+        expect(opener(child) == nil, "a profile change hides the relationship before the old page unloads")
+        store.profilePaths[source] = nil
+        let old = manager.runtime(for: source)!
+        old.discarded = true
+        expect(opener(link) == nil, "a discarded page cannot be a live source")
+        old.discarded = false
+        expect(opener(link) == nil, "reloading a discarded source cannot restore the relationship")
+        manager.browser(page, requestsNewTabWithURL: url, inBackground: true)
+        let fresh = observer.backgroundTabs.last!
+        expect(opener(fresh) == source, "a reloaded source can open new links")
+        let newLink = manager.runtime(for: fresh)!
+        newLink.discarded = true
+        newLink.discarded = false
+        expect(opener(fresh) == nil, "reloading a discarded child cannot restore the relationship")
+        manager.browser(page, requestsNewTabWithURL: url, inBackground: true)
+        let surviving = observer.backgroundTabs.last!
+        expect(opener(surviving) == source, "a new link still names its source before unload")
+        manager.unload(child)
+        manager.show(child, focus: false)
+        expect(opener(child) == nil, "restoring a page does not recreate its opener")
+        manager.unload(source)
+        manager.show(source, focus: false)
+        withExtendedLifetime(old) {
+            expect(opener(surviving) == nil, "a restored source is a different page even if the original still exists")
+        }
+        let secret = store.createTab(url: url).id
+        store.incognitoItems.insert(secret)
+        manager.show(secret, focus: false)
+        manager.browser(manager.runtime(for: secret)!.browser, requestsNewTabWithURL: url, inBackground: true)
+        expect(opener(observer.backgroundTabs.last!) == nil, "a private page is never a source")
     }
 
     // promise: #543
@@ -1796,6 +1854,23 @@ enum BrowserManagerLifecycleTests {
         store.settings.darkenWebsites = false
         manager.refreshKeptLight()
         expect(sheets(listed).count == 4 && !sheets(listed)[3].contains("only light"), "Dark websites off takes it off")
+        manager.closeAll()
+    }
+
+    @MainActor
+    private static func keptLightSkippedWhenEngineHandlesAdaptiveDarkCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        manager.engineHandlesAdaptiveDark = true
+        let listed = manager.ensureRuntime(for: store.createTab(url: "https://light.test/a").id)!
+        let sheets = { (rt: TabRuntime) in rt.browser.isolatedParams.filter { $0.contains("__craKeptLight") } }
+        store.settings.darkenWebsites = true
+        store.settings.keptLightHosts = ["light.test"]
+        manager.browser(listed.browser, didChangeCommittedLoad: true)
+        expect(sheets(listed).isEmpty, "engine-level adaptive dark injects no stylesheet into the page DOM")
+        expect(manager.keptLightHosts.isEmpty, "no page holds a kept-light stylesheet when the engine handles it")
+        manager.refreshKeptLight()
+        expect(sheets(listed).isEmpty, "refreshing still injects nothing")
         manager.closeAll()
     }
 

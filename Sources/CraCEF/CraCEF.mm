@@ -3607,6 +3607,7 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 + (NSInteger)websiteAppearance { return g_websiteAppearance; }
 // CEF's request-context preference is Cra's alone; only Cra's engine reports chrome://settings's Mode.
 + (void)setWebsiteAppearanceChangeHandler:(void (^)(NSInteger))handler {}
+// No setAdaptiveDarkMode: here (#1529): CEF doesn't answer to it, so DarkWebsitesSetting keeps CEF on the profile pref.
 + (void)setHttpsOnlyModeEnabled:(BOOL)enabled {
     if (enabled == g_httpsOnly) return;
     g_httpsOnly = enabled;
@@ -3771,6 +3772,9 @@ static void MarkProfileExitedCleanly(NSString* profileDir) {
 // CEF doesn't expose Chromium's password-field lock; cra://debug?secureInput= reads the system's on its own.
 + (BOOL)holdsSecureInput { return NO; }
 + (NSString*)pageHostBrowserViewReadout {
+  return @"no engine";
+}
++ (NSString*)pageHostPaintsActiveReadout {
   return @"no engine";
 }
 + (void)setPageHostBrowserViewsHidden:(BOOL)hidden {

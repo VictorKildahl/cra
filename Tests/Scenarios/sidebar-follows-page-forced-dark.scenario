@@ -1,0 +1,14 @@
+# Sidebar follows the page with View ▸ Appearance forced to Dark (#700) and the translucent sidebar: a white page put
+# white text on dark glass over its own white, unreadable (Aurélien's test, 12 Dec). The page's light or dark decides,
+# as it does for the toolbar beside it: pale glass and dark text. Switched off, the space takes the forced Dark again.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "sidebarFollowsPage": true, "translucentSidebar": true, "websiteAppearance": "dark", "darkenWebsites": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Periwinkle","emoji":"🫧","theme":{"colors":["#8389FF","#8389FF"],"intensity":1,"noise":0,"appearance":"light","vibrant":false,"solid":false},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-12-12T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-12-12T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://open?url=${ORIGIN}/toolbar-colour.html
+wait 4
+cra://debug?toolbarColor=light
+expect-log toolbar colour light: bar=F6F8FA$
+until-log cra://debug?themeShown=light Cra theme colour light: .* top=246/248/250$
+expect-log Cra theme shown light: .* shell=light sidebar=light .*material=glass-light
+cra://debug?sidebarFollowsPage=off
+until-log cra://debug?themeShown=off Cra theme colour off: .* top=131/137/255$
+expect-log Cra theme shown off: .* sidebar=dark .*material=glass-dark

@@ -25,6 +25,7 @@ public final class CraDownloadInfo { public init() {} }
 /// The runtime switches BrowserManager's helpers read.
 @MainActor
 public enum CraCEFRuntime {
+    public static func responds(to _: Selector) -> Bool { false }
     public static var hosting = true
     public static func chromeHosting() -> Bool { hosting }
     public static func supportsSparePages() -> Bool { hosting }
