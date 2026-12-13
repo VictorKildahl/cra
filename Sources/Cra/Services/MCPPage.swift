@@ -622,7 +622,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, offset: arguments["offset"] as? Int ?? 0)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -644,6 +644,7 @@ final class MCPPage {
             }
             return try MCPCDP.content(try await networkList(
                 writesOnly: arguments["writesOnly"] as? Bool == true,
+                failedOnly: arguments["failedOnly"] as? Bool == true,
                 resourceTypes: arguments["resourceTypes"] as? [String],
                 clear: arguments["clear"] as? Bool == true,
                 cdp: cdp
@@ -1413,8 +1414,8 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset)
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+        var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, offset: offset)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
@@ -1429,10 +1430,19 @@ final class MCPPage {
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
-    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
+        let rootBackend: Int?
+        if let rootRef {
+            guard let resolved = references.resolve(rootRef, document: document) else {
+                throw MCPCDP.Failure(message: MCPSnapshotSubtree.staleRootRefMessage)
+            }
+            rootBackend = resolved
+        } else {
+            rootBackend = nil
+        }
         let tree = try await cdp.call("Accessibility.getFullAXTree", ["frameId": frame["id"] ?? ""], timeout: 10)
         var trees: [[[String: Any]]] = [tree["nodes"] as? [[String: Any]] ?? []]
         // Same-site iframes render in this page's process, so their trees come from this session
@@ -1454,25 +1464,31 @@ final class MCPPage {
             } else { crossSite.insert(backend) }
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
+        let suppressedByTree = trees.map(MCPSnapshotSubtree.suppressedNodeIDs(in:))
+        let subtreeScope: MCPSnapshotSubtree.Scope?
+        if let rootBackend {
+            guard let resolved = MCPSnapshotSubtree.scope(
+                rootBackendNodeID: rootBackend,
+                trees: trees,
+                frameTrees: frameTrees,
+                suppressedByTree: suppressedByTree
+            ) else {
+                throw MCPCDP.Failure(message: MCPSnapshotSubtree.staleRootRefMessage)
+            }
+            subtreeScope = resolved
+        } else {
+            subtreeScope = nil
+        }
         var elements: [[String: Any]] = []
         var budget = MCPSnapshotBudget(offset: offset)
-        func emit(_ index: Int, depth: Int) throws {
+        func emit(_ index: Int, depth: Int, allowedNodeIDs: Set<String>? = nil) throws {
             let nodes = trees[index]
-            let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in
-                guard let id = node["nodeId"] as? String else { return nil }; return (id, node)
-            }, uniquingKeysWith: { first, _ in first })
-            var suppressed: Set<String> = []
-            var descendants: [String] = []
-            for node in nodes {
-                let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
-                let editable = (node["properties"] as? [[String: Any]] ?? []).contains { $0["name"] as? String == "editable" }
-                if editable || ["textbox", "searchbox", "combobox"].contains(role) { descendants += node["childIds"] as? [String] ?? [] }
-            }
-            while let id = descendants.popLast() {
-                if suppressed.insert(id).inserted { descendants += byID[id]?["childIds"] as? [String] ?? [] }
-            }
+            let suppressed = suppressedByTree[index]
             for node in nodes where node["ignored"] as? Bool != true {
                 if budget.cutoff != nil { return }
+                if let allowedNodeIDs {
+                    guard let id = node["nodeId"] as? String, allowedNodeIDs.contains(id) else { continue }
+                }
                 if let id = node["nodeId"] as? String, suppressed.contains(id) { continue }
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
                 if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
@@ -1496,14 +1512,22 @@ final class MCPPage {
                     guard budget.accept(rowBytes: rowBytes) else { return }
                     elements.append(row)
                 }
-                if let backend, let inner = frameTrees[backend] { try emit(inner, depth: depth + 1) }
+                if let backend, let inner = frameTrees[backend] { try emit(inner, depth: depth + 1, allowedNodeIDs: nil) }
             }
         }
-        try emit(0, depth: 0)
+        if let subtreeScope {
+            try emit(subtreeScope.treeIndex, depth: subtreeScope.depth, allowedNodeIDs: subtreeScope.allowedNodeIDs)
+        } else {
+            try emit(0, depth: 0)
+        }
         let after = try await cdp.frame()
         guard after["loaderId"] as? String == document else { throw MCPCDP.Failure(message: "Document changed during snapshot. Take a new snapshot.") }
+        let frameCount = subtreeScope.map {
+            MCPSnapshotSubtree.descendantFrameCount(scope: $0, trees: trees, frameTrees: frameTrees, suppressedByTree: suppressedByTree)
+        } ?? (trees.count - 1)
         var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": budget.cutoff != nil,
-                                     "frames": trees.count - 1, "contentTrust": "untrusted", "document": document]
+                                     "frames": frameCount, "contentTrust": "untrusted", "document": document]
+        if let rootRef { result["rootRef"] = rootRef }
         if let reason = budget.cutoff { result["truncatedBy"] = reason.rawValue }
         if let nextOffset = budget.nextOffset { result["nextOffset"] = nextOffset }
         if let hint = budget.hint { result["hint"] = hint }
@@ -1630,9 +1654,9 @@ final class MCPPage {
         networkLog.recordEvent(method: method, params: object)
     }
 
-    private func networkList(writesOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
+    private func networkList(writesOnly: Bool, failedOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {
         let started = try await enableNetworkCapture(cdp)
-        return networkLog.list(writesOnly: writesOnly, resourceTypes: resourceTypes, clear: clear,
+        return networkLog.list(writesOnly: writesOnly, failedOnly: failedOnly, resourceTypes: resourceTypes, clear: clear,
                                note: MCPNetworkLog.listNote(startedOnThisCall: started))
     }
 

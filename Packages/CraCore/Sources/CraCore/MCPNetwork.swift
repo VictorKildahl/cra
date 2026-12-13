@@ -136,6 +136,18 @@ public struct MCPNetworkLog: Sendable {
             !["GET", "HEAD", "OPTIONS"].contains(method.uppercased())
         }
 
+        public var isFailed: Bool {
+            switch state {
+            case .failed:
+                return true
+            case .answered:
+                guard let finalStatus = statuses.last else { return false }
+                return (400...599).contains(finalStatus)
+            case .pending, .canceled:
+                return false
+            }
+        }
+
         public var isNoBodyResponse: Bool {
             type.caseInsensitiveCompare("WebSocket") == .orderedSame
                 || currentMethod.uppercased() == "HEAD"
@@ -541,6 +553,7 @@ public struct MCPNetworkLog: Sendable {
 
     public mutating func list(
         writesOnly: Bool,
+        failedOnly: Bool = false,
         resourceTypes: [String]? = nil,
         clear: Bool,
         note: String?
@@ -552,6 +565,7 @@ public struct MCPNetworkLog: Sendable {
         }
         let matching = entries.filter { entry in
             (!writesOnly || entry.isWrite)
+                && (!failedOnly || entry.isFailed)
                 && (wantedTypes.map { $0.contains(entry.type.lowercased()) } ?? true)
         }
         var shown = matching.suffix(Self.listLimit).map { Self.describeListEntry($0, includeID: true) }

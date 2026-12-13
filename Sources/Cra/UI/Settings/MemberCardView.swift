@@ -101,10 +101,14 @@ private struct DefaultBrowserBanner: View {
 /// The card and Arc's three buttons under it: share it, save it as a picture, copy it. The card turns toward the
 /// pointer and lights its art there, as Arc's does (MemberCardTilt); the buttons and the picture they make stay flat.
 private struct MemberCardColumn: View {
+    @Environment(SidebarStore.self) private var store
     @State private var copied = false
+    @State private var showingNameEditor = false
 
     private var card: MemberCard {
-        MemberCard(fullName: NSFullUserName(), since: Self.joined, now: Date())
+        let c = MemberCard(fullName: store.settings.memberName ?? NSFullUserName(), since: Self.joined, now: Date())
+        MemberCardHover.shared.name = c.name
+        return c
     }
 
     /// The day Cra's data folder was made: the first time Cra ran on this Mac with this profile.
@@ -128,6 +132,14 @@ private struct MemberCardColumn: View {
                     .help("Save your card as a picture")
                 Button { copy(card) } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc") }
                     .help("Copy your card")
+                // Discussion #1585: a name of your own for the card, outside the card with the other actions.
+                Button { showingNameEditor = true } label: { Image(systemName: "pencil") }
+                    .help("Edit the name on your card")
+                    .popover(isPresented: $showingNameEditor) {
+                        MemberNameEditor(name: Binding(get: { store.settings.memberName },
+                                                       set: { store.settings.memberName = $0 }),
+                                         showing: $showingNameEditor)
+                    }
             }
             .buttonStyle(.plain)
             .font(.system(size: 16))
@@ -158,6 +170,44 @@ private struct MemberCardColumn: View {
         NSPasteboard.general.writeObjects([image])
         copied = true
         Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+    }
+}
+
+/// A small editor for the name on the card: Done trims it, "Reset" clears it, and an empty name
+/// means the macOS name too (Discussion #1585).
+private struct MemberNameEditor: View {
+    @Binding var name: String?
+    @Binding var showing: Bool
+    @State private var draft: String
+    private let macName = NSFullUserName()
+
+    init(name: Binding<String?>, showing: Binding<Bool>) {
+        self._name = name
+        self._showing = showing
+        _draft = State(initialValue: name.wrappedValue ?? "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Name on your card").font(.headline)
+            TextField("Full name", text: $draft, prompt: Text(macName))
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 240)
+            HStack {
+                Button("Reset") { name = nil; showing = false }
+                    .help("Use your macOS full name")
+                Spacer()
+                Button("Cancel") { showing = false }
+                Button("Done") {
+                    let trimmed = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                    name = trimmed.isEmpty ? nil : trimmed
+                    showing = false
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(16)
+        .frame(width: 280)
     }
 }
 
@@ -435,6 +485,8 @@ final class MemberCardHover {
     @ObservationIgnored var shown = MemberCardTilt.flat
     /// The share pictures MemberCardColumn.render drew since the last readout: none for a pointer move.
     @ObservationIgnored var pictures = 0
+    /// The name the card last drew, for the scenario readout (`cra://debug?memberCardName=`).
+    @ObservationIgnored var name = ""
 
     static func move(_ value: String) {
         let xy = value.split(separator: ",").compactMap { Double($0) }
