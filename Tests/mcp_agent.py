@@ -674,12 +674,22 @@ try:
             filtered_all = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50"))["elements"]
             filtered_tail = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", offset=5))["elements"]
             check("snapshot offset applies after query filter", [e["ref"] for e in filtered_tail] == [e["ref"] for e in filtered_all[5:]], (len(filtered_all), len(filtered_tail)))
+            capped = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", maxElements=5))
+            check("small maxElements applies after filtering and points to the first omitted match",
+                  capped["elements"] == filtered_all[:5] and capped["truncatedBy"] == "elements" and
+                  capped["nextOffset"] == 5 and "5 elements" in capped["hint"] and "offset=5" in capped["hint"], capped)
+            resumed = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", maxElements=5, offset=capped["nextOffset"]))
+            check("small maxElements preserves refs on continuation", resumed["elements"] == filtered_tail[:5], resumed)
+            exact = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", maxElements=len(filtered_all)))
+            check("exact maxElements boundary omits truncation metadata",
+                  len(exact["elements"]) == len(filtered_all) and exact["truncated"] is False and "nextOffset" not in exact and "truncatedBy" not in exact and "hint" not in exact, exact)
             js(large, "document.querySelectorAll('button').forEach((b, i) => { if (i >= 10) b.remove(); })")
             shrunk = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=600))
             check("dynamic shrink reports empty page with staleness hint",
                   shrunk["elements"] == [] and shrunk["truncated"] is False and "nextOffset" not in shrunk and "page changes" in shrunk.get("hint", ""), shrunk)
         value(client.tool("tab_close", tabId=large))
     check("invalid snapshot offset is rejected", all("error" in client.tool("page_snapshot", tabId=tab, offset=bad) for bad in (-1, 1.5, "1")))
+    check("invalid snapshot maxElements is rejected", all("error" in client.tool("page_snapshot", tabId=tab, maxElements=bad) for bad in (0, -1, 601, 1.5, True, "10")))
     iframe_idx = next(i for i, e in enumerate(elements) if e["role"] == "Iframe" and not e.get("crossSite"))
     after_iframe = value(client.tool("page_snapshot", tabId=tab, offset=iframe_idx + 1))["elements"]
     check("offset past iframe row still emits same-site iframe descendants with stable ref",
