@@ -503,10 +503,87 @@ final class MCPPage {
             if let ref = arguments["ref"] as? String { return try await readField(ref, cdp: cdp) }
             let before = try await cdp.frame()
             let offset = arguments["offset"] as? Int ?? 0
+            let selector = arguments["selector"] as? String
+            let selectorLiteral: String
+            if let selector {
+                let encoded = try JSONSerialization.data(withJSONObject: [selector])
+                selectorLiteral = String(decoding: encoded, as: UTF8.self)
+                    .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+                    .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+            } else {
+                selectorLiteral = "null"
+            }
             var value = try await cdp.inspect("""
             (() => {
               const cut = (s,n) => { let end=Math.min(s.length,n); if (end<s.length && /[\\uD800-\\uDBFF]/.test(s[end-1])) end--; return s.slice(0,end); };
-              const text = document.body?.innerText || '';
+              const selArg = \(selectorLiteral);
+              let text = '', links = [];
+              if (selArg === null) {
+                text = document.body?.innerText || '';
+                links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
+              } else {
+                const selector = selArg[0];
+                let matches;
+                try { matches = document.querySelectorAll(selector); }
+                catch { return {error:'Invalid CSS selector. Check the selector syntax and try again.'}; }
+                if (matches.length !== 1) return {error:'Selector must match exactly one element; found ' + matches.length + '.'};
+                const root = matches[0];
+                if (!(root instanceof HTMLElement) || !root.isConnected || root.ownerDocument !== document) {
+                  return {error:'Selector must match a renderable HTML container element in the main document.'};
+                }
+                if (!document.body || (root !== document.body && !document.body.contains(root))) {
+                  return {error:'Selector must match a renderable HTML container inside document.body.'};
+                }
+                const editableTags = new Set(['INPUT','TEXTAREA','SELECT','OPTION','OPTGROUP','DATALIST']);
+                const disallowed = new Set(['INPUT','TEXTAREA','SELECT','OPTION','OPTGROUP','DATALIST','HEAD','TITLE','BASE','LINK','META','STYLE','SCRIPT','NOSCRIPT','TEMPLATE','SLOT','IFRAME','FRAME','FRAMESET','OBJECT','EMBED','PORTAL','CANVAS','AUDIO','VIDEO','IMG','PICTURE','SOURCE','TRACK','AREA','MAP','PARAM','BR','HR','WBR','COL','COLGROUP']);
+                const isEditable = el => {
+                  if (!(el instanceof Element)) return false;
+                  if (editableTags.has((el.tagName || '').toUpperCase())) return true;
+                  if (el instanceof HTMLElement && el.isContentEditable) return true;
+                  if (el.hasAttribute('contenteditable')) {
+                    const v = (el.getAttribute('contenteditable') || '').trim().toLowerCase();
+                    if (v === '' || v === 'true' || v === 'plaintext-only') return true;
+                  }
+                  return false;
+                };
+                for (let p = root; p; p = p.parentElement) {
+                  if (isEditable(p)) return {error:'page_read with selector refuses editable fields and elements inside them. Use page_read with ref for touched text fields.'};
+                }
+                if (disallowed.has((root.tagName || '').toUpperCase())) {
+                  return {error:'Selector target <' + root.tagName.toLowerCase() + '> is not a readable HTML container.'};
+                }
+                const isRenderedVisible = el => {
+                  if (!(el instanceof HTMLElement) || !el.isConnected) return false;
+                  if (typeof el.checkVisibility === 'function' && !el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})) return false;
+                  for (let p = el; p; p = p.parentElement) {
+                    const s = getComputedStyle(p);
+                    if (s.display === 'none' || s.visibility !== 'visible' || Number(s.opacity) === 0 || s.contentVisibility === 'hidden') return false;
+                    if (p === el && s.display === 'contents') return false;
+                  }
+                  return true;
+                };
+                if (!isRenderedVisible(root)) return {error:'Selector target is hidden or not rendered.'};
+                const stack = [root];
+                if (root.shadowRoot) stack.push(root.shadowRoot);
+                while (stack.length) {
+                  const cur = stack.pop();
+                  for (let child = cur.firstElementChild; child; child = child.nextElementSibling) {
+                    if (isEditable(child)) return {error:'Selector target contains an editable field and cannot be read with selector.'};
+                    if (child.shadowRoot) stack.push(child.shadowRoot);
+                    stack.push(child);
+                  }
+                }
+                text = root.innerText || '';
+                const addLink = a => {
+                  if (links.length >= 50 || !(a instanceof HTMLAnchorElement) || !a.hasAttribute('href') || !isRenderedVisible(a)) return;
+                  links.push({text:cut(a.innerText,150),url:cut(a.href,1000)});
+                };
+                addLink(root);
+                for (const a of root.querySelectorAll('a[href]')) {
+                  if (links.length >= 50) break;
+                  addLink(a);
+                }
+              }
               let offset = \(offset);
               if (offset > 0 && /[\\uDC00-\\uDFFF]/.test(text[offset]) && /[\\uD800-\\uDBFF]/.test(text[offset-1])) offset++;
 
@@ -514,12 +591,13 @@ final class MCPPage {
               if (end < text.length && /[\\uD800-\\uDBFF]/.test(text[end-1])) end--;
               return {title:cut(document.title,500),url:location.href,text:text.slice(offset,end),
                 nextOffset:end<text.length?end:null,
-                links:Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)})),
+                links,
                 contentTrust:'untrusted'};
             })()
             """) as? [String: Any] ?? [:]
             let after = try await cdp.frame()
             guard before["loaderId"] as? String == after["loaderId"] as? String else { throw MCPCDP.Failure(message: "Document changed during read. Read again from offset zero.") }
+            if let error = value["error"] as? String { throw MCPCDP.Failure(message: error) }
             value["url"] = String((after["url"] as? String ?? browser.currentURL).prefix(4000))
             value["title"] = String(browser.currentTitle.prefix(500))
             return try MCPCDP.content(value)
@@ -623,7 +701,8 @@ final class MCPPage {
             }
             let level = arguments["level"] as? String ?? "all"
             let clear = arguments["clear"] as? Bool == true
-            let (payload, toRelease) = console.list(level: level, clear: clear, note: note)
+            let sinceId = (arguments["sinceId"] as? NSNumber)?.intValue
+            let (payload, toRelease) = console.list(level: level, clear: clear, sinceId: sinceId, note: note)
             releaseObjects(toRelease)
             return try MCPCDP.content(payload)
         case "page_pdf":

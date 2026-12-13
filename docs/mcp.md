@@ -204,7 +204,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
-| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; with `ref`, only text added since first touching a field |
+| `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `interactive` and `query` narrow it, and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
 | `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
@@ -220,9 +220,9 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `history_search` | Your history, newest first, only with **Let agents read your history** on (off by default) |
 | `tab_move`, `tab_update`, `folder_create` | Organize the sidebar (see above) |
 | `page_dialog` | Accept or dismiss an alert, confirm, prompt or Leave Site? |
-| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; pass `id` for full text, stack trace and deeper object details |
+| `page_console` | Console messages, uncaught exceptions and browser messages with one-level object previews; optional `sinceId` returns only newer retained entries; pass `id` for full text, stack trace and deeper object details |
 | `page_styles` | Computed styles, matched CSS cascade rules and optional `box` model geometry for an element (`ref` or `selector`) without running JavaScript in the page |
-| `page_drag`, `page_upload` | Native HTML or pointer drags, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
+| `page_drag`, `page_upload` | Native HTML or pointer drags from a main-document `ref`/`selector` to `targetRef`/`targetSelector`, or a stroke through screenshot points (`path`: a canvas, slider or map); choose files for a file input, or the file chooser a button opens |
 | `page_pdf` | Print to a new private PDF in the profile's `mcp-exports` folder |
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
@@ -258,6 +258,18 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+`page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
+to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
+its paginated `innerText` (keeping UTF-16 `offset`, `nextOffset`, truncation, and document-change
+checks) and up to 50 visible HTML links inside it (including the root element when it is an
+`<a href>`). Invalid selectors, zero or multiple matches, non-HTML/non-container targets, hidden
+or non-rendered roots (such as `display: none`, `display: contents`, `visibility: hidden`,
+`opacity: 0`, `content-visibility: hidden`, closed `<details>`, or unslotted shadow light DOM),
+editable fields, elements inside editable fields, and containers holding editable fields (`input`,
+`textarea`, `select`, or `contenteditable`) are refused rather than falling back to the whole
+page. Hidden links inside a matched container are skipped so `innerText` never degrades to
+`textContent`.
 
 `page_read` with `ref` reads only text added to a main-document textarea or plain-text
 contenteditable field since the agent first touched it in this tab's current document
@@ -503,10 +515,15 @@ ones stay for you or the agent. A download still running after 60 seconds closes
 from before) and returns up to the last 100 of 300 kept entries: `console.*` calls, uncaught
 exceptions and browser messages such as failed requests. Each entry carries a monotonic `id` and
 one-level previews for object arguments, plus `hasMore: true` when full text, nested properties or
-more stack frames are available. `level` narrows to warnings or errors; `clear=true` empties the
-buffer after reading.
+more stack frames are available. `level` narrows to warnings or errors; optional `sinceId`
+(non-negative integer) returns only retained entries with `id > sinceId`, combines with `level`,
+and leaves older entries in the buffer so they can still be expanded by `id`. Callers pass the
+highest `id` they have already seen; `sinceId` scopes only to this tab's current 300-entry capture
+buffer (not a lossless subscription: entries evicted before the next call are counted in `dropped`,
+and a new capture starts ids at 1). `clear=true` empties the buffer after reading and cannot be
+combined with `sinceId`.
 
-Pass `id` (without `level` or `clear`) to inspect one entry in full: text up to 20 KB, up to 25
+Pass `id` (without `level`, `clear` or `sinceId`) to inspect one entry in full: text up to 20 KB, up to 25
 stack frames (including uncaught exceptions, with raw URLs and 1-based line and column numbers; no
 source maps are fetched or resolved), and up to 3 levels of object properties while the tab stays
 on the same document. Properties are read through DevTools without running JavaScript in the page,
