@@ -30,6 +30,8 @@ bundle_id = info["CFBundleIdentifier"]
 folder = Path(tempfile.mkdtemp(prefix="cra-mcp-integration-", dir="/tmp"))
 profile = folder / "data"
 profile.mkdir()
+downloads_dir = folder / "downloads"
+downloads_dir.mkdir()
 (profile / "settings.json").write_text(json.dumps({"hasSeenImportPrompt": True, "toolbarDefaultMigrated": True}))
 commands = folder / "commands"
 commands.touch()
@@ -39,6 +41,13 @@ process = None
 clients = []
 checks = []
 seen_paths = set()
+download_hits = {}
+download_hits_lock = threading.Lock()
+slow_download_started = threading.Event()
+slow_download_release = threading.Event()
+slow_download_finished = threading.Event()
+other_tab_in_window = threading.Event()
+other_tab_release = threading.Event()
 
 def check(name, condition, detail=None):
     assert condition, name if detail is None else f"{name}: {detail}"
@@ -128,6 +137,193 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                 '<div id="red-box"></div><div id="hidden-box"></div><div id="zero-box"></div>'
                 '<div class="dup"></div><div class="dup"></div>'
             )
+        if self.path == "/read-selector":
+            many_links = (
+                '<a href="/hidden-before-1" style="display:none">Hidden Before 1</a>'
+                '<a href="/hidden-before-2" style="visibility:hidden">Hidden Before 2</a>'
+                '<a href="/hidden-before-3" style="opacity:0">Hidden Before 3</a>'
+                + '<a href="/item-0">' + ('x' * 149) + '🦊</a>'
+                + ''.join(f'<a href="/item-{i}">Item {i}</a>' for i in range(1, 60))
+            )
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Scoped read fixture</title>'
+                '<main>'
+                '<article id="target-article">'
+                '<h1>Scoped Article</h1>'
+                '<p>Visible paragraph text.</p>'
+                '<a href="/clean-link"><span style="display:none">HIDDEN_SPAN</span>Visible Link</a>'
+                '<div style="display:none">SECRET_DISPLAY_NONE<a href="/secret-dn">Secret DN</a></div>'
+                '<div style="visibility:hidden">SECRET_VIS_HIDDEN<a href="/secret-vh">Secret VH</a></div>'
+                '<div hidden>SECRET_ATTR_HIDDEN<a href="/secret-attr">Secret Attr</a></div>'
+                '<div style="content-visibility:hidden">SECRET_CV_HIDDEN<a href="/secret-cv">Secret CV</a></div>'
+                '<a href="/secret-op" style="opacity:0">Secret Op</a>'
+                '<a href="/secret-dc" style="display:contents"><span style="display:none">SECRET_DC</span>DC Link</a>'
+                '<details><summary>Summary Visible</summary><p id="root-closed-details">SECRET_DETAILS_BODY<a href="/secret-det">Secret Det</a></p></details>'
+                '<svg id="svg-box"><a id="svg-anchor" href="/secret-svg"><text>SVG Link</text></a></svg>'
+                '</article>'
+                '<section id="sibling-section"><p>SIBLING_ONLY_TEXT</p><a href="/sibling-link">Sibling Link</a></section>'
+                '<a id="root-link" href="/root-dest">Root Link Label</a>'
+                f'<section id="many-links">{many_links}</section>'
+                '<section id="emoji-long">' + ('a' * 19999) + '🦊' + ('b' * 500) + '</section>'
+                '<div class="dup-section">Dup 1</div><div class="dup-section">Dup 2</div>'
+                '<div id="root-display-none" style="display:none">SECRET_ROOT_DN<div id="root-ancestor-hidden">SECRET_ROOT_ANC</div></div>'
+                '<div id="root-attr-hidden" hidden>SECRET_ROOT_ATTR</div>'
+                '<div id="root-until-found" hidden="until-found">SECRET_ROOT_UF</div>'
+                '<div id="root-cv-hidden" style="content-visibility:hidden">SECRET_ROOT_CV</div>'
+                '<div id="root-display-contents" style="display:contents"><span style="display:none">SECRET_ROOT_DC</span>DC Text</div>'
+                '<div id="root-vis-hidden" style="visibility:hidden">SECRET_ROOT_VH</div>'
+                '<div id="root-opacity-zero" style="opacity:0">SECRET_ROOT_OP</div>'
+                '<div id="shadow-unslotted-host"><div id="root-unslotted">SECRET_ROOT_UNSLOTTED</div></div>'
+                '<div id="container-with-input"><p>Public</p><input id="secret-password" type="password" value="SECRET_FIELD_PW"><input id="secret-input" type="text" value="SECRET_FIELD_INPUT"></div>'
+                '<div id="container-with-textarea"><p>Public</p><textarea id="secret-textarea">SECRET_FIELD_TEXTAREA</textarea></div>'
+                '<div id="container-with-select"><p>Public</p><select id="secret-select"><option selected>SECRET_FIELD_SELECT</option></select></div>'
+                '<div id="container-with-ce"><p>Public</p><div id="secret-ce" contenteditable="true">SECRET_FIELD_CE <span id="secret-ce-child">SECRET_FIELD_CE_CHILD</span><span id="secret-ce-false" contenteditable="false">SECRET_FIELD_CE_FALSE</span><a href="/secret-ce-link">Secret CE Link</a></div></div>'
+                '<div id="container-with-shadow-input"><p>Public shadow</p></div>'
+                '<canvas id="empty-canvas" width="20" height="20"></canvas>'
+                '<iframe id="empty-frame" srcdoc="<p>Frame text</p>"></iframe>'
+                '</main>'
+                '<script>'
+                'document.getElementById("shadow-unslotted-host").attachShadow({mode:"open"}).innerHTML="<p>Shadow only</p>";'
+                'document.getElementById("container-with-shadow-input").attachShadow({mode:"open"}).innerHTML="<input type=password value=SECRET_FIELD_SHADOW>";'
+                '</script>'
+            )
+        if self.path == "/snapshot-viewport":
+            cross_src = f"http://localhost:{self.server.server_port}/snapshot-viewport-cross"
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Snapshot viewport fixture</title>'
+                '<style>'
+                'html,body{margin:0;padding:0}'
+                'body{width:2200px;height:2200px;position:relative}'
+                'button,input{box-sizing:border-box}'
+                '</style>'
+                '<button id="vp-top" style="position:absolute;left:20px;top:20px;width:140px;height:40px">Top Button</button>'
+                '<button id="vp-partial-right" style="position:absolute;left:780px;top:20px;width:80px;height:40px">Partial Right</button>'
+                '<button id="vp-partial-bottom" style="position:absolute;left:20px;top:480px;width:120px;height:60px">Partial Bottom</button>'
+                '<button id="vp-touch-right" style="position:absolute;left:800px;top:20px;width:80px;height:40px">Touch Right</button>'
+                '<button id="vp-touch-bottom" style="position:absolute;left:20px;top:500px;width:120px;height:40px">Touch Bottom</button>'
+                '<button id="vp-zero-w" aria-label="Zero Width" style="position:absolute;left:200px;top:20px;width:0;height:40px;padding:0;border:0"></button>'
+                '<button id="vp-zero-h" aria-label="Zero Height" style="position:absolute;left:250px;top:20px;width:80px;height:0;padding:0;border:0"></button>'
+                '<button id="vp-fixed" style="position:fixed;left:360px;top:10px;width:120px;height:36px">Fixed Action</button>'
+                '<button id="vp-fixed-off" style="position:fixed;left:360px;top:-100px;width:120px;height:36px">Offscreen Fixed</button>'
+                '<button id="vp-below" style="position:absolute;left:20px;top:1100px;width:140px;height:40px">Below Fold</button>'
+                '<button id="vp-far-right" style="position:absolute;left:1500px;top:20px;width:140px;height:40px">Far Right</button>'
+                '<button id="vp-transformed" style="position:absolute;left:500px;top:310px;width:120px;height:36px;transform:scale(1.1)">Transformed Button</button>'
+                '<input id="vp-secret-pw" type="password" aria-label="Secret Password" value="SECRET_VP_PW_123" data-secret="SECRET_VP_ATTR" style="position:absolute;left:20px;top:90px;width:140px;height:30px">'
+                '<input id="vp-secret-text" type="text" aria-label="Secret Text" value="SECRET_VP_TEXT_456" style="position:absolute;left:180px;top:90px;width:140px;height:30px">'
+                '<div id="vp-secret-ce" contenteditable="true" role="textbox" aria-label="Secret Editor" style="position:absolute;left:340px;top:90px;width:140px;height:30px">SECRET_VP_CE_789</div>'
+                '<div id="vp-clip" style="position:absolute;left:20px;top:150px;width:220px;height:80px;overflow:auto;border:1px solid #000">'
+                '<button id="vp-clip-in" style="display:block;height:30px">Clip Inside</button>'
+                '<div style="height:260px"></div>'
+                '<button id="vp-clip-out" style="display:block;height:30px">Clip Below</button>'
+                '</div>'
+                '<iframe id="vp-same-frame" title="Same Origin Frame" src="/snapshot-viewport-frame" style="position:absolute;left:260px;top:150px;width:220px;height:140px;border:4px solid #000"></iframe>'
+                '<iframe id="vp-offscreen-frame" title="Offscreen Same Frame" src="/snapshot-viewport-offscreen-frame" style="position:absolute;left:20px;top:1200px;width:220px;height:120px;border:0"></iframe>'
+                f'<iframe id="vp-cross-frame" title="Cross Site Frame" src="{cross_src}" style="position:absolute;left:500px;top:150px;width:220px;height:120px;border:0"></iframe>'
+            )
+        if self.path == "/snapshot-viewport-frame":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}body{height:700px;position:relative}</style>'
+                '<button id="frame-top" style="position:absolute;left:10px;top:10px;width:120px;height:32px">Frame Top Button</button>'
+                '<button id="frame-bottom" style="position:absolute;left:10px;top:400px;width:140px;height:32px">Frame Bottom Button</button>'
+                '<iframe id="vp-nested-frame" title="Nested Frame" src="/snapshot-viewport-nested" style="position:absolute;left:10px;top:60px;width:160px;height:60px;border:0"></iframe>'
+            )
+        if self.path == "/snapshot-viewport-nested":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}body{height:400px;position:relative}</style>'
+                '<button id="nested-vis" style="position:absolute;left:5px;top:5px;width:120px;height:30px">Nested Visible</button>'
+                '<button id="nested-off" style="position:absolute;left:5px;top:200px;width:120px;height:30px">Nested Offscreen</button>'
+            )
+        if self.path == "/snapshot-viewport-offscreen-frame":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}</style>'
+                '<button id="off-frame-btn" style="position:absolute;left:10px;top:10px;width:160px;height:32px">Offscreen Frame Button</button>'
+            )
+        if self.path == "/snapshot-viewport-cross":
+            page = (
+                '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0}</style>'
+                '<button id="cross-secret-btn">CROSS_SITE_SECRET_BTN</button>'
+            )
+        if self.path == "/snapshot-viewport-budget":
+            offscreen_buttons = "".join(
+                f'<button style="position:absolute;left:20px;top:{1000 + i * 40}px;width:140px;height:30px">Offscreen {i}</button>'
+                for i in range(650)
+            )
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Snapshot viewport budget fixture</title>'
+                '<style>html,body{margin:0;padding:0}body{height:30000px;position:relative}</style>'
+                + offscreen_buttons
+                + '<button style="position:absolute;left:20px;top:20px;width:160px;height:32px">Visible Match 1</button>'
+                + '<button style="position:absolute;left:20px;top:70px;width:160px;height:32px">Visible Match 2</button>'
+                + '<button style="position:absolute;left:20px;top:120px;width:160px;height:32px">Visible Match 3</button>'
+                + '<button style="position:absolute;left:20px;top:170px;width:160px;height:32px">Visible Other</button>'
+            )
+        if self.path == "/download-observe":
+            page = (
+                '<!doctype html><meta charset="utf-8"><title>Download observation fixture</title>'
+                '<style>a,button{display:block;margin:8px 0;padding:6px 12px}</style>'
+                '<a id="dl-once" href="/download/observed-once.txt">Download once</a>'
+                '<a id="dl-slow" href="/download/observed-slow.txt">Download slow</a>'
+                '<a id="dl-quiet" href="/download/observed-quiet.txt">Download quiet</a>'
+                '<a id="dl-batch" href="/download/observed-batch.txt">Download batch</a>'
+                '<a id="dl-cli" href="/download/observed-cli.txt">Download cli</a>'
+                '<a id="dl-hidden" href="/download/observed-hidden.txt">Download hidden</a>'
+                '<a id="dl-other" href="/download/observed-other.txt">Download other</a>'
+                '<button id="noop" type="button">No-op</button>'
+                '<button id="release-slow" type="button" onclick="fetch(\'/download/release-slow\')">Release slow</button>'
+                '<button id="wait-other" type="button" onclick="fetch(\'/download/wait-other\')">Wait other</button>'
+            )
+        if self.path in (
+            "/download/observed-once.txt",
+            "/download/observed-quiet.txt",
+            "/download/observed-batch.txt",
+            "/download/observed-cli.txt",
+            "/download/observed-hidden.txt",
+            "/download/observed-other.txt",
+        ):
+            name = self.path.rsplit("/", 1)[-1]
+            with download_hits_lock:
+                download_hits[self.path] = download_hits.get(self.path, 0) + 1
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            self.wfile.write(f"synthetic:{name}\n".encode())
+            return
+        if self.path == "/download/observed-slow.txt":
+            with download_hits_lock:
+                download_hits[self.path] = download_hits.get(self.path, 0) + 1
+            part1 = b"a" * 4096
+            part2 = b"b" * 4096
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Disposition", 'attachment; filename="observed-slow.txt"')
+            self.send_header("Content-Length", str(len(part1) + len(part2)))
+            self.end_headers()
+            self.wfile.write(part1)
+            self.wfile.flush()
+            slow_download_started.set()
+            slow_download_release.wait(timeout=15)
+            self.wfile.write(part2)
+            self.wfile.flush()
+            slow_download_finished.set()
+            return
+        if self.path == "/download/release-slow":
+            slow_download_release.set()
+            slow_download_finished.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"released")
+            return
+        if self.path == "/download/wait-other":
+            other_tab_in_window.set()
+            other_tab_release.wait(timeout=15)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"done")
+            return
         if self.path == "/download/sample.txt":
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -153,7 +349,8 @@ def command(value):
 def launch(enabled):
     global process
     # localhost is listed as a DRM service, so its pages open in WebKit as Spotify's and Netflix's do (ProtectedMediaSites).
-    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost")
+    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands),
+                       CRA_TEST_BACKGROUND="1", CRA_WEBKIT_HOSTS="localhost", CRA_TEST_DOWNLOADS_DIR=str(downloads_dir))
     process = subprocess.Popen([str(executable), "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
     marker = ("pid " + str(process.pid) + " reads commands from CRA_COMMAND_FILE").encode()
@@ -290,8 +487,20 @@ try:
     check("native fill replaces existing content", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "replacement")
     value(input_tool("page_fill", "#name", text=""))
     check("empty fill clears field", value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"] == "")
-    for selector in ["#missing", "button", "#disabled", "#hidden", "#covered", "#readonly", "#inert-field", "#transparent-field"]:
-        check("refuses unsafe target " + selector, input_tool("page_fill", selector, text="must not arrive")["result"]["isError"])
+    for selector, reason in [("#missing", "no_match"), ("button", "ambiguous_selector"),
+                             ("#disabled", "disabled"), ("#covered", "covered"), ("#readonly", "read_only"),
+                             ("#inert-field", "disabled"), ("#transparent-field", "not_visible")]:
+        refusal = input_tool("page_fill", selector, text="must not arrive")["result"]
+        outcome = refusal["structuredContent"]["input"]
+        check("target reason for " + selector, refusal["isError"] and outcome["reason"] == reason
+              and outcome["status"] == "not_dispatched" and not outcome["dispatchAttempted"], outcome)
+        if selector == "button":
+            count = value(evaluate(client, tab, "document.querySelectorAll('button').length"))["result"]["value"]
+            check("ambiguous selector reports only tags", outcome["matchCount"] == count
+                  and outcome["candidates"] == [{"tag": "button"}] * min(count, 5), outcome)
+        elif selector == "#missing":
+            check("missing selector has no candidates", outcome["matchCount"] == 0 and "candidates" not in outcome)
+    check("refuses hidden target", input_tool("page_fill", "#hidden", text="must not arrive")["result"]["isError"])
     check("rejects unsupported key", "error" in input_tool("page_press", "#name", key="F999"))
     check("rejects oversized text", "error" in input_tool("page_type", "#name", text="x" * 20001))
     value(input_tool("page_fill", "#multiline", text="first\nsecond"))
@@ -359,6 +568,21 @@ try:
     check("wait timeout is a tool error", client.tool("page_wait", {"tabId": tab, "selector": "#absent", "timeoutMs": 100})["result"]["isError"])
     value(client.tool("page_wait", {"tabId": tab, "selector": "#absent", "state": "detached"}))
     check("wait supports detached target", True)
+    for condition, requested in [("url", url + "/private-path"), ("text", "private-text"), ("selector", "#private-id")]:
+        timeout = client.tool("page_wait", {"tabId": tab, condition: requested, "timeoutMs": 0})["result"]
+        check("wait identifies unmet " + condition, timeout["isError"] and
+              timeout.get("structuredContent") == {"wait": {"unmet": condition}} and requested not in json.dumps(timeout), timeout)
+    timeout = client.tool("page_wait", {"tabId": tab, "text": "Ready to continue", "selector": "#delayed-status",
+                                        "state": "hidden", "timeoutMs": 100})["result"]
+    check("wait reports the unmet state of an existing selector", timeout["structuredContent"]["wait"]["unmet"] == "selector")
+    batch = client.tool("page_batch", {"tabId": tab, "steps": [
+        {"tool": "page_wait", "arguments": {"url": url + "/other", "text": "unmatched", "selector": "#absent", "timeoutMs": 0}},
+        {"tool": "page_click", "arguments": {"selector": "#go"}}
+    ]})["result"]
+    steps = batch["structuredContent"]["steps"]
+    check("batch keeps the first unmet wait condition and skips the click", batch["isError"] and
+          [step["status"] for step in steps] == ["failed", "not_run"] and
+          steps[0]["structuredContent"]["wait"]["unmet"] == "url", batch)
     shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     image_data = base64.b64decode(shot["content"][0]["data"])
     (folder / "screenshot.jpg").write_bytes(image_data)
@@ -421,6 +645,38 @@ try:
     check("display:none element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#hidden-box"})["result"]["isError"])
     check("zero-size element screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": "#zero-box"})["result"]["isError"])
     check("multi-match selector screenshot returns tool error", client.tool("page_screenshot", {"tabId": scrolled_tab, "selector": ".dup"})["result"]["isError"])
+    value(evaluate(client, scrolled_tab, """
+        document.body.insertAdjacentHTML('beforeend', `
+          <button id="next" style="position:fixed;inset:0 auto auto 0;width:100px;height:50px">
+            <span>Next</span></button>
+          <div id="mask" style="position:fixed;inset:0"></div>
+          <button id="far" style="position:absolute;top:9000px">Far</button>`);
+        window.clicks = 0; document.addEventListener('click', () => clicks++); true
+    """))
+    def wait_target(selector, state="actionable", timeout=0):
+        return client.tool("page_wait", {"tabId": scrolled_tab, "selector": selector, "state": state, "timeoutMs": timeout})
+    def wait_state():
+        return value(evaluate(client, scrolled_tab, "[scrollY, window.clicks, document.activeElement.tagName]"))["result"]["value"]
+    before_wait = wait_state()
+    value(wait_target("#next", "visible"))
+    check("covered button is not actionable", wait_target("#next")["result"]["isError"])
+    value(evaluate(client, scrolled_tab, "document.querySelector('#mask').style.pointerEvents = 'none'"))
+    value(wait_target("#next"))
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = true"))
+    check("visible disabled button is not actionable", wait_target("#next")["result"]["isError"])
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = false"))
+    check("actionable requires one match", wait_target("button")["result"]["isError"])
+    check("actionable does not reveal offscreen controls", wait_target("#far")["result"]["isError"])
+    value(wait_target("#next"))
+    value(evaluate(client, scrolled_tab, "document.querySelector('#next').disabled = true; setTimeout(() => document.querySelector('#next').disabled = false, 200)"))
+    value(wait_target("#next", timeout=3000))
+    for selector in ["#absent", "#hidden-box", "#zero-box"]:
+        check(selector + " has no actionable hit area", wait_target(selector)["result"]["isError"])
+    after_wait = wait_state()
+    check("waiting did not scroll, click or focus", before_wait == after_wait and before_wait[1] == 0,
+          (before_wait, after_wait))
+    value(client.tool("page_click", {"tabId": scrolled_tab, "selector": "#next"}))
+    check("explicit click after actionable wait fires once", wait_state()[1] == 1)
     value(client.tool("tab_close", {"tabId": scrolled_tab}))
     # Negative validation cases rejected at JSON-RPC parameter level (-32602).
     check("fullPage with selector rejected (-32602)", client.tool("page_screenshot", {"tabId": tab, "fullPage": True, "selector": "#go"}).get("error", {}).get("code") == -32602)
@@ -481,11 +737,92 @@ try:
     check("the user's tab stays on screen", next(t for t in tabs(client) if t["id"] == tab).get("active") is True)
     search = value(client.tool("tabs_search", {"query": "agent 1", "space": listed["space"], "section": "today"}))
     check("tabs_search finds a tab by URL with space and section filters", search["count"] == 1 and search["tabs"][0]["id"] == agent_tab)
+    check("tab_open has no source page", "openerTabId" not in listed)
+    value(client.tool("tab_show", {"tabId": agent_tab}))
+    value(client.tool("page_wait", {"tabId": agent_tab, "selector": "#next"}))
+    value(evaluate(client, agent_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/link-child'}); true"))
+    opened_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next"}))
+    child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/link-child"), None))
+    check("a new link tab names its live source", child.get("openerTabId") == agent_tab, child)
+    check("changes reports new child tab ID in observedChildTabIds",
+          isinstance(opened_click.get("changes"), dict) and opened_click["changes"].get("observedChildTabIds") == [child["id"]],
+          opened_click)
+    # Clicking again without opening a tab omits observedChildTabIds and does not re-report the older child.
+    value(evaluate(client, agent_tab, "(() => { const b = document.createElement('button'); b.id = 'plain-btn'; b.textContent = 'Plain'; document.body.appendChild(b); return true; })()"))
+    plain_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#plain-btn"}))
+    plain_changes = plain_click.get("changes")
+    check("older child is not re-reported and observedChildTabIds is omitted when none appeared",
+          not (isinstance(plain_changes, dict) and "observedChildTabIds" in plain_changes), plain_click)
+    # changes=false preserves no-changes semantics even when a new child tab opens.
+    value(evaluate(client, agent_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/link-child-quiet'}); true"))
+    quiet_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#next", "changes": False}))
+    quiet_child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/link-child-quiet"), None))
+    check("changes=false omits changes and observedChildTabIds", "changes" not in quiet_click, quiet_click)
+    value(client.tool("tab_close", {"tabId": quiet_child["id"]}))
+    # A delayed open on the same parent tab landing in the observation window is reported as co-occurring (not causal),
+    # while a tab opened concurrently elsewhere during the same window is excluded.
+    value(evaluate(client, agent_tab, """(() => {
+        const b = document.createElement('button'); b.id = 'slow-btn'; b.textContent = 'Slow';
+        b.onclick = () => {
+            setTimeout(() => window.open('/delayed-child', '_blank'), 80);
+            fetch('/slow-navigation');
+        };
+        document.body.appendChild(b);
+        return true;
+    })()"""))
+    concurrent_other = []
+    def open_other_during_window():
+        time.sleep(0.08)
+        other_client = Client()
+        try:
+            concurrent_other.append(value(other_client.tool("tab_open", {"url": url + "/next?other=1"}))["tabId"])
+        finally:
+            other_client.close()
+    other_thread = threading.Thread(target=open_other_during_window)
+    other_thread.start()
+    delayed_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#slow-btn"}))
+    other_thread.join(timeout=10)
+    check("concurrent unrelated tab opened", len(concurrent_other) == 1, concurrent_other)
+    other_tab = concurrent_other[0]
+    delayed_child = eventually(lambda: next((t for t in tabs(client) if t["url"] == url + "/delayed-child"), None))
+    delayed_ids = delayed_click["changes"].get("observedChildTabIds", []) if isinstance(delayed_click.get("changes"), dict) else []
+    check("co-occurring delayed child of same parent is observed while concurrent unrelated tab is excluded",
+          delayed_child["id"] in delayed_ids and other_tab not in delayed_ids and child["id"] not in delayed_ids,
+          {"observed": delayed_ids, "delayed": delayed_child["id"], "other": other_tab})
+    value(client.tool("tab_close", {"tabId": delayed_child["id"]}))
+    value(client.tool("tab_close", {"tabId": other_tab}))
+    # A child opened and closed before the changes window ends is not reported.
+    value(evaluate(client, agent_tab, """(() => {
+        const b = document.createElement('button'); b.id = 'close-child-btn'; b.textContent = 'Ephemeral';
+        b.onclick = () => {
+            const w = window.open('/ephemeral-child', '_blank');
+            setTimeout(() => { if (w) w.close(); }, 20);
+            fetch('/slow-navigation');
+        };
+        document.body.appendChild(b);
+        return true;
+    })()"""))
+    ephemeral_click = value(client.tool("page_click", {"tabId": agent_tab, "selector": "#close-child-btn"}))
+    ephemeral_changes = ephemeral_click.get("changes")
+    check("a child closed during the observation window is omitted",
+          not (isinstance(ephemeral_changes, dict) and "observedChildTabIds" in ephemeral_changes), ephemeral_click)
+    # A windowless parent never reports observedChildTabIds.
+    wl_tab = value(client.tool("tab_open", {"url": url + "/next?wl=1", "windowless": True}))["tabId"]
+    value(client.tool("page_wait", {"tabId": wl_tab, "selector": "#next"}))
+    value(evaluate(client, wl_tab, "Object.assign(document.querySelector('#next'), {target:'_blank', href:'/wl-child'}); true"))
+    wl_click = value(client.tool("page_click", {"tabId": wl_tab, "selector": "#next"}))
+    wl_changes = wl_click.get("changes")
+    check("windowless parent omits observedChildTabIds",
+          not (isinstance(wl_changes, dict) and "observedChildTabIds" in wl_changes), wl_click)
+    value(client.tool("tab_close", {"tabId": wl_tab}))
     # Today tabs close from any connection, like ⌘W.
     foreign = Client()
     value(foreign.tool("tab_close", {"tabId": agent_tab}))
     foreign.close()
     check("a today tab closes", agent_tab not in [t["id"] for t in tabs(client)])
+    remaining = next(t for t in tabs(client) if t["id"] == child["id"])
+    check("a closed source is omitted", "openerTabId" not in remaining, remaining)
+    value(client.tool("tab_close", {"tabId": child["id"]}))
     value(client.tool("tab_show", {"tabId": tab}))
     check("tab show restores existing tab", True)
     # Cancellation and ping share the same connection while the input operation is running.
@@ -502,6 +839,8 @@ try:
     assert select.select([client.proc.stdout], [], [], 10)[0]
     cancelled = json.loads(client.proc.stdout.readline())
     check("MCP cancellation returns partial-action error", cancelled["id"] == fill_id and cancelled["result"]["isError"])
+    check("cancelled typing may have reached the page", cancelled["result"]["structuredContent"]["input"] ==
+          {"status": "unknown", "dispatchAttempted": True, "code": "input_failed"})
     check("connection survives cancellation", client.call("ping")["result"] == {})
     check("MCP cancellation stops remaining input", 0 < len(value(evaluate(client, tab, "document.querySelector('#name').value"))["result"]["value"]) < 90)
     # A connection closing mid-gesture must stop typing and release the per-tab lease.
@@ -546,7 +885,9 @@ try:
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#same"}))
     value(client.tool("page_wait", {"tabId": tab, "url": url + "/#same"}))
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#same"}))
-    check("same-fragment no-op navigation has bounded wait", client.tool("page_wait", {"tabId": tab, "timeoutMs": 100})["result"]["isError"])
+    pending = client.tool("page_wait", {"tabId": tab, "timeoutMs": 100})["result"]
+    check("same-fragment no-op navigation has bounded wait", pending["isError"])
+    check("an uncommitted navigation is distinguished from the old page", pending["structuredContent"]["wait"]["unmet"] == "navigation", pending)
     value(client.tool("page_wait", {"tabId": tab, "url": url + "/#same"}))
     check("wait recovers after navigation never commits", True)
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#different"}))
@@ -571,6 +912,351 @@ try:
     check("page read ignores page-world JSON overrides", value(client.tool("page_read", {"tabId": tab}))["url"] == url + "/#different")
     value(client.tool("page_history", {"tabId": tab, "action": "reload"}))
     value(client.tool("page_wait", {"tabId": tab, "text": "MCP integration"}))
+    # Scoped page_read with selector: container text/links, root link, emoji pagination, 50-link cap, and strict refusals.
+    read_tab = value(client.tool("tab_open", {"url": url + "/read-selector"}))["tabId"]
+    eventually(lambda: any(t["id"] == read_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": read_tab, "url": url + "/read-selector"}))
+    default_read = value(client.tool("page_read", {"tabId": read_tab}))
+    check("default page_read without selector keeps whole-document behavior",
+          "Scoped Article" in default_read["text"] and "SIBLING_ONLY_TEXT" in default_read["text"]
+          and set(default_read) == {"title", "url", "text", "nextOffset", "links", "contentTrust"})
+    scoped = value(client.tool("page_read", {"tabId": read_tab, "selector": "#target-article"}))
+    scoped_json = json.dumps(scoped)
+    check("scoped page_read returns only container text and visible links without siblings or hidden content",
+          set(scoped) == {"title", "url", "text", "nextOffset", "links", "contentTrust"}
+          and scoped["contentTrust"] == "untrusted"
+          and "Scoped Article" in scoped["text"]
+          and "Visible paragraph text." in scoped["text"]
+          and "Summary Visible" in scoped["text"]
+          and "SIBLING_ONLY_TEXT" not in scoped_json
+          and "/sibling-link" not in scoped_json
+          and "SECRET_" not in scoped_json
+          and "HIDDEN_SPAN" not in scoped_json
+          and scoped["links"] == [{"text": "Visible Link", "url": url + "/clean-link"}],
+          scoped)
+    root_link = value(client.tool("page_read", {"tabId": read_tab, "selector": "#root-link"}))
+    check("scoped page_read includes root anchor element in links",
+          root_link["text"] == "Root Link Label"
+          and root_link["links"] == [{"text": "Root Link Label", "url": url + "/root-dest"}],
+          root_link)
+    many = value(client.tool("page_read", {"tabId": read_tab, "selector": "#many-links"}))
+    check("scoped page_read skips hidden links and caps visible links at 50 with safe truncation",
+          len(many["links"]) == 50
+          and many["links"][0] == {"text": "x" * 149, "url": url + "/item-0"}
+          and many["links"][-1] == {"text": "Item 49", "url": url + "/item-49"}
+          and all("/hidden-before" not in link["url"] for link in many["links"]),
+          {"count": len(many["links"]), "first": many["links"][0], "last": many["links"][-1]})
+    p1 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long"}))
+    p2 = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": p1["nextOffset"]}))
+    mid = value(client.tool("page_read", {"tabId": read_tab, "selector": "#emoji-long", "offset": 20000}))
+    check("scoped page_read paginates UTF-16 emoji boundary without splitting surrogates or leaking siblings",
+          p1["text"] == "a" * 19999 and p1["nextOffset"] == 19999
+          and p2["text"] == "🦊" + "b" * 500 and p2["nextOffset"] is None
+          and mid["text"] == "b" * 500 and mid["nextOffset"] is None
+          and "SIBLING_ONLY_TEXT" not in p1["text"] and "SIBLING_ONLY_TEXT" not in p2["text"],
+          {"p1_len": len(p1["text"]), "p1_next": p1["nextOffset"], "p2_prefix": p2["text"][:5], "mid_prefix": mid["text"][:5]})
+    for bad_sel in [
+        "[invalid", "   ", "#does-not-exist", ".dup-section",
+        "#svg-box", "#svg-anchor", "head", "script", "#empty-canvas", "#empty-frame",
+        "#root-display-none", "#root-ancestor-hidden", "#root-attr-hidden", "#root-until-found",
+        "#root-cv-hidden", "#root-display-contents", "#root-vis-hidden", "#root-opacity-zero",
+        "#root-closed-details", "#root-unslotted",
+        "#secret-password", "#secret-input", "#secret-textarea", "#secret-select",
+        "#secret-ce", "#secret-ce-child", "#secret-ce-false",
+        "#container-with-input", "#container-with-textarea", "#container-with-select",
+        "#container-with-ce", "#container-with-shadow-input",
+    ]:
+        bad_resp = client.tool("page_read", {"tabId": read_tab, "selector": bad_sel})
+        bad_text = json.dumps(bad_resp)
+        check("scoped page_read refuses " + bad_sel,
+              bad_resp.get("result", {}).get("isError") is True
+              and "SECRET_" not in bad_text
+              and "SIBLING_ONLY_TEXT" not in bad_text
+              and "Scoped Article" not in bad_text,
+              bad_resp)
+    check("page_read rejects ref combined with selector (-32602)",
+          client.tool("page_read", {"tabId": read_tab, "ref": "e-1", "selector": "#target-article"}).get("error", {}).get("code") == -32602)
+    check("page_read rejects empty selector (-32602)",
+          client.tool("page_read", {"tabId": read_tab, "selector": ""}).get("error", {}).get("code") == -32602)
+    batch_scoped = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_read", "arguments": {"selector": "#root-link"}}]})["result"]
+    check("page_batch supports scoped page_read",
+          not batch_scoped["isError"] and "Root Link Label" in batch_scoped["content"][0]["text"]
+          and "SIBLING_ONLY_TEXT" not in batch_scoped["content"][0]["text"],
+          batch_scoped)
+    batch_conflict = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_read", "arguments": {"ref": "e-1", "selector": "#root-link"}}]})["result"]
+    check("page_batch refuses page_read with both ref and selector",
+          batch_conflict["isError"] and "Give one target" in batch_conflict["content"][0]["text"],
+          batch_conflict)
+    cli_env = dict(os.environ, CRA_DATA_DIR=str(profile))
+    cli_scoped = subprocess.run([str(executable), "--cli", "--json", "page_read", f"tabId={read_tab}", "selector=#root-link"],
+                                env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_payload = json.loads(cli_scoped.stdout) if cli_scoped.stdout.strip() else {}
+    check("CLI page_read works with selector",
+          cli_scoped.returncode == 0 and cli_payload.get("ok") is True
+          and cli_payload.get("result", {}).get("text") == "Root Link Label"
+          and cli_payload.get("result", {}).get("links") == [{"text": "Root Link Label", "url": url + "/root-dest"}],
+          {"rc": cli_scoped.returncode, "out": cli_scoped.stdout, "err": cli_scoped.stderr})
+    # Compact page_snapshot on existing multi-row /read-selector (links, password, iframe, emoji).
+    def decode_compact(payload):
+        if payload.get("columns") != ["role", "name", "ref", "attrs"]: return None
+        rows = []
+        for row in payload.get("elements", []):
+            if not isinstance(row, list) or len(row) not in (3, 4) or not isinstance(row[0], str) or not isinstance(row[1], str) or (row[2] is not None and not isinstance(row[2], str)): return None
+            item = {"role": row[0], "name": row[1]}
+            if row[2] is not None: item["ref"] = row[2]
+            if len(row) == 4:
+                if not isinstance(row[3], dict) or not row[3]: return None
+                item.update(row[3])
+            rows.append(item)
+        return {**{k: v for k, v in payload.items() if k != "columns"}, "elements": rows}
+    def exact_equal(a, b):
+        if type(a) is not type(b): return False
+        if isinstance(a, dict): return a.keys() == b.keys() and all(exact_equal(a[k], b[k]) for k in a)
+        if isinstance(a, list): return len(a) == len(b) and all(exact_equal(x, y) for x, y in zip(a, b))
+        return a == b
+    value(evaluate(client, read_tab, "document.body.insertAdjacentHTML('beforeend','<button id=compact-act aria-expanded=false onclick=\"window.__cClick=(window.__cClick||0)+1\">Go &quot;x&quot; \\\\ 标题 🦊</button>'); true"))
+    value(client.tool("site_notes", {"site": url, "action": "set", "text": "Compact note"}))
+    try:
+        raw_def = client.tool("page_snapshot", {"tabId": read_tab})["result"]["content"][0]["text"]
+        raw_cmp = client.tool("page_snapshot", {"tabId": read_tab, "compact": True})["result"]["content"][0]["text"]
+        snap_def, snap_cmp = json.loads(raw_def), json.loads(raw_cmp)
+        snap_false = value(client.tool("page_snapshot", {"tabId": read_tab, "compact": False}))
+        def_bytes, cmp_bytes = len(raw_def.encode()), len(raw_cmp.encode())
+        check("default and compact=false omit columns and match", "columns" not in snap_def and "columns" not in snap_false and exact_equal(snap_def, snap_false))
+        check("compact snapshot decodes identically to default", exact_equal(decode_compact(snap_cmp), snap_def))
+        check("compact snapshot shrinks multi-row JSON bytes", len(snap_def["elements"]) >= 100 and cmp_bytes < def_bytes * 0.85, (def_bytes, cmp_bytes))
+        check("compact preserves no-ref, false state, escaped Unicode, frame, notes, trust, document and omits password",
+              any(r[0] == "StaticText" and r[2] is None and len(r) == 3 for r in snap_cmp["elements"])
+              and any(r[0] == "button" and '"' in r[1] and '\\' in r[1] and '标题' in r[1] and '🦊' in r[1] and len(r) == 4 and r[3].get("expanded") is False for r in snap_cmp["elements"])
+              and any(len(r) == 4 and r[3].get("frame") == 1 for r in snap_cmp["elements"])
+              and snap_cmp.get("notes", {}).get("text") == "Compact note"
+              and snap_cmp.get("contentTrust") == "untrusted" and snap_cmp.get("document") == snap_def.get("document")
+              and "SECRET_FIELD_PW" not in raw_def and "SECRET_FIELD_PW" not in raw_cmp)
+        for label, extra in [("interactive", {"interactive": True}), ("query", {"query": "Item 2"}), ("offset", {"interactive": True, "offset": 15})]:
+            check(f"compact matches default with {label}",
+                  exact_equal(decode_compact(value(client.tool("page_snapshot", {"tabId": read_tab, "compact": True, **extra}))),
+                              value(client.tool("page_snapshot", {"tabId": read_tab, **extra}))))
+        check("compact rejects non-boolean (-32602)", client.tool("page_snapshot", {"tabId": read_tab, "compact": "true"}).get("error", {}).get("code") == -32602)
+        batch_cmp = client.tool("page_batch", {"tabId": read_tab, "steps": [{"tool": "page_snapshot", "arguments": {"compact": True, "interactive": True, "offset": 5}}]})["result"]
+        check("page_batch supports compact page_snapshot",
+              not batch_cmp["isError"] and exact_equal(decode_compact(json.loads(batch_cmp["content"][0]["text"].removeprefix("1. page_snapshot: "))), value(client.tool("page_snapshot", {"tabId": read_tab, "interactive": True, "offset": 5}))))
+        act_ref = next(r[2] for r in snap_cmp["elements"] if r[0] == "button" and "标题" in r[1])
+        clicked = value(client.tool("page_click", {"tabId": read_tab, "ref": act_ref}))
+        check("real ref from compact snapshot clicks target", value(evaluate(client, read_tab, "window.__cClick"))["result"]["value"] == 1 and "changes" in clicked)
+    finally:
+        value(client.tool("site_notes", {"site": url, "action": "delete"}))
+        value(client.tool("tab_close", {"tabId": read_tab}))
+    vp_tab = value(client.tool("tab_open", {"url": url + "/snapshot-viewport", "windowless": True, "width": 800, "height": 500}))["tabId"]
+    value(client.tool("page_wait", {"tabId": vp_tab, "url": url + "/snapshot-viewport"}))
+    eventually(lambda: value(evaluate(client, vp_tab,
+        "Boolean(document.getElementById('vp-same-frame')?.contentDocument?.getElementById('vp-nested-frame')?.contentDocument?.getElementById('nested-vis'))"))["result"]["value"])
+    def snap_names(snap):
+        return {e["name"] for e in snap["elements"] if e.get("name")}
+    def snap_ref(snap, name):
+        return next(e["ref"] for e in snap["elements"] if e.get("name") == name)
+    full_vp = value(client.tool("page_snapshot", {"tabId": vp_tab}))
+    full_vp_false = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": False}))
+    check("page_snapshot default and viewport=false keep full-page behavior",
+          {"Top Button", "Below Fold", "Far Right", "Offscreen Frame Button", "Frame Bottom Button", "Nested Offscreen"}
+          <= snap_names(full_vp)
+          and snap_names(full_vp) == snap_names(full_vp_false))
+    top_ref_full = snap_ref(full_vp, "Top Button")
+    below_ref_full = snap_ref(full_vp, "Below Fold")
+    value(evaluate(client, vp_tab, "document.getElementById('vp-top').focus()"))
+    vp_initial = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_initial_names = snap_names(vp_initial)
+    vp_initial_json = json.dumps(vp_initial)
+    after_state = value(evaluate(client, vp_tab, "({x:window.scrollX,y:window.scrollY,active:document.activeElement?.id})"))["result"]["value"]
+    check("viewport snapshot does not scroll or change focus",
+          after_state == {"x": 0, "y": 0, "active": "vp-top"}, after_state)
+    check("viewport snapshot includes visible, partial, fixed, transformed, and same-origin/nested iframe targets",
+          {"Top Button", "Partial Right", "Partial Bottom", "Fixed Action", "Transformed Button",
+           "Clip Inside", "Clip Below", "Frame Top Button", "Nested Visible"} <= vp_initial_names,
+          sorted(vp_initial_names))
+    check("viewport snapshot excludes offscreen, touching-edge, zero-size, offscreen-fixed, and offscreen-iframe targets",
+          vp_initial_names.isdisjoint({"Touch Right", "Touch Bottom", "Zero Width", "Zero Height", "Offscreen Fixed",
+                                       "Below Fold", "Far Right", "Frame Bottom Button", "Nested Offscreen", "Offscreen Frame Button"}),
+          sorted(vp_initial_names))
+    check("viewport snapshot preserves cross-site iframe marker without leaking interior",
+          any(e.get("role") == "Iframe" and e.get("crossSite") for e in vp_initial["elements"])
+          and "CROSS_SITE_SECRET_BTN" not in vp_initial_json)
+    check("viewport snapshot preserves privacy for editable values and DOM attributes",
+          all(secret not in vp_initial_json for secret in ("SECRET_VP_PW_123", "SECRET_VP_TEXT_456", "SECRET_VP_CE_789", "SECRET_VP_ATTR"))
+          and all("value" not in e for e in vp_initial["elements"]))
+    check("viewport snapshot keeps stable ref with full snapshot",
+          snap_ref(vp_initial, "Top Button") == top_ref_full)
+    # Scroll inside nested overflow container: scrolled-above item moves out of main viewport; revealed item stays in.
+    value(evaluate(client, vp_tab, "document.getElementById('vp-clip').scrollTop = 260"))
+    vp_clip_scrolled = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("nested scroll container updates layout-box positions in viewport snapshot",
+          "Clip Below" in snap_names(vp_clip_scrolled) and "Clip Inside" not in snap_names(vp_clip_scrolled),
+          sorted(snap_names(vp_clip_scrolled)))
+    # Scroll inside same-origin iframe: Frame Bottom Button enters iframe viewport while Frame Top Button leaves.
+    value(evaluate(client, vp_tab, "document.getElementById('vp-same-frame').contentWindow.scrollTo(0, 360)"))
+    vp_frame_scrolled = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("same-origin iframe scroll updates viewport snapshot",
+          "Frame Bottom Button" in snap_names(vp_frame_scrolled)
+          and "Frame Top Button" not in snap_names(vp_frame_scrolled),
+          sorted(snap_names(vp_frame_scrolled)))
+    # Vertical scroll on main page: Below Fold, Offscreen Frame Button, and Fixed Action visible; Top Button gone; ref stays stable.
+    value(evaluate(client, vp_tab, "window.scrollTo(0, 1000)"))
+    vp_vscroll = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_vscroll_names = snap_names(vp_vscroll)
+    check("vertical scroll updates viewport snapshot and keeps fixed element and stable ref",
+          {"Below Fold", "Offscreen Frame Button", "Fixed Action"} <= vp_vscroll_names
+          and "Top Button" not in vp_vscroll_names
+          and snap_ref(vp_vscroll, "Below Fold") == below_ref_full,
+          sorted(vp_vscroll_names))
+    # Horizontal scroll: Far Right and Fixed Action visible; Top Button and Cross Site Frame excluded.
+    value(evaluate(client, vp_tab, "window.scrollTo(1400, 0)"))
+    vp_hscroll = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    vp_hscroll_names = snap_names(vp_hscroll)
+    check("horizontal scroll updates viewport snapshot and excludes offscreen cross-site iframe",
+          {"Far Right", "Fixed Action"} <= vp_hscroll_names
+          and "Top Button" not in vp_hscroll_names
+          and not any(e.get("crossSite") for e in vp_hscroll["elements"]),
+          sorted(vp_hscroll_names))
+    # Scroll back to top and check Retina DPR=2 alignment + ref stability.
+    value(evaluate(client, vp_tab, "window.scrollTo(0, 0)"))
+    value(client.tool("page_viewport", {"tabId": vp_tab, "deviceScaleFactor": 2}))
+    vp_retina = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True}))
+    check("viewport snapshot aligns with CSS pixels at deviceScaleFactor=2 and preserves refs",
+          {"Top Button", "Partial Right", "Fixed Action"} <= snap_names(vp_retina)
+          and "Below Fold" not in snap_names(vp_retina)
+          and "Far Right" not in snap_names(vp_retina)
+          and snap_ref(vp_retina, "Top Button") == top_ref_full,
+          sorted(snap_names(vp_retina)))
+    # Batch and CLI support viewport=true; invalid boolean is rejected.
+    batch_vp = client.tool("page_batch", {"tabId": vp_tab, "steps": [{"tool": "page_snapshot", "arguments": {"viewport": True, "interactive": True, "query": "Top Button"}}]})["result"]
+    check("page_batch supports page_snapshot viewport=true",
+          not batch_vp["isError"] and "Top Button" in batch_vp["content"][0]["text"] and "Below Fold" not in batch_vp["content"][0]["text"],
+          batch_vp)
+    check("page_snapshot rejects non-boolean viewport (-32602)",
+          client.tool("page_snapshot", {"tabId": vp_tab, "viewport": "true"}).get("error", {}).get("code") == -32602)
+    cli_vp = subprocess.run([str(executable), "--cli", "--json", "page_snapshot", f"tabId={tab}", "viewport=true", "interactive=true"],
+                            env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_vp_payload = json.loads(cli_vp.stdout) if cli_vp.stdout.strip() else {}
+    cli_vp_elements = cli_vp_payload.get("result", {}).get("elements", [])
+    check("CLI page_snapshot works with viewport=true",
+          cli_vp.returncode == 0 and cli_vp_payload.get("ok") is True and len(cli_vp_elements) > 0,
+          {"rc": cli_vp.returncode, "out": cli_vp.stdout, "err": cli_vp.stderr})
+    # Budget + query + offset: 650 offscreen buttons before 4 visible buttons.
+    value(client.tool("page_navigate", {"tabId": vp_tab, "url": url + "/snapshot-viewport-budget"}))
+    value(client.tool("page_wait", {"tabId": vp_tab, "url": url + "/snapshot-viewport-budget"}))
+    full_budget = value(client.tool("page_snapshot", {"tabId": vp_tab, "interactive": True}))
+    vp_budget = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True}))
+    vp_query = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True, "query": "Visible Match"}))
+    vp_offset = value(client.tool("page_snapshot", {"tabId": vp_tab, "viewport": True, "interactive": True, "query": "Visible Match", "offset": 1}))
+    check("viewport filters before budget, query, and offset",
+          full_budget["truncated"] is True
+          and vp_budget["truncated"] is False
+          and [e["name"] for e in vp_budget["elements"]] == ["Visible Match 1", "Visible Match 2", "Visible Match 3", "Visible Other"]
+          and [e["name"] for e in vp_query["elements"]] == ["Visible Match 1", "Visible Match 2", "Visible Match 3"]
+          and [e["name"] for e in vp_offset["elements"]] == ["Visible Match 2", "Visible Match 3"],
+          {"full_trunc": full_budget["truncated"], "vp": [e["name"] for e in vp_budget["elements"]],
+           "q": [e["name"] for e in vp_query["elements"]], "off": [e["name"] for e in vp_offset["elements"]]})
+    value(client.tool("tab_close", {"tabId": vp_tab}))
+    # Presence-only download observation on regular tabs (isolated CRA_TEST_DOWNLOADS_DIR, never ~/Downloads).
+    forbidden_download_keys = {"downloadId", "filename", "suggestedName", "path", "size", "bytes", "receivedBytes", "totalBytes"}
+    def observed_download_only(reply, filename):
+        ch = reply.get("changes")
+        if not isinstance(ch, dict) or ch.get("observedDownload") is not True:
+            return False
+        if forbidden_download_keys & set(ch):
+            return False
+        text = json.dumps(ch)
+        return filename not in text and str(downloads_dir) not in text
+
+    dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe"}))["tabId"]
+    eventually(lambda: any(t["id"] == dl_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": dl_tab, "url": url + "/download-observe"}))
+    dl_once = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-once"}))
+    eventually(lambda: (downloads_dir / "observed-once.txt").exists())
+    check("regular tab page_click reports presence-only observedDownload once in isolated folder",
+          observed_download_only(dl_once, "observed-once.txt")
+          and download_hits.get("/download/observed-once.txt") == 1,
+          {"reply": dl_once, "hits": dict(download_hits)})
+    slow_download_started.clear()
+    slow_download_release.clear()
+    slow_download_finished.clear()
+    dl_slow = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-slow"}))
+    check("in-progress download is observed on its first report",
+          observed_download_only(dl_slow, "observed-slow.txt")
+          and slow_download_started.is_set()
+          and download_hits.get("/download/observed-slow.txt") == 1,
+          {"reply": dl_slow, "hits": dict(download_hits)})
+    # #release-slow triggers /download/release-slow inside this click's changes window so the old download finishes in-window.
+    dl_after_slow = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#release-slow"}))
+    eventually(lambda: (downloads_dir / "observed-slow.txt").exists() and (downloads_dir / "observed-slow.txt").stat().st_size == 8192)
+    check("old download progress and completion do not repeat observedDownload",
+          slow_download_finished.is_set() and "observedDownload" not in json.dumps(dl_after_slow),
+          dl_after_slow)
+    # Deterministic unrelated-tab isolation: keep other_tab's changes window open while dl_tab downloads.
+    other_dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe"}))["tabId"]
+    eventually(lambda: any(t["id"] == other_dl_tab and t["loaded"] for t in tabs(client)))
+    value(client.tool("page_wait", {"tabId": other_dl_tab, "url": url + "/download-observe"}))
+    other_tab_in_window.clear()
+    other_tab_release.clear()
+    other_reply = {}
+    other_client = Client()
+    def click_other():
+        other_reply["value"] = value(other_client.tool("page_click", {"tabId": other_dl_tab, "selector": "#wait-other"}))
+    other_thread = threading.Thread(target=click_other, daemon=True)
+    other_thread.start()
+    assert other_tab_in_window.wait(timeout=10), "other tab click never entered changes window"
+    try:
+        dl_from_first = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-other"}))
+        eventually(lambda: (downloads_dir / "observed-other.txt").exists())
+    finally:
+        other_tab_release.set()
+    other_thread.join(timeout=10)
+    other_client.close()
+    check("download in another tab does not trigger observedDownload on an unrelated tab",
+          observed_download_only(dl_from_first, "observed-other.txt")
+          and "value" in other_reply
+          and "observedDownload" not in json.dumps(other_reply["value"])
+          and download_hits.get("/download/observed-other.txt") == 1,
+          {"dl_tab": dl_from_first, "other_tab": other_reply.get("value")})
+    value(client.tool("tab_close", {"tabId": other_dl_tab}))
+    dl_quiet = value(client.tool("page_click", {"tabId": dl_tab, "selector": "#dl-quiet", "changes": False}))
+    eventually(lambda: (downloads_dir / "observed-quiet.txt").exists())
+    check("changes=false omits observedDownload",
+          "changes" not in dl_quiet and "observedDownload" not in json.dumps(dl_quiet)
+          and download_hits.get("/download/observed-quiet.txt") == 1,
+          dl_quiet)
+    batch_dl = client.tool("page_batch", {"tabId": dl_tab, "steps": [
+        {"tool": "page_click", "arguments": {"selector": "#dl-batch"}},
+        {"tool": "page_click", "arguments": {"selector": "#noop"}},
+    ]})["result"]
+    eventually(lambda: (downloads_dir / "observed-batch.txt").exists())
+    batch_step1 = json.loads(batch_dl["content"][0]["text"].split(": ", 1)[1])
+    batch_step2 = json.loads(batch_dl["content"][1]["text"].split(": ", 1)[1])
+    check("page_batch reports observedDownload only on the step that triggered it",
+          not batch_dl["isError"]
+          and observed_download_only(batch_step1, "observed-batch.txt")
+          and "observedDownload" not in json.dumps(batch_step2)
+          and download_hits.get("/download/observed-batch.txt") == 1,
+          {"step1": batch_step1, "step2": batch_step2})
+    cli_dl = subprocess.run([str(executable), "--cli", "--json", "page_click", f"tabId={dl_tab}", "selector=#dl-cli"],
+                            env=cli_env, capture_output=True, text=True, timeout=20)
+    cli_dl_payload = json.loads(cli_dl.stdout) if cli_dl.stdout.strip() else {}
+    eventually(lambda: (downloads_dir / "observed-cli.txt").exists())
+    check("CLI page_click reports observedDownload",
+          cli_dl.returncode == 0 and cli_dl_payload.get("ok") is True
+          and observed_download_only(cli_dl_payload.get("result", {}), "observed-cli.txt")
+          and download_hits.get("/download/observed-cli.txt") == 1,
+          {"rc": cli_dl.returncode, "out": cli_dl.stdout, "err": cli_dl.stderr})
+    hidden_dl_tab = value(client.tool("tab_open", {"url": url + "/download-observe", "windowless": True}))["tabId"]
+    value(client.tool("page_wait", {"tabId": hidden_dl_tab, "url": url + "/download-observe"}))
+    hidden_click = value(client.tool("page_click", {"tabId": hidden_dl_tab, "selector": "#dl-hidden"}))
+    hidden_transfer = value(client.tool("page_download", {"tabId": hidden_dl_tab, "url": url + "/download/sample.txt"}))
+    check("windowless tab click and page_download never report observedDownload",
+          "observedDownload" not in json.dumps(hidden_click)
+          and "changes" not in hidden_transfer and "observedDownload" not in json.dumps(hidden_transfer)
+          and not (downloads_dir / "observed-hidden.txt").exists(),
+          {"click": hidden_click, "transfer": hidden_transfer})
+    value(client.tool("tab_close", {"tabId": hidden_dl_tab}))
+    value(client.tool("tab_close", {"tabId": dl_tab}))
     check("large result returns an explicit error", evaluate(client, tab, "'🦊'.repeat(100000)")["result"]["isError"])
     check("JS exception is a tool error", evaluate(client, tab, "throw new Error('fixture')")["result"]["isError"])
     check("forbidden navigation", client.tool("page_navigate", {"tabId": tab, "url": "file:///etc/passwd"})["result"]["isError"])
@@ -617,11 +1303,39 @@ try:
     client.close()
     client = Client()
     check("new client after timeout", client.call("ping")["result"] == {})
+    def cra_pids():
+        return set(subprocess.run(["pgrep", "-f", str(executable)], capture_output=True, text=True).stdout.split())
+
+    def doctor(*words, data_dir=profile):
+        env = dict(os.environ, CRA_DATA_DIR=str(data_dir))
+        env.pop("CRA_SESSION", None)
+        return subprocess.run([str(executable), "--cli", *words], env=env, capture_output=True, text=True, timeout=15)
+
     process.kill()
     process.wait(timeout=10)
     eventually(lambda: client.proc.poll() is not None)
     check("browser crash disconnects client", True)
+    pids_after_crash = cra_pids()
+    doc_stale = doctor("doctor", "--mcp")
+    check("doctor --mcp leaves stale socket untouched and never launches Cra",
+          doc_stale.returncode == 3 and not doc_stale.stdout and socket_path.exists()
+          and cra_pids() == pids_after_crash and str(profile) not in doc_stale.stderr
+          and ("disabled" in doc_stale.stderr or "not_running" in doc_stale.stderr), doc_stale)
     launch(True)
+    doc_live = doctor("doctor", "--mcp")
+    check("doctor --mcp passes preflight on running isolated Cra",
+          doc_live.returncode == 0 and "preflight_passed" in doc_live.stdout and not doc_live.stderr
+          and str(profile) not in doc_live.stdout and "reachable" not in doc_live.stdout.lower(), doc_live)
+    doc_live_json = doctor("--json", "doctor", "--mcp")
+    doc_live_payload = json.loads(doc_live_json.stdout)
+    check("--json doctor --mcp returns passive preflight envelope on running Cra",
+          doc_live_json.returncode == 0 and doc_live_payload["ok"] is True
+          and doc_live_payload["result"]["status"] == "preflight_passed"
+          and doc_live_payload["result"]["passiveOnly"] is True
+          and "live_connection" in doc_live_payload["result"]["notChecked"]
+          and "live_client_count" in doc_live_payload["result"]["notChecked"]
+          and "reachable" not in doc_live_payload["result"]
+          and str(profile) not in doc_live_json.stdout, doc_live_json)
     client = Client()
     check("restart recovers stale socket", client.call("ping")["result"] == {})
     client.close()
@@ -629,7 +1343,78 @@ try:
     check("clean shutdown removes socket", not socket_path.exists())
     launch(False)
     check("restart disabled stays unreachable", not socket_path.exists())
+    doc_off = doctor("doctor", "--mcp")
+    check("doctor --mcp reports disabled or no_socket when isolated Cra runs without MCP",
+          doc_off.returncode == 3 and not doc_off.stdout and str(profile) not in doc_off.stderr
+          and ("disabled" in doc_off.stderr or "no_socket" in doc_off.stderr), doc_off)
     quit_browser()
+
+    # Stopped-app passive doctor checks: never launches Cra, never creates CRA_DATA_DIR, never connects to fake endpoints.
+    pids_stopped = cra_pids()
+    missing_dir = folder / "never-created"
+    doc_missing = doctor("doctor", "--mcp", data_dir=missing_dir)
+    check("doctor --mcp does not launch Cra or create a missing CRA_DATA_DIR",
+          doc_missing.returncode == 3 and not missing_dir.exists() and cra_pids() == pids_stopped
+          and str(missing_dir) not in doc_missing.stderr, doc_missing)
+
+    fake_dir = folder / "fake-endpoint"
+    fake_dir.mkdir(mode=0o700)
+    secret_marker = "secret-agent-token-path"
+    (fake_dir / "mcp.json").write_text(json.dumps({
+        "allowsScripts": True, "approvesAgents": True,
+        "agents": [{"id": f"x|path:/Users/{secret_marker}/bin/tool", "name": "SecretTool", "via": "Term", "allowed": True, "decided": "2026-01-01T00:00:00Z"}]
+    }))
+    fake_sock = socket.socket(socket.AF_UNIX)
+    fake_sock.bind(str(fake_dir / "mcp.sock"))
+    fake_sock.listen(1)
+    fake_sock.setblocking(False)
+    try:
+        doc_fake = doctor("--json", "doctor", "--mcp", data_dir=fake_dir)
+        fake_payload = json.loads(doc_fake.stdout)
+        accepted_fake = False
+        try:
+            conn, _ = fake_sock.accept()
+            conn.close()
+            accepted_fake = True
+        except BlockingIOError:
+            pass
+        check("doctor --mcp makes zero connections to fake listener, keeps socket, and leaks no secrets",
+              doc_fake.returncode == 3 and fake_payload["ok"] is False and fake_payload["code"] == "unreachable"
+              and not accepted_fake and (fake_dir / "mcp.sock").exists() and cra_pids() == pids_stopped
+              and str(fake_dir) not in doc_fake.stdout and secret_marker not in doc_fake.stdout
+              and "approvesAgents" not in doc_fake.stdout, doc_fake)
+    finally:
+        fake_sock.close()
+        os.unlink(fake_dir / "mcp.sock")
+
+    (fake_dir / "mcp.sock").write_text("fake file")
+    doc_reg = doctor("doctor", "--mcp", data_dir=fake_dir)
+    check("doctor --mcp flags regular file at mcp.sock without touching it",
+          doc_reg.returncode == 3 and "invalid_endpoint" in doc_reg.stderr
+          and (fake_dir / "mcp.sock").read_text() == "fake file" and cra_pids() == pids_stopped, doc_reg)
+    os.unlink(fake_dir / "mcp.sock")
+
+    os.symlink("/tmp/other.sock", fake_dir / "mcp.sock")
+    doc_sym = doctor("doctor", "--mcp", data_dir=fake_dir)
+    check("doctor --mcp flags symlink at mcp.sock without touching it",
+          doc_sym.returncode == 3 and "invalid_endpoint" in doc_sym.stderr
+          and os.path.islink(fake_dir / "mcp.sock") and cra_pids() == pids_stopped, doc_sym)
+    os.unlink(fake_dir / "mcp.sock")
+
+    doc_long = doctor("doctor", "--mcp", data_dir="/tmp/" + "x" * 110)
+    check("doctor --mcp flags overlong CRA_DATA_DIR without launching Cra",
+          doc_long.returncode == 3 and "path_too_long" in doc_long.stderr
+          and "xxxxxxxxxx" not in doc_long.stderr and cra_pids() == pids_stopped, doc_long)
+
+    os.chmod(fake_dir, 0o777)
+    doc_perm = doctor("doctor", "--mcp", data_dir=fake_dir)
+    os.chmod(fake_dir, 0o700)
+    check("doctor --mcp flags world-writable data folder without launching Cra",
+          doc_perm.returncode == 3 and "permission_denied" in doc_perm.stderr and cra_pids() == pids_stopped, doc_perm)
+
+    doc_bad = doctor("--json", "doctor", "--bad", data_dir=missing_dir)
+    check("doctor rejects invalid arguments with exit 2 without launching Cra",
+          doc_bad.returncode == 2 and json.loads(doc_bad.stdout)["code"] == "usage" and cra_pids() == pids_stopped, doc_bad)
     (folder / "results.json").write_text(json.dumps(checks, indent=2))
     print("RESULTS " + str(folder / "results.json"), flush=True)
     if options.hold:
@@ -660,6 +1445,8 @@ except Exception:
         pass
     raise
 finally:
+    slow_download_release.set()
+    other_tab_release.set()
     for client in clients:
         if client.proc.poll() is None:
             client.proc.terminate()

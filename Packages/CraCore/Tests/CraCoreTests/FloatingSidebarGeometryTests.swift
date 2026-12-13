@@ -28,6 +28,13 @@ struct FloatingSidebarGeometryTests {
         #expect(!FloatingSidebarGeometry.mayReveal(sidebarShown: true, pageFullscreen: false))
     }
 
+    /// Capture (⇧⌘2) up over the page: a selection dragged to the edge leaves the hidden sidebar in.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1583"))
+    func captureKeepsThePointerFromBringingItOut() {
+        #expect(!FloatingSidebarGeometry.pointerMayReveal(capturing: true))
+        #expect(FloatingSidebarGeometry.pointerMayReveal(capturing: false))
+    }
+
     /// Arc 1.172.2, a 264 pt sidebar: out with the pointer 250 pt left of the window, not at 270,
     /// and a sidebar that is out leaves at 252–257.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/350"),

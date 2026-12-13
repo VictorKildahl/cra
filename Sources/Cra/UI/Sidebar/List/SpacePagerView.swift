@@ -15,6 +15,7 @@ final class SpacePagerView: NSView {
     private let favicons: FaviconCache
     private let strip = NSView()
     private var columns: [UUID: SpaceColumnView] = [:]
+    private var tintedFavorites: Set<UUID> = []
     /// The page the strip was placed at, and the width it was placed with.
     private var placedIndex = 0
     private var placedWidth: CGFloat = 0
@@ -153,6 +154,28 @@ final class SpacePagerView: NSView {
             guard shared, i == left || i == left + 1 else { column.holdFavorites(shift: 0, shown: true); continue }
             let dx = column.frame.minX + strip.frame.minX
             column.holdFavorites(shift: -dx, shown: i == Int(shown.rounded()))
+        }
+    }
+
+    var debugSharedFavoriteTint: String {
+        let fills = tintedFavorites.compactMap { columns[$0]?.debugFavoriteSwipeFill }.sorted()
+        return fills.isEmpty ? "rest" : fills.joined(separator: ",")
+    }
+
+    /// Both copies of a shared list use the same tint, so the handoff between them doesn't change the fill.
+    func followSharedFavoriteTint(from: Space, to: Space, palette: SpacePalette, target: SpacePalette,
+                                  progress: Double, settleVelocity: Double?) {
+        let moving = progress > 0 && from.id != to.id && from.favoritesContainerID == to.favoritesContainerID
+        let next: Set<UUID> = moving ? [from.id, to.id] : []
+        for id in tintedFavorites.subtracting(next) {
+            let landing = id == from.id
+            columns[id]?.setFavoriteSwipeTint(nil, settlingTo: landing ? palette : nil,
+                                              velocity: landing ? settleVelocity : nil)
+        }
+        tintedFavorites = next
+        if moving {
+            let tint = FavoriteSwipeTint(from: palette, to: target, progress: progress)
+            for id in next { columns[id]?.setFavoriteSwipeTint(tint) }
         }
     }
 

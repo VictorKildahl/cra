@@ -1,0 +1,100 @@
+# A ⌘-click on a long list scrolled away from where the new tab goes: the list scrolls as little as shows the whole new
+# row, and the page stays in front, as Arc 1.177 and Dia 1.61 do (measured 11 Dec 2026). The new tab is made behind the
+# page, so the selected row does not change, and the list scrolled only for a change of it: the new row came in about
+# 3,400 pt above what showed, and the click looked like it did nothing. One ⌘-click for each of Settings ▸ Links ▸
+# "Group links you ⌘-click" and Settings ▸ Tabs ▸ "Open folders on cards" off and on, then one with the new row in view,
+# which leaves the list where it is. The decision and the math are CraCore's (SidebarRevealTests).
+requires alone 100 pages, twice those of fifty-tabs, which failed beside two other Cras on GitHub's virtual Mac
+budget rss=1600 stalls50=160
+pace 0.3
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+
+cra://debug?windowSize=1200x800
+repeat 100 cra://open?url=${PAGE}?n=${i}x
+expect-log n=100x HTTP
+wait 3
+pace 0.5
+
+# Both off: the new tab goes to the top of Today, above the tab it came from.
+cra://debug?selectTab=n=100x
+wait 1
+cra://debug?listScroll=end
+wait 1
+cra://debug?listRow=n=100x&label=away1
+expect-log list row away1: top=-[0-9]+ moved=none origin=[1-9][0-9]+ end=yes
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=new1',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed new1'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed new1"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=new1 HTTP
+wait 1.5
+cra://debug?todayOrder=one
+expect-log today order one: \S+n=new1 \| \S+n=100x \| \S+n=99x
+cra://debug?listRow=n=new1&label=new1
+expect-log list row new1: top=-?0 moved=none origin=[0-9]+ end=no
+cra://debug?selectedTab=one
+expect-log selected tab one: \S+n=100x$
+
+# Open folders on cards on: the same.
+cra://debug?folderCardsOn=1
+wait 1
+cra://debug?selectTab=n=new1
+wait 1
+cra://debug?listScroll=end
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=new2',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed new2'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed new2"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=new2 HTTP
+wait 1.5
+cra://debug?listRow=n=new2&label=new2
+expect-log list row new2: top=-?0 moved=none origin=[0-9]+ end=no
+cra://debug?selectedTab=two
+expect-log selected tab two: \S+n=new1$
+
+# Group links you ⌘-click on, on cards: a group in the tab's place holds the tab and then the new one, whose row shows.
+cra://debug?groupCommandClickedLinksOn=1
+cra://debug?selectTab=n=new2
+wait 1
+cra://debug?listScroll=end
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=new3',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed new3'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed new3"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=new3 HTTP
+wait 1.5
+cra://debug?todayOrder=three
+expect-log today order three: Group 1\{\S+n=new2 , \S+n=new3\} \| \S+n=new1 \| \S+n=100x
+cra://debug?listRow=n=new3&label=new3
+expect-log list row new3: top=-?0 moved=none origin=[0-9]+ end=no
+cra://debug?selectedTab=three
+expect-log selected tab three: \S+n=new2$
+
+# The group in rows, Open folders on cards off: the new tab goes to the group's end, and its row shows.
+cra://debug?folderCardsOn=0
+wait 1
+cra://debug?listScroll=end
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=new4',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:10;background:pink',document.body.append(a),'placed new4'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed new4"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=new4 HTTP
+wait 1.5
+cra://debug?todayOrder=four
+expect-log today order four: Group 1\{\S+n=new2 , \S+n=new3 , \S+n=new4\} \| \S+n=new1
+cra://debug?listRow=n=new4&label=new4
+expect-log list row new4: top=-?0 moved=none origin=[0-9]+ end=no
+cra://debug?selectedTab=four
+expect-log selected tab four: \S+n=new2$
+
+# With the list at its top the new row shows already, and the list stays where it is.
+cra://debug?listScroll=top
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=new5',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:11;background:pink',document.body.append(a),'placed new5'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed new5"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=new5 HTTP
+wait 1.5
+cra://debug?listRow=n=new5&label=new5
+expect-log list row new5: top=[1-9][0-9]+ moved=none origin=0 end=no
+reject-log fault:

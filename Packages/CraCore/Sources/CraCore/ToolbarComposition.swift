@@ -35,6 +35,9 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// #1400) Arc's ← is 57 px wide beside the toggle and 50 px in the narrowest sidebar, 0.88 of it.
     public static let narrowNavigationGlyphPointSize: Double = 13.5
     public static let navigationGlyphWeight: GlyphWeight = .medium
+    /// The sidebar toggle stays regular beside the medium ← → ↻, in the bar and in the sidebar's header: already as heavy
+    /// as Arc's (Victor's eye, 9 Dec 2026, #1400), and kept when a heavier toggle was offered (#1597).
+    public static let toggleGlyphWeight: GlyphWeight = .regular
     /// A narrow sidebar's arrows are semibold, where its regular views keep them medium: bold read too heavy on them
     /// (Victor's eye, 9 Dec 2026, #1400). Its ••• take bold.
     public static let narrowNavigationGlyphWeight: GlyphWeight = .semibold

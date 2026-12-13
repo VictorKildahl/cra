@@ -308,6 +308,12 @@ public enum MobileBottomBar {
         return pageIsLight
     }
 
+    /// Incognito's black bar and drawer take the dark appearance. Over the tab row with no
+    /// drawer out, the floating buttons take the app's own appearance.
+    public static func darkAppearance(incognito: Bool, floats: Bool, drawerShowing: Bool) -> Bool {
+        incognito && (!floats || drawerShowing)
+    }
+
     public struct Frames: Equatable {
         public var bar: CGRect
         public var tabs: CGRect

@@ -4,11 +4,10 @@ import Foundation
 /// and battery stay readable while the page's text scrolls under them (#657, the reporter's screenshot
 /// of Arc Search: a purple site under a purple band). Cra's page ran up under a see-through status bar.
 public enum MobileStatusBand {
-    /// The band's colour, as hex: the page's theme-color, else the colour WebKit paints past the
-    /// page's edges (its underPageBackgroundColor, the page's own background). nil: no band.
+    /// The band's colour, as hex: what's over the page, else its theme-color or background. nil: no band.
     /// An incognito tab's band is the incognito bar's dark, whatever the page, with "Incognito" in it.
-    public static func fill(themeColor: String?, underPage: String?, incognito: Bool = false) -> String? {
-        incognito ? incognitoFill : themeColor ?? underPage
+    public static func fill(themeColor: String?, underPage: String?, incognito: Bool = false, over: String? = nil) -> String? {
+        incognito ? incognitoFill : over ?? themeColor ?? underPage
     }
 
     /// The incognito bar's near-black (`Palette.incognitoBar`).
@@ -50,11 +49,15 @@ public enum MobileStatusBand {
     }
 
     /// The status bar's text: true white, false black, nil the app's own (black in light mode,
-    /// white in dark). The new tab drawer grown out of the bar pushes the page back onto black,
-    /// so the text is white over it, whatever the page. The home screen (the first run, or no tab
+    /// white in dark).
+    /// The summary takes the app's own text.
+    /// The new tab drawer grown out of the bar pushes the page back onto black, so the text is white
+    /// over it, whatever the page. The home screen (the first run, or no tab
     /// picked) has no page to push back: it stays light or dark as it is, and its text with it
     /// (#1189). Otherwise the text reads on the band behind the status bar, if one shows.
-    public static func lightText(drawerFromBar: Bool, pageBehind: Bool, fill: String?) -> Bool? {
+    public static func lightText(drawerFromBar: Bool, pageBehind: Bool, fill: String?,
+                                 summaryShown: Bool = false) -> Bool? {
+        if summaryShown { return nil }
         if drawerFromBar, pageBehind { return true }
         return fill.map(lightContent(fill:))
     }

@@ -168,6 +168,14 @@ final class SidebarView: NSView {
     /// The palette drawn now; the theme-shown scenario hook reads it (#155).
     private(set) var palette: SpacePalette
     private var lastSpaceID: UUID?
+
+    var debugSharedFavoriteTint: String { pager.debugSharedFavoriteTint }
+
+    func followSharedFavoriteTint(from: Space, to: Space, palette: SpacePalette, target: SpacePalette,
+                                  progress: Double, settleVelocity: Double?) {
+        pager.followSharedFavoriteTint(from: from, to: to, palette: palette, target: target,
+                                        progress: progress, settleVelocity: settleVelocity)
+    }
     private var shownTheme: SpaceTheme?
     /// The player's colour setting and the glass it was drawn for (Ideas #366), to recolour it on a change.
     private var shownPlayerLook: (tint: NowPlayingTint, glass: Bool, reduceTransparency: Bool)?
@@ -570,6 +578,30 @@ final class SidebarView: NSView {
         }
     }
 
+    /// The tab list is clipped by the passing Library, but its toggle and the native window
+    /// buttons fade as one row above that clip. Only the native buttons return on the Library rail.
+    func followDockedLibraryControls(_ controls: CraWindow.DockedLibraryControls?) {
+        guard let toggle = topBar.sidebarToggleButton else { return }
+        guard let controls, !ui.windowFullscreen, !(window is FloatingSidebarPanel) else {
+            if toggle.superview !== topBar { topBar.addSubview(toggle) }
+            toggle.alphaValue = 1
+            toggle.isHidden = false
+            topBar.needsLayout = true
+            return
+        }
+        // Keep the real button but put it above the content mask only for this transition.
+        // SidebarView routes clicks to the Library or itself while that transition is active.
+        if toggle.superview !== self { addSubview(toggle, positioned: .above, relativeTo: libraryHost) }
+        toggle.frame = topBar.sidebarToggleFrame(toggle).offsetBy(dx: controls.outgoingToggleShift ?? 0, dy: 0)
+        toggle.alphaValue = controls.outgoingToggleShift == nil ? 0 : controls.opacity
+        toggle.isHidden = toggle.alphaValue == 0
+    }
+
+    var debugLibraryToggle: String {
+        guard let toggle = topBar.sidebarToggleButton else { return "none" }
+        return toggle.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", toggle.alphaValue)
+    }
+
     /// Clips the tab list's layer past the Library's edge while a swipe moves the Library over it.
     private var recedeMask: CALayer?
 
@@ -634,6 +666,7 @@ final class SidebarView: NSView {
         let b = tabs.bounds
         let th = topBar.preferredHeight
         topBar.frame = NSRect(x: 0, y: 0, width: b.width, height: th)
+        if let controls = (window as? CraWindow)?.dockedLibraryControls { followDockedLibraryControls(controls) }
         // Arc's list viewport ends 50 pt above the window bottom; the dock sits centred in that band.
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: 10, y: b.height - 6 - dockH, width: b.width - 20, height: dockH)
@@ -837,6 +870,7 @@ final class SidebarTopBarView: NSView {
         CGFloat(narrow ? ToolbarComposition.narrowNavigationGlyphPointSize : ToolbarComposition.navigationGlyphPointSize)
     }
     private var navWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
+    private var toggleWeight: NSFont.Weight { ToolbarComposition.toggleGlyphWeight.nsWeight }
     /// The narrow header's arrows are semibold and its ••• bold.
     private var narrowNavWeight: NSFont.Weight { ToolbarComposition.narrowNavigationGlyphWeight.nsWeight }
     private var narrowMoreWeight: NSFont.Weight { ToolbarComposition.narrowMoreGlyphWeight.nsWeight }
@@ -872,8 +906,8 @@ final class SidebarTopBarView: NSView {
             p.dismiss()
         }
         let toggle = narrowWidth
-            ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, active: active) { [weak self] in self?.actions.toggleSidebar() }
-            : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, active: active) { [weak self] in self?.actions.toggleSidebar() }
+            ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
+            : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 15.5, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
         var shown = narrow ? [] : [toggle]
         if narrow {
             shown.append(button("nback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 28, height: 28, iconSize: navIconSize(narrow: true), weight: narrowNavWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
@@ -965,6 +999,19 @@ final class SidebarTopBarView: NSView {
         if wasCompact != compact || wasHeight != preferredHeight { superview?.superview?.needsLayout = true }
     }
 
+    var sidebarToggleButton: SidebarGlyphButton? { toggleShown ? rowButtons.first : nil }
+
+    func sidebarToggleFrame(_ toggle: SidebarGlyphButton) -> NSRect {
+        // With no traffic lights in fullscreen, the toggle occupies their spot.
+        let afterLights: CGFloat = fullscreen ? 13 : 79
+        // Leave 2 pt before the navigation buttons when they are also in the header.
+        let x = (compact || devNav) && !narrow
+            ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
+            : afterLights
+        let size = toggle.size.width
+        return NSRect(x: x, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
+    }
+
     override func layout() {
         super.layout()
         let w = bounds.width
@@ -975,13 +1022,8 @@ final class SidebarTopBarView: NSView {
         // floating panel draws stand-in lights.
         // It moves left to stay 2 pt clear of ← when the sidebar is just wide enough for both.
         // Every glyph in the row is centred on the lights, as in Arc (#876: Cra drew them 1 pt higher).
-        let lights = !fullscreen
         let nav = toggleShown ? Array(rowButtons.dropFirst()) : rowButtons
-        let afterLights: CGFloat = lights ? 6 + 71 + 2 : 13
-        if toggleShown, let t = rowButtons.first {
-            let size = t.size.width
-            t.frame = NSRect(x: afterLights, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
-        }
+        if let t = sidebarToggleButton, t.superview === self { t.frame = sidebarToggleFrame(t) }
         // A narrow sidebar, docked or floating, sets ← → ••• 4 pt from the edge (#1400, #1472).
         if narrow {
             for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
@@ -1008,10 +1050,6 @@ final class SidebarTopBarView: NSView {
                 x -= b.size.width
                 b.frame = NSRect(x: x, y: y + (28 - b.size.height) / 2, width: b.size.width, height: b.size.height)
             }
-        }
-        // The toggle steps left to stay 2 pt clear of ← (Arc, #287).
-        if toggleShown, compact || devNav, !narrow, let t = rowButtons.first {
-            t.frame.origin.x = SidebarHeaderLayout.toggleX(width: Double(w), afterLights: afterLights, developer: devNav)
         }
     }
 
@@ -1363,12 +1401,22 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             l.add(a, forKey: "slide1492")
         }
         slidesRunning += 1
-        pillLayer.masksToBounds = true
+        // The field clips to its own rounded edge with a mask, not masksToBounds: once masksToBounds has been on and off,
+        // AppKit draws the field's rounded fill without antialiasing (jagged corners in the url-pill snapshot, 12 Dec).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let clip = CALayer()
+        clip.frame = pillLayer.bounds
+        clip.cornerRadius = pillLayer.cornerRadius
+        clip.cornerCurve = pillLayer.cornerCurve
+        clip.backgroundColor = NSColor.black.cgColor
+        pillLayer.mask = clip
+        CATransaction.commit()
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
             guard let self else { return }
             self.slidesRunning -= 1
-            if self.slidesRunning == 0 { self.layer?.masksToBounds = false }
+            if self.slidesRunning == 0 { self.layer?.mask = nil }
         }
         slide(labelLayer, from: dx, to: 0)
         if !glass.isHidden { slide(glass, from: dx, to: 0) }

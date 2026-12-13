@@ -31,16 +31,30 @@ final class SystemIntegration {
         }
     }
 
+    /// How often each look ran since launch, for cra://debug?systemLooks (#1584).
+    @ObservationIgnored private(set) var looks = (browser: 0, dock: 0, loginItem: 0)
+
     func refresh() {
+        refreshDefaultBrowser()
+        looks.dock += 1
+        let docked = Dock.contains(bundleID: Bundle.main.bundleIdentifier ?? "", in: Dock.persistentApps())
+        if isInDock != docked { isInDock = docked }
+        looks.loginItem += 1
+        let login = SMAppService.mainApp.status == .enabled
+        if launchesAtLogin != login { launchesAtLogin = login }
+    }
+
+    /// Only which app opens web links: what the Cra menu's Set as Default Browser row needs each time the menu opens.
+    /// The menu ran the whole `refresh`, and the login item's status is a round trip to macOS's background task
+    /// service, which can keep the main thread waiting: the Cra menu took about three seconds to open on a 2019
+    /// MacBook Pro with macOS 15 (#1584).
+    func refreshDefaultBrowser() {
+        looks.browser += 1
         let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)
         let isCra = handler.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
         if isDefaultBrowser != isCra { isDefaultBrowser = isCra }
         let other = isCra ? nil : handler
         if defaultBrowserURL != other { defaultBrowserURL = other }
-        let docked = Dock.contains(bundleID: Bundle.main.bundleIdentifier ?? "", in: Dock.persistentApps())
-        if isInDock != docked { isInDock = docked }
-        let login = SMAppService.mainApp.status == .enabled
-        if launchesAtLogin != login { launchesAtLogin = login }
     }
 
     /// Asks macOS to make Cra the default browser; the system shows its own

@@ -25,6 +25,8 @@ final class FloatingSidebarController {
     /// Nothing may send the sidebar away on its own (requestAutomaticHide): a folder's preview beside it
     /// still belongs to it, or the window has no tab (SidebarPresentation.mayRetract, GitHub #483).
     var staysShown: () -> Bool = { false }
+    /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (#1583).
+    var capturing: () -> Bool = { false }
     /// Settings ▸ General ▸ "Floating sidebar outline" (#1277): whether the panel draws its edge line at all.
     var outline: () -> Bool = { true }
     /// Out whatever the pointer does, for a scenario on screen (cra://debug?floatingSidebar=hold), where
@@ -151,10 +153,12 @@ final class FloatingSidebarController {
     /// Reduce transparency changes the panel's lift (GitHub #156).
     private var displayOptions: NSObjectProtocol?
 
-    /// Chromium's child windows cover the shell, so its tracking areas miss some moves.
-    /// In front, sample the pointer on a timer. In the background,
-    /// mouse events start the wait, and a timer runs only until that wait is over.
-    /// A continuous 30 Hz timer was most of the run loop's background wake-ups (#136).
+    /// Chromium's child windows cover the shell, so its tracking areas miss some moves: the app's mouse events
+    /// (a local monitor, and a global one for the pointer over other apps' windows) bring each move instead. A
+    /// timer looks 30 times a second only while the pointer waits at the edge, where a resting pointer sends
+    /// nothing. In front a slow one goes on as a backstop, for a window that moves under a still pointer.
+    /// A continuous 30 Hz timer was most of the run loop's background wake-ups (#136), and in front, with the
+    /// sidebar hidden, most of the browser process's wake-ups (#1068).
     func install() {
         guard activation.isEmpty else { return }
         let center = NotificationCenter.default
@@ -229,11 +233,15 @@ final class FloatingSidebarController {
     private func refreshPointerTracking() {
         guard !activation.isEmpty else { return }
         let needsPointer = isShown || sidebarHidden()
-        setPolling(needsPointer && (appActive || waitingAtEdge))
-        setBackgroundMonitoring(needsPointer && !appActive)
+        setPolling(needsPointer && (appActive || waitingAtEdge), every: waitingAtEdge ? Self.edgePoll : Self.backstopPoll)
+        setPointerMonitoring(needsPointer)
     }
 
-    private func setBackgroundMonitoring(_ on: Bool) {
+    /// The timer's beat while the pointer waits at the edge, and in front otherwise, where events bring the moves.
+    static let edgePoll: TimeInterval = 1.0 / 30
+    static let backstopPoll: TimeInterval = 1.0 / 4
+
+    private func setPointerMonitoring(_ on: Bool) {
         if !on {
             backgroundMonitors.forEach(NSEvent.removeMonitor)
             backgroundMonitors.removeAll()
@@ -248,7 +256,9 @@ final class FloatingSidebarController {
         }) {
             backgroundMonitors.append(monitor)
         }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+        // Cra's own drags too (a selection pulled to the edge), which the 30 Hz timer used to see in front.
+        let local = mask.union([.leftMouseDragged, .rightMouseDragged, .otherMouseDragged])
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: local, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.pointerMoved() }
             return event
         }) {
@@ -256,20 +266,24 @@ final class FloatingSidebarController {
         }
     }
 
-    private func setPolling(_ on: Bool) {
-        guard on != (poll != nil) else { return }
+    private func setPolling(_ on: Bool, every interval: TimeInterval) {
+        guard on != (poll != nil) || (on && poll?.timeInterval != interval) else { return }
         poll?.invalidate()
         poll = nil
         guard on else { return }
         // Fired on the main run loop, so no hop to the main actor: one wake-up per tick, not two.
-        poll = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+        poll = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pointerMoved() }
         }
-        poll?.tolerance = 0.01
+        poll?.tolerance = min(0.01, interval / 4)
     }
 
     /// Whether the timer is sampling the pointer.
     var isPolling: Bool { poll != nil }
+    /// The timer's beat, nil while it is off.
+    var pollInterval: TimeInterval? { poll?.timeInterval }
+    /// Whether mouse events bring the pointer's moves.
+    var isMonitoringPointer: Bool { !backgroundMonitors.isEmpty }
 
     /// The anchored sidebar was shown or hidden, or a page entered or left full screen.
     func sidebarVisibilityChanged() { refreshPointerTracking() }
@@ -329,6 +343,7 @@ final class FloatingSidebarController {
     func pointerSample(at p: CGPoint, isOverWindow: @autoclosure () -> Bool = true) {
         guard isShown || sidebarHidden() else { return }
         if !isShown, pointerStillThere(p) { return }
+        if !isShown, !pointerMayReveal() { return }
         if !isShown {
             let t = now()
             let focused = isKey
@@ -382,8 +397,17 @@ final class FloatingSidebarController {
     /// The shell saw the pointer move in the strip: a sample toward the same wait as the poll's, so a
     /// moving pointer can't skip it (#293).
     func edgeHovered() {
-        guard !isShown, sidebarHidden(), isKey, !pointerStillThere(pointerInShell) else { return }
+        guard !isShown, sidebarHidden(), isKey, !pointerStillThere(pointerInShell), pointerMayReveal() else { return }
         edgeSample(inStrip: true)
+    }
+
+    /// Whether the pointer may bring the sidebar out now; while it may not, a wait at the edge starts over (#1583).
+    private func pointerMayReveal() -> Bool {
+        if FloatingSidebarGeometry.pointerMayReveal(capturing: capturing()) { return true }
+        dwell.reset()
+        offEdge.reset()
+        if staged { unstage() }
+        return false
     }
 
     /// The sidebar went away with no move of the pointer (a swipe out of the Library, ⇧⌘L or Esc out of a

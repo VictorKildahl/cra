@@ -241,6 +241,12 @@ extension AppDelegate {
             CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0)")
             return true
         }
+        // Insert through the live AppKit editor and read it before a queued view update can hide a gap.
+        if let input = dict["commandBarEdit"], let editor = main.commandPanel.firstResponder as? NSTextView {
+            editor.insertText(input, replacementRange: editor.selectedRange())
+            CraLog.note("command bar edit: query=\(main.commandBar.query.debugDescription) field=\(editor.string.debugDescription) suffix=\(editor.selectedRange().length)")
+            return true
+        }
         if let label = dict["commandBarField"] {
             CraLog.note("command bar field \(label): \(main.commandBar.previewText ?? main.commandBar.query)")
             return true
@@ -375,6 +381,12 @@ extension AppDelegate {
             }
             return true
         }
+        // systemLooks=<label> (#1584): how often the default browser, the Dock and the login item were looked up.
+        if let label = dict["systemLooks"] {
+            let looks = SystemIntegration.shared.looks
+            CraLog.note("system looks \(label): browser=\(looks.browser) dock=\(looks.dock) loginItem=\(looks.loginItem)")
+            return true
+        }
         if let title = dict["menuRows"] {
             let menu = NSApp.mainMenu?.items.first { $0.title == title }?.submenu
             if let menu { menu.delegate?.menuNeedsUpdate?(menu) }
@@ -442,6 +454,9 @@ extension AppDelegate {
         // its Settings looked for; hostBrowserViewHidden=1|0 takes it away (and back), as on the Mac where Clear
         // browsing data's Cancel crashed Cra 0.1.50 (crash-clear-browsing-data-cancel).
         if let label = dict["hostBrowserView"] { CraLog.note("host browser view \(label): \(CraCEFRuntime.pageHostBrowserViewReadout)"); return true }
+        // hostPaintsActive=<label>: whether each hidden Browser paints as active, so Chrome's bubbles on it (Google's
+        // "Continue as") draw their buttons enabled while Cra's window is key (#1595).
+        if let label = dict["hostPaintsActive"] { CraLog.note("host paints active \(label): \(CraCEFRuntime.pageHostPaintsActiveReadout)"); return true }
         if let hidden = dict["hostBrowserViewHidden"] { CraCEFRuntime.setPageHostBrowserViewsHidden(hidden == "1"); return true }
         // rendererReuse=1: a renderer process started inside the notice that the one before it ended
         // (crash-extensions-renderer-reused-on-exit); its steps go to Chrome's log.
@@ -482,9 +497,26 @@ extension AppDelegate {
         // pipPinch=<m>,<m>… pinches it, one trackpad magnification per value (#534).
         if let label = dict["pip"] { NSLog("Cra pip %@: %@", label, PictureInPictureChrome.shared.readout()); return true }
         // animations=<label>: every layer in Cra's windows with an animation attached (#1068).
-        // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068).
+        // windowShadow=<label>: "window shadow <label>: shadow=… opaque=…" for the front window (#1068). shadow= is whether
+        // the window casts one, the system's or the drawn one; drawnShadow=<label> tells them apart.
+        // gpuMemory=<label>: "gpu memory <label>: <MB> MB", the GPU process's footprint, where a hidden tab's kept
+        // compositor held a window of buffers for good (cra-page-compositor.patch, #1068).
+        if let label = dict["gpuMemory"] {
+            var sampler = PerfProcessSampler()
+            let gpu = sampler.read().filter { $0.kind == .gpu }.compactMap(\.footprintBytes).reduce(0, +)
+            CraLog.note("gpu memory \(label): \(gpu / 1_048_576) MB")
+            return true
+        }
         if let label = dict["windowShadow"], let w = main.window {
-            CraLog.note("window shadow \(label): shadow=\(w.hasShadow) opaque=\(w.isOpaque)")
+            let casts = w.hasShadow || main.drawnShadow?.isShown == true
+            CraLog.note("window shadow \(label): shadow=\(casts) opaque=\(w.isOpaque)")
+            return true
+        }
+        // drawnShadow=<label>: "drawn shadow <label>: system=… drawn=active|inactive|none visible=… below=… frame=… window=…
+        // shadowWindow=…", the front window's shadow drawn once under it (DrawnWindowShadow, #1068).
+        if let label = dict["drawnShadow"], let w = main.window {
+            CraLog.note("drawn shadow \(label): system=\(w.hasShadow) " + (main.drawnShadow?.readout ?? "drawn=none")
+                        + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
         // backdropCutout=<label>: "backdrop cutout <label>: …" with the holes left out of the window's blur under the page

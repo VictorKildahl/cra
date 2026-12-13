@@ -20,6 +20,7 @@ extension MainWindowController {
         }
         shell.needsLayout = true
         browsers.layoutVisible()
+        drawnShadow?.fit()
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
         for p in peeks { p.repositionPeek() }
@@ -43,6 +44,19 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         // The area under the pages shows while they catch up; make sure it has their current colour.
         for id in browsers.visibleTabIDs { browsers.runtime(for: id)?.browser.probeBackgroundColor() }
+        // The system's shadow follows every frame of the drag; the drawn one would trail it by one.
+        refreshShadow()
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        refreshShadow()
+    }
+
+    func windowDidChangeBackingProperties(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        // A screen of another scale: the drawn shadow's image at the new one.
+        refreshShadow()
     }
 
     func windowDidMove(_ notification: Notification) {
@@ -128,6 +142,7 @@ extension MainWindowController {
         fullScreenTransitioning = true
         updateFullscreenLayout(.willEnter)
         (window as? CraWindow)?.fullScreenChanged()
+        refreshShadow()
     }
     func windowWillExitFullScreen(_ notification: Notification) {
         toast.windowWillLeaveFullScreen()
@@ -136,6 +151,7 @@ extension MainWindowController {
         fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         (window as? CraWindow)?.fullScreenWillExit()
+        refreshShadow()
     }
     func windowDidEnterFullScreen(_ notification: Notification) {
         // Whether the window took its screen: on macOS 27 a new window from a full-screen one can land window-sized
@@ -155,6 +171,7 @@ extension MainWindowController {
         updateFullscreenLayout(.didEnter)
         (window as? CraWindow)?.fullScreenChanged()
         shell.needsLayout = true
+        defer { refreshShadow() }
         floatingSidebar?.windowFullScreenChanged()
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
@@ -182,6 +199,7 @@ extension MainWindowController {
         CraLog.note("full screen: failed to enter")
         fullScreenTransitioning = false
         restoringFullScreen = false
+        refreshShadow()
         updateFullscreenLayout(.didFailToEnter)
         (self.window as? CraWindow)?.fullScreenChanged()
         floatingSidebar?.windowFullScreenChanged()
@@ -193,6 +211,7 @@ extension MainWindowController {
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to leave")
         fullScreenTransitioning = false
+        refreshShadow()
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
         // Asked to close (#1238): it closes all the same.
@@ -201,6 +220,7 @@ extension MainWindowController {
     func windowDidExitFullScreen(_ notification: Notification) {
         CraLog.note("full screen: left")
         fullScreenTransitioning = false
+        refreshShadow()
         (window as? CraWindow)?.showLightsAsAppKitDoes()
         updateFullscreenLayout(.didExit)
         (window as? CraWindow)?.fullScreenChanged()
@@ -617,6 +637,8 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         // A page being made goes with its window: the space it was opened on gets its theme back.
         cancelSpaceCreation()
+        // The drawn shadow goes with the window, not after it.
+        drawnShadow?.hide()
         askOnPage.reset()
         LinkSummaryPreviewController.shared.stop(windowID: windowID)
         tabSwitcher.cancel()

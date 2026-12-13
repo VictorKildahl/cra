@@ -344,7 +344,7 @@ extension SpaceTheme {
     /// spaces) the dark one sits at OKLab lightness ≈ 0.60 in the theme's hue, close to the
     /// most saturated colour sRGB has there, at 48% opacity; the light one is opaque at ≈ 0.885.
     func switcherHighlight(dark: Bool) -> Color {
-        let hex = accent ?? colors.first ?? "#808080"
+        let hex = accentSource(systemDark: SystemAppearance.shared.isDark)
         let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
         let lab = OKLab.from(r: c.r, g: c.g, b: c.b)
         let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
@@ -362,7 +362,7 @@ extension SpaceTheme {
     /// sRGB gamut edge in the theme's hue; fitted on JYSK as OKLab L 0.552 at full chroma. Arc's palette
     /// hue drifts ~5° from its base colour's, so JYSK lands at 44/72/206 (one space measured so far).
     var developerBarColor: NSColor {
-        let hex = accent ?? colors.first ?? "#808080"
+        let hex = accentSource(systemDark: SystemAppearance.shared.isDark)
         let c = HexColor.components(hex) ?? (0.5, 0.5, 0.5)
         let lab = OKLab.from(r: c.r, g: c.g, b: c.b)
         let chroma = (lab.a * lab.a + lab.b * lab.b).squareRoot()
@@ -377,7 +377,7 @@ extension SpaceTheme {
     /// Arc's foregroundSecondary (JYSK 131/137/255, OKLab L 0.68): the developer bar's dividers at 45%,
     /// its selected text at 60%.
     var developerSecondaryColor: NSColor {
-        let c = HexColor.components(accent ?? colors.first ?? "#808080") ?? (0.5, 0.5, 0.5)
+        let c = HexColor.components(accentSource(systemDark: SystemAppearance.shared.isDark)) ?? (0.5, 0.5, 0.5)
         let lab = OKLab.from(r: c.r, g: c.g, b: c.b)
         let hue = atan2(lab.b, lab.a)
         let L = 0.68

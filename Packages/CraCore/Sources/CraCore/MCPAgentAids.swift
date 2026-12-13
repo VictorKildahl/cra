@@ -29,6 +29,15 @@ public enum MCPChanges {
         return ["diffUnavailable": true, "error": message]
     }
 
+    /// Marks presence of a first-reported download observed on the same regular tab during the
+    /// action's `changes` window. Never emits `false` or any download metadata.
+    public static func addingObservedDownload(_ observed: Bool, to changes: [String: Any]) -> [String: Any] {
+        guard observed else { return changes }
+        var result = changes
+        result["observedDownload"] = true
+        return result
+    }
+
     /// At most `limit` lines in each list; a run of six or more added elements of one role folds
     /// into one line ("48 option: 12:00 AM … 11:30 PM"), so a long menu doesn't drown the rest.
     /// When either snapshot was truncated, elements absent from the truncated side aren't reported
@@ -86,6 +95,33 @@ public enum MCPChanges {
 
     static func capped(_ lines: [String], _ limit: Int) -> [String] {
         lines.count <= limit ? lines : Array(lines.prefix(limit)) + ["… \(lines.count - limit) more; page_snapshot interactive=true for all"]
+    }
+}
+
+/// Per-action download presence tracker for one regular tab during its `changes` window.
+/// Holds only in-flight download IDs while active; never persists or exposes download metadata.
+public struct MCPDownloadObservation: Equatable, Sendable {
+    public enum State: Equatable, Sendable {
+        case inProgress
+        case complete
+        case cancelled
+        case interrupted
+        case removed
+    }
+
+    private var observedIDs: Set<UInt32> = []
+
+    public init() {}
+
+    public var observed: Bool { !observedIDs.isEmpty }
+
+    public mutating func record(id: UInt32, state: State, firstReport: Bool) {
+        switch state {
+        case .cancelled, .interrupted, .removed:
+            observedIDs.remove(id)
+        case .inProgress, .complete:
+            if firstReport { observedIDs.insert(id) }
+        }
     }
 }
 

@@ -318,7 +318,14 @@ extension MainWindowController {
         case .history, .topDomain:
             open(s.url ?? "", address: true)
         case .command(let id):
-            app.perform(id)
+            // Arc's "Extension: <name>" (#1580): its action on the page in front, as its toolbar button runs it.
+            if let ext = ExtensionCommand.extensionID(commandID: id) {
+                store.recordCommandUse(id)
+                CraLog.note("command bar: extension \(ext) runs its action")
+                runExtensionAction(ext)
+            } else {
+                app.perform(id)
+            }
         case .switchSpace(let id):
             store.focusSpace(id, window: windowID)
         case .moveToSpace(let id):
@@ -361,9 +368,12 @@ extension MainWindowController {
     }
 
     /// A tab opened behind the page, from the bar or from a page (#543): with the sidebar out the
-    /// new row shows there; hidden, Arc says so in its toast.
+    /// list scrolls to the new row, as Arc's and Dia's do (SidebarReveal); hidden, Arc says so in its toast.
     func toastBackgroundTab(_ id: UUID) {
         let space = store.spaceID(ofItem: id)
+        if SidebarReveal.showsOpenedTab(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID) {
+            SpaceListView.showOpenedTab(id, ui: sidebarUI)
+        }
         guard let text = BackgroundTabToast.text(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
                                                  tabSpaceTitle: space.flatMap { store.space($0)?.title }) else { return }
         backgroundTabToasts += 1

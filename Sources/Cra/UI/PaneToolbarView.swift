@@ -176,7 +176,7 @@ final class PaneToolbarView: NSView {
         hoverArea = area
         if let window {
             let inside = !isHiddenOrHasHiddenAncestor && (superview as? PaneCardView)?.toolbarInSight != false
-                && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+                && bounds.contains(convert(PointerHover.pointer(window), from: nil))
             if inside != hovered { hovered = inside }
         }
     }
@@ -489,7 +489,8 @@ final class PaneToolbarView: NSView {
             case .toggleSidebar:
                 // At the bar's right end with the sidebar on the right, a right-hand box like its neighbours (#464).
                 return glyph("toggle", m.sidebarSide.toggleSymbol, help: m.sidebarVisible ? "Hide Sidebar (⌘S)" : "Show Sidebar (⌘S)",
-                             width: m.sidebarSide == .right ? rightBox : 37, iconSize: 15.5) { $0.actions.toggleSidebar() }
+                             width: m.sidebarSide == .right ? rightBox : 37, iconSize: 15.5,
+                             weight: ToolbarComposition.toggleGlyphWeight.nsWeight) { $0.actions.toggleSidebar() }
             case .back(let enabled):
                 return glyph("back", "arrow.left", help: wide ? "" : "Go Back (⌘[)", enabled: enabled, width: 37, iconSize: navSize,
                              weight: navWeight, history: wide ? nil : .back) { if !wide { $0.navigate("goBack") } }
@@ -959,6 +960,7 @@ final class ToolbarGlyphButton: NSView {
     private var tip: ArcTooltipAnchorView?
     private var enabled = true
     private var contextClick = false
+    private var receivedMouseDown = false
     /// Arc turns the refresh arrow while it is pressed (NSImageView.pressTurn).
     private var turnsOnPress = false
     private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
@@ -1092,6 +1094,7 @@ final class ToolbarGlyphButton: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) {
+        receivedMouseDown = true
         if hold.down(event, enabled: enabled, secondary: secondaryAction.map { f in { [weak self] in if let self { f(self) } } }) {
             contextClick = true
             return
@@ -1105,7 +1108,11 @@ final class ToolbarGlyphButton: NSView {
     }
     override func mouseUp(with event: NSEvent) {
         if turnsOnPress { imageView.pressTurn(false) }
+        let pressedHere = receivedMouseDown
+        receivedMouseDown = false
         if hold.up() { return }
+        // A popup can consume the down that dismisses it; its up still reaches this view.
+        guard pressedHere else { return }
         if !contextClick, enabled, bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
     }
     override func rightMouseDown(with event: NSEvent) {

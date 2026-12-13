@@ -21,10 +21,14 @@ final class LiveCalendarClient {
     /// Meetings whose Join link was closed (CalendarPreview.key).
     private(set) var dismissed: Set<String> = []
     private var running: [String: HiddenPage] = [:]
+    var runningCount: Int { running.count }
     private var waiting: [String: [() -> Void]] = [:]
     private var timer: Timer?
     /// Calendar favorites seen lately (key → favorite URL and profile), refreshed by the timer.
     private var watched: [String: (favorite: String, profile: String?)] = [:]
+    /// When each watched calendar last started a fetch, so background polling skips while idle
+    /// and catches up once the user returns without hammering on failures.
+    private var lastAttempt: [String: Date] = [:]
 
     private static func key(_ embed: String, _ profile: String?) -> String { embed + "|" + (profile ?? "") }
 
@@ -41,18 +45,26 @@ final class LiveCalendarClient {
         watched[k] = (favorite, profilePath)
         refresh(favorite: favorite, profilePath: profilePath, ifOlderThan: 60)
         if timer == nil {
-            // Every 30 s the countdown and the Join link move on; every 5 min the events are read again.
-            var ticks = 0
+            // Every 30 s the countdown and the Join link move on; background fetches run every
+            // 5 min while the user is at the Mac and pause while idle (CalendarPreview.shouldPoll).
             let t = Timer(timeInterval: 30, repeats: true) { _ in
                 MainActor.assumeIsolated {
                     let s = LiveCalendarClient.shared
-                    ticks += 1
-                    if ticks % 10 == 0 { for w in s.watched.values { s.refresh(favorite: w.favorite, profilePath: w.profile) } }
+                    s.pollWatchedIfDue()
                     NotificationCenter.default.post(name: LiveCalendarClient.changed, object: nil)
                 }
             }
             RunLoop.main.add(t, forMode: .common)
             timer = t
+        }
+    }
+
+    /// Polls watched calendars whose interval has elapsed, unless the Mac has been idle for
+    /// `CalendarPreview.idleThreshold` (so unattended Macs don't churn hidden Chromium renderers).
+    func pollWatchedIfDue(now: Date = Date(), secondsSinceInput: TimeInterval? = nil) {
+        let idle = secondsSinceInput ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+        for (k, w) in watched where CalendarPreview.shouldPoll(secondsSinceInput: idle, lastAttempt: lastAttempt[k], now: now) {
+            refresh(favorite: w.favorite, profilePath: w.profile)
         }
     }
 
@@ -77,6 +89,7 @@ final class LiveCalendarClient {
         if let then { waiting[k, default: []].append(then) }
         guard running[k] == nil else { return }
         let now = Date(), cal = Calendar.current
+        lastAttempt[k] = now
         let from = cal.startOfDay(for: now)
         let to = cal.date(byAdding: .day, value: 2, to: from) ?? now.addingTimeInterval(2 * 86400)
         CraLog.note("live calendar fetch begins (\(profilePath == nil ? "default profile" : "space profile"))")
@@ -115,6 +128,10 @@ final class LiveCalendarClient {
 /// sign-in they carry), and a landing on a sign-in page answers `{"status":401}`.
 @MainActor
 final class HiddenPage: NSObject, @preconcurrency CraBrowserDelegate {
+    /// Called when a hidden page closes its browser, so Chromium's browser process returns the
+    /// pages it freed once closing has settled (MemoryReclaim). Set by AppDelegate at bootstrap.
+    static var onClose: (@MainActor () -> Void)?
+
     private var browser: CraBrowser?
     private var script: String?
     private var answer: ((String?) -> Void)?
@@ -236,8 +253,10 @@ final class HiddenPage: NSObject, @preconcurrency CraBrowserDelegate {
         answer = nil
         browser?.devToolsEventHandler = nil
         if let w = browser?.hostWindow { w.orderOut(nil) }
+        let hadBrowser = browser != nil
         browser?.close()
         browser = nil
+        if hadBrowser { Self.onClose?() }
     }
 
     private func hide(_ w: NSWindow) {

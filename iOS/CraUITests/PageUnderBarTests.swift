@@ -202,6 +202,66 @@ final class PageUnderBarTests: BrowserTestCase {
         keep("incognito tab row")
     }
 
+    // promise: #1620
+    func testAnIncognitoTabsRowButtonsKeepTheRowsInk() throws {
+        try checkIncognitoTabRowInk(appearance: "light", brightest: false)
+    }
+
+    func testAnIncognitoTabsRowButtonsKeepTheRowsWhiteInkInDarkMode() throws {
+        try checkIncognitoTabRowInk(appearance: "dark", brightest: true)
+    }
+
+    private func checkIncognitoTabRowInk(appearance: String, brightest: Bool) throws {
+        openIncognitoTab(appearance: appearance)
+        app.buttons["bar-tabs"].tap()
+        let card = app.buttons["tab-card-0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        settle(card)
+
+        let shot = XCUIScreen.main.screenshot().image
+        let image = try XCTUnwrap(shot.cgImage)
+        // XCTest frames are in points. The screenshot records the whole screen in pixels.
+        let scale = CGFloat(image.width) / app.windows.firstMatch.frame.width
+        continueAfterFailure = true
+        for id in ["bar-spaces", "bar-search", "bar-settings"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.exists, "missing \(id)")
+            let frame = button.frame.applying(CGAffineTransform(scaleX: scale, y: scale))
+            let colour = try ink(in: frame, of: image, brightest: brightest)
+            if brightest {
+                XCTAssertGreaterThan(luminance(colour), 0.8, "\(id) brightest pixel: \(colour)")
+            } else {
+                XCTAssertLessThan(luminance(colour), 0.5, "\(id) darkest pixel: \(colour)")
+            }
+        }
+        keep("incognito tab row buttons")
+    }
+
+    private func ink(in frame: CGRect, of image: CGImage, brightest: Bool) throws -> (r: Int, g: Int, b: Int) {
+        let bounds = frame.integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = try XCTUnwrap(image.dataProvider?.data)
+        let bytes = try XCTUnwrap(CFDataGetBytePtr(data))
+        let bgra = image.bitmapInfo.contains(.byteOrder32Little)
+        var extreme: (r: Int, g: Int, b: Int)?
+        if !bounds.isEmpty {
+            for row in Int(bounds.minY)..<Int(bounds.maxY) {
+                for column in Int(bounds.minX)..<Int(bounds.maxX) {
+                    let i = row * image.bytesPerRow + column * (image.bitsPerPixel / 8)
+                    let first = Int(bytes[i]), third = Int(bytes[i + 2])
+                    let colour = (r: bgra ? third : first, g: Int(bytes[i + 1]), b: bgra ? first : third)
+                    if let current = extreme {
+                        let value = luminance(colour)
+                        let previous = luminance(current)
+                        if brightest ? value > previous : value < previous { extreme = colour }
+                    } else {
+                        extreme = colour
+                    }
+                }
+            }
+        }
+        return try XCTUnwrap(extreme, "no pixels inside \(frame)")
+    }
+
     /// An incognito page's taller band moves its top down, not its bottom: its sticky bottom sits on
     /// the bar's top, as on any page, rather than 22 points lower, behind the bar.
     func testAnIncognitoPagesStickyFooterSitsOnTheBarsTop() {
@@ -213,9 +273,9 @@ final class PageUnderBarTests: BrowserTestCase {
         keep("incognito sticky footer")
     }
 
-    /// A white page, then an incognito tab with `page`, another white one unless given, in a light app.
-    private func openIncognitoTab(_ page: String = colouredPage("Secret", "white")) {
-        launch(["-CraOpenURL", Self.colouredPage("First", "white"), "-CraSearch", "NO", "-CraAppearance", "light"])
+    /// A white page, then an incognito tab with `page`, another white one unless given.
+    private func openIncognitoTab(_ page: String = colouredPage("Secret", "white"), appearance: String = "light") {
+        launch(["-CraOpenURL", Self.colouredPage("First", "white"), "-CraSearch", "NO", "-CraAppearance", appearance])
         waitForPage("First")
         app.buttons["bar-search"].tap()
         let field = app.textFields["search-field"]

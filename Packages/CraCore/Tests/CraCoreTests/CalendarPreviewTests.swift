@@ -127,4 +127,19 @@ struct CalendarPreviewTests {
         #expect(js.contains("calendars/primary/events"))
         #expect(js.contains("2026-11-08T00:00:00Z"))
     }
+
+    @Test func backgroundPollingSkipsWhileIdleAndCatchesUpOnReturn() {
+        let t0 = Self.at(9, 0)
+        // First poll while active runs immediately.
+        #expect(CalendarPreview.shouldPoll(secondsSinceInput: 10, lastAttempt: nil, now: t0))
+        // Too soon after the last attempt stays quiet even while active.
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 10, lastAttempt: t0, now: Self.at(9, 4)))
+        // At 5 minutes while active, polls again.
+        #expect(CalendarPreview.shouldPoll(secondsSinceInput: 10, lastAttempt: t0, now: Self.at(9, 5)))
+        // Once idle reaches the threshold, polling pauses even when overdue or never fetched.
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: CalendarPreview.idleThreshold, lastAttempt: t0, now: Self.at(12, 0)))
+        #expect(!CalendarPreview.shouldPoll(secondsSinceInput: 3600, lastAttempt: nil, now: Self.at(12, 0)))
+        // As soon as input resumes after an idle stretch, the overdue poll catches up right away.
+        #expect(CalendarPreview.shouldPoll(secondsSinceInput: 1, lastAttempt: t0, now: Self.at(12, 0)))
+    }
 }

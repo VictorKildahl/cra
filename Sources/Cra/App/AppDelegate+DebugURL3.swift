@@ -598,12 +598,14 @@ extension AppDelegate {
         // listScroll=end|top: the shown space's list scrolled to its end or its top at once. listRow=<id>&label=<label>:
         // "list row <label>: top=<pt> moved=<pt> origin=<pt> end=yes|no held=<pt>", where that item's row shows from the
         // list's top edge and how far it moved since it was read last: a group that closes near the end leaves its header
-        // and the rows above it in place, and only the rows below move up.
+        // and the rows above it in place, and only the rows below move up. listRow= also takes a part of a tab's address,
+        // as selectTab= does, for a tab a ⌘-click made.
         if let to = dict["listScroll"] {
             if !SpaceListView.debugScroll(toEnd: to == "end", ui: main.sidebarUI) { CraLog.note("list scroll: no list") }
             return true
         }
-        if let r = dict["listRow"], let id = UUID(uuidString: r) {
+        if let r = dict["listRow"],
+           let id = UUID(uuidString: r) ?? store.allTabs().first(where: { $0.tab?.url.contains(r) == true })?.id {
             CraLog.note("list row \(dict["label"] ?? r): \(SpaceListView.debugRowReadout(id, ui: main.sidebarUI))")
             return true
         }
@@ -668,7 +670,8 @@ extension AppDelegate {
                     + "onTop=\(flag(m.staysOnTop)) sheet=\(flag(w.attachedSheet != nil)) \(m.shell.loadingReadout) \(m.pageCornerReadout) "
                     + "frameAdjust=\(CraWindow.frameAdjustment)")
                 CraLog.note("window lights \(label): main\(i) floatLights=\(m.floatingSidebar?.lightsReadout ?? "-") "
-                    + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-")")
+                    + "windowLightsFromSidebar=\(m.floatingSidebar?.windowLightsReadout ?? "-") "
+                    + "libraryToggle=\((m.shell.sidebarHost as? SidebarView)?.debugLibraryToggle ?? "-")")
             }
             // overMain: in front of every browser window on this Space, 0 when it or they are elsewhere (window server
             // order, panels included); shown: Little Windows and Peeks on screen, counted from NSApp.windows, so one

@@ -26,6 +26,43 @@ public struct MCPProfileAccess: Equatable, Sendable {
         allowed?.contains(Self.key(profile)) ?? true
     }
 
+    /// The sidebar listing has already excluded private tabs and windowless pages.
+    public func allowsOpener(_ source: UUID, profile sourceProfile: UUID?, of child: UUID, profile childProfile: UUID?,
+                             listed: Set<UUID>) -> Bool {
+        source != child && listed.contains(source) && listed.contains(child)
+            && sourceProfile == childProfile && allows(childProfile)
+    }
+
+    /// A live sidebar tab considered at the end of an action's `changes` window.
+    public struct ObservedTab: Equatable, Sendable {
+        public let id: UUID
+        public let profile: UUID?
+        public let opener: UUID?
+        public init(id: UUID, profile: UUID?, opener: UUID?) {
+            self.id = id; self.profile = profile; self.opener = opener
+        }
+    }
+
+    /// New live child tabs of `parent` visible in `after` that did not exist in `beforeAllTabIDs`.
+    /// `beforeAllTabIDs` must include every existing sidebar tab regardless of profile access so a
+    /// permission change mid-action never turns an older tab into an apparent new child.
+    /// Preserves `after`'s sidebar order and deduplicates; this reports co-occurrence in the
+    /// observation window and does not claim the action caused the opening.
+    public func observedChildTabIds(of parent: UUID, profile parentProfile: UUID?,
+                                    beforeAllTabIDs: Set<UUID>, after: [ObservedTab]) -> [String] {
+        let listed = Set(after.map(\.id))
+        var emitted: Set<UUID> = []
+        var result: [String] = []
+        for tab in after {
+            guard !beforeAllTabIDs.contains(tab.id),
+                  tab.opener == parent,
+                  allowsOpener(parent, profile: parentProfile, of: tab.id, profile: tab.profile, listed: listed),
+                  emitted.insert(tab.id).inserted else { continue }
+            result.append(tab.id.uuidString)
+        }
+        return result
+    }
+
     /// Whether agents can use any of `profiles` (Default included by the caller), so Settings can say none is checked.
     public func allowsAny(of profiles: [UUID?]) -> Bool {
         profiles.contains { allows($0) }

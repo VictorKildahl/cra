@@ -281,6 +281,11 @@ extension MainWindowController {
             FloatingSidebarGeometry.revealWait(atOnce: self?.app.store.settings.revealHiddenSidebarAtOnce == true)
         }
         // Also over a page in full screen, where the sidebar is out of sight (#315).
+        // Not while Capture is up over this window's page, whose selection runs to the edge (#1583).
+        f.capturing = { [weak self] in
+            guard let self, let overlay = self.captureOverlay, overlay.isOpen else { return false }
+            return overlay.parentWindow === self.window
+        }
         f.sidebarHidden = { [weak self] in
             self.map { FloatingSidebarGeometry.mayReveal(sidebarShown: $0.sidebarVisible, pageFullscreen: $0.shell.contentFullscreen) } ?? false
         }
@@ -795,7 +800,16 @@ extension MainWindowController {
             let controls = LibrarySwipe.dockedWindowControls(reveal: reveal, base: base, library: width,
                                                            side: shell.sidebarSide, windowWidth: shell.bounds.width,
                                                            detached: detached)
-            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity)
+            let outgoingShift: CGFloat?
+            if !detached, base > 0, reveal < LibrarySwipe.contentFade.upperBound {
+                let origin = shell.sidebarSide == .left ? 0
+                    : shell.bounds.width - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: width)
+                outgoingShift = controls.offset - origin
+            } else {
+                outgoingShift = nil
+            }
+            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity,
+                                                outgoingToggleShift: outgoingShift)
         } else {
             chrome.dockedLibraryControls = nil
         }
@@ -1132,6 +1146,9 @@ extension MainWindowController {
                                   progress: progress, settling: settling, velocity: velocity)
         floatingSidebar?.followSpaceGround(from: palette, to: targetPalette,
                                            progress: progress, tracking: tracking, settling: settling, velocity: velocity)
+        (shell.sidebarHost as? SidebarView)?.followSharedFavoriteTint(
+            from: spaces[index], to: spaces[other], palette: palette, target: targetPalette,
+            progress: progress, settleVelocity: settling ? velocity : nil)
         shell.followEmptyCard(from: theme, to: target, progress: progress,
                               tracking: tracking, settling: settling, velocity: velocity)
     }

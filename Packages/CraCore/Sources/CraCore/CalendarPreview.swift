@@ -254,4 +254,21 @@ public enum CalendarPreview {
         if s < 3600 { return "Last fetch: \(s / 60) min ago" }
         return "Last fetch: \(s / 3600) h ago"
     }
+
+    // MARK: Polling
+
+    /// How often Live Calendar polls while the user is at the Mac (5 minutes).
+    public static let pollInterval: TimeInterval = 5 * 60
+    /// Without keyboard or mouse input for this long, background calendar polling pauses so Cra
+    /// doesn't keep spawning hidden Chromium renderers while the Mac is unattended.
+    public static let idleThreshold: TimeInterval = 5 * 60
+
+    /// Whether a background timer tick should poll the calendar now: skipped while the Mac is
+    /// idle, and otherwise once every `pollInterval` since the last attempt (so returning from
+    /// idle catches up on the next tick without hammering on failures).
+    public static func shouldPoll(secondsSinceInput: TimeInterval, lastAttempt: Date?, now: Date) -> Bool {
+        guard secondsSinceInput < idleThreshold else { return false }
+        guard let lastAttempt else { return true }
+        return now.timeIntervalSince(lastAttempt) >= pollInterval
+    }
 }

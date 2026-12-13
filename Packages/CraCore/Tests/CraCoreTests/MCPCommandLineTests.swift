@@ -21,6 +21,9 @@ struct MCPCommandLineTests {
         #expect(open["windowless"] as? Bool == false)
         let read = try call(["page_read", "tabId=ABC", "offset=200"])
         #expect(read["offset"] as? Int == 200)
+        let scopedRead = try call(["page_read", "tabId=ABC", "selector=article[data-id=\"1\"]", "offset=40"])
+        #expect(scopedRead["selector"] as? String == "article[data-id=\"1\"]")
+        #expect(scopedRead["offset"] as? Int == 40)
         let click = try call(["page_click", "tabId=ABC", "x=10.5", "y=20"])
         #expect(click["x"] as? Double == 10.5)
         let upload = try call(["page_upload", "tabId=ABC", "ref=r1", "paths=/tmp/a.png,/tmp/b.png"])
@@ -57,7 +60,8 @@ struct MCPCommandLineTests {
         #expect(usage.hasPrefix("cra page_read\n"))
         // Required arguments first.
         #expect(usage.components(separatedBy: "\n").filter { $0.hasPrefix("  ") && $0.contains("=<") }.first == "  tabId=<string> (required)")
-        #expect(MCPCommandLine.usage("page_wait").contains("state=<string: visible|hidden|attached|detached>"))
+        #expect(usage.contains("  selector=<string>"))
+        #expect(MCPCommandLine.usage("page_wait").contains("state=<string: visible|hidden|attached|detached|actionable>"))
         #expect(MCPCommandLine.requests(for: .help).isEmpty)
     }
 
@@ -336,5 +340,123 @@ struct MCPCommandLineTests {
         #expect(!MCPCommandLineInstall.refreshesAtLaunch(testCopy: true, ownHome: false))
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: true, ownHome: true))
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: false, ownHome: false))
+    }
+
+    @Test func dragTargetRefArguments() throws {
+        let byRefs = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetRef=e-2"])
+        #expect(byRefs["tabId"] as? String == "ABC")
+        #expect(byRefs["ref"] as? String == "e-1")
+        #expect(byRefs["targetRef"] as? String == "e-2")
+        let mixed = try call(["page_drag", "tabId=ABC", "selector=#card", "targetRef=e-2"])
+        #expect(mixed["selector"] as? String == "#card")
+        #expect(mixed["targetRef"] as? String == "e-2")
+        let legacySelector = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetSelector=#drop"])
+        #expect(legacySelector["targetSelector"] as? String == "#drop")
+        let jsonForm = try call(["page_drag", #"{"tabId":"ABC","ref":"e-1","targetRef":"e-2"}"#])
+        #expect(jsonForm["targetRef"] as? String == "e-2")
+        let usage = MCPCommandLine.usage("page_drag")
+        #expect(usage.contains("targetRef=<string>") && usage.contains("targetSelector=<string>"))
+        #expect(failure(["page_drag", "tabId=ABC", "ref=e-1", "targetref=e-2"])?.contains("Did you mean targetRef?") == true)
+    }
+
+    @Test func pageSnapshotViewportArguments() throws {
+        let enabled = try call(["page_snapshot", "tabId=ABC", "viewport=true", "interactive=true", "offset=2"])
+        #expect(enabled["tabId"] as? String == "ABC")
+        #expect(enabled["viewport"] as? Bool == true)
+        #expect(enabled["interactive"] as? Bool == true)
+        #expect(enabled["offset"] as? Int == 2)
+        let disabled = try call(["page_snapshot", "tabId=ABC", "viewport=false"])
+        #expect(disabled["viewport"] as? Bool == false)
+        let jsonForm = try call(["page_snapshot", #"{"tabId":"ABC","viewport":true}"#])
+        #expect(jsonForm["viewport"] as? Bool == true)
+        let usage = MCPCommandLine.usage("page_snapshot")
+        #expect(usage.contains("viewport=<boolean>"))
+        #expect(failure(["page_snapshot", "tabId=ABC", "viewport=maybe"]) != nil)
+    }
+
+    @Test func doctorParsingAndUsage() throws {
+        let plain = try MCPCommandLine.invocation(["doctor", "--mcp"], environment: [:]).get()
+        #expect(plain.command == .doctorMCP && !plain.json)
+        let asJSON = try MCPCommandLine.invocation(["--json", "doctor", "--mcp"], environment: [:]).get()
+        #expect(asJSON.command == .doctorMCP && asJSON.json)
+        #expect(MCPCommandLine.requests(for: .doctorMCP).isEmpty)
+        #expect(MCPCommandLine.help.contains("cra doctor --mcp"))
+        #expect(failure(["doctro"])?.contains("Did you mean doctor?") == true)
+        for bad in [["doctor"], ["doctor", "--bad"], ["doctor", "--mcp", "extra"], ["doctor", "--json", "--mcp"]] {
+            guard case .failure(let err) = MCPCommandLine.invocation(bad, environment: [:]) else {
+                Issue.record("accepted \(bad)"); continue
+            }
+            #expect(err.message == "Usage: cra [--json] doctor --mcp")
+        }
+        guard case .failure(let badFlag) = MCPCommandLine.invocation(["--nope", "doctor", "--mcp"], environment: [:]) else {
+            Issue.record("accepted --nope"); return
+        }
+        #expect(badFlag.message.hasPrefix("cra has no option --nope."))
+    }
+
+    @Test func doctorDiagnosesPassivePreflightStates() throws {
+        typealias D = MCPCommandLine.Doctor
+
+        let passedApp = D.diagnose(probe: .socketPresent, agentsOn: true, copies: .thisFolder)
+        #expect(passedApp.status == "preflight_passed" && passedApp.exit == .ok)
+        #expect(!passedApp.text().lowercased().contains("reachable"))
+        let okEnvelope = try #require(JSONSerialization.jsonObject(
+            with: Data(MCPCommandLine.json(printed: [.text(passedApp.json())], exit: passedApp.exit).utf8)) as? [String: Any])
+        #expect(okEnvelope["ok"] as? Bool == true)
+        let okResult = try #require(okEnvelope["result"] as? [String: Any])
+        #expect(okResult["status"] as? String == "preflight_passed")
+        #expect(okResult["passiveOnly"] as? Bool == true)
+        #expect(okResult["reachable"] == nil)
+        let notChecked = try #require(okResult["notChecked"] as? [String])
+        #expect(Set(notChecked) == ["live_connection", "peer_identity", "authorization", "available_tools", "live_client_count"])
+
+        let passedStandalone = D.diagnose(probe: .socketPresent)
+        #expect(passedStandalone.status == "preflight_passed" && passedStandalone.exit == .ok)
+
+        let disabled = D.diagnose(probe: .missing, agentsOn: false, copies: MCPAgentLaunch.Copies.none)
+        #expect(disabled.status == "disabled" && disabled.exit == .unreachable)
+        let disabledEnvelope = try #require(JSONSerialization.jsonObject(
+            with: Data(MCPCommandLine.json(printed: [.text(disabled.errorMessage())], exit: disabled.exit).utf8)) as? [String: Any])
+        #expect(disabledEnvelope["ok"] as? Bool == false && disabledEnvelope["code"] as? String == "unreachable")
+        #expect((disabledEnvelope["error"] as? String)?.hasPrefix("disabled: ") == true)
+
+        let disabledRunning = D.diagnose(probe: .missing, agentsOn: false, copies: .thisFolder)
+        #expect(disabledRunning.status == "disabled" && disabledRunning.exit == .unreachable)
+
+        let disabledStale = D.diagnose(probe: .socketPresent, agentsOn: false, copies: MCPAgentLaunch.Copies.none)
+        #expect(disabledStale.status == "disabled" && disabledStale.exit == .unreachable)
+
+        let notRunning = D.diagnose(probe: .missing, agentsOn: true, copies: MCPAgentLaunch.Copies.none)
+        #expect(notRunning.status == "not_running" && notRunning.exit == .unreachable)
+        #expect(notRunning.next.contains("launch Cra hidden"))
+
+        let notRunningOther = D.diagnose(probe: .missing, agentsOn: true, copies: .otherFoldersOnly, noOpen: true)
+        #expect(notRunningOther.status == "not_running" && notRunningOther.summary.contains("different data folder"))
+        #expect(notRunningOther.next.contains("CRA_MCP_NO_OPEN=1"))
+
+        let notRunningStale = D.diagnose(probe: .socketPresent, agentsOn: true, copies: MCPAgentLaunch.Copies.none)
+        #expect(notRunningStale.status == "not_running" && notRunningStale.exit == .unreachable)
+        #expect(notRunningStale.summary.contains("did not connect"))
+
+        let noSocketRunning = D.diagnose(probe: .missing, agentsOn: true, copies: .thisFolder)
+        #expect(noSocketRunning.status == "no_socket" && noSocketRunning.exit == .unreachable)
+
+        let noSocketStandalone = D.diagnose(probe: .missing)
+        #expect(noSocketStandalone.status == "no_socket" && noSocketStandalone.exit == .unreachable)
+
+        let tooLong = D.diagnose(probe: .pathTooLong(bytes: 118, maxBytes: 103), agentsOn: true, copies: MCPAgentLaunch.Copies.none)
+        #expect(tooLong.status == "path_too_long" && tooLong.exit == .unreachable && tooLong.summary.contains("118") && tooLong.summary.contains("103"))
+
+        let denied = D.diagnose(probe: .permissionDenied("Permission denied accessing the MCP socket path."))
+        #expect(denied.status == "permission_denied" && denied.exit == .unreachable)
+
+        let badEndpoint = D.diagnose(probe: .invalidEndpoint("regular file"))
+        #expect(badEndpoint.status == "invalid_endpoint" && badEndpoint.exit == .unreachable && badEndpoint.summary.contains("regular file"))
+
+        let badParent = D.diagnose(probe: .invalidPath(ENOTDIR))
+        #expect(badParent.status == "invalid_path" && badParent.exit == .unreachable && badParent.summary.contains("not a directory"))
+
+        let badLoop = D.diagnose(probe: .invalidPath(ELOOP))
+        #expect(badLoop.status == "invalid_path" && badLoop.summary.contains("symbolic links"))
     }
 }

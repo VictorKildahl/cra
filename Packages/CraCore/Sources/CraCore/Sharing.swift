@@ -204,7 +204,8 @@ public struct UsageStats: Codable, Equatable, Sendable {
         "developerHosts", "disabledDefaultDeveloperHosts", "ignoreCacheHosts", "autoPictureInPictureSites", "keepActiveSites", "linkRoutes", "mediaFolders", "mediaHidden",
         "downloadLocations", "newDocumentApps", "profileAutoArchive", "hasSeenImportPrompt", "toolbarDefaultMigrated", "newTabButtonDefaultMigrated", "commandBarScopeMigrated", "splitStacksDefaultMigrated",
         "autoArchiveDays", "sendAnonymousData", "shareUsageStats", "askedToShare", "askedToStar", "customBlocklists", "disabledCustomBlocklists", "strictListsVersion",
-        "recentGroupColors", "homeHiddenSites", "homePage",
+        "recentGroupColors", "homeHiddenSites", "homePage", "memberName",
+        "adaptiveDarkSites", "favoriteBadgeOffHosts", "lightWebsites", "pausedFilterHosts", "personalBlockFilters",
     ]
 
     public static func changedSettings(_ settings: AppSettings) -> [String: String] {
@@ -228,6 +229,12 @@ public struct UsageStats: Codable, Equatable, Sendable {
             } else if let s = value as? String, s.count <= 40, !s.contains("/"), !s.contains(".") {
                 out[key] = s
             }
+        }
+        // Where links from other apps open is written as an object, as it can hold a space's id: only its kind goes.
+        out["defaultLinkDestination"] = switch settings.defaultLinkDestination {
+        case .mostRecentSpace: "mostRecentSpace"
+        case .space: "space"
+        case .littleWindow: "littleWindow"
         }
         return out
     }

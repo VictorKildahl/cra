@@ -4,7 +4,8 @@
 chrome.tabs.getCurrent(async (tab) => {
   if (tab) document.documentElement.classList.add('in-tab');
   else document.body.style.width = '320px';
-  const { origin, closeSelf } = await chrome.storage.local.get(['origin', 'closeSelf']);
+  const { origin, closeSelf, delayedLayout } = await chrome.storage.local.get(['origin', 'closeSelf', 'delayedLayout']);
+  if (delayedLayout) setTimeout(() => { document.querySelector('.row').style.height = '120px'; }, 210);
   await fetch(`${origin}/page.html?n=popup-layout-${tab ? 'tab' : 'notab'}`, { mode: 'no-cors' });
   if (closeSelf) setTimeout(() => window.close(), 1500);
 });
