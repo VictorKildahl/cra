@@ -16,7 +16,9 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--mcp" {
 }
 // The agent tools from a shell, one command per connection (MCPCommandLine), on the browser's own socket.
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
-    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)), path: AppPaths.file("mcp.sock").path)
+    MCPConnection.command(Array(CommandLine.arguments.dropFirst(2)),
+                          path: AppPaths.file("mcp.sock").path,
+                          readOnlyPath: { AppPaths.readOnlyFile("mcp.sock").path })
 }
 
 // No AutoFill panel flashing over the command bar or any other field of Cra's (AutoFillHeuristics).

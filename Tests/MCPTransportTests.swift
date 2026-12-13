@@ -73,6 +73,7 @@ enum MCPTransportTests {
         print("MCP transport: fragmentation, batching, Unicode, limits and EOF passed")
         try fullServerSaysWhy()
         bridgeWithoutStderr()
+        try doctorPreflightChecks()
     }
 
     // promise: crash-mcp-bridge-closed-stderr
@@ -140,5 +141,70 @@ enum MCPTransportTests {
         precondition(stderr.contains("\(MCPProtocol.clientLimit) agent connections"), "the bridge says why on stderr: \(stderr)")
         precondition(bridge.terminationStatus != 0, "a turned-away bridge fails")
         print("MCP full server: room for \(MCPProtocol.clientLimit) agents; past that the agent and stderr say why")
+    }
+
+    /// Passive preflight for `cra doctor --mcp`: checks address, parent directory (including symlinks and permissions),
+    /// non-socket endpoints, socket permissions, and proves zero socket connections hit a listening socket.
+    static func doctorPreflightChecks() throws {
+        let tooLong = MCPConnection.doctor(path: "/tmp/" + String(repeating: "a", count: 110) + "/mcp.sock")
+        precondition(tooLong.status == "path_too_long" && tooLong.exit == .unreachable)
+
+        let root = URL(fileURLWithPath: "/tmp").appendingPathComponent("cra-doctor-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let missingPath = root.appendingPathComponent("mcp.sock").path
+        let missing = MCPConnection.doctor(path: missingPath)
+        precondition(missing.status == "no_socket" && missing.exit == .unreachable)
+
+        // Non-socket regular file, directory, and symlink at socket path.
+        try Data("fake".utf8).write(to: URL(fileURLWithPath: missingPath))
+        precondition(MCPConnection.doctor(path: missingPath).status == "invalid_endpoint")
+        try FileManager.default.removeItem(atPath: missingPath)
+
+        try FileManager.default.createDirectory(atPath: missingPath, withIntermediateDirectories: false)
+        precondition(MCPConnection.doctor(path: missingPath).status == "invalid_endpoint")
+        try FileManager.default.removeItem(atPath: missingPath)
+
+        try FileManager.default.createSymbolicLink(atPath: missingPath, withDestinationPath: "/tmp/other.sock")
+        precondition(MCPConnection.doctor(path: missingPath).status == "invalid_endpoint")
+        try FileManager.default.removeItem(atPath: missingPath)
+
+        // Parent component is a regular file (ENOTDIR).
+        let fileAsDir = root.appendingPathComponent("not-a-dir")
+        try Data("x".utf8).write(to: fileAsDir)
+        precondition(MCPConnection.doctor(path: fileAsDir.appendingPathComponent("mcp.sock").path).status == "invalid_path")
+
+        // Parent component is a symbolic link: MCPListener rejects it with lstat, so doctor must too.
+        let realSub = root.appendingPathComponent("real")
+        try FileManager.default.createDirectory(at: realSub, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let linkSub = root.appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: linkSub, withDestinationURL: realSub)
+        precondition(MCPConnection.doctor(path: linkSub.appendingPathComponent("mcp.sock").path).status == "permission_denied")
+
+        // Listening socket: doctor reports preflight_passed without ever connecting (non-blocking accept sees EAGAIN).
+        let livePath = realSub.appendingPathComponent("mcp.sock").path
+        let endpoint = try MCPListener(path: livePath)
+        let listener = try endpoint.bind()
+        defer { close(listener); endpoint.stop() }
+        let passed = MCPConnection.doctor(path: livePath)
+        precondition(passed.status == "preflight_passed" && passed.exit == .ok)
+        let accepted = accept(listener, nil, nil)
+        precondition(accepted < 0 && (errno == EAGAIN || errno == EWOULDBLOCK), "doctor must never connect to the socket")
+
+        // Unreadable socket mode 0000 -> permission_denied.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: livePath)
+        precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: livePath)
+
+        // Unsafe world-writable parent dir -> permission_denied.
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: realSub.path)
+        precondition(MCPConnection.doctor(path: livePath).status == "permission_denied")
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: realSub.path)
+
+        print("MCP doctor preflight: path length, parent symlink/permissions, non-socket, and zero-connect check passed")
     }
 }
