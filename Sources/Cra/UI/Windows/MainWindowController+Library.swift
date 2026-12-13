@@ -1137,6 +1137,9 @@ extension MainWindowController {
                                   progress: progress, settling: settling, velocity: velocity)
         floatingSidebar?.followSpaceGround(from: palette, to: targetPalette,
                                            progress: progress, tracking: tracking, settling: settling, velocity: velocity)
+        (shell.sidebarHost as? SidebarView)?.followSharedFavoriteTint(
+            from: spaces[index], to: spaces[other], palette: palette, target: targetPalette,
+            progress: progress, settleVelocity: settling ? velocity : nil)
         shell.followEmptyCard(from: theme, to: target, progress: progress,
                               tracking: tracking, settling: settling, velocity: velocity)
     }
