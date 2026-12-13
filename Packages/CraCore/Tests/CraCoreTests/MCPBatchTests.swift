@@ -47,7 +47,10 @@ struct MCPBatchTests {
             ["tool": "page_read", "arguments": ["tabId": UUID().uuidString]],
             ["tool": "page_read", "arguments": ["tabId": 0]],
             ["tool": "page_batch"], ["tool": "tab_close"], ["tool": "page_evaluate"],
-            ["tool": "page_fill", "arguments": ["selector": "#field"]]
+            ["tool": "page_fill", "arguments": ["selector": "#field"]],
+            ["tool": "page_read", "arguments": ["ref": "e-1", "selector": "#article"]],
+            ["tool": "page_read", "arguments": ["selector": ""]],
+            ["tool": "page_read", "arguments": ["selector": String(repeating: "a", count: 2049)]]
         ]
         for step in refused {
             let result = await MCPBatch.run([step, ["tool": "page_read"]], on: UUID(), disabledTools: { ["page_evaluate"] },
@@ -96,6 +99,24 @@ struct MCPBatchTests {
         }
         #expect(result["isError"] as? Bool == true)
         #expect(try statuses(result) == ["unknown", "not_run"])
+    }
+
+    @Test func scopedPageReadForwardsSelectorAndOffset() async throws {
+        let id = UUID()
+        var captured: [String: Any]?
+        let steps: [[String: Any]] = [
+            ["tool": "page_read", "arguments": ["selector": "#article", "offset": 40]]
+        ]
+        let result = await MCPBatch.run(steps, on: id, disabledTools: { [] }, canContinue: { true }) { tool, arguments in
+            #expect(tool == "page_read")
+            captured = arguments
+            return MCPProtocol.content(#"{"text":"scoped"}"#)
+        }
+        #expect(result["isError"] as? Bool == false)
+        #expect(try statuses(result) == ["succeeded"])
+        #expect(captured?["tabId"] as? String == id.uuidString)
+        #expect(captured?["selector"] as? String == "#article")
+        #expect(captured?["offset"] as? Int == 40)
     }
 
     private func statuses(_ result: [String: Any]) throws -> [String] {
