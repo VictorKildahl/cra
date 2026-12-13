@@ -1,0 +1,30 @@
+# Cra opened again while it runs (its Dock icon, Raycast, `open -a Cra`) with nothing of Cra's on screen: the browser
+# window comes back, as before #1639. macOS has nothing to bring forward by itself when the last browser window was
+# closed (Cra only hides it) or every window is minimized. With the browser window on screen, the reopen leaves it as is.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${PAGE}?n=main
+wait 2
+# On screen: the windows stay as macOS put them.
+cra://debug?reopen=1
+expect-log reopen: windows stay as macOS put them
+cra://debug?windowState=on-screen
+expect-log window state on-screen: main0 fullscreen=0 visible=1
+# The last browser window closed: Cra hides it, and the reopen brings it back.
+cra://action/closeWindow
+wait 1
+cra://debug?windowState=closed
+expect-log window state closed: main0 fullscreen=0 visible=0
+cra://debug?reopen=1
+wait 1
+cra://debug?windowState=reopened-closed
+expect-log window state reopened-closed: main0 fullscreen=0 visible=1
+# Every window minimized: the reopen brings the browser window back.
+cra://debug?minimize=1
+wait 1.5
+cra://debug?windowState=minimized
+expect-log window state minimized: main0 fullscreen=0 visible=0
+cra://debug?reopen=1
+wait 1.5
+cra://debug?windowState=reopened-minimized
+expect-log window state reopened-minimized: main0 fullscreen=0 visible=1
