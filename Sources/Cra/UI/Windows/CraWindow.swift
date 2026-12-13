@@ -238,12 +238,15 @@ final class CraWindow: NSWindow {
     struct DockedLibraryControls: Equatable {
         var offset: CGFloat
         var opacity: CGFloat
+        // Nil when the native buttons belong to the incoming Library rail, which has no toggle.
+        var outgoingToggleShift: CGFloat? = nil
     }
 
     var dockedLibraryControls: DockedLibraryControls? {
         didSet {
             guard dockedLibraryControls != oldValue else { return }
             positionTrafficLights()
+            ((contentView as? ShellView)?.sidebarHost as? SidebarView)?.followDockedLibraryControls(dockedLibraryControls)
             guard !styleMask.contains(.fullScreen), !leavingFullScreen else { return }
             let opacity = dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
             for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {

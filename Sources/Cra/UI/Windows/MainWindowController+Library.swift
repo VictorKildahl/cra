@@ -800,7 +800,16 @@ extension MainWindowController {
             let controls = LibrarySwipe.dockedWindowControls(reveal: reveal, base: base, library: width,
                                                            side: shell.sidebarSide, windowWidth: shell.bounds.width,
                                                            detached: detached)
-            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity)
+            let outgoingShift: CGFloat?
+            if !detached, base > 0, reveal < LibrarySwipe.contentFade.upperBound {
+                let origin = shell.sidebarSide == .left ? 0
+                    : shell.bounds.width - LibrarySwipe.sidebarWidth(reveal: reveal, base: base, library: width)
+                outgoingShift = controls.offset - origin
+            } else {
+                outgoingShift = nil
+            }
+            chrome.dockedLibraryControls = .init(offset: controls.offset, opacity: controls.opacity,
+                                                outgoingToggleShift: outgoingShift)
         } else {
             chrome.dockedLibraryControls = nil
         }
