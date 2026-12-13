@@ -508,7 +508,7 @@ extension AppDelegate {
             return true
         }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
-        // brought Cra forward (a scenario's `cover link`). The window used last stays in front, a Little Window too.
+        // brought Cra forward (a scenario's `cover link`). Windows on screen stay as macOS put them.
         if dict["reopen"] == "1" { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true); return true }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
