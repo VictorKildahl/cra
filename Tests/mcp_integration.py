@@ -776,11 +776,39 @@ try:
     client.close()
     client = Client()
     check("new client after timeout", client.call("ping")["result"] == {})
+    def cra_pids():
+        return set(subprocess.run(["pgrep", "-f", str(executable)], capture_output=True, text=True).stdout.split())
+
+    def doctor(*words, data_dir=profile):
+        env = dict(os.environ, CRA_DATA_DIR=str(data_dir))
+        env.pop("CRA_SESSION", None)
+        return subprocess.run([str(executable), "--cli", *words], env=env, capture_output=True, text=True, timeout=15)
+
     process.kill()
     process.wait(timeout=10)
     eventually(lambda: client.proc.poll() is not None)
     check("browser crash disconnects client", True)
+    pids_after_crash = cra_pids()
+    doc_stale = doctor("doctor", "--mcp")
+    check("doctor --mcp leaves stale socket untouched and never launches Cra",
+          doc_stale.returncode == 3 and not doc_stale.stdout and socket_path.exists()
+          and cra_pids() == pids_after_crash and str(profile) not in doc_stale.stderr
+          and ("disabled" in doc_stale.stderr or "not_running" in doc_stale.stderr), doc_stale)
     launch(True)
+    doc_live = doctor("doctor", "--mcp")
+    check("doctor --mcp passes preflight on running isolated Cra",
+          doc_live.returncode == 0 and "preflight_passed" in doc_live.stdout and not doc_live.stderr
+          and str(profile) not in doc_live.stdout and "reachable" not in doc_live.stdout.lower(), doc_live)
+    doc_live_json = doctor("--json", "doctor", "--mcp")
+    doc_live_payload = json.loads(doc_live_json.stdout)
+    check("--json doctor --mcp returns passive preflight envelope on running Cra",
+          doc_live_json.returncode == 0 and doc_live_payload["ok"] is True
+          and doc_live_payload["result"]["status"] == "preflight_passed"
+          and doc_live_payload["result"]["passiveOnly"] is True
+          and "live_connection" in doc_live_payload["result"]["notChecked"]
+          and "live_client_count" in doc_live_payload["result"]["notChecked"]
+          and "reachable" not in doc_live_payload["result"]
+          and str(profile) not in doc_live_json.stdout, doc_live_json)
     client = Client()
     check("restart recovers stale socket", client.call("ping")["result"] == {})
     client.close()
@@ -788,7 +816,78 @@ try:
     check("clean shutdown removes socket", not socket_path.exists())
     launch(False)
     check("restart disabled stays unreachable", not socket_path.exists())
+    doc_off = doctor("doctor", "--mcp")
+    check("doctor --mcp reports disabled or no_socket when isolated Cra runs without MCP",
+          doc_off.returncode == 3 and not doc_off.stdout and str(profile) not in doc_off.stderr
+          and ("disabled" in doc_off.stderr or "no_socket" in doc_off.stderr), doc_off)
     quit_browser()
+
+    # Stopped-app passive doctor checks: never launches Cra, never creates CRA_DATA_DIR, never connects to fake endpoints.
+    pids_stopped = cra_pids()
+    missing_dir = folder / "never-created"
+    doc_missing = doctor("doctor", "--mcp", data_dir=missing_dir)
+    check("doctor --mcp does not launch Cra or create a missing CRA_DATA_DIR",
+          doc_missing.returncode == 3 and not missing_dir.exists() and cra_pids() == pids_stopped
+          and str(missing_dir) not in doc_missing.stderr, doc_missing)
+
+    fake_dir = folder / "fake-endpoint"
+    fake_dir.mkdir(mode=0o700)
+    secret_marker = "secret-agent-token-path"
+    (fake_dir / "mcp.json").write_text(json.dumps({
+        "allowsScripts": True, "approvesAgents": True,
+        "agents": [{"id": f"x|path:/Users/{secret_marker}/bin/tool", "name": "SecretTool", "via": "Term", "allowed": True, "decided": "2026-01-01T00:00:00Z"}]
+    }))
+    fake_sock = socket.socket(socket.AF_UNIX)
+    fake_sock.bind(str(fake_dir / "mcp.sock"))
+    fake_sock.listen(1)
+    fake_sock.setblocking(False)
+    try:
+        doc_fake = doctor("--json", "doctor", "--mcp", data_dir=fake_dir)
+        fake_payload = json.loads(doc_fake.stdout)
+        accepted_fake = False
+        try:
+            conn, _ = fake_sock.accept()
+            conn.close()
+            accepted_fake = True
+        except BlockingIOError:
+            pass
+        check("doctor --mcp makes zero connections to fake listener, keeps socket, and leaks no secrets",
+              doc_fake.returncode == 3 and fake_payload["ok"] is False and fake_payload["code"] == "unreachable"
+              and not accepted_fake and (fake_dir / "mcp.sock").exists() and cra_pids() == pids_stopped
+              and str(fake_dir) not in doc_fake.stdout and secret_marker not in doc_fake.stdout
+              and "approvesAgents" not in doc_fake.stdout, doc_fake)
+    finally:
+        fake_sock.close()
+        os.unlink(fake_dir / "mcp.sock")
+
+    (fake_dir / "mcp.sock").write_text("fake file")
+    doc_reg = doctor("doctor", "--mcp", data_dir=fake_dir)
+    check("doctor --mcp flags regular file at mcp.sock without touching it",
+          doc_reg.returncode == 3 and "invalid_endpoint" in doc_reg.stderr
+          and (fake_dir / "mcp.sock").read_text() == "fake file" and cra_pids() == pids_stopped, doc_reg)
+    os.unlink(fake_dir / "mcp.sock")
+
+    os.symlink("/tmp/other.sock", fake_dir / "mcp.sock")
+    doc_sym = doctor("doctor", "--mcp", data_dir=fake_dir)
+    check("doctor --mcp flags symlink at mcp.sock without touching it",
+          doc_sym.returncode == 3 and "invalid_endpoint" in doc_sym.stderr
+          and os.path.islink(fake_dir / "mcp.sock") and cra_pids() == pids_stopped, doc_sym)
+    os.unlink(fake_dir / "mcp.sock")
+
+    doc_long = doctor("doctor", "--mcp", data_dir="/tmp/" + "x" * 110)
+    check("doctor --mcp flags overlong CRA_DATA_DIR without launching Cra",
+          doc_long.returncode == 3 and "path_too_long" in doc_long.stderr
+          and "xxxxxxxxxx" not in doc_long.stderr and cra_pids() == pids_stopped, doc_long)
+
+    os.chmod(fake_dir, 0o777)
+    doc_perm = doctor("doctor", "--mcp", data_dir=fake_dir)
+    os.chmod(fake_dir, 0o700)
+    check("doctor --mcp flags world-writable data folder without launching Cra",
+          doc_perm.returncode == 3 and "permission_denied" in doc_perm.stderr and cra_pids() == pids_stopped, doc_perm)
+
+    doc_bad = doctor("--json", "doctor", "--bad", data_dir=missing_dir)
+    check("doctor rejects invalid arguments with exit 2 without launching Cra",
+          doc_bad.returncode == 2 and json.loads(doc_bad.stdout)["code"] == "usage" and cra_pids() == pids_stopped, doc_bad)
     (folder / "results.json").write_text(json.dumps(checks, indent=2))
     print("RESULTS " + str(folder / "results.json"), flush=True)
     if options.hold:

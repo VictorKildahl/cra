@@ -593,6 +593,8 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
 
     cra tools                                  # every tool this Cra offers
     cra help page_read                         # one tool's arguments
+    cra doctor --mcp                           # passive local MCP preflight (never opens Cra)
+    cra --json doctor --mcp                    # preflight as one JSON object
     cra tab_open url=https://example.com       # prints {"tabId": …}
     cra page_read tabId=<id>
     cra tabs_search '{"query": "mail", "limit": 5}'
@@ -638,6 +640,8 @@ went out, the command exits 1 saying the tool may or may not have run.
 | 1 | The tool failed or Cra refused the call, its reason on stderr (also while Cra waits for the user's Allow, and when Cra closed the connection after the call went out) |
 | 2 | A mistake in the command, found without reaching Cra |
 | 3 | Cra isn't reachable: Allow local agents to control Cra is off, or Cra couldn't be opened |
+
+**Preflight (`cra doctor --mcp`).** Runs a read-only local check without connecting to the socket, taking locks, opening Cra, requesting approval, running tools, creating directories, or removing files. Using the real socket path limit, `lstat` checks on the data folder and `mcp.sock`, the saved **Allow local agents to control Cra** switch, and running Cra instances on the target data folder, it distinguishes `preflight_passed` (exit 0) from `disabled`, `not_running`, `no_socket`, `path_too_long`, `permission_denied`, `invalid_endpoint`, and `invalid_path` (exit 3), and rejects invalid arguments with exit 2. Output omits user paths and sensitive configuration. Because it is passive (connecting would occupy a client slot and affect auto-quit), `preflight_passed` does not confirm live reachability, peer identity, authorization, available tools, or free client slots; run `cra tools` to check live access. `cra --json doctor --mcp` uses the same JSON envelope (`{"ok": true, "result": …}` or `{"ok": false, "code": …, "error": …}`).
 
 **Sessions.** A connection's session owns its windowless pages and the split panes it opened, and while any session
 lasts, pages keep their console and network logs. `cra` names a session in its `initialize` (`_meta.craSession`), and

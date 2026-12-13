@@ -88,8 +88,9 @@ enum MCPConnection {
     }
 
     /// `Cra --cli`: one MCP session for one command, its answer on stdout (images as files), exit status 1 when it
-    /// failed. Runs before AppKit/CEF initialization, like the bridge.
-    static func command(_ words: [String], path: String) -> Never {
+    /// failed. Runs before AppKit/CEF initialization, like the bridge. `path` is lazy so local-only commands
+    /// (help, doctor) never create the data folder on disk.
+    static func command(_ words: [String], path: @autoclosure () -> String, readOnlyPath: (() -> String)? = nil) -> Never {
         let environment = ProcessInfo.processInfo.environment
         // --json from the options before the tool, also for a mistake in the command line itself.
         var json = false
@@ -133,13 +134,18 @@ enum MCPConnection {
         case .install:
             let report = MCPCommandLineSetup.install()
             finish([.text(report.message)], report.ok ? .ok : .failed)
+        case .doctorMCP:
+            let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
+            let output = json ? (report.exit == .ok ? report.json() : report.errorMessage()) : report.text()
+            finish([.text(output)], report.exit)
         case .tools, .call: break
         }
+        let socketPath = path()
         // While Cra asks the user to allow this agent, nothing ran: ask again until they answer (or the wait ends).
         let waitUntil = Date().addingTimeInterval(min(MCPCommandLine.approvalWait, invocation.timeout))
         var told = false
         while true {
-            let answer = call(invocation, path: path, json: json)
+            let answer = call(invocation, path: socketPath, json: json)
             guard answer.asking, invocation.waitsForApproval, Date().addingTimeInterval(1).isAtOrBefore(waitUntil) else { finish(answer.printed, answer.status) }
             if !told {
                 told = true
@@ -224,27 +230,117 @@ enum MCPConnection {
     /// Allow local agents to control Cra is off (MCPAgentLaunch.NoSocket.agentsOff).
     struct AgentsOff: Error {}
 
-    /// What the bridge does when the socket at `path` doesn't answer with `error` (MCPAgentLaunch.afterConnectFailed),
-    /// with the app it opens and that app's data folder; nil when this executable isn't in an app (a test build).
-    static func noSocketPlan(_ path: String, _ error: POSIXError) -> (plan: MCPAgentLaunch.NoSocket, bundle: URL, folder: String?)? {
+    /// Read-only context about this Cra app bundle, running copies, and saved MCP preference.
+    /// Shared by `noSocketPlan` and `doctor` so passive preflight reflects the exact launch policy.
+    struct AppContext {
+        let bundle: URL
+        let folder: String?
+        let copies: MCPAgentLaunch.Copies
+        let agentsOn: Bool
+    }
+
+    static func appContext(socketPath path: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> AppContext? {
         let bundle = Bundle.main.bundleURL
         guard bundle.pathExtension == "app", let identifier = Bundle.main.bundleIdentifier else { return nil }
         // The data folder whose socket the agent gave (nil for the default one, as AppPaths.supportDir names it).
         let defaultFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(identifier == "dk.kildahl.cra.dev" ? "CraDev" : "Cra", isDirectory: true).path
-        let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder,
-                                               environment: ProcessInfo.processInfo.environment)
+        let folder = MCPAgentLaunch.dataFolder(socketPath: path, defaultFolder: defaultFolder, environment: environment)
         // Each running copy's data folder, from its environment: a copy on another folder never answers this socket.
         let me = getpid()
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
             .filter { $0.processIdentifier != me && !$0.isTerminated }
-            .map { MCPAgentLaunch.runningDataFolder(environment: environment(of: $0.processIdentifier)) }
+            .map { MCPAgentLaunch.runningDataFolder(environment: self.environment(of: $0.processIdentifier)) }
         let copies = MCPAgentLaunch.copies(running: running, wanted: folder, defaultFolder: defaultFolder)
         // The saved setting, which the Cra the bridge opens reads too (this executable shares its preferences).
         let agentsOn = UserDefaults.standard.bool(forKey: "mcpEnabled")
-        let plan = MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: agentsOn, copies: copies,
-                                                     environment: ProcessInfo.processInfo.environment)
-        return (plan, bundle, folder)
+        return AppContext(bundle: bundle, folder: folder, copies: copies, agentsOn: agentsOn)
+    }
+
+    /// What the bridge does when the socket at `path` doesn't answer with `error` (MCPAgentLaunch.afterConnectFailed),
+    /// with the app it opens and that app's data folder; nil when this executable isn't in an app (a test build).
+    static func noSocketPlan(_ path: String, _ error: POSIXError) -> (plan: MCPAgentLaunch.NoSocket, bundle: URL, folder: String?)? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let context = appContext(socketPath: path, environment: environment) else { return nil }
+        let plan = MCPAgentLaunch.afterConnectFailed(code: error.code.rawValue, agentsOn: context.agentsOn, copies: context.copies,
+                                                     environment: environment)
+        return (plan, context.bundle, context.folder)
+    }
+
+    /// Passive local MCP preflight for `cra doctor --mcp`: uses `address`, `lstat`, saved settings, and
+    /// running-copy clues only. Never connects to the socket, takes locks, launches Cra, or modifies disk.
+    static func doctor(path: String, environment: [String: String] = ProcessInfo.processInfo.environment) -> MCPCommandLine.Doctor.Report {
+        let context = appContext(socketPath: path, environment: environment)
+        let probe = passiveProbe(path: path)
+        return MCPCommandLine.Doctor.diagnose(
+            probe: probe,
+            agentsOn: context?.agentsOn,
+            copies: context?.copies,
+            noOpen: environment[MCPAgentLaunch.noOpenKey] == "1"
+        )
+    }
+
+    /// Passive filesystem check matching `MCPListener.init` / `bind`: rejects overlong paths, parent symlinks,
+    /// unsafe parent permissions (`st_mode & 0o022 != 0`), non-socket entries, and unreadable sockets.
+    private static func passiveProbe(path: String) -> MCPCommandLine.Doctor.Probe {
+        let maxPathBytes = MemoryLayout.size(ofValue: sockaddr_un().sun_path) - 1
+        let pathBytes = path.utf8.count
+        do {
+            _ = try address(path)
+        } catch {
+            return .pathTooLong(bytes: pathBytes, maxBytes: maxPathBytes)
+        }
+        let parentPath = URL(fileURLWithPath: path).deletingLastPathComponent().path
+        var parentInfo = stat()
+        if lstat(parentPath, &parentInfo) == 0 {
+            let parentType = parentInfo.st_mode & S_IFMT
+            if parentType == S_IFLNK {
+                return .permissionDenied("Data folder path is a symbolic link; MCP listener requires a real directory.")
+            }
+            if parentType != S_IFDIR {
+                return .invalidPath(ENOTDIR)
+            }
+            if parentInfo.st_uid != getuid() || (parentInfo.st_mode & 0o022) != 0 {
+                return .permissionDenied("Data folder permissions prevent Cra from starting its MCP listener (must be owned by you and not group/world writable).")
+            }
+        } else {
+            let code = errno
+            if code == EACCES || code == EPERM {
+                return .permissionDenied("Permission denied accessing the MCP socket path.")
+            }
+            if code == ENOTDIR || code == ELOOP {
+                return .invalidPath(code)
+            }
+            if code == ENAMETOOLONG {
+                return .pathTooLong(bytes: pathBytes, maxBytes: maxPathBytes)
+            }
+        }
+
+        var entry = stat()
+        if lstat(path, &entry) == 0 {
+            switch entry.st_mode & S_IFMT {
+            case S_IFSOCK:
+                if entry.st_uid != getuid() {
+                    return .permissionDenied("MCP socket is not owned by the current macOS user.")
+                }
+                if (entry.st_mode & 0o600) != 0o600 {
+                    return .permissionDenied("MCP socket permissions prevent the current macOS user from accessing it.")
+                }
+                return .socketPresent
+            case S_IFLNK: return .invalidEndpoint("symbolic link")
+            case S_IFREG: return .invalidEndpoint("regular file")
+            case S_IFDIR: return .invalidEndpoint("directory")
+            default: return .invalidEndpoint("non-socket file")
+            }
+        }
+        let code = errno
+        switch code {
+        case ENOENT: return .missing
+        case EACCES, EPERM: return .permissionDenied("Permission denied accessing the MCP socket path.")
+        case ENOTDIR, ELOOP: return .invalidPath(code)
+        case ENAMETOOLONG: return .pathTooLong(bytes: pathBytes, maxBytes: maxPathBytes)
+        default: return .invalidPath(code)
+        }
     }
 
     /// The socket of the Cra at `path`; when no Cra listens there, this bridge's Cra is opened hidden, or the one already
