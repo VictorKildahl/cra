@@ -353,7 +353,9 @@ while read -r _ seed json; do echo "$json" > "$DATA/$seed"; done < <(grep '^seed
 while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 # Hover follows a resting pointer (#1546), so wherever the real one rests on this Mac would hover the copy's toolbar
 # into a snapshot. A scenario that never moves it (no click or drag) gives the copy none; hoverPointer= still places one.
-grep -qE '^(click|drag)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
+# One that takes the screen (requires screen) drives the real pointer and keys by its own hooks (dividerCursor=, space
+# previous) and keeps it: ignoring it dropped split-divider-cursor's mouse events (hover=arrow, #1417).
+grep -qE '^(click|drag|requires screen)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
 if grep -q '^home$' "$FILE"; then
   app_env+=(CFFIXED_USER_HOME="$DATA/home")
 fi
