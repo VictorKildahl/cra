@@ -25,6 +25,13 @@ public struct FindAfterLoad: Equatable, Sendable {
         return true
     }
 
+    /// Whether a load in the bar's tab is another page, which ends the bar's search there: a main-frame navigation started
+    /// since the search (`navigationNow`, CraBrowser.navigationStarts, against `searchedOn`). A frame's load (an ad, a
+    /// widget, every second or two on some sites) is the same page, and leaves the search and its count as they are.
+    public static func loadEndsSearch(navigationNow: Int, searchedOn: Int?) -> Bool {
+        searchedOn.map { $0 != navigationNow } ?? true
+    }
+
     /// Whether the bar searches the loaded page of `tab` again: the bar is up over that tab, which is the one shown, its
     /// field holds words, and typing finds (in an Ask on Page conversation the field holds a question).
     public static func searchesAgain(loaded tab: UUID, barShown: Bool, barTab: UUID?, shownTab: UUID?, query: String,

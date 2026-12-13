@@ -502,10 +502,18 @@ enum BrowserManagerLifecycleTests {
         let browser = manager.visibleRuntime!.browser
         manager.find("link", forward: true)
         expect(manager.findState.request != nil, "the bar searches the page")
-        manager.browser(browser, didChangeLoading: true, canGoBack: true, canGoForward: false)
+        // An ad or a widget loading again and again in a frame is the same page: the search and its count stand, and
+        // nothing is searched again as each of those loads ends.
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        expect(manager.findState.request != nil, "a frame's load leaves the bar's search running")
+        expect(observer.findPagesLoaded.isEmpty, "and asks for no search again")
+        browser.setLoading(true)
         expect(manager.findState.request == nil, "a load in the bar's tab ends its search (#440)")
         expect(observer.findPagesLoaded.isEmpty, "nothing is searched while the new page loads")
-        manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
+        browser.setLoading(false)
         expect(observer.findPagesLoaded == [tab], "once the page has loaded, the window is told to search it again")
         manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
         expect(observer.findPagesLoaded == [tab], "a frame that ends loading again asks for no more searches")
