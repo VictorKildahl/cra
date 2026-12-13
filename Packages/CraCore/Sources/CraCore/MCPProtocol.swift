@@ -87,7 +87,7 @@ public enum MCPProtocol {
         tool("page_type", "Type text with Chromium keyboard events. With a ref or selector it clicks the field when it hasn't focus. A ref or selector on a touched field types at the end. Without one it types wherever focus is, which covers rich editors (Gmail, Docs, Slack, Notion) and fields inside iframes. Up to 20,000 characters: up to 100 go in key by key, longer text as one committed insertion. \\n presses Enter.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_fill", "Replace a field's or editor's content: click, Select All, Backspace, then type. Date, time, month, week, colour and range inputs take their value directly (2026-11-09, 14:30 or 2:30 PM, 2026-11, 2026-W45, #3b82f6, 40). Empty text clears. Up to 20,000 characters. Exactly one ref or selector.", target.merging(["text": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "text"]),
         tool("page_press", "Press a key with optional modifiers (Shift, Control, Alt, Meta joined by +): Enter, Tab, Escape, arrows, Backspace, Delete, Home, End, PageUp, PageDown, Space, F1-F12, or one character, so key k with Meta is ⌘K. Editing shortcuts (⌘A, ⌘Z, ⌥⌫) run as the Mac does. Omit ref/selector to use current focus.", target.merging(["key": "string", "modifiers": "string"].merging(acting) { _, v in v }) { _, v in v }, ["tabId", "key"]),
-        tool("page_drag", "Drag from one ref/selector to targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
+        tool("page_drag", "Drag from one main-document ref/selector to a main-document targetRef or targetSelector using paced native pointer or HTML drag events. Both targets must be visible in the viewport. Or give path instead: 2–200 {x, y} points of the last page_screenshot, pressed at the first, moved through each and released at the last (a stroke on a canvas, a slider, a map). No local file drag; use page_upload.", target.merging(["targetRef": "string", "targetSelector": "string", "path": "array"].merging(acting) { _, v in v }) { _, v in v }, ["tabId"]),
         tool("page_upload", "Select 1–8 absolute local regular files in a file input using Chromium, not JavaScript. Pass the input's ref/selector, or its uploader's button, label, drop zone or component host: a hidden input behind it is found, in open shadow roots and same-site iframes too. Text without a ref (a label in a shadow root) works by x/y from page_screenshot. Files are privately staged: 16 MiB each, 64 MiB per tab; the file itself cannot be a symlink. Does not submit the form.", point.merging(["paths": "array", "changes": "boolean"]) { _, v in v }, ["tabId", "paths"]),
         tool("page_download", "Download an HTTP(S) URL through a windowless tab's signed-in Chromium session (tab_open windowless=true). Returns downloadId; poll download_status. One active download per tab, 64 MiB and 60 seconds maximum; eight downloads per tab. Completed private files persist after disconnect.", ["tabId": "string", "url": "string"], ["tabId", "url"]),
         tool("download_status", "Inspect a windowless tab's download. Only completed files expose a local path; failed/cancelled partial files are removed.", ["tabId": "string", "downloadId": "string"], ["tabId", "downloadId"]),
@@ -130,7 +130,10 @@ public enum MCPProtocol {
             fields["paths"]?["minItems"] = 1; fields["paths"]?["maxItems"] = 8
         }
         if name == "tabs_search" { fields["query"]?["maxLength"] = 256 }
+        fields["targetRef"]?["maxLength"] = 100
+        fields["targetRef"]?["description"] = "Stable element ref from page_snapshot in this tab and document for the drop target."
         fields["targetSelector"]?["maxLength"] = 2048
+        fields["targetSelector"]?["description"] = "CSS selector matching one drop-target element of the main document."
         fields["state"]?["enum"] = ["visible", "hidden", "attached", "detached"]
         fields["button"]?["enum"] = ["left", "right", "middle"]
         fields["level"]?["enum"] = ["all", "warning", "error"]
@@ -152,7 +155,7 @@ public enum MCPProtocol {
         if name == "page_drag" {
             fields["path"]?["items"] = ["type": "object", "properties": ["x": ["type": "number"], "y": ["type": "number"]], "required": ["x", "y"]]
             fields["path"]?["minItems"] = 2; fields["path"]?["maxItems"] = dragPathLimit
-            fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetSelector."
+            fields["path"]?["description"] = "Points in pixels of the last page_screenshot of this tab, instead of ref/selector and targetRef/targetSelector."
         }
         if name == "folder_create" { fields["tabIds"]?["items"] = ["type": "string"]; fields["tabIds"]?["maxItems"] = 50 }
         if name == "page_network" {
@@ -279,8 +282,18 @@ public enum MCPProtocol {
         if let selector = arguments["targetSelector"] as? String, selector.isEmpty || selector.utf8.count > 2048 { return "targetSelector must be 1–2048 bytes." }
         if (arguments["x"] == nil) != (arguments["y"] == nil) { return "x and y go together." }
         if name == "page_drag", arguments["path"] != nil {
-            if arguments["ref"] != nil || arguments["selector"] != nil || arguments["targetSelector"] != nil { return "path replaces ref, selector and targetSelector: give one or the other." }
-        } else if name == "page_drag", arguments["targetSelector"] == nil { return "page_drag needs targetSelector, or a path." }
+            if arguments["ref"] != nil || arguments["selector"] != nil || arguments["targetRef"] != nil || arguments["targetSelector"] != nil {
+                return "path replaces ref, selector, targetRef and targetSelector: give one or the other."
+            }
+        } else if name == "page_drag" {
+            let hasTargetRef = arguments["targetRef"] != nil
+            let hasTargetSelector = arguments["targetSelector"] != nil
+            if hasTargetRef && hasTargetSelector { return "Give one drop target: targetRef or targetSelector." }
+            if !hasTargetRef && !hasTargetSelector { return "page_drag needs targetRef or targetSelector, or a path." }
+            if let targetRef = arguments["targetRef"] as? String, targetRef.isEmpty || targetRef.count > 100 {
+                return "targetRef is not one page_snapshot returned."
+            }
+        }
         if name == "page_read", let ref = arguments["ref"] as? String {
             if arguments["offset"] != nil { return "offset doesn't go with ref." }
             if ref.isEmpty || ref.count > 100 { return "ref is not one page_snapshot returned." }

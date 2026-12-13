@@ -337,4 +337,21 @@ struct MCPCommandLineTests {
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: true, ownHome: true))
         #expect(MCPCommandLineInstall.refreshesAtLaunch(testCopy: false, ownHome: false))
     }
+
+    @Test func dragTargetRefArguments() throws {
+        let byRefs = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetRef=e-2"])
+        #expect(byRefs["tabId"] as? String == "ABC")
+        #expect(byRefs["ref"] as? String == "e-1")
+        #expect(byRefs["targetRef"] as? String == "e-2")
+        let mixed = try call(["page_drag", "tabId=ABC", "selector=#card", "targetRef=e-2"])
+        #expect(mixed["selector"] as? String == "#card")
+        #expect(mixed["targetRef"] as? String == "e-2")
+        let legacySelector = try call(["page_drag", "tabId=ABC", "ref=e-1", "targetSelector=#drop"])
+        #expect(legacySelector["targetSelector"] as? String == "#drop")
+        let jsonForm = try call(["page_drag", #"{"tabId":"ABC","ref":"e-1","targetRef":"e-2"}"#])
+        #expect(jsonForm["targetRef"] as? String == "e-2")
+        let usage = MCPCommandLine.usage("page_drag")
+        #expect(usage.contains("targetRef=<string>") && usage.contains("targetSelector=<string>"))
+        #expect(failure(["page_drag", "tabId=ABC", "ref=e-1", "targetref=e-2"])?.contains("Did you mean targetRef?") == true)
+    }
 }

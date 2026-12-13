@@ -780,6 +780,7 @@ extension MCPServer {
         Task { @MainActor in
             defer { if busyTabs[id] == lease { busyTabs.removeValue(forKey: id) } }
             await page.attach(cdp)
+            var resolvingRef: String?
             do {
                 var result: [String: Any]
                 if name == "page_download" {
@@ -794,8 +795,17 @@ extension MCPServer {
                     result = try transfers[id]!.run(name, arguments: arguments)
                 } else if MCPProtocol.inputTools.contains(name) {
                     let reference: (node: Int, document: String)?
-                    if let ref = arguments["ref"] as? String { reference = try await page.resolve(ref, cdp: cdp) } else { reference = nil }
-                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths in
+                    if let ref = arguments["ref"] as? String {
+                        resolvingRef = ref
+                        reference = try await page.resolve(ref, cdp: cdp)
+                    } else { reference = nil }
+                    let targetReference: (node: Int, document: String)?
+                    if name == "page_drag", let targetRef = arguments["targetRef"] as? String {
+                        resolvingRef = targetRef
+                        targetReference = try await page.resolve(targetRef, cdp: cdp)
+                    } else { targetReference = nil }
+                    resolvingRef = nil
+                    let input = MCPInput(browser: browser, position: pointerPositions[id] ?? CGPoint(x: 8, y: 8), reference: reference, targetReference: targetReference, screenshotScale: page.screenshotScale, stageUploads: { [weak server = self] paths in
                         guard let self = server else { throw MCPCDP.Failure(message: "Upload staging is unavailable.") }
                         if self.transfers[id] == nil {
                             guard self.transfers.count < 16 else { throw MCPCDP.Failure(message: "File-transfer tab limit reached.") }
@@ -829,7 +839,10 @@ extension MCPServer {
                     } else if wantsChanges {
                         result = Self.adding(MCPChanges.unavailable(.before), to: result)
                     }
-                    if result["isError"] as? Bool == true, let ref = arguments["ref"] as? String, Self.text(result).contains("tale"),
+                    if result["isError"] as? Bool == true,
+                       arguments["targetRef"] == nil,
+                       let ref = arguments["ref"] as? String,
+                       Self.text(result).contains("tale"),
                        let fresh = await page.redrawn(ref, cdp: cdp) {
                         result = MCPProtocol.content(Self.text(result) + " The page redrew it: \(fresh) has the same role and name.", failed: true)
                     }
@@ -845,7 +858,7 @@ extension MCPServer {
                 completion(result)
             } catch {
                 var message = error.localizedDescription
-                if let ref = arguments["ref"] as? String, message.contains("tale"), let fresh = await page.redrawn(ref, cdp: cdp) {
+                if let ref = resolvingRef ?? (arguments["ref"] as? String), message.contains("tale"), let fresh = await page.redrawn(ref, cdp: cdp) {
                     message += " The page redrew it: \(fresh) has the same role and name."
                 }
                 reject(.referenceUnavailable, message)

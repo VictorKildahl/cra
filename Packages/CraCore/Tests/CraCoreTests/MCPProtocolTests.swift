@@ -101,7 +101,7 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetSelector": "#drop"]))
         #expect(!MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetSelector": ""]))
         #expect(!MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetSelector": String(repeating: "a", count: 2049)]))
-        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1"]) == "page_drag needs targetSelector, or a path.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1"]) == "page_drag needs targetRef or targetSelector, or a path.")
         #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "targetSelector": "#drop"]) == "page_drag needs a target: ref or selector.")
         #expect(MCPProtocol.validate(name: "download_status", arguments: ["tabId": "id", "downloadId": "d"]))
         #expect(!MCPProtocol.validate(name: "download_cancel", arguments: ["tabId": "id"]))
@@ -268,10 +268,42 @@ struct MCPProtocolTests {
             #expect(MCPProtocol.dragPath(bad) == nil)
             #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": bad])?.hasPrefix("path must be") == true)
         }
-        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "ref": "r1"]) == "path replaces ref, selector and targetSelector: give one or the other.")
-        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "targetSelector": "#drop"]) == "path replaces ref, selector and targetSelector: give one or the other.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "ref": "r1"]) == "path replaces ref, selector, targetRef and targetSelector: give one or the other.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "targetSelector": "#drop"]) == "path replaces ref, selector, targetRef and targetSelector: give one or the other.")
         let schema = MCPProtocol.tools.first { $0["name"] as? String == "page_drag" }?["inputSchema"] as? [String: Any]
         #expect(schema?["required"] as? [String] == ["tabId"])
+    }
+
+    @Test func dragTargetRefArgumentsAndSchema() throws {
+        let tool = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_drag" })
+        #expect((tool["description"] as? String)?.contains("targetRef") == true)
+        let schema = try #require(tool["inputSchema"] as? [String: Any])
+        #expect(schema["required"] as? [String] == ["tabId"])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        #expect(properties["targetRef"]?["type"] as? String == "string")
+        #expect(properties["targetRef"]?["maxLength"] as? Int == 100)
+        #expect((properties["targetRef"]?["description"] as? String)?.isEmpty == false)
+        #expect(properties["targetSelector"]?["maxLength"] as? Int == 2048)
+        #expect((properties["targetSelector"]?["description"] as? String)?.isEmpty == false)
+
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetRef": "r2"]))
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetRef": "r2"]))
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetRef": "r2", "humanize": true, "changes": false]))
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetSelector": "#drop"]))
+        #expect(MCPProtocol.validate(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetSelector": "#drop"]))
+
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetRef": "r2", "targetSelector": "#drop"]) == "Give one drop target: targetRef or targetSelector.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "selector": "#a", "targetRef": "r2", "targetSelector": "#drop"]) == "Give one drop target: targetRef or targetSelector.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1"]) == "page_drag needs targetRef or targetSelector, or a path.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "targetRef": "r2"]) == "page_drag needs a target: ref or selector.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "selector": "#a", "targetRef": "r2"]) == "Give one target: ref, selector or x/y.")
+        let stroke: [[String: Any]] = [["x": 10, "y": 20], ["x": 30, "y": 40]]
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "targetRef": "r2"]) == "path replaces ref, selector, targetRef and targetSelector: give one or the other.")
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "path": stroke, "ref": "r1", "targetRef": "r2"]) == "path replaces ref, selector, targetRef and targetSelector: give one or the other.")
+        for badRef in ["", String(repeating: "x", count: 101)] {
+            #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetRef": badRef]) == "targetRef is not one page_snapshot returned.")
+        }
+        #expect(MCPProtocol.problem(name: "page_drag", arguments: ["tabId": "id", "ref": "r1", "targetRef": 42]) == "targetRef must be a string.")
     }
 
     @Test func screenshotArgumentsAndSchema() throws {

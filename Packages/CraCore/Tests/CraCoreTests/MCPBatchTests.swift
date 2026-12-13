@@ -98,6 +98,33 @@ struct MCPBatchTests {
         #expect(try statuses(result) == ["unknown", "not_run"])
     }
 
+    @Test func dragTargetRefValidatedInBatch() async throws {
+        let id = UUID()
+        var seen: [[String: Any]] = []
+        let ok = await MCPBatch.run([["tool": "page_drag", "arguments": ["ref": "e-1", "targetRef": "e-2"]]],
+                                    on: id, disabledTools: { [] }, canContinue: { true }) { tool, arguments in
+            #expect(tool == "page_drag")
+            seen.append(arguments)
+            return MCPProtocol.content(#"{"status":"completed"}"#)
+        }
+        #expect(ok["isError"] as? Bool == false)
+        #expect(seen.count == 1 && seen[0]["targetRef"] as? String == "e-2" && seen[0]["tabId"] as? String == id.uuidString)
+
+        let badSteps: [[String: Any]] = [
+            ["tool": "page_drag", "arguments": ["ref": "e-1", "targetRef": "e-2", "targetSelector": "#drop"]],
+            ["tool": "page_drag", "arguments": ["path": [["x": 1, "y": 2], ["x": 3, "y": 4]], "targetRef": "e-2"]],
+            ["tool": "page_drag", "arguments": ["ref": "e-1", "targetRef": ""]],
+        ]
+        for step in badSteps {
+            let result = await MCPBatch.run([step, ["tool": "page_read"]], on: id, disabledTools: { [] }, canContinue: { true }) { _, _ in
+                Issue.record("Invalid page_drag step ran")
+                return [:]
+            }
+            #expect(result["isError"] as? Bool == true)
+            #expect(try statuses(result) == ["failed", "not_run"])
+        }
+    }
+
     private func statuses(_ result: [String: Any]) throws -> [String] {
         let structured = try #require(result["structuredContent"] as? [String: Any])
         let rows = try #require(structured["steps"] as? [[String: Any]])

@@ -25,6 +25,7 @@ final class MCPInput {
     private let browser: CraBrowser
     private let canContinue: () -> Bool
     private let reference: (node: Int, document: String)?
+    private let targetReference: (node: Int, document: String)?
     private let discardUploads: (([String]) -> Void)?
     private let stageUploads: (([String]) async throws -> [String])?
     private let group = "cra-input-" + UUID().uuidString
@@ -51,10 +52,11 @@ final class MCPInput {
     /// Image pixels per CSS pixel of the tab's last screenshot (x/y arguments use them).
     private let screenshotScale: Double
 
-    init(browser: CraBrowser, position: CGPoint, reference: (node: Int, document: String)? = nil, screenshotScale: Double = 1,
+    init(browser: CraBrowser, position: CGPoint, reference: (node: Int, document: String)? = nil, targetReference: (node: Int, document: String)? = nil, screenshotScale: Double = 1,
          stageUploads: (([String]) async throws -> [String])? = nil, discardUploads: (([String]) -> Void)? = nil, canContinue: @escaping () -> Bool) {
         self.browser = browser
         self.reference = reference
+        self.targetReference = targetReference
         self.screenshotScale = screenshotScale
         self.stageUploads = stageUploads
         self.discardUploads = discardUploads
@@ -96,6 +98,8 @@ final class MCPInput {
                         // A file input has no point to click: find the ref's same-site frame instead.
                         try await prepareInChildFrame()
                         result = try await upload(arguments["paths"] as! [String], inFrame: true)
+                    } else if name == "page_drag" {
+                        throw Failure(message: "page_drag needs a ref or selector of the main document.")
                     } else {
                         result = try await atPoint(name, try await referencePoint(), arguments: arguments)
                     }
@@ -118,7 +122,7 @@ final class MCPInput {
     /// Input on an element of the main document (or the focused one), checked before and after.
     private func onTarget(_ name: String, arguments: [String: Any]) async throws -> [String: Any] {
         if name == "page_upload" { return try await upload(arguments["paths"] as! [String]) }
-        if name == "page_drag" { return try await drag(to: arguments["targetSelector"] as! String) }
+        if name == "page_drag" { return try await drag(to: arguments["targetSelector"] as? String) }
         let editing = name == "page_fill" || name == "page_type"
         let initial = try await inspect(editing: editing)
         if initial["kind"] as? String == "frame", let src = initial["src"] as? String, !src.isEmpty, !Self.isWeb(src) { throw Self.notWeb }
@@ -718,8 +722,9 @@ final class MCPInput {
         return value
     }
 
-    private func move(editing: Bool, settle: Bool = true) async throws {
-        let target = try await inspect(editing: editing, hit: true)
+    private func move(editing: Bool, settle: Bool = true, initial: [String: Any]? = nil) async throws {
+        let target: [String: Any]
+        if let initial { target = initial } else { target = try await inspect(editing: editing, hit: true) }
         let end = CGPoint(x: target["x"] as? Double ?? 0, y: target["y"] as? Double ?? 0)
         for move in path(to: end) {
             try await step(move)
@@ -1166,11 +1171,27 @@ final class MCPInput {
         return content(result)
     }
 
-    private func drag(to selector: String) async throws -> [String: Any] {
-        let target = MCPInput(browser: browser, position: position, canContinue: canContinue)
+    private func drag(to targetSelector: String?) async throws -> [String: Any] {
+        guard targetReference != nil || targetSelector != nil else {
+            throw Failure(message: "page_drag needs targetRef or targetSelector, or a path.")
+        }
+        let target = MCPInput(browser: browser, position: position, reference: targetReference, canContinue: canContinue)
         do {
-            try await target.prepare(selector: selector, scroll: false)
-            try await move(editing: false)
+            do {
+                try await target.prepare(selector: targetSelector, scroll: false)
+            } catch is OutsideDocument {
+                throw Failure(message: "page_drag needs targetRef or targetSelector of the main document.")
+            }
+            guard target.loader == loader else { throw Failure(message: "Stale ref: document changed. Take a new snapshot.") }
+            // Validate both source and drop target before moving the pointer so invalid or occluded targets send zero pointer events.
+            let initialSource = try await inspect(editing: false, hit: true)
+            if initialSource["kind"] as? String == "frame", let src = initialSource["src"] as? String, !src.isEmpty, !Self.isWeb(src) { throw Self.notWeb }
+            let initialDestination = try await target.inspect(hit: true)
+            if initialDestination["kind"] as? String == "frame", let src = initialDestination["src"] as? String, !src.isEmpty, !Self.isWeb(src) { throw Self.notWeb }
+            let start = CGPoint(x: initialSource["x"] as? Double ?? 0, y: initialSource["y"] as? Double ?? 0)
+            let initialEnd = CGPoint(x: initialDestination["x"] as? Double ?? 0, y: initialDestination["y"] as? Double ?? 0)
+            guard hypot(start.x - initialEnd.x, start.y - initialEnd.y) > 8 else { throw Failure(message: "Drag targets must have distinct hit areas.") }
+            try await move(editing: false, initial: initialSource)
             let destination = try await target.inspect(hit: true)
             let end = CGPoint(x: destination["x"] as? Double ?? 0, y: destination["y"] as? Double ?? 0)
             guard hypot(position.x - end.x, position.y - end.y) > 8 else { throw Failure(message: "Drag targets must have distinct hit areas.") }
@@ -1264,7 +1285,7 @@ final class MCPInput {
             _ = try? await rawCall("Input.cancelDragging")
             _ = try? await rawCall("Input.dispatchMouseEvent", ["type": "mouseReleased", "x": position.x, "y": position.y, "button": "left", "buttons": 0, "clickCount": 1])
             mouseDown = false
-            throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetSelector.")
+            throw Failure(message: "The page started an HTML drag, not a stroke, so it was cancelled. Use page_drag with ref/selector and targetRef/targetSelector.")
         }
         for point in points.dropFirst() {
             pointer?.moved(to: point, duration: Self.strokeStep)
