@@ -1596,6 +1596,7 @@ final class ReadingTests: BrowserTestCase {
         XCTAssertFalse(app.staticTexts["summary-overview"].waitForExistence(timeout: 1))
     }
 
+    // promise: #1617
     func testSummaryStatusBarTextFollowsItsAppearance() {
         let darkArticle = Self.article.replacingOccurrences(of: "<nav>", with: "<body bgcolor=black text=white><nav>")
         for (appearance, article, pageStatus, summaryStatus) in [

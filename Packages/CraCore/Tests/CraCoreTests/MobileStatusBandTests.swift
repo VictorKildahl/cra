@@ -3,7 +3,8 @@ import Testing
 
 /// The band behind the status bar over a page (#657).
 struct MobileStatusBandTests {
-    @Test func theSummaryKeepsTheAppsOwnStatusBarText() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1617"))
+    func theSummaryKeepsTheAppsOwnStatusBarText() {
         for fill in ["#FFFFFF", "#000000", nil] {
             #expect(MobileStatusBand.lightText(drawerFromBar: false, pageBehind: true, fill: fill,
                                                summaryShown: true) == nil)
