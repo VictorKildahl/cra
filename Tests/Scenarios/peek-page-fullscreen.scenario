@@ -1,0 +1,44 @@
+# A page in a Peek going full screen (a video's full-screen button): the Peek is a card over its browser window and
+# can't be full screen itself, so the page leaves it for a Today tab, as Expand does, and the window goes full screen
+# with it, as for any tab's page. Esc then brings the window back with the page in its tab. The video's full screen was
+# held inside the Peek's card, and Expand then left the tab in a full screen the window never had, with Esc dead (#1642).
+# promise: #1642
+requires screen
+# Cra has to come to the front to have a key window; a page only takes focus in a key window.
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/features.html?n=hub
+expect-log GET /features.html\?n=hub
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?activate=1
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${ORIGIN}/features.html?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 2
+cra://debug?peeks=open
+expect-log Cra peeks open: shown \S+n=peek$
+
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered')","awaitPromise":true,"userGesture":true}
+expect-log "value":"entered"
+wait 3
+cra://debug?peeks=full
+expect-log Cra peeks full: (none|hidden \S+n=peek)$
+cra://debug?back=full
+expect-log back full: selected=\S+n=peek
+cra://debug?windowState=full
+expect-log window state full: main0 fullscreen=1
+
+# Esc on the page leaves its full screen and brings the window back, with the page in its tab.
+cra://debug?key=%1B,53,0&page=1
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'left '+!!document.fullscreenElement"}
+expect-log "value":"left false"
+cra://debug?windowState=left
+expect-log window state left: main0 fullscreen=0 visible=1
+cra://debug?back=left
+expect-log back left: selected=\S+n=peek

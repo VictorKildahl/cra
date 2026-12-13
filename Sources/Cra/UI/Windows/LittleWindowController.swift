@@ -894,9 +894,15 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         promoted = true
         endDevTools(of: page)
         browser = nil
+        let fullscreen = pageFullscreen
         destination.browsers.adopt(page, for: tab)
         ExtensionActions.shared.watchVideoFrames(in: page)
         window?.close()
+        // Chromium says only when the page's full screen changes, so a page that comes full screen is the new
+        // window's to take full screen, once it shows the tab; or Esc had nothing to leave (#1642).
+        if fullscreen {
+            DispatchQueue.main.async { [weak destination] in destination?.browsers.browser(page, didChangeFullscreen: true) }
+        }
     }
 
     // MARK: Find in page (#577)
@@ -931,6 +937,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         guard let window else { return }
         pageFullscreen = fullscreen
         if !fullscreen { keyboardLockEscape.reset() }
+        // A Peek is a card over its browser window and can't be full screen itself: the page leaves it for a Today
+        // tab, as Expand does, and the window takes it full screen as any tab's (#1642: it was held in the card).
+        // After Chromium's call returns: the page moves to another window.
+        if isPeek {
+            if fullscreen { DispatchQueue.main.async { [weak self] in self?.promote(to: nil) } }
+            return
+        }
         syncFloatingBar()
         // Only a full-screen-primary window gets a full-screen Space of its own (#277: not while it opens).
         if fullscreen, !isPeek {
