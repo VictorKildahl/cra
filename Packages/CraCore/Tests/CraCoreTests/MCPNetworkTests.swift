@@ -661,4 +661,105 @@ struct MCPNetworkTests {
             ))
         } else { Issue.record("Expected captured entry 2") }
     }
+
+    @Test func failedOnlyFilteringCombinationsOldIDsAndRedaction() throws {
+        var log = MCPNetworkLog()
+        _ = log.beginCapture()
+
+        struct Case {
+            let key: String
+            let method: String
+            let type: String
+            let url: String
+            let redirect: Int?
+            let status: Int?
+            let finish: String
+            let expectFailed: Bool
+        }
+        let cases: [Case] = [
+            .init(key: "ok", method: "GET", type: "Fetch", url: "https://api.example.com/ok?token=ok_sec", redirect: nil, status: 200, finish: "done", expectFailed: false),
+            .init(key: "r200", method: "GET", type: "Document", url: "https://api.example.com/r200", redirect: 302, status: 200, finish: "done", expectFailed: false),
+            .init(key: "r302", method: "GET", type: "Fetch", url: "https://api.example.com/r302", redirect: 301, status: 302, finish: "done", expectFailed: false),
+            .init(key: "s399", method: "GET", type: "Fetch", url: "https://api.example.com/399", redirect: nil, status: 399, finish: "done", expectFailed: false),
+            .init(key: "s600", method: "GET", type: "Fetch", url: "https://api.example.com/600", redirect: nil, status: 600, finish: "done", expectFailed: false),
+            .init(key: "pend", method: "POST", type: "Fetch", url: "https://api.example.com/pend", redirect: nil, status: nil, finish: "pending", expectFailed: false),
+            .init(key: "prend", method: "GET", type: "Document", url: "https://api.example.com/prend", redirect: 302, status: nil, finish: "pending", expectFailed: false),
+            .init(key: "canc", method: "POST", type: "Fetch", url: "https://api.example.com/canc", redirect: nil, status: nil, finish: "cancel", expectFailed: false),
+            .init(key: "c500", method: "POST", type: "XHR", url: "https://api.example.com/c500", redirect: nil, status: 500, finish: "cancel", expectFailed: false),
+            .init(key: "s400", method: "GET", type: "Fetch", url: "https://api.example.com/400?apiKey=k400", redirect: nil, status: 400, finish: "done", expectFailed: true),
+            .init(key: "r404", method: "POST", type: "Document", url: "https://api.example.com/r404?token=t404", redirect: 302, status: 404, finish: "done", expectFailed: true),
+            .init(key: "s500", method: "POST", type: "XHR", url: "https://api.example.com/500?token=t500", redirect: nil, status: 500, finish: "done", expectFailed: true),
+            .init(key: "s599", method: "PUT", type: "Fetch", url: "https://api.example.com/599", redirect: nil, status: 599, finish: "pending", expectFailed: true),
+            .init(key: "net", method: "GET", type: "Fetch", url: "https://api.example.com/down?secret=snet", redirect: nil, status: nil, finish: "fail", expectFailed: true),
+            .init(key: "mid", method: "DELETE", type: "XHR", url: "https://api.example.com/mid", redirect: nil, status: 200, finish: "fail", expectFailed: true),
+            .init(key: "rfail", method: "GET", type: "Image", url: "https://api.example.com/rfail", redirect: 302, status: nil, finish: "fail", expectFailed: true),
+        ]
+
+        var ids: [String: Int] = [:]
+        for (offset, c) in cases.enumerated() {
+            ids[c.key] = offset + 1
+            log.recordEvent(method: "Network.requestWillBeSent", params: req(
+                id: c.key,
+                url: c.url,
+                method: c.method,
+                type: c.type,
+                headers: ["Authorization": "Bearer hdr_\(c.key)"]
+            ))
+            if let hop = c.redirect {
+                log.recordEvent(method: "Network.requestWillBeSent", params: [
+                    "requestId": c.key,
+                    "type": c.type,
+                    "request": ["url": c.url + "&hop=1", "method": "GET"],
+                    "redirectResponse": ["status": hop],
+                ])
+            }
+            if let status = c.status {
+                log.recordEvent(method: "Network.responseReceived", params: resp(
+                    id: c.key,
+                    status: status,
+                    headers: ["Set-Cookie": "sid=ck_\(c.key)"]
+                ))
+            }
+            switch c.finish {
+            case "done": log.recordEvent(method: "Network.loadingFinished", params: ["requestId": c.key])
+            case "fail": log.recordEvent(method: "Network.loadingFailed", params: ["requestId": c.key, "canceled": false, "errorText": "net::ERR_FAILED"])
+            case "cancel": log.recordEvent(method: "Network.loadingFailed", params: ["requestId": c.key, "canceled": true, "errorText": "net::ERR_ABORTED"])
+            default: break
+            }
+        }
+
+        let expectedFailedIDs = cases.filter(\.expectFailed).compactMap { ids[$0.key] }
+        let all = log.list(writesOnly: false, failedOnly: false, clear: false, note: nil)
+        #expect(all["count"] as? Int == cases.count)
+
+        let failed = log.list(writesOnly: false, failedOnly: true, clear: false, note: nil)
+        let failedRows = try #require(failed["requests"] as? [[String: Any]])
+        #expect(failed["count"] as? Int == expectedFailedIDs.count)
+        #expect(failedRows.compactMap { $0["id"] as? Int } == expectedFailedIDs)
+        let failedJSON = String(decoding: try JSONSerialization.data(withJSONObject: failed), as: UTF8.self)
+        for secret in ["k400", "t404", "t500", "snet"] { #expect(!failedJSON.contains(secret)) }
+
+        let writes = try #require(log.list(writesOnly: true, failedOnly: true, clear: false, note: nil)["requests"] as? [[String: Any]])
+        #expect(writes.compactMap { $0["id"] as? Int } == [ids["r404"], ids["s500"], ids["s599"], ids["mid"]].compactMap { $0 })
+
+        let fetches = try #require(log.list(writesOnly: false, failedOnly: true, resourceTypes: ["  fetch "], clear: false, note: nil)["requests"] as? [[String: Any]])
+        #expect(fetches.compactMap { $0["id"] as? Int } == [ids["s400"], ids["s599"], ids["net"]].compactMap { $0 })
+
+        let writeXHR = try #require(log.list(writesOnly: true, failedOnly: true, resourceTypes: ["xhr"], clear: false, note: nil)["requests"] as? [[String: Any]])
+        #expect(writeXHR.compactMap { $0["id"] as? Int } == [ids["s500"], ids["mid"]].compactMap { $0 })
+
+        for key in ["ok", "s500"] {
+            guard case .found(let plan) = log.detailPlan(id: try #require(ids[key])) else {
+                Issue.record("Expected \(key) id to remain queryable"); continue
+            }
+            let detail = plan.buildPayload(allowsScripts: true, includeBody: false)
+            #expect((detail["requestHeaders"] as? [String: String])?["authorization"] == "…")
+            let raw = String(decoding: try JSONSerialization.data(withJSONObject: detail), as: UTF8.self)
+            #expect(!raw.contains("hdr_\(key)") && !raw.contains("ck_\(key)") && !raw.contains("ok_sec") && !raw.contains("t500"))
+        }
+
+        let cleared = log.list(writesOnly: false, failedOnly: true, clear: true, note: "snap")
+        #expect(cleared["count"] as? Int == expectedFailedIDs.count && cleared["note"] as? String == "snap")
+        #expect(log.list(writesOnly: false, failedOnly: false, clear: false, note: nil)["count"] as? Int == 0)
+    }
 }
