@@ -967,7 +967,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var memoryReclaimWork: ScheduledWork?
     /// Chromium's browser process returns what closed pages freed, once closing has settled and
     /// nobody is typing (MemoryReclaim). Any page can carry the call: it acts on the whole process.
-    private func scheduleMemoryReclaim(after delay: TimeInterval = MemoryReclaim.settle) {
+    func scheduleMemoryReclaim(after delay: TimeInterval = MemoryReclaim.settle) {
         memoryReclaimWork?.cancel()
         memoryReclaimWork = clock.after(delay) { [weak self] in
             guard let self else { return }
