@@ -291,6 +291,16 @@ never the baseline. A new document clears touches; same-document URL changes kee
 `page_upload` the file, then `page_read` with the box's ref to get the inserted Markdown link
 without the user's draft.
 
+### Waiting for a page
+
+`page_wait` checks for a pending navigation to advance, `document.readyState` to be
+`complete`, then any requested exact URL, body text and CSS selector state, in that order.
+A timeout keeps the tool error and adds `structuredContent.wait.unmet`. It names the first
+unmet condition on the final poll (`navigation`, `readyState`, `url`, `text` or `selector`).
+`unavailable` means Cra lost the inspection context during navigation. Later conditions
+may not have been checked. The field contains no URL, text or selector. A timeout cannot
+tell you whether a submission succeeded. Check the page before sending another input.
+
 ### Input
 
 Input goes through Chromium's own input path (DevTools `Input.dispatchMouseEvent`,

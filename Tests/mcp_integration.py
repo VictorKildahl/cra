@@ -421,6 +421,21 @@ try:
     check("wait timeout is a tool error", client.tool("page_wait", {"tabId": tab, "selector": "#absent", "timeoutMs": 100})["result"]["isError"])
     value(client.tool("page_wait", {"tabId": tab, "selector": "#absent", "state": "detached"}))
     check("wait supports detached target", True)
+    for condition, requested in [("url", url + "/private-path"), ("text", "private-text"), ("selector", "#private-id")]:
+        timeout = client.tool("page_wait", {"tabId": tab, condition: requested, "timeoutMs": 0})["result"]
+        check("wait identifies unmet " + condition, timeout["isError"] and
+              timeout.get("structuredContent") == {"wait": {"unmet": condition}} and requested not in json.dumps(timeout), timeout)
+    timeout = client.tool("page_wait", {"tabId": tab, "text": "Ready to continue", "selector": "#delayed-status",
+                                        "state": "hidden", "timeoutMs": 100})["result"]
+    check("wait reports the unmet state of an existing selector", timeout["structuredContent"]["wait"]["unmet"] == "selector")
+    batch = client.tool("page_batch", {"tabId": tab, "steps": [
+        {"tool": "page_wait", "arguments": {"url": url + "/other", "text": "unmatched", "selector": "#absent", "timeoutMs": 0}},
+        {"tool": "page_click", "arguments": {"selector": "#go"}}
+    ]})["result"]
+    steps = batch["structuredContent"]["steps"]
+    check("batch keeps the first unmet wait condition and skips the click", batch["isError"] and
+          [step["status"] for step in steps] == ["failed", "not_run"] and
+          steps[0]["structuredContent"]["wait"]["unmet"] == "url", batch)
     shot = client.tool("page_screenshot", {"tabId": tab})["result"]
     image_data = base64.b64decode(shot["content"][0]["data"])
     (folder / "screenshot.jpg").write_bytes(image_data)
@@ -620,7 +635,9 @@ try:
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#same"}))
     value(client.tool("page_wait", {"tabId": tab, "url": url + "/#same"}))
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#same"}))
-    check("same-fragment no-op navigation has bounded wait", client.tool("page_wait", {"tabId": tab, "timeoutMs": 100})["result"]["isError"])
+    pending = client.tool("page_wait", {"tabId": tab, "timeoutMs": 100})["result"]
+    check("same-fragment no-op navigation has bounded wait", pending["isError"])
+    check("an uncommitted navigation is distinguished from the old page", pending["structuredContent"]["wait"]["unmet"] == "navigation", pending)
     value(client.tool("page_wait", {"tabId": tab, "url": url + "/#same"}))
     check("wait recovers after navigation never commits", True)
     value(client.tool("page_navigate", {"tabId": tab, "url": url + "/#different"}))
