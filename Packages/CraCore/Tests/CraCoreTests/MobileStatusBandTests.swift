@@ -31,7 +31,7 @@ struct MobileStatusBandTests {
         #expect(!MobileStatusBand.shown(hasPage: true, switching: true))
     }
 
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/NNNN"))
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1619"))
     func theBandTakesTheBrowseLoadersColour() {
         let light = MobileStatusBand.fill(themeColor: "#000000", underPage: "#000000", over: "#FFFFFF")
         let dark = MobileStatusBand.fill(themeColor: "#FFFFFF", underPage: "#FFFFFF", over: "#16151C")

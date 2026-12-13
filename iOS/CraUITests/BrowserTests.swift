@@ -1672,6 +1672,7 @@ final class ReadingTests: BrowserTestCase {
 }
 
 final class BrowseForMeTests: BrowserTestCase {
+    // promise: #1619
     func testBrowseForMeLoaderTakesOverTheStatusBand() {
         launch(["-CraAppearance", "light", "-CraTraceNewTabDrawer", "YES", "-CraFakeModel", "YES",
                 "-CraSearch", "NO", "-CraOpenURL", Self.page("Dark", color: "black")])
