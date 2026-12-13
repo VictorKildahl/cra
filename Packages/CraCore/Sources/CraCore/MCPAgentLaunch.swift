@@ -114,6 +114,13 @@ public enum MCPAgentLaunch {
         environment[environmentKey] != "1" && !measured && !autoUpdate
     }
 
+    /// The environment Cra restarts itself with (AppDelegate.relaunch keeps it for a copy on its own data folder):
+    /// without the agent's mark, so a copy an agent opened, restarted into an update or after an import, comes back as
+    /// the user's, in front and not quitting when no agent is connected.
+    public static func relaunchEnvironment(_ environment: [String: String]) -> [String: String] {
+        environment.filter { $0.key != environmentKey }
+    }
+
     /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
     public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents: turn on Allow local agents to control Cra."
 

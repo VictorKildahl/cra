@@ -426,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + (custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\""),
                        "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target]
+        // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
+        p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { main.showWindow(nil); return }
