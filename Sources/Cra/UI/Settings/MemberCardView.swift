@@ -173,7 +173,7 @@ private struct MemberCardColumn: View {
     }
 }
 
-/// A small editor for the name on the card: Done trims it, "Use macOS name" clears it, and an empty name
+/// A small editor for the name on the card: Done trims it, "Reset" clears it, and an empty name
 /// means the macOS name too (Discussion #1585).
 private struct MemberNameEditor: View {
     @Binding var name: String?
@@ -194,7 +194,8 @@ private struct MemberNameEditor: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 240)
             HStack {
-                Button("Use macOS name") { name = nil; showing = false }
+                Button("Reset") { name = nil; showing = false }
+                    .help("Use your macOS full name")
                 Spacer()
                 Button("Cancel") { showing = false }
                 Button("Done") {
@@ -206,7 +207,7 @@ private struct MemberNameEditor: View {
             }
         }
         .padding(16)
-        .frame(width: 340)
+        .frame(width: 280)
     }
 }
 
