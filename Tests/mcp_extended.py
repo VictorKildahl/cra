@@ -171,7 +171,10 @@ def command(action: str) -> None:
 
 def launch(enabled):
     global process
-    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1")
+    # No spare pages: the suite counts the engine's live pages, and a spare made ahead for the next tab
+    # (SparePages, 1 s after a tab opens) lands between a baseline and the windowless page it measures.
+    environment = dict(os.environ, CRA_DATA_DIR=str(profile), CRA_COMMAND_FILE=str(commands), CRA_TEST_BACKGROUND="1",
+                       CRA_SPARE_PAGES="0")
     media_args = ["--use-fake-device-for-media-stream"] if options.with_pip else []
     process = subprocess.Popen([str(executable), *media_args, "-mcpEnabled", "YES" if enabled else "NO", "-mcpApprovesAgents", "YES", "-mcpAllowsScripts", "YES"],
                                env=environment, stdout=log, stderr=log)
