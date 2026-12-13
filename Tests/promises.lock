@@ -3421,6 +3421,7 @@
 #1619  iOS/CraUITests/BrowserTests.swift::testBrowseForMeLoaderTakesOverTheStatusBand  65938e11b836
 #1620  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anIncognitoTabsRowButtonsTakeTheAppsAppearance  c8403357eee4
 #1620  iOS/CraUITests/PageUnderBarTests.swift::testAnIncognitoTabsRowButtonsKeepTheRowsInk  2fcec09d1940
+#1640  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

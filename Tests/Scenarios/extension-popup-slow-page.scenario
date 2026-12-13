@@ -1,0 +1,23 @@
+# promise: #1640
+# An extension's popup whose page takes longer than 3 s to load, opened from its button (#1640, Victor 13 Dec 2026: Detailed
+# SEO's popup showed without Cra's frame, no title bar or lights, where Chrome put it, and a click elsewhere left it up).
+# Chrome shows a popup only once its page has loaded. Cra kept looking for its own popup's window only 3 s, the wait
+# for an action that has no popup: it counted the popup's page as loading only when the page had a Chrome window of
+# its own, and on the Chromium engine pages have none. The fixture's popup page loads 5 s.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/SlowPopupExtension
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=front
+expect-log GET /page\.html\?n=slow-armed
+cra://debug?activate=1
+wait 1
+cra://debug?extensionAction=${SLOW_POPUP_EXTENSION_ID}
+expect-log GET /page\.html\?n=slow-popup-image
+expect-log extension popup shown
+cra://dismiss
+wait 1
+reject-log extension popup not shown
+reject-log fault:
