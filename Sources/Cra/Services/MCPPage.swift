@@ -544,7 +544,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, offset: arguments["offset"] as? Int ?? 0)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1334,8 +1334,8 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query)
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
+        var result = try await collect(cdp, interactive: interactive, query: query, offset: offset)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
@@ -1350,7 +1350,7 @@ final class MCPPage {
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
-    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil) async throws -> [String: Any] {
+    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, offset: Int = 0) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
@@ -1376,7 +1376,7 @@ final class MCPPage {
         }
         references.retain(nodes: Set(trees.flatMap { $0.compactMap { $0["backendDOMNodeId"] as? Int } }), document: document)
         var elements: [[String: Any]] = []
-        var budget = MCPSnapshotBudget()
+        var budget = MCPSnapshotBudget(offset: offset)
         func emit(_ index: Int, depth: Int) throws {
             let nodes = trees[index]
             let byID = Dictionary(nodes.compactMap { node -> (String, [String: Any])? in
@@ -1398,21 +1398,21 @@ final class MCPPage {
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
                 if ["InlineTextBox", "generic", "none", "RootWebArea"].contains(role) && index > 0 || ["InlineTextBox", "generic", "none"].contains(role) { continue }
                 let name = (node["name"] as? [String: Any])?["value"] as? String ?? ""
-                var row: [String: Any] = ["role": role, "name": String(name.prefix(500))]
-                if depth > 0 { row["frame"] = depth }
-                for property in node["properties"] as? [[String: Any]] ?? [] {
-                    if let key = property["name"] as? String, ["checked", "selected", "expanded", "disabled", "focused", "required", "level"].contains(key),
-                       let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
-                }
                 let backend = node["backendDOMNodeId"] as? Int
-                if !["StaticText", "LineBreak"].contains(role), let backend, let ref = references.reference(node: backend, document: document) {
-                    row["ref"] = ref
-                    refInfo[ref] = (role, String(name.prefix(500)))
-                }
-                if let backend, crossSite.contains(backend) { row["crossSite"] = "Content of another site: use page_screenshot and x/y." }
                 let keep = (!interactive || Self.interactiveRoles.contains(role))
                     && (needle.map { $0.isEmpty || name.lowercased().contains($0) || role.lowercased() == $0 } ?? true)
-                if keep {
+                if keep, !budget.skip() {
+                    var row: [String: Any] = ["role": role, "name": String(name.prefix(500))]
+                    if depth > 0 { row["frame"] = depth }
+                    for property in node["properties"] as? [[String: Any]] ?? [] {
+                        if let key = property["name"] as? String, ["checked", "selected", "expanded", "disabled", "focused", "required", "level"].contains(key),
+                           let value = (property["value"] as? [String: Any])?["value"] { row[key] = value }
+                    }
+                    if !["StaticText", "LineBreak"].contains(role), let backend, let ref = references.reference(node: backend, document: document) {
+                        row["ref"] = ref
+                        refInfo[ref] = (role, String(name.prefix(500)))
+                    }
+                    if let backend, crossSite.contains(backend) { row["crossSite"] = "Content of another site: use page_screenshot and x/y." }
                     let rowBytes = try JSONSerialization.data(withJSONObject: row).count
                     guard budget.accept(rowBytes: rowBytes) else { return }
                     elements.append(row)
@@ -1426,6 +1426,7 @@ final class MCPPage {
         var result: [String: Any] = ["url": frame["url"] ?? "", "elements": elements, "truncated": budget.cutoff != nil,
                                      "frames": trees.count - 1, "contentTrust": "untrusted", "document": document]
         if let reason = budget.cutoff { result["truncatedBy"] = reason.rawValue }
+        if let nextOffset = budget.nextOffset { result["nextOffset"] = nextOffset }
         if let hint = budget.hint { result["hint"] = hint }
         return result
     }

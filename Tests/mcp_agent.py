@@ -575,7 +575,42 @@ try:
                   0 < count < 300 and f"120,000-byte limit after {count} elements" in snap["hint"], snap["hint"])
         else:
             check("short names still reach the element cap", count == 600 and "600 elements" in snap["hint"], snap["hint"])
+        expected_total = 300 if limit == "bytes" else 601
+        check(f"truncated {limit} snapshot returns nextOffset", snap.get("nextOffset") == count and f"offset={count}" in snap.get("hint", ""), snap)
+        collected = list(snap["elements"])
+        cursor = snap["nextOffset"]
+        while cursor is not None:
+            page = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=cursor))
+            collected.extend(page["elements"])
+            next_cursor = page.get("nextOffset")
+            if next_cursor is not None:
+                check(f"{limit} pagination strictly advances", next_cursor > cursor, page)
+            else:
+                check(f"final {limit} page is untruncated without hint", page["truncated"] is False and "truncatedBy" not in page and "hint" not in page, page)
+            cursor = next_cursor
+        names = [e["name"] for e in collected]
+        check(f"{limit} pagination covers all {expected_total} items without duplicates or gaps",
+              len(names) == expected_total and len(set(names)) == expected_total and names[0].startswith("0 ") and names[-1].startswith(f"{expected_total - 1} "),
+              (len(names), names[0] if names else None, names[-1] if names else None))
+        again_first = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=0))["elements"][0]["ref"]
+        check(f"{limit} pagination keeps stable refs", again_first == snap["elements"][0]["ref"])
+        past = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=expected_total))
+        check(f"{limit} past-end offset returns empty with staleness hint",
+              past["elements"] == [] and past["truncated"] is False and "nextOffset" not in past and "offset=0" in past.get("hint", ""), past)
+        if limit == "elements":
+            filtered_all = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50"))["elements"]
+            filtered_tail = value(client.tool("page_snapshot", tabId=large, interactive=True, query="50", offset=5))["elements"]
+            check("snapshot offset applies after query filter", [e["ref"] for e in filtered_tail] == [e["ref"] for e in filtered_all[5:]], (len(filtered_all), len(filtered_tail)))
+            js(large, "document.querySelectorAll('button').forEach((b, i) => { if (i >= 10) b.remove(); })")
+            shrunk = value(client.tool("page_snapshot", tabId=large, interactive=True, offset=600))
+            check("dynamic shrink reports empty page with staleness hint",
+                  shrunk["elements"] == [] and shrunk["truncated"] is False and "nextOffset" not in shrunk and "page changes" in shrunk.get("hint", ""), shrunk)
         value(client.tool("tab_close", tabId=large))
+    check("invalid snapshot offset is rejected", all("error" in client.tool("page_snapshot", tabId=tab, offset=bad) for bad in (-1, 1.5, "1")))
+    iframe_idx = next(i for i, e in enumerate(elements) if e["role"] == "Iframe" and not e.get("crossSite"))
+    after_iframe = value(client.tool("page_snapshot", tabId=tab, offset=iframe_idx + 1))["elements"]
+    check("offset past iframe row still emits same-site iframe descendants with stable ref",
+          any(e["name"] == "Frame button" and e.get("frame") == 1 and e.get("ref") == ref("Frame button") for e in after_iframe))
 
     value(client.tool("page_click", tabId=tab, ref=ref("Shadow button")))
     check("shadow DOM click by ref", "shadow click trusted=true" in events(tab))
