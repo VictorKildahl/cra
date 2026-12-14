@@ -3440,7 +3440,7 @@
 #1595  Tests/Scenarios/host-paints-active.scenario  0089a4c859fa
 #1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleTakesTheArrowsWeight  d9e296658c8f
 #1606  Tests/Scenarios/extensions-menu-icons.scenario  23e36a8ca54f
-#1607  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  f4cd05e04eb7
+#1607  Packages/CraCore/Tests/CraCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  c20d1b4766bd
 #1611  Packages/CraCore/Tests/CraCoreTests/TabSwitcherKeysTests.swift::theArrowsMoveEitherWayAsInArc  2dbf7f84c8a2
 #1611  Tests/Scenarios/tab-switcher-arrows-page.scenario  470365ac8ccd
 #1611  Tests/Scenarios/tab-switcher-arrows.scenario  59940dae0163

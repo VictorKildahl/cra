@@ -412,11 +412,12 @@ struct LinkTabPlacementTests {
     /// Tabs group, else where new tabs go.
     /// Arc puts a page's ⌘-clicked tabs right below it in Today, in the order clicked (GitHub #1607's recording, as
     /// tonibiocic measured on Arc 1.176.0). Cra does that with Settings ▸ Links ▸ "Open background tabs below the current
-    /// tab" on, which Victor keeps off by default (30 Nov 2026); tabs a page opens in front go below it either way (#1106).
+    /// tab" on, which is on by default since Victor chose Arc's order on 14 Dec 2026 (PR #1506; off from 30 Nov until then);
+    /// tabs a page opens in front go below it either way (#1106).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1607"))
     func withTheSettingOnCommandClickedTabsLineUpBelowTheirPage() {
         typealias P = LinkTabPlacement
-        #expect(!AppSettings().backgroundTabsBelowCurrent)
+        #expect(AppSettings().backgroundTabsBelowCurrent)
         #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: true)
                 == [.belowSource(afterEarlierLinks: true)])
         #expect(P.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: true)
