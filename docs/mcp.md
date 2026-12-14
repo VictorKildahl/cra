@@ -362,6 +362,14 @@ held 8–25 ms with 6–30 ms gaps.
 - **Dialogs**: while a JavaScript dialog is open the page waits for it, so every other tool on
   that tab returns at once with the dialog's text, and `tabs_list` shows it. The click or key
   that opened one returns `dialog_opened`. Answer it with `page_dialog`.
+- **Prompts only the user answers**: a permission card (camera, notifications…), an "Open <app>?"
+  question or a Chrome bubble (device chooser, Save password?) on a tab is reported as `blocker` in
+  `tabs_list` and in the result of the action that raised it: `kind` (`permission`, `external_app`,
+  `bubble`), `state` (`waiting` while it is up; allowed or opened, it goes; Not Now or Cancel leaves `denied` or
+  `cancelled` until the tab loads another page) and, for a permission, the kinds asked for (`detail`, e.g.
+  `camera,microphone`). An agent can't answer these: wait, or tell the user. A windowless page never hands a link to another app
+  to macOS: it reports `{"kind": "external_app", "state": "blocked", "scheme": "mailto:"}`, the scheme
+  alone, never the address (#1659, #1660).
 
 An error may follow input that partly happened; the result says so ("Input may be partial").
 Read the page before trying again; never replay blindly. If the page navigates during input,
@@ -645,6 +653,7 @@ Cra doesn't have to be open either: like the bridge, `cra` opens it hidden and i
 
     cra tools                                  # every tool this Cra offers
     cra help page_read                         # one tool's arguments
+    cra schema page_read                       # its full JSON schema: each argument's description, choices, limits
     cra doctor --mcp                           # passive local MCP preflight (never opens Cra)
     cra --json doctor --mcp                    # preflight as one JSON object
     cra tab_open url=https://example.com       # prints {"tabId": …}
