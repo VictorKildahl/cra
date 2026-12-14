@@ -15,6 +15,7 @@ public enum MCPSnapshotSubtree {
     }
 
     public static let staleRootRefMessage = "Stale or unknown rootRef. Run page_snapshot again; refs never retarget another node."
+    public static let missingSelectorScopeMessage = "Selector target is not present in the accessibility tree (it may be hidden or inside an editable field)."
 
     private static let skippedRoles: Set<String> = ["InlineTextBox", "generic", "none"]
     private static let nonRefRoles: Set<String> = ["InlineTextBox", "generic", "none", "StaticText", "LineBreak"]
@@ -80,6 +81,27 @@ public enum MCPSnapshotSubtree {
         frameTrees: [Int: Int],
         suppressedByTree: [Set<String>]
     ) -> Scope? {
+        findScope(rootBackendNodeID: rootBackendNodeID, trees: trees, frameTrees: frameTrees, suppressedByTree: suppressedByTree, allowNonRefContainers: false)
+    }
+
+    /// Locates the DOM element's AX subtree for `page_snapshot(selector:)`, allowing generic/ignored container nodes
+    /// while still excluding anything suppressed under an editable control.
+    public static func scopeForSelector(
+        rootBackendNodeID: Int,
+        trees: [[[String: Any]]],
+        frameTrees: [Int: Int],
+        suppressedByTree: [Set<String>]
+    ) -> Scope? {
+        findScope(rootBackendNodeID: rootBackendNodeID, trees: trees, frameTrees: frameTrees, suppressedByTree: suppressedByTree, allowNonRefContainers: true)
+    }
+
+    private static func findScope(
+        rootBackendNodeID: Int,
+        trees: [[[String: Any]]],
+        frameTrees: [Int: Int],
+        suppressedByTree: [Set<String>],
+        allowNonRefContainers: Bool
+    ) -> Scope? {
         guard !trees.isEmpty else { return nil }
         var visitedTrees: Set<Int> = []
 
@@ -99,17 +121,26 @@ public enum MCPSnapshotSubtree {
             guard trees.indices.contains(index), visitedTrees.insert(index).inserted else { return nil }
             let nodes = trees[index]
             let suppressed = suppressedByTree.indices.contains(index) ? suppressedByTree[index] : []
-            for node in nodes where node["ignored"] as? Bool != true {
+            var fallbackMatchID: String?
+            for node in nodes {
                 guard let id = node["nodeId"] as? String, !suppressed.contains(id) else { continue }
+                let ignored = node["ignored"] as? Bool == true
                 let role = (node["role"] as? [String: Any])?["value"] as? String ?? ""
-                if skippedRoles.contains(role) || (index > 0 && role == "RootWebArea") { continue }
                 let backend = node["backendDOMNodeId"] as? Int
-                if isRefEligible(node, treeIndex: index), backend == rootBackendNodeID {
-                    return Scope(treeIndex: index, depth: depth, allowedNodeIDs: descendants(from: id, in: nodes))
+                if !ignored && !skippedRoles.contains(role) && !(index > 0 && role == "RootWebArea") {
+                    if isRefEligible(node, treeIndex: index), backend == rootBackendNodeID {
+                        return Scope(treeIndex: index, depth: depth, allowedNodeIDs: descendants(from: id, in: nodes))
+                    }
+                    if let backend, let inner = frameTrees[backend], let found = search(inner, depth: depth + 1) {
+                        return found
+                    }
                 }
-                if let backend, let inner = frameTrees[backend], let found = search(inner, depth: depth + 1) {
-                    return found
+                if allowNonRefContainers, fallbackMatchID == nil, backend == rootBackendNodeID {
+                    fallbackMatchID = id
                 }
+            }
+            if let fallbackMatchID {
+                return Scope(treeIndex: index, depth: depth, allowedNodeIDs: descendants(from: fallbackMatchID, in: nodes))
             }
             return nil
         }

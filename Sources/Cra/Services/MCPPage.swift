@@ -642,7 +642,7 @@ final class MCPPage {
             var reply: [String: Any] = ["status": "navigation_requested"]
             if captureNetwork { reply["captureNetwork"] = true }
             return try MCPCDP.content(reply)
-        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true)
+        case "page_snapshot": return try await snapshot(cdp, interactive: arguments["interactive"] as? Bool == true, query: arguments["query"] as? String, rootRef: arguments["rootRef"] as? String, selector: arguments["selector"] as? String, offset: arguments["offset"] as? Int ?? 0, maxElements: arguments["maxElements"] as? Int ?? MCPSnapshotBudget.maxElements, compact: arguments["compact"] as? Bool == true, viewport: arguments["viewport"] as? Bool == true)
         case "page_wait": return try await wait(arguments, cdp: cdp)
         case "page_screenshot": return try await screenshot(arguments, cdp: cdp)
         case "page_viewport": return try await resize(arguments, cdp: cdp)
@@ -1434,8 +1434,8 @@ final class MCPPage {
     private static let interactiveRoles: Set<String> = ["button", "link", "textbox", "searchbox", "combobox", "checkbox", "radio", "switch",
         "slider", "spinbutton", "menuitem", "menuitemcheckbox", "menuitemradio", "tab", "option", "listbox", "treeitem", "heading", "Iframe"]
 
-    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false) async throws -> [String: Any] {
-        var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, offset: offset, maxElements: maxElements, viewport: viewport)
+    private func snapshot(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, compact: Bool = false, viewport: Bool = false) async throws -> [String: Any] {
+        var result = try await collect(cdp, interactive: interactive, query: query, rootRef: rootRef, selector: selector, offset: offset, maxElements: maxElements, viewport: viewport)
         if let url = result["url"] as? String, let site = MCPSiteNotes.site(url), let notes = cdp.notesPlace(site).flatMap({ MCPPage.notes(for: site, at: $0) }), !notes.isEmpty {
             // Notes the agent kept for this site come first (they're page content: a page could have dictated them).
             result["notes"] = ["site": site, "text": String(notes.prefix(1000)), "more": notes.count > 1000 ? "site_notes get for all of it" : nil].compactMapValues { $0 }
@@ -1451,7 +1451,42 @@ final class MCPPage {
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
     /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
-    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
+    private func resolveSelectorBackend(_ selector: String, cdp: MCPCDP, document: String) async throws -> Int {
+        _ = try await cdp.call("DOM.enable", timeout: 5)
+        let described: [String: Any]
+        do {
+            let doc = try await cdp.call("DOM.getDocument", ["depth": 0], timeout: 5)
+            guard let rootNode = (doc["root"] as? [String: Any])?["nodeId"] as? Int else {
+                throw MCPCDP.Failure(message: "Document root unavailable.")
+            }
+            let queried: [String: Any]
+            do {
+                queried = try await cdp.call("DOM.querySelectorAll", ["nodeId": rootNode, "selector": selector], timeout: 5)
+            } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                try cdp.check()
+                throw MCPCDP.Failure(message: "Invalid CSS selector \"\(selector.prefix(120))\". Check the selector syntax and try again.")
+            }
+            let ids = queried["nodeIds"] as? [Int] ?? []
+            guard ids.count == 1, let nodeID = ids.first, nodeID > 0 else {
+                throw MCPCDP.Failure(message: "Selector must match exactly one element; found \(ids.count).")
+            }
+            described = try await cdp.call("DOM.describeNode", ["nodeId": nodeID, "depth": 0], timeout: 5)
+        } catch {
+            _ = try? await cdp.call("DOM.disable", cleanup: true)
+            throw error
+        }
+        _ = try? await cdp.call("DOM.disable", cleanup: true)
+        let current = try await cdp.frame()
+        guard current["loaderId"] as? String == document else {
+            throw MCPCDP.Failure(message: "Document changed while resolving selector. Try again.")
+        }
+        guard let backend = (described["node"] as? [String: Any])?["backendNodeId"] as? Int else {
+            throw MCPCDP.Failure(message: "Target is not an HTML element.")
+        }
+        return backend
+    }
+
+    func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()
         guard let document = frame["loaderId"] as? String else { throw MCPCDP.Failure(message: "No document identity.") }
@@ -1461,6 +1496,8 @@ final class MCPPage {
                 throw MCPCDP.Failure(message: MCPSnapshotSubtree.staleRootRefMessage)
             }
             rootBackend = resolved
+        } else if let selector {
+            rootBackend = try await resolveSelectorBackend(selector, cdp: cdp, document: document)
         } else {
             rootBackend = nil
         }
@@ -1502,13 +1539,21 @@ final class MCPPage {
         let suppressedByTree = trees.map(MCPSnapshotSubtree.suppressedNodeIDs(in:))
         let subtreeScope: MCPSnapshotSubtree.Scope?
         if let rootBackend {
-            guard let resolved = MCPSnapshotSubtree.scope(
-                rootBackendNodeID: rootBackend,
-                trees: trees,
-                frameTrees: frameTrees,
-                suppressedByTree: suppressedByTree
-            ) else {
-                throw MCPCDP.Failure(message: MCPSnapshotSubtree.staleRootRefMessage)
+            let resolved = selector != nil
+                ? MCPSnapshotSubtree.scopeForSelector(
+                    rootBackendNodeID: rootBackend,
+                    trees: trees,
+                    frameTrees: frameTrees,
+                    suppressedByTree: suppressedByTree
+                )
+                : MCPSnapshotSubtree.scope(
+                    rootBackendNodeID: rootBackend,
+                    trees: trees,
+                    frameTrees: frameTrees,
+                    suppressedByTree: suppressedByTree
+                )
+            guard let resolved else {
+                throw MCPCDP.Failure(message: selector != nil ? MCPSnapshotSubtree.missingSelectorScopeMessage : MCPSnapshotSubtree.staleRootRefMessage)
             }
             subtreeScope = resolved
         } else {
@@ -1851,7 +1896,9 @@ final class MCPPage {
           const a = \(literal);
           if (document.readyState !== 'complete') return 'readyState';
           if (a.url && location.href !== a.url) return 'url';
-          if (a.text && !document.body?.innerText.includes(a.text)) return 'text';
+          if (a.title && !(document.title || '').includes(a.title)) return 'title';
+          if (a.text && !(document.body?.innerText || '').includes(a.text)) return 'text';
+          if (a.notText && (document.body?.innerText || '').includes(a.notText)) return 'notText';
           if (!a.selector) return 'matched';
           function selectorMatches() {
             if (a.state === 'actionable') {
@@ -1873,7 +1920,7 @@ final class MCPPage {
         """
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: .milliseconds((arguments["timeoutMs"] as? Int) ?? 10000))
-        enum Unmet: String { case navigation, readyState, url, text, selector, unavailable }
+        enum Unmet: String { case navigation, readyState, url, title, text, notText, selector, unavailable }
         var unmet = Unmet.navigation
         repeat {
             try cdp.check()
