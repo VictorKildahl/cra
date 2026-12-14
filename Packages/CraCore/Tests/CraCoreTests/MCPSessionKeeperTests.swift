@@ -266,4 +266,66 @@ struct MCPSessionKeeperTests {
         #expect(outAllProtected.closing == .end && outAllProtected.evicted.isEmpty)
         #expect(keeper.isKept(protectedOldest) && keeper.isKept(extra17))
     }
+
+    @Test func ownerScopedSessionControlRejectsExpiredAndCrossCallerAndNeverShortensKeepalive() {
+        var keeper = MCPSessionKeeper()
+        let a = keeper.open()
+        _ = keeper.join(a, key: testKey("alpha", clientName: "Cra CLI", signer: "team:A", launcher: "10:1.0"), now: start)
+        let initClose = keeper.closeSession(a, stopped: false, now: start, grace: 300)
+
+        let b = keeper.open()
+        _ = keeper.join(b, key: testKey("beta", clientName: "Cra CLI", signer: "team:B", launcher: "20:1.0"), now: start)
+
+        // Owner scoping + case-insensitive clientName.
+        let listA = keeper.listSessions(clientName: "cra cli", signer: "team:A", launcher: "10:1.0", now: start + 10)
+        #expect(listA.count == 1 && listA[0].session == "alpha" && listA[0].state == "kept")
+        #expect(keeper.listSessions(clientName: "Cra CLI", signer: "team:B", launcher: "10:1.0", now: start + 10).isEmpty)
+        #expect(keeper.resolveOwned(clientName: "Cra CLI", signer: "team:B", launcher: "10:1.0", session: "alpha", now: start + 10) == nil)
+        #expect(keeper.resolveOwned(clientName: "cra cli", signer: "team:A", launcher: "10:1.0", session: "alpha", now: start + 10) == a)
+
+        // Calling keepalive with a shorter TTL must not shorten an existing 300s kept session.
+        let shortKa = keeper.keepalive(a, now: start + 10, grace: 5)
+        #expect(shortKa == .kept(until: start + 300, leaseID: initClose.leaseID!))
+        let expNotShortened = keeper.expire(a, leaseID: initClose.leaseID, now: start + 20)
+        #expect(!expNotShortened)
+
+        // Cannot close an active connection; keepalive extends open & kept and clamps to maxGrace.
+        let closeB = keeper.closeOwned(b, now: start + 10)
+        #expect(closeB == .activeConnection)
+        let kaB = keeper.keepalive(b, now: start + 10, grace: 9999)
+        #expect(kaB == .open(grace: MCPSessionKeeper.maxGrace))
+        let kaA = keeper.keepalive(a, now: start + 10, grace: 9999)
+        if case .kept(let until, let leaseID) = kaA {
+            #expect(until == start + 10 + MCPSessionKeeper.maxGrace)
+            let expEarly = keeper.expire(a, leaseID: leaseID, now: start + 100)
+            #expect(!expEarly)
+        } else {
+            Issue.record("Expected kept keepalive result")
+        }
+
+        // Expired kept session is rejected by all four control methods even before timer cleanup.
+        let expiredTime = start + 10 + MCPSessionKeeper.maxGrace
+        #expect(keeper.listSessions(clientName: "Cra CLI", signer: "team:A", launcher: "10:1.0", now: expiredTime).isEmpty)
+        #expect(keeper.resolveOwned(clientName: "Cra CLI", signer: "team:A", launcher: "10:1.0", session: "alpha", now: expiredTime) == nil)
+        let kaExpired = keeper.keepalive(a, now: expiredTime, grace: 60)
+        let closeExpired = keeper.closeOwned(a, now: expiredTime)
+        #expect(kaExpired == .notFound && closeExpired == .notFound)
+
+        // Valid idle kept session closes cleanly.
+        let closedA = keeper.closeOwned(a, now: start + 20)
+        #expect(closedA == .closed && !keeper.isKept(a))
+    }
+
+    @Test func privateControlWeakCaptureHasNoRetainCycle() {
+        weak var weakSession: MCPSession?
+        do {
+            let session = MCPSession()
+            weakSession = session
+            session.privateControl = { [weak session] _, _, done in
+                _ = session?.clientName
+                done(["content": [["type": "text", "text": "ok"]]])
+            }
+        }
+        #expect(weakSession == nil)
+    }
 }

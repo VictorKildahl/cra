@@ -140,7 +140,7 @@ enum MCPConnection {
             let report = doctor(path: readOnlyPath?() ?? path(), environment: environment)
             let output = json ? (report.exit == .ok ? report.json() : report.errorMessage()) : report.text()
             finish([.text(output)], report.exit)
-        case .tools, .call: break
+        case .tools, .call, .sessions, .close, .keepalive: break
         }
         let socketPath = path()
         // While Cra asks the user to allow this agent, nothing ran: ask again until they answer (or the wait ends).

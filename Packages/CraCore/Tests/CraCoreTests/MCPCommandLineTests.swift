@@ -497,6 +497,49 @@ struct MCPCommandLineTests {
         let meta = try #require((initObj["params"] as? [String: Any])?["_meta"] as? [String: Any])
         #expect(meta["craSession"] as? String == "work" && meta["craSessionKeep"] as? Double == 300)
         #expect(MCPCommandLine.skill(command: "cra").contains("--keep S"))
+        #expect(MCPCommandLine.skill(command: "cra").contains("cra sessions"))
+    }
+
+    @Test @MainActor func sessionControlCommandsParseAndDispatchOverPrivateControl() throws {
+        let s1 = try MCPCommandLine.invocation(["sessions"], environment: [:]).get()
+        #expect(s1.command == .sessions)
+        let s2 = try MCPCommandLine.invocation(["--json", "sessions"], environment: [:]).get()
+        #expect(s2.command == .sessions && s2.json)
+        let c1 = try MCPCommandLine.invocation(["close"], environment: [:]).get()
+        #expect(c1.command == .close(session: nil))
+        let c2 = try MCPCommandLine.invocation(["close", "research"], environment: [:]).get()
+        #expect(c2.command == .close(session: "research"))
+        let k1 = try MCPCommandLine.invocation(["keepalive", "120"], environment: [:]).get()
+        #expect(k1.command == .keepalive(session: nil, seconds: 120))
+        let k2 = try MCPCommandLine.invocation(["keepalive", "research", "300"], environment: [:]).get()
+        #expect(k2.command == .keepalive(session: "research", seconds: 300))
+
+        for bad in [["sessions", "extra"], ["close", "bad/name"], ["keepalive"], ["keepalive", "0"], ["keepalive", "research", "-5"], ["keepalive", "bad/name", "30"]] {
+            if case .success = MCPCommandLine.invocation(bad, environment: [:]) {
+                Issue.record("invalid session control command accepted: \(bad)")
+            }
+        }
+
+        let reqs = MCPCommandLine.requests(for: .keepalive(session: "research", seconds: 300), session: "other")
+        #expect(reqs.count == 3)
+        let callObj = try #require(JSONSerialization.jsonObject(with: reqs[2]) as? [String: Any])
+        #expect(callObj["method"] as? String == "_cra/keepalive")
+        let callParams = callObj["params"] as? [String: Any]
+        #expect(callParams?["session"] as? String == "research" && callParams?["seconds"] as? Double == 300)
+
+        var handledMethod: String?
+        var replies: [Data] = []
+        let session = MCPSession()
+        session.privateControl = { method, _, done in
+            handledMethod = method
+            done(["content": [["type": "text", "text": "ok"]]])
+        }
+        for line in reqs {
+            session.receive(line, perform: { _, _, _ in }, completion: { if let d = $0 { replies.append(d) } })
+        }
+        #expect(handledMethod == "_cra/keepalive")
+        #expect(replies.count == 2)
+        #expect(!MCPProtocol.tools.contains { ($0["name"] as? String ?? "").hasPrefix("_cra/") })
     }
 
 }
