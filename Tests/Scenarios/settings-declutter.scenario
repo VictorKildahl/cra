@@ -16,6 +16,9 @@ cra://debug?settingsPane=general
 wait 1
 cra://debug?settingsRows=general&find=Address bar|New tab opens|Default browser|Search engine|Web engine|Open Cra at login|Restore windows from the last session|Start on a new tab|Edit the address in place
 expect-log settings rows general: Address bar=shown, New tab opens=shown, Default browser=shown, Search engine=shown, Web engine=shown, Open Cra at login=shown, Restore windows from the last session=shown, Start on a new tab=shown, Edit the address in place=hidden$
+# Both picture pairs are Settings' colour pictures, the address bar's too (Victor, 14 Dec 2026: it had onboarding's grey ones).
+cra://debug?settingsPictures=general&find=Address bar ▸ Sidebar|Address bar ▸ Toolbar|New tab opens ▸ Command Bar|New tab opens ▸ Home Page
+expect-log settings pictures general: Address bar ▸ Sidebar=picture, Address bar ▸ Toolbar=picture, New tab opens ▸ Command Bar=picture, New tab opens ▸ Home Page=picture$
 
 # Design ▸ Address bar: the toolbar's rows wait for the toolbar.
 cra://debug?settingsPane=design/addressBar

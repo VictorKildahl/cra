@@ -100,32 +100,19 @@ struct GeneralPage: View {
     }
 }
 
-/// One of the two address bar layouts: onboarding's picture (Dia's TabLayout artwork) with a
-/// ring when picked, its name and where that puts the address bar underneath.
+/// One of the two address bar layouts: its Settings picture with the ring when picked, its name and where that puts
+/// the address bar underneath. Onboarding keeps Dia's grey TabLayout artwork (LayoutArt); here it is drawn like the
+/// pictures under it (Victor, 14 Dec 2026: the one choice on General without a colour picture).
 struct AddressBarTile: View {
     let placement: AddressBarPlacement
     @Binding var selection: AddressBarPlacement
-    @Environment(\.colorScheme) private var scheme
-
-    private static let width: CGFloat = 150
 
     var body: some View {
-        let selected = selection == placement
-        let k = Self.width / 230
-        VStack(spacing: 4) {
-            LayoutArt(toolbar: placement == .toolbar, selected: selected, dark: scheme == .dark)
-                .frame(width: 230, height: 180)
-                .scaleEffect(k, anchor: .topLeading)
-                .frame(width: 230 * k, height: 180 * k, alignment: .topLeading)
-            Text(placement.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
-            Text(placement.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+        PictureChoiceTile(group: "Address bar", title: placement.title, detail: placement.detail,
+                          label: "\(placement.title): the address bar \(placement.detail.lowercased())",
+                          selected: selection == placement, choose: { selection = placement }) {
+            if placement == .toolbar { SettingsArt.addressBarToolbar } else { SettingsArt.addressBarSidebar }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selection = placement } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(placement.title): the address bar \(placement.detail.lowercased())")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { selection = placement }
     }
 }
 
@@ -134,17 +121,38 @@ private struct NewTabOpensTile: View {
     let choice: NewTabOpens
     @Binding var selection: NewTabOpens
 
-    private static let scale: CGFloat = 1.7
-    private static let ringWidth: CGFloat = 2.5
-    private static let ringGap: CGFloat = 3
+    var body: some View {
+        let commandBar = choice == .commandBar
+        PictureChoiceTile(group: "New tab opens", title: commandBar ? "Command Bar" : "Home Page",
+                          detail: commandBar ? "Over the page, as in Arc" : "A New Tab with search, as in Dia",
+                          label: "\(commandBar ? "Command Bar" : "Home Page"): ⌘T opens \(commandBar ? "the command bar over the page" : "a New Tab with the home page")",
+                          selected: selection == choice, choose: { selection = choice }) {
+            if commandBar { SettingsArt.newTabCommandBar } else { SettingsArt.newTabHomePage }
+        }
+    }
+}
 
-    private var title: String { choice == .commandBar ? "Command Bar" : "Home Page" }
-    private var detail: String { choice == .commandBar ? "Over the page, as in Arc" : "A New Tab with search, as in Dia" }
+/// A choice of one of General's picture pairs: an 88×56 Settings picture drawn larger, the ring round it when it is
+/// the one picked, its name and a line under it. It shows in `cra://debug?settingsPictures` as "<group> ▸ <title>".
+private struct PictureChoiceTile<Picture: View>: View {
+    let group: String
+    let title: String
+    let detail: String
+    let label: String
+    let selected: Bool
+    let choose: () -> Void
+    @ViewBuilder let picture: Picture
+
+    private static var scale: CGFloat { 1.7 }
+    private static var ringWidth: CGFloat { 2.5 }
+    private static var ringGap: CGFloat { 3 }
 
     var body: some View {
-        let selected = selection == choice
+        let row = "\(group) ▸ \(title)"
         VStack(spacing: 4) {
-            Group { if choice == .commandBar { SettingsArt.newTabCommandBar } else { SettingsArt.newTabHomePage } }
+            picture
+                .onAppear { SettingsShownRows.appeared(row); SettingsShownRows.pictureAppeared(row) }
+                .onDisappear { SettingsShownRows.disappeared(row); SettingsShownRows.pictureDisappeared(row) }
                 .scaleEffect(Self.scale, anchor: .topLeading)
                 .frame(width: 88 * Self.scale, height: 56 * Self.scale, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -159,10 +167,10 @@ private struct NewTabOpensTile: View {
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selection = choice } }
+        .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { choose() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): ⌘T opens \(choice == .commandBar ? "the command bar over the page" : "a New Tab with the home page")")
+        .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { selection = choice }
+        .accessibilityAction { choose() }
     }
 }
