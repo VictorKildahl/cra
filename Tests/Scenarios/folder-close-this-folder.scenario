@@ -66,3 +66,28 @@ cra://debug?closedFolderTabs=loaded-closed
 expect-log closed folder tabs loaded-closed: Project: Fixture overview hidden, Fixture mock hidden$
 cra://debug?selectedTab=after
 expect-log selected tab after: \S+n=loose$
+
+# Arc's case with two open tabs (gdHabits, 14 Dec, Arc's recording), "Show loaded tabs in closed folders" off: Fixture
+# overview and then Fixture mock opened with Project open, Project closed on Fixture mock keeps only it in sight while
+# Fixture overview stays loaded out of sight. One press of the − closes both, so Fixture overview doesn't take Fixture
+# mock's place under the folder and ask for a second press.
+cra://debug?showLoadedTabsInClosedFolders=off
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?selectTab=n=overview
+wait 2
+cra://debug?selectTab=n=mock
+wait 2
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?closedFolderTabs=two
+expect-log closed folder tabs two: Project: Fixture overview hidden loaded, Fixture mock shown loaded$
+cra://debug?pressGroupClose=Project
+expect-log close this folder: 2 tabs
+wait 1
+cra://debug?closedFolderTabs=two-closed
+expect-log closed folder tabs two-closed: Project: Fixture overview hidden, Fixture mock hidden$
+cra://debug?groupHeaders=two-closed
+expect-log group headers two-closed: .*Project\[arc icon=1 medium \d+ h\d+ chevron=none count=\d+ hover=none\]
+cra://debug?selectedTab=two-after
+expect-log selected tab two-after: \S+n=(loose|pin)$

@@ -2475,12 +2475,15 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// Arc's − on a closed folder, "Close This Folder" (#1493): the tabs it keeps in sight under it, the rows the list
     /// draws there (FolderPeek.shown: its peeked tabs, and its loaded ones with "Show loaded tabs in closed folders" on),
-    /// close as closeTabs closes them, so a pinned one goes back inside, still pinned, and the folder stays closed.
+    /// and every other loaded tab inside it (FolderPeek.closedByMinus, as Arc's) close as closeTabs closes them, so a
+    /// pinned one goes back inside, still pinned, the folder stays closed, and one press leaves none of its tabs in sight.
     func closeTabsInSight(of folder: UUID) {
+        let inside = store.tabs(under: folder).map(\.id)
         let shown = FolderPeek.shown(peeked: store.peekedTabs(in: folder, window: ui.windowID).map(\.id), showsLoaded: store.settings.showLoadedTabsInClosedFolders,
-                                     isLoaded: ui.awakeTabIDs.contains) { store.tabs(under: folder).map(\.id) }
-        CraLog.note("close this folder: \(shown.count) tab\(shown.count == 1 ? "" : "s")")
-        closeTabs(shown)
+                                     isLoaded: ui.awakeTabIDs.contains) { inside }
+        let closing = FolderPeek.closedByMinus(inSight: shown, isLoaded: ui.awakeTabIDs.contains, tabsInside: inside)
+        CraLog.note("close this folder: \(closing.count) tab\(closing.count == 1 ? "" : "s")")
+        closeTabs(closing)
     }
 
     func listMenu() -> NSMenu? { SidebarMenus.spaceList(self) }

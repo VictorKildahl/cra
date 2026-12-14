@@ -83,4 +83,16 @@ struct FolderPeekTests {
         #expect(FolderPeek.listed(in: outer, peeks: peeks, tabsInside: ["a", tab, other]) == [tab, other])
         #expect(FolderPeek.listed(in: inner, peeks: peeks, tabsInside: [tab]).isEmpty)
     }
+
+    /// Arc's − on a closed folder, "Close This Folder" (#1493, gdHabits 14 Dec, Arc's recording): one press closes every
+    /// open tab inside the folder, the one in sight and the loaded ones Arc keeps out of sight, so no other tab of the
+    /// folder takes its place under it and asks for another press. Sidebar order, nested folders included.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1493"))
+    func closeThisFolderClosesEveryOpenTabInside() {
+        let inside = ["a", "b", "c", "d"]
+        let loaded: Set<String> = ["a", "c"]
+        #expect(FolderPeek.closedByMinus(inSight: ["c"], isLoaded: loaded.contains, tabsInside: inside) == ["a", "c"])
+        #expect(FolderPeek.closedByMinus(inSight: ["b"], isLoaded: loaded.contains, tabsInside: inside) == ["a", "b", "c"])
+        #expect(FolderPeek.closedByMinus(inSight: [], isLoaded: { _ in false }, tabsInside: inside).isEmpty)
+    }
 }
