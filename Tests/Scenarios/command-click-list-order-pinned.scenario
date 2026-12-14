@@ -1,6 +1,7 @@
 # A pinned tab's ⌘-clicked links line up in Today as Arc 1.177.0 reads them: pin ⌘-clicks one and two, one ⌘-clicks 1a
 # and 1b, and pin ⌘-clicks three, and Today reads one, 1a, 1b, two, three above the tab other. The first link opens where
-# new tabs go, the top of Today; each later one goes after the list of the newest tab pin opened there. "Open background
+# new tabs go, the top of Today; each later one goes after the list of the newest tab pin opened there while that list is
+# still at the top, and where new tabs go once a newer tab opened above it. "Open background
 # tabs below the current tab" is on. The order is CraCore's (LinkTabPlacementTests aPinnedTabsLinksLineUpInToday) and the
 # store's (StoreTests pinnedLinkTabsLineUpInToday); this checks that the engine's ⌘-click reaches them.
 budget rss=1200 stalls50=40
@@ -63,4 +64,20 @@ cra://debug?todayOrder=sketch
 expect-log today order sketch: \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=three \| \S+n=other$
 cra://debug?selectedTab=pinned
 expect-log selected tab pinned: \S+n=pin$
+
+# A new tab opens above the list, so pin's next link, four, goes where new tabs go again, above it, as Arc 1.177.0 reads
+# it (2, Z, Y, X, 1; LinkTabPlacementTests aPinnedTabsLinksLineUpOnlyWhileTheirListIsWhereNewTabsGo, PR #1667). Before,
+# it went after three, below the new tab.
+cra://open?url=${PAGE}?n=newer
+expect-log n=newer HTTP
+wait 1
+cra://debug?selectTab=n=pin
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=four',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:12;background:pink',document.body.append(a),'placed four'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed four"
+cra://debug?clickAt=760,400&mods=1048576
+expect-log n=four HTTP
+wait 1
+cra://debug?todayOrder=sunk
+expect-log today order sunk: \S+n=four \| \S+n=newer \| \S+n=one \| \S+n=1a \| \S+n=1b \| \S+n=two \| \S+n=three \| \S+n=other$
 reject-log fault:
