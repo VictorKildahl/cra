@@ -11,6 +11,7 @@ enum BackForwardMenuViewTests {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         try historyMenuCase()
+        menuSurvivesWillMove()
         commandPickCase()
         print("Back and Forward history menu: \(checks) checks passed")
     }
@@ -125,6 +126,27 @@ enum BackForwardMenuViewTests {
             try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
         }
         parent.close()
+    }
+
+    // promise: #416
+    @MainActor
+    private static func menuSurvivesWillMove() {
+        let parent = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 500),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        defer { parent.close() }
+        let anchor = NSView(frame: NSRect(x: 180, y: 400, width: 32, height: 32))
+        parent.contentView?.addSubview(anchor)
+        let controller = SidebarCreationMenuController()
+        let menu = BackForwardMenuView(items: [.init(title: "One", icon: nil, flip: false)]) { _ in }
+        controller.present(menu, frame: NSRect(origin: .zero, size: menu.frame.size), from: anchor)
+
+        // AppKit can announce a move while the opening press is still held and the window stays put.
+        NotificationCenter.default.post(name: NSWindow.willMoveNotification, object: parent)
+        expect(controller.isOpen, "the history menu stays open when the parent has not moved")
+
+        parent.setFrameOrigin(NSPoint(x: -9950, y: -9950))
+        expect(!controller.isOpen, "moving the parent dismisses the history menu")
     }
 
     /// ⌘-click or ⌘Return on a row: its page in a new tab (BackForwardMenu.pick), not the tab going there;
