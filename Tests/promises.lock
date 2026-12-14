@@ -944,7 +944,7 @@
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theSideIsReported  a2df42705776
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theToggleShowsTheSidebarsSide  3068f3de024b
 #464   Packages/CraCore/Tests/CraCoreTests/SidebarSideTests.swift::theToolbarToggleEndsTheBar  51c4ecdcfbb2
-#464   Tests/FloatingSidebarTests.swift::comesOutOnTheRight  6dc3f93807f4
+#464   Tests/FloatingSidebarTests.swift::comesOutOnTheRight  1c9fdfbd472d
 #464   Tests/Scenarios/sidebar-right.scenario  95d3b89abc54
 #465   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::aNewerMacsSidebarStillReads  725af8cb73f4
 #465   Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::theMacsSavedSidebarReads  b95aa727ca6e
@@ -3450,6 +3450,7 @@
 #1619  iOS/CraUITests/BrowserTests.swift::testBrowseForMeLoaderTakesOverTheStatusBand  65938e11b836
 #1620  Packages/CraCore/Tests/CraCoreTests/MobileTests.swift::anIncognitoTabsRowButtonsTakeTheAppsAppearance  c8403357eee4
 #1620  iOS/CraUITests/PageUnderBarTests.swift::testAnIncognitoTabsRowButtonsKeepTheRowsInk  2fcec09d1940
+#1631  Tests/FloatingSidebarTests.swift::comesOutOnTheRight  1c9fdfbd472d
 #1640  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
 #1642  Tests/Scenarios/peek-page-fullscreen.scenario  bfd26b5a5e4d
 #1645  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  ee61930d655a
