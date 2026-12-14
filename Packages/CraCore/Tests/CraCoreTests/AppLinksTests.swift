@@ -200,7 +200,8 @@ struct AppLinksHandedBackTests {
         #expect(AppLinks.typed("https://example.com", hasApp: true, appIsCra: true) == .load)
     }
 
-    @Test func agentBlockedSchemeSanitizesExternalLinks() {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1659"))
+    func agentBlockedSchemeSanitizesExternalLinks() {
         #expect(AppLinks.agentBlockedScheme(for: "mailto:secret@example.com?subject=pw") == "mailto:")
         #expect(AppLinks.agentBlockedScheme(for: "SPOTIFY:track:1?token=abc") == "spotify:")
         #expect(AppLinks.agentBlockedScheme(for: "macappstore://apps.apple.com/app/id1?token=xyz") == "macappstore:")

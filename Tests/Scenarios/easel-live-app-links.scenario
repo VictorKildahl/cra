@@ -1,0 +1,18 @@
+# promise: #1659
+# An easel's live card runs its page windowless, like an agent's tab, but the clicks reaching it are the user's own:
+# a link there to another app's scheme still goes on to macOS as it does in a tab, while an agent's windowless page
+# blocks the same link (agent-page-app-links). The scheme here has no app, so nothing opens either way.
+requires real-mac passes on a Mac; on GitHub's virtual Mac the capture to an easel fails (easel.scenario)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=captured
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?captureToEasel=1
+wait 2
+cra://debug?easelLive=4
+expect-log easel capture: host=127\.0\.0\.1 .*canGoLive=true
+wait 5
+expect-log easel live: frames=[1-9][0-9]* image=[0-9]+x[0-9]+
+cra://debug?easelLiveEval=applink&js=(a=>(a.href='craagentnoapp:z',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))
+expect-log easel live eval applink: clicked
+expect-log page 127\.0\.0\.1 wants craagentnoapp:, no app opens it
+reject-log blocked external app link
