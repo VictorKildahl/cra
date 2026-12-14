@@ -2445,6 +2445,7 @@
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
 #1068  Tests/Scenarios/window-drawn-shadow-screen.scenario  9a1214666800
+#1068  Tests/Scenarios/window-drawn-shadow-top.scenario  e6ba4f5c20db
 #1068  Tests/Scenarios/window-drawn-shadow.scenario  3f8b59e9b965
 #1068  Tests/Scenarios/window-opaque-when-flat.scenario  ddd2dbb4d709
 #1069  Tests/Scenarios/space-swipe-flick-keeps-moving.scenario  b19e2b7c219f

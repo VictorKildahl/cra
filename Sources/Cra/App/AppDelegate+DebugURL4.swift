@@ -527,6 +527,14 @@ extension AppDelegate {
                         + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
+        // drawnShadowFits=<label>: "drawn shadow fits <label>: true|false shadow=… window=…", whether the drawn shadow's
+        // window sits round the window as its look says, not pushed down under the menu bar.
+        if let label = dict["drawnShadowFits"], let w = main.window {
+            let f = w.frame
+            CraLog.note("drawn shadow fits \(label): \(main.drawnShadow?.fits == true) " + (main.drawnShadow?.readout ?? "drawn=none")
+                        + String(format: " window=%.0f,%.0f,%.0fx%.0f", f.minX, f.minY, f.width, f.height))
+            return true
+        }
         // backdropCutout=<label>: "backdrop cutout <label>: …" with the holes left out of the window's blur under the page
         // cards and the capture layers' frames (#1402); backdropCutoutMode=off|mask|strips picks how, to compare the cost.
         if let mode = dict["backdropCutoutMode"].flatMap(ShellView.CutoutMode.init(rawValue:)) {

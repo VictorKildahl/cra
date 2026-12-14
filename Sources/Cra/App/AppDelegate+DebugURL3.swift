@@ -90,6 +90,11 @@ extension AppDelegate {
             w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size[1], width: size[0], height: size[1]), display: true)
             return true
         }
+        // windowAtTop=1: the window's top edge right under the menu bar, where a shadow reaching above it would be under it.
+        if dict["windowAtTop"] == "1", let w = main.window, let visible = w.screen?.visibleFrame {
+            w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: visible.maxY))
+            return true
+        }
         // macOS' appearance as the app sees it (light, dark, or system to undo): Auto space
         // themes switch halves without changing the Mac's own setting (#155).
         if let v = dict["systemAppearance"] {
