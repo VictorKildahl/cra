@@ -3471,6 +3471,8 @@ crash-mcp-bridge-closed-stderr Tests/MCPTransportTests.swift::bridgeWithoutStder
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::bundledFrameworksLinkWeakly  1a6244bf8497
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::cefBridgeLinksWeakly  4ed9996b26d1
 crash-mcp-bridge-sandboxed-launch Tests/MCPBridgeLaunchTests.swift::checkCatchesAStrongLink  e20973648378
+crash-notifications-no-bundle-id Packages/CraCore/Tests/CraCoreTests/ChromiumStartFeaturesTests.swift::withoutABundleIdentifierPageBannersLeaveUNUserNotificationCenterAlone  55e1d72160e4
+crash-notifications-no-bundle-id Tests/Scenarios/notifications-without-bundle-id.scenario  7f7b44c2f330
 crash-page-closed-while-loading Tests/Scenarios/page-closes-while-loading.scenario  315477abf178
 crash-page-dialog-pending-closed Tests/Scenarios/page-alert-pending-sleep.scenario  aae9c24a9781
 crash-page-enable-no-host Tests/Scenarios/page-session-host-disconnected.scenario  d626043c78bc

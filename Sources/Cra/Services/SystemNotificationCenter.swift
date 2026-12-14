@@ -25,7 +25,8 @@ final class SystemPageWatchNotificationCenter: PageWatchNotificationCenter {
 
     /// Nil without an app bundle: UNUserNotificationCenter raises there.
     static func make() -> SystemPageWatchNotificationCenter? {
-        guard Bundle.main.bundleIdentifier != nil, Bundle.main.bundleURL.pathExtension == "app" else { return nil }
+        guard ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: Bundle.main.bundleIdentifier,
+                                                             bundlePath: Bundle.main.bundlePath) else { return nil }
         return SystemPageWatchNotificationCenter(center: .current())
     }
 
