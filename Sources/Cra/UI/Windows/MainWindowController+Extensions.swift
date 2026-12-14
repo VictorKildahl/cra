@@ -166,6 +166,14 @@ extension MainWindowController {
                             triggerFrame: NSRect? = nil) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
         (NSApp.delegate as? AppDelegate)?.noteExtensionUse(profile: profileDirectoryName)
+        // NordPass needs its own page when no tab is available for its popup.
+        if selectedTabID == nil, !pageIsIncognito,
+           id == "eiaeiblijfjekdanodkjadfinkhbfgcd",
+           profileExtensions.contains(where: { $0.id == id && $0.enabled }) {
+            _ = app.openExtensionPage("chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/app.html",
+                                      window: windowID, profile: profileDirectoryName, singleton: true)
+            return
+        }
         let bar = toolbarBottomOnScreen()
         let browser = currentBrowser
         let actualTrigger = triggerFrame ?? (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.extensionButtonFrameOnScreen(id)
