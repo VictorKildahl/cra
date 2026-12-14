@@ -2995,7 +2995,7 @@
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theOutlineHasTheArrowOnTop  b495c92588b8
 #1379  Packages/CraCore/Tests/CraCoreTests/ExtensionPopoverTests.swift::theSettingIsOffByDefault  feb820703ee4
 #1379  Tests/ExtensionPopupWindowTests.swift::showsAsAPopoverWhenAttachedToItsIcon  32337b21fbb4
-#1379  Tests/Scenarios/extension-popup-popover.scenario  ad6a22ee74f1
+#1379  Tests/Scenarios/extension-popup-popover.scenario  07aa2eb4a142
 #1382  Packages/CraCore/Tests/CraCoreTests/DownloadListTests.swift::downloadChromeRemovedLeavesBothLists  b53244abf955
 #1382  Packages/CraCore/Tests/CraCoreTests/KnownNativeHostsTests.swift::freeDownloadManagerInstalledGetsItsManifestWithoutAnImport  5f4313f021aa
 #1382  Tests/Scenarios/download-erased-by-extension.scenario  a841a593e629
