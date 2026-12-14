@@ -478,4 +478,25 @@ struct MCPCommandLineTests {
         #expect(MCPCommandLine.skill(command: "cra").contains("`cra schema <tool>`"))
     }
 
+    @Test @MainActor func keepOptionAndEnvParseAndPropagateInInitialize() throws {
+        let inv = try MCPCommandLine.invocation(["--keep", "600", "tabs_list"], environment: [:]).get()
+        #expect(inv.keep == 600)
+        let eqInv = try MCPCommandLine.invocation(["--keep=0", "tabs_list"], environment: [:]).get()
+        #expect(eqInv.keep == 0)
+        let envInv = try MCPCommandLine.invocation(["tabs_list"], environment: ["CRA_SESSION_KEEP": "900"]).get()
+        #expect(envInv.keep == 900)
+        let overrideInv = try MCPCommandLine.invocation(["--keep", "120", "tabs_list"], environment: ["CRA_SESSION_KEEP": "900"]).get()
+        #expect(overrideInv.keep == 120)
+
+        #expect((try? MCPCommandLine.invocation(["--keep", "-1", "tabs_list"], environment: [:]).get()) == nil)
+        #expect((try? MCPCommandLine.invocation(["--keep", "nan", "tabs_list"], environment: [:]).get()) == nil)
+        #expect((try? MCPCommandLine.invocation(["tabs_list"], environment: ["CRA_SESSION_KEEP": "-5"]).get()) == nil)
+
+        let reqs = MCPCommandLine.requests(for: .tools, session: "work", keep: 300)
+        let initObj = try #require(JSONSerialization.jsonObject(with: reqs[0]) as? [String: Any])
+        let meta = try #require((initObj["params"] as? [String: Any])?["_meta"] as? [String: Any])
+        #expect(meta["craSession"] as? String == "work" && meta["craSessionKeep"] as? Double == 300)
+        #expect(MCPCommandLine.skill(command: "cra").contains("--keep S"))
+    }
+
 }

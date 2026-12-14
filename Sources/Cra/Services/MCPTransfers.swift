@@ -35,6 +35,7 @@ final class MCPTransfers {
     }
 
     var isEmpty: Bool { uploads.isEmpty && downloads.isEmpty }
+    var hasRunningDownloads: Bool { downloads.values.contains { $0.state == "in_progress" } }
     func discard(_ paths: [String]) {
         guard let first = paths.first else { return }
         let folder = URL(fileURLWithPath: first).deletingLastPathComponent().deletingLastPathComponent()

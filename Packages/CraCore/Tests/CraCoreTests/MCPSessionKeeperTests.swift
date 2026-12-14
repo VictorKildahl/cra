@@ -8,6 +8,11 @@ import Testing
 struct MCPSessionKeeperTests {
     private let start = Date(timeIntervalSinceReferenceDate: 1000)
 
+    private func testKey(_ session: String, clientName: String = "Cra CLI",
+                         signer: String = "team:Q6L2SF6YDW", launcher: String = "512:1733500000.25") -> MCPSessionKeeper.SessionKey {
+        MCPSessionKeeper.key(clientName: clientName, signer: signer, launcher: launcher, session: session)!
+    }
+
     @Test func aSessionWithoutANameEndsWithItsConnection() {
         var keeper = MCPSessionKeeper()
         let owner = keeper.open()
@@ -18,8 +23,9 @@ struct MCPSessionKeeperTests {
 
     @Test func aNamedSessionIsKeptForTheNextCommand() {
         var keeper = MCPSessionKeeper()
+        let key = testKey("k")
         let first = keeper.open()
-        let r2 = keeper.join(first, key: "k")
+        let r2 = keeper.join(first, key: key, now: start).owner
         #expect(r2 == first)
         let r3 = keeper.close(first, stopped: false, now: start)
         #expect(r3 == .keep(until: start + MCPSessionKeeper.grace))
@@ -27,7 +33,7 @@ struct MCPSessionKeeperTests {
         // The next command with the same key gets the same session back.
         let second = keeper.open()
         #expect(second != first)
-        let r4 = keeper.join(second, key: "k")
+        let r4 = keeper.join(second, key: key, now: start + 5).owner
         #expect(r4 == first)
         #expect(!keeper.isKept(first))
         // The first deadline passing now changes nothing: the session is open again.
@@ -42,29 +48,30 @@ struct MCPSessionKeeperTests {
         #expect(!keeper.isHolding)
         // Gone: the key starts a new session.
         let third = keeper.open()
-        let r9 = keeper.join(third, key: "k")
+        let r9 = keeper.join(third, key: key, now: start + 75).owner
         #expect(r9 == third)
     }
 
     @Test func otherKeysGetSessionsOfTheirOwn() {
         var keeper = MCPSessionKeeper()
         let a = keeper.open(), b = keeper.open()
-        let r10 = keeper.join(a, key: "agent|1|default")
+        let r10 = keeper.join(a, key: testKey("default"), now: start).owner
         #expect(r10 == a)
-        let r11 = keeper.join(b, key: "agent|1|research")
+        let r11 = keeper.join(b, key: testKey("research"), now: start).owner
         #expect(r11 == b)
         _ = keeper.close(a, stopped: false, now: start)
         let c = keeper.open()
-        let r12 = keeper.join(c, key: "agent|1|research")
+        let r12 = keeper.join(c, key: testKey("research"), now: start + 1).owner
         #expect(r12 == b)
     }
 
     @Test func twoCommandsAtOnceShareTheSessionUntilBothEnd() {
         var keeper = MCPSessionKeeper()
+        let key = testKey("k")
         let a = keeper.open()
-        _ = keeper.join(a, key: "k")
+        _ = keeper.join(a, key: key, now: start)
         let b = keeper.open()
-        let r13 = keeper.join(b, key: "k")
+        let r13 = keeper.join(b, key: key, now: start).owner
         #expect(r13 == a)
         let r14 = keeper.close(a, stopped: false, now: start)
         #expect(r14 == .stillOpen)
@@ -74,20 +81,21 @@ struct MCPSessionKeeperTests {
 
     @Test func stoppingEndsAKeptSession() {
         var keeper = MCPSessionKeeper()
+        let key = testKey("k")
         let a = keeper.open()
-        _ = keeper.join(a, key: "k")
+        _ = keeper.join(a, key: key, now: start)
         // The pill's Stop while it runs: nothing is kept.
         let r16 = keeper.close(a, stopped: true, now: start)
         #expect(r16 == .end)
         let b = keeper.open()
-        let r17 = keeper.join(b, key: "k")
+        let r17 = keeper.join(b, key: key, now: start + 1).owner
         #expect(r17 == b)
         // Stop or Take Over between two commands.
-        _ = keeper.close(b, stopped: false, now: start)
+        _ = keeper.close(b, stopped: false, now: start + 2)
         keeper.end(b)
         #expect(!keeper.isHolding && !keeper.expire(b, now: start + 100))
         let c = keeper.open()
-        let r18 = keeper.join(c, key: "k")
+        let r18 = keeper.join(c, key: key, now: start + 101).owner
         #expect(r18 == c)
         keeper.removeAll()
         #expect(!keeper.isHolding)
@@ -97,10 +105,11 @@ struct MCPSessionKeeperTests {
         // Two commands at once in one session, and the user presses Stop: the session ends when the last of them
         // closes, not when the first does (the other would carry on in a session that had ended).
         var keeper = MCPSessionKeeper()
+        let key = testKey("k")
         let a = keeper.open()
-        _ = keeper.join(a, key: "k")
+        _ = keeper.join(a, key: key, now: start)
         let b = keeper.open()
-        _ = keeper.join(b, key: "k")
+        _ = keeper.join(b, key: key, now: start)
         let first = keeper.close(a, stopped: true, now: start)
         #expect(first == .stillOpen)
         let last = keeper.close(a, stopped: true, now: start)
@@ -108,24 +117,105 @@ struct MCPSessionKeeperTests {
         #expect(!keeper.isHolding)
     }
 
-    @Test func keptSessionsAreCapped() {
+    @Test func keptSessionsAreCappedWithoutEvictingOtherCallers() {
         var keeper = MCPSessionKeeper()
+        var keptOwners: [UUID] = []
         for index in 0..<MCPSessionKeeper.keptLimit {
             let owner = keeper.open()
-            _ = keeper.join(owner, key: "k\(index)")
-            let closing = keeper.close(owner, stopped: false, now: start)
-            #expect(closing == .keep(until: start + MCPSessionKeeper.grace))
+            _ = keeper.join(owner, key: testKey("s", launcher: "\(1000 + index):1733500000.25"), now: start)
+            let outcome = keeper.closeSession(owner, stopped: false, now: start)
+            #expect(outcome.closing == .keep(until: start + MCPSessionKeeper.grace))
+            #expect(outcome.evicted.isEmpty)
+            keptOwners.append(owner)
         }
         let extra = keeper.open()
-        _ = keeper.join(extra, key: "one more")
-        let closing = keeper.close(extra, stopped: false, now: start)
-        #expect(closing == .end)
+        _ = keeper.join(extra, key: testKey("s", launcher: "9999:1733500000.25"), now: start)
+        let outcome = keeper.closeSession(extra, stopped: false, now: start)
+        #expect(outcome.closing == .end)
+        #expect(outcome.evicted.isEmpty)
+        for owner in keptOwners { #expect(keeper.isKept(owner)) }
+    }
+
+    @Test func crossCallerIsolationAndPerCallerLRUEviction() {
+        var keeper = MCPSessionKeeper()
+        let agentA = keeper.open()
+        _ = keeper.join(agentA, key: testKey("a1", signer: "team:AGENT_A", launcher: "101:1.0"), now: start)
+        let aOut = keeper.closeSession(agentA, stopped: false, now: start, grace: 600)
+        #expect(aOut.closing == .keep(until: start + 600))
+
+        var agentBOwners: [UUID] = []
+        for index in 0..<40 {
+            let t = start.addingTimeInterval(Double(index + 1))
+            let b = keeper.open()
+            _ = keeper.join(b, key: testKey("b\(index)", signer: "team:AGENT_B", launcher: "202:1.0"), now: t)
+            let outcome = keeper.closeSession(b, stopped: false, now: t, grace: 600)
+            if case .keep = outcome.closing {} else { Issue.record("Expected Agent B session \(index) to keep") }
+            if index < MCPSessionKeeper.perCallerKeptLimit {
+                #expect(outcome.evicted.isEmpty)
+            } else {
+                #expect(outcome.evicted == [agentBOwners[index - MCPSessionKeeper.perCallerKeptLimit]])
+            }
+            agentBOwners.append(b)
+            #expect(keeper.isKept(agentA))
+        }
+        for owner in agentBOwners.prefix(40 - MCPSessionKeeper.perCallerKeptLimit) { #expect(!keeper.isKept(owner)) }
+        for owner in agentBOwners.suffix(MCPSessionKeeper.perCallerKeptLimit) { #expect(keeper.isKept(owner)) }
+
+        // Agent A can still keep a second session under its own quota.
+        let agentA2 = keeper.open()
+        _ = keeper.join(agentA2, key: testKey("a2", signer: "team:AGENT_A", launcher: "101:1.0"), now: start + 50)
+        let a2Out = keeper.closeSession(agentA2, stopped: false, now: start + 50, grace: 600)
+        #expect(a2Out.closing == .keep(until: start + 650))
+        #expect(keeper.isKept(agentA) && keeper.isKept(agentA2))
+    }
+
+    @Test func expiredSessionIsNotResurrectedBeforeTimerRuns() {
+        var keeper = MCPSessionKeeper()
+        let key = testKey("lease")
+        let first = keeper.open()
+        _ = keeper.join(first, key: key, now: start)
+        let closeOut = keeper.closeSession(first, stopped: false, now: start, grace: 30)
+        #expect(closeOut.closing == .keep(until: start + 30))
+
+        // Before timer runs, a reconnect at or past `until` must expire `first` and issue a fresh owner.
+        let second = keeper.open()
+        let joinOut = keeper.join(second, key: key, now: start + 30)
+        #expect(joinOut == MCPSessionKeeper.JoinOutcome(owner: second, expired: first))
+        #expect(!keeper.isKept(first))
+        let expiredAgain = keeper.expire(first, leaseID: closeOut.leaseID, now: start + 35)
+        #expect(!expiredAgain)
+    }
+
+    @Test func staleLeaseIDAndWakeSweepAndClamping() {
+        #expect(MCPSessionKeeper.clampedGrace(-5) == 0)
+        #expect(MCPSessionKeeper.clampedGrace(9999) == MCPSessionKeeper.maxGrace)
+        #expect(MCPSessionKeeper.clampedGrace(.nan) == MCPSessionKeeper.grace)
+
+        var keeper = MCPSessionKeeper()
+        let key = testKey("wake")
+        let owner = keeper.open()
+        _ = keeper.join(owner, key: key, now: start)
+        let firstClose = keeper.closeSession(owner, stopped: false, now: start, grace: 100)
+        let second = keeper.open()
+        _ = keeper.join(second, key: key, now: start + 10)
+        let secondClose = keeper.closeSession(owner, stopped: false, now: start + 10, grace: 100)
+        let staleExp = keeper.expire(owner, leaseID: firstClose.leaseID, now: start + 120)
+        let activeExp = keeper.expire(owner, leaseID: secondClose.leaseID, now: start + 120)
+        #expect(!staleExp && activeExp)
+
+        let sleepOwner = keeper.open()
+        _ = keeper.join(sleepOwner, key: testKey("slept"), now: start)
+        _ = keeper.closeSession(sleepOwner, stopped: false, now: start, grace: 60)
+        let dueBefore = keeper.expireDue(now: start + 59)
+        let dueAfter = keeper.expireDue(now: start + 60)
+        #expect(dueBefore.isEmpty && dueAfter == [sleepOwner])
+        #expect(!keeper.isHolding)
     }
 
     @Test func theKeyIsTheAgentsNotTheClientsWord() {
         // The client only names a session; who runs it comes from the socket's peer, so another program can't join it.
         let claude = MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:Q6L2SF6YDW", launcher: "512:1733500000.25", session: "")
-        #expect(claude == MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:Q6L2SF6YDW", launcher: "512:1733500000.25", session: ""))
+        #expect(claude == MCPSessionKeeper.key(clientName: "cra cli", signer: "team:Q6L2SF6YDW", launcher: "512:1733500000.25", session: ""))
         #expect(claude != MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:Q6L2SF6YDW", launcher: "513:1733500000.25", session: ""))
         #expect(claude != MCPSessionKeeper.key(clientName: "Cra CLI", signer: "path:/tmp/x", launcher: "512:1733500000.25", session: ""))
         #expect(claude != MCPSessionKeeper.key(clientName: "Cra CLI", signer: "team:Q6L2SF6YDW", launcher: "512:1733500000.25", session: "two"))
@@ -135,13 +225,45 @@ struct MCPSessionKeeperTests {
         #expect(!MCPSessionKeeper.isValidName("-x") && !MCPSessionKeeper.isValidName(String(repeating: "a", count: 65)))
     }
 
-    @Test func initializeCarriesTheSessionName() {
+    @Test func initializeCarriesTheSessionNameAndKeep() {
         let session = MCPSession()
-        let line = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Cra CLI","version":"1.0"},"_meta":{"craSession":"research"}}}"#
+        let line = #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"Cra CLI","version":"1.0"},"_meta":{"craSession":"research","craSessionKeep":240}}}"#
         session.receive(Data(line.utf8), perform: { _, _, _ in }, completion: { _ in })
         #expect(session.sessionName == "research")
+        #expect(session.sessionKeep == 240)
         let plain = MCPSession()
-        plain.receive(Data(line.replacingOccurrences(of: #","_meta":{"craSession":"research"}"#, with: "").utf8), perform: { _, _, _ in }, completion: { _ in })
-        #expect(plain.sessionName == nil)
+        plain.receive(Data(line.replacingOccurrences(of: #","_meta":{"craSession":"research","craSessionKeep":240}"#, with: "").utf8), perform: { _, _, _ in }, completion: { _ in })
+        #expect(plain.sessionName == nil && plain.sessionKeep == nil)
+        let boolKeep = MCPSession()
+        boolKeep.receive(Data(line.replacingOccurrences(of: #""craSessionKeep":240"#, with: #""craSessionKeep":true"#).utf8), perform: { _, _, _ in }, completion: { _ in })
+        #expect(boolKeep.sessionKeep == nil)
+    }
+
+    @Test func protectedSessionsAreSkippedAndNeverEvictedAtPerCallerCap() {
+        var keeper = MCPSessionKeeper()
+        var owners: [UUID] = []
+        for index in 0..<MCPSessionKeeper.perCallerKeptLimit {
+            let t = start.addingTimeInterval(Double(index))
+            let owner = keeper.open()
+            _ = keeper.join(owner, key: testKey("d\(index)", signer: "team:DL", launcher: "77:1.0"), now: t)
+            let out = keeper.closeSession(owner, stopped: false, now: t, grace: 600)
+            if case .keep = out.closing {} else { Issue.record("Expected session \(index) to keep") }
+            owners.append(owner)
+        }
+        let protectedOldest = owners[0]
+        let nextOldest = owners[1]
+        let extra17 = keeper.open()
+        _ = keeper.join(extra17, key: testKey("d16", signer: "team:DL", launcher: "77:1.0"), now: start + 30)
+        let out17 = keeper.closeSession(extra17, stopped: false, now: start + 30, grace: 600, canEvict: { $0 != protectedOldest })
+        if case .keep = out17.closing {} else { Issue.record("Expected 17th session to evict nextOldest") }
+        #expect(out17.evicted == [nextOldest])
+        #expect(keeper.isKept(protectedOldest) && !keeper.isKept(nextOldest) && keeper.isKept(extra17))
+
+        // If every kept session is protected, the 17th session ends without evicting any protected session.
+        let extraAllProtected = keeper.open()
+        _ = keeper.join(extraAllProtected, key: testKey("d17", signer: "team:DL", launcher: "77:1.0"), now: start + 40)
+        let outAllProtected = keeper.closeSession(extraAllProtected, stopped: false, now: start + 40, grace: 600, canEvict: { _ in false })
+        #expect(outAllProtected.closing == .end && outAllProtected.evicted.isEmpty)
+        #expect(keeper.isKept(protectedOldest) && keeper.isKept(extra17))
     }
 }

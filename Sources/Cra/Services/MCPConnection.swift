@@ -97,7 +97,7 @@ enum MCPConnection {
         var index = 0
         while index < words.count, words[index].hasPrefix("--") {
             if words[index] == "--json" { json = true }
-            index += ["--session", "--timeout"].contains(words[index]) ? 2 : 1
+            index += ["--session", "--timeout", "--keep"].contains(words[index]) ? 2 : 1
         }
         func finish(_ printed: [MCPCommandLine.Printed], _ status: MCPCommandLine.Exit) -> Never {
             let text: String
@@ -172,7 +172,7 @@ enum MCPConnection {
             // A Cra that stops answering (hung, or a call longer than --timeout) doesn't hold the command forever.
             var wait = timeval(tv_sec: Int(invocation.timeout), tv_usec: Int32((invocation.timeout.truncatingRemainder(dividingBy: 1)) * 1_000_000))
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-            for line in MCPCommandLine.requests(for: command, session: invocation.session) {
+            for line in MCPCommandLine.requests(for: command, session: invocation.session, keep: invocation.keep) {
                 guard write(line + Data([10]), to: fd) else { throw POSIXError(.EPIPE) }
             }
             sent = true

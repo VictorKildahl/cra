@@ -11,6 +11,8 @@ public final class MCPSession {
     /// The session the client named in `initialize` (`_meta.craSession`, which `cra` sends), kept between its
     /// connections (MCPSessionKeeper); nil when it named none.
     public private(set) var sessionName: String?
+    /// Optional keep-alive duration (`_meta.craSessionKeep`, seconds) sent by `cra`.
+    public private(set) var sessionKeep: TimeInterval?
     /// Tools the user turned off: left out of tools/list and refused by tools/call with `offReason`.
     public var disabledTools: () -> Set<String> = { [] }
     public var offReason: (String) -> String = { "\($0) is turned off in Cra." }
@@ -76,7 +78,16 @@ public final class MCPSession {
             let versions = ["2024-11-05", "2025-03-26", "2025-06-18", MCPProtocol.version]
             phase = .initializing
             clientName = client["name"] as? String
-            sessionName = (params["_meta"] as? [String: Any])?["craSession"] as? String
+            let meta = params["_meta"] as? [String: Any]
+            sessionName = meta?["craSession"] as? String
+            if let rawKeep = meta?["craSessionKeep"] as? NSNumber,
+               CFGetTypeID(rawKeep) != CFBooleanGetTypeID(),
+               rawKeep.doubleValue.isFinite,
+               rawKeep.doubleValue >= 0 {
+                sessionKeep = rawKeep.doubleValue
+            } else {
+                sessionKeep = nil
+            }
             send(MCPProtocol.result(id: id, value: [
                 "protocolVersion": versions.contains(requested) ? requested : MCPProtocol.version,
                 "capabilities": ["tools": [:]],
