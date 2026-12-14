@@ -12,7 +12,7 @@ wait 2
 
 # Listed: Today's n=new (open), then n=move.
 cra://debug?tabMenu=2&label=rows
-expect-log tab menu rows: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──
+expect-log tab menu rows: .*\|Duplicate\|Move to ▸\|Move to Container ▸\|Move to Folder ▸\|──
 expect-log tab menu rows Move to Folder: Blandet\|› Release\|──\|New Folder$
 cra://debug?tabMenu=2&label=nested&run=Release
 wait 1
@@ -32,7 +32,7 @@ expect-log tab menu ticked Move to Folder: New Folder ✓\|Blandet\|› Release\
 cra://debug?folderCardsOn=1
 wait 1
 cra://debug?tabMenu=1&label=cards
-expect-log tab menu cards: .*\|Duplicate\|New Group with Tab( \(off\))?\|Move to Group ▸\|Move to ▸\|──
+expect-log tab menu cards: .*\|Duplicate\|New Group with Tab( \(off\))?\|Move to Group ▸\|Move to ▸\|Move to Container ▸\|──
 reject-log tab menu cards: .*Move to Folder
 expect-log tab menu cards Move to Group: New Folder\|Blandet\|Release$
 cra://debug?folderCardsOn=0

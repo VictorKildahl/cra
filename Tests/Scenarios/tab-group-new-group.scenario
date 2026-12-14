@@ -16,14 +16,14 @@ wait 3
 # Cards off: Arc's menus, as before. Listed: Overview, then Today's Alpha, Beta and Gamma. The tabs are fixture pages
 # that load, so the tab that ⇧⌘T opens keeps its name.
 cra://debug?tabMenu=2&label=off
-expect-log tab menu off: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
+expect-log tab menu off: .*\|Duplicate\|Move to ▸\|Move to Container ▸\|Move to Folder ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
 
 cra://debug?folderCardsOn=1
 wait 1
 
 # New Group with Tab on Beta: Group 1 in its place in Today, its name in the field, which has the keys.
 cra://debug?tabMenu=3&label=new&run=New Group with Tab
-expect-log tab menu new: .*\|Duplicate\|New Group with Tab\|Move to Group ▸\|Move to ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
+expect-log tab menu new: .*\|Duplicate\|New Group with Tab\|Move to Group ▸\|Move to ▸\|Move to Container ▸\|──\|Unload Tab( \(off\))?\|Archive Tab
 expect-log tab menu new ran New Group with Tab: pinned: - today: n=alpha - n=gamma open: \S+$
 expect-log tab menu new renaming: Group 1$
 wait 1

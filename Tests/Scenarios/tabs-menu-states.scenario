@@ -15,13 +15,13 @@ expect-log selected tab empty: none
 cra://debug?menuRows=Tabs&label=empty&marks=1
 expect-log menu rows empty: New Tab…\|Pin Tab \(off\)\|New Folder…\|──\|Next Tab \(off\)\|Previous Tab \(off\)\|Reveal Tab in Sidebar \(off\)\|──\|Clear Today \(off\)\|Reset all tabs in this Space \(off\)$
 
-# One Today tab, selected: it can be pinned and revealed, but there's nowhere else to go and nothing
-# Clear Today would archive.
+# One Today tab, selected: it can be pinned and revealed, but there's nowhere else to go. Clear Today
+# archives it (#1612, 0.1.71: Clear takes the last Today tab when it isn't playing), so that row is on.
 cra://open?url=${PAGE}?n=one
 expect-log GET \S*\?n=one
 wait 1
 cra://debug?menuRows=Tabs&label=one&marks=1
-expect-log menu rows one: New Tab…\|Pin Tab\|New Folder…\|──\|Next Tab \(off\)\|Previous Tab \(off\)\|Reveal Tab in Sidebar\|──\|Clear Today \(off\)\|Reset all tabs in this Space \(off\)$
+expect-log menu rows one: New Tab…\|Pin Tab\|New Folder…\|──\|Next Tab \(off\)\|Previous Tab \(off\)\|Reveal Tab in Sidebar\|──\|Clear Today\|Reset all tabs in this Space \(off\)$
 
 # A second Today tab: somewhere to go, and the first can be cleared.
 cra://open?url=${PAGE}?n=two
