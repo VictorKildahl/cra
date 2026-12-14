@@ -26,6 +26,11 @@ cra://debug?toolbar=at:700,30
 expect-log toolbar at:700,30: bar out=1
 cra://debug?toolbar=at:700,56
 expect-log toolbar at:700,56: bar out=1
+# A pointer thrown past the window's top edge keeps the bar for 24 pt (DiaTweaks' zone, PR #1656).
+cra://debug?toolbar=at:700,-20
+expect-log toolbar at:700,-20: bar out=1
+cra://debug?toolbar=at:700,-30
+expect-log toolbar at:700,-30: away out=1
 cra://debug?toolbar=at:700,70
 expect-log toolbar at:700,70: away out=1
 cra://debug?toolbar=in
