@@ -18,6 +18,7 @@ enum PolicyTests {
     static func main() throws {
         extensionLaunch()
         extensionLaunchOnWebKitPage()
+        extensionLaunchWithoutATab()
         devToolsToggle()
         sidebarWheel()
         sidebarPenPan()
@@ -231,6 +232,29 @@ enum PolicyTests {
         expect(!ExtensionLaunch.runsOnWebKitPage(options), "without a popup its button dims there")
         expect(!ExtensionLaunch.runsOnWebKitPage(off), "and so does one turned off")
         expect(ExtensionLaunch.decide("pop", available: all, hasPage: true) == .runAction, "a Chromium page still runs Chrome's action")
+    }
+
+    /// PR #1646 (golfettina): NordPass's popup asks for the active tab and closes at once in a window with none
+    /// selected, so its button did nothing there. Without a tab its own page opens in a tab instead; with a tab,
+    /// or in a private window, and for every other extension, nothing changes.
+    private static func extensionLaunchWithoutATab() {
+        typealias E = ExtensionLaunch.Extension
+        let nordPass = E(id: "eiaeiblijfjekdanodkjadfinkhbfgcd", popupPath: "popup.html")
+        let popup = E(id: "pop", popupPath: "popup.html")
+        let all = [nordPass, popup]
+        expect(ExtensionLaunch.decide(nordPass.id, available: all, hasPage: false, noTab: true)
+               == .openTab(url: "chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/app.html"),
+               "no tab: NordPass's own page in a tab, not its popup that closes itself")
+        expect(ExtensionLaunch.decide(nordPass.id, available: all, hasPage: true, noTab: false) == .runAction,
+               "with a tab NordPass runs Chrome's action")
+        expect(ExtensionLaunch.decide(nordPass.id, available: all, hasPage: false, noTab: false)
+               == .popupWindow(url: "chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/popup.html"),
+               "a tab but no toolbar to hang from (or a private window): its popup in a window, as before")
+        expect(ExtensionLaunch.decide("pop", available: all, hasPage: false, noTab: true) == .popupWindow(url: "chrome-extension://pop/popup.html"),
+               "no tab: any other extension's popup still opens in a window of its own")
+        let off = E(id: nordPass.id, popupPath: "popup.html", enabled: false)
+        expect(ExtensionLaunch.decide(off.id, available: [off], hasPage: false, noTab: true) == .nothing,
+               "never when NordPass is turned off")
     }
 
     // promise: #88 #138

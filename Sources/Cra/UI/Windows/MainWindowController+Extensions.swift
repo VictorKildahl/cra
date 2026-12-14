@@ -166,14 +166,6 @@ extension MainWindowController {
                             triggerFrame: NSRect? = nil) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
         (NSApp.delegate as? AppDelegate)?.noteExtensionUse(profile: profileDirectoryName)
-        // NordPass needs its own page when no tab is available for its popup.
-        if selectedTabID == nil, !pageIsIncognito,
-           id == "eiaeiblijfjekdanodkjadfinkhbfgcd",
-           profileExtensions.contains(where: { $0.id == id && $0.enabled }) {
-            _ = app.openExtensionPage("chrome-extension://eiaeiblijfjekdanodkjadfinkhbfgcd/app.html",
-                                      window: windowID, profile: profileDirectoryName, singleton: true)
-            return
-        }
         let bar = toolbarBottomOnScreen()
         let browser = currentBrowser
         let actualTrigger = triggerFrame ?? (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.extensionButtonFrameOnScreen(id)
@@ -183,7 +175,8 @@ extension MainWindowController {
         }
         let available = profileExtensions
         let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
-        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage) {
+        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage,
+                                      noTab: selectedTabID == nil && !pageIsIncognito) {
         case .nothing: return
         case .runAction:
             guard let browser, let anchor else { return }
@@ -264,7 +257,8 @@ extension MainWindowController {
                                      triggerFrame: triggerFrame,
                                      showOnFirstFrame: selectedTabID == nil)
         case .openTab(let url):
-            app.openExtensionPage(url, window: windowID)
+            // An extension's own page is selected where it is already open, not opened twice.
+            app.openExtensionPage(url, window: windowID, singleton: url.hasPrefix("chrome-extension://"))
         }
     }
 
