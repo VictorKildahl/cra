@@ -124,6 +124,12 @@ public enum MCPAgentLaunch {
     /// The bridge's message when Allow local agents to control Cra is off (NoSocket.agentsOff).
     public static let agentsOffMessage = "Agents are turned off in Cra ▸ Settings ▸ AI ▸ Agents: turn on Allow local agents to control Cra."
 
+    /// The bridge's message when it couldn't reach the running Cra for another reason. It sent people to an Advanced
+    /// pane that 0.1.71's Settings no longer has (MetaMmodern, #1559): the switch is under AI ▸ Agents.
+    public static func unavailableMessage(_ error: String) -> String {
+        "Cra MCP is unavailable. Check Cra ▸ Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra in the running browser. \(error)"
+    }
+
     /// What the bridge does after `code` from the socket, with Allow local agents to control Cra `agentsOn` (the saved
     /// setting, which the Cra it would open reads too), the copies of this app that run (`copies`) and the bridge's
     /// `environment` (noOpenKey).

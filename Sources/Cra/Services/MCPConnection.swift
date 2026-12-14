@@ -536,7 +536,7 @@ enum MCPConnection {
             exit(1)
         } catch {
             // Not FileHandle: its write raises when the agent gave the bridge no stderr, and that aborted the bridge.
-            _ = write(Data("Cra MCP is unavailable. Enable it in the running browser's Advanced settings. \(error)\n".utf8),
+            _ = write(Data((MCPAgentLaunch.unavailableMessage("\(error)") + "\n").utf8),
                       to: STDERR_FILENO)
             exit(1)
         }
