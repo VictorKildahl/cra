@@ -631,7 +631,7 @@ extension MainWindowController {
             floating.hide(animated: true)
             return
         }
-        store.revealInSidebar(store.splitContaining(id)?.id ?? id)
+        store.revealInSidebar(store.splitContaining(id)?.id ?? id, window: windowID)
         if sidebarUI.libraryPage != nil { closeLibrary() }
         if !sidebarVisible {
             if let floating = floatingSidebar {

@@ -1,0 +1,40 @@
+# promise: #1664
+# Each window keeps its own open and closed folders, as in Arc (#1664, Arc 1.177 checked in an offline copy on 14 Dec 2026):
+# a new window opens with the folders of the window it was opened from, and a folder closed with a click in one window
+# stays open in the other. Before, one set was shared and a click closed the folder in every window. The decision is
+# FolderState (CraCore, WindowFoldersTests); this is the wiring: each window's list, its clicks and its readout.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed windows.json {"expandedFolders":["F0000000-0000-0000-0000-000000000001"]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000007"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Project","children":["E0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"about:blank#overview","savedTitle":"Fixture overview","timeLastActiveAt":"2026-11-06T09:00:00Z","savedURL":"about:blank#overview"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"about:blank#mock","savedTitle":"Fixture mock","timeLastActiveAt":"2026-11-06T08:30:00Z","savedURL":"about:blank#mock"}}}},{"id":"E0000000-0000-0000-0000-000000000007","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"about:blank#loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T08:00:00Z"}}}}]}
+wait 3
+
+# A windows.json from before keeps its open folder: the one window has Project open.
+cra://debug?browserWindows=start
+expect-log Cra browser windows start: .* openFolders=1/1
+
+# A new window opens with Project open, as the window it came from has it.
+cra://action/newWindow
+wait 2
+cra://dismiss
+wait 0.5
+cra://debug?browserWindows=new
+expect-log Cra browser windows new: .* openFolders=1/1 .* active=1
+expect-log Cra browser windows new: .* openFolders=1/1 .* active=0
+
+# A click on Project's row in the new window closes it there, and only there.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?browserWindows=closed
+expect-log Cra browser windows closed: .* openFolders=0/1 .* active=1
+expect-log Cra browser windows closed: .* openFolders=1/1 .* active=0
+cra://debug?groupRows=closed
+expect-log group rows closed: Project d0, Fixture loose d0$
+
+# A second click opens it again in the new window; the first window's stays as it was.
+cra://debug?clickRow=F0000000-0000-0000-0000-000000000001
+wait 1
+cra://debug?browserWindows=reopened
+expect-log Cra browser windows reopened: .* openFolders=1/1 .* active=1
+reject-log Cra browser windows reopened: .* openFolders=0/1
+cra://debug?checkStore=1

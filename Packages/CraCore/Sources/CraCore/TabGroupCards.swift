@@ -10,31 +10,3 @@ public enum TabGroupCards {
         tabGroup && !cards ? depth : depth + 1
     }
 }
-
-extension WindowPrefs {
-    /// Whether a folder or a Tidy Tabs group is open. A folder is open while a person has it open (`expandedFolders`).
-    /// Arc's Tidy Tabs group is always open; on cards it opens and closes as a folder does, and is open until a person
-    /// closes it (`collapsedTabGroups`), so a group made before the switch was turned on starts open.
-    public func isExpanded(_ id: UUID, tabGroup: Bool, cards: Bool) -> Bool {
-        tabGroup ? !(cards && collapsedTabGroups.contains(id)) : expandedFolders.contains(id)
-    }
-
-    /// Whether a folder or a Tidy Tabs group is open as recorded, cards aside: what FolderPeek reads to keep an open tab
-    /// in sight. With cards off a group closed on them is drawn open and stays closed in `collapsedTabGroups`; a tab
-    /// opened in it meanwhile is kept in sight all the same, so the group lists it when cards are back.
-    public func isRecordedExpanded(_ id: UUID, tabGroup: Bool) -> Bool {
-        isExpanded(id, tabGroup: tabGroup, cards: true)
-    }
-
-    /// Records a folder or a Tidy Tabs group opened or closed: a folder in `expandedFolders`, a group in
-    /// `collapsedTabGroups`.
-    public mutating func setExpanded(_ id: UUID, _ expanded: Bool, tabGroup: Bool) {
-        if tabGroup {
-            if expanded { collapsedTabGroups.remove(id) } else { collapsedTabGroups.insert(id) }
-        } else if expanded {
-            expandedFolders.insert(id)
-        } else {
-            expandedFolders.remove(id)
-        }
-    }
-}

@@ -49,7 +49,7 @@ final class FolderPreviewController {
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
                 guard let self, let row, let list, row.isHovered, row.previewFolderID == id,
-                      Self.canPreview(in: list.ui), !list.store.isExpanded(id) else { return }
+                      Self.canPreview(in: list.ui), !list.store.isExpanded(id, window: list.ui.windowID) else { return }
                 self.open(id, row: row, list: list)
             }
         }

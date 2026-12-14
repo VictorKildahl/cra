@@ -334,8 +334,8 @@ extension MainWindowController {
             if let t = selectedTabID { store.moveTabAndFollow(t, toSpace: id, window: windowID) }
         case .revealFolder(let id):
             guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
-            store.revealInSidebar(id)
-            store.setExpanded(id, true)
+            store.revealInSidebar(id, window: windowID)
+            store.setExpanded(id, true, window: windowID)
             if sidebarUI.libraryPage != nil { closeLibrary() }
             if !sidebarVisible { toggleSidebar() }
             sidebarUI.keyboardFocusID = id

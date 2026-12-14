@@ -49,7 +49,7 @@ struct TabGroupCardsTests {
     /// the list draws it open.
     @Test func aTabPickedWhileCardsAreOffIsInSightWhenTheyAreBack() {
         let group = UUID(), picked = UUID(), other = UUID(), folder = UUID()
-        var prefs = WindowPrefs()
+        var prefs = FolderState()
         prefs.setExpanded(group, false, tabGroup: true)
         #expect(prefs.isExpanded(group, tabGroup: true, cards: false), "with cards off the closed group is drawn open")
         let peeks = FolderPeek.opening(picked, folders: [group], isExpanded: { prefs.isRecordedExpanded($0, tabGroup: true) },
@@ -60,7 +60,7 @@ struct TabGroupCardsTests {
                 "and lists the tab picked while cards were off")
 
         // A group left open, and a folder, read as recorded too.
-        #expect(WindowPrefs().isRecordedExpanded(group, tabGroup: true))
+        #expect(FolderState().isRecordedExpanded(group, tabGroup: true))
         #expect(!prefs.isRecordedExpanded(folder, tabGroup: false))
         prefs.setExpanded(folder, true, tabGroup: false)
         #expect(prefs.isRecordedExpanded(folder, tabGroup: false))
@@ -70,19 +70,20 @@ struct TabGroupCardsTests {
     /// windows.json keeps; a windows.json from before has no closed group.
     @Test func aClosedTidyTabsGroupIsRecordedAndSaved() throws {
         let folder = UUID(), group = UUID()
-        var prefs = WindowPrefs()
+        var prefs = FolderState()
         prefs.setExpanded(folder, true, tabGroup: false)
         prefs.setExpanded(group, false, tabGroup: true)
         #expect(prefs.expandedFolders == [folder])
         #expect(prefs.collapsedTabGroups == [group])
         #expect(!prefs.isExpanded(group, tabGroup: true, cards: true))
         #expect(prefs.isExpanded(group, tabGroup: true, cards: false))
-        let saved = try JSONDecoder().decode(WindowPrefs.self, from: JSONEncoder().encode(prefs))
+        let saved = try JSONDecoder().decode(FolderState.self, from: JSONEncoder().encode(prefs))
         #expect(saved.collapsedTabGroups == [group])
         prefs.setExpanded(group, true, tabGroup: true)
         prefs.setExpanded(folder, false, tabGroup: false)
         #expect(prefs.expandedFolders.isEmpty)
         #expect(prefs.collapsedTabGroups.isEmpty)
+        #expect(try JSONDecoder().decode(FolderState.self, from: Data("{}".utf8)).collapsedTabGroups.isEmpty)
         #expect(try JSONDecoder().decode(WindowPrefs.self, from: Data("{}".utf8)).collapsedTabGroups.isEmpty)
     }
 }

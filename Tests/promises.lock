@@ -3478,6 +3478,12 @@
 #1659  Tests/Scenarios/easel-live-app-links.scenario  94484acdf873
 #1662  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::appsThatReadTheBundleSeeCrasOwnIcon  ad330a5d0bcb
 #1662  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
+#1664  Packages/CraCore/Tests/CraCoreTests/ModelFixtureTests.swift::eachWindowLoadsItsOwnFolders  5d9d1803f694
+#1664  Packages/CraCore/Tests/CraCoreTests/WindowFoldersTests.swift::aFileFromBeforeGivesEveryWindowTheSharedFolders  53b6ffa455bf
+#1664  Packages/CraCore/Tests/CraCoreTests/WindowFoldersTests.swift::aFolderClosedInOneWindowStaysOpenInTheOther  2d711b42ce67
+#1664  Packages/CraCore/Tests/CraCoreTests/WindowFoldersTests.swift::eachWindowsFoldersAreSaved  a0e02daa0699
+#1664  Tests/Scenarios/folder-per-window.scenario  3527a443b156
+#1664  Tests/StoreTests.swift::foldersArePerWindow  a7f1d9fd55f0
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -1316,9 +1316,11 @@ public struct WindowSession: Codable, Equatable, Identifiable {
     public var fullScreen = false
     /// Incognito windows show a space of their own, never saved (SidebarStore.addIncognitoWindow).
     public var isIncognito = false
+    /// The window's own open and closed folders (FolderState, #1664): Arc's per-window `expandedItems`.
+    public var folders = FolderState()
 
     public init(id: UUID = UUID(), focusedSpaceID: UUID? = nil, selectedTabPerSpace: [UUID: UUID] = [:], frame: String? = nil,
-                sidebarVisible: Bool = true, fullScreen: Bool = false, isIncognito: Bool = false) {
+                sidebarVisible: Bool = true, fullScreen: Bool = false, isIncognito: Bool = false, folders: FolderState = FolderState()) {
         self.id = id
         self.focusedSpaceID = focusedSpaceID
         self.selectedTabPerSpace = selectedTabPerSpace
@@ -1326,14 +1328,15 @@ public struct WindowSession: Codable, Equatable, Identifiable {
         self.sidebarVisible = sidebarVisible
         self.fullScreen = fullScreen
         self.isIncognito = isIncognito
+        self.folders = folders
     }
 }
 
 public struct WindowPrefs: Codable, Equatable {
     public var sidebarWidth: Double = 328
+    /// With `collapsedTabGroups` and `peekedFolders`: the folders of the window last changed (`lastFolders`, #1664). Each
+    /// window keeps its own in WindowSession.folders; these are what builds before #1664 read.
     public var expandedFolders: Set<UUID> = []
-    /// Tidy Tabs groups a person closed on Open folders on cards (TabGroupCards, #1093): such a group is open until
-    /// closed, where a folder is closed until opened.
     public var collapsedTabGroups: Set<UUID> = []
     public var collapsedPinnedSpaces: Set<UUID> = []
     /// Arc's topAppsEmptyStateDismissedForProfiles: favorites containers whose empty-state card
@@ -1342,7 +1345,6 @@ public struct WindowPrefs: Codable, Equatable {
     /// Arc's commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed: Dismiss on the command bar's
     /// "We talk to your search engine…" banner. The (i) that opens it stays gone (SearchSuggestionsNotice).
     public var searchSuggestionsNoticeDismissed: Bool = false
-    /// Closed folders that keep tabs in sight (FolderPeek): folder → its peeked tabs.
     public var peekedFolders: [UUID: [UUID]] = [:]
     /// Open browser windows, restored at launch. Never empty.
     public var windows: [WindowSession] = [WindowSession()]
@@ -1636,6 +1638,13 @@ extension WindowPrefs {
     /// Single-window builds kept the window's state at the top level.
     private enum LegacyKeys: String, CodingKey { case sidebarVisible, focusedSpaceID, selectedTabPerSpace, windowFrame }
 
+    /// Whether a saved window has folders of its own: builds before #1664 kept one set for all windows, at the top level.
+    private struct SavesFolders: Decodable {
+        private enum Keys: String, CodingKey { case folders }
+        let saves: Bool
+        init(from decoder: Decoder) throws { saves = (try? decoder.container(keyedBy: Keys.self).contains(.folders)) ?? false }
+    }
+
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sidebarWidth = try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? 328
@@ -1647,12 +1656,16 @@ extension WindowPrefs {
         peekedFolders = (try? c.decodeIfPresent([UUID: [UUID]].self, forKey: .peekedFolders)) ?? [:]
         if let saved = try? c.decodeIfPresent([WindowSession].self, forKey: .windows), !saved.isEmpty {
             windows = saved
+            // A file from before #1664: every window opens with the folders all windows shared.
+            let saves = (try? c.decodeIfPresent([SavesFolders].self, forKey: .windows)) ?? []
+            for i in windows.indices where !(saves.indices.contains(i) && saves[i].saves) { windows[i].folders = lastFolders }
         } else {
             let legacy = try decoder.container(keyedBy: LegacyKeys.self)
             windows = [WindowSession(focusedSpaceID: try legacy.decodeIfPresent(UUID.self, forKey: .focusedSpaceID),
                                      selectedTabPerSpace: try legacy.decodeIfPresent([UUID: UUID].self, forKey: .selectedTabPerSpace) ?? [:],
                                      frame: try legacy.decodeIfPresent(String.self, forKey: .windowFrame),
-                                     sidebarVisible: try legacy.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true)]
+                                     sidebarVisible: try legacy.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true,
+                                     folders: lastFolders)]
         }
         littleWindowSize = try c.decodeIfPresent(String.self, forKey: .littleWindowSize)
         // Files from before #644 carry no choice: the first saved window's sidebar stands in for it.
@@ -1671,6 +1684,7 @@ extension WindowSession {
         frame = try c.decodeIfPresent(String.self, forKey: .frame)
         sidebarVisible = try c.decodeIfPresent(Bool.self, forKey: .sidebarVisible) ?? true
         fullScreen = try c.decodeIfPresent(Bool.self, forKey: .fullScreen) ?? false
+        folders = (try? c.decodeIfPresent(FolderState.self, forKey: .folders)) ?? FolderState()
     }
 }
 

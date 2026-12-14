@@ -22,7 +22,7 @@ extension MainWindowController {
         }
         if sidebarUI.libraryPage != nil { closeLibrary() }
         let open = selectedTabID.map { store.splitContaining($0)?.id ?? $0 }
-        if let open { store.revealInSidebar(open) }
+        if let open { store.revealInSidebar(open, window: windowID) }
         sidebarUI.keyboardFocusID = nil
         // The open row is the ring's start (a tab, or the split that holds it, in the list or the favorites); with no
         // tab open, the first stop.
@@ -92,8 +92,8 @@ extension MainWindowController {
         }
         guard let item = store.item(id) else { endKeyRing(why: "Return", focusPage: true); return }
         if item.isFolder {
-            store.setExpanded(id, !store.isExpanded(id))
-            CraLog.note("sidebar key ring: \(store.isExpanded(id) ? "opened" : "closed") \(item.displayTitle)")
+            store.setExpanded(id, !store.isExpanded(id, window: windowID), window: windowID)
+            CraLog.note("sidebar key ring: \(store.isExpanded(id, window: windowID) ? "opened" : "closed") \(item.displayTitle)")
             return
         }
         let tab = item.isSplit

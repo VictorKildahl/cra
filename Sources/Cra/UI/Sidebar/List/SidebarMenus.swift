@@ -489,7 +489,7 @@ enum SidebarMenus {
         add(menu, "Rename…") { ui.renamingID = id }
         add(menu, "New Folder Inside") {
             let f = store.createFolder(named: "New Folder", in: id, index: 0)
-            store.setExpanded(id, true)
+            store.setExpanded(id, true, window: ui.windowID)
             ui.renamingID = f.id
         }
         iconColor(menu, item, list: list)

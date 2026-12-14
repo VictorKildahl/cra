@@ -303,6 +303,23 @@ struct ModelFixtureTests {
         #expect(try Self.load("windows-legacy.json", as: WindowPrefs.self).loaded.collapsedTabGroups.isEmpty)
     }
 
+    /// Each window saves its own folders (#1664). A windows.json from before kept one set for all windows at the top level:
+    /// each window opens with it, and the top level is still written, for builds from before to read.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1664"))
+    func eachWindowLoadsItsOwnFolders() throws {
+        let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
+        let shared = FolderState(expandedFolders: [UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!],
+                                 collapsedTabGroups: [UUID(uuidString: "D0000000-0000-0000-0000-00000000000A")!],
+                                 peekedFolders: [UUID(uuidString: "D0000000-0000-0000-0000-000000000005")!:
+                                                    [UUID(uuidString: "D0000000-0000-0000-0000-000000000004")!]])
+        #expect(loaded.windows.map(\.folders) == [shared, shared])
+        #expect(recorded.windows.map(\.folders) == [shared, shared] && recorded.lastFolders == shared)
+        let saved = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "windows.json")) as? [String: Any])
+        let windows = try #require(saved["windows"] as? [[String: Any]])
+        #expect(windows.allSatisfy { ($0["folders"] as? [String: Any])?["expandedFolders"] as? [String] == ["D0000000-0000-0000-0000-000000000002"] })
+        #expect(saved["expandedFolders"] as? [String] == ["D0000000-0000-0000-0000-000000000002"])
+    }
+
     /// A window quit in macOS full screen opens in full screen again. Files from before #426
     /// have no `fullScreen` and open windowed, as they always did.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/426"))

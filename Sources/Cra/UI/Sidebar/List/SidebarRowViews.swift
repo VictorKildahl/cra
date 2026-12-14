@@ -2239,7 +2239,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         let action = SidebarRowAccessibility.folderAction(expanded: m.expanded)
         setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.rawValue) { [weak self] in
             guard let self, let id = self.model?.id, let list = self.list else { return false }
-            list.store.setExpanded(id, action.opens)
+            list.store.setExpanded(id, action.opens, window: list.ui.windowID)
             return true
         }])
     }
@@ -2501,7 +2501,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
         guard let m = model, let list else { return }
         if m.editing {
             commitRename()
-            list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: m.expanded))
+            list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: m.expanded), window: list.ui.windowID)
             return
         }
         // The pair's first click toggled this folder only if it came within the double-click interval.
@@ -2515,12 +2515,12 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                                      renameWindow: ToggleRowClick.renameWindow(system: NSEvent.doubleClickInterval)) {
         case .toggle:
             // The store's state, not the row's: two quick clicks can both come before the row redraws.
-            list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id)))
+            list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id, window: list.ui.windowID)), window: list.ui.windowID)
             toggledAt = event.timestamp
         case .rename(let undoToggle):
             toggledAt = nil
-            let open = list.store.isExpanded(m.id)
-            if undoToggle { list.store.setExpanded(m.id, !open) }
+            let open = list.store.isExpanded(m.id, window: list.ui.windowID)
+            if undoToggle { list.store.setExpanded(m.id, !open, window: list.ui.windowID) }
             CraLog.note("folder double-click: rename\(undoToggle ? ", put back \(open ? "closed" : "open")" : "")")
             list.ui.renamingID = m.id
         }
@@ -4170,7 +4170,7 @@ final class GroupHeaderRowView: SidebarRowView {
         let action = SidebarRowAccessibility.folderAction(expanded: m.expanded)
         setAccessibilityCustomActions([NSAccessibilityCustomAction(name: action.rawValue) { [weak self] in
             guard let self, let id = self.model?.id, let list = self.list else { return false }
-            list.store.setExpanded(id, action.opens)
+            list.store.setExpanded(id, action.opens, window: list.ui.windowID)
             return true
         }])
     }
@@ -4196,7 +4196,7 @@ final class GroupHeaderRowView: SidebarRowView {
             let folder = SidebarGlyphButton(symbol: "folder.badge.plus", size: 26, iconSize: 13, weight: .regular,
                                             help: TabGroupEdits.createFolderHelp(cards: m.cards), colors: colors) { [weak list] in
                 guard let list, let f = list.store.folderFromGroup(id) else { return }
-                list.store.setExpanded(f.id, true)
+                list.store.setExpanded(f.id, true, window: list.ui.windowID)
             }
             let close = SidebarGlyphButton(symbol: "xmark", size: 26, iconSize: 13, help: "", colors: colors) { [weak list] in
                 list?.closeTabGroup(id)
@@ -4243,7 +4243,7 @@ final class GroupHeaderRowView: SidebarRowView {
     private func toggle() -> Bool {
         guard let m = model, m.cards, let list else { return false }
         // The store's state, not the row's: two quick clicks can both come before the row redraws.
-        list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id)))
+        list.store.setExpanded(m.id, FolderPeek.clickOpens(expanded: list.store.isExpanded(m.id, window: list.ui.windowID)), window: list.ui.windowID)
         return true
     }
 

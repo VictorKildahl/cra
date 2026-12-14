@@ -53,6 +53,15 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
 ## Window state (StorableWindows.json)
 - [O] sidebarWidth 328, sidebarMode "anchored" (binary also has floating, hidden, collapsed), focusedSpaceID, lastFocusedSpaceID,
   expandedItems (folder expansion, per window), itemLastActiveDates, itemCreatedDates, splitViewState, windowContents.
+- [O 14 Dec 2026, Arc 1.177.0, offline copy, AX] Folders open and close per window (GitHub #1664). Tourr opened over AX
+  (AXDisclosing) in window 1, then File ▸ New Window: the new window lists Tourr open too, and both windows save
+  `expandedItems: [Tourr, {"expanded": {}}]`, so a new window copies the expansion of the window it came from. Closing
+  Tourr in the new window leaves it open in window 1; the new window saves `expandedItems: []`. The binary has
+  SharedWindowFeature/WindowData+Expansion.swift. Edits to expandedItems in the fake home's StorableWindows.json are
+  thrown away at launch (a new window id). [U] Whether a folder made in one window starts open in the others (Cra: open
+  in every window, as none has closed it). Cra: WindowSession.folders (FolderState), WindowPrefs.changeFolders(in:);
+  the top-level expandedFolders/collapsedTabGroups/peekedFolders stay, written as the window changed last, for builds
+  from before. Tests: WindowFoldersTests, StoreTests.foldersArePerWindow, scenario folder-per-window.
 
 ## Spaces
 - [O] SidebarDock = space switcher at the bottom (icons/emoji, tooltip), SidebarPagingContainer = horizontal paging between spaces,

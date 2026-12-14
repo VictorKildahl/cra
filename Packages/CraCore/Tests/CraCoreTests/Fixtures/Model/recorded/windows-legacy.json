@@ -13,6 +13,17 @@
   "windows" : [
     {
       "focusedSpaceID" : "A0000000-0000-0000-0000-000000000001",
+      "folders" : {
+        "collapsedTabGroups" : [
+
+        ],
+        "expandedFolders" : [
+
+        ],
+        "peekedFolders" : [
+
+        ]
+      },
       "frame" : "{{0, 0}, {1200, 800}}",
       "id" : "00000000-0000-0000-0000-000000000000",
       "isIncognito" : false,

@@ -530,7 +530,7 @@ extension AppDelegate {
                       store.orderedSpaces.contains { $0.id == space.id } ? 1 : 0, tabs.joined(separator: " "), open,
                       store.selectedTabID(window: m.windowID).flatMap { m.browsers.runtime(for: $0) } != nil ? 1 : 0,
                       m.window.map { NSStringFromRect($0.frame) } ?? "-", m.staysOnTop ? 1 : 0,
-                      store.isPinnedCollapsed(space.id) ? 1 : 0, folders.filter { store.isExpanded($0.id) }.count, folders.count,
+                      store.isPinnedCollapsed(space.id) ? 1 : 0, folders.filter { store.isExpanded($0.id, window: m.windowID) }.count, folders.count,
                       m.commandBar.isOpen ? 1 : 0, m.browsers.runtimes.count, store.activeWindowID == m.windowID ? 1 : 0,
                       m.sidebarUI.libraryPage?.rawValue ?? "-", store.profileDirectoryName(space: space.id))
                 // cra.log (which a relaunch keeps) gets no addresses or names: kinds and counts.

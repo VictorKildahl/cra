@@ -132,6 +132,7 @@ enum StoreTests {
             { folderPeek() },
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
+            { foldersArePerWindow() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
             { closedFolderLoadedTabsOnClose() },
@@ -4050,6 +4051,42 @@ enum StoreTests {
         expect(store.selectedTabID(in: a.id, window: window.id).map { ![t1.id, t2.id, t3.id].contains($0) } ?? true, "source selection does not follow moved tab")
         store.moveTab(folder.id, toSpace: b.id, window: nil)
         expect(store.children(of: b.pinnedContainerID).map(\.id) == [existing.id, folder.id] && store.children(of: folder.id).map(\.id) == [t1.id, nested.id, t3.id], "moving to own space does nothing")
+    }
+
+    // promise: #1664
+    /// Each window keeps its own open and closed folders, as in Arc (#1664, Arc 1.177 checked 14 Dec 2026): a folder
+    /// closed in one window stays open in the other, the tab a closed folder keeps in sight is that window's, and a new
+    /// window opens with the folders of the window it was opened from.
+    @MainActor
+    private static func foldersArePerWindow() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let today = store.focusedSpace.todayContainerID
+        let folder = store.createFolder(named: "F", in: today)
+        let inside = store.createTab(url: "https://example.com/inside", select: false, parent: folder.id)
+        let loose = store.createTab(url: "https://example.com/loose", select: false)
+        let first = store.activeWindowID
+        store.selectTab(loose.id, window: first)
+        store.setExpanded(folder.id, true)
+        let second = store.addWindow(spaceID: store.focusedSpaceID, frame: nil).id
+        store.activeWindowID = second
+        expect(store.isExpanded(folder.id), "a new window opens with the folders of the window it was opened from")
+        store.setExpanded(folder.id, false)
+        expect(!store.isExpanded(folder.id), "closed in the second window")
+        store.activeWindowID = first
+        expect(store.isExpanded(folder.id), "closing it in the second window leaves it open in the first")
+        expect(Set(store.shownTabs(under: today)) == [inside.id, loose.id], "so the first window's list still shows its tabs")
+
+        store.activeWindowID = second
+        store.selectTab(inside.id, window: second)
+        expect(store.peekedTabs(in: folder.id).map(\.id) == [inside.id] && Set(store.shownTabs(under: today)) == [inside.id, loose.id],
+               "the second window keeps the tab it opened in sight under its closed folder")
+        store.activeWindowID = first
+        store.setExpanded(folder.id, false)
+        expect(store.peekedTabs(in: folder.id).isEmpty && store.shownTabs(under: today) == [loose.id],
+               "the first window, showing another tab, keeps none in sight when it closes the folder")
+        store.setExpanded(folder.id, true)
+        store.activeWindowID = second
+        expect(!store.isExpanded(folder.id), "opening it again in the first leaves the second's closed")
     }
 
     // promise: #105
