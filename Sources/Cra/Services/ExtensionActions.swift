@@ -125,7 +125,7 @@ final class ExtensionActions {
         let popup = NSApp.windows.first(where: { candidate in
             guard !before.visible.contains(ObjectIdentifier(candidate)),
                   let owner = sourceHost?.parent ?? candidate.parent?.parent,
-                  owner.frame.contains(anchor) else { return false }
+                  ExtensionPopupPlacement.window(owner.frame, holds: anchor) else { return false }
             return ExtensionPopupCandidate.matches(candidate, owner: owner, sourceHost: sourceHost,
                                                    isPageHost: CraCEFRuntime.isPageWindow)
         })
