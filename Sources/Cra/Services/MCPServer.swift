@@ -568,10 +568,7 @@ extension MCPServer {
         expireDueSessions()
         guard let key = MCPSessionKeeper.key(clientName: clientName, signer: peer.signer, launcher: peer.launcher, session: session) else { return }
         let outcome = keeper.join(owner.id, key: key, now: Date())
-        if let expired = outcome.expired {
-            sessionGraces.removeValue(forKey: expired)
-            endSession(expired)
-        }
+        if let expired = outcome.expired { endSession(expired) }
         let joined = outcome.owner
         guard joined != owner.id else { return }
         remove(client, from: owner.id)
@@ -589,16 +586,12 @@ extension MCPServer {
         let stopped = stoppedSessions.contains(owner)
         let grace = sessionGraces[owner] ?? sessionGrace
         let outcome = keeper.closeSession(owner, stopped: stopped, now: Date(), grace: grace, canEvict: { [self] id in !self.sessionHasRunningDownloads(id) })
-        for evicted in outcome.evicted {
-            sessionGraces.removeValue(forKey: evicted)
-            endSession(evicted)
-        }
+        for evicted in outcome.evicted { endSession(evicted) }
         if outcome.closing != .stillOpen { stoppedSessions.remove(owner) }
         switch outcome.closing {
         case .stillOpen:
             break
         case .end:
-            sessionGraces.removeValue(forKey: owner)
             endSession(owner)
         case .keep(let until):
             scheduleKeepaliveTimer(owner: owner, leaseID: outcome.leaseID, until: until)
@@ -612,7 +605,6 @@ extension MCPServer {
         let generation = generation
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow) + 0.05) { [weak self] in
             guard let self, self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: Date()) else { return }
-            self.sessionGraces.removeValue(forKey: owner)
             self.endSession(owner)
             self.considerQuitting()
         }
@@ -666,7 +658,6 @@ extension MCPServer {
                 completion(MCPProtocol.content("Session '\(label)' has an active connection and cannot be closed.", failed: true))
             case .closed:
                 stoppedSessions.remove(target)
-                sessionGraces.removeValue(forKey: target)
                 endSession(target)
                 considerQuitting()
                 completion(jsonContent(["closed": session]))
@@ -708,16 +699,14 @@ extension MCPServer {
     func expireDueSessions() {
         let expired = keeper.expireDue(now: Date())
         guard !expired.isEmpty else { return }
-        for owner in expired {
-            sessionGraces.removeValue(forKey: owner)
-            endSession(owner)
-        }
+        for owner in expired { endSession(owner) }
         detachPagesIfIdle()
         considerQuitting()
     }
 
     /// A session is over: its pill and face go, its windowless pages close and its panes are no longer its own.
     private func endSession(_ owner: UUID) {
+        sessionGraces.removeValue(forKey: owner)
         stopWorking(session: owner)
         closedPills.remove(owner)
         closedPillTabs = closedPillTabs.filter { $0.value.session != owner }

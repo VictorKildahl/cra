@@ -1,9 +1,14 @@
 import Foundation
 
-/// Sessions `cra` commands name (`--session`, else each agent's own ""), kept for a while after the last command
-/// ends so windowless pages, split panes and pages' logs survive between commands.
-/// A session belongs to its `(clientName, signer, launcher, session)` (`MCPAgents.identity` + process start time),
-/// so another program can't take over an agent's session by naming it.
+/// Sessions that outlive their connection. A `cra` command is one MCP connection, and a connection's session owns its
+/// windowless pages, the split panes it opened and, while any session lasts, the pages' console and network logs. A
+/// session the client names in `initialize` (`_meta.craSession`, which `cra` always sends) is kept for `grace` after
+/// its last connection ends (or what `--keep` asked for, up to `maxGrace`), and the next connection naming it gets it
+/// back, so `cra tab_open windowless=true` and then `cra page_read` work as two commands. Ardia's `ardia browse` keeps
+/// a daemon per session for the same reason.
+///
+/// The key is who runs the command, from the socket's peer (`key(clientName:signer:launcher:session:)`), plus the name,
+/// so another program can't take over an agent's session by naming it, nor push one out by keeping sessions of its own.
 public struct MCPSessionKeeper {
     public static let grace: TimeInterval = 30
     /// Maximum optional `--keep` / `CRA_SESSION_KEEP` duration a command may request (server-enforced cap).
@@ -36,8 +41,11 @@ public struct MCPSessionKeeper {
     }
 
     public enum Closing: Equatable {
+        /// The session is over: its pages and panes go.
         case end
+        /// Kept until then, unless a connection names it again.
         case keep(until: Date)
+        /// Another connection still uses it.
         case stillOpen
     }
 
