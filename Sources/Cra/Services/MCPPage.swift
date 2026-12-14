@@ -1450,32 +1450,47 @@ final class MCPPage {
     /// The accessible name a ref had when last shown (Cra's toast quotes it), nil if it had none.
     func name(of ref: String) -> String? { refInfo[ref].flatMap { $0.name.isEmpty ? nil : $0.name } }
 
-    /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
+    /// page_snapshot(selector:): the one element the CSS selector matches in the main document, as a backend node id.
+    /// Resolved in the isolated world like page_screenshot's selector, so it never turns the DOM domain on or off
+    /// under a page_styles call on the same tab.
     private func resolveSelectorBackend(_ selector: String, cdp: MCPCDP, document: String) async throws -> Int {
-        _ = try await cdp.call("DOM.enable", timeout: 5)
+        let context = try await cdp.context()
+        let group = "cra-snap-" + UUID().uuidString
         let described: [String: Any]
         do {
-            let doc = try await cdp.call("DOM.getDocument", ["depth": 0], timeout: 5)
-            guard let rootNode = (doc["root"] as? [String: Any])?["nodeId"] as? Int else {
-                throw MCPCDP.Failure(message: "Document root unavailable.")
-            }
-            let queried: [String: Any]
+            let literal = String(decoding: try JSONSerialization.data(withJSONObject: [selector]), as: UTF8.self)
+            let response: [String: Any]
             do {
-                queried = try await cdp.call("DOM.querySelectorAll", ["nodeId": rootNode, "selector": selector], timeout: 5)
+                response = try await cdp.call("Runtime.evaluate", [
+                    "expression": """
+                    (() => {
+                      let matches;
+                      try { matches = document.querySelectorAll(\(literal)[0]); }
+                      catch (_) { throw Error('Invalid CSS selector. Check the selector syntax and try again.'); }
+                      if (matches.length !== 1) throw Error('Selector must match exactly one element; found ' + matches.length + '.');
+                      if (!(matches[0] instanceof HTMLElement)) throw Error('Target is not an HTML element.');
+                      return matches[0];
+                    })()
+                    """,
+                    "contextId": context,
+                    "objectGroup": group,
+                    "timeout": 1000
+                ])
             } catch let failure as MCPCDP.Failure where failure.dialog == nil {
+                // The page's exception text is "Error: <message>\n    at …"; the agent gets only the message.
                 try cdp.check()
-                throw MCPCDP.Failure(message: "Invalid CSS selector \"\(selector.prefix(120))\". Check the selector syntax and try again.")
+                let line = failure.message.split(separator: "\n").first.map(String.init) ?? failure.message
+                throw MCPCDP.Failure(message: line.hasPrefix("Error: ") ? String(line.dropFirst(7)) : line)
             }
-            let ids = queried["nodeIds"] as? [Int] ?? []
-            guard ids.count == 1, let nodeID = ids.first, nodeID > 0 else {
-                throw MCPCDP.Failure(message: "Selector must match exactly one element; found \(ids.count).")
+            guard let objectID = (response["result"] as? [String: Any])?["objectId"] as? String else {
+                throw MCPCDP.Failure(message: "Target is not an HTML element.")
             }
-            described = try await cdp.call("DOM.describeNode", ["nodeId": nodeID, "depth": 0], timeout: 5)
+            described = try await cdp.call("DOM.describeNode", ["objectId": objectID, "depth": 0], timeout: 5)
         } catch {
-            _ = try? await cdp.call("DOM.disable", cleanup: true)
+            _ = try? await cdp.call("Runtime.releaseObjectGroup", ["objectGroup": group], cleanup: true)
             throw error
         }
-        _ = try? await cdp.call("DOM.disable", cleanup: true)
+        _ = try? await cdp.call("Runtime.releaseObjectGroup", ["objectGroup": group], cleanup: true)
         let current = try await cdp.frame()
         guard current["loaderId"] as? String == document else {
             throw MCPCDP.Failure(message: "Document changed while resolving selector. Try again.")
@@ -1486,6 +1501,7 @@ final class MCPPage {
         return backend
     }
 
+    /// The snapshot's rows and facts, unformatted (page_snapshot, and the changes after an action).
     func collect(_ cdp: MCPCDP, interactive: Bool = false, query: String? = nil, rootRef: String? = nil, selector: String? = nil, offset: Int = 0, maxElements: Int = MCPSnapshotBudget.maxElements, viewport: Bool = false) async throws -> [String: Any] {
         let needle = query?.lowercased().trimmingCharacters(in: .whitespaces)
         let frame = try await cdp.frame()

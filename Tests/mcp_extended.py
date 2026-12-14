@@ -788,7 +788,11 @@ try:
     check('page_snapshot selector scopes to generic container',
           'A little green card' in snap_text and 'Drop it here' in snap_text and 'Slide from left to right' not in snap_text)
     fail('page_snapshot selector rejects invalid syntax',client.tool('page_snapshot',{'tabId':agent,'selector':'[invalid'}))
-    fail('page_snapshot selector rejects multiple matches',client.tool('page_snapshot',{'tabId':agent,'selector':'.card'}))
+    multi=client.tool('page_snapshot',{'tabId':agent,'selector':'.card'})
+    fail('page_snapshot selector rejects multiple matches',multi)
+    multi_text=json.dumps(multi)
+    check('page_snapshot selector error is the message, not a page stack',
+          'Selector must match exactly one element; found' in multi_text and 'at <anonymous>' not in multi_text and 'Error: ' not in multi_text, multi_text)
     fail('page_snapshot selector rejects missing match',client.tool('page_snapshot',{'tabId':agent,'selector':'.nonexistent'}))
     check('page_snapshot still works after selector errors',
           'Slide from left to right' in json.dumps(value(client.tool('page_snapshot',{'tabId':agent}))))

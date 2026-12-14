@@ -205,9 +205,9 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
-| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
+| `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
-| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, text or element state |
+| `page_navigate`, `page_history`, `page_wait` | Navigate (optionally starting `captureNetwork`), back/forward/reload, wait for a URL, title, text (or its absence) or element state |
 | `page_click` | Click a ref, selector or x/y; `button` left/right/middle, `clickCount` 1–3, `modifiers` |
 | `page_hover`, `page_scroll` | Pointer moves and wheel scrolling at a ref, selector or x/y |
 | `page_type` | Type text, into a target or wherever focus is (rich editors, iframes) |
@@ -261,6 +261,10 @@ and editable-value suppression keep their usual rules). A stale, removed, hidden
 wrong-tab `rootRef` fails rather than falling back to the whole page, and taking a scoped
 snapshot leaves other live refs on the page valid.
 
+`selector` does the same from a CSS selector that matches exactly one HTML element in the main document
+(not with `rootRef`). Unlike `rootRef` it may name a plain container (a `div` with no role of its own);
+a target hidden from the accessibility tree or inside an editable field fails.
+
 Anything else (a cross-site iframe, a canvas, a custom widget without a name) is reached by
 position: take an inline viewport `page_screenshot`, then pass `x`/`y` in pixels of that image to
 `page_click`, `page_hover` or `page_scroll`. One image pixel is one CSS pixel unless the viewport
@@ -309,9 +313,11 @@ without the user's draft.
 ### Waiting for a page
 
 `page_wait` checks for a pending navigation to advance, `document.readyState` to be
-`complete`, then any requested exact URL, body text and CSS selector state, in that order.
-A timeout keeps the tool error and adds `structuredContent.wait.unmet`. It names the first
-unmet condition on the final poll (`navigation`, `readyState`, `url`, `text` or `selector`).
+`complete`, then any requested exact URL, `title` (a substring of `document.title`), body
+`text`, `notText` (body text that must be gone, such as "Loading…") and CSS selector state, in
+that order. A timeout keeps the tool error and adds `structuredContent.wait.unmet`. It names the
+first unmet condition on the final poll (`navigation`, `readyState`, `url`, `title`, `text`,
+`notText` or `selector`).
 `unavailable` means Cra lost the inspection context during navigation. Later conditions
 may not have been checked. The field contains no URL, text or selector. A timeout cannot
 tell you whether a submission succeeded. Check the page before sending another input.
