@@ -18,6 +18,23 @@ import Testing
         #expect(SettingsSearch.results(for: "dark bookmarks", in: rows).isEmpty)
     }
 
+    /// #1678: someone who writes "favourites" looked for Share Favorites across Spaces and found nothing, because
+    /// every word has to start a word of the entry. British spellings find Settings' American ones.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1678"))
+    func britishSpellingsFindTheirSettings() {
+        #expect(SettingsSearch.results(for: "favourites").map(\.title).contains("Share Favorites across Spaces"))
+        #expect(SettingsSearch.results(for: "share favourite").first?.title == "Share Favorites across Spaces")
+        let rows = [entry(.design, "Accent color"), entry(.tabs, "Link behavior"), entry(.design, "Gray icons"),
+                    entry(.system, "Customize toolbar"), entry(.design, "Centered title")]
+        #expect(SettingsSearch.results(for: "colour", in: rows).map(\.title) == ["Accent color"])
+        #expect(SettingsSearch.results(for: "Behaviour", in: rows).map(\.title) == ["Link behavior"])
+        #expect(SettingsSearch.results(for: "grey", in: rows).map(\.title) == ["Gray icons"])
+        #expect(SettingsSearch.results(for: "customise", in: rows).map(\.title) == ["Customize toolbar"])
+        #expect(SettingsSearch.results(for: "centred", in: rows).map(\.title) == ["Centered title"])
+        // Only whole spellings change: "our" and "hour" stay what they are.
+        #expect(SettingsSearch.results(for: "our", in: [entry(.tabs, "Your tabs"), entry(.tabs, "Our tabs")]).map(\.title) == ["Our tabs"])
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1089"))
     func caseAccentsAndPunctuationDontCount() {
         let rows = [entry(.privacy, "Block trackers", detail: "Uses uBlock Origin’s lists, no café tracking")]

@@ -3501,6 +3501,9 @@
 #1672  Tests/Scenarios/window-shadow-macos27.scenario  c01fffd8b816
 #1676  Tests/Scenarios/command-bar-waits-when-cra-leaves.scenario  156ced8a6e82
 #1677  Tests/Scenarios/coming-forward-system-looks-off-main.scenario  7507e61e5f1b
+#1678  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::everySpaceOnAProfileShowsTheSameFavorites  338000370b86
+#1678  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::britishSpellingsFindTheirSettings  ce6f3b99062f
+#1678  Tests/Scenarios/settings-search-british.scenario  514f6ba31231
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

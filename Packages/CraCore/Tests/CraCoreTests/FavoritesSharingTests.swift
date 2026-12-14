@@ -30,6 +30,23 @@ struct FavoritesSharingTests {
         #expect(plan.dropped == c)
     }
 
+    /// #1678: "the same Favorites in every Space, as in Arc" is Share Favorites across Spaces. Spaces on one profile
+    /// show one list, made of every one of their Favorites, so a Favorite added once is in each of them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1678"))
+    func everySpaceOnAProfileShowsTheSameFavorites() {
+        let sp = Self.ids(3), c = Self.ids(3), f = Self.ids(3), list = UUID()
+        let plan = FavoritesSharing.share([
+            S(spaceID: sp[0], profileID: nil, containerID: c[0], items: [E(id: f[0], key: "tab https://mail.example")]),
+            S(spaceID: sp[1], profileID: nil, containerID: c[1], items: [E(id: f[1], key: "tab https://calendar.example")]),
+            S(spaceID: sp[2], profileID: nil, containerID: c[2], items: [E(id: f[2], key: "tab https://mail.example")]),
+        ], lists: [], newID: { list })
+        #expect(plan.containers == [sp[0]: list, sp[1]: list, sp[2]: list], "one list, shown by every space")
+        #expect(plan.moves == [.init(item: f[0], container: list), .init(item: f[1], container: list)])
+        #expect(plan.duplicates == [f[2]: f[0]], "a page favorited in two spaces is one tile")
+        // It's a switch in Settings ▸ Tabs & Links ▸ Behavior, found by its name.
+        #expect(SettingsSearch.results(for: "favorites spaces").first?.title == "Share Favorites across Spaces")
+    }
+
     /// Arc keeps a profile's list while no space uses it; turning sharing on again starts from it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
     func aProfilesListIsReused() {

@@ -78,7 +78,8 @@ public enum SettingsSearch {
             .map { $0 }
     }
 
-    /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own.
+    /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own, each in American
+    /// spelling as Settings writes it.
     static func words(_ s: String) -> [String] {
         let folded = s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         var out: [String] = []
@@ -87,11 +88,30 @@ public enum SettingsSearch {
             if ch.isLetter || ch.isNumber {
                 word.append(ch)
             } else {
-                if !word.isEmpty { out.append(word); word = "" }
+                if !word.isEmpty { out.append(american(word)); word = "" }
                 if "⌘⌥⇧⌃".contains(ch) { out.append(String(ch)) }
             }
         }
-        if !word.isEmpty { out.append(word) }
+        if !word.isEmpty { out.append(american(word)) }
         return out
+    }
+
+    /// British beginnings of words and the American ones Settings uses, so "favourites" finds Favorites (#1678).
+    private static let britishStems: [(String, String)] = [
+        ("favour", "favor"), ("colour", "color"), ("behaviour", "behavior"), ("honour", "honor"), ("grey", "gray"),
+        ("customis", "customiz"), ("personalis", "personaliz"), ("organis", "organiz"), ("synchronis", "synchroniz"),
+        ("optimis", "optimiz"), ("minimis", "minimiz"), ("maximis", "maximiz"), ("recognis", "recogniz"),
+        ("prioritis", "prioritiz"), ("summaris", "summariz"), ("authoris", "authoriz"), ("dialogue", "dialog"),
+    ]
+    /// Whole British words whose American spelling isn't just a different beginning.
+    private static let britishWords: [String: String] = [
+        "centre": "center", "centred": "centered", "centres": "centers", "licence": "license", "licences": "licenses",
+        "cancelled": "canceled", "cancelling": "canceling",
+    ]
+
+    static func american(_ word: String) -> String {
+        if let whole = britishWords[word] { return whole }
+        for (british, us) in britishStems where word.hasPrefix(british) { return us + word.dropFirst(british.count) }
+        return word
     }
 }
