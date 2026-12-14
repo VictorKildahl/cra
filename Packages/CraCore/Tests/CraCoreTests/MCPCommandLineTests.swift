@@ -459,4 +459,64 @@ struct MCPCommandLineTests {
         let badLoop = D.diagnose(probe: .invalidPath(ELOOP))
         #expect(badLoop.status == "invalid_path" && badLoop.summary.contains("symbolic links"))
     }
+
+    @Test func entrySkillIsThinAndTopicsAndSchemasParseCleanly() throws {
+        let entry = MCPCommandLine.skill(command: "cra")
+        #expect(entry.utf8.count < 2200, "Entry skill must stay compact (<2200 bytes), got \(entry.utf8.count)")
+
+        #expect(MCPCommandLine.parse(["skill"]) == .success(.skill))
+        #expect(MCPCommandLine.parse(["skill", "index"]) == .success(.skillTopic("index")))
+        #expect(MCPCommandLine.parse(["skill", "batch"]) == .success(.skillTopic("batch")))
+        if case .success = MCPCommandLine.parse(["skill", "nonexistent"]) {
+            Issue.record("unknown skill topic should fail")
+        }
+
+        let indexText = MCPCommandLine.skillTopic("index", command: "cra", version: "0.1.71")
+        #expect(indexText.contains("[cra:skill v0.1.71 topic=index]"))
+        for topic in MCPCommandLine.skillTopics {
+            #expect(indexText.contains(topic))
+            let body = MCPCommandLine.skillTopic(topic, command: "cra", version: "0.1.71")
+            #expect(body.contains("[cra:skill v0.1.71 topic=\(topic)]"))
+            for words in MCPCommandLine.examples(in: body, command: "cra") {
+                let resolved = words.map { $0.replacingOccurrences(of: "<id>", with: "8D4C0A4E-2B1F-4E43-9E1E-0A9C1C3B2A11") }
+                guard case .success = MCPCommandLine.invocation(resolved, environment: [:]) else {
+                    Issue.record("topic \(topic) example doesn't parse: cra \(resolved.joined(separator: " "))")
+                    continue
+                }
+            }
+        }
+
+        #expect(MCPCommandLine.parse(["schema", "page_click"]) == .success(.schema("page_click")))
+        if case .success = MCPCommandLine.parse(["schema", "no_such_tool"]) {
+            Issue.record("unknown tool schema should fail")
+        }
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            let jsonText = MCPCommandLine.schemaText(for: name)
+            let obj = try #require(JSONSerialization.jsonObject(with: Data(jsonText.utf8)) as? [String: Any])
+            #expect(obj["name"] as? String == name)
+            #expect(obj["inputSchema"] is [String: Any])
+        }
+    }
+    @Test func entryAndTopicDocsProtectUserTabsCloseSelfOpenedTabsAndAvoidFutureFlags() {
+        let entry = MCPCommandLine.skill(command: "cra")
+        #expect(entry.utf8.count < 2200)
+        #expect(entry.contains("Don't navigate or close the user's own tabs unless asked."))
+        #expect(entry.contains("Close the tabs you opened."))
+
+        for topic in ["core", "sessions", "all"] {
+            let text = MCPCommandLine.skillTopic(topic, command: "cra", version: "0.1.71")
+            #expect(text.contains("Don't navigate or close the user's own tabs unless asked"))
+            #expect(text.lowercased().contains("close") && text.contains("tab_close"))
+        }
+
+        let sessionsDoc = MCPCommandLine.skillTopic("sessions", command: "cra", version: "0.1.71")
+        #expect(sessionsDoc.contains("30 seconds") || sessionsDoc.contains("30s"))
+        let allDocs = MCPCommandLine.skillTopic("all", command: "cra", version: "0.1.71")
+        for forbidden in ["--keep", "CRA_SESSION_KEEP", "cra sessions", "cra keepalive", "cra close"] {
+            #expect(!entry.contains(forbidden))
+            #expect(!allDocs.contains(forbidden))
+        }
+    }
+
 }
