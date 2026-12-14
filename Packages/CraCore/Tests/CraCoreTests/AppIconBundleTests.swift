@@ -18,6 +18,14 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff, "and one an earlier Cra put there comes off")
     }
 
+    /// GitHub #1662: DockDoor shows Cra's own icon, not the pick. Apps like it read an app's icon from its bundle on
+    /// disk (NSRunningApplication.icon, NSWorkspace.icon(forFile:)), and only the Dock tile carries the pick: putting
+    /// it on Cra.app, as Arc does, breaks the signature (#724, #1393). So nothing goes on the app for them either.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1662")) func appsThatReadTheBundleSeeCrasOwnIcon() {
+        #expect(AppIconBundle.change(bundleHasFinderIcon: false) == .none, "the pick never goes on Cra.app")
+        #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff, "and one an earlier Cra put there comes off")
+    }
+
     /// One that 0.1.54 or 0.1.55 put there comes off at the next launch or pick, so the signature holds again.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/724")) func anIconAnEarlierCraPutOnTheAppComesOff() {
         #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff)
