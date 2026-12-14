@@ -7,10 +7,10 @@ struct ToastTonesTests {
     private func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
     private func page(_ r: Int, _ g: Int, _ b: Int) -> RGB { RGB(Double(r) / 255, Double(g) / 255, Double(b) / 255) }
 
-    /// Whether the toast over `page` reads Arc's top and bottom, each channel within 3/255.
-    private func readsArcs(_ tones: ToastTones, over page: RGB, top: [Int], bottom: [Int]) -> Bool {
-        zip(bytes(tones.shown(over: page, at: 0)), top).allSatisfy { abs($0 - $1) <= 3 }
-            && zip(bytes(tones.shown(over: page, at: 1)), bottom).allSatisfy { abs($0 - $1) <= 3 }
+    /// Whether the toast over `page` reads Arc's top and bottom, each channel within `within`/255.
+    private func readsArcs(_ tones: ToastTones, over page: RGB, top: [Int], bottom: [Int], within: Int = 3) -> Bool {
+        zip(bytes(tones.shown(over: page, at: 0)), top).allSatisfy { abs($0 - $1) <= within }
+            && zip(bytes(tones.shown(over: page, at: 1)), bottom).allSatisfy { abs($0 - $1) <= within }
     }
 
     /// The reporter's theme, #1A1A1A. Arc's pill is darker than the page: 24 → 18.5 over 31 in the reporter's capture,
@@ -45,6 +45,26 @@ struct ToastTonesTests {
         #expect(tones.text == .white)
         #expect(readsArcs(tones, over: page(85, 85, 131), top: [39, 41, 106], bottom: [30, 32, 81]),
                 "\(bytes(tones.shown(over: page(85, 85, 131), at: 0))) → \(bytes(tones.shown(over: page(85, 85, 131), at: 1)))")
+    }
+
+    /// Arc's default theme in light mode, #C8CAFF / #FFE5E5: a strong lilac toast with black text, 202/176/215 →
+    /// 186/153/202 over 209/203/211. Arc takes 0.25 off the lightness of colours this pale; Cra's came out a pale grey
+    /// lilac.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    func theDefaultLightThemesToastIsStrongLilac() {
+        let tones = ToastTones(colors: ["#C8CAFF", "#FFE5E5"])
+        #expect(!tones.dark)
+        #expect(tones.text == .black)
+        #expect(readsArcs(tones, over: page(209, 203, 211), top: [202, 176, 215], bottom: [186, 153, 202], within: 4),
+                "\(bytes(tones.shown(over: page(209, 203, 211), at: 0))) → \(bytes(tones.shown(over: page(209, 203, 211), at: 1)))")
+    }
+
+    /// One pale colour on its own, #C8CAFF: 163/167/247 → 137/141/242 over 200/201/237, bluer than the theme.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    func aPaleColoursToastIsDeeper() {
+        let tones = ToastTones(colors: ["#C8CAFF"])
+        #expect(readsArcs(tones, over: page(200, 201, 237), top: [163, 167, 247], bottom: [137, 141, 242], within: 4),
+                "\(bytes(tones.shown(over: page(200, 201, 237), at: 0))) → \(bytes(tones.shown(over: page(200, 201, 237), at: 1)))")
     }
 
     /// A light gradient takes a white sheen (40 % at the top, 20 % at the bottom) and black text.

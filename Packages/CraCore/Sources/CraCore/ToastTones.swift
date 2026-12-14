@@ -5,21 +5,21 @@ import Foundation
 ///
 /// - Each of the theme's colours is moved in Display P3's HSL (ToastColors.swift): saturation +0.4 under 0.3, +0.2
 ///   under 0.7 (none under 0.1); lightness +0.3 under 0.1 for a grey, +0.15 under 0.1 otherwise, −0.05 under 0.45 or
-///   over 0.95, +0.1 under 0.8, −0.125 above. The P3 numbers that come out are then read as sRGB (`colorWithRed:…`),
+///   over 0.95, +0.1 under 0.8, −0.25 above. The P3 numbers that come out are then read as sRGB (`colorWithRed:…`),
 ///   which is a little more saturated again. Dark colours come out vivid: the default dark theme's near-black
 ///   #010220 / #1A001F turns deep purple.
 /// - The fill is those colours averaged channel by channel (`averageColor`), drawn at 80 % opacity, over a white layer
 ///   at 30 %, so the page shows through lightened. Measured: offline Arc 1.177, #1A1A1A over a page of 65 reads 28 → 22,
 ///   the default dark theme 47/21/88 → 35/17/67, a blue pair (#1E3A8A, #3B2A7A) 39/41/106 → 30/32/81; the reporter's
-///   capture 24 → 18.5 over 31. Each within 3/255 of this.
+///   capture 24 → 18.5 over 31, and eight light themes (pastels, yellows, a light blue, Arc's default light theme)
+///   and a dark red: each channel within 8/255 of this, most within 4.
 /// - Over it, top to bottom, a sheen: black at 20 % to black at 40 % on a dark toast, white at 40 % to white at 20 % on a
 ///   light one.
 /// - A one-pixel outline (1 / the screen's scale) of black at 30 %, inside the edge.
 /// - A toast is dark when the fill's Display P3 HSL lightness is under 0.45. Arc picks the text from the fill blended
 ///   30 % toward black (dark) or white (light) and the same 0.45: white text on a dark toast, black on a light one.
 ///
-/// Light themes come out lighter than Arc's (the default light theme by about 25/255): not yet measured enough to say
-/// why. A theme without colours takes Arc's fallback, grey at 0.5.
+/// A theme without colours takes Arc's fallback, grey at 0.5.
 public struct ToastTones: Equatable, Sendable {
     /// The theme's colours after Arc's move, averaged (sRGB, 0...1 a channel).
     public let fill: RGB
@@ -73,7 +73,7 @@ public struct ToastTones: Equatable, Sendable {
         let dl: Double
         if l < 0.1 { dl = s < 0.2 ? 0.3 : 0.15 }
         else if l < 0.45 || l > 0.95 { dl = -0.05 }
-        else { dl = l < 0.8 ? 0.1 : -0.125 }
+        else { dl = l < 0.8 ? 0.1 : -0.25 }
         s = min(1, max(0, s + ds))
         l = min(1, max(0, l + dl))
         return rgb(h: h, s: s, l: l)

@@ -3349,7 +3349,9 @@
 #1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aBlueThemesToastIsDarkNavy  7be6c168583c
 #1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aDarkGreyThemesToastIsDarkerThanThePage  72d076bb7c3b
 #1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aLightThemeTakesAWhiteSheenAndBlackText  cb4519a138e4
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aPaleColoursToastIsDeeper  6706a6f8b271
 #1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::theDefaultDarkThemesToastIsDeepPurple  b7739f4ecbf7
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::theDefaultLightThemesToastIsStrongLilac  567fa3d31275
 #1531  Tests/ShinyToastTests.swift::aDarkGreyThemesToastIsArcs  7c9c99c3ff94
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21

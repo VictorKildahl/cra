@@ -3794,21 +3794,24 @@ was frontmost, 1x region captures and 100 fps recordings; test tabs archived aft
   (JYSK space) it is dark with white text: 43/24/102 → 33/19/79, outline 26/15/62, i.e. the same hue at
   saturation 0.76, brightness 0.40 → 0.31 (outline 0.24); the light one is saturation 0.19 → 0.25, brightness
   0.89 → 0.85 (outline 0.61) in the theme's hue. Cra: ShinyToast.
-- [O static] Arc 1.177.0 (14 Dec 2026, #1531, objdump of the arm64 slice + `__swift5_fieldmd` + objc stub selectors) draws
-  the toast differently from the 1.171 numbers above. ShinyToastView's pill: `RoundedRectangle(cornerRadius: 12, style:
-  .continuous)`, padding 12 h / 10 v, filled with `Color(NSColor(colorWithRed:…))` of the theme's average colour at
-  `.opacity(0.8)` (ToastColors.swift `averageColor`: the gradient's `baseColors` summed channel by channel and divided by
-  their count; a one-colour theme's colour as is; no colours → an assertion and grey 0.5). Over it a top-to-bottom
-  `LinearGradient`: black 0.2 → black 0.4 when the average is dark, white 0.4 → white 0.2 when light. Dark means the
-  average's Display P3 HSB brightness < 0.45 (`colorUsingColorSpace: displayP3ColorSpace`, then HSB). A
-  `strokeBorder` of black 0.3, its width from NSScreen (one device pixel). The text is the average blended 30 % toward
-  black (dark) or white (light) and white when that blend's P3 brightness < 0.45, so white on dark, black on light; the
-  font is a type token with `.weight(.semibold)`. A conditional (`ToastDisplayOptions.newToastBackgroundEnabled`,
-  `backgroundPalette`) swaps the fill for another background view, not followed. Also in ToastColors.swift, for the
-  buttons: each colour's P3 HSB nudged (saturation +0.4 for 0.1–0.3, +0.2 for 0.3–0.7; brightness +0.3/+0.15 under 0.1,
-  −0.05 under 0.45 or over 0.95, +0.1 under 0.8, else −0.125). ARCUI.BrightnessPalette (15 CIELAB tones from L 0 to 100,
-  chroma capped and fading above L 75) exists but its callers weren't found. The reporter's 1.177 capture on #1A1A1A
-  (pill 24 → 18.5 over a page of 31) fits: the model gives 22 → 16. Cra: CraCore ToastTones, ShinyToast.
+- [O static + O] Arc 1.177.0 (14 Dec 2026, #1531, objdump of the arm64 slice + `__swift5_fieldmd` + objc stub selectors,
+  then offline captures of Edit ▸ Copy URL's toast on 11 themes) draws the toast differently from the 1.171 numbers
+  above. ShinyToastView's pill: `RoundedRectangle(cornerRadius: 12, style: .continuous)`, padding 12 h / 10 v. Its colour
+  (ToastColors.swift): each of the theme's colours (`baseColors`, or a one-colour theme's colour) is converted to Display
+  P3 and moved in HSL (Arc's own getter and setter, standard HSL, not HSB): saturation +0.4 under 0.3, +0.2 under 0.7,
+  none under 0.1; lightness +0.3 (grey, s < 0.2) or +0.15 under 0.1, −0.05 under 0.45 or over 0.95, +0.1 under 0.8,
+  −0.25 from 0.8 to 0.95 (the constant is `#-0x4030000000000000`, 0xBFD0… = −0.25). The P3 components that come out are
+  kept and later read as sRGB (`colorWithRed:…`), and `averageColor` averages them channel by channel. That fill is drawn
+  at `.opacity(0.8)`; measured, the page under it shows lightened as by white at 30 % (origin not found). Over it a
+  top-to-bottom `LinearGradient`: black 0.2 → 0.4 when dark, white 0.4 → 0.2 when light, dark meaning the fill's P3 HSL
+  lightness < 0.45. A `strokeBorder` of black 0.3, one device pixel. Text: the fill blended 30 % toward black (dark) or
+  white (light), white when that is under 0.45: white on dark, black on light; semibold. A flag in the palette swaps the
+  fill for Arc's background view drawn with the moved colours (not followed). Measured against this model, top → bottom
+  over each page: #1A1A1A 28 → 22 (model 28 → 21), the reporter's capture 24 → 18.5 over 31 (24 → 18), the default dark
+  theme 47/21/88 → 35/17/67, #1E3A8A/#3B2A7A 39/41/106 → 30/32/81, the default light theme 202/176/215 → 186/153/202,
+  #C8CAFF, #FFE5E5, #F0D060, #9AD0F5, the yellow/green preset and #600000: every channel within 8/255, most within 4.
+  Very dark colours come out vivid (the default dark theme's near-black pair turns deep purple) and pale ones deeper.
+  ARCUI.BrightnessPalette (15 CIELAB tones) exists but its callers weren't found. Cra: CraCore ToastTones, ShinyToast.
 - [O static + live] Arc 1.173.1 (18 Nov 2026, issue #543): the toast isn't the command bar's own. A tab made in the
   background posts `Arc_ShowBackgroundTabAffordance` ("Invalid NSNotification for showing BackgroundTabAffordance"),
   which `BackgroundTabAffordanceController` (BackgroundTabAffordanceView.swift, `BackgroundTabNotificationContent`)
