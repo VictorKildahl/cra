@@ -845,6 +845,15 @@ struct TabGroupEditsTests {
 
     /// A folder made on cards with no name given is called New Group, its name ready to type, and Arc's New Folder with
     /// cards off. The menu on picked tabs says New Group with N Tabs on cards (PickedTabsMenuTests).
+    /// Arc's New Folder puts the folder at the end of Pinned, below the pinned tabs and folders already there, not first
+    /// (Arc 1.177.0, Tabs ▸ New Folder…). An empty Pinned gets it as its one row.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1649"))
+    func newFolderGoesLastInPinned() {
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 0) == 0)
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 1) == 1)
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 21) == 21)
+    }
+
     @Test func newGroupsAreCalledGroupOnCards() {
         #expect(TabGroupEdits.newName(cards: true) == "New Group")
         #expect(TabGroupEdits.newName(cards: false) == "New Folder")

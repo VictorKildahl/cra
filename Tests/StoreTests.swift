@@ -178,6 +178,7 @@ enum StoreTests {
             { aNameFromTidyGroupNamesIsNoRename() },
             { pickedTabsBecomeAGroupOnCards() },
             { newFolderMakesAnEmptyGroupInTodayOnCards() },
+            { newFolderGoesToTheEndOfPinned() },
             { pinAndUnpinMoveAGroupAcrossTheLine() },
             { duplicateCopiesAGroupBelowIt() },
             { separateTabsLeaveTheTabsInTheGroupsPlace() },
@@ -5558,9 +5559,40 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #1649
+    /// Arc's New Folder (Tabs menu, command bar, + menu, a space's menu) puts an empty folder named New Folder at the end of
+    /// the space's Pinned, below its pinned tabs and folders, open, as Arc 1.177.0 does; it was put first. A collapsed
+    /// Pinned opens for it, an empty Pinned gets it as its one row, and the next one goes below it. Only that space's
+    /// Pinned changes.
+    @MainActor
+    private static func newFolderGoesToTheEndOfPinned() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "New folders", emoji: "📁").id
+        let other = store.createSpace(title: "Elsewhere", emoji: "🌿").id
+        guard let space = store.space(sid), let elsewhere = store.space(other) else { return expect(false, "set up: two spaces") }
+        let pinned = space.pinnedContainerID
+        guard let first = store.newFolder(inSpace: sid) else { return expect(false, "New Folder makes a folder") }
+        expect(store.children(of: pinned).map(\.id) == [first.id], "an empty Pinned gets it as its one row")
+
+        let a = store.createTab(url: "https://a.example/new-folder", in: sid, select: false).id
+        let b = store.createTab(url: "https://b.example/new-folder", in: sid, select: false).id
+        store.moveItem(a, to: pinned, index: nil)
+        store.moveItem(b, to: pinned, index: nil)
+        store.togglePinnedCollapsed(sid)
+        expect(store.isPinnedCollapsed(sid), "set up: Pinned collapsed")
+        guard let second = store.newFolder(inSpace: sid), let made = store.item(second.id) else {
+            return expect(false, "a second New Folder makes a folder")
+        }
+        expect(store.children(of: pinned).map(\.id) == [first.id, a, b, second.id], "at the end of Pinned, below what is there")
+        expect(made.title == "New Folder" && made.children.isEmpty && store.isExpanded(second.id), "named New Folder, empty, open")
+        expect(!store.isPinnedCollapsed(sid), "a collapsed Pinned opens, so its row and name field show")
+        expect(store.children(of: elsewhere.pinnedContainerID).isEmpty, "another space's Pinned gets nothing")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
     /// Open folders on cards: New Folder in the + menu, the Tabs menu, a space's menu and the command bar is New Group, an empty
     /// group named Group N at the top of Today, open; none in an incognito space. With cards off it makes nothing, and
-    /// New Folder puts a folder at the top of Pinned, as on main.
+    /// New Folder puts a folder at the end of Pinned.
     @MainActor
     private static func newFolderMakesAnEmptyGroupInTodayOnCards() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -5587,8 +5619,9 @@ enum StoreTests {
 
         store.settings.folderCards = false
         expect(store.newGroupPlace(inSpace: sid) == nil && store.newGroup(inSpace: sid) == nil, "with cards off it makes nothing")
-        let folder = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0)
-        expect(store.children(of: space.pinnedContainerID).first?.id == folder.id, "and New Folder puts a folder at the top of Pinned, as on main")
+        let folder = store.newFolder(inSpace: sid)
+        expect(folder != nil && store.children(of: space.pinnedContainerID).last?.id == folder?.id,
+               "and New Folder puts a folder at the end of Pinned, as Arc does (newFolderGoesToTheEndOfPinned)")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

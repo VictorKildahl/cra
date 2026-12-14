@@ -2604,11 +2604,21 @@ extension SidebarStore {
 
     /// On Open folders on cards, New Group in the + menu, the Tabs menu, a space's menu and the command bar: an empty group
     /// named Group N at the top of the space's Today, open, for its name to be typed. With cards off New Folder puts a
-    /// folder at the top of Pinned (createFolder(named:in:index:)). It is a plain folder, so it stays. Returns the new group.
+    /// folder at the end of Pinned (newFolder(inSpace:)). It is a plain folder, so it stays. Returns the new group.
     @discardableResult
     func newGroup(inSpace sid: UUID) -> UUID? {
         guard let place = newGroupPlace(inSpace: sid) else { return nil }
         return createFolder(named: place.name, in: place.parent, index: place.index).id
+    }
+
+    /// Arc's New Folder with cards off, from the menu bar's Tabs menu, the command bar, the + menu and a space's menu: an
+    /// empty folder named New Folder at the end of the space's Pinned, open, for its name to be typed
+    /// (TabGroupEdits.newFolderIndex, #1649). A collapsed Pinned opens for it. Returns the new folder.
+    @discardableResult
+    func newFolder(inSpace sid: UUID) -> SidebarItem? {
+        guard let space = spaces[sid], let pinned = items[space.pinnedContainerID] else { return nil }
+        return createFolder(named: TabGroupEdits.newName(cards: false), in: pinned.id,
+                            index: TabGroupEdits.newFolderIndex(inPinnedOf: pinned.children.count))
     }
 
     /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in

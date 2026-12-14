@@ -1,8 +1,8 @@
 # Settings ▸ Tabs ▸ "Open folders on cards" (after Dia 1.58): Arc's New Folder, in
 # the + menu, the Tabs menu, the space's menu and the command bar, reads New Group and makes an empty group named Group N
 # at the top of Today, its name ready to type, where it made a folder at the top of Pinned. The space's
-# menu also says Export “Home” into Group. With cards off every row is Arc's again and New Folder goes to the top of
-# Pinned, as on main. The decision is CraCore's (TabGroupEditsTests.newFolderIsNewGroupInTodayOnCards,
+# menu also says Export “Home” into Group. With cards off every row is Arc's again and New Folder goes to the end of
+# Pinned, as in Arc (#1649, new-folder-end-of-pinned). The decision is CraCore's (TabGroupEditsTests.newFolderIsNewGroupInTodayOnCards,
 # TabsMenuStateTests.onCardsNewFolderIsNewGroup), the store's half StoreTests.newFolderMakesAnEmptyGroupInTodayOnCards.
 budget rss=700 stalls50=15
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
@@ -63,6 +63,6 @@ wait 1
 cra://debug?key=%1B,53,0
 wait 1
 cra://debug?todayOrder=off&section=pinned
-expect-log today order off: New Folder\{\} \| http://127\.0\.0\.1:9/\?n=docs$
+expect-log today order off: http://127\.0\.0\.1:9/\?n=docs \| New Folder\{\}$
 reject-log fault:
 cra://debug?checkStore=1

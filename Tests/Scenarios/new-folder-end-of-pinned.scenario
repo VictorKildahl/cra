@@ -1,0 +1,32 @@
+# Arc's New Folder puts the new folder at the end of Pinned, below the pinned tabs and folders already there, as
+# Arc 1.177.0's Tabs ▸ New Folder… does (measured 14 Dec 2026). Cra put it first, above them (#1649). The menu bar's
+# Tabs ▸ New Folder… and the New Folder row of the space's own menu both put it last; Escape keeps the name.
+# promise: #1649
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 0.5
+cra://open?url=${PAGE}?n=two
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: \S+n=one \| \S+n=two$
+
+# The menu bar's Tabs ▸ New Folder…: last in Pinned, its name field open.
+cra://debug?menuPress=Tabs/New%20Folder%E2%80%A6
+wait 1
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?todayOrder=menubar&section=pinned
+expect-log today order menubar: \S+n=one \| \S+n=two \| New Folder\{\}$
+
+# The space's own menu (a right-click under the sidebar's rows): the next one goes below it.
+cra://debug?listMenu=space&run=New%20Folder
+wait 1
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?todayOrder=spacemenu&section=pinned
+expect-log today order spacemenu: \S+n=one \| \S+n=two \| New Folder\{\} \| New Folder\{\}$
