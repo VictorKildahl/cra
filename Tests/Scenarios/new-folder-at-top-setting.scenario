@@ -1,0 +1,42 @@
+# Settings ▸ Tabs & Links ▸ New tabs ▸ "New folders at the top" (Cra's own, off by default): New Folder puts the new
+# folder first in Pinned, above the pinned tabs, where Arc puts it last (new-folder-end-of-pinned). The row sits under
+# "New tabs at the top" with a picture, as every row of that card has. The rule is TabGroupEditsTests.
+# promise: #1649
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "newFoldersAtTop": true}
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 0.5
+cra://open?url=${PAGE}?n=two
+wait 1
+cra://action/pinTab
+wait 0.5
+cra://debug?todayOrder=pinned&section=pinned
+expect-log today order pinned: \S+n=one \| \S+n=two$
+
+# The menu bar's Tabs ▸ New Folder…: first in Pinned.
+cra://debug?menuPress=Tabs/New%20Folder%E2%80%A6
+wait 1
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?todayOrder=menubar&section=pinned
+expect-log today order menubar: New Folder\{\} \| \S+n=one \| \S+n=two$
+
+# The space's own menu: first again, above the one before.
+cra://debug?listMenu=space&run=New%20Folder
+wait 1
+cra://debug?key=%1B,53,0
+wait 0.5
+cra://debug?todayOrder=spacemenu&section=pinned
+expect-log today order spacemenu: New Folder\{\} \| New Folder\{\} \| \S+n=one \| \S+n=two$
+
+# The switch, on New tabs under New tabs at the top, with its picture.
+cra://action/settings
+wait 1
+cra://debug?settingsPane=tabs/newTabs
+wait 1
+cra://debug?settingsRows=newfolders&find=New tabs at the top|New folders at the top|New Tab button above tabs
+expect-log settings rows newfolders: New tabs at the top=shown, New folders at the top=shown, New Tab button above tabs=shown$
+cra://debug?settingsPictures=newfolders&find=New tabs at the top|New folders at the top
+expect-log settings pictures newfolders: New tabs at the top=picture, New folders at the top=picture$

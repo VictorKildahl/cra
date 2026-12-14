@@ -2612,13 +2612,14 @@ extension SidebarStore {
     }
 
     /// Arc's New Folder with cards off, from the menu bar's Tabs menu, the command bar, the + menu and a space's menu: an
-    /// empty folder named New Folder at the end of the space's Pinned, open, for its name to be typed
-    /// (TabGroupEdits.newFolderIndex, #1649). A collapsed Pinned opens for it. Returns the new folder.
+    /// empty folder named New Folder at the end of the space's Pinned, or its top with "New folders at the top", open,
+    /// for its name to be typed (TabGroupEdits.newFolderIndex, #1649). A collapsed Pinned opens for it. Returns the new
+    /// folder.
     @discardableResult
     func newFolder(inSpace sid: UUID) -> SidebarItem? {
         guard let space = spaces[sid], let pinned = items[space.pinnedContainerID] else { return nil }
         return createFolder(named: TabGroupEdits.newName(cards: false), in: pinned.id,
-                            index: TabGroupEdits.newFolderIndex(inPinnedOf: pinned.children.count))
+                            index: TabGroupEdits.newFolderIndex(inPinnedOf: pinned.children.count, atTop: settings.newFoldersAtTop))
     }
 
     /// Dia's Separate Tabs in a group's menu: what the group holds stays where it is, loose in the group's place and in

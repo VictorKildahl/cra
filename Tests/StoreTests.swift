@@ -5563,7 +5563,7 @@ enum StoreTests {
     /// Arc's New Folder (Tabs menu, command bar, + menu, a space's menu) puts an empty folder named New Folder at the end of
     /// the space's Pinned, below its pinned tabs and folders, open, as Arc 1.177.0 does; it was put first. A collapsed
     /// Pinned opens for it, an empty Pinned gets it as its one row, and the next one goes below it. Only that space's
-    /// Pinned changes.
+    /// Pinned changes. With "New folders at the top" on, it goes first.
     @MainActor
     private static func newFolderGoesToTheEndOfPinned() {
         let store = AppComposition(clock: ManualScheduler()).store
@@ -5587,6 +5587,13 @@ enum StoreTests {
         expect(made.title == "New Folder" && made.children.isEmpty && store.isExpanded(second.id), "named New Folder, empty, open")
         expect(!store.isPinnedCollapsed(sid), "a collapsed Pinned opens, so its row and name field show")
         expect(store.children(of: elsewhere.pinnedContainerID).isEmpty, "another space's Pinned gets nothing")
+
+        // "New folders at the top" (Cra's own): the next one goes first instead.
+        let atTop = store.settings.newFoldersAtTop
+        store.settings.newFoldersAtTop = true
+        defer { store.settings.newFoldersAtTop = atTop }
+        guard let third = store.newFolder(inSpace: sid) else { return expect(false, "New Folder with the setting on makes a folder") }
+        expect(store.children(of: pinned).map(\.id) == [third.id, first.id, a, b, second.id], "with New folders at the top, first in Pinned")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

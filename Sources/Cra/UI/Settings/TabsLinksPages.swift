@@ -195,6 +195,11 @@ struct NewTabsPage: View {
                                   detail: "A new tab goes above your other tabs instead of below them.",
                                   isOn: $store.settings.newTabsAtTop) { SettingsArt.newTabsAtTop }
                 SettingsCardDivider()
+                // Not in Arc (GitHub #1649): Arc's New Folder puts the folder at the end of Pinned.
+                SettingsSwitchRow("New folders at the top",
+                                  detail: "A new folder goes above your pinned tabs instead of below them. Off, as in Arc, it goes at the end of Pinned.",
+                                  isOn: $store.settings.newFoldersAtTop) { SettingsArt.newFoldersAtTop }
+                SettingsCardDivider()
                 SettingsSwitchRow("New Tab button above tabs",
                                   detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",
                                   isOn: $store.settings.newTabButtonAtTop) { SettingsArt.newTabButtonAtTop }

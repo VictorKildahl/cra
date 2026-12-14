@@ -30,6 +30,22 @@ extension SettingsArt {
         }
     }
 
+    /// A new folder lands at the top of Pinned, above the pinned tabs, its name ready to type (#1649).
+    static var newFoldersAtTop: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(title: 0.5, selected: true, symbol: "folder", ink: t.ink)
+                ArtTabRow(favicon: blue, title: 0.7)
+                ArtTabRow(favicon: red, title: 0.45)
+                ArtTabRow(favicon: green, title: 0.8)
+                ArtTabRow(favicon: yellow, title: 0.55)
+            }
+            .at(12, 3)
+            ArtSymbol(name: "arrow.up", size: 11, color: t.ink, weight: .heavy).at(69, 4)
+        }
+    }
+
     /// The New Tab button sits above the tabs instead of under them.
     static var newTabButtonAtTop: some View {
         let t = ArtTint.sky

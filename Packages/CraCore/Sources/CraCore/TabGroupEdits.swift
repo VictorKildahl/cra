@@ -475,9 +475,10 @@ public enum TabGroupEdits {
 
     /// Where Arc's New Folder puts its empty folder in a space's Pinned that holds `count` rows (the menu bar's Tabs, the
     /// command bar, the + menu, a space's menu, with cards off): last, below everything pinned, as Arc 1.177.0 does
-    /// (measured 14 Dec 2026, #1649). New Folder with N Items and New Folder Inside still put theirs first.
-    public static func newFolderIndex(inPinnedOf count: Int) -> Int {
-        max(count, 0)
+    /// (measured 14 Dec 2026, #1649); first with Settings ▸ Tabs & Links ▸ New tabs ▸ "New folders at the top"
+    /// (`AppSettings.newFoldersAtTop`, Cra's own). New Folder with N Items and New Folder Inside put theirs first either way.
+    public static func newFolderIndex(inPinnedOf count: Int, atTop: Bool) -> Int {
+        atTop ? 0 : max(count, 0)
     }
 
     /// The tooltip of the button on a Tidy Tabs group's header that makes a folder in Pinned from the group: Arc's Create

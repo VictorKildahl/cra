@@ -3456,9 +3456,11 @@
 #1642  Tests/Scenarios/peek-page-fullscreen.scenario  bfd26b5a5e4d
 #1645  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  ee61930d655a
 #1645  Tests/Scenarios/download-save-panel-no-flight.scenario  b5d5808cd51a
-#1649  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newFolderGoesLastInPinned  39eb2df069eb
+#1649  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newFolderGoesLastInPinned  182821d5f8ca
+#1649  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newFoldersAtTheTopIsOffUnlessChosen  e6169e2774b4
+#1649  Tests/Scenarios/new-folder-at-top-setting.scenario  ea5437739caa
 #1649  Tests/Scenarios/new-folder-end-of-pinned.scenario  d9bd2f6fd180
-#1649  Tests/StoreTests.swift::newFolderGoesToTheEndOfPinned  7ace2ef842d0
+#1649  Tests/StoreTests.swift::newFolderGoesToTheEndOfPinned  d2634eb90664
 #1654  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::runningTheOpenPopupsExtensionClosesIt  9b5a20b40603
 #1654  Tests/Scenarios/extension-popup-toggle.scenario  bdca1e8a0241
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
