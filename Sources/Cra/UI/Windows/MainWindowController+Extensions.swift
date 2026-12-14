@@ -175,7 +175,8 @@ extension MainWindowController {
         }
         let available = profileExtensions
         let onWebKitPage = browser.map { PageEngines.protectedMediaService(of: $0) != nil } ?? false
-        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage) {
+        switch ExtensionLaunch.decide(id, available: available, hasPage: bar != nil && browser != nil, onWebKitPage: onWebKitPage,
+                                      noTab: selectedTabID == nil && !pageIsIncognito) {
         case .nothing: return
         case .runAction:
             guard let browser, let anchor else { return }
@@ -256,7 +257,8 @@ extension MainWindowController {
                                      triggerFrame: triggerFrame,
                                      showOnFirstFrame: selectedTabID == nil)
         case .openTab(let url):
-            app.openExtensionPage(url, window: windowID)
+            // An extension's own page is selected where it is already open, not opened twice.
+            app.openExtensionPage(url, window: windowID, singleton: url.hasPrefix("chrome-extension://"))
         }
     }
 
