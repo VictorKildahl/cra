@@ -3794,6 +3794,21 @@ was frontmost, 1x region captures and 100 fps recordings; test tabs archived aft
   (JYSK space) it is dark with white text: 43/24/102 → 33/19/79, outline 26/15/62, i.e. the same hue at
   saturation 0.76, brightness 0.40 → 0.31 (outline 0.24); the light one is saturation 0.19 → 0.25, brightness
   0.89 → 0.85 (outline 0.61) in the theme's hue. Cra: ShinyToast.
+- [O static] Arc 1.177.0 (14 Dec 2026, #1531, objdump of the arm64 slice + `__swift5_fieldmd` + objc stub selectors) draws
+  the toast differently from the 1.171 numbers above. ShinyToastView's pill: `RoundedRectangle(cornerRadius: 12, style:
+  .continuous)`, padding 12 h / 10 v, filled with `Color(NSColor(colorWithRed:…))` of the theme's average colour at
+  `.opacity(0.8)` (ToastColors.swift `averageColor`: the gradient's `baseColors` summed channel by channel and divided by
+  their count; a one-colour theme's colour as is; no colours → an assertion and grey 0.5). Over it a top-to-bottom
+  `LinearGradient`: black 0.2 → black 0.4 when the average is dark, white 0.4 → white 0.2 when light. Dark means the
+  average's Display P3 HSB brightness < 0.45 (`colorUsingColorSpace: displayP3ColorSpace`, then HSB). A
+  `strokeBorder` of black 0.3, its width from NSScreen (one device pixel). The text is the average blended 30 % toward
+  black (dark) or white (light) and white when that blend's P3 brightness < 0.45, so white on dark, black on light; the
+  font is a type token with `.weight(.semibold)`. A conditional (`ToastDisplayOptions.newToastBackgroundEnabled`,
+  `backgroundPalette`) swaps the fill for another background view, not followed. Also in ToastColors.swift, for the
+  buttons: each colour's P3 HSB nudged (saturation +0.4 for 0.1–0.3, +0.2 for 0.3–0.7; brightness +0.3/+0.15 under 0.1,
+  −0.05 under 0.45 or over 0.95, +0.1 under 0.8, else −0.125). ARCUI.BrightnessPalette (15 CIELAB tones from L 0 to 100,
+  chroma capped and fading above L 75) exists but its callers weren't found. The reporter's 1.177 capture on #1A1A1A
+  (pill 24 → 18.5 over a page of 31) fits: the model gives 22 → 16. Cra: CraCore ToastTones, ShinyToast.
 - [O static + live] Arc 1.173.1 (18 Nov 2026, issue #543): the toast isn't the command bar's own. A tab made in the
   background posts `Arc_ShowBackgroundTabAffordance` ("Invalid NSNotification for showing BackgroundTabAffordance"),
   which `BackgroundTabAffordanceController` (BackgroundTabAffordanceView.swift, `BackgroundTabNotificationContent`)

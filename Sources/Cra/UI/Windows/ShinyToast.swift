@@ -5,12 +5,15 @@ import QuartzCore
 /// (⌘Return in the command bar with the sidebar hidden, GitHub #85), "Copied Current URL",
 /// "Cannot Add New Pane" and the rest (`backgroundTabCreated`, `copyTabURL`, `maxNumberPanes`…), so
 /// Cra shows all of its confirmations with this. Arc 1.171, measured 2 Nov 2026 at 1x: a 42 pt pill 8 pt below the top of the
-/// page and 9 pt in from its right edge, 14 pt medium black text with 12 pt either side, a fill
-/// from the space's colours with a 1 pt darker outline. It springs in from its top centre
+/// page and 9 pt in from its right edge, 14 pt text with 12 pt either side. It springs in from its top centre
 /// (≈0.3 s response, 4 % overshoot), stays 4.85 s after the last tab it announced (another one
 /// bumps it by 4 %) and shrinks back into its top in 80 ms. Some of Arc's carry a button
 /// ("Screenshot Copied to Clipboard" offers Save): a capsule after the text, and the toast stays
 /// up while the pointer is on it.
+///
+/// Its look is Arc 1.177's (read from its binary, 14 Dec 2026, #1531; CraCore `ToastTones`): 12 pt continuous corners,
+/// the theme's colours averaged at 80 % over the page, a black (dark) or white (light) sheen top to bottom, a one-pixel
+/// black outline at 30 %, and semibold text.
 @MainActor
 final class ShinyToast {
     struct Action {
@@ -43,10 +46,10 @@ final class ShinyToast {
 
     static let height: CGFloat = 42
     static let padding: CGFloat = 12
-    static let cornerRadius: CGFloat = 10
+    static let cornerRadius: CGFloat = 12
     /// Room around the pill in its panel, so the spring's overshoot isn't clipped.
     static let margin: CGFloat = 8
-    static let font = NSFont.systemFont(ofSize: 14, weight: .medium)
+    static let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
     /// How long the toast stays up after the last message.
     static let visibleFor: TimeInterval = 4.85
     static let buttonFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
@@ -227,7 +230,8 @@ final class ShinyToast {
     }
 
     /// Shows `text` at the top right of `page` (window coordinates) over `window`'s pages.
-    typealias Colors = (top: NSColor, bottom: NSColor, outline: NSColor, text: NSColor)
+    /// `fill` under a gradient from `top` to `bottom`, inside an `outline` one pixel wide.
+    typealias Colors = (fill: NSColor, top: NSColor, bottom: NSColor, outline: NSColor, text: NSColor)
 
     /// `onClose`: the toast stays until its ✕ is pressed (or its action runs), and this is told
     /// then; something Cra has to be sure the user saw. Without it, the toast goes on its time.
@@ -306,8 +310,10 @@ final class ShinyToast {
         pill.bounds = CGRect(x: 0, y: 0, width: width, height: height)
         pill.position = CGPoint(x: Self.margin + width / 2, y: Self.margin + below + height)
         // Top to bottom (a layer's y runs up).
+        pill.backgroundColor = colors.fill.cgColor
         pill.colors = [colors.bottom.cgColor, colors.top.cgColor]
         pill.borderColor = colors.outline.cgColor
+        pill.borderWidth = 1 / scale
         label.foregroundColor = colors.text.cgColor
         label.contentsScale = scale
         label.string = text
@@ -352,7 +358,8 @@ final class ShinyToast {
             button.cornerRadius = 7
             button.borderWidth = 1
             button.borderColor = colors.text.withAlphaComponent(dark ? 0.2 : 0.3).cgColor
-            button.backgroundColor = (colors.top.blended(withFraction: dark ? 0.15 : 0.6, of: .white) ?? colors.top).cgColor
+            let fill = colors.fill.withAlphaComponent(1)
+            button.backgroundColor = (fill.blended(withFraction: dark ? 0.15 : 0.6, of: .white) ?? fill).cgColor
             let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium).applying(.init(paletteColors: [colors.text]))
             buttonGlyph.contents = NSImage(systemSymbolName: glyph, accessibilityDescription: action?.title)?.withSymbolConfiguration(config)
             buttonGlyph.contentsScale = scale
@@ -389,8 +396,10 @@ final class ShinyToast {
             let h = Self.accessoryHeight
             accessoryPill.frame = CGRect(x: width - Self.accessoryInset - w, y: -Self.accessoryGap - h, width: w, height: h)
             accessoryPill.cornerRadius = h / 2
+            accessoryPill.backgroundColor = colors.fill.cgColor
             accessoryPill.colors = [colors.bottom.cgColor, colors.top.cgColor]
             accessoryPill.borderColor = colors.outline.cgColor
+            accessoryPill.borderWidth = 1 / scale
             let line = ceil(Self.accessoryFont.ascender - Self.accessoryFont.descender)
             accessoryLabel.frame = CGRect(x: Self.accessoryLead, y: (h - line) / 2, width: textWidth, height: line)
             accessoryLabel.string = accessory.title
@@ -610,29 +619,14 @@ final class ShinyToast {
         panel.orderOut(nil)
     }
 
-    /// Arc builds it from the space's background (ShinyToastBackgroundBasedPalette): the theme's hue,
-    /// pale with black text on a light theme, deep with white text on a dark one, a little darker
-    /// at the bottom, outlined darker still. Fitted to one Arc theme of each kind (2 Nov 2026, sRGB):
-    /// light (Victor's yellow/green) 220/226/184 → 208/218/163, outline 151/157/124; dark (the
-    /// default theme in dark mode) 43/24/102 → 33/19/79, outline 26/15/62, white text.
-    static func colors(_ theme: SpaceTheme) -> Colors {
-        let theme = theme.shown
-        let comps = theme.colors.compactMap(HexColor.components)
-        let n = Double(max(comps.count, 1))
-        let mean = NSColor(srgbRed: comps.reduce(0) { $0 + $1.r } / n, green: comps.reduce(0) { $0 + $1.g } / n,
-                           blue: comps.reduce(0) { $0 + $1.b } / n, alpha: 1)
-        let hue = mean.hueComponent, sat = comps.isEmpty ? 0 : mean.saturationComponent
-        func color(_ s: CGFloat, _ b: CGFloat) -> NSColor {
-            NSColor(hue: hue, saturation: s, brightness: b, alpha: 1).usingColorSpace(.sRGB) ?? .gray
-        }
-        if theme.isDark {
-            let s = min(0.76, sat * 1.9)
-            let top = color(s, 0.40)
-            return (top, color(s, 0.31), color(s, 0.24), .white)
-        }
-        let s = min(0.19, sat * 0.3)
-        let top = color(s, 0.89)
-        return (top, color(min(0.25, s * 1.3), 0.85), color(s, 0.61), .black)
+    /// Arc 1.177's (CraCore `ToastTones`, #1531): the shown half's colours averaged at 80 %, a black sheen from 20 % to
+    /// 40 % on a dark toast or a white one from 40 % to 20 % on a light one, a black outline at 30 %.
+    static func colors(_ theme: SpaceTheme) -> Colors { colors(ToastTones(colors: theme.shown.colors)) }
+
+    static func colors(_ tones: ToastTones) -> Colors {
+        func color(_ c: RGB, _ alpha: Double = 1) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha) }
+        return (color(tones.fill, ToastTones.fillOpacity), color(tones.sheen, tones.sheenTop), color(tones.sheen, tones.sheenBottom),
+                color(.black, ToastTones.outlineOpacity), color(tones.text))
     }
 }
 
