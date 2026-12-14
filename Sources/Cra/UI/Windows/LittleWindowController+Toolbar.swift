@@ -400,7 +400,14 @@ extension LittleWindowController {
     /// below the other app's windows rather than floating over them.
     private func commandBarWaitsForCra() {
         if NSApp.isActive { commandPanel.makeKeyAndOrderFront(nil); return }
-        commandPanel.level = .normal
+        commandPanel.waitsBehindOtherApps(over: window)
+    }
+
+    /// Cra stopped being the active app with the bar open: it waits under the app now in front, whatever became of its
+    /// keys (MainWindowController.commandBarCraLeft).
+    func commandBarCraLeft() {
+        guard commandBar.isOpen, !isCard, let panel = commandPanel, panel.isVisible, panel.level != .normal else { return }
+        panel.waitsBehindOtherApps(over: window)
     }
 
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back

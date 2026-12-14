@@ -619,6 +619,16 @@ final class CommandBarPanel: NSPanel {
         }
     }
 
+    /// Another app came to the front with the bar open (#551): the bar waits at the normal level, right over its own
+    /// window, so the app in front covers it as it covers that window. At the floating level it stayed over the other
+    /// app (Discord, nyx). Ordered over its window as well: a window that isn't a child of it goes in front of every
+    /// window at its new level, the other app's too.
+    func waitsBehindOtherApps(over window: NSWindow?) {
+        level = .normal
+        guard let window, window.isVisible else { return }
+        order(.above, relativeTo: window.windowNumber)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 

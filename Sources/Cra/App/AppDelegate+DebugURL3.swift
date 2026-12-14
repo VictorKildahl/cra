@@ -364,6 +364,8 @@ extension AppDelegate {
         // appActivated=1: AppKit's didBecomeActive, as when Cra comes forward (Mission Control's pick of a Little
         // Window, #581); a background test copy is refused the real thing.
         if dict["appActivated"] != nil { NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp); return true }
+        // appResigned=1: AppKit's didResignActive, as when another app comes forward; a background copy never has the real one.
+        if dict["appResigned"] != nil { NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp); return true }
         // littleActivation=<label>: whether the newest Little Window is a non-activating panel (its style and AppKit's
         // own flag, which the WindowServer goes by), and the kind of Space it is on (#581).
         if let label = dict["littleActivation"], let w = littleWindows.last(where: { !$0.isPeek })?.window {

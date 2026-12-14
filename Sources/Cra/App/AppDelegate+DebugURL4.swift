@@ -246,7 +246,8 @@ extension AppDelegate {
             return true
         }
         if let label = dict["commandBarKeys"] {
-            CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0)")
+            // level=<n>: the panel's window level, floating (3) while Cra is in front, normal (0) while it waits for Cra.
+            CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0) level=\(main.commandPanel.level.rawValue)")
             return true
         }
         // Insert through the live AppKit editor and read it before a queued view update can hide a gap.
@@ -393,6 +394,13 @@ extension AppDelegate {
         if let label = dict["systemLooks"] {
             let looks = SystemIntegration.shared.looks
             CraLog.note("system looks \(label): browser=\(looks.browser) dock=\(looks.dock) loginItem=\(looks.loginItem)")
+            return true
+        }
+        // systemLooksOnMain=<label>: how many of the Dock's and the login item's looks ran on the main thread; Cra coming
+        // forward makes them off it (Discord, nyx: ⌘Tab back to Cra took about a second).
+        if let label = dict["systemLooksOnMain"] {
+            let looks = SystemIntegration.shared.looksOnMain
+            CraLog.note("system looks on main \(label): dock=\(looks.dock) loginItem=\(looks.loginItem)")
             return true
         }
         if let title = dict["menuRows"] {

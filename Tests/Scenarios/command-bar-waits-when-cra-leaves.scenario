@@ -1,0 +1,34 @@
+# The bar open, another app comes forward (Discord, nyx): the bar stays open for when Cra comes back (#551), but at
+# times it stayed floating over the other app. Cra coming back raises it to the floating level, and it went down to
+# the normal level again only once its panel had lost the keys; at times the panel didn't lose them, or took them back
+# as Cra left. Now Cra leaving puts it there, whatever became of its keys, and coming back brings it up again. The
+# copy is in front for real (requires screen); only its leaving is posted, so the panel keeps its keys, as it did
+# when the bar stayed over Discord.
+requires screen); only
+# its leaving is posted, so the panel keeps its keys as it did when the bar stayed over Discord.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?activate=1
+wait 0.5
+cra://action/newTab
+wait 1.5
+# Opened, the bar is a child of its window and goes with it. Once Cra has come back with it open, it floats.
+cra://debug?commandBarKeys=open
+expect-log command bar keys open: open=1 .* level=0$
+cra://debug?appActivated=1
+wait 0.5
+cra://debug?commandBarKeys=back
+expect-log command bar keys back: open=1 .* level=3$
+# Another app comes forward, and the bar waits under it, whatever became of its keys.
+cra://debug?appResigned=1
+expect-log command bar: Cra left with the bar open; it waits for Cra$
+cra://debug?commandBarKeys=left
+expect-log command bar keys left: open=1 .* level=0$
+cra://debug?appActivated=1
+wait 0.5
+cra://debug?commandBarKeys=again
+expect-log command bar keys again: open=1 .* level=3$

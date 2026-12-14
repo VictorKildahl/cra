@@ -431,6 +431,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                 self?.commandBarCraCameBack()
             }
         }
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.commandBarCraLeft() }
+        }
         commandBar.onNoticeSettings = { [weak self] in self?.app.showSettingsWindow(on: SettingsPlace(.profiles)) }
         commandBar.onNoticeLearnMore = { [weak self] in self?.app.openInNormalWindow(MainWindowController.privacyPage) }
 

@@ -202,7 +202,16 @@ extension MainWindowController {
     /// below the other app's windows rather than floating over them.
     private func commandBarWaitsForCra() {
         if NSApp.isActive { commandPanel.makeKeyAndOrderFront(nil); return }
-        commandPanel.level = .normal
+        commandPanel.waitsBehindOtherApps(over: window)
+    }
+
+    /// Cra stopped being the active app with the bar open: it waits under the app now in front (#551), whatever became
+    /// of its keys. Waiting hung on the panel losing them, and at times it didn't, or took them back as Cra left (the
+    /// 0.6 s grace after ⌘T): the bar stayed floating over the other app (Discord, nyx).
+    func commandBarCraLeft() {
+        guard commandBar.isOpen, let panel = commandPanel, panel.isVisible, panel.level != .normal else { return }
+        CraLog.note("command bar: Cra left with the bar open; it waits for Cra")
+        panel.waitsBehindOtherApps(over: window)
     }
 
     /// Cra is in front again: the bar that waited takes the keys back. A click that brought Cra back
