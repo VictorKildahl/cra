@@ -3463,6 +3463,7 @@
 #1649  Tests/StoreTests.swift::newFolderGoesToTheEndOfPinned  d2634eb90664
 #1654  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::runningTheOpenPopupsExtensionClosesIt  9b5a20b40603
 #1654  Tests/Scenarios/extension-popup-toggle.scenario  bdca1e8a0241
+#1657  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::everyClickOnTheIslandStaysOnIt  060bd2597c2f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

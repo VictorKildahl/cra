@@ -196,6 +196,22 @@ import Testing
         #expect(NowPlayingIsland.title(NowPlayingMedia(title: "▶ Intro"), tabTitle: "x") == "▶ Intro")
     }
 
+    // MARK: Clicks (#1657)
+
+    /// A click on the open island's artist went past it and selected the tab row behind the island; the title beside it
+    /// went back to the playing tab. The artist goes back to the tab as the title does, and so does the resting line
+    /// that holds both. A click on anything else of the card stays on it and does nothing; only a control takes its own.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1657"))
+    func everyClickOnTheIslandStaysOnIt() {
+        #expect(NowPlayingIsland.click(on: .artist) == .backToTab)
+        #expect(NowPlayingIsland.click(on: .title) == .backToTab)
+        #expect(NowPlayingIsland.click(on: .line) == .backToTab)
+        #expect(NowPlayingIsland.click(on: .control) == .control)
+        #expect(NowPlayingIsland.click(on: .background) == .nothing)
+        let words = NowPlayingIsland.Part.allCases.filter { NowPlayingIsland.click(on: $0) == .backToTab }
+        #expect(words == [.title, .artist, .line], "the words go back to the tab, all of them")
+    }
+
     // MARK: A call (#1054)
 
     /// Open, the microphone and camera stand where the transport stood, half a pitch either side of its middle
