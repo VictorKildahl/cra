@@ -4,12 +4,16 @@ import Foundation
 public enum ArcThemeImport {
     /// Arc's blendedGradient → SpaceTheme. An Auto theme (appearanceBased) keeps both halves and
     /// follows macOS; Light and Dark ones (single) keep their one look.
-    public static func theme(from space: [String: Any]) -> SpaceTheme? {
+    public static func theme(from space: [String: Any]) -> SpaceTheme? { theme(from: space, bakesOverlay: false) }
+
+    /// `bakesOverlay`: the overlay baked into two stops, as Cra imported a three-colour space until #1581, so an import
+    /// saved then still finds its Arc space (`pad(for:inSidebar:)`).
+    static func theme(from space: [String: Any], bakesOverlay: Bool) -> SpaceTheme? {
         guard let info = space["customInfo"] as? [String: Any], let wt = info["windowTheme"] as? [String: Any],
               let bg = wt["background"] as? [String: Any] else { return nil }
         if let ab = bg["appearanceBased"] as? [String: Any] {
-            let light = (ab["light"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "light", windowTheme: wt) }
-            let dark = (ab["dark"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "dark", windowTheme: wt) }
+            let light = (ab["light"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "light", windowTheme: wt, bakesOverlay: bakesOverlay) }
+            let dark = (ab["dark"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "dark", windowTheme: wt, bakesOverlay: bakesOverlay) }
             if let light, let dark {
                 var t = SpaceTheme(light: light, dark: dark)
                 // One texture for both halves, as Cra keeps it: the light half's, else the dark one's (#1293).
@@ -19,7 +23,7 @@ public enum ArcThemeImport {
             return dark ?? light
         }
         guard let single = (bg["single"] as? [String: Any])?["_0"] as? [String: Any],
-              var t = theme(variant: single, appearance: "auto", windowTheme: wt) else { return nil }
+              var t = theme(variant: single, appearance: "auto", windowTheme: wt, bakesOverlay: bakesOverlay) else { return nil }
         // A `single` theme never follows macOS in Arc. Without `contentOverBackgroundAppearance` it
         // takes the side its colours suit (#171).
         if t.followsSystem { t.appearance = t.isDark ? "dark" : "light" }
@@ -56,15 +60,19 @@ public enum ArcThemeImport {
               let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [[String: Any]] else { return nil }
         // A container's `spaces` is Arc's id, value pairs: the values are the dictionaries.
         for space in containers.flatMap({ ($0["spaces"] as? [Any] ?? []).compactMap { $0 as? [String: Any] } }) {
-            guard let t = Self.theme(from: space), t.colors == theme.colors, t.accent == theme.accent,
-                  t.dark?.colors == theme.dark?.colors, let pad = pad(from: space) else { continue }
+            // A three-colour space imported before #1581 has its overlay baked into two stops.
+            let matches = [Self.theme(from: space), Self.theme(from: space, bakesOverlay: true)].contains { t in
+                t.map { $0.colors == theme.colors && $0.accent == theme.accent && $0.dark?.colors == theme.dark?.colors } ?? false
+            }
+            guard matches, let pad = pad(from: space) else { continue }
             return pad
         }
         return nil
     }
 
     /// One half of `background`: its own `contentOverBackgroundAppearance` wins over `appearance`.
-    private static func theme(variant v: [String: Any], appearance: String, windowTheme wt: [String: Any]) -> SpaceTheme? {
+    private static func theme(variant v: [String: Any], appearance: String, windowTheme wt: [String: Any],
+                              bakesOverlay: Bool) -> SpaceTheme? {
         var appearance = appearance
         if let a = v["contentOverBackgroundAppearance"] as? String { appearance = a }
         let vibrant = v["isVibrant"] as? Bool ?? false
@@ -88,7 +96,12 @@ public enum ArcThemeImport {
             guard let mid = (wt["primaryColorPalette"] as? [String: Any])?["midTone"] as? [String: Any] else { return nil }
             return solidTheme(hexOf(mid), intensity: 1, noise: 0, appearance: appearance)
         }
-        let overlays = g["overlayColors"] as? [[String: Any]] ?? []
+        let saved = g["overlayColors"] as? [[String: Any]] ?? []
+        // Arc's third colour is the overlay's visible end ([clear, third]), a gradient of its own over the base from the
+        // top down (SpaceGradient.overlayOpacity, #1581): it comes over as the theme's third colour, and the base's two
+        // stops are what a two-colour theme of the same base makes. Until #1581 it was baked into those two stops.
+        let third = bakesOverlay ? nil : saved.last(where: { comp($0, "alpha") > 0 })
+        let overlays = third == nil ? saved : []
         // Arc blends an overlay gradient onto the base gradient and the wheel
         // mixes the two base colours; bake both into our two stops (fitted to
         // Arc's rendering: top stop leans toward the second base colour).
@@ -129,6 +142,13 @@ public enum ArcThemeImport {
         }
         let accent = String(format: "#%02X%02X%02X", Int((comp(base[0], "red") * 255).rounded()),
                             Int((comp(base[0], "green") * 255).rounded()), Int((comp(base[0], "blue") * 255).rounded()))
+        if let third {
+            let o = (comp(third, "red"), comp(third, "green"), comp(third, "blue"))
+            // Over the vibrant light material the overlay takes the bottom stop's pull toward white.
+            let shown = vibrant && appearance != "dark" ? (o.0 + (1 - o.0) * 0.2, o.1 + (1 - o.1) * 0.2, o.2 + (1 - o.2) * 0.2) : o
+            colors.append(String(format: "#%02X%02X%02X", Int((shown.0 * 255).rounded()), Int((shown.1 * 255).rounded()),
+                                 Int((shown.2 * 255).rounded())))
+        }
         if appearance == "dark" && !vibrant {
             // Measured from Arc: dark themes show ~27% of the colour over a
             // slightly purple dark grey (#2B2632).

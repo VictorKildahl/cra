@@ -3448,6 +3448,14 @@
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::rowsForTurnedOnExtensions  16fb583d5bbc
 #1580  Packages/CraCore/Tests/CraCoreTests/ExtensionCommandTests.swift::theStartOfItsNameNamesTheRowAsACommandsDoes  961c691a8612
 #1580  Tests/Scenarios/command-bar-extension-action.scenario  f93031b59706
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThemeImportTests.swift::vibrantLightGradient  4e5c1bbe2753
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::anImportFromBeforeStillFindsItsDots  993858e6a1a5
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::importKeepsTheThirdColour  c12f512dfda0
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::overASeeThroughBaseTheOverlayKeepsItsShare  30cfa988a5d4
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::theOverlayFitsArcsPixels  1fe427c58237
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::theOverlayIsClearAtTheTopAndStrongestAtTheBottom  aa3f586b0ee1
+#1581  Packages/CraCore/Tests/CraCoreTests/ArcThreeColourTests.swift::threeColoursAreABaseAndAnOverlay  dd155cf5ff95
+#1581  Tests/Scenarios/space-three-colours-overlay.scenario  712bd4b99a1f
 #1582  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupPlacementTests.swift::aWindowHoldsAnAnchorOnItsEdge  0ae90e29e3bc
 #1582  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
 #1582  Tests/Scenarios/extension-shortcut-popup-edge-to-edge.scenario  d49385d93575
