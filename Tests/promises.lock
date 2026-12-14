@@ -887,7 +887,7 @@
 #445   Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::sequoiaKeepsItsSpacing  1a3ab0387cff
 #445   Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::tahoeMatchesArc  9f568ad77ed8
 #446   Tests/Scenarios/sidebar-empty-double-click.scenario  b3449dbc21f4
-#449   Tests/Scenarios/library-docked-window-controls.scenario  f0a6c644c968
+#449   Tests/Scenarios/library-docked-window-controls.scenario  33fc37323c27
 #449   Tests/Scenarios/toolbar-back-sidebar-hidden.scenario  74807afb2520
 #450   Tests/Scenarios/about-chromium-no-update-check.scenario  b1bdfdccbe87
 #451   Packages/CraCore/Tests/CraCoreTests/ContentCaptureTests.swift::optionPicksTheTitleLineItself  b348425e499d
@@ -2148,7 +2148,7 @@
 #942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  31d426de9eb8
 #942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
 #942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
-#942   Tests/Scenarios/library-swipe-recedes.scenario  83e2b101e240
+#942   Tests/Scenarios/library-swipe-recedes.scenario  5b91aed0d856
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
 #942   Tests/Scenarios/sidebar-split-hold.scenario  35baae9da1b8
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722

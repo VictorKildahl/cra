@@ -2,18 +2,20 @@ import CoreGraphics
 import Foundation
 
 /// Swiping into the Library: past the first space two fingers pull the Library in from the left,
-/// in the Library they push it back out. Arc 1.171 has this gesture (docs/arc-reverse-engineering.md,
-/// "Swiping into the Library"). Like Arc the sidebar widens with the reveal, from its own width to
-/// the Library's, so it lands at the Library's width with no resize after; but where Arc's Library
-/// follows the fingers at half speed, Cra's moves like a space swipe (Victor, 1 Nov 2026): the
-/// Library is the page before the first space, its right edge 1:1 under the fingers, with the space
-/// swipe's rubber band, release rule and spring.
+/// in the Library they push it back out. Arc has this gesture (docs/arc-reverse-engineering.md,
+/// "Swiping into the Library"), and Cra's moves as Arc 1.177's does, measured frame by frame on Victor's own Arc
+/// (14 Dec 2026, 120 fps, the same synthetic swipes on all six pages): the Library follows the fingers at half
+/// speed, 836 points of travel for the whole way whatever the page's width, so the wide Spaces page sweeps in
+/// faster than the others; the sidebar widens with it, from its own width to the Library's, so it lands at the
+/// Library's width with no resize after; past it the Library and the sidebar's edge rubber-band together.
 /// The reveal is 0 on the space, 1 with the Library in, past 1 while it rubber-bands.
 public enum LibrarySwipe {
     /// The space swipe's settle, which the Library's shares: Arc's PageSwipeController spring, critically damped
     /// at ω ≈ 30.6 rad/s (SwiftUI's response 0.205), within 1 % of its travel in about 0.2 s (docs/arc-reverse-
     /// engineering.md, "Swiping into the Library"). Cra settled on Dia's (perceptual duration 0.4 s), half as fast:
-    /// in a side-by-side recording on #613 Arc's swipes settled in ~215 ms and Cra's took ~330 ms.
+    /// in a side-by-side recording on #613 Arc's swipes settled in ~215 ms and Cra's took ~330 ms. Arc 1.177 settles
+    /// every Library page on this curve frame for frame (0.90, 0.72, 0.53, 0.38, 0.27, 0.18, 0.12 of the way left at
+    /// 60 Hz, 14 Dec 2026), the wide Spaces page too.
     public static let omega: CGFloat = 2 * .pi / CGFloat(response)
     /// The spring's response (SwiftUI's, a CASpringAnimation's perceptual duration): the window tint settles on it
     /// too, with the strip (it stayed on Dia's 0.4 s and trailed the sidebar after #613's first fix).
@@ -36,8 +38,15 @@ public enum LibrarySwipe {
         }
     }
 
-    /// A release faster than this (pages per second) goes its way whatever the position.
-    public static let flickSpeed: CGFloat = 0.8
+    /// A release faster than this (reveals per second) goes its way whatever the position: Arc lets any release that
+    /// is still moving go on, 80 points at about 200 a second included (0.24 reveals a second), while fingers that
+    /// stopped 150 ms before lifting go by the position (`releaseSamples`), and after a 60 ms rest still went on.
+    public static let flickSpeed: CGFloat = 0.15
+
+    /// The fingers' travel (scrollingDeltaX points) for the whole way in or out, whatever the page's width: Arc 1.177
+    /// on all six pages, 833 to 839 (rms under 0.004 of a reveal on every slow swipe, the 744 pt Spaces page
+    /// included), as Arc 1.172's 834 a month before.
+    public static let travelPerReveal: CGFloat = 836
 
     /// The reveal for `travel` points of finger movement (+ toward the Library) from `start`, the
     /// Library being `width` wide; nil once it is past the space on a swipe that counts from the
@@ -46,28 +55,37 @@ public enum LibrarySwipe {
     /// swipe, the release makes the page it lands on the current one, so a quick second swipe out
     /// of the Library goes on to the next space. Out of the Library at rest it gives way.
     public static func reveal(from start: CGFloat, travel: CGFloat, width: CGFloat, toward: CGFloat? = nil) -> CGFloat? {
-        let r = start + travel / max(1, width)
+        let r = start + travel / travelPerReveal
         if r < 0 { return (toward ?? start) == 0 ? nil : -band(-r) }
-        return r > 1 ? 1 + band(r - 1) : r
+        return r > 1 ? 1 + overshoot(travel: (r - 1) * travelPerReveal) / max(1, width) : r
     }
 
     /// The fingers' travel past the space for a swipe that left the Library from reveal `start`:
     /// what is left to page the spaces with.
     public static func travelPastSpace(from start: CGFloat, travel: CGFloat, width: CGFloat) -> CGFloat {
-        travel + start * max(1, width)
+        travel + start * travelPerReveal
     }
 
-    /// The space swipe's rubber band past either end: AppKit's resistance curve, halved.
+    /// The space swipe's rubber band past the space (out of the Library at rest): AppKit's resistance curve, halved.
     static func band(_ x: CGFloat) -> CGFloat { (1 - 1 / (x * 0.55 + 1)) * 0.5 }
 
-    /// The sidebar's width for reveal `r`: its own `base` width on the space, the Library's
-    /// `library` width with the Library in, in proportion between, and on with the rubber band (Arc).
-    public static func sidebarWidth(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
-        base + (library - base) * max(0, r)
+    /// How far (points) the open Library and the sidebar's edge go on past it for `travel` points more of the fingers:
+    /// Arc 1.177, 732 points pushed past an open 417 pt Library, 81 frames, rms 0.5 pt; 0.08 pt per point at first,
+    /// 44.5 pt at 720.
+    public static func overshoot(travel: CGFloat) -> CGFloat {
+        let reach: CGFloat = 185
+        return reach * (1 - 1 / (0.08 * max(0, travel) / reach + 1))
     }
 
-    /// Where the Library (at its full width) sits for reveal `r`: in from the left, its right
-    /// edge under the fingers, then riding the sidebar's edge while it rubber-bands. It comes in
+    /// The sidebar's width for reveal `r`: its own `base` width on the space, the Library's
+    /// `library` width with the Library in, in proportion between, and past it as far as the Library has gone on (Arc).
+    public static func sidebarWidth(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
+        r > 1 ? library * r : base + (library - base) * max(0, r)
+    }
+
+    /// Where the Library (at its full width) sits for reveal `r`: in from the left, its right edge
+    /// `library` points on for every `travelPerReveal` of the fingers, then riding the sidebar's
+    /// edge while it rubber-bands. It comes in
     /// over the space's content, which stays put and recedes (`contentScale`, #942).
     public static func libraryX(reveal r: CGFloat, base: CGFloat, library: CGFloat) -> CGFloat {
         r <= 1 ? (r - 1) * library : sidebarWidth(reveal: r, base: base, library: library) - library
@@ -238,7 +256,15 @@ public enum LibrarySwipe {
     /// Release velocity in reveals per second from the last moments' `(time, delta)` samples.
     public static func velocity(samples: [(time: TimeInterval, dx: CGFloat)], width: CGFloat) -> CGFloat {
         guard let first = samples.first, let last = samples.last, last.time - first.time > 0.004 else { return 0 }
-        return samples.reduce(0) { $0 + $1.dx } / CGFloat(last.time - first.time) / max(1, width)
+        return samples.reduce(0) { $0 + $1.dx } / CGFloat(last.time - first.time) / travelPerReveal
+    }
+
+    /// The samples that still count when the fingers lift at `lift`: the last 80 ms before it. A trackpad sends
+    /// nothing while the fingers rest, so without the lift's time a pause before lifting kept the movement before it
+    /// and flicked (Arc: a 60 ms pause still goes on, a 150 ms one goes by the position).
+    public static func releaseSamples(_ samples: [(time: TimeInterval, dx: CGFloat)], liftedAt lift: TimeInterval)
+        -> [(time: TimeInterval, dx: CGFloat)] {
+        samples.filter { lift - $0.time <= 0.08 } + [(lift, 0)]
     }
 
     /// The settle `t` seconds after release from reveal `r` moving at `velocity` reveals per second.

@@ -3572,6 +3572,20 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
 - [O] On the first space, fingers moving right (positive scrollingDeltaX) pull the Library in; on any other space
   the same gesture goes to the previous space. Fingers moving left inside the Library take it back out. Only over
   the sidebar (the page area was not tried).
+- [O, Arc 1.177.0, Victor's own Arc, 14 Dec 2026] Remeasured on every page (Media, Easels, Spaces, Boosts, Archived
+  Tabs, Downloads): a new window of his (1400 × 880 pt on the 120 Hz built-in display), synthetic HID swipes (a
+  `mayBegin` touch-down, then a `began` that already moves, then `changed` every 8 ms; Arc ignores a swipe without
+  the touch-down or with a still `began`), recorded per window with ScreenCaptureKit and tracked by matching a patch
+  (the page card's edge, the Filter button) frame by frame. Slow drags of 600 points: the reveal is travel / 836 on
+  every page (833–839, rms under 0.004), the 744 pt Spaces page (two spaces: the cards fit) included, so it sweeps
+  in at 0.89 pt a point where the others move 0.5. The sidebar width is base + (page − base) × p within 0.2 pt.
+  The settle is the critically damped ω 30.6 spring on every page: normalised, the frames read 0.90, 0.72, 0.53, 0.38,
+  0.27, 0.18, 0.12 … at 60 Hz, starting one frame after the lift. Pushed past the open Library the Library and the
+  page edge go on together by 185 × (1 − 1 / (0.08 × travel / 185 + 1)) pt (81 frames, rms 0.5 pt). Leaving the
+  Library on Boosts and swiping back in brings Media; every other page comes back as it was left. The space's
+  faded tab list shows through the Library (no clip at its edge), and its window buttons recede and fade with it
+  while the Library's ride its rail in from the window's edge. Cra: `LibrarySwipe.travelPerReveal`, `overshoot`,
+  `releaseSamples`, `LibraryPage.remembered`. Recordings and scripts: session 249647838424's scratchpad `arcm/`.
 - [O] Tracking is linear: the Library content slides in from the left as one piece (rail + list, full opacity),
   its offset = p × Library width, p ≈ px / 834 (so 0.50 pt per px for the 417 pt Library, ~1.2–1.3 pt per px for a
   1044 pt Spaces page; measured 1/834, 1/870, 1/808). A space-to-space swipe measured 0.49 pt per px (one take).
@@ -3646,6 +3660,9 @@ curves fitted per frame. "p" = Library reveal progress, 0 = space, 1 = Library o
 - [U] Whether the page column has a minimum when the window is narrower than 500 pt; the width rule once all
   cards fit on a wider display.
 - Frames: `arc/rec/b1.png` (1100 pt window), `arc/rec/b3-main.png` (theme editor), `arc/rec/t10.mov`, `t12.mov`.
+- [Cra, 14 Dec 2026] Victor asked for Arc's swipe 1:1 after all, on every page: Cra's Library now follows the
+  fingers at Arc's pace (836 points for the whole way), rubber-bands as Arc's and decides the release as Arc does.
+  What follows is the 1 Nov choice it replaces.
 - [Cra, 1 Nov 2026] Victor found Arc's half-speed, sidebar-widening drag "way too slow / laggy" and asked for the
   space swipe's animation instead. Cra's `LibrarySwipe` (CraCore) treats the Library as the page before the first
   space, its right edge 1:1 under the fingers, with the space swipe's rubber band, release rule (> 0.8 pages/s or

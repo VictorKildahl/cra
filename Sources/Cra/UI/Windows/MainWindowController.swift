@@ -38,6 +38,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Points travelled since the space swipe locked, and recent deltas for its release speed.
     var swipeTravel: CGFloat = 0
     var swipeSamples: [(time: TimeInterval, dx: CGFloat)] = []
+    /// When the fingers lifted (the scroll's ended event), so a rest before the lift counts (LibrarySwipe.releaseSamples).
+    var swipeLiftTime: TimeInterval?
     /// The trackpad ticks of the swipe: Arc's page detent, and one on release (issue #260).
     var swipeHaptics = PageDetentHaptics()
     /// Shift + wheel over the sidebar adding up toward a space change.
