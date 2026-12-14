@@ -204,17 +204,22 @@ final class MCPPage {
 
     static func dialog(of browser: CraBrowser) -> [String: Any]? { dialogs[ObjectIdentifier(browser)] }
 
-    private static var blockers: [ObjectIdentifier: MCPBlocker] = [:]
-    static func blocker(of browser: CraBrowser) -> MCPBlocker? { blockers[ObjectIdentifier(browser)] }
+    private static var blockerStore = MCPBlockerStore<ObjectIdentifier>()
+    static func blocker(of browser: CraBrowser) -> MCPBlocker? { blockerStore.current(for: ObjectIdentifier(browser)) }
     @discardableResult static func noteBlocker(_ blocker: MCPBlocker, for browser: CraBrowser) -> UUID {
-        blockers[ObjectIdentifier(browser)] = blocker
-        return blocker.id
+        blockerStore.set(blocker, for: ObjectIdentifier(browser))
+    }
+    static func finishBlocker(for browser: CraBrowser, token: UUID, state: MCPBlocker.State) {
+        blockerStore.finish(for: ObjectIdentifier(browser), token: token, state: state)
     }
     static func clearBlocker(for browser: CraBrowser, token: UUID? = nil) {
-        let id = ObjectIdentifier(browser)
-        guard let current = blockers[id] else { return }
-        if let token, current.id != token { return }
-        blockers.removeValue(forKey: id)
+        blockerStore.clear(for: ObjectIdentifier(browser), token: token)
+    }
+    static func didNavigateMainFrame(for browser: CraBrowser) {
+        blockerStore.didNavigate(for: ObjectIdentifier(browser), isMainFrame: true)
+    }
+    static func removeBlocker(for browser: CraBrowser) {
+        blockerStore.remove(for: ObjectIdentifier(browser))
     }
 
     /// The file chooser a page opened while page_upload intercepted choosers (Page.fileChooserOpened),
@@ -273,7 +278,6 @@ final class MCPPage {
         browser.agentFocus.attached = false
         browser.devToolsEventHandler = nil
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
-        Self.blockers.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         clearMocks()
@@ -360,7 +364,7 @@ final class MCPPage {
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
-            Self.blockers.removeValue(forKey: id)
+            Self.blockerStore.didNavigate(for: id, isMainFrame: true)
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
             if mockLifecycle.fetchEnabled {

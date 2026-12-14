@@ -292,6 +292,7 @@ private struct PermissionRequest {
     /// What cra.log calls the site: its host, or "(incognito)".
     let logName: String
     let kinds: UInt
+    let blockerToken: UUID
     let completion: (Bool) -> Void
 }
 
@@ -951,6 +952,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func unload(_ tabID: UUID) {
         // CEF closes asynchronously. Retire ownership first so reopening the tab
         // creates a new browser, and late callbacks cannot mutate its replacement.
+        if let dyingBrowser = runtimes[tabID]?.browser {
+            dropPermissions(.tabGone) { $0.browser === dyingBrowser }
+            MCPPage.removeBlocker(for: dyingBrowser)
+        }
         guard let rt = release(tabID) else { return }
         clearClosedPageState(tabID)
         log(tabID, "closes its page")
@@ -2313,6 +2318,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if committed {
             browser.mainDocumentCommitted()
+            MCPPage.didNavigateMainFrame(for: browser)
             AppLinkPrompt.pageLoaded(browser)
         }
         guard let id = tabID(of: browser) else { return }
@@ -3555,7 +3561,13 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let waits = PermissionAsk.waits(tabShown: shown, sheetUp: permissionSheet != nil)
         CraLog.note(PermissionAsk.requestLine(origin: logName, kinds: kinds, tab: String(id.uuidString.prefix(8)), shown: shown, waits: waits,
                                               camera: CaptureAccess.camera, microphone: CaptureAccess.microphone))
-        let request = PermissionRequest(tabID: id, browser: browser, origin: origin, logName: logName, kinds: kinds, completion: completion)
+        let blockerToken = MCPPage.noteBlocker(
+            MCPBlocker(kind: .permission, state: .waiting,
+                       origin: browser.isIncognito ? nil : PermissionPrompt.host(origin),
+                       detail: MCPBlocker.permissionDetail(kinds: kinds)),
+            for: browser
+        )
+        let request = PermissionRequest(tabID: id, browser: browser, origin: origin, logName: logName, kinds: kinds, blockerToken: blockerToken, completion: completion)
         if waits { waitingPermissions.append(request) } else { askPermission(request) }
     }
 
@@ -3581,7 +3593,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                       actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
                                       question: PermissionPrompt.question(origin: request.origin, kinds: request.kinds),
                                       symbol: PermissionPrompt.symbol(kinds: request.kinds))
-        guard let window = container.window else { request.completion(false); return }
+        guard let window = container.window else { MCPPage.clearBlocker(for: request.browser, token: request.blockerToken); request.completion(false); return }
         permissionSheet = (request, alert)
         let page = paneHost?(request.tabID) ?? container
         let answered: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
@@ -3599,6 +3611,15 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 return
             }
             let allowed = resp == .alertFirstButtonReturn
+            let systemDenied = allowed && ((request.kinds & 1 != 0 && CaptureAccess.camera == .denied)
+                                           || (request.kinds & 2 != 0 && CaptureAccess.microphone == .denied))
+            if systemDenied {
+                MCPPage.finishBlocker(for: request.browser, token: request.blockerToken, state: .denied)
+            } else if allowed {
+                MCPPage.clearBlocker(for: request.browser, token: request.blockerToken)
+            } else {
+                MCPPage.finishBlocker(for: request.browser, token: request.blockerToken, state: .denied)
+            }
             CraLog.note(PermissionAsk.outcomeLine(origin: request.logName, kinds: request.kinds, outcome: allowed ? .allowed : .blocked))
             request.completion(allowed)
             self.askNextPermission()
@@ -3648,6 +3669,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         askNextPermission()
         DispatchQueue.main.async { [weak self, weak browser] in
             for r in moving {
+                MCPPage.clearBlocker(for: r.browser, token: r.blockerToken)
                 guard let browser, let owner = browser.delegate, owner !== self || self?.tabID(of: browser) != nil else {
                     CraLog.note(PermissionAsk.outcomeLine(origin: r.logName, kinds: r.kinds, outcome: .tabGone))
                     continue
@@ -3667,7 +3689,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             dropped.append(sheet.request)
         }
         guard !dropped.isEmpty else { return }
-        for r in dropped { CraLog.note(PermissionAsk.outcomeLine(origin: r.logName, kinds: r.kinds, outcome: outcome)) }
+        for r in dropped { MCPPage.clearBlocker(for: r.browser, token: r.blockerToken); CraLog.note(PermissionAsk.outcomeLine(origin: r.logName, kinds: r.kinds, outcome: outcome)) }
         askNextPermission()
     }
 
@@ -3683,6 +3705,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browserDidClose(_ browser: CraBrowser) {
         closingBrowsers[ObjectIdentifier(browser)] = nil
+        dropPermissions(.tabGone) { $0.browser === browser }
+        MCPPage.removeBlocker(for: browser)
         guard let id = tabID(of: browser) else { return }
         let ask = runtimes[id]?.closeQuestion
         let released = release(id) != nil

@@ -227,7 +227,7 @@ extension MCPServer {
         if let app {
             for (id, tab) in agentTabs where !allows(path: tab.browser.profilePath, store: app.store) {
                 transfers.removeValue(forKey: id)?.close()
-                MCPPage.clearBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
+                MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
                 pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
             }
             for (id, page) in pages where agentTabs[id] == nil && !allows(tab: id, store: app.store) {
@@ -414,7 +414,7 @@ extension MCPServer {
         for fd in clients { shutdown(fd, SHUT_RDWR) }
         clients.removeAll(); connections.removeAll(); stoppedSessions.removeAll(); lastPillSession = nil
         for transfer in transfers.values { transfer.close() }; transfers.removeAll()
-        for tab in agentTabs.values { tab.browser.close() }
+        for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
         for page in pages.values { page.detach() }
         pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); keeper.removeAll()
@@ -598,7 +598,7 @@ extension MCPServer {
         for page in pages.values { page.clearMocks(for: owner) }
         for (id, tab) in agentTabs where tab.owner == owner {
             transfers.removeValue(forKey: id)?.close()
-            tab.browser.close(); agentTabs.removeValue(forKey: id)
+            MCPPage.removeBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
             pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
         }
         detachPagesIfIdle()
@@ -725,7 +725,7 @@ extension MCPServer {
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
             transfers.removeValue(forKey: id)?.close()
-            MCPPage.clearBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
+            MCPPage.removeBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
             working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
             completion(try! MCPCDP.content(["status": "closed"])); return
         }
@@ -1077,6 +1077,7 @@ extension MCPServer {
 
     private func rollbackWindowlessTab(_ id: UUID, browser: CraBrowser, page: MCPPage) {
         page.detach()
+        MCPPage.removeBlocker(for: browser)
         browser.close()
         if agentTabs[id]?.browser === browser { agentTabs.removeValue(forKey: id) }
         if pages[id] === page { pages.removeValue(forKey: id) }

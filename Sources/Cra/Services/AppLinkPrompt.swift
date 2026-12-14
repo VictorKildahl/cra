@@ -174,8 +174,19 @@ enum AppLinkPrompt {
         CraLog.note("page \(page) asks to open \(name) for \(scheme)" + (ask.alwaysAllow == nil ? "" : ", always allow offered for \(origin ?? "?")"))
         let alert = AppDialog(title: ask.title, message: ask.message, actions: [DialogAction("Open \(name)"), .cancel],
                               suppressionTitle: ask.alwaysAllow)
-        alert.present(over: window) { response in
-            guard response == .alertFirstButtonReturn else { return }
+        let blockerScheme = AppLinks.agentBlockedScheme(for: url) ?? MCPBlocker.sanitizeScheme(url)
+        let blockerOrigin = browser.isIncognito ? nil : origin.map(AppLinks.displayOrigin)
+        let blockerToken = MCPPage.noteBlocker(
+            MCPBlocker(kind: .externalApp, state: .waiting, scheme: blockerScheme, origin: blockerOrigin),
+            for: browser
+        )
+        alert.present(over: window) { [weak browser] response in
+            guard let browser else { return }
+            guard response == .alertFirstButtonReturn else {
+                MCPPage.finishBlocker(for: browser, token: blockerToken, state: .cancelled)
+                return
+            }
+            MCPPage.clearBlocker(for: browser, token: blockerToken)
             // "Always allow": kept in the page's profile as Chrome keeps it, so this origin opens the app from now on.
             if alert.isSuppressed, let origin, browser.responds(to: #selector(CraBrowser.allowAppLink(scheme:fromOrigin:))) {
                 browser.allowAppLink(scheme: String(scheme.dropLast()), fromOrigin: origin)

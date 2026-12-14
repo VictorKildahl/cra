@@ -17,14 +17,17 @@ enum ChromiumDialogs {
     private static var owner: () -> NSWindow? = { nil }
     /// The page in use in one of Cra's windows, on screen: where a toolbar bubble goes.
     private static var page: (NSWindow) -> NSRect? = { _ in nil }
+    private static var bubbleBrowser: (NSWindow, NSWindow) -> CraBrowser? = { _, _ in nil }
+    private static let bubbleTracker = MCPBubbleBlockerTracker<CraBrowser> { browser, token in
+        MCPPage.clearBlocker(for: browser, token: token)
+    }
     private static let framed = NSHashTable<NSWindow>.weakObjects()
-    /// Chrome's toolbar bubbles Cra moved onto the page (#1513).
-    private static let bubbles = NSHashTable<NSWindow>.weakObjects()
     private static var patched = false
 
-    static func start(owner: @escaping () -> NSWindow?, page: @escaping (NSWindow) -> NSRect?) {
+    static func start(owner: @escaping () -> NSWindow?, page: @escaping (NSWindow) -> NSRect?, browser: @escaping (NSWindow, NSWindow) -> CraBrowser? = { _, _ in nil }) {
         self.owner = owner
         self.page = page
+        self.bubbleBrowser = browser
         patch()
     }
 
@@ -133,17 +136,30 @@ enum ChromiumDialogs {
         let screen = (craWindow.screen ?? w.screen ?? NSScreen.main)?.visibleFrame ?? craWindow.frame
         let frame = ChromeToolbarBubble.frame(size: w.frame.size, page: pageRect, screen: screen)
         if w.frame != frame { w.setFrame(frame, display: true) }
-        guard !bubbles.contains(w) else { return }
-        bubbles.add(w)
-        // Not its title: it names the site, and the window may be incognito.
-        CraLog.note("Chrome bubble placed on the page at \(NSStringFromRect(frame))")
-        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
-            NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { note in
-                MainActor.assumeIsolated {
-                    guard let w = note.object as? NSWindow, w.isVisible else { return }
-                    placeBubble(w)
+        let windowID = ObjectIdentifier(w)
+        if !bubbleTracker.isTracking(windowID: windowID),
+           let host, let targetBrowser = bubbleBrowser(host, craWindow) {
+            let token = MCPPage.noteBlocker(MCPBlocker(kind: .bubble, state: .waiting, detail: "toolbar_bubble"), for: targetBrowser)
+            bubbleTracker.track(windowID: windowID, owner: targetBrowser, token: token,
+                                closeNotificationName: NSWindow.willCloseNotification, closeObject: w)
+        }
+        let newlyAttached = bubbleTracker.attachObservers(
+            windowID: windowID,
+            closeNotificationName: NSWindow.willCloseNotification,
+            closeObject: w
+        ) {
+            [NSWindow.didResizeNotification, NSWindow.didMoveNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { note in
+                    MainActor.assumeIsolated {
+                        guard let w = note.object as? NSWindow, w.isVisible else { return }
+                        placeBubble(w)
+                    }
                 }
             }
+        }
+        if newlyAttached {
+            // Not its title: it names the site, and the window may be incognito.
+            CraLog.note("Chrome bubble placed on the page at \(NSStringFromRect(frame))")
         }
     }
 
@@ -156,6 +172,11 @@ enum ChromiumDialogs {
         guard let method = class_getInstanceMethod(cls, sel), let types = method_getTypeEncoding(method) else { return }
         let original = unsafeBitCast(method_getImplementation(method), to: OrderIMP.self)
         let block: @convention(block) (AnyObject, Int, Int) -> Void = { obj, mode, other in
+            if mode == NSWindow.OrderingMode.out.rawValue, let outWindow = obj as? NSWindow {
+                MainActor.assumeIsolated {
+                    bubbleTracker.release(windowID: ObjectIdentifier(outWindow))
+                }
+            }
             let w = mode != NSWindow.OrderingMode.out.rawValue ? obj as? NSWindow : nil
             if let w { MainActor.assumeIsolated { willOrderIn(w) } }
             original(obj, sel, mode, other)

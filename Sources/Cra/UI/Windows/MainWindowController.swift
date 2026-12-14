@@ -992,6 +992,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             let view = app.mainWindows.first { $0.window === window }?.currentBrowser?.containerView
                 ?? app.littleWindows.first { $0.window === window }?.browser?.containerView
             return view.flatMap { v in v.window.map { $0.convertToScreen(v.convert(v.bounds, to: nil)) } }
+        }, browser: { [weak app] host, window in
+            guard let app else { return nil }
+            let candidates: [(owner: CraBrowser, hostID: ObjectIdentifier?)]
+            if let main = app.mainWindows.first(where: { $0.window === window }) {
+                candidates = main.browsers.runtimes.values.map { ($0.browser, $0.browser.hostWindow.map(ObjectIdentifier.init)) }
+            } else if let little = app.littleWindows.first(where: { $0.window === window }), let browser = little.browser {
+                candidates = [(browser, browser.hostWindow.map(ObjectIdentifier.init))]
+            } else {
+                candidates = []
+            }
+            return MCPBlocker.resolveUniqueHostOwner(hostID: ObjectIdentifier(host), candidates: candidates)
         })
         ExtensionActions.shared.watchActions { [weak app] in
             app?.mainWindows.flatMap { $0.browsers.runtimes.values.map { (tab: $0.tabID, browser: $0.browser) } } ?? []
