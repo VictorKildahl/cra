@@ -8,6 +8,14 @@ import SwiftUI
 extension AppDelegate {
     /// True when one of its commands took the URL, false to go on to the next part.
     func debugURL4(_ u: URL, _ dict: [String: String]) -> Bool {
+        // commandBarRow=<text>: where the open bar lists the first row whose address or title holds <text>,
+        // "command bar row <text>: <n> of <rows>" (0 is the top; the bar shows five before a scroll), or "none" (#1580).
+        if let text = dict["commandBarRow"] {
+            let items = main.commandBar.result.items
+            let at = items.firstIndex { ($0.url ?? $0.title).contains(text) }
+            CraLog.note("command bar row \(text): \(at.map { "\($0) of \(items.count)" } ?? "none of \(items.count)")")
+            return true
+        }
         if let text = dict["commandBarPick"] {
             guard let row = main.commandBar.result.items.first(where: { ($0.url ?? $0.title).contains(text) }) else {
                 CraLog.note("command bar pick \(text): none in \(main.commandBar.result.items.count) rows"); return true

@@ -46,4 +46,16 @@ public enum ExtensionCommand {
 
     /// What typed text finds the row by, besides its title's words: the extension's name.
     public static func triggers(name: String) -> [String] { [name.lowercased()] }
+
+    /// How well typed text `q` (lower case) names the row, on the command bar's scale for commands: 80 when it starts
+    /// the extension's name or the title, as a command whose name it starts; 68 when it starts another word of the title;
+    /// 50 when the title holds it; 0 when it doesn't name the row. The extension's name counts as a command's name
+    /// does: "dark" put Dark Reader at 68, under the commands named Dark… and the search suggestions, out of the rows
+    /// the bar shows, and only "dark r" brought it up (#1580, mareszhar).
+    public static func score(query q: String, name: String) -> Double {
+        let title = Self.title(name: name).lowercased()
+        if name.lowercased().hasPrefix(q) || title.hasPrefix(q) { return 80 }
+        if title.split(separator: " ").contains(where: { $0.hasPrefix(q) }) { return 68 }
+        return title.contains(q) ? 50 : 0
+    }
 }

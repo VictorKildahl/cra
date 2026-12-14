@@ -19,4 +19,18 @@ struct ExtensionCommandTests {
         #expect(ExtensionCommand.extensionID(commandID: "newTab") == nil)
         #expect(ExtensionCommand.extensionID(commandID: "extension:") == nil)
     }
+
+    /// "dark" names Dark Reader as "Dark Websites" names its command: the start of its name, 80, not 68 for a later word
+    /// of "Extension: Dark Reader", which left it under the commands named Dark… and the search suggestions, out of the
+    /// rows the bar shows; only "dark r" brought it up (#1580, mareszhar).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1580")) func theStartOfItsNameNamesTheRowAsACommandsDoes() {
+        #expect(ExtensionCommand.score(query: "dark", name: "Dark Reader") == 80)
+        #expect(ExtensionCommand.score(query: "dark r", name: "Dark Reader") == 80)
+        #expect(ExtensionCommand.score(query: "ext", name: "Dark Reader") == 80, "the start of the title, as before")
+        #expect(ExtensionCommand.score(query: "reader", name: "Dark Reader") == 68, "a later word")
+        #expect(ExtensionCommand.score(query: "ark", name: "Dark Reader") == 50)
+        #expect(ExtensionCommand.score(query: "zzz", name: "Dark Reader") == 0)
+        // "cra" starts the fixture's name and is a later word of "Share Cra", "Quit Cra"…: the extension comes first.
+        #expect(ExtensionCommand.score(query: "cra", name: "Cra Popup Context Fixture") > 68)
+    }
 }
