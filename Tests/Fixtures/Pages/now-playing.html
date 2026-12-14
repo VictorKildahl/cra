@@ -7,7 +7,8 @@
      A scenario starts it with the protocol's user gesture. playPlain() is a page like Bandcamp's instead: no media
      session, a title with a playing mark ("▶︎ Plain Song") and an og:image (the same picture), which the island
      uses for its line and artwork. playLive() is a YouTube live stream: a finite element (YouTube's rewind window)
-     under a shown .ytp-live-badge, which the island reports live. -->
+     under a shown .ytp-live-badge, which the island reports live. playOutside() plays the track from an element it
+     never adds to the page, as some music sites do: in Chromium the island has a title but no length to read (#1666). -->
 <body>
 <script>
   // A mono 8 kHz 16-bit WAV of `seconds` of the tone.
@@ -56,6 +57,15 @@
     document.body.append(song);
     await song.play();
     return 'live:' + (song.paused ? 'paused' : 'playing');
+  }
+  async function playOutside() {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: '1901', artist: 'Harbour Lights',
+      artwork: [{ src: 'icon-orange.png', sizes: '32x32', type: 'image/png' }]
+    });
+    song = new Audio(wav(120));
+    await song.play();
+    return 'outside:' + (song.paused ? 'paused' : 'playing');
   }
   function where() { return 'at:' + Math.round(song.currentTime); }
 </script>

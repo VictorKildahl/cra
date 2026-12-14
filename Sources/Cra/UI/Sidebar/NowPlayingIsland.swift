@@ -285,6 +285,15 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         show(trailing, transport.trailing, enabled: transport.trailing == .skipAhead || m.hasNext)
     }
 
+    /// Whether the open card keeps its progress row's room: the page gives a length, or says it is live (#1666). A page
+    /// with no length to read gets a card without the row, not an empty band over the buttons. A call keeps its card.
+    private var hasProgressRow: Bool { model?.call != nil || model?.clock?.duration != nil }
+
+    /// The open card's height at a width: shorter by the progress row when there is none (#1666).
+    func openHeight(width: CGFloat) -> CGFloat? {
+        CGFloat(NowPlayingIsland.openLayout(width: Double(width), progressRow: hasProgressRow).height)
+    }
+
     /// The progress row from the clock, moved on to `now` (the tray ticks it while the card is open).
     func tick(now: TimeInterval) {
         switch model?.call != nil ? .hidden : NowPlayingIsland.progress(model?.clock, at: now) {
@@ -359,7 +368,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
         // The open card, top down, pinned to the card's bottom with the drawer under the buttons; laid out for
         // its width (NowPlayingIsland.openLayout): narrower than 220 pt the artwork shrinks and Picture in Picture
         // goes under close, and only under 160 pt does the title go under the artwork.
-        let fit = NowPlayingIsland.openLayout(width: Double(w))
+        let fit = NowPlayingIsland.openLayout(width: Double(w), progressRow: hasProgressRow)
         let full = CGFloat(fit.height)
         let drawer = drawerOpen ? NowPlayingIslandMetrics.tray.drawerHeight : 0
         open.frame = NSRect(x: 0, y: 0, width: w, height: full + drawer)
@@ -456,7 +465,7 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
     /// The open card's arrangement for its width: "beside" (the title beside the artwork) or "stacked", the
     /// artwork's size, and "pip-under" when Picture in Picture sits under close.
     private var layoutReadout: String {
-        let fit = NowPlayingIsland.openLayout(width: Double(bounds.width))
+        let fit = NowPlayingIsland.openLayout(width: Double(bounds.width), progressRow: hasProgressRow)
         return "\(fit.stacked ? "stacked" : "beside")/\(Int(fit.cover))\(fit.pipUnderClose ? "/pip-under" : "")"
     }
 

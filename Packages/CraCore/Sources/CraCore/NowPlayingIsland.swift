@@ -209,7 +209,12 @@ public enum NowPlayingIsland {
     static let padding: Double = 12
     static let sideButton: Double = 28, sideMargin: Double = 10, sideGap: Double = 6
 
-    public static func openLayout(width w: Double) -> OpenLayout {
+    /// The progress row's room in the open card: the bar and the times under it, down to the buttons (#1666).
+    public static let progressRowHeight: Double = 34
+
+    /// `progressRow` false: the page gives no length (`progress` is `.hidden`), so the card leaves out the row's room
+    /// and the buttons come up under the artwork and the title instead of below an empty band (GitHub #1666).
+    public static func openLayout(width w: Double, progressRow: Bool = true) -> OpenLayout {
         let wide = w >= wideWidth, stacked = w < besideWidth
         func needs(_ button: Double, _ pitch: Double, back: Bool, volume: Bool) -> Double {
             2 * sideMargin + (back ? sideButton + sideGap : 0) + (volume ? sideButton + sideGap : 0) + 2 * pitch + button
@@ -220,7 +225,8 @@ public enum NowPlayingIsland {
         let left = sideMargin + (pick.2 ? sideButton + sideGap : 0)
         let right = w - sideMargin - (pick.3 ? sideButton + sideGap : 0)
         let cover: Double = wide ? 48 : 40
-        return OpenLayout(stacked: stacked, height: wide ? 144 : stacked ? 178 : 138, cover: cover,
+        let height: Double = (wide ? 144 : stacked ? 178 : 138) - (progressRow ? 0 : progressRowHeight)
+        return OpenLayout(stacked: stacked, height: height, cover: cover,
                           textLeading: stacked ? padding : padding + cover + (wide ? padding : 10),
                           pipUnderClose: !wide && !stacked, scrubberTop: wide ? 66 : 60,
                           button: pick.0, pitch: pick.1, showsBack: pick.2, showsVolume: pick.3, transportCentre: (left + right) / 2)

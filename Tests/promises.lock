@@ -3488,6 +3488,8 @@
 #1664  Packages/CraCore/Tests/CraCoreTests/WindowFoldersTests.swift::eachWindowsFoldersAreSaved  a0e02daa0699
 #1664  Tests/Scenarios/folder-per-window.scenario  3527a443b156
 #1664  Tests/StoreTests.swift::foldersArePerWindow  a7f1d9fd55f0
+#1666  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::openCardWithoutProgressHasNoGap  a7084c466f1b
+#1666  Tests/Scenarios/player-island-no-length.scenario  5ccc5e217128
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

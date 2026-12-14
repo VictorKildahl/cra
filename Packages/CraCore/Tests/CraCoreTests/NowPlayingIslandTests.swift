@@ -161,6 +161,24 @@ import Testing
         }
     }
 
+    /// GitHub #1666: a page whose length the island can't read (its track plays from an element it never adds, as
+    /// some music sites' do) gets no progress row, and the open card left the row's room empty between the title and
+    /// the buttons. Without the row the card is that much shorter at every width, the buttons keep their place from
+    /// the bottom, and they still clear the artwork and the title. With the row nothing changes.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1666")) func openCardWithoutProgressHasNoGap() {
+        #expect(NowPlayingIsland.openLayout(width: 252, progressRow: false).height == 110)
+        for w in stride(from: 100.0, through: 400, by: 1) {
+            let with = NowPlayingIsland.openLayout(width: w), without = NowPlayingIsland.openLayout(width: w, progressRow: false)
+            #expect(NowPlayingIsland.openLayout(width: w, progressRow: true) == with)
+            #expect(without.height == with.height - NowPlayingIsland.progressRowHeight, "width \(w)")
+            let buttonsTop = without.height - 26 - without.button / 2
+            // Beside, the title is two lines from 15 pt (about 33 pt); stacked, it follows the artwork 7 pt down.
+            let above = without.stacked ? 12 + without.cover + 7 + 33 : max(12 + without.cover, 15 + 33)
+            #expect(buttonsTop >= above + 4, "width \(w)")
+            #expect(buttonsTop <= above + 12, "width \(w): a gap again")
+        }
+    }
+
     /// Ady on Discord, 30 Nov 2026: at a sidebar showing three favorites a row (a card 157–211 pt wide) the open
     /// card put the artwork above the title. Down to 160 pt it stays on the left with the title beside it, and the
     /// title keeps at least 60 pt: Picture in Picture goes under close, which ends 8 pt from the right.
