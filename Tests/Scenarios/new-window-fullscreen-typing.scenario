@@ -2,6 +2,7 @@
 # From a full-screen window, typing as soon as New Window returns must reach the new bar.
 # Waiting for the Space to finish sliding before opening it lost the start of the query.
 requires screen
+env CRA_TEST_BACKGROUND=0
 budget rss=700 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}
 cra://open?url=${PAGE}?n=first
