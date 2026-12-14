@@ -162,9 +162,16 @@ extension MainWindowController {
     /// Dia's Extensions menu. The popup hangs under the toolbar, its right edge at `buttonRightX`
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
+    /// `shownBefore`: the extension whose popup was open as the command bar came up and took its focus (#1654).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
-                            triggerFrame: NSRect? = nil) {
+                            triggerFrame: NSRect? = nil, shownBefore: String? = nil) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
+        // Its popup is open: running it again closes it, as Chrome's button does, however it was opened (#1654).
+        if ExtensionPopupToggle.closes(requested: id, shown: ExtensionPopupWindow.shownExtensionID ?? shownBefore) {
+            CraLog.note("extension \(id.prefix(8)): its popup was open, closes it")
+            ExtensionPopupWindow.closeShown()
+            return
+        }
         (NSApp.delegate as? AppDelegate)?.noteExtensionUse(profile: profileDirectoryName)
         let bar = toolbarBottomOnScreen()
         let browser = currentBrowser

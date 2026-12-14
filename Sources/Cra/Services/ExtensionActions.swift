@@ -75,7 +75,7 @@ final class ExtensionActions {
             HitchMonitor.mark("extension trigger \(extensionID)")
             _ = try await call("Extensions.triggerAction", ["id": extensionID, "targetId": tab])
             HitchMonitor.mark("extension trigger-replied \(extensionID)")
-            placePopup(appearingAfter: before, anchor: anchor, sourceHost: browser.hostWindow, own: true)
+            placePopup(appearingAfter: before, anchor: anchor, sourceHost: browser.hostWindow, own: true, extensionID: extensionID)
             return true
         } catch {
             placingOwnPopup = false
@@ -113,7 +113,8 @@ final class ExtensionActions {
     /// `own` says it is `run`'s, not `sourceHost`: on the Chromium engine a page has no Chrome window of its own, so
     /// `sourceHost` is nil there, and a popup from its button whose page loaded longer than 3 s was left unframed.
     private func placePopup(appearingAfter before: WindowSnapshot, anchor: NSPoint, sourceHost: NSWindow? = nil,
-                            own: Bool = false, target: String? = nil, startedAt: Date = Date(), shownAt: Date? = nil) {
+                            own: Bool = false, target: String? = nil, extensionID: String? = nil, startedAt: Date = Date(),
+                            shownAt: Date? = nil) {
         for w in NSApp.windows where !before.all.contains(ObjectIdentifier(w)) && w.alphaValue == 1
                                      && ExtensionPopupCandidate.mayBecomePopup(w) {
             w.alphaValue = 0
@@ -146,7 +147,7 @@ final class ExtensionActions {
                 CraLog.note("extension popup shown")
                 placingOwnPopup = false
                 if let page = target ?? ownPopupTarget { popupPageTargets.remove(page) }
-                Perf.time(.extensionPopup) { ExtensionPopupWindow.present(popup, anchor: anchor) }
+                Perf.time(.extensionPopup) { ExtensionPopupWindow.present(popup, anchor: anchor, extensionID: extensionID) }
                 revealHiddenBubbles()
                 return
             }
@@ -164,7 +165,7 @@ final class ExtensionActions {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in
             MainActor.assumeIsolated {
-                self?.placePopup(appearingAfter: before, anchor: anchor, sourceHost: sourceHost, own: own, target: target,
+                self?.placePopup(appearingAfter: before, anchor: anchor, sourceHost: sourceHost, own: own, target: target, extensionID: extensionID,
                                  startedAt: startedAt, shownAt: shownAt)
             }
         }
@@ -292,7 +293,7 @@ final class ExtensionActions {
             CraLog.note("extension popup \(id): no place to show it from")
             return
         }
-        placePopup(appearingAfter: before, anchor: anchor, target: target)
+        placePopup(appearingAfter: before, anchor: anchor, target: target, extensionID: id)
     }
 
     // MARK: Live actions (GitHub #106)

@@ -89,6 +89,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
+    /// The extension whose popup was open as the command bar came up over it, taking its focus (#1654).
+    var popupUnderCommandBar: String?
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
     var commandBarAnchor: NSRect?
     /// ⌘L opened Arc's panel over the focused page's developer bar (#663 follow-up).

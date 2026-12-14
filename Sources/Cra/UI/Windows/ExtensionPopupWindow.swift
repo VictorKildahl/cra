@@ -41,6 +41,8 @@ final class ExtensionPopupWindow: NSWindow {
     private weak var bubble: NSWindow?
     /// The top-right point (screen) the popup hangs from: right edge of its button, under the bar.
     private var anchor = NSPoint.zero
+    /// The extension whose popup this is, when Cra knows it (#1654).
+    private var extensionID: String?
     /// Where the user dragged the frame, from hanging right under the anchor.
     private var offset = NSPoint.zero
     /// The frame's top-left when a title-bar drag began, and the pointer then.
@@ -119,11 +121,12 @@ final class ExtensionPopupWindow: NSWindow {
 
     /// Wraps Chrome's popup `bubble`; `anchor` is the top-right point (screen) it hangs from
     /// (its right edge stays there as Chrome resizes the page), moved by the user's last drag.
-    static func present(_ bubble: NSWindow, anchor: NSPoint) {
+    static func present(_ bubble: NSWindow, anchor: NSPoint, extensionID: String? = nil) {
         current?.dismiss(closingBubble: false)
         let w = ExtensionPopupWindow(style: style())
         w.bubble = bubble
         w.anchor = anchor
+        w.extensionID = extensionID
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: "extensionPopupWindowTopLeft")
         if let interim = defaults.string(forKey: interimKey) {
@@ -557,6 +560,15 @@ final class ExtensionPopupWindow: NSWindow {
     static var shownTip: NSPoint? { current?.popoverTip }
     /// The point (screen) the popup on screen hangs from, nil while none is.
     static var shownAnchor: NSPoint? { current.map { $0.anchor } }
+    /// The extension whose popup is on screen, nil while none is or Cra doesn't know whose it is (#1654).
+    static var shownExtensionID: String? { current?.bubble != nil ? current?.extensionID : nil }
+    /// Closes the popup on screen, as a click elsewhere does (#1654: its extension's action run again).
+    static func closeShown() { if let w = current, w.bubble != nil { w.performClose(nil) } }
+    /// Whether `window` is the popup's (Chrome's bubble or Cra's frame), which has the keyboard while it is up.
+    static func isPopup(_ window: NSWindow?) -> Bool {
+        guard let window, let w = current, w.bubble != nil else { return false }
+        return window === w || window === w.bubble
+    }
     /// Close Tab or Close Window (⌘W, ⇧⌘W, or what they are bound to) pressed in an extension's popup closes the popup,
     /// as Arc's BrowserExtensionWindowController.closeCurrentItem: does. It closed the tab behind it (#727): Chrome's
     /// bubble has the keyboard. `window` is the window the key went to. False when it isn't a popup's.

@@ -82,6 +82,7 @@ enum ExtensionPopupWindowTests {
         // Mac, another test's pointer), its title-bar click became a drag that waited for a release forever.
         ExtensionPopupWindow.leftButtonDown = { false }
         closesOnAClickElsewhere()
+        knowsWhoseItIsAndClosesForItsAction()
         ExtensionPopupWindow.leftButtonDown = { NSEvent.pressedMouseButtons & 1 != 0 }
         await staysOpenForItsDevTools()
         await staysOpenForASheetOnIt()
@@ -563,6 +564,26 @@ enum ExtensionPopupWindowTests {
         expect(window.styleMask.contains(.titled) && window.isMovable && window.lights.count == 3
                && ExtensionPopupWindow.shownTip == nil, "switched off, the popup is Arc's titled window again (#1379)")
         window.performClose(nil)
+    }
+
+    /// #1654: the popup on screen names its extension, so its action run again closes it, and keys pressed in it reach Cra.
+    @MainActor
+    private static func knowsWhoseItIsAndClosesForItsAction() {
+        let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 314, height: 214),
+                            styleMask: [.borderless], backing: .buffered, defer: false)
+        page.isReleasedWhenClosed = false
+        ExtensionPopupWindow.present(page, anchor: NSPoint(x: -9000, y: -9000), extensionID: "toggle-ext")
+        guard let frame = page.parent as? ExtensionPopupWindow else { fatalError("Popup frame missing") }
+        page.orderFront(nil)
+        expect(ExtensionPopupWindow.shownExtensionID == "toggle-ext", "the popup on screen names its extension (#1654)")
+        expect(ExtensionPopupWindow.isPopup(page) && ExtensionPopupWindow.isPopup(frame),
+               "a key pressed in the popup's page or frame is the popup's (#1654)")
+        expect(!ExtensionPopupWindow.isPopup(nil) && !ExtensionPopupWindow.isPopup(NSWindow()),
+               "another window isn't the popup's")
+        ExtensionPopupWindow.closeShown()
+        expect(!frame.isVisible && ExtensionPopupWindow.shownExtensionID == nil && !ExtensionPopupWindow.isPopup(page),
+               "running its action again closes the popup, and none is shown after (#1654)")
+        ExtensionPopupWindow.closeShown()
     }
 
     /// A stand-in for Chrome's bubble, framed under `anchor`.
