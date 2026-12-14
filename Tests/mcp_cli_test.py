@@ -27,6 +27,12 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
             return {"protocolVersion": request["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "cra", "version": "1"}}
         if method == "tools/list":
             return {"tools": [{"name": "tabs_list", "description": "List the user's tabs. More."}]}
+        if method == "_cra/sessions":
+            return {"content": [{"type": "text", "text": json.dumps({"sessions": [{"session": "research", "state": "kept", "connections": 0}]})}], "isError": False}
+        if method == "_cra/close":
+            return {"content": [{"type": "text", "text": json.dumps({"closed": request["params"]["session"]})}], "isError": False}
+        if method == "_cra/keepalive":
+            return {"content": [{"type": "text", "text": json.dumps({"session": request["params"]["session"], "state": "kept", "graceSeconds": int(request["params"]["seconds"])})}], "isError": False}
         name, arguments = request["params"]["name"], request["params"]["arguments"]
         if name == "page_screenshot":
             return {"content": [{"type": "image", "mimeType": "image/png", "data": base64.b64encode(PNG).decode()},
@@ -158,6 +164,16 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     env_kept = subprocess.run([binary, "--cli-at", path, "tools"], capture_output=True, timeout=15, text=True,
                               env=dict(os.environ, CRA_SESSION_KEEP="300"))
     assert env_kept.returncode == 0 and seen[-1][0]["params"]["_meta"].get("craSessionKeep") == 300, seen[-1]
+
+    listed = cli("--json", "sessions")
+    assert listed.returncode == 0 and json.loads(listed.stdout)["result"]["sessions"][0]["session"] == "research", listed.stdout
+    assert seen[-1][-1]["method"] == "_cra/sessions", seen[-1]
+    kept_ctrl = cli("--json", "keepalive", "research", "120")
+    assert kept_ctrl.returncode == 0 and json.loads(kept_ctrl.stdout)["result"]["graceSeconds"] == 120, kept_ctrl.stdout
+    assert seen[-1][-1]["method"] == "_cra/keepalive", seen[-1]
+    closed = cli("--json", "close", "research")
+    assert closed.returncode == 0 and json.loads(closed.stdout)["result"]["closed"] == "research", closed.stdout
+    assert seen[-1][-1]["method"] == "_cra/close", seen[-1]
 
     # Mistakes, help, the skill and install never connect.
     sessions = len(seen)

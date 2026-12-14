@@ -16,6 +16,8 @@ public final class MCPSession {
     /// Tools the user turned off: left out of tools/list and refused by tools/call with `offReason`.
     public var disabledTools: () -> Set<String> = { [] }
     public var offReason: (String) -> String = { "\($0) is turned off in Cra." }
+    /// Private session-control RPCs (`_cra/*`), never exposed in `tools/list`.
+    public var privateControl: ((String, [String: Any], @escaping ([String: Any]) -> Void) -> Void)?
     public init() {}
 
     public func receive(_ data: Data,
@@ -121,6 +123,12 @@ public final class MCPSession {
                     return
                 }
                 perform(name, arguments) { send(MCPProtocol.result(id: id, value: $0), batch: name == "page_batch") }
+            case "_cra/sessions", "_cra/close", "_cra/keepalive":
+                guard let privateControl else {
+                    send(MCPProtocol.error(id: id, code: -32601, message: "Method not found"))
+                    return
+                }
+                privateControl(method, params) { send(MCPProtocol.result(id: id, value: $0)) }
             default:
                 send(MCPProtocol.error(id: id, code: -32601, message: "Method not found"))
             }

@@ -191,6 +191,44 @@ try:
     as_json = cli("--json", "tabs_list")
     check("--json prints one object", as_json.returncode == 0 and json.loads(as_json.stdout)["ok"] is True and isinstance(json.loads(as_json.stdout)["result"], list))
     check("tab_close of the selected tab", cli("tab_close", "tabId=" + tab).returncode == 0)
+
+    # Real-app `--keep`, `sessions`, `keepalive`, and `close` end-to-end checks.
+    ctrl_tab = value(cli("--session", "ctrl-e2e", "--keep", "12", "tab_open", "url=" + url, "windowless=true"))["tabId"]
+    listed = value(cli("--json", "sessions"))["result"]["sessions"]
+    ctrl_row = next((s for s in listed if s["session"] == "ctrl-e2e"), None)
+    check("sessions lists kept session with windowless tab",
+          ctrl_row is not None and ctrl_row["state"] == "kept" and ctrl_row["windowlessTabs"] == 1, listed)
+    import sys
+    stranger_sessions = subprocess.run([sys.executable, "-c", "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))",
+                                        exe, "--cli", "--json", "sessions"], env=env, capture_output=True, text=True, timeout=60)
+    other_listed = value(stranger_sessions)["result"]["sessions"]
+    check("sessions is owner-scoped across callers", not any(s["session"] == "ctrl-e2e" for s in other_listed), other_listed)
+    ka = value(cli("--json", "keepalive", "ctrl-e2e", "15"))["result"]
+    check("keepalive extends kept session", ka["session"] == "ctrl-e2e" and ka["state"] == "kept" and ka["graceSeconds"] >= 14, ka)
+    ka_short = value(cli("--json", "keepalive", "ctrl-e2e", "2"))["result"]
+    check("keepalive does not shorten an existing longer lease", ka_short["graceSeconds"] >= 10, ka_short)
+    def raw_ctl(method, params):
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(10)
+            sock.connect(str(profile / "mcp.sock"))
+            f = sock.makefile("r")
+            for req in [
+                {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "Cra CLI", "version": "1.0"}, "_meta": {"craSession": ""}}},
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": method, "params": params},
+            ]:
+                sock.sendall((json.dumps(req) + "\n").encode())
+            while True:
+                msg = json.loads(f.readline())
+                if msg.get("id") == 2:
+                    return msg["result"]
+    bad_null = raw_ctl("_cra/close", {"session": None})
+    bad_num = raw_ctl("_cra/keepalive", {"session": 123, "seconds": 60})
+    check("_cra/close and _cra/keepalive reject non-string session",
+          bad_null.get("isError") is True and bad_num.get("isError") is True, (bad_null, bad_num))
+    closed = value(cli("--json", "close", "ctrl-e2e"))["result"]
+    check("close ends idle kept session", closed == {"closed": "ctrl-e2e"}, closed)
+    check("closed session windowless tab is gone", cli("--session", "ctrl-e2e", "page_read", "tabId=" + ctrl_tab).returncode == 1)
 finally:
     debug("cra://debug?quit=1")
     try:

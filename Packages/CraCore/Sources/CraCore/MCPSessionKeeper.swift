@@ -63,6 +63,36 @@ public struct MCPSessionKeeper {
         }
     }
 
+    public struct SessionInfo: Equatable, Sendable {
+        public let owner: UUID
+        public let session: String
+        public let state: String
+        public let connections: Int
+        public let until: Date?
+        public let lastUsed: Date
+
+        public init(owner: UUID, session: String, state: String, connections: Int, until: Date?, lastUsed: Date) {
+            self.owner = owner
+            self.session = session
+            self.state = state
+            self.connections = connections
+            self.until = until
+            self.lastUsed = lastUsed
+        }
+    }
+
+    public enum KeepaliveResult: Equatable, Sendable {
+        case notFound
+        case open(grace: TimeInterval)
+        case kept(until: Date, leaseID: UUID)
+    }
+
+    public enum CloseControlResult: Equatable, Sendable {
+        case notFound
+        case activeConnection
+        case closed
+    }
+
     private struct KeptEntry {
         let until: Date
         let lastUsed: Date
@@ -72,6 +102,7 @@ public struct MCPSessionKeeper {
     private var owners: [SessionKey: UUID] = [:]
     private var keys: [UUID: SessionKey] = [:]
     private var connected: [UUID: Int] = [:]
+    private var lastActivity: [UUID: Date] = [:]
     private var kept: [UUID: KeptEntry] = [:]
 
     public init() {}
@@ -104,12 +135,14 @@ public struct MCPSessionKeeper {
     public mutating func join(_ owner: UUID, key: SessionKey, now: Date = Date()) -> JoinOutcome {
         guard let existing = owners[key], existing != owner else {
             if keys[owner] == nil { owners[key] = owner; keys[owner] = key }
+            lastActivity[owner] = now
             return JoinOutcome(owner: owner, expired: nil)
         }
         if connected[existing] == nil, let entry = kept[existing], now.isAtOrAfter(entry.until) {
             end(existing)
             owners[key] = owner
             keys[owner] = key
+            lastActivity[owner] = now
             return JoinOutcome(owner: owner, expired: existing)
         }
         if let count = connected[owner] {
@@ -117,6 +150,7 @@ public struct MCPSessionKeeper {
         }
         connected[existing, default: 0] += 1
         kept.removeValue(forKey: existing)
+        lastActivity[existing] = now
         return JoinOutcome(owner: existing, expired: nil)
     }
 
@@ -161,6 +195,7 @@ public struct MCPSessionKeeper {
         let until = now.addingTimeInterval(effectiveGrace)
         let leaseID = UUID()
         kept[owner] = KeptEntry(until: until, lastUsed: now, leaseID: leaseID)
+        lastActivity[owner] = now
         return CloseOutcome(closing: .keep(until: until), leaseID: leaseID, evicted: evicted)
     }
 
@@ -188,10 +223,68 @@ public struct MCPSessionKeeper {
         if let key = keys.removeValue(forKey: owner) { owners.removeValue(forKey: key) }
         kept.removeValue(forKey: owner)
         connected.removeValue(forKey: owner)
+        lastActivity.removeValue(forKey: owner)
     }
 
     public mutating func removeAll() {
-        owners.removeAll(); keys.removeAll(); connected.removeAll(); kept.removeAll()
+        owners.removeAll(); keys.removeAll(); connected.removeAll(); lastActivity.removeAll(); kept.removeAll()
+    }
+
+    public func resolveOwned(clientName: String, signer: String, launcher: String, session: String, now: Date = Date()) -> UUID? {
+        guard let key = Self.key(clientName: clientName, signer: signer, launcher: launcher, session: session),
+              let owner = owners[key] else { return nil }
+        if (connected[owner] ?? 0) > 0 { return owner }
+        if let entry = kept[owner], !now.isAtOrAfter(entry.until) { return owner }
+        return nil
+    }
+
+    public func listSessions(clientName: String, signer: String, launcher: String, now: Date = Date()) -> [SessionInfo] {
+        guard !clientName.isEmpty, !launcher.isEmpty else { return [] }
+        let caller = CallerScope(clientName: clientName, signer: signer, launcher: launcher)
+        var result: [SessionInfo] = []
+        for (owner, key) in keys where key.caller == caller {
+            let count = connected[owner] ?? 0
+            if count > 0 {
+                result.append(SessionInfo(owner: owner, session: key.session, state: "open", connections: count,
+                                          until: nil, lastUsed: lastActivity[owner] ?? now))
+            } else if let entry = kept[owner], !now.isAtOrAfter(entry.until) {
+                result.append(SessionInfo(owner: owner, session: key.session, state: "kept", connections: 0,
+                                          until: entry.until, lastUsed: entry.lastUsed))
+            }
+        }
+        return result.sorted {
+            if $0.state != $1.state { return $0.state == "open" }
+            if $0.session != $1.session { return $0.session < $1.session }
+            return $0.owner.uuidString < $1.owner.uuidString
+        }
+    }
+
+    public mutating func keepalive(_ owner: UUID, now: Date, grace: TimeInterval) -> KeepaliveResult {
+        guard keys[owner] != nil, grace.isFinite, grace > 0 else { return .notFound }
+        let effectiveGrace = min(grace, Self.maxGrace)
+        if (connected[owner] ?? 0) > 0 {
+            lastActivity[owner] = now
+            return .open(grace: effectiveGrace)
+        }
+        guard let existing = kept[owner], !now.isAtOrAfter(existing.until) else { return .notFound }
+        let proposed = now.addingTimeInterval(effectiveGrace)
+        if existing.until > proposed {
+            kept[owner] = KeptEntry(until: existing.until, lastUsed: now, leaseID: existing.leaseID)
+            lastActivity[owner] = now
+            return .kept(until: existing.until, leaseID: existing.leaseID)
+        }
+        let leaseID = UUID()
+        kept[owner] = KeptEntry(until: proposed, lastUsed: now, leaseID: leaseID)
+        lastActivity[owner] = now
+        return .kept(until: proposed, leaseID: leaseID)
+    }
+
+    public mutating func closeOwned(_ owner: UUID, now: Date = Date()) -> CloseControlResult {
+        guard keys[owner] != nil else { return .notFound }
+        if (connected[owner] ?? 0) > 0 { return .activeConnection }
+        guard let entry = kept[owner], !now.isAtOrAfter(entry.until) else { return .notFound }
+        end(owner)
+        return .closed
     }
 
     /// Whether a session is kept without a connection.

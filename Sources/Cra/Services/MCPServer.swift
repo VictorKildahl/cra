@@ -453,6 +453,17 @@ extension MCPServer {
                 return "page_evaluate is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
             }
         }
+        protocolSession.privateControl = { [weak self, weak protocolSession] method, params, completion in
+            guard let self else {
+                completion(MCPProtocol.content("Cra MCP server is unavailable.", failed: true))
+                return
+            }
+            let clientName = protocolSession?.clientName ?? ""
+            guard self.authorize(client: client, name: clientName, peer: peer, completion: {
+                completion(MCPInputOutcome.rejected($0, for: method, code: .authorization))
+            }) else { return }
+            self.handleSessionControl(method: method, params: params, clientName: clientName, peer: peer, completion: completion)
+        }
         // The connection's session; a `cra` command's initialize may swap it for the one it names (adopt below).
         let owner = Owner(keeper.open())
         connections[owner.id, default: []].insert(client)
@@ -590,23 +601,108 @@ extension MCPServer {
             sessionGraces.removeValue(forKey: owner)
             endSession(owner)
         case .keep(let until):
-            let generation = generation
-            let leaseID = outcome.leaseID
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow) + 0.05) { [weak self] in
-                guard let self, self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: Date()) else { return }
-                self.sessionGraces.removeValue(forKey: owner)
-                self.endSession(owner)
-                self.considerQuitting()
-            }
+            scheduleKeepaliveTimer(owner: owner, leaseID: outcome.leaseID, until: until)
         }
         detachPagesIfIdle()
         considerQuitting()
         close(client)
     }
 
+    private func scheduleKeepaliveTimer(owner: UUID, leaseID: UUID?, until: Date) {
+        let generation = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow) + 0.05) { [weak self] in
+            guard let self, self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: Date()) else { return }
+            self.sessionGraces.removeValue(forKey: owner)
+            self.endSession(owner)
+            self.considerQuitting()
+        }
+    }
+
     private func sessionHasRunningDownloads(_ owner: UUID) -> Bool {
         if agentTabs.contains(where: { $0.value.owner == owner && transfers[$0.key]?.hasRunningDownloads == true }) { return true }
         return (ownedTabs[owner] ?? []).contains { transfers[$0]?.hasRunningDownloads == true }
+    }
+
+    private func handleSessionControl(method: String, params: [String: Any], clientName: String, peer: MCPPeer, completion: ([String: Any]) -> Void) {
+        expireDueSessions()
+        func jsonContent(_ object: [String: Any]) -> [String: Any] {
+            let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
+            return MCPProtocol.content(String(decoding: data, as: UTF8.self), failed: false)
+        }
+        let now = Date()
+        switch method {
+        case "_cra/sessions":
+            let rows = keeper.listSessions(clientName: clientName, signer: peer.signer, launcher: peer.launcher, now: now).map { info -> [String: Any] in
+                var item: [String: Any] = [
+                    "session": info.session,
+                    "state": info.state,
+                    "connections": info.connections,
+                    "windowlessTabs": agentTabs.values.filter { $0.owner == info.owner }.count,
+                    "ownedTabs": ownedTabs[info.owner]?.count ?? 0,
+                    "runningDownloads": sessionHasRunningDownloads(info.owner)
+                ]
+                if let until = info.until { item["expiresInSeconds"] = max(0, Int(until.timeIntervalSince(now).rounded())) }
+                return item
+            }
+            completion(jsonContent(["sessions": rows]))
+        case "_cra/close":
+            guard let session = params["session"] as? String else {
+                completion(MCPProtocol.content("session must be a string (use \"\" for the default session).", failed: true))
+                return
+            }
+            let label = session.isEmpty ? "default" : session
+            guard let target = keeper.resolveOwned(clientName: clientName, signer: peer.signer, launcher: peer.launcher, session: session, now: now) else {
+                completion(MCPProtocol.content("No session '\(label)' found for this caller.", failed: true))
+                return
+            }
+            guard !sessionHasRunningDownloads(target) else {
+                completion(MCPProtocol.content("Session '\(label)' has a running download and cannot be closed.", failed: true))
+                return
+            }
+            switch keeper.closeOwned(target, now: now) {
+            case .notFound:
+                completion(MCPProtocol.content("No session '\(label)' found for this caller.", failed: true))
+            case .activeConnection:
+                completion(MCPProtocol.content("Session '\(label)' has an active connection and cannot be closed.", failed: true))
+            case .closed:
+                stoppedSessions.remove(target)
+                sessionGraces.removeValue(forKey: target)
+                endSession(target)
+                considerQuitting()
+                completion(jsonContent(["closed": session]))
+            }
+        case "_cra/keepalive":
+            guard let session = params["session"] as? String else {
+                completion(MCPProtocol.content("session must be a string (use \"\" for the default session).", failed: true))
+                return
+            }
+            let label = session.isEmpty ? "default" : session
+            guard let seconds = (params["seconds"] as? NSNumber)?.doubleValue,
+                  CFGetTypeID(params["seconds"] as CFTypeRef) != CFBooleanGetTypeID(),
+                  seconds.isFinite, seconds > 0 else {
+                completion(MCPProtocol.content("keepalive requires seconds > 0.", failed: true))
+                return
+            }
+            guard let target = keeper.resolveOwned(clientName: clientName, signer: peer.signer, launcher: peer.launcher, session: session, now: now) else {
+                completion(MCPProtocol.content("No session '\(label)' found for this caller.", failed: true))
+                return
+            }
+            switch keeper.keepalive(target, now: now, grace: seconds) {
+            case .notFound:
+                completion(MCPProtocol.content("No session '\(label)' found for this caller.", failed: true))
+            case .open(let grace):
+                let effective = max(sessionGraces[target] ?? sessionGrace, grace)
+                sessionGraces[target] = effective
+                completion(jsonContent(["session": session, "state": "open", "graceSeconds": Int(effective.rounded())]))
+            case .kept(let until, let leaseID):
+                let actual = max(0, until.timeIntervalSince(now))
+                sessionGraces[target] = max(sessionGraces[target] ?? sessionGrace, actual)
+                scheduleKeepaliveTimer(owner: target, leaseID: leaseID, until: until)
+                completion(jsonContent(["session": session, "state": "kept", "graceSeconds": Int(actual.rounded())]))
+            }
+        default:
+            completion(MCPProtocol.content("Unsupported control method \(method).", failed: true))
+        }
     }
 
     func expireDueSessions() {
