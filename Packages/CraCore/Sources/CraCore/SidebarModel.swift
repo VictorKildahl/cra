@@ -648,6 +648,10 @@ public struct AppSettings: Codable, Equatable {
     public private(set) var autoArchiveDays: Int?
     public var searchEngine: SearchEngine = .google
     public var newTabsAtTop: Bool = true
+    /// Tabs & Links ▸ New tabs ▸ "New folders at the top" (GitHub #1649), on by default as Cra always did: New Folder puts
+    /// its folder first in Pinned; off, after the last pinned tab or folder, as the reporter says Arc does
+    /// (`NewFolderPlacement`).
+    public var newFoldersAtTop: Bool = true
     /// Tabs ▸ "Show the New Tab button above tabs": the + New Tab row leads Today
     /// instead of following its last tab. On like Arc, which keeps it under the divider.
     public var newTabButtonAtTop: Bool = true
@@ -1394,6 +1398,7 @@ extension AppSettings {
         autoArchiveDays = autoArchive.longerThanArc ? autoArchive.days : nil
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? .google
         newTabsAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabsAtTop) ?? true
+        newFoldersAtTop = try c.decodeIfPresent(Bool.self, forKey: .newFoldersAtTop) ?? true
         if try c.decodeIfPresent(Bool.self, forKey: .newTabButtonDefaultMigrated) == true {
             newTabButtonAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabButtonAtTop) ?? true
         }

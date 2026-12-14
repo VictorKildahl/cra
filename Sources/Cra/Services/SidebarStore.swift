@@ -2369,6 +2369,16 @@ extension SidebarStore {
         return folder
     }
 
+    /// New Folder from the Tabs menu, its shortcut, the sidebar's + menu and a space's menu, off Open folders on cards: a
+    /// folder named New Folder in the space's Pinned, first or after its last row as Settings ▸ Tabs & Links ▸ New tabs ▸
+    /// "New folders at the top" says (`NewFolderPlacement`, GitHub #1649).
+    @discardableResult
+    func createNewFolder(inSpace space: UUID) -> SidebarItem? {
+        guard let pinned = self.space(space)?.pinnedContainerID, let count = items[pinned]?.children.count else { return nil }
+        return createFolder(named: "New Folder", in: pinned,
+                            index: NewFolderPlacement.index(pinnedCount: count, atTop: settings.newFoldersAtTop))
+    }
+
     /// The icon picked in a group's Change Icon… on Open folders on cards, in Today or Pinned (GroupIcon): a favicon cache
     /// key saved only when set, nil for its first tab's logo again. A live folder keeps its own glyph and takes none,
     /// and so does a Tidy Tabs group, whose menu has no Change Icon….

@@ -3454,6 +3454,10 @@
 #1642  Tests/Scenarios/peek-page-fullscreen.scenario  bfd26b5a5e4d
 #1645  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  ee61930d655a
 #1645  Tests/Scenarios/download-save-panel-no-flight.scenario  b5d5808cd51a
+#1649  Packages/CraCore/Tests/CraCoreTests/NewFolderPlacementTests.swift::onByDefaultKeptAndReported  27472a279e84
+#1649  Packages/CraCore/Tests/CraCoreTests/NewFolderPlacementTests.swift::topIsFirstOffIsAfterTheLastRow  d7c56336d5cd
+#1649  Tests/Scenarios/new-folder-at-end.scenario  1f0630f7582e
+#1649  Tests/StoreTests.swift::newFolderGoesWhereTheSettingSays  c6b4bc147da4
 #1654  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::runningTheOpenPopupsExtensionClosesIt  9b5a20b40603
 #1654  Tests/Scenarios/extension-popup-toggle.scenario  bdca1e8a0241
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae

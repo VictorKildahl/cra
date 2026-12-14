@@ -220,6 +220,7 @@ enum StoreTests {
             { tabsMenuCountsStopEarly() },
             { allFoldersExpanded() },
             { dropIntoFolderGoesOnTop() },
+            { newFolderGoesWhereTheSettingSays() },
             { dropOnCollapsedSpaceNamePins() },
             { revealInSidebar() },
             { oneWindowAtLaunch() },
@@ -10075,6 +10076,39 @@ enum StoreTests {
         let w = store.createTab(url: "https://example.com/w", in: sid, select: false).id
         store.dropIntoFolder([w], folder: folder.id)
         expect(children().first == w && store.isExpanded(folder.id), "an open folder takes it at the top and stays open")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1649
+    /// New Folder (the Tabs menu, its shortcut, the + menu, a space's menu) puts its folder first in Pinned, as Cra always
+    /// did; with Tabs & Links ▸ New tabs ▸ "New folders at the top" off, after the last pinned tab or folder, where the
+    /// reporter says Arc puts it (#1649). Today and the other space don't move.
+    @MainActor
+    private static func newFolderGoesWhereTheSettingSays() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Folders", emoji: "📁").id
+        let pinned = store.space(sid)!.pinnedContainerID
+        let a = store.createTab(url: "https://example.com/a", in: sid, pinned: true, select: false).id
+        let old = store.createFolder(named: "Old", in: pinned).id
+        let b = store.createTab(url: "https://example.com/b", in: sid, pinned: true, select: false).id
+        let today = store.createTab(url: "https://example.com/today", in: sid, select: false).id
+        let rows = { store.item(pinned)?.children ?? [] }
+        expect(rows() == [a, old, b], "Pinned holds a tab, a folder and a tab")
+
+        expect(store.settings.newFoldersAtTop, "on by default")
+        let first = store.createNewFolder(inSpace: sid)!.id
+        expect(rows() == [first, a, old, b], "on: the new folder leads Pinned (#1649)")
+        expect(store.item(first)?.title == "New Folder" && store.isExpanded(first), "named New Folder and open, for its name")
+
+        store.settings.newFoldersAtTop = false
+        let last = store.createNewFolder(inSpace: sid)!.id
+        expect(rows() == [first, a, old, b, last], "off: it goes after the last pinned tab or folder (#1649)")
+        expect(!store.isPinned(today) && !rows().contains(today), "the Today tab stays in Today")
+
+        let empty = store.createSpace(title: "Empty", emoji: "🫙").id
+        let alone = store.createNewFolder(inSpace: empty)!.id
+        expect(store.item(store.space(empty)!.pinnedContainerID)?.children == [alone], "an empty Pinned takes it either way")
+        expect(store.createNewFolder(inSpace: UUID()) == nil, "no folder for a space that isn't there")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
