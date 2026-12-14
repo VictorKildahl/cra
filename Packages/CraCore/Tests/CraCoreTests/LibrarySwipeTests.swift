@@ -17,22 +17,18 @@ struct LibrarySwipeTests {
         #expect(abs(remaining - test[1]) < 0.001)
         #expect(abs(width - test[2]) < 0.001)
     }
-    @Test func dockedWindowControlsFollowTheVisibleRow() {
-        func lights(_ reveal: CGFloat, _ side: SidebarSide = .left) -> (offset: CGFloat, opacity: CGFloat) {
-            LibrarySwipe.dockedWindowControls(reveal: reveal, base: 328, library: 417, side: side, windowWidth: 1280)
+    @Test func theTwoTitleRowsFollowTheirOwnPagesReversibly() {
+        let base: CGFloat = 328, library: CGFloat = 417
+        for r: CGFloat in [0, 0.12, 0.35, 0.57, 0.35, 0.12, 0] {
+            #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == LibrarySwipe.contentAlpha(reveal: r))
+
         }
-        #expect(lights(0).offset == 0)
-        #expect(lights(0).opacity == 1)
-        #expect(lights(0.35).offset > 0)
-        #expect(lights(0.35).opacity == LibrarySwipe.contentAlpha(reveal: 0.35))
-        #expect(lights(0.65).offset < -100)
-        #expect(lights(0.9).offset < 0)
-        #expect(lights(1).offset == 0)
-        #expect(lights(1).opacity == 1)
-        #expect(lights(0, .right).offset == 952)
-        #expect(lights(0.65, .right).opacity == 0)
-        #expect(lights(1, .right).offset == 863)
-        #expect(lights(1, .right).opacity == 1)
+        for r: CGFloat in [0.58, 0.8, 0.95, 1, 1.05, 0.95, 0.8] {
+            #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == nil)
+            let dots = LibrarySwipe.dockedWindowControls(reveal: r, base: base, library: library,
+                                                         side: .left, windowWidth: 1280)
+            #expect(dots.offset == LibrarySwipe.libraryX(reveal: r, base: base, library: library))
+        }
     }
 
     @Test func windowControlsLeaveWithTheLibraryWhenTheSidebarIsHidden() {
