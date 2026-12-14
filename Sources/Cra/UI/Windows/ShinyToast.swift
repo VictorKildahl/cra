@@ -625,7 +625,7 @@ final class ShinyToast {
 
     static func colors(_ tones: ToastTones) -> Colors {
         func color(_ c: RGB, _ alpha: Double = 1) -> NSColor { NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: alpha) }
-        return (color(tones.fill, ToastTones.fillOpacity), color(tones.sheen, tones.sheenTop), color(tones.sheen, tones.sheenBottom),
+        return (color(tones.layer.color, tones.layer.opacity), color(tones.sheen, tones.sheenTop), color(tones.sheen, tones.sheenBottom),
                 color(.black, ToastTones.outlineOpacity), color(tones.text))
     }
 }

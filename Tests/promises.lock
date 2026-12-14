@@ -3346,10 +3346,11 @@
 #1528  Tests/FloatingSidebarTests.swift::theDocksBarDoesNotCoverTheEdge  d065d02924d2
 #1530  Tests/BrowserManagerLifecycleTests.swift::openedPageKeptCase  c098e814308f
 #1530  Tests/Scenarios/window-open-keeps-opener.scenario  679f0520a2ed
-#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aDarkGreyThemesToastIsDarkerThanThePage  999b67bbf4af
-#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aLightGradientsToastIsItsColoursAverage  fb490a1bd33c
-#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::darkBelowAP3BrightnessOf045  78a4bad587ad
-#1531  Tests/ShinyToastTests.swift::aDarkGreyThemesToastIsArcs  27b2d75c7cec
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aBlueThemesToastIsDarkNavy  7be6c168583c
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aDarkGreyThemesToastIsDarkerThanThePage  72d076bb7c3b
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::aLightThemeTakesAWhiteSheenAndBlackText  cb4519a138e4
+#1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::theDefaultDarkThemesToastIsDeepPurple  b7739f4ecbf7
+#1531  Tests/ShinyToastTests.swift::aDarkGreyThemesToastIsArcs  7c9c99c3ff94
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabLoadsInItsContainerWhileTheContainerIsThere  8721764b2f72

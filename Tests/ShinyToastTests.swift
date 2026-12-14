@@ -68,8 +68,8 @@ enum ShinyToastTests {
     }
 
     // promise: #1531
-    /// The reporter's #1A1A1A theme (#1531): Arc 1.177's toast, not 1.171's. The pill is the theme's colour at 80 % (the
-    /// page shows through), a black sheen from 20 % at the top to 40 % at the bottom, a one-pixel black outline at 30 %,
+    /// The reporter's #1A1A1A theme (#1531): Arc 1.177's toast, not 1.171's. The pill is Arc's colour for the theme at 80 % over
+    /// white at 30 % (the page shows through, lightened), a black sheen from 20 % at the top to 40 % at the bottom, a one-pixel black outline at 30 %,
     /// 12 pt continuous corners and semibold white text. Cra's was an opaque grey of 118 → 99 with 10 pt corners and
     /// medium text, far lighter than the window.
     @MainActor
@@ -82,7 +82,12 @@ enum ShinyToastTests {
             guard let c = c.flatMap({ NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }) else { return [] }
             return [c.redComponent, c.greenComponent, c.blueComponent, c.alphaComponent].map { Int(($0 * 255).rounded()) }
         }
-        expect(rgba(pill.backgroundColor) == [26, 26, 26, 204], "the fill is #1A1A1A at 80 % (\(rgba(pill.backgroundColor)))")
+        // Arc's fill, #1A1A1A moved to 13 at 80 % over white at 30 %, as one layer: 30 at 86 %. Over a page of 65 under the
+        // sheen's 20 % that reads 28 at the top, as offline Arc 1.177 did.
+        let fill = rgba(pill.backgroundColor)
+        expect(fill == [30, 30, 30, 219], "the fill is Arc's, 30 at 86 % (\(fill))")
+        let top = fill.count == 4 ? (65 * (255 - Double(fill[3])) / 255 + Double(fill[0]) * Double(fill[3]) / 255) * 0.8 : 0
+        expect(abs(top - 28) <= 2, "over a page of 65 its top reads Arc's 28 (\(top))")
         let sheen = (pill.colors as? [CGColor] ?? []).map(rgba)
         // A layer's y runs up: the bottom's colour comes first.
         expect(sheen == [[0, 0, 0, 102], [0, 0, 0, 51]], "a black sheen from 20 % at the top to 40 % at the bottom (\(sheen))")

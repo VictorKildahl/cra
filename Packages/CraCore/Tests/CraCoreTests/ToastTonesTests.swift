@@ -1,46 +1,68 @@
 import CraCore
 import Testing
 
-/// Arc 1.177's toast colours (Toasts.ShinyToastView, read from its binary): the theme's colours averaged at 80 % over
-/// the page, a black or white sheen, white text on a dark toast.
+/// Arc 1.177's toast colours (Toasts.ShinyToastView): read from its binary, then measured offline in Arc 1.177 on a fake
+/// home, one launch per theme, Edit ▸ Copy URL's toast captured by window id (14 Dec 2026).
 struct ToastTonesTests {
-    private func byte(_ v: Double) -> Int { Int((v * 255).rounded()) }
+    private func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
+    private func page(_ r: Int, _ g: Int, _ b: Int) -> RGB { RGB(Double(r) / 255, Double(g) / 255, Double(b) / 255) }
 
-    /// The reporter's theme, #1A1A1A, from the swatch next to black in both browsers. Arc's capture (#1531): the pill
-    /// reads 24 at its top and 18.5 at its bottom over a page of 31, darker than the page. Cra's read 118 to 99.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
-    func aDarkGreyThemesToastIsDarkerThanThePage() {
-        let tones = ToastTones(colors: ["#1A1A1A", "#1A1A1A"])
-        #expect(tones.dark)
-        #expect(tones.text == .white)
-        #expect(byte(tones.fill.r) == 26 && byte(tones.fill.g) == 26 && byte(tones.fill.b) == 26)
-        let page = RGB(31 / 255, 31 / 255, 31 / 255)
-        let top = byte(tones.shown(over: page, at: 0).r), bottom = byte(tones.shown(over: page, at: 1).r)
-        #expect(top < 31 && bottom < top, "darker than the page, and darker still at the bottom (\(top) → \(bottom))")
-        #expect(abs(top - 24) <= 3 && abs(bottom - 18) <= 3, "Arc's 24 → 18.5 (Cra \(top) → \(bottom))")
+    /// Whether the toast over `page` reads Arc's top and bottom, each channel within 3/255.
+    private func readsArcs(_ tones: ToastTones, over page: RGB, top: [Int], bottom: [Int]) -> Bool {
+        zip(bytes(tones.shown(over: page, at: 0)), top).allSatisfy { abs($0 - $1) <= 3 }
+            && zip(bytes(tones.shown(over: page, at: 1)), bottom).allSatisfy { abs($0 - $1) <= 3 }
     }
 
-    /// A two-colour gradient: the fill is the colours' average, not either one, and a light average takes a white
-    /// sheen (40 % at the top, 20 % at the bottom) and black text.
+    /// The reporter's theme, #1A1A1A. Arc's pill is darker than the page: 24 → 18.5 over 31 in the reporter's capture,
+    /// 28 → 22 over 65 offline. Cra's read 118 → 99.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
-    func aLightGradientsToastIsItsColoursAverage() {
+    func aDarkGreyThemesToastIsDarkerThanThePage() {
+        let tones = ToastTones(colors: ["#1A1A1A"])
+        #expect(tones.dark)
+        #expect(tones.text == .white)
+        #expect(bytes(tones.fill) == [13, 13, 13], "Arc takes 0.05 off a dark grey's lightness")
+        #expect(readsArcs(tones, over: page(31, 31, 31), top: [24, 24, 24], bottom: [18, 18, 18]),
+                "\(bytes(tones.shown(over: page(31, 31, 31), at: 0))) → \(bytes(tones.shown(over: page(31, 31, 31), at: 1)))")
+        #expect(readsArcs(tones, over: page(65, 65, 65), top: [28, 28, 28], bottom: [22, 22, 22]))
+    }
+
+    /// Arc's default theme in dark mode, #010220 / #1A001F at 0.8: nearly black in the window, a deep purple toast,
+    /// 47/21/88 → 35/17/67 over its page of 65/57/75. The colours' plain average came out nearly black.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    func theDefaultDarkThemesToastIsDeepPurple() {
+        let tones = ToastTones(colors: ["#010220", "#1A001F"])
+        #expect(tones.dark)
+        #expect(readsArcs(tones, over: page(65, 57, 75), top: [47, 21, 88], bottom: [35, 17, 67]),
+                "\(bytes(tones.shown(over: page(65, 57, 75), at: 0))) → \(bytes(tones.shown(over: page(65, 57, 75), at: 1)))")
+    }
+
+    /// A mid blue pair, #1E3A8A / #3B2A7A: a dark navy toast with white text, 39/41/106 → 30/32/81 over 85/85/131. A
+    /// brightness rule on the plain average called it light, with black text.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    func aBlueThemesToastIsDarkNavy() {
+        let tones = ToastTones(colors: ["#1E3A8A", "#3B2A7A"])
+        #expect(tones.dark)
+        #expect(tones.text == .white)
+        #expect(readsArcs(tones, over: page(85, 85, 131), top: [39, 41, 106], bottom: [30, 32, 81]),
+                "\(bytes(tones.shown(over: page(85, 85, 131), at: 0))) → \(bytes(tones.shown(over: page(85, 85, 131), at: 1)))")
+    }
+
+    /// A light gradient takes a white sheen (40 % at the top, 20 % at the bottom) and black text.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
+    func aLightThemeTakesAWhiteSheenAndBlackText() {
         let tones = ToastTones(colors: ["#F8D558", "#A4F454"])
         #expect(!tones.dark)
         #expect(tones.text == .black)
         #expect(tones.sheen == .white && tones.sheenTop == 0.4 && tones.sheenBottom == 0.2)
-        #expect(byte(tones.fill.r) == 206 && byte(tones.fill.g) == 229 && byte(tones.fill.b) == 86)
     }
 
-    /// Dark below a Display P3 brightness of 0.45, the way Arc splits them; a black sheen from 20 % to 40 %.
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1531"))
-    func darkBelowAP3BrightnessOf045() {
-        let dark = ToastTones(colors: ["#707070"]), light = ToastTones(colors: ["#747474"])
-        #expect(dark.dark && !light.dark, "0x70 is 0.439, 0x74 is 0.455")
-        #expect(dark.sheen == .black && dark.sheenTop == 0.2 && dark.sheenBottom == 0.4)
-        // A saturated blue is brighter in sRGB's terms than in P3's: #0000F0 is 0.94 in sRGB, under that in P3, still light.
-        #expect(!ToastTones(colors: ["#0000F0"]).dark)
-        // #600000: sRGB brightness 0.376, P3 0.35: dark.
-        #expect(ToastTones(colors: ["#600000"]).dark)
+    /// The fill and the white under it drawn as one layer show the same as the two.
+    @Test func theOneLayerShowsWhatTheTwoDo() {
+        let tones = ToastTones(colors: ["#3B2A7A"]), p = page(200, 120, 40)
+        let (c, a) = tones.layer
+        let one = RGB(p.r + (c.r - p.r) * a, p.g + (c.g - p.g) * a, p.b + (c.b - p.b) * a)
+        let two = p.mixed(with: .white, ToastTones.underlay).mixed(with: tones.fill, ToastTones.fillOpacity)
+        #expect(abs(one.r - two.r) < 1e-9 && abs(one.g - two.g) < 1e-9 && abs(one.b - two.b) < 1e-9)
     }
 
     /// A theme with no colours takes Arc's fallback, grey at 0.5, a light toast.
