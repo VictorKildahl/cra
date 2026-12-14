@@ -28,6 +28,34 @@ enum WindowColourProbe {
         return String(format: "%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent))
     }
 
+    /// The pixel in the middle of `window`'s own picture, alone (nothing behind it), "RRGGBBAA": AA 00 where the window
+    /// draws nothing, as a see-through title bar does (#1651). nil while the window server has no picture of it.
+    static func ownPixel(_ window: NSWindow) -> String? {
+        guard let capture else { return nil }
+        // CGRectNull: the window's own bounds, wherever it is, even slid up above the screen.
+        guard let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
+              image.width > 0, image.height > 0 else { return nil }
+        let rep = NSBitmapImageRep(cgImage: image)
+        guard let pixel = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2)?.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
+        return String(format: "%02X%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent),
+                      byte(pixel.alphaComponent))
+    }
+
+    /// What the screen shows at the middle of `window` (it and Cra's windows under it, composited), "RRGGBB": over a
+    /// page in a known colour, a see-through title bar shows that colour, a solid one doesn't (#1651).
+    static func shownPixel(middleOf window: NSWindow) -> String? {
+        guard let capture else { return nil }
+        let top = NSScreen.screens.first?.frame.maxY ?? 0
+        let f = window.frame
+        let rect = CGRect(x: f.midX.rounded(.down), y: (top - f.midY).rounded(.down), width: 1, height: 1)
+        // kCGWindowListOptionOnScreenBelowWindow | kCGWindowListOptionIncludingWindow
+        guard let image = capture(rect, 1 << 2 | 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue(),
+              let pixel = NSBitmapImageRep(cgImage: image).colorAt(x: 0, y: 0)?.usingColorSpace(.sRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((v * 255).rounded()) }
+        return String(format: "%02X%02X%02X", byte(pixel.redComponent), byte(pixel.greenComponent), byte(pixel.blueComponent))
+    }
+
     /// Samples `view()` every display frame for `seconds` (waiting for it to exist), then hands back the runs.
     static func record(seconds: Double, view: @escaping @MainActor () -> NSView?, done: @escaping @MainActor (String) -> Void) {
         recordRuns(seconds: seconds, view: view) { runs in

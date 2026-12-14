@@ -1679,6 +1679,22 @@ extension FloatingSidebarTests {
         }
         expect(CraLog.notes.contains(where: { $0.hasPrefix(line + "fail") }),
                "a stationary or unavailable window sample must never pass as a crossfade")
+
+        // #1651's bar readout: a window's own middle pixel with its alpha, and what the screen shows there. Off every
+        // display, so nothing appears while the harness runs.
+        let probe = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 40, height: 40), styleMask: .borderless,
+                             backing: .buffered, defer: false)
+        probe.isReleasedWhenClosed = false
+        probe.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+        probe.orderFrontRegardless()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
+        let own = WindowColourProbe.ownPixel(probe)
+        // Red through the display's profile (F14B2D here, as the scenario's red page reads), opaque.
+        expect(own == nil || own!.range(of: "^(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]FF$", options: .regularExpression) != nil,
+               "a window's own pixel is its opaque red fill, alpha included (got \(own ?? "nil"))")
+        let shown = WindowColourProbe.shownPixel(middleOf: probe)
+        expect(shown == nil || shown?.count == 6, "the screen's pixel there is RRGGBB (got \(shown ?? "nil"))")
+        probe.orderOut(nil)
     }
 }
 

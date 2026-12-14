@@ -84,6 +84,8 @@
 #   click page-top double       the same 5 pt into the focused page's top (#685)
 #   click page-top move         the pointer only moves there: off the sidebar wherever the hand left it, for a scenario
 #                               about what the pointer outside it does (#531)
+#   click screen-top move       the pointer only moves to the middle of the top edge of the key window's screen, where
+#                               macOS slides a full-screen window's title bar down (#1651)
 #   click toolbar-button <key>  a real click the same way on the focused page's toolbar button <key>, e.g. captureWindow (#1295)
 #   click sidebar-empty         a real click the same way on the docked sidebar's empty space, under its rows (#722)
 #   click sidebar-sliders       a real click the same way on the sidebar address field's Site Control Center button (#1514)
@@ -859,6 +861,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         little-puzzle) ask="littlePuzzle=point"; mark="little puzzle point:" ;;
         toolbar-empty) ask="toolbarDoubleClick=point"; mark="toolbar empty point:" ;;
         page-top) ask="pageTop=point"; mark="page top point:" ;;
+        screen-top) ask="screenTop=point"; mark="screen top point:" ;;
         sidebar-empty) ask="sidebarEmpty=point"; mark="sidebar empty point:" ;;
         sidebar-sliders) ask="sidebarSliders=point"; mark="sidebar sliders point:" ;;
         pane) ask="paneMiddle=${3:-}"; mark="pane middle point:" ;;
@@ -870,7 +873,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         *) problem "click: unknown target ${2:-}"; continue ;;
       esac
       count=1; [ "${3:-}" = "double" ] && count=2
-      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top) [ "${3:-}" = "move" ] && count=0 ;; esac
+      case "${2:-}" in row|member-card) [ "${4:-}" = "move" ] && count=0 ;; page-top|screen-top) [ "${3:-}" = "move" ] && count=0 ;; esac
       helper click click-build.log "$ROOT/scripts/hid-click/click.m" clang -fobjc-arc -framework AppKit
       [ -x "$OUT/click" ] || { problem "the click helper did not build (click-build.log)"; continue; }
       seen=$(cat "$DATA"/cra*.log 2>/dev/null | grep -c "$mark")
@@ -882,7 +885,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
         sleep 0.2
       done
       case "$xy" in
-        [0-9]*" "[0-9]*)
+        [0-9-]*" "[0-9-]*)
           read -r -a coordinates <<< "$xy"
           out=$("$OUT/click" "$PID" "${coordinates[@]}" "$count") || problem "click $2: $out"
           echo "  $out" ;;

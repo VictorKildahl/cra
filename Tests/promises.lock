@@ -3152,7 +3152,7 @@
 #1420  Tests/FloatingSidebarTests.swift::mixedGroundFinishesAndCancels  a12f33a93333
 #1420  Tests/FloatingSidebarTests.swift::nativeLightMaterialSurvivesSpaceSwipe  0ffed78f4c72
 #1420  Tests/FloatingSidebarTests.swift::sharedGroundFollowsAndSettles  4982caa7143b
-#1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  33a0b2e800af
+#1420  Tests/FloatingSidebarTests.swift::tintHandoffAndColourProbe  5e4c2eae6deb
 #1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  923e1f2ced80
 #1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  d0ebbcc4e045
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
@@ -3315,7 +3315,7 @@
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::arcsAnalyticsKeysGoToo  260c4dc8d3e3
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
-#1518  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
+#1518  Tests/Scenarios/fullscreen-video-own-space.scenario  48a786c792a2
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
 #1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSheetOnItsWindowKeepsIt  539af67d9f4a
@@ -3378,7 +3378,7 @@
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd
-#1538  Tests/Scenarios/fullscreen-video-own-space.scenario  b48a3d600d64
+#1538  Tests/Scenarios/fullscreen-video-own-space.scenario  48a786c792a2
 #1539  Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::optionSeparatesPane  63a05a4324bd
 #1539  Tests/Scenarios/split-pane-option-separate.scenario  becc7a949a78
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
@@ -3476,6 +3476,9 @@
 #1649  Tests/Scenarios/new-folder-at-top-setting.scenario  ea5437739caa
 #1649  Tests/Scenarios/new-folder-end-of-pinned.scenario  d9bd2f6fd180
 #1649  Tests/StoreTests.swift::newFolderGoesToTheEndOfPinned  d2634eb90664
+#1651  Packages/CraCore/Tests/CraCoreTests/FullScreenTitleBarTests.swift::aPageInItsOwnFullScreenGetsASolidBar  e5828a69a12f
+#1651  Tests/Scenarios/fullscreen-video-own-space.scenario  48a786c792a2
+#1651  Tests/Scenarios/fullscreen-video-title-bar.scenario  6af72096f86b
 #1654  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::runningTheOpenPopupsExtensionClosesIt  9b5a20b40603
 #1654  Tests/Scenarios/extension-popup-toggle.scenario  bdca1e8a0241
 #1657  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::everyClickOnTheIslandStaysOnIt  060bd2597c2f

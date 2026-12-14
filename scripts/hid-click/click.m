@@ -4,6 +4,7 @@
 //                         2 pt steps at 60 Hz, held, let go, as a hand drags a sidebar row (#831); both points must be <pid>'s
 //   click <pid> <x> <y> [n]   top-left screen points, n clicks (2 a double click, as a mouse sends it: click states 1
 //                         then 2 at the system's pace; 0 only moves the pointer there, #743); clicks only when the window in front at that point is <pid>'s
+//                         (a move alone may also go where no window is, #1651)
 //                         (the Dock's and Notification Centre's full-screen layers aside), so it never lands in
 //                         another app; prints "clicked <x> <y>", or what is there instead and exits 3
 // Built by scripts/scenario.sh's `click` lines.
@@ -35,7 +36,10 @@ int main(int argc, const char* argv[]) {
     CGPoint p = CGPointMake(atof(argv[2]), atof(argv[3]));
     pid_t pid;
     NSString* owner = OwnerAt(p, &pid);
-    if (pid != want) { printf("not clicked: %s (pid %d) is in front at %.0f %.0f\n", owner.UTF8String, pid, p.x, p.y); return 3; }
+    // A move alone (0 clicks) may also go where no window is: the top edge of a notched screen, above a full-screen
+    // window, is nobody's, and that is where macOS slides the window's title bar down (#1651).
+    bool moveOnly = argc == 5 && atoi(argv[4]) == 0;
+    if (pid != want && !(moveOnly && pid == 0)) { printf("not clicked: %s (pid %d) is in front at %.0f %.0f\n", owner.UTF8String, pid, p.x, p.y); return 3; }
     if (argc > 6 && strcmp(argv[4], "drag") == 0) {
       CGPoint q = CGPointMake(atof(argv[5]), atof(argv[6]));
       owner = OwnerAt(q, &pid);

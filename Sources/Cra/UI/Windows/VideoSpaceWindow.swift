@@ -100,11 +100,20 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
 
     func windowWillEnterFullScreen(_ notification: Notification) { entering = true }
 
+    /// Clear again before the window shrinks out, so no grey strip rides its top.
+    func windowWillExitFullScreen(_ notification: Notification) { updateTitleBarFill(windowFullScreen: false) }
+
+    private func updateTitleBarFill(windowFullScreen: Bool) {
+        window.titlebarAppearsTransparent = FullScreenTitleBar.transparent(windowFullScreen: windowFullScreen, pageFullscreen: true)
+    }
+
     func windowDidEnterFullScreen(_ notification: Notification) {
         entering = false
         // The page went home while the window was on its way in: now it can come out.
         if closing { window.toggleFullScreen(nil); return }
         CraLog.note("video space: full screen")
+        // The bar macOS slides down at the top gets its fill: the video showed behind the lights (#1651).
+        updateTitleBarFill(windowFullScreen: true)
         focusPage()
         // Arc's "To exit full screen, press ⎋.", as when a page takes the browser window full screen.
         if let text = ExclusiveAccessNotice.pageFullscreenToast(.enter)?.text {
@@ -122,6 +131,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     /// macOS kept the window in full screen: it closes from there rather than stay, empty, on its Space.
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         CraLog.note("video space: leaving full screen failed")
+        updateTitleBarFill(windowFullScreen: true)
         if closing { window.close() }
     }
 

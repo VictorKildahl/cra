@@ -223,6 +223,15 @@ extension AppDelegate {
             CraLog.note("pane middle point: \(Int(onScreen.x)) \(Int(top - onScreen.y))")
             return true
         }
+        // screenTop=point: the top edge of the key window's screen, in its middle, where a resting pointer makes macOS slide
+        // a full-screen window's title bar down (#1651): "screen top point: <x> <y>", top-left screen points.
+        if dict["screenTop"] == "point" {
+            guard let screen = (NSApp.keyWindow ?? main.window)?.screen, let top = NSScreen.screens.first?.frame.maxY else {
+                CraLog.note("screen top point: none"); return true
+            }
+            CraLog.note("screen top point: \(Int(screen.frame.midX)) \(Int(top - screen.frame.maxY))")
+            return true
+        }
         if dict["pageTop"] == "point" {
             guard let card = main.shell.focusedCard, let w = main.window, let top = NSScreen.screens.first?.frame.maxY else {
                 CraLog.note("page top point: none"); return true
@@ -676,7 +685,7 @@ extension AppDelegate {
                     + "layout=\(flag(m.shell.windowFullscreen)) sidebarUI=\(flag(m.sidebarUI.windowFullscreen)) "
                     + "lightsHidden=\(flag((w as? CraWindow)?.trafficLightsHidden ?? false)) lights=\(lights(w)) "
                     + "movable=\(flag(w.isMovable)) backgroundMovable=\(flag(w.isMovableByWindowBackground)) "
-                    + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
+                    + "lightsIn=\(lightsPlace(w)) bar=\(w.styleMask.contains(.fullScreen) ? MainWindowController.fullScreenTitleBarReadout(w).replacingOccurrences(of: " ", with: "_") : "-") barFill=\(MainWindowController.fullScreenTitleBarFill(w).replacingOccurrences(of: " ", with: "_")) card=\(m.shell.cardReadout) sidebar=\(m.shell.sidebarReadout) "
                     + "floating=\(m.floatingSidebar?.edgeReadout ?? "-") shadow=\(m.floatingSidebar?.shadowReadout ?? "-") "
                     + "onTop=\(flag(m.staysOnTop)) sheet=\(flag(w.attachedSheet != nil)) \(m.shell.loadingReadout) \(m.pageCornerReadout) "
                     + "frameAdjust=\(CraWindow.frameAdjustment)")

@@ -103,7 +103,7 @@ extension MainWindowController {
     /// `cra://debug?videoSpace=<label>`: the window's video Spaces, for the scenario.
     func videoSpaceReadout() -> String {
         let spaces = videoSpaceWindows.values.map { s in
-            "\(s.tabID.uuidString.prefix(8)) fullscreen=\(s.window.styleMask.contains(.fullScreen) ? 1 : 0) key=\(s.window.isKeyWindow ? 1 : 0) page=\(s.holdsPage ? 1 : 0)"
+            "\(s.tabID.uuidString.prefix(8)) fullscreen=\(s.window.styleMask.contains(.fullScreen) ? 1 : 0) key=\(s.window.isKeyWindow ? 1 : 0) page=\(s.holdsPage ? 1 : 0) barFill=\(Self.fullScreenTitleBarFill(s.window).replacingOccurrences(of: " ", with: "_"))"
         }
         let standIns = shell.paneCards.filter { $0.videoAway != nil }.count
         return "spaces=\(videoSpaceWindows.count) standIns=\(standIns) window fullscreen=\(window?.styleMask.contains(.fullScreen) == true ? 1 : 0)"

@@ -150,6 +150,7 @@ extension MainWindowController {
         CraLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
         fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
+        updateTitleBarFill()
         (window as? CraWindow)?.fullScreenWillExit()
         refreshShadow()
     }
@@ -176,6 +177,7 @@ extension MainWindowController {
         // Remembered for the next launch (#426), unless a page's video took the window there.
         if !pageFullscreenWindow.enteredForPage { store.updateWindow(windowID) { $0.fullScreen = true } }
         fullScreenTransitioning = false
+        updateTitleBarFill()
         windowFullscreenEscape.reset()
         let restored = restoringFullScreen
         restoringFullScreen = false
@@ -211,6 +213,7 @@ extension MainWindowController {
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         CraLog.note("full screen: failed to leave")
         fullScreenTransitioning = false
+        updateTitleBarFill()
         refreshShadow()
         updateFullscreenLayout(.didFailToExit)
         (self.window as? CraWindow)?.fullScreenChanged()
@@ -231,6 +234,7 @@ extension MainWindowController {
         if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
         contentFullscreenTab = nil
         if shell.contentFullscreen { shell.contentFullscreen = false }
+        updateTitleBarFill()
         floatingSidebar?.sidebarVisibilityChanged()
         floatingSidebar?.windowFullScreenChanged()
         pageFullscreenWindow.windowLeftFullScreen()
@@ -250,6 +254,25 @@ extension MainWindowController {
         let top = (window.screen ?? NSScreen.main)?.frame.maxY ?? .greatestFiniteMagnitude
         let pointerAtTop = NSEvent.mouseLocation.y >= top - bar.frame.height - 40
         return pointerAtTop ? "shown, pointer at the top" : "shown, pointer below"
+    }
+
+    /// What the title bar that slides down in full screen draws behind the lights: "solid" (macOS's own fill), "clear"
+    /// (what is under it shows through, #1651), or "-" out of full screen; then the middle pixel of the bar's own
+    /// window, "RRGGBBAA" (AA 00 where it draws nothing).
+    static func fullScreenTitleBarFill(_ window: NSWindow) -> String {
+        guard window.styleMask.contains(.fullScreen) else { return "-" }
+        guard let bar = window.standardWindowButton(.closeButton)?.window, bar !== window else { return "none" }
+        return (window.titlebarAppearsTransparent ? "clear" : "solid") + " pixel=" + (WindowColourProbe.ownPixel(bar) ?? "-")
+            + " shown=" + (bar.isVisible ? WindowColourProbe.shownPixel(middleOf: bar) ?? "-" : "-")
+    }
+
+    /// The bar that slides down in full screen: solid over a page in its own full screen, clear over Cra's own top (#1651).
+    func updateTitleBarFill() {
+        guard let window else { return }
+        let transparent = FullScreenTitleBar.transparent(
+            windowFullScreen: window.styleMask.contains(.fullScreen) && !fullScreenTransitioning,
+            pageFullscreen: shell.contentFullscreen)
+        if window.titlebarAppearsTransparent != transparent { window.titlebarAppearsTransparent = transparent }
     }
 
     private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
