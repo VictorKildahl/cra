@@ -20,13 +20,14 @@ public enum LinkTabPlacement {
     /// The slot below `source` for a tab a link in it opened, or nil when the tab goes where new tabs
     /// go (`newTabsAtTop`). A live folder fills itself. A pinned tab's or a favorite's links open in
     /// Today, the space's (`today`): the first where new tabs go, each later one after its list there
-    /// (`listEnd`), as Arc 1.177.0 lines them up. Without `today` they all go where new tabs go.
+    /// while that list is still where new tabs go (`listWhereNewTabsGo`), as Arc 1.177.0 lines them up.
+    /// Without `today` they all go where new tabs go.
     ///
     /// A tab in a split gets the slot below the split, never a pane of it. With `afterEarlierLinks` the
     /// slot goes after `source`'s list (`afterList`), so its ⌘-clicks read in the order they were clicked
     /// and each tab's links line up below it, as in Arc and Dia; without it each new tab goes straight
     /// under `source`.
-    public static func belowSource(_ source: UUID, afterEarlierLinks: Bool, today: UUID? = nil,
+    public static func belowSource(_ source: UUID, afterEarlierLinks: Bool, today: UUID? = nil, newTabsAtTop: Bool = true,
                                    item: (UUID) -> SidebarItem?) -> Slot? {
         guard let tab = item(source), tab.isTab else { return nil }
         var anchor = tab
@@ -39,8 +40,8 @@ public enum LinkTabPlacement {
             if c.isLiveFolder { return nil }
             if let kind = c.container {
                 guard case .today = kind else {
-                    guard afterEarlierLinks, let today,
-                          let index = listEnd(of: listRoots(of: anchor), in: today, item: item) else { return nil }
+                    guard afterEarlierLinks, let today, let index = listWhereNewTabsGo(
+                        of: listRoots(of: anchor), in: today, atTop: newTabsAtTop, item: item) else { return nil }
                     return Slot(parent: today, index: index)
                 }
                 break
@@ -73,8 +74,8 @@ public enum LinkTabPlacement {
     /// Where the next link of `roots`, a pinned tab or a favorite (or a split's panes there), goes among `container`'s
     /// children: after the list of the newest row there that one of `roots` opened, so its later links line up as a Today
     /// tab's do. Nil when they opened none there: the first link goes where new tabs go. Newest by `createdAt`, the lower
-    /// row on a tie (a relaunch reads times to the second), so a long-lived pinned tab's old list in Today doesn't take
-    /// this session's links, whether new tabs go at the top or at the bottom.
+    /// row on a tie (a relaunch reads times to the second), so a long-lived pinned tab's old list doesn't take this
+    /// session's links: in its ⌘-click group, and in Today with new tabs at the bottom (`listWhereNewTabsGo`).
     static func listEnd(of roots: Set<UUID>, in container: UUID, item: (UUID) -> SidebarItem?) -> Int? {
         guard let parent = item(container) else { return nil }
         var newest: (index: Int, row: SidebarItem)?
@@ -85,6 +86,21 @@ public enum LinkTabPlacement {
         }
         guard let newest else { return nil }
         return afterList(of: roots.union(listRoots(of: newest.row)), in: parent, from: newest.index + 1, item: item)
+    }
+
+    /// Where the next link of `roots`, a pinned tab or a favorite (or a split's panes there), goes in `today`: after their
+    /// list while it is still where new tabs go, its first row at Today's top (`atTop`) or its last row at Today's end.
+    /// Nil once a newer tab came in at that end, or when they opened none there: the link goes where new tabs go. Arc 1.177.0
+    /// (14 Dec 2026): a pinned A ⌘-clicks 1, the new tabs X, Y and Z open above it, and A's next link reads 2, Z, Y, X, 1;
+    /// with nothing above 1 it reads 1, 2. Before, it went after the newest list anywhere in Today (`listEnd`), below them.
+    static func listWhereNewTabsGo(of roots: Set<UUID>, in today: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> Int? {
+        guard let parent = item(today) else { return nil }
+        if atTop {
+            let end = afterList(of: roots, in: parent, from: 0, item: item)
+            return end > 0 ? end : nil
+        }
+        guard let end = listEnd(of: roots, in: today, item: item), end == parent.children.count else { return nil }
+        return end
     }
 
     /// The tabs of a row whose links make one list: a split's panes, else the row itself.

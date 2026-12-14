@@ -210,7 +210,7 @@ struct NewTabsPage: View {
                 SettingsCardDivider()
                 // Not in Arc's settings (GitHub #532), off by default: Arc puts a link's tab below its source.
                 SettingsSwitchRow("Open background tabs below the current tab",
-                                  detail: "A link you ⌘-click or middle-click opens below the tab you’re reading, after the tabs it opened before and the tabs those opened, instead of with your other new tabs. From a pinned tab or a favorite, the first link opens with your new tabs and the next ones line up after it.",
+                                  detail: "A link you ⌘-click or middle-click opens below the tab you’re reading, after the tabs it opened before and the tabs those opened, instead of with your other new tabs. From a pinned tab or a favorite, the first link opens with your new tabs and the next ones line up after it until another tab opens there.",
                                   isOn: $store.settings.backgroundTabsBelowCurrent) { SettingsArt.backgroundTabsBelowCurrent }
                 SettingsCardDivider()
                 // Not in Arc, off by default: Dia's "⌘-clicking links creates tab groups" (LinkGroupFolder).

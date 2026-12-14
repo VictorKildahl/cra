@@ -990,7 +990,8 @@ extension SidebarStore {
     /// every space shares is in the window's), else of the space it is in now.
     func linkTabSlot(below source: UUID, afterEarlierLinks: Bool, space: UUID? = nil) -> LinkTabPlacement.Slot? {
         let today = (space ?? spaceID(ofItem: source)).flatMap { spaces[$0]?.todayContainerID }
-        return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today) { self.items[$0] }
+        return LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today,
+                                            newTabsAtTop: settings.newTabsAtTop) { self.items[$0] }
     }
 
     /// Where a tab a link in `source` opens goes when `source` is in a Tidy Tabs group: where new tabs go, inside
