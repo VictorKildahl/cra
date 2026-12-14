@@ -109,6 +109,7 @@ extension MainWindowController {
         let page = offeredLibraryPage(page)
         sidebarUI.lastLibraryPage = page
         let opening = sidebarUI.libraryPage == nil
+        if opening { FolderPreviewController.shared.sidebarWillMove(sidebarUI) }
         let resize = !opening && sidebarUI.libraryPage.map(libraryWidth) != libraryWidth(page)
         if sidebarUI.libraryPage != page { dismissSpaceStyleEditor() }
         withAnimation(.easeOut(duration: 0.05)) { sidebarUI.libraryPage = page }
@@ -536,6 +537,7 @@ extension MainWindowController {
     }
 
     private func beginSpaceSwipe() {
+        FolderPreviewController.shared.sidebarWillMove(sidebarUI)
         swipeKnobReveal?.cancel()
         swipeKnobReveal = nil
         listKnob.beganSpaceSwipe()
@@ -1049,6 +1051,7 @@ extension MainWindowController {
         let page = menu
             ? WheelSpaceSwitch.menuTarget(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
             : WheelSpaceSwitch.target(step: step, index: index, count: order.count, inLibrary: inLibrary, libraryAllowed: libraryAllowed)
+        if page != nil { FolderPreviewController.shared.sidebarWillMove(sidebarUI) }
         switch page {
         case .space(let i): store.focusSpace(order[i], window: windowID)
         case .openLibrary where shell.floatingSidebar: slideLibraryFromHidden()
