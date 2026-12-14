@@ -1,0 +1,25 @@
+# promise: #1318
+# From a full-screen window, typing as soon as New Window returns must reach the new bar.
+# Waiting for the Space to finish sliding before opening it lost the start of the query.
+requires screen
+budget rss=700 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1
+cra://debug?activate=1
+cra://debug?fullscreen=1
+expect-log full screen: in, window .*fills it
+# Send the first keys with the action, before waiting for the new window to settle.
+pace 0
+cra://action/newWindow
+cra://debug?key=a,0,0
+cra://debug?key=s,1,0
+pace 0.2
+until-log cra://debug?windowState=typed window state typed: main1 fullscreen=1 visible=1 onSpace=1
+until-log cra://debug?commandBarKeys=ready command bar keys ready: open=1 panelKey=1
+cra://debug?key=d,2,0
+cra://debug?commandBarField=typed
+expect-log command bar field typed: asd$
+cra://dismiss
+cra://debug?fullscreen=0
+expect-log full screen: left

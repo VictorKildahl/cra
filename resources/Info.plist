@@ -41,7 +41,7 @@
 	<key>OSAScriptingDefinition</key>
 	<string>Cra.sdef</string>
 	<key>NSPrincipalClass</key>
-	<string>CraApplication</string>
+	<string>CraBrowserApplication</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>

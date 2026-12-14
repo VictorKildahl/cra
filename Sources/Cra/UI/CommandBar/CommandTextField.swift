@@ -85,6 +85,9 @@ final class CommandTextField {
             coord.suppressChange = false
             let selected = controller.fieldTextSelected
             DispatchQueue.main.async {
+                // If typing already started, focusing the field again selects the whole query, including
+                // what was typed before the completion. The next key would replace it all (#1318).
+                if field.currentEditor() != nil, coord.lastTyped != controller.fieldText { return }
                 field.window?.makeFirstResponder(field)
                 guard let editor = field.currentEditor() else { return }
                 coord.undo?.adopt(editor)
