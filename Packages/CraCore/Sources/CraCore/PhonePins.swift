@@ -26,7 +26,9 @@ public struct PhonePins: Codable, Equatable {
 
     /// One change the phone asks for.
     public struct Request: Codable, Equatable, Identifiable {
-        public enum Action: String, Codable { case pin, unpin }
+        /// `today` and `update` (Reddit, u/VonkOne 14 Dec 2026, not in Arc Search): a tab left on the phone goes to a
+        /// Space's Today on the Mac, then follows the page the phone left it on. A Cra before them skips both.
+        public enum Action: String, Codable { case pin, unpin, today, update }
 
         /// A pin's id is the id of the tab it makes.
         public var id: UUID
@@ -37,11 +39,25 @@ public struct PhonePins: Codable, Equatable {
         public var title: String?
         public var spaceID: UUID?
         public var folderID: UUID?
-        /// An unpin: the pinned tab.
+        /// An unpin: the pinned tab. A Today tab and its updates: the tab, which takes the phone tab's id.
         public var tabID: UUID?
+        /// An update: the page the phone sent before. The Mac's tab follows only while it is still on that page, so a
+        /// page browsed to on the Mac is never taken over.
+        public var fromURL: String?
 
         public static func pin(id: UUID = UUID(), url: String, title: String, spaceID: UUID, folderID: UUID? = nil, at: Date) -> Request {
             Request(id: id, action: .pin, createdAt: at, url: url, title: title, spaceID: spaceID, folderID: folderID, tabID: nil)
+        }
+
+        /// The phone's tab `tabID`, left on `url`, as a tab at the top of the Space's Today.
+        public static func today(id: UUID = UUID(), tabID: UUID, url: String, title: String, spaceID: UUID, at: Date) -> Request {
+            Request(id: id, action: .today, createdAt: at, url: url, title: title, spaceID: spaceID, folderID: nil, tabID: tabID)
+        }
+
+        /// The phone's tab `tabID`, sent before on `fromURL`, left again on `url`.
+        public static func update(id: UUID = UUID(), tabID: UUID, url: String, title: String, fromURL: String, at: Date) -> Request {
+            Request(id: id, action: .update, createdAt: at, url: url, title: title, spaceID: nil, folderID: nil, tabID: tabID,
+                    fromURL: fromURL)
         }
 
         public static func unpin(id: UUID = UUID(), tabID: UUID, at: Date) -> Request {
@@ -94,6 +110,10 @@ public struct PhonePins: Codable, Equatable {
         case add(SidebarItem)
         /// A pinned tab to archive, as unpinning it there would.
         case unpin(UUID)
+        /// A tab from the phone at the top of a Space's Today (its `parentID`), as a new tab goes there on the Mac.
+        case today(SidebarItem)
+        /// A Today tab from the phone on the page the phone left it on.
+        case update(UUID, url: String, title: String)
     }
 
     public struct Plan: Equatable {
@@ -122,6 +142,8 @@ public struct PhonePins: Codable, Equatable {
             switch request.action {
             case .pin: step = pinStep(request, in: doc)
             case .unpin: step = request.tabID.flatMap { pinnedPlace(of: $0, in: doc) != nil ? .unpin($0) : nil }
+            case .today: step = todayStep(request, in: doc)
+            case .update: step = updateStep(request, in: doc)
             }
             if let step {
                 plan.steps.append(step)
@@ -147,6 +169,38 @@ public struct PhonePins: Codable, Equatable {
         let title = request.title ?? ""
         return .add(SidebarItem(id: request.id, parentID: parent, title: nil, children: [], isUnread: false,
                                 createdAt: request.createdAt, data: .tab(TabData(url: url, title: title))))
+    }
+
+    /// A Today tab: once (another Mac may have made it), in a Space that is still there, and not when the page is in
+    /// that Space already, pinned or in Today (a Mac tab the phone opened). Dated when the phone left it, so the Mac's
+    /// Archive Today Tabs counts from then.
+    private static func todayStep(_ request: Request, in doc: SidebarDocument) -> Step? {
+        guard let url = request.url, isPinnable(url), let spaceID = request.spaceID, let tabID = request.tabID,
+              !doc.items.contains(where: { $0.id == tabID }),
+              let space = doc.spaces.first(where: { $0.id == spaceID && $0.standaloneWindowID == nil }) else { return nil }
+        let items = Dictionary(doc.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard items[space.todayContainerID] != nil else { return nil }
+        func pages(under id: UUID, depth: Int) -> [TabData] {
+            guard depth < 32, let item = items[id] else { return [] }
+            if let tab = item.tab { return [tab] }
+            return item.children.flatMap { pages(under: $0, depth: depth + 1) }
+        }
+        let there = (pages(under: space.pinnedContainerID, depth: 0) + pages(under: space.todayContainerID, depth: 0))
+            .contains { $0.url == url || $0.savedURL == url }
+        if there { return nil }
+        var tab = TabData(url: url, title: request.title ?? "")
+        tab.timeLastActiveAt = request.createdAt
+        return .today(SidebarItem(id: tabID, parentID: space.todayContainerID, title: nil, children: [], isUnread: false,
+                                  createdAt: request.createdAt, data: .tab(tab)))
+    }
+
+    /// An update: only for a tab still in a Today, still on the page the phone sent before.
+    private static func updateStep(_ request: Request, in doc: SidebarDocument) -> Step? {
+        guard let url = request.url, isPinnable(url), let tabID = request.tabID,
+              let tab = doc.items.first(where: { $0.id == tabID })?.tab, tab.url == request.fromURL, tab.url != url else { return nil }
+        let items = Dictionary(doc.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard let box = container(above: tabID, items: items), case .today? = items[box]?.container else { return nil }
+        return .update(tabID, url: url, title: request.title ?? "")
     }
 
     /// The container an item sits in, up its parents (with a bound: the file comes from another device).
@@ -182,6 +236,16 @@ public struct PhonePins: Codable, Equatable {
                 doc.items[index].children.removeAll { $0 == id }
             }
             doc.items.removeAll { $0.id == id }
+        case .today(let item):
+            guard let parent = item.parentID, let index = doc.items.firstIndex(where: { $0.id == parent }) else { return }
+            doc.items[index].children.insert(item.id, at: 0)
+            doc.items.append(item)
+        case .update(let id, let url, let title):
+            guard let index = doc.items.firstIndex(where: { $0.id == id }), var tab = doc.items[index].tab else { return }
+            tab.url = url
+            tab.savedURL = url
+            if !title.isEmpty { tab.savedTitle = title }
+            doc.items[index].data = .tab(tab)
         }
     }
 
@@ -194,8 +258,13 @@ public struct PhonePins: Codable, Equatable {
         let ids = document.map { Set($0.items.map(\.id)) }
         return requests.filter { request in
             guard !handled.contains(request.id), now.timeIntervalSince(request.createdAt) <= Self.lifetime else { return false }
-            if request.action == .pin, let ids { return !ids.contains(request.id) }
-            return true
+            guard let document else { return true }
+            switch request.action {
+            case .pin: return !ids!.contains(request.id)
+            case .today: return request.tabID.map { !ids!.contains($0) } ?? false
+            case .update: return document.items.first { $0.id == request.tabID }?.tab?.url != request.url
+            case .unpin: return true
+            }
         }
     }
 

@@ -7036,6 +7036,7 @@ enum StoreTests {
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
         syncCarriesOutPinsFromThePhone()
+        syncPutsTabsLeftOnThePhoneInToday()
     }
 
     /// Tests that run in processes of their own, at the same time as the rest (scripts/test-store.sh): each takes
@@ -8015,6 +8016,56 @@ enum StoreTests {
         expect(a.item(pin.id) == nil, "and after Stop Syncing and syncing again")
         again.disable()
         syncA.disable()
+    }
+
+    /// Send Tabs to Your Mac (u/VonkOne, Reddit 14 Dec 2026): a tab left on the phone lands at the top of the Space's
+    /// Today as the phone's tab, follows the page the phone leaves it on next, and stops following once browsed on the
+    /// Mac; a request this Mac handled is never carried out again.
+    @MainActor
+    private static func syncPutsTabsLeftOnThePhoneInToday() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let store = SidebarStore(clock: clock)
+        let space = store.orderedSpaces[0]
+        let mine = store.createTab(url: "https://mac.example/", in: space.id, pinned: false, select: false)
+        let sync = SettingsSyncService(store: store, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "the Mac writes its bundle")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        let file = bundle.appendingPathComponent(PhonePins.fileName(device: "PHONE-1"))
+        let tab = UUID()
+        let left = PhonePins.Request.today(tabID: tab, url: "https://phone.example/a", title: "A", spaceID: space.id, at: clock.now)
+        try? encoder.encode(PhonePins(requests: [left])).write(to: file)
+
+        clock.advance(by: 10)
+        sync.poll()
+        expect(store.children(of: space.todayContainerID).map(\.id) == [tab, mine.id], "the phone's tab is on top of Today")
+        expect(store.item(tab)?.tab?.url == "https://phone.example/a" && store.item(tab)?.tab?.savedTitle == "A", "with its page and title")
+
+        let next = PhonePins.Request.update(tabID: tab, url: "https://phone.example/b", title: "B", fromURL: "https://phone.example/a",
+                                            at: clock.now)
+        try? encoder.encode(PhonePins(requests: [left, next])).write(to: file)
+        clock.advance(by: 10)
+        sync.poll()
+        expect(store.item(tab)?.tab?.url == "https://phone.example/b" && store.item(tab)?.tab?.savedTitle == "B", "it follows the phone's page")
+        expect(store.children(of: space.todayContainerID).count == 2, "added once")
+
+        store.updateTab(tab, url: "https://mac.example/elsewhere", title: "Elsewhere")
+        let again = PhonePins.Request.update(tabID: tab, url: "https://phone.example/c", title: "C", fromURL: "https://phone.example/b",
+                                             at: clock.now)
+        try? encoder.encode(PhonePins(requests: [left, next, again])).write(to: file)
+        clock.advance(by: 10)
+        sync.poll()
+        expect(store.item(tab)?.tab?.url == "https://mac.example/elsewhere", "browsed on the Mac: left alone")
+
+        store.archiveTab(tab, reason: .manual)
+        clock.advance(by: 10)
+        sync.poll()
+        expect(store.item(tab) == nil, "closed on the Mac, it stays closed while the phone's file still holds it")
+        expect(store.integrityProblems().isEmpty, "the sidebar is sound")
+        sync.disable()
     }
 
     @MainActor

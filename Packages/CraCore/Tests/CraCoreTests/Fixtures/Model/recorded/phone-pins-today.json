@@ -1,0 +1,23 @@
+{
+  "requests" : [
+    {
+      "action" : "today",
+      "createdAt" : "2026-12-14T19:00:00Z",
+      "id" : "0D000000-0000-0000-0000-000000000011",
+      "spaceID" : "0D000000-0000-0000-0000-0000000000A1",
+      "tabID" : "0D000000-0000-0000-0000-0000000000E1",
+      "title" : "Crab - Wikipedia",
+      "url" : "https:\/\/en.wikipedia.org\/wiki\/Crab"
+    },
+    {
+      "action" : "update",
+      "createdAt" : "2026-12-14T19:05:00Z",
+      "fromURL" : "https:\/\/en.wikipedia.org\/wiki\/Crab",
+      "id" : "0D000000-0000-0000-0000-000000000012",
+      "tabID" : "0D000000-0000-0000-0000-0000000000E1",
+      "title" : "Hermit crab - Wikipedia",
+      "url" : "https:\/\/en.wikipedia.org\/wiki\/Hermit_crab"
+    }
+  ],
+  "version" : 1
+}

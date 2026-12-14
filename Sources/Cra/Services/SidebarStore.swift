@@ -1376,8 +1376,8 @@ extension SidebarStore {
     func touchAfterImport() { touch() }
 
     /// What the iPhone asked for through sync (PhonePins.plan, SettingsSyncService): each pinned tab at the end of its
-    /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, and each tab it unpinned archived as
-    /// unpinning it here would.
+    /// Space's pinned tabs or folder, as Arc puts a pin made on the phone, each tab it unpinned archived as
+    /// unpinning it here would, and each tab it left at the top of a Space's Today, following the phone's page after.
     func applyPhonePins(_ steps: [PhonePins.Step]) {
         var added = false
         var unpinned: [UUID] = []
@@ -1389,6 +1389,13 @@ extension SidebarStore {
                 added = true
             case .unpin(let id):
                 unpinned.append(id)
+            case .today(let item):
+                // A tab the phone left (u/VonkOne, Reddit 14 Dec 2026): at the top of the Space's Today, as a new tab goes.
+                guard let parent = item.parentID, items[parent] != nil, items[item.id] == nil else { continue }
+                insertItem(item, into: parent, at: 0)
+                added = true
+            case .update(let id, let url, let title):
+                updateTab(id, url: url, title: title.isEmpty ? nil : title)
             }
         }
         if added { touch() }

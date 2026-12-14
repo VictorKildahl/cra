@@ -202,6 +202,106 @@ struct PhonePinsTests {
         #expect(shown.spaces[0].pinnedTab == nil && shown.folders[0].folders[1].pinnedTab == pins.requests[0].id)
     }
 
+    // MARK: Tabs left on the phone, in the Mac's Today (u/VonkOne, Reddit 14 Dec 2026)
+
+    func today(_ url: String, tab: UUID, in space: UUID, ago: TimeInterval = 60) -> PhonePins.Request {
+        .today(tabID: tab, url: url, title: "Left", spaceID: space, at: now.addingTimeInterval(-ago))
+    }
+
+    /// A tab left on the phone lands at the top of the Space's Today as the phone's tab (two Macs make the one tab),
+    /// dated when it was left so Archive Today Tabs counts from then; done once, and not in a Space that is gone.
+    @Test func aLeftTabLandsAtTheTopOfTheSpacesToday() throws {
+        let s = Sidebar()
+        let tab = UUID()
+        let request = today("https://phone.example/read", tab: tab, in: s.work.id, ago: 120)
+        let plan = PhonePins.plan([request], in: s.doc, handled: [], now: now)
+        #expect(plan.handled == [request.id])
+        guard case .today(let item)? = plan.steps.first else { Issue.record("no step"); return }
+        #expect(item.id == tab && item.parentID == s.work.todayContainerID)
+        #expect(item.tab?.url == "https://phone.example/read" && item.tab?.savedTitle == "Left")
+        #expect(item.tab?.timeLastActiveAt == now.addingTimeInterval(-120) && item.createdAt == now.addingTimeInterval(-120))
+        var doc = s.doc
+        PhonePins.apply(plan.steps[0], to: &doc)
+        #expect(doc.items.first { $0.id == s.work.todayContainerID }!.children == [tab, s.story.id], "on top of Today")
+        #expect(PhonePins.plan([request], in: doc, handled: [], now: now).steps.isEmpty, "another Mac made it already")
+        var gone = s.doc
+        gone.spaces.removeAll { $0.id == s.work.id }
+        #expect(PhonePins.plan([request], in: gone, handled: [], now: now).steps.isEmpty)
+        #expect(PhonePins.plan([today("about:blank", tab: UUID(), in: s.work.id)], in: s.doc, handled: [], now: now).steps.isEmpty)
+    }
+
+    /// A page the Space has already, pinned or in Today (a Mac tab the phone opened), isn't added again.
+    @Test func aPageTheSpaceHasIsNotAddedAgain() {
+        let s = Sidebar()
+        for url in ["https://mail.example/", "https://news.example/story"] {
+            #expect(PhonePins.plan([today(url, tab: UUID(), in: s.work.id)], in: s.doc, handled: [], now: now).steps.isEmpty, "\(url)")
+        }
+        #expect(PhonePins.plan([today("https://mail.example/", tab: UUID(), in: s.play.id)], in: s.doc, handled: [], now: now).steps.count == 1,
+                "another Space doesn't have it")
+    }
+
+    /// Left again on another page, the Mac's Today tab follows, while it is still in a Today and still on the page the
+    /// phone sent before: a page browsed to on the Mac, or a tab pinned there since, is left alone.
+    @Test func anUpdateFollowsOnlyAnUntouchedTodayTab() throws {
+        let s = Sidebar()
+        let tab = UUID()
+        let first = today("https://phone.example/a", tab: tab, in: s.work.id, ago: 120)
+        let update = PhonePins.Request.update(tabID: tab, url: "https://phone.example/b", title: "B", fromURL: "https://phone.example/a",
+                                              at: now.addingTimeInterval(-60))
+        let plan = PhonePins.plan([update, first], in: s.doc, handled: [], now: now)
+        #expect(plan.handled == [first.id, update.id], "oldest first")
+        #expect(plan.steps.count == 2)
+        #expect(plan.steps.last == .update(tab, url: "https://phone.example/b", title: "B"))
+        var doc = s.doc
+        for step in plan.steps { PhonePins.apply(step, to: &doc) }
+        #expect(doc.items.first { $0.id == tab }?.tab?.url == "https://phone.example/b")
+        #expect(doc.items.first { $0.id == tab }?.tab?.savedTitle == "B")
+
+        var browsed = s.doc
+        PhonePins.apply(plan.steps[0], to: &browsed)
+        let index = browsed.items.firstIndex { $0.id == tab }!
+        browsed.items[index].data = .tab(TabData(url: "https://mac.example/elsewhere"))
+        #expect(PhonePins.plan([update], in: browsed, handled: [], now: now).steps.isEmpty, "browsed on the Mac")
+
+        var pinned = s.doc
+        PhonePins.apply(plan.steps[0], to: &pinned)
+        pinned.items[pinned.items.firstIndex { $0.id == s.work.todayContainerID }!].children.removeAll { $0 == tab }
+        pinned.items[pinned.items.firstIndex { $0.id == s.work.pinnedContainerID }!].children.append(tab)
+        pinned.items[pinned.items.firstIndex { $0.id == tab }!].parentID = s.work.pinnedContainerID
+        #expect(PhonePins.plan([update], in: pinned, handled: [], now: now).steps.isEmpty, "pinned on the Mac since")
+        #expect(PhonePins.plan([update], in: s.doc, handled: [], now: now).steps.isEmpty, "closed on the Mac: not made again")
+    }
+
+    /// On the phone a Today request waits until its tab is in the Mac's sidebar, an update until the tab shows its page;
+    /// meanwhile the phone's Spaces sheet shows them done.
+    @Test func thePhoneWaitsForTodayTabsAndShowsThem() {
+        let s = Sidebar()
+        let tab = UUID()
+        var pins = PhonePins()
+        pins.requests = [today("https://phone.example/a", tab: tab, in: s.work.id, ago: 120)]
+        #expect(pins.pending(document: s.doc, handled: [], now: now).count == 1)
+        let shown = pins.applied(to: s.doc, handled: [], now: now)
+        #expect(shown.items.first { $0.id == s.work.todayContainerID }!.children.first == tab)
+        #expect(pins.pending(document: shown, handled: [], now: now).isEmpty, "done once the tab is there")
+        pins.requests.append(.update(tabID: tab, url: "https://phone.example/b", title: "B", fromURL: "https://phone.example/a", at: now))
+        #expect(pins.pending(document: shown, handled: [], now: now).map(\.action) == [.update])
+        let after = pins.applied(to: s.doc, handled: [], now: now)
+        #expect(after.items.first { $0.id == tab }?.tab?.url == "https://phone.example/b")
+        #expect(pins.pending(document: after, handled: [], now: now).isEmpty)
+    }
+
+    /// The file with Today requests: they read and save as the phone wrote them, and a kind this Cra doesn't know is
+    /// left out (as a Cra before Today tabs leaves these out, keeping the file's pins).
+    @Test func todayRequestsReadAndSave() throws {
+        let (loaded, recorded) = try ModelFixtureTests.load("phone-pins-today.json", as: PhonePins.self)
+        #expect(loaded == recorded)
+        #expect(loaded.requests.map(\.action) == [.today, .update])
+        #expect(loaded.requests[1].fromURL == "https://en.wikipedia.org/wiki/Crab")
+        let saved = try ModelFixtureTests.encoder.encode(loaded)
+        #expect(String(decoding: saved, as: UTF8.self)
+            == String(decoding: try ModelFixtureTests.data("recorded", "phone-pins-today.json"), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     // MARK: The file
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
