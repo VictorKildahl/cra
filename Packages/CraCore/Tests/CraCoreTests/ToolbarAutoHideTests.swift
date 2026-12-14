@@ -119,6 +119,9 @@ struct ToolbarAutoHideTests {
         #expect(keep(700, 678 - ToolbarAutoHide.leaveSlack))
         #expect(!keep(700, 678 - ToolbarAutoHide.leaveSlack - 1))
         #expect(keep(700, 718))
+        // Past the top edge the bar waits: 24 pt over the window, then it is gone (DiaTweaks' zone).
+        #expect(keep(700, 720 + ToolbarAutoHide.leaveOutside))
+        #expect(!keep(700, 720 + ToolbarAutoHide.leaveOutside + 1))
         #expect(!keep(100, 700))
     }
 
@@ -455,6 +458,9 @@ struct LittleWindowToolbarAutoHideTests {
         #expect(classify(599 - ToolbarAutoHide.revealInside - 1, shown: false) == .away)
         #expect(classify(599 - 46 - ToolbarAutoHide.leaveSlack, shown: true) == .bar)
         #expect(classify(599 - 46 - ToolbarAutoHide.leaveSlack - 1, shown: true) == .away)
+        // A bar that is out is kept through the window's top edge, 24 pt past it.
+        #expect(classify(600 + ToolbarAutoHide.leaveOutside, shown: true) == .bar)
+        #expect(classify(600 + ToolbarAutoHide.leaveOutside + 1, shown: true) == .away)
     }
 }
 
@@ -510,6 +516,9 @@ struct PeekToolbarAutoHideTests {
         #expect(classify(700 - ToolbarAutoHide.revealInside - 1, shown: false) == .away)
         #expect(classify(700 - 32 - ToolbarAutoHide.leaveSlack, shown: true) == .bar)
         #expect(classify(700 - 32 - ToolbarAutoHide.leaveSlack - 1, shown: true) == .away)
+        // A bar that is out is kept 24 pt over the window's top edge.
+        #expect(classify(700 + ToolbarAutoHide.leaveOutside, shown: true) == .bar)
+        #expect(classify(700 + ToolbarAutoHide.leaveOutside + 1, shown: true) == .away)
     }
 }
 
