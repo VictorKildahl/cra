@@ -141,15 +141,17 @@ final class SidebarCreationMenuController {
         let y = min(rect.maxY + 10, screen.maxY - size.height - 4)
         menu.arrowX = min(max(rect.midX - x - 3.5, 18), size.width - 18)
         present(menu, frame: NSRect(x: x, y: y, width: size.width, height: size.height), from: anchor, anchorTakesClicks: true,
-                onOpenChange: onOpenChange)
+                parentMoveNotification: NSWindow.willMoveNotification, onOpenChange: onOpenChange)
     }
 
     /// Shows `menu` at `frame` (screen) as a child of `anchor`'s window. `anchorTakesClicks`: a left
     /// click on the anchor goes to it (the + toggles its menu); otherwise any click on the anchor
     /// only closes the menu, as a click outside a menu does.
     /// `systemShadow`: the window's own shadow (the + menu); false when the menu draws its own.
+    /// Wait for an actual move by default: a held history button can trigger `willMove` while the window stays put.
     func present(_ menu: NSView & ArcMenuContent, frame: NSRect, from anchor: NSView, anchorTakesClicks: Bool = false,
-                 systemShadow: Bool = true, onOpenChange: ((Bool) -> Void)? = nil) {
+                 systemShadow: Bool = true, parentMoveNotification: Notification.Name = NSWindow.didMoveNotification,
+                 onOpenChange: ((Bool) -> Void)? = nil) {
         close(animated: false)
         guard let parent = anchor.window else { return }
         let popup = SidebarCreationMenuWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
@@ -192,7 +194,7 @@ final class SidebarCreationMenuController {
             }
         }
         let center = NotificationCenter.default
-        for name in [NSWindow.willCloseNotification, NSWindow.willMoveNotification, NSWindow.didResizeNotification] {
+        for name in [NSWindow.willCloseNotification, parentMoveNotification, NSWindow.didResizeNotification] {
             observers.append(center.addObserver(forName: name, object: parent, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.close(animated: false) }
             })

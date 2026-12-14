@@ -825,6 +825,7 @@
 #416   Packages/CraCore/Tests/CraCoreTests/BackForwardMenuTests.swift::theMenuHangsCentredUnderTheButton  298cf1ccc762
 #416   Packages/CraCore/Tests/CraCoreTests/BackForwardMenuTests.swift::threeRowsMakeArcs136PointFill  ee2987372e52
 #416   Tests/BackForwardMenuViewTests.swift::historyMenuCase  916d0b476141
+#416   Tests/BackForwardMenuViewTests.swift::menuSurvivesWillMove  098626fe13b8
 #416   Tests/Scenarios/back-forward-menu.scenario  0c2bcb383c59
 #417   Packages/CraCore/Tests/CraCoreTests/AskOnPagePromptTests.swift::aFollowUpIsItsOwnTurnAfterThePage  5c5231d46535
 #417   Packages/CraCore/Tests/CraCoreTests/AskOnPagePromptTests.swift::aSummaryIsAskedForAListWithoutQuotes  a018a252774a
