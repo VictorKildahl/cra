@@ -9,6 +9,8 @@ struct LinkTabPlacementTests {
     struct Sidebar {
         var items: [UUID: SidebarItem] = [:]
         let today: UUID, pinned: UUID, favorites: UUID
+        /// Where a tab with no slot goes, as Settings ▸ Tabs ▸ "New tabs at the top" says: Today's top, or its end.
+        var newTabsAtTop = false
 
         init() {
             let space = UUID()
@@ -38,7 +40,9 @@ struct LinkTabPlacementTests {
         }
 
         func slot(below source: UUID, afterEarlierLinks: Bool = true, today: UUID? = nil) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today) { items[$0] }
+            LinkTabPlacement.belowSource(source, afterEarlierLinks: afterEarlierLinks, today: today, newTabsAtTop: newTabsAtTop) {
+                items[$0]
+            }
         }
 
         /// Closes the tab `id`: it leaves its row.
@@ -47,11 +51,19 @@ struct LinkTabPlacementTests {
             items[tab.parentID!]!.children.removeAll { $0 == id }
         }
 
-        /// A link's tab that `source` opens, as the app opens it: in the slot below `source`, else at the end of Today,
-        /// with `source` as its opener.
+        /// A new tab (⌘T), where new tabs go in Today.
+        @discardableResult
+        mutating func newTab(_ url: String) -> UUID {
+            let id = tab(url, in: today)
+            if newTabsAtTop { items[today]!.children.removeLast(); items[today]!.children.insert(id, at: 0) }
+            return id
+        }
+
+        /// A link's tab that `source` opens, as the app opens it: in the slot below `source`, else where new tabs go in
+        /// Today, with `source` as its opener.
         @discardableResult
         mutating func open(_ url: String, from source: UUID) -> UUID {
-            let slot = slot(below: source, today: today) ?? .init(parent: today, index: items[today]!.children.count)
+            let slot = slot(below: source, today: today) ?? .init(parent: today, index: newTabsAtTop ? 0 : items[today]!.children.count)
             var t = SidebarItem.tab(url, parent: slot.parent)
             if case .tab(var d) = t.data { d.referrerID = source; t.data = .tab(d) }
             items[t.id] = t
@@ -208,6 +220,7 @@ struct LinkTabPlacementTests {
     @Test func aPinnedTabsLinksFollowItsNewestListInToday() {
         let early = Date(timeIntervalSince1970: 1_800_000_000), late = early.addingTimeInterval(3_600)
         var on = Sidebar()
+        on.newTabsAtTop = true
         let p = on.tab("P", in: on.pinned)
         on.tab("n1", in: on.today, from: p, created: late)
         on.tab("X", in: on.today, created: late)
@@ -229,6 +242,34 @@ struct LinkTabPlacementTests {
         tie.tab("Y", in: tie.today, created: early)
         tie.tab("b", in: tie.today, from: r, created: early)
         #expect(tie.slot(below: r, today: tie.today) == .init(parent: tie.today, index: 3))
+    }
+
+    /// A pinned tab's or a favorite's next link lines up after its list only while that list is still where new tabs go.
+    /// Arc 1.177.0, 14 Dec 2026: A, pinned and then a favorite, ⌘-clicks 1, the new tabs X, Y and Z open above 1, and A
+    /// ⌘-clicks 2: Today reads 2, Z, Y, X, 1. With nothing newer above 1 it reads 1, 2, B (11 Dec 2026). Before, 2 went
+    /// after 1, below the newer tabs: Z, Y, X, 1, 2. Arc always puts new tabs at the top; with them at the bottom the
+    /// rule holds at that end, so Today reads 1, X, Y, Z, 2 and B, 1, 2.
+    @Test func aPinnedTabsLinksLineUpOnlyWhileTheirListIsWhereNewTabsGo() {
+        for container in [\Sidebar.pinned, \Sidebar.favorites] {
+            for atTop in [true, false] {
+                let place = atTop ? "new tabs at the top" : "new tabs at the bottom"
+                var sunk = Sidebar()
+                sunk.newTabsAtTop = atTop
+                let a = sunk.tab("A", in: sunk[keyPath: container])
+                sunk.open("1", from: a)
+                for name in ["X", "Y", "Z"] { sunk.newTab(name) }
+                sunk.open("2", from: a)
+                #expect(sunk.order(sunk.today) == (atTop ? ["2", "Z", "Y", "X", "1"] : ["1", "X", "Y", "Z", "2"]), "\(place)")
+
+                var fresh = Sidebar()
+                fresh.newTabsAtTop = atTop
+                fresh.newTab("B")
+                let b = fresh.tab("A", in: fresh[keyPath: container])
+                fresh.open("1", from: b)
+                fresh.open("2", from: b)
+                #expect(fresh.order(fresh.today) == (atTop ? ["1", "2", "B"] : ["B", "1", "2"]), "\(place)")
+            }
+        }
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
