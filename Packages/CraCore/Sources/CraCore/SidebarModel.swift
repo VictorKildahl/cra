@@ -1001,6 +1001,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's windows are up, every Favorite and pinned tab loads behind the open tab (`PinnedLaunchLoad`). Off is Arc's:
     /// each loads when it's first opened.
     public var loadPinnedTabsOnLaunch: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Renamed pinned tabs show the page you're on", Cra's own, not in Arc
+    /// (GitHub #1560), off by default: a renamed pinned tab or Favorite shows the title of the page it's on while it's
+    /// away from its pinned page (`RenamedTabTitle`). Off is Arc's: it keeps its name.
+    public var renamedPinnedTabsShowPage: Bool = false
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders", Cra's own, not in Arc (Discussion #1031), off by default: a
     /// closed folder or group keeps every tab inside it whose page is loaded in sight, not only the open one
     /// (`FolderPeek.shown`). Off is Arc's.
@@ -1526,6 +1530,7 @@ extension AppSettings {
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
         loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
+        renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
         showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false

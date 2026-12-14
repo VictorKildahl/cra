@@ -492,9 +492,10 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// A tab's title as its row shows it. Arc's tidy titles: a known site's page shows a shorter title unless the tab
     /// has a name.
-    private static func shownTitle(_ item: SidebarItem) -> String {
-        guard item.title == nil, let tab = item.tab else { return item.displayTitle }
-        return TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url)
+    /// `showsPage`: a renamed pinned tab away from its pinned page shows the page's title (RenamedTabTitle, #1560).
+    private static func shownTitle(_ item: SidebarItem, showsPage: Bool = false) -> String {
+        guard let tab = item.tab, item.title == nil || showsPage else { return item.displayTitle }
+        return TidyTitleRules.arc.tidy(item.pageTitle, url: tab.url)
     }
 
     private func build() -> Built? {
@@ -682,7 +683,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Tidy Tab Titles' rename: "Double-click to rename" under the new name for a few seconds.
                 let tidyRename = tidyEffects[item.id]
                 let subtitle = tidyRename != nil ? TidyTitlesService.subtitle : tab.sidebarSubtitle(developerMode: developerMode)
-                let title = Self.shownTitle(item)
+                let title = Self.shownTitle(item, showsPage: RenamedTabTitle.showsPage(
+                    enabled: store.settings.renamedPinnedTabsShowPage, renamed: item.title != nil, pinned: pinned, navigatedAway: navigatedAway))
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil
                     ? row.parent.flatMap { store.liveFolder(containing: $0) }?.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon }
                     : HomePage.rowShowsMark(opens: store.settings.newTabOpens, emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
@@ -2542,7 +2544,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let size = row.bounds.size
         let label = Self.countLabel(picks.count)
         guard let stack = SidebarDragGap.stack(row: size, count: picks.count, label: label.size().width) else { return nil }
-        let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+        let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map { Self.shownTitle($0) })
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let own = words.flatMap(row.swapTitle)
@@ -2603,7 +2605,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             // From the row's key: a scenario's second kept drag finds the row lifted out of `rows`.
             let picks: [UUID] = if case .item(let id) = row.key { ui.group(for: id, in: store) } else { [] }
             // A stack's row names the picked tabs in its title's place while it is shot, then shows its own again.
-            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map { Self.shownTitle($0) })
             let own = words.flatMap(row.swapTitle)
             let shots = widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } }
             if let own { _ = row.swapTitle(own) }

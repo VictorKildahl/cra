@@ -1,0 +1,35 @@
+# promise: #1560
+# With Settings ▸ Tabs & Links ▸ Behavior ▸ "Renamed pinned tabs show the page you're on" (MetaMmodern, #1560, not in
+# Arc), a renamed pinned tab away from its pinned page shows that page's title, and its name again back on the pinned
+# page. A renamed Today tab keeps its name: its saved address is only where it opened.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "renamedPinnedTabsShowPage": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 1
+cra://debug?renameSelectedTab=Main%20repo
+wait 0.5
+cra://debug?rowTitle=home&row=n=home
+expect-log row title home: 'Main repo' away=0$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='?n=elsewhere'"}
+expect-log loaded 127\.0\.0\.1
+wait 1.5
+cra://debug?rowTitle=away&row=n=elsewhere
+expect-log row title away: 'Fixture elsewhere' away=1$
+# Back on its pinned page: its name again.
+cra://navigate?url=${PAGE}?n=home
+wait 1.5
+cra://debug?rowTitle=back&row=n=home
+expect-log row title back: 'Main repo' away=0$
+# A renamed Today tab keeps its name on the next page.
+cra://open?url=${PAGE}?n=today
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?renameSelectedTab=Notes
+wait 0.5
+cra://navigate?url=${PAGE}?n=later
+wait 1.5
+cra://debug?rowTitle=today&row=n=later
+expect-log row title today: 'Notes' away=0$
+reject-log fault:

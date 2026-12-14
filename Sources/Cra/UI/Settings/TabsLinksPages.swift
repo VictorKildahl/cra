@@ -102,6 +102,11 @@ struct BehaviorPage: View {
                 SettingsToggleRow("Load pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
                                   isOn: $store.settings.loadPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (GitHub #1560): Arc's renamed pinned tab keeps its name on every page (RenamedTabTitle).
+                SettingsToggleRow("Renamed pinned tabs show the page you’re on",
+                                  detail: "A pinned tab you renamed shows the title of the page it’s on once you browse away from its pinned page, and its name again when you go back. Off, as in Arc, it keeps its name wherever you browse.",
+                                  isOn: $store.settings.renamedPinnedTabsShowPage)
             }
 
             SettingsHeader("Links").padding(.top, 20)
