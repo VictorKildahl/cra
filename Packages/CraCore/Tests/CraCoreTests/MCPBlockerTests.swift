@@ -235,4 +235,17 @@ struct MCPBlockerTests {
         center.post(name: didResize, object: win)
         #expect(resizeHits == 2)
     }
+
+    /// Every kind Cra's permission card can ask about has its own word for the agent, so a "download multiple files"
+    /// or "lock and use your mouse" card isn't reported as a nameless browser permission.
+    @Test func everyPermissionKindTheCardNamesHasAWordForAgents() {
+        let named = MCPBlocker.permissionNames.reduce(UInt(0)) { $0 | $1.kind }
+        for request in PermissionPrompt.requests { #expect(named & request.kind != 0, "\(request.wants)") }
+        #expect(Set(MCPBlocker.permissionNames.map(\.name)).count == MCPBlocker.permissionNames.count)
+        #expect(MCPBlocker.permissionDetail(kinds: 1 | 2) == "camera,microphone")
+        #expect(MCPBlocker.permissionDetail(kinds: 1 << 14) == "multiple_downloads")
+        #expect(MCPBlocker.permissionDetail(kinds: 1 << 16) == "pointer_lock")
+        #expect(MCPBlocker.permissionDetail(kinds: 16) == "browser_permission")
+        #expect(MCPBlocker.permissionDetail(kinds: 8 | 16) == "notifications,browser_permission")
+    }
 }

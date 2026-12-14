@@ -35,18 +35,25 @@ public struct MCPBlocker: Equatable, Sendable {
         self.detail = detail
     }
 
-    /// Maps CraCEF permission bit flags to a static, redacted descriptor without untrusted page text.
+    /// Each kind CraCEF's permission bits name (PermissionPrompt's list, plus camera, microphone and location), as a
+    /// fixed word an agent reads: never the page's own text.
+    public static let permissionNames: [(kind: UInt, name: String)] = [
+        (1, "camera"), (2, "microphone"), (4, "location"), (8, "notifications"),
+        (1 << 5, "clipboard"), (1 << 6, "window_management"), (1 << 7, "local_network"), (1 << 8, "local_apps"),
+        (1 << 9, "storage_access"), (1 << 10, "top_level_storage_access"), (1 << 11, "local_fonts"),
+        (1 << 12, "idle_detection"), (1 << 13, "midi"), (1 << 14, "multiple_downloads"), (1 << 15, "keyboard_lock"),
+        (1 << 16, "pointer_lock"), (1 << 17, "protected_media"), (1 << 18, "protocol_handler"), (1 << 19, "ar"),
+        (1 << 20, "vr"), (1 << 21, "hand_tracking"), (1 << 22, "motion_sensors"), (1 << 23, "persistent_storage"),
+        (1 << 24, "identity_provider"), (1 << 25, "captured_surface_control"), (1 << 26, "web_app_installation"),
+        (1 << 27, "file_system"), (1 << 28, "auto_sign_in"),
+    ]
+
+    /// What a permission request with CraCEF's `kinds` asks for, as permissionNames' words joined by commas
+    /// ("browser_permission" for a kind CraCEF can't name).
     public static func permissionDetail(kinds: UInt) -> String {
-        var names: [String] = []
-        if kinds & 1 != 0 { names.append("camera") }
-        if kinds & 2 != 0 { names.append("microphone") }
-        if kinds & 4 != 0 { names.append("location") }
-        if kinds & 8 != 0 { names.append("notifications") }
-        if kinds & (1 << 5) != 0 { names.append("clipboard") }
-        if kinds & (1 << 6) != 0 { names.append("window_management") }
-        if kinds & (1 << 7) != 0 { names.append("local_network") }
-        if kinds & (1 << 13) != 0 { names.append("midi") }
-        return names.isEmpty ? "browser_permission" : names.joined(separator: ",")
+        let names = permissionNames.filter { kinds & $0.kind != 0 }.map(\.name)
+        let unnamed = kinds & ~permissionNames.reduce(0) { $0 | $1.kind } != 0
+        return (names + (unnamed || names.isEmpty ? ["browser_permission"] : [])).joined(separator: ",")
     }
 
     /// Resolves a unique owner matching `hostID`; returns nil on zero or ambiguous multiple matches.
