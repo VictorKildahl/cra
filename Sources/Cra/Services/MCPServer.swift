@@ -227,7 +227,7 @@ extension MCPServer {
         if let app {
             for (id, tab) in agentTabs where !allows(path: tab.browser.profilePath, store: app.store) {
                 transfers.removeValue(forKey: id)?.close()
-                tab.browser.close(); agentTabs.removeValue(forKey: id)
+                MCPPage.clearBlocker(for: tab.browser); tab.browser.close(); agentTabs.removeValue(forKey: id)
                 pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
             }
             for (id, page) in pages where agentTabs[id] == nil && !allows(tab: id, store: app.store) {
@@ -725,7 +725,7 @@ extension MCPServer {
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
             transfers.removeValue(forKey: id)?.close()
-            agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
+            MCPPage.clearBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
             working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
             completion(try! MCPCDP.content(["status": "closed"])); return
         }
@@ -838,6 +838,7 @@ extension MCPServer {
                         (arguments["x"] != nil || arguments["ref"] == nil && arguments["selector"] == nil) {
                         page.fields = MCPFieldReadback()
                     }
+                    let beforeBlockerID = MCPPage.blocker(of: browser)?.id
                     result = await input.run(name: name, arguments: arguments)
                     if let touched = input.touched {
                         // MCPFieldReadback is tab-scoped, including failed input attempts.
@@ -869,6 +870,9 @@ extension MCPServer {
                         result = MCPProtocol.content(Self.text(result) + " The page redrew it: \(fresh) has the same role and name.", failed: true)
                     }
                     result = input.reportingOutcome(in: result)
+                    if let afterBlocker = MCPPage.blocker(of: browser), afterBlocker.id != beforeBlockerID {
+                        result = Self.addingBlocker(afterBlocker, to: result)
+                    }
                 } else if name == "page_evaluate" {
                     let expression = arguments["expression"] as! String
                     // Non-input stdio EOF still drains the response, as the bridge contract promises.
@@ -1283,6 +1287,7 @@ extension MCPServer {
                     if let url = item.tab?.url, !url.isEmpty, !MCPProtocol.navigable(url) { row["webPage"] = false }
                     if let runtime = app.runtime(for: item.id) {
                         if let dialog = MCPPage.dialog(of: runtime.browser) { row["dialog"] = dialog }
+                        if let blocker = MCPPage.blocker(of: runtime.browser) { row["blocker"] = blocker.dictionary }
                         if includeOpeners, let source = runtime.liveOpener(in: app.store, runtime: app.runtime(for:)),
                            item.tab?.referrerID == source {
                             openers.append((tabs.count, item.id, source))
@@ -1298,8 +1303,10 @@ extension MCPServer {
             tabs[row]["openerTabId"] = source.uuidString
         }
         tabs += agentTabs.filter { $0.value.owner == owner && allows(path: $0.value.browser.profilePath, store: app.store) }.map { id, tab in
-            ["id": id.uuidString, "title": tab.browser.currentTitle, "url": tab.browser.currentURL,
-             "owned": true, "loaded": tab.browser.isCreated && !tab.browser.isClosed, "closed": tab.browser.isClosed, "windowless": true]
+            var row: [String: Any] = ["id": id.uuidString, "title": tab.browser.currentTitle, "url": tab.browser.currentURL,
+                                      "owned": true, "loaded": tab.browser.isCreated && !tab.browser.isClosed, "closed": tab.browser.isClosed, "windowless": true]
+            if let blocker = MCPPage.blocker(of: tab.browser) { row["blocker"] = blocker.dictionary }
+            return row
         }
         return tabs
     }
@@ -1339,6 +1346,19 @@ extension MCPServer {
     }
 
     /// A successful action's JSON result with `changes` added (an error or a dialog stays as it was).
+    private static func addingBlocker(_ blocker: MCPBlocker, to result: [String: Any]) -> [String: Any] {
+        let dict = blocker.dictionary
+        var updated = result
+        if let object = (try? JSONSerialization.jsonObject(with: Data(text(result).utf8))) as? [String: Any],
+           let withText = try? MCPCDP.content(object.merging(["blocker": dict]) { _, new in new }) {
+            updated["content"] = withText["content"]
+        }
+        var structured = updated["structuredContent"] as? [String: Any] ?? [:]
+        structured["blocker"] = dict
+        updated["structuredContent"] = structured
+        return updated
+    }
+
     private static func adding(_ changes: [String: Any], to result: [String: Any]) -> [String: Any] {
         guard result["isError"] as? Bool != true,
               var object = (try? JSONSerialization.jsonObject(with: Data(text(result).utf8))) as? [String: Any],

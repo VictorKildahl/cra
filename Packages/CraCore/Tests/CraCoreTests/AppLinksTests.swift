@@ -199,4 +199,15 @@ struct AppLinksHandedBackTests {
         #expect(AppLinks.typed("mailto:someone@example.com", hasApp: true, appIsCra: false) == .openApp)
         #expect(AppLinks.typed("https://example.com", hasApp: true, appIsCra: true) == .load)
     }
+
+    @Test func agentBlockedSchemeSanitizesExternalLinks() {
+        #expect(AppLinks.agentBlockedScheme(for: "mailto:secret@example.com?subject=pw") == "mailto:")
+        #expect(AppLinks.agentBlockedScheme(for: "SPOTIFY:track:1?token=abc") == "spotify:")
+        #expect(AppLinks.agentBlockedScheme(for: "macappstore://apps.apple.com/app/id1?token=xyz") == "macappstore:")
+        #expect(AppLinks.agentBlockedScheme(for: "cra://action/closeTab") == "cra:")
+        #expect(AppLinks.agentBlockedScheme(for: "afp://server/share") == "afp:")
+        #expect(AppLinks.agentBlockedScheme(for: "https://example.com/path?a=1") == nil)
+        #expect(AppLinks.agentBlockedScheme(for: "about:blank") == nil)
+        #expect(AppLinks.agentBlockedScheme(for: "/relative/path") == nil)
+    }
 }
