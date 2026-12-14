@@ -101,6 +101,38 @@ struct DrawnShadowLookTests {
         #expect(DrawnShadowLook.inactive.frame(around: .zero).width == 68)
     }
 
+    /// Any window that reaches into the menu bar gives it a solid backing from the desktop picture (macOS 26, measured
+    /// with a clear click-through window 10 and 38 pt in; one that only touches it leaves it see-through). The shadow
+    /// reaches 38 pt above the window, more than the 24-37 pt menu bar, so a window right under it changed the menu bar
+    /// (Discord, 14 Dec 2026). The shadow's window stops at the menu bar; what it cuts off was under the menu bar anyway.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func theShadowStaysOutOfTheMenuBar() {
+        let look = DrawnShadowLook.active
+        // A window right under a 33 pt menu bar on a 1117 pt screen: it stops at the bottom of the menu bar.
+        let window = CGRect(x: 100, y: 184, width: 1400, height: 900)
+        let frame = look.frame(around: window, under: 1084)
+        #expect(frame == CGRect(x: 44, y: 110, width: 1512, height: 974))
+        // 10 pt lower: 28 of the 38 pt above would still reach in, so it stops there too.
+        #expect(look.frame(around: window.offsetBy(dx: 0, dy: -10), under: 1084).maxY == 1084)
+        // Lower than the shadow reaches: all of it, as before.
+        let low = window.offsetBy(dx: 0, dy: -300)
+        #expect(look.frame(around: low, under: 1084) == look.frame(around: low))
+        // The bottom and sides never move, so the image is laid out from the same corner.
+        #expect(frame.minY == look.frame(around: window).minY)
+        // It never cuts into the window itself.
+        #expect(look.frame(around: window.offsetBy(dx: 0, dy: 20), under: 1084).maxY == window.maxY + 20)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    func theMenuBarEndsWhereItIsDrawn() {
+        // Shown all the time: the screen's top less what visibleFrame leaves out above.
+        #expect(DrawnShadowLook.menuBarBottom(screenTop: 1117, visibleTop: 1084, menuBarHeight: 33) == 1084)
+        // Hidden until the pointer goes up (visibleFrame reaches the top): where it shows when it comes down.
+        #expect(DrawnShadowLook.menuBarBottom(screenTop: 1117, visibleTop: 1117, menuBarHeight: 33) == 1084)
+        // A screen without a menu bar of its own (Displays have separate Spaces off, not the main one).
+        #expect(DrawnShadowLook.menuBarBottom(screenTop: 1117, visibleTop: 1117, menuBarHeight: 0) == 1117)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func theImageStretchesFromItsMiddle() {
         let look = DrawnShadowLook.active

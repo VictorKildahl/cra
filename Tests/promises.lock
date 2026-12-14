@@ -2437,7 +2437,9 @@
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::powerSavingDropsASeeThroughWindowsShadow  c661240a08f9
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::powerSavingStillDropsIt  d0be2538366c
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theImageStretchesFromItsMiddle  c3411057a861
+#1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theMenuBarEndsWhereItIsDrawn  6bc1f6990eed
 #1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theShadowReachesAsFarAsTheSystems  5cba6ed11c6d
+#1068  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::theShadowStaysOutOfTheMenuBar  a3df0563e7ed
 #1068  Tests/FloatingSidebarTests.swift::inFrontEventsBringTheMoves  afcdd3d38faf
 #1068  Tests/Scenarios/grain-too-faint-hidden.scenario  30e611e90df4
 #1068  Tests/Scenarios/hidden-tabs-give-gpu-back.scenario  9f63995b372a
@@ -2445,6 +2447,7 @@
 #1068  Tests/Scenarios/loading-still-in-background-window.scenario  a30477f63ff7
 #1068  Tests/Scenarios/power-saving-mode.scenario  fa7bf43d218c
 #1068  Tests/Scenarios/power-saving-on-battery.scenario  848c3752be15
+#1068  Tests/Scenarios/window-drawn-shadow-menu-bar.scenario  e8cece32b554
 #1068  Tests/Scenarios/window-drawn-shadow-screen.scenario  9a1214666800
 #1068  Tests/Scenarios/window-drawn-shadow-top.scenario  e6ba4f5c20db
 #1068  Tests/Scenarios/window-drawn-shadow.scenario  3f8b59e9b965

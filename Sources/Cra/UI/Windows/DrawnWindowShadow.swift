@@ -5,8 +5,8 @@ import QuartzCore
 final class DrawnShadowPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
-    /// Where it is put: round the window, its top above a window right under the menu bar. AppKit kept windows out of
-    /// the menu bar as they went on screen, so the shadow went down by as much and its edge ran under the window's.
+    /// Where it is put: round the window, up to the menu bar's bottom above a window right under it. AppKit kept windows
+    /// out of the menu bar as they went on screen, so the shadow went down by as much and its edge ran under the window's.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
@@ -18,6 +18,8 @@ final class DrawnShadowPanel: NSPanel {
 final class DrawnWindowShadow {
     private weak var owner: NSWindow?
     private var panel: DrawnShadowPanel?
+    /// The shadow's picture, laid out round the whole window in the panel's view, which cuts it off at the menu bar.
+    private var picture: CALayer?
     /// The look on screen, nil while hidden.
     private(set) var look: DrawnShadowLook?
     private var imageKey: ImageKey?
@@ -47,7 +49,7 @@ final class DrawnWindowShadow {
         let look = DrawnShadowLook.look(active: active)
         let panel = self.panel ?? makePanel()
         let key = ImageKey(active: active, radius: Self.cornerRadius(of: owner), scale: max(1, owner.backingScaleFactor))
-        if key != imageKey, let image = Self.image(for: key, look: look), let layer = panel.contentView?.layer {
+        if key != imageKey, let image = Self.image(for: key, look: look), let layer = picture {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             layer.contents = image
@@ -72,25 +74,56 @@ final class DrawnWindowShadow {
         panel.orderOut(nil)
     }
 
-    /// The window moved or changed size: the shadow follows.
+    /// The window moved or changed size: the shadow follows, stopped at the menu bar.
     func fit() {
         guard let owner, let panel, let look else { return }
-        let frame = look.frame(around: owner.frame)
-        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        let whole = look.frame(around: owner.frame)
+        let frame = Self.frame(around: owner, look: look)
+        let layout = CGRect(origin: .zero, size: whole.size)
+        guard panel.frame != frame || picture?.frame != layout else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture?.frame = layout
+        panel.setFrame(frame, display: false)
+        CATransaction.commit()
+    }
+
+    /// The shadow's window round `owner`, stopped at the bottom of the menu bar of the screen it is on: any window that
+    /// reaches into the menu bar gives it a solid backing from the desktop picture (DrawnShadowLook.frame(around:under:)).
+    static func frame(around owner: NSWindow, look: DrawnShadowLook) -> CGRect {
+        guard let screen = owner.screen ?? NSScreen.main else { return look.frame(around: owner.frame) }
+        // The menu bar shows on every screen with separate Spaces, else on the first one only.
+        let hasMenuBar = NSScreen.screensHaveSeparateSpaces || screen == NSScreen.screens.first
+        let height = hasMenuBar ? Double(NSApp.mainMenu?.menuBarHeight ?? 0) : 0
+        let ceiling = DrawnShadowLook.menuBarBottom(screenTop: screen.frame.maxY, visibleTop: screen.visibleFrame.maxY,
+                                                    menuBarHeight: height)
+        return look.frame(around: owner.frame, under: ceiling)
     }
 
     /// For cra://debug?windowShadow: "drawn=active frame=…" or "drawn=none".
     var readout: String {
         guard let look, let panel else { return "drawn=none" }
-        let f = panel.frame
+        // The shadow round the whole window, as it is laid out; its window stops at the menu bar (menuBarReadout).
+        let f = CGRect(origin: panel.frame.origin, size: picture?.frame.size ?? panel.frame.size)
         return "drawn=\(look == .active ? "active" : "inactive") visible=\(panel.isVisible) below=\(panel.parent === owner)"
             + String(format: " frame=%.0f,%.0f,%.0fx%.0f", f.minX, f.minY, f.width, f.height)
     }
 
-    /// Whether the shadow's window is where `look` puts it round the window's frame, for cra://debug?drawnShadowFits.
+    /// Whether the shadow's window is where `look` puts it round the window's frame, stopped at the menu bar, with its
+    /// picture laid out round the whole window, for cra://debug?drawnShadowFits.
     var fits: Bool {
-        guard let owner, let panel, let look else { return false }
-        return panel.frame == look.frame(around: owner.frame)
+        guard let owner, let panel, let look, let picture else { return false }
+        return panel.frame == Self.frame(around: owner, look: look)
+            && picture.frame == CGRect(origin: .zero, size: look.frame(around: owner.frame).size)
+    }
+
+    /// For cra://debug?drawnShadowMenuBar: "clear=true top=… menuBar=…", whether the shadow's window stays out of the
+    /// menu bar of the window's screen.
+    var menuBarReadout: String {
+        guard let owner, let panel, let screen = owner.screen else { return "clear=false drawn=none" }
+        let menuBar = screen.frame.maxY - Double(NSApp.mainMenu?.menuBarHeight ?? 0)
+        let bottom = min(screen.visibleFrame.maxY, menuBar)
+        return "clear=\(panel.frame.maxY <= bottom)" + String(format: " top=%.0f menuBar=%.0f window=%.0f", panel.frame.maxY, bottom, owner.frame.maxY)
     }
 
     /// The window number of the shadow's window, for a capture of it alone (cra://debug?drawnShadow).
@@ -112,7 +145,12 @@ final class DrawnWindowShadow {
         let view = NSView(frame: p.contentLayoutRect)
         view.wantsLayer = true
         view.layerContentsRedrawPolicy = .never
-        view.layer?.contentsGravity = .resize
+        view.layer?.masksToBounds = true
+        let picture = CALayer()
+        picture.contentsGravity = .resize
+        picture.anchorPoint = .zero
+        view.layer?.addSublayer(picture)
+        self.picture = picture
         view.setAccessibilityElement(false)
         p.contentView = view
         panel = p

@@ -75,6 +75,22 @@ public struct DrawnShadowLook: Equatable, Sendable {
         CGRect(x: window.minX - left, y: window.minY - bottom, width: window.width + left + right, height: window.height + top + bottom)
     }
 
+    /// The same, stopped at `ceiling` (the menu bar's bottom, `menuBarBottom`), never into the window. Any window that
+    /// reaches into the menu bar gives it a solid backing from the desktop picture on macOS 26, and the shadow reaches
+    /// 38 pt above the window, more than the menu bar is tall; what it leaves out was under the menu bar anyway. The
+    /// bottom and sides stay put, so the shadow's picture is laid out from the same corner, cut off at the top.
+    public func frame(around window: CGRect, under ceiling: Double) -> CGRect {
+        var frame = self.frame(around: window)
+        frame.size.height = max(window.maxY, min(frame.maxY, ceiling)) - frame.minY
+        return frame
+    }
+
+    /// Where a screen's menu bar ends, in AppKit's screen coordinates: the top less what visibleFrame leaves out above,
+    /// or less the menu bar's height when it hides until the pointer goes up (it comes down over the window then).
+    public static func menuBarBottom(screenTop: Double, visibleTop: Double, menuBarHeight: Double) -> Double {
+        screenTop - max(screenTop - visibleTop, menuBarHeight)
+    }
+
     /// The window's shape in the shadow image: wide and tall enough that the middle row and column are clear of the
     /// corners' shadow, so the image stretches to any window size from them (a nine-part image).
     public func shapeSize(cornerRadius: Double) -> CGSize {
