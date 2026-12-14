@@ -101,6 +101,13 @@ public enum AppLinks {
 
     /// What `url` is for a link or window.open that wants a new tab, or a WebKit page's own
     /// navigation to a scheme WebKit doesn't load.
+    /// Returns the sanitized lowercase scheme (e.g. "mailto:") when a windowless agent page must block
+    /// an external app link instead of handing it to macOS, or nil when the URL loads as a web page.
+    public static func agentBlockedScheme(for url: String) -> String? {
+        guard kind(of: url) != .page else { return nil }
+        return MCPBlocker.sanitizeScheme(url)
+    }
+
     public static func kind(of url: String) -> Kind {
         guard let colon = url.firstIndex(of: ":") else { return .page }
         let scheme = url[..<colon].lowercased()
