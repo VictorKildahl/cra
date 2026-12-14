@@ -3442,6 +3442,8 @@
 #1620  iOS/CraUITests/PageUnderBarTests.swift::testAnIncognitoTabsRowButtonsKeepTheRowsInk  2fcec09d1940
 #1640  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
 #1642  Tests/Scenarios/peek-page-fullscreen.scenario  bfd26b5a5e4d
+#1645  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  ee61930d655a
+#1645  Tests/Scenarios/download-save-panel-no-flight.scenario  b5d5808cd51a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
