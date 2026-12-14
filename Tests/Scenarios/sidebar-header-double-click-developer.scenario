@@ -1,0 +1,17 @@
+# promise: #1671
+# The sidebar header on a Developer Mode site (Arc's ← → ↻⌄, #1544): nothing in the hidden title bar's band zooms the
+# window for a double click as well as pressing it, the ⌄ included (sidebar-header-double-click has the plain header).
+# The local test page is a Developer Mode site by default here, as in Arc (127.0.0.1).
+budget rss=600 stalls50=10   # Developer Mode's bar
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "disabledDefaultDeveloperHosts": []}
+cra://open?url=${PAGE}?n=one
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://debug?titlebarZoomTargets=developer
+expect-log titlebar zoom targets developer: none$
+cra://debug?sidebarDoubleClick=dback&on=dback
+expect-log sidebar double click dback: zoomed=0 resized=0
+wait 1.5
+cra://debug?back=dback
+expect-log back dback: selected=\S+n=one back=0 today=1$

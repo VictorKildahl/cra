@@ -63,6 +63,13 @@ enum FloatingSidebarTests {
         let edge = shell.sidebarHost.superview?.subviews.compactMap { $0 as? ResizeHandleView }.first
         expect(edge.map { !$0.isHidden && abs($0.frame.maxX - shell.sidebarHost.frame.maxX) < 0.5 } == true,
                "the floating sidebar has a resize strip on its right edge")
+        // The strip's top reaches the hidden title bar's band, where AppKit (macOS 27) zooms the window for a double click
+        // on a view that doesn't mark itself out by this name, as NSControl does: the double click is the strip's (#1671).
+        let opaque = NSSelectorFromString("_opaqueRectForWindowMoveWhenInTitlebar")
+        expect(edge.map { e in
+            typealias Rect = @convention(c) (AnyObject, Selector) -> NSRect
+            return e.responds(to: opaque) && unsafeBitCast(e.method(for: opaque), to: Rect.self)(e, opaque) == e.bounds
+        } == true, "the resize strip keeps a double click from the title bar's zoom (#1671)")
         let panelWidth = panel.frame.width
         edge?.onDrag?(40)
         edge?.onEnd?()

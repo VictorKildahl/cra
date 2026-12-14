@@ -44,6 +44,8 @@ final class SidebarView: NSView {
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
     func debugOpenMore() -> Bool { topBar.debugOpenMore() }
+    /// Scenarios (#1671): where the header's button for <key> (back, forward, reload, toggle…) is, a screen rect.
+    func debugHeaderButtonFrameOnScreen(_ key: String) -> NSRect? { topBar.debugButtonFrameOnScreen(key) }
 
     // The pointer over any part of the sidebar brings the URL field's buttons out, as in Arc (#942).
     override func updateTrackingAreas() {
@@ -1101,6 +1103,11 @@ final class SidebarTopBarView: NSView {
         moreItems().map { ([$0.title] + $0.keys).joined(separator: " ") + ($0.enabled ? "" : " (dimmed)") }
     }
 
+    func debugButtonFrameOnScreen(_ key: String) -> NSRect? {
+        guard let b = buttons[key], !b.isHiddenOrHasHiddenAncestor, let window else { return nil }
+        return window.convertToScreen(b.convert(b.bounds, to: nil))
+    }
+
     func debugOpenMore() -> Bool {
         guard buttons["more"] != nil else { return false }
         if morePanel == nil { toggleMorePanel() }
@@ -1177,6 +1184,9 @@ private final class DevMenuChevron: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var mouseDownCanMoveWindow: Bool { false }
+    /// In the title bar's band beside ← → ↻, as SidebarGlyphButton: a double click opens the menu, it doesn't zoom (#1671).
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect { bounds }
     override func layout() {
         super.layout()
         image.frame = bounds

@@ -464,6 +464,11 @@ final class SidebarGlyphButton: NSView {
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
+    /// The sidebar header's ← → ↻ lie in the hidden title bar's band beside the traffic lights, where AppKit (macOS 27)
+    /// zooms the window for a double click on a plain view. As the toolbar's buttons (#1078), the button keeps its presses
+    /// by answering this as NSControl does: two quick clicks on Back go back twice and the window stays as it is (#1671).
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect { hitArea }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesFirstClick || takesClickFromChildWindow }
     // Rows hide their buttons rather than remove them: a hidden one must not take the row's
     // clicks or run the action it had when it last showed (AppKit's hitTest skips hidden views).

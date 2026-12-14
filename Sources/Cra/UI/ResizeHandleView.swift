@@ -25,6 +25,10 @@ final class ResizeHandleView: NSView {
 
     /// The window is movable by its background; this strip must own its drags.
     override var mouseDownCanMoveWindow: Bool { false }
+    /// The strip's top reaches the hidden title bar's band, where AppKit (macOS 27) zooms the window for a double click on
+    /// a plain view: the double click is the strip's, Arc's default width (#819), not a zoom as well (#1671).
+    @objc(_opaqueRectForWindowMoveWhenInTitlebar)
+    func titlebarDragExclusion() -> NSRect { bounds }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
 

@@ -1,0 +1,39 @@
+# promise: #1671
+# With the toolbar hidden (the default), two quick clicks on the sidebar's Back go back two pages and leave the window as
+# it is (GitHub #1671, Fragers, 0.1.71 on macOS 27.0.1: the enlarged window shrank). The header's ← → ↻ lie in the hidden
+# title bar's band beside the traffic lights, and AppKit's title bar double-click gesture zooms the window for a double
+# click on a view there that is no NSControl, unless it marks itself out as the toolbar's buttons do since #1078.
+# titlebarZoomTargets walks the whole band through the window's hit test and names what would still zoom, so this fails
+# without the fix on any macOS (`SidebarGlyphButton`); the real double click only zooms on macOS 27.
+budget rss=600 stalls50=6
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=one
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=two'","userGesture":true}
+wait 1.5
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='${PAGE}?n=three'","userGesture":true}
+wait 1.5
+cra://debug?back=before
+expect-log back before: selected=\S+n=three back=1 today=1$
+
+cra://debug?titlebarZoomTargets=header
+expect-log titlebar zoom targets header: none$
+
+# Both clicks are Back's: two pages back, and the window as it was.
+cra://debug?sidebarDoubleClick=back&on=back
+expect-log sidebar double click back: zoomed=0 resized=0
+wait 1.5
+cra://debug?back=twice
+expect-log back twice: selected=\S+n=one back=0 today=1$
+
+cra://debug?sidebarDoubleClick=forward&on=forward
+expect-log sidebar double click forward: zoomed=0 resized=0
+wait 1.5
+cra://debug?back=forward
+expect-log back forward: selected=\S+n=three back=1 today=1$
+
+# Edge to edge the page reaches the band too, beside the header.
+cra://debug?edgeToEdgeSetting=on
+wait 1.5
+cra://debug?titlebarZoomTargets=edge
+expect-log titlebar zoom targets edge: none$

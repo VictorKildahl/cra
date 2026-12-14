@@ -3,6 +3,15 @@ import Carbon.HIToolbox
 import CraCEF
 import SwiftUI
 
+/// What a view answers AppKit's title bar gesture with, `_opaqueRectForWindowMoveWhenInTitlebar`: the part a double click
+/// there leaves to the view instead of zooming the window (NSControl, the toolbar's and sidebar header's buttons, #1671).
+/// nil when the view doesn't answer it.
+@MainActor private func titlebarExclusion(of view: NSView) -> NSRect? {
+    let opaque = NSSelectorFromString("_opaqueRectForWindowMoveWhenInTitlebar")
+    guard view.responds(to: opaque) else { return nil }
+    return unsafeBitCast(view.method(for: opaque), to: (@convention(c) (AnyObject, Selector) -> NSRect).self)(view, opaque)
+}
+
 /// cra://debug, part 3 of 6 (AppDelegate.handleInternalURL runs them in order). One long case,
 /// split so that an edit compiles one part, not all of AppDelegate (docs/development.md).
 extension AppDelegate {
@@ -283,6 +292,54 @@ extension AppDelegate {
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
             if let p = bar?.debugButtonPoint(key) { CraLog.note("toolbar button point: \(Int(p.x)) \(Int(p.y))") }
             else { CraLog.note("toolbar button point: none") }
+            return true
+        }
+        // titlebarZoomTargets=<label> (#1671): what in the browser window's hidden title bar band a double click would zoom the
+        // window for as well as press. AppKit's title bar double-click gesture (macOS 27) zooms for a view that takes its own
+        // clicks there unless it is an NSControl or marks itself out with _opaqueRectForWindowMoveWhenInTitlebar, as the
+        // toolbar's buttons do since #1078. Every spot of the band, 2 pt apart, goes through the window's own hit test.
+        // "titlebar zoom targets <label>: none", or the classes of the views that would zoom. The bars whose empty part
+        // stands in for the title bar (#685) are left out.
+        if let label = dict["titlebarZoomTargets"] {
+            guard let w = main.window, let frameView = w.contentView?.superview else {
+                CraLog.note("titlebar zoom targets \(label): no window"); return true
+            }
+            let band = max(28, w.frame.height - w.contentLayoutRect.maxY)
+            let standIns: [AnyClass] = [PaneToolbarView.self, SidebarTopBarView.self, WindowContentGrabber.self]
+            var found: [String] = []
+            for y in stride(from: w.frame.height - 1, to: w.frame.height - band, by: -2) {
+                for x in stride(from: CGFloat(1), to: w.frame.width - 1, by: 2) {
+                    guard let v = frameView.hitTest(frameView.convert(NSPoint(x: x, y: y), from: nil)), !v.mouseDownCanMoveWindow,
+                          !(v is NSControl), !standIns.contains(where: { v.isKind(of: $0) }) else { continue }
+                    let marked = titlebarExclusion(of: v)?.isEmpty == false
+                    let name = String(describing: type(of: v))
+                    if !marked, !found.contains(name) { found.append(name) }
+                }
+            }
+            CraLog.note("titlebar zoom targets \(label): \(found.isEmpty ? "none" : found.joined(separator: ","))")
+            return true
+        }
+        // sidebarDoubleClick=<label>&on=<key> (#1671): a double click on the sidebar header's button for <key> (back,
+        // forward, reload…), 2 pt inside its lower edge, through the window's event queue as a mouse sends it; a second
+        // later "sidebar double click <label>: zoomed=<0|1> resized=<0|1>": the window the reporter had enlarged shrank.
+        if let label = dict["sidebarDoubleClick"] {
+            guard let key = dict["on"], let w = main.window,
+                  let button = (main.shell.sidebarHost as? SidebarView)?.debugHeaderButtonFrameOnScreen(key) else {
+                CraLog.note("sidebar double click \(label): no button"); return true
+            }
+            let at = w.convertPoint(fromScreen: NSPoint(x: button.midX, y: button.minY + 2))
+            let before = w.frame
+            for clicks in [1, 2] {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    if let e = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) {
+                        NSApp.postEvent(e, atStart: false)
+                    }
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                CraLog.note("sidebar double click \(label): zoomed=\(w.isZoomed ? 1 : 0) resized=\(w.frame.size == before.size ? 0 : 1)")
+            }
             return true
         }
         if let label = dict["toolbarDoubleClick"] {
