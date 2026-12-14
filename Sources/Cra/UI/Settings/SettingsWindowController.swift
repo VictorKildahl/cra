@@ -165,7 +165,7 @@ final class SettingsWindowController: NSWindowController {
         nav.gateState = { [weak store] in
             SettingsGate.State(settings: store?.settings ?? AppSettings(), localAgents: MCPServer.shared.enabled)
         }
-        window.title = SettingsTab.first.title(fullName: NSFullUserName())
+        window.title = SettingsTab.first.title(fullName: store.memberFullName)
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -174,7 +174,9 @@ final class SettingsWindowController: NSWindowController {
         // Opened from a full-screen window, Settings comes over it on that window's Space, as Arc's and Safari's
         // do, instead of macOS swiping back to a Desktop to show it; one shown before follows to the active Space (#431).
         window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        let root = SettingsRoot(nav: nav, actions: actions) { [weak window] tab in window?.title = tab.title(fullName: NSFullUserName()) }
+        let root = SettingsRoot(nav: nav, actions: actions) { [weak window, weak store] tab in
+            window?.title = tab.title(fullName: store?.memberFullName ?? NSFullUserName())
+        }
             .environment(store).environment(bindings).environment(sync)
         let host = NSHostingController(rootView: root)
         host.sizingOptions = []
@@ -209,6 +211,7 @@ struct SettingsRoot: View {
     let nav: SettingsNavigation
     let actions: SettingsActions
     let titleChanged: (SettingsTab) -> Void
+    @Environment(SidebarStore.self) private var store
 
     var body: some View {
         VStack(spacing: 0) {
@@ -244,7 +247,7 @@ struct SettingsRoot: View {
         .environment(\.settingsHighlight, nav.highlight)
         // Arc's title, the tab's name, centred and dimmed in the title bar (the system's would sit beside the buttons).
         .overlay(alignment: .top) {
-            Text(nav.searching ? "Search Settings" : nav.tab.title(fullName: NSFullUserName()))
+            Text(nav.searching ? "Search Settings" : nav.tab.title(fullName: store.memberFullName))
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(.secondary)
                 .frame(height: 28)
                 .allowsHitTesting(false)
@@ -266,6 +269,8 @@ struct SettingsRoot: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .onChange(of: nav.tab) { _, tab in titleChanged(tab) }
+        // A name chosen on the first tab's card renames that tab, and the window's title with it (Discussion #1585).
+        .onChange(of: store.settings.memberName) { _, _ in titleChanged(nav.tab) }
     }
 
     @ViewBuilder private var pane: some View {
@@ -367,6 +372,7 @@ private struct SettingsTabButton: View {
     let selected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(SidebarStore.self) private var store
 
     var body: some View {
         Button(action: action) {
@@ -374,7 +380,7 @@ private struct SettingsTabButton: View {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 19))
                     .frame(height: 24)
-                Text(tab.title(fullName: NSFullUserName())).font(.system(size: 12))
+                Text(tab.title(fullName: store.memberFullName)).font(.system(size: 12))
             }
             .foregroundStyle(selected ? Color.settingsBlue : Color.secondary)
             .padding(.horizontal, 5.5)
@@ -391,7 +397,7 @@ private struct SettingsTabButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(tab.title(fullName: NSFullUserName()))
+        .accessibilityLabel(tab.title(fullName: store.memberFullName))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -490,6 +496,7 @@ private struct SettingsSearchRow: View {
     let selected: Bool
     let pick: () -> Void
     @State private var hovered = false
+    @Environment(SidebarStore.self) private var store
 
     var body: some View {
         Button(action: pick) {
@@ -517,5 +524,10 @@ private struct SettingsSearchRow: View {
     }
 
     /// "Tabs & Links ▸ Views ▸ Peek": the tab, its page and the section, each when there is one.
-    private var place: String { entry.trail(fullName: NSFullUserName()) }
+    private var place: String { entry.trail(fullName: store.memberFullName) }
+}
+
+extension SidebarStore {
+    /// The member's name as Settings shows it: the card's chosen name, else macOS's (Discussion #1585).
+    var memberFullName: String { settings.memberFullName(macName: NSFullUserName()) }
 }

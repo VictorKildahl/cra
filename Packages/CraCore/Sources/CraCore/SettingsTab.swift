@@ -27,7 +27,8 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public var title: String { title(fullName: "") }
 
     /// The tab's name. The first is the user's first name, as Arc names its Account tab after the member
-    /// (Victor, 12 Nov 2026), from the name macOS has for them; "Cra" when macOS has none.
+    /// (Victor, 12 Nov 2026), from `AppSettings.memberFullName`: the card's chosen name, else macOS's;
+    /// "Cra" when there is none.
     public func title(fullName: String) -> String {
         switch self {
         case .sync: return fullName.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? "Cra"

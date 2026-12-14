@@ -106,7 +106,7 @@ private struct MemberCardColumn: View {
     @State private var showingNameEditor = false
 
     private var card: MemberCard {
-        let c = MemberCard(fullName: store.settings.memberName ?? NSFullUserName(), since: Self.joined, now: Date())
+        let c = MemberCard(fullName: store.memberFullName, since: Self.joined, now: Date())
         MemberCardHover.shared.name = c.name
         return c
     }

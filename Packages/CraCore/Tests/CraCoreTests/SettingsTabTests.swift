@@ -69,6 +69,24 @@ struct SettingsTabTests {
         #expect(SettingsTab.design.title(fullName: "Victor") == "Design", "the other tabs keep their names")
     }
 
+    /// Discussion #1585: a name chosen for the member card is the one the first tab and the window's title use
+    /// too, so a screenshot of any Settings page doesn't show the macOS name the card was renamed to hide.
+    /// Japanese names are often one word ("山田太郎"), so the first word of macOS's is the whole name.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1585"))
+    func theFirstTabTakesTheNameChosenForTheCard() {
+        var settings = AppSettings()
+        #expect(settings.memberFullName(macName: "山田太郎") == "山田太郎", "nothing chosen: macOS's name")
+        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "山田太郎")
+        settings.memberName = "Taro"
+        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "Taro")
+        settings.memberName = "Taro Yamada"
+        #expect(SettingsTab.sync.title(fullName: settings.memberFullName(macName: "山田太郎")) == "Taro", "the first word, as macOS's")
+        settings.memberName = "  "
+        #expect(settings.memberFullName(macName: "山田太郎") == "山田太郎", "a blank choice is no choice, as on the card")
+        settings.memberName = ""
+        #expect(settings.memberFullName(macName: "Ada Lovelace") == "Ada Lovelace")
+    }
+
     /// Every page is in the search index, so each is somewhere a search can go.
     @Test func everyPageHasRowsInTheIndex() {
         for page in SettingsPage.allCases {

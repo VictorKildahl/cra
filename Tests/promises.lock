@@ -3429,6 +3429,8 @@
 #1583  Tests/FloatingSidebarTests.swift::captureKeepsTheSidebarIn  246178686bd7
 #1583  Tests/Scenarios/capture-keeps-sidebar-in.scenario  4b6f3aa88ae0
 #1584  Tests/Scenarios/app-menu-cheap-validation.scenario  60d2899386ad
+#1585  Packages/CraCore/Tests/CraCoreTests/SettingsTabTests.swift::theFirstTabTakesTheNameChosenForTheCard  19025b410bf5
+#1585  Tests/Scenarios/member-card-name.scenario  c49af9308512
 #1595  Tests/Scenarios/host-paints-active.scenario  0089a4c859fa
 #1597  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::theSidebarToggleTakesTheArrowsWeight  d9e296658c8f
 #1606  Tests/Scenarios/extensions-menu-icons.scenario  23e36a8ca54f
