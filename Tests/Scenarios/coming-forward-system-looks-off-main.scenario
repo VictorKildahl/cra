@@ -1,3 +1,4 @@
+# promise: #1677
 # ⌘Tab back to Cra took about a second, where other apps came forward at once (Discord, nyx). Each time Cra came
 # forward it looked up the default browser, the Dock and the login item on the main thread, and the login item's
 # status is a round trip to macOS's background task service, which took seconds on one Mac (#1584). Coming forward

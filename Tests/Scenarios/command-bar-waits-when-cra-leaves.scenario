@@ -1,3 +1,4 @@
+# promise: #1676
 # The bar open, another app comes forward (Discord, nyx): the bar stays open for when Cra comes back (#551), but at
 # times it stayed floating over the other app. Cra coming back raises it to the floating level, and it went down to
 # the normal level again only once its panel had lost the keys; at times the panel didn't lose them, or took them back
