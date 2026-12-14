@@ -353,6 +353,7 @@ enum FloatingSidebarTests {
     }
 
     // promise: #464
+    // promise: #1631
     @MainActor
     private static func comesOutOnTheRight(window: NSWindow, sidebar: FloatingSidebarController, shell: ShellView) {
         shell.sidebarSide = .right
@@ -367,6 +368,27 @@ enum FloatingSidebarTests {
         let edge = shell.sidebarHost.superview?.subviews.compactMap { $0 as? ResizeHandleView }.first
         expect(edge.map { abs($0.frame.minX - shell.sidebarHost.frame.minX) < 0.5 && $0.side == .right } == true,
                "its resize strip is its left edge, and a drag leftward widens it")
+        // #1631 (nematatu): the panel's left edge moves with every step of a right-hand drag, so the pointer's x in the
+        // panel shifted under it, and the edge followed at about half the pointer's pace and jittered.
+        if let strip = edge {
+            let start = shell.sidebarWidth
+            shell.resizeHandle.onResize = { t, _ in shell.sidebarWidth = start + t }
+            var time: TimeInterval = 10
+            func press(_ type: NSEvent.EventType, atScreenX x: CGFloat) -> NSEvent {
+                time += 0.016
+                return NSEvent.mouseEvent(with: type, location: NSPoint(x: x - panel.frame.minX, y: panel.frame.height / 2),
+                                          modifierFlags: [], timestamp: time, windowNumber: panel.windowNumber, context: nil,
+                                          eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            let x0 = panel.convertToScreen(strip.convert(strip.bounds, to: nil)).midX
+            strip.mouseDown(with: press(.leftMouseDown, atScreenX: x0))
+            for step in 1...4 { strip.mouseDragged(with: press(.leftMouseDragged, atScreenX: x0 - 10 * CGFloat(step))) }
+            strip.mouseUp(with: press(.leftMouseUp, atScreenX: x0 - 40))
+            expect(abs(shell.sidebarWidth - (start + 40)) < 0.5,
+                   "a 40 pt drag leftward on the right-hand edge widens it 40 pt, the panel moving under the pointer (#1631, got \(shell.sidebarWidth - start))")
+            shell.resizeHandle.onResize = nil
+            shell.sidebarWidth = start
+        }
         sidebar.hide(animated: true)
         drainAnimations()
         expect(!sidebar.isShown && !shell.sidebarDetached, "it goes home from the right as from the left")
@@ -1693,15 +1715,6 @@ final class CraTuning {
     let material: NSVisualEffectView.Material = .sidebar
     let darkBlur = false
     let liftActive: CGFloat = 0.1
-}
-
-final class ResizeHandleView: NSView {
-    var onDrag: ((CGFloat) -> Void)?
-    var onBegin: (() -> Void)?
-    var onResize: ((_ translation: CGFloat, _ speed: CGFloat) -> Void)?
-    var onEnd: (() -> Void)?
-    var onDoubleClick: (() -> Void)?
-    var side: SidebarSide = .left
 }
 
 final class ShellView: NSView {

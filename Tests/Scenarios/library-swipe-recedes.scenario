@@ -12,12 +12,12 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?swipeTicks=start
 expect-log swipe ticks start: 0$
-# A third of the way in: the content under it, shrunk and fading, clipped at the Library's edge.
+# A third of the way in: the content under it, shrunk and fading together beneath the Library.
 cra://debug?libraryReveal=0.3
-expect-log library reveal 0\.30: library x=-292 tabs x=0 scale=0\.970 alpha=0\.52 clip=125 row=\(37\.7,[0-9.]+\) pages=media,downloads,easels,spaces,boosts,archive wash x=0 w=112
+expect-log library reveal 0\.30: library x=-292 tabs x=0 scale=0\.970 alpha=0\.52 row=\(37\.7,[0-9.]+\) pages=media,downloads,easels,spaces,boosts,archive wash x=0 w=112
 # Past the Library, rubber-banding: the Library rides the column's edge and its rail's panel reaches back to it.
 cra://debug?libraryReveal=1.2
-expect-log library reveal 1\.20: library x=([1-9][0-9]*) tabs x=0 scale=0\.900 alpha=0\.00 clip=[0-9]+ row=\(65\.1,[0-9.]+\) pages=[a-z,]+ wash x=-\1 w=
+expect-log library reveal 1\.20: library x=([1-9][0-9]*) tabs x=0 scale=0\.900 alpha=0\.00 row=\(65\.1,[0-9.]+\) pages=[a-z,]+ wash x=-\1 w=
 cra://debug?libraryReveal=lift
 wait 1.5
 expect-log library slid in on [1-9][0-9]* frames

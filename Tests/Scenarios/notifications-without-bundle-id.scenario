@@ -1,0 +1,26 @@
+# promise: crash-notifications-no-bundle-id
+# A Cra that macOS can't name (its Info.plist unreadable for this account, as for an app copied in by another account)
+# starts and keeps running, and a page can still post a notification. Since page banners moved to
+# UNUserNotificationCenter (#1310), the engine asked for that center as Cra started, and macOS raised "could not
+# determine bundleIdentifier of the application", which ended Cra five seconds into every launch. There Cra doesn't
+# turn CraModernNotifications on, and Notify Me has no center, as before; page banners stay on the older center.
+info-plist-unreadable
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+home
+expect-log Notifications: macOS can't read Cra's bundle identifier; page banners are off
+cra://debug?notifications=launch
+expect-log notifications launch: no center \(no app bundle\)
+cra://open?url=${ORIGIN}/features.html?n=notify
+expect-log GET /features.html\?n=notify
+wait 6
+
+cra://debug?cdp=Runtime.evaluate&params={"expression":"settle('notify',Notification.requestPermission().then(r=>{if(r!='granted')throw {name:r}}))","userGesture":true}
+expect-log permission card: http://127\.0\.0\.1:[0-9]+/? wants to show notifications$
+cra://debug?permissionCard=Allow
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"new Notification('Cra scenario',{body:'A page notification'}),'posted'"}
+expect-log "value":"posted"
+wait 3
+cra://open?url=${PAGE}?n=after
+expect-log GET /page\.html\?n=after
+reject-log fault:

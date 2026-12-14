@@ -18,6 +18,7 @@ final class FolderPreviewController {
     private weak var anchor: SidebarRowView?
     private(set) var folderID: UUID?
     private var showWork: DispatchWorkItem?
+    private weak var pendingList: SpaceListView?
     private var closeWork: DispatchWorkItem?
     private weak var returnKeyWindow: NSWindow?
     private var clickMonitor: Any?
@@ -35,6 +36,7 @@ final class FolderPreviewController {
         let folder = row.flatMap { r in r.previewFolderID.map { (r, $0) } }
         showWork?.cancel()
         showWork = nil
+        pendingList = nil
         if let (row, id) = folder, id == folderID, isOpen {
             anchor = row
             closeWork?.cancel()
@@ -42,16 +44,37 @@ final class FolderPreviewController {
         }
         if isOpen, !panelHovered { scheduleClose() }
         guard let (row, id) = folder, list.store.settings.folderPreviews, list.ui.draggingID == nil,
+              Self.canPreview(in: list.ui),
               NSEvent.pressedMouseButtons == 0 else { return }
         let work = DispatchWorkItem { [weak self, weak row, weak list] in
             MainActor.assumeIsolated {
                 guard let self, let row, let list, row.isHovered, row.previewFolderID == id,
-                      !list.store.isExpanded(id) else { return }
+                      Self.canPreview(in: list.ui), !list.store.isExpanded(id) else { return }
                 self.open(id, row: row, list: list)
             }
         }
         showWork = work
+        pendingList = list
         DispatchQueue.main.asyncAfter(deadline: .now() + FolderPreviewMetrics.openDelay, execute: work)
+    }
+
+    private static func canPreview(in ui: SidebarUIState) -> Bool {
+        !ui.spaceSwipeTracking && ui.spaceSwipe == 0 && ui.libraryReveal == nil && ui.libraryPage == nil
+    }
+
+    /// The preview does not move with its folder row; remove it before the sidebar moves.
+    /// The controller is shared, so a transition in another browser window leaves it alone.
+    func sidebarWillMove(_ ui: SidebarUIState) {
+        if pendingList?.ui === ui {
+            pendingList?.clearFolderPreviewHover()
+            showWork?.cancel()
+            showWork = nil
+            pendingList = nil
+        }
+        if list?.ui === ui {
+            list?.clearFolderPreviewHover()
+            close(keepingNext: true, animated: false)
+        }
     }
 
     func folderDidExpand(_ id: UUID) {
@@ -143,8 +166,12 @@ final class FolderPreviewController {
 
     /// `keepingNext`: a preview another folder's hover has on its way still comes. Moving straight to the
     /// folder above or below lost it, as closing this one cancelled the next one's open (#743).
-    func close(restoreFocus: Bool = true, keepingNext: Bool = false) {
-        if !keepingNext { showWork?.cancel() }
+    func close(restoreFocus: Bool = true, keepingNext: Bool = false, animated: Bool = true) {
+        if !keepingNext {
+            showWork?.cancel()
+            showWork = nil
+            pendingList = nil
+        }
         closeWork?.cancel()
         // Off screen with the floating sidebar but still hanging from it, it would come back with the next reveal (#1527).
         guard let panel, FolderPreviewPresence.hasPanelToTakeAway(open: isOpen, visible: panel.isVisible, attached: panel.parent != nil)
@@ -153,7 +180,7 @@ final class FolderPreviewController {
         folderID = nil
         extended = false
         removeMonitors()
-        panel.dismiss()
+        panel.dismiss(animated: animated)
         if restoreFocus, wasKey, let w = returnKeyWindow, w.isVisible { w.makeKey() }
         returnKeyWindow = nil
     }
@@ -347,10 +374,10 @@ final class FolderPreviewPanel: NSPanel {
         }
     }
 
-    func dismiss() {
+    func dismiss(animated: Bool) {
         // Off screen (its sidebar hid with it) there is nothing to fade, and a fade would leave it hanging from the
         // sidebar's panel until it ended (#1527).
-        if FolderPreviewPresence.goesAtOnce(visible: isVisible) {
+        if !animated || FolderPreviewPresence.goesAtOnce(visible: isVisible) {
             parent?.removeChildWindow(self)
             orderOut(nil)
             return

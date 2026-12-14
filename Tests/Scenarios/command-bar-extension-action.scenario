@@ -10,6 +10,12 @@ relaunch
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=site
 wait 2
+# The first word of its name lists it in the rows the bar shows (0 to 4), above the commands with "Cra" as a later word
+# ("Share Cra", "Quit Cra"…), as "dark" lists Dark Reader: at 68 it came after all of them, a scroll away or cut (mareszhar).
+cra://commandbar?mode=edit&query=cra
+wait 1
+cra://debug?commandBarRow=Extension:%20Cra%20Popup%20Context%20Fixture
+expect-log command bar row Extension: Cra Popup Context Fixture: [0-4] of
 cra://commandbar?mode=edit&query=popup%20con
 wait 1
 cra://debug?commandBarPick=Extension:%20Cra%20Popup%20Context%20Fixture

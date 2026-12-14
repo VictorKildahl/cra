@@ -1,0 +1,57 @@
+# promise: #1654
+# An extension's popup open, its action run again: the popup closes, whichever way it was opened and whichever way it
+# is run again, as Chrome's button does. Its shortcut typed in the popup (which has the keyboard) went to Chrome's bubble
+# and closed only a popup the shortcut had opened; ⌘T's "Extension: <name>" row, whose bar took the popup's focus and
+# closed it as it came up, opened it again (#1654, mareszhar). The decision is ExtensionPopupToggle.
+requires alone popups need their pages loaded in time (the 30 s watch), as extension-popup-cmd-w
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "searchSuggestions": false}
+cra://debug?installExtension=${FIXTURES}/CommandsExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=toggle
+wait 3
+
+# Opened by its button (the toolbar's action), closed by its shortcut typed in the popup.
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+expect-log "GET /page\.html\?n=commands-popup-opened HTTP
+wait 1
+cra://debug?extensionPopup=button
+expect-log extension popup button: shown
+cra://debug?key=Y,16,655360&target=popup
+wait 1
+expect-log extension [a-p]{8}: its popup was open, closes it
+cra://debug?extensionPopup=shortcut-closed
+expect-log extension popup shortcut-closed: closed
+
+# Opened by its shortcut, closed by its button.
+cra://debug?key=Y,16,655360
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=shortcut
+expect-log extension popup shortcut: shown
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=button-closed
+expect-log extension popup button-closed: closed
+
+# Open, then ⌘T's row for it: the bar closed the popup as it came up, and the row leaves it closed.
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+wait 2
+cra://debug?extensionPopup=again
+expect-log extension popup again: shown
+cra://commandbar?mode=edit&query=cra%20comm
+wait 1
+cra://debug?commandBarPick=Extension:%20Cra%20Commands%20Fixture
+expect-log command bar pick Extension: Cra Commands Fixture: other
+wait 1
+cra://debug?extensionPopup=bar-closed
+expect-log extension popup bar-closed: closed
+# The row again, with nothing open: it opens.
+cra://commandbar?mode=edit&query=cra%20comm
+wait 1
+cra://debug?commandBarPick=Extension:%20Cra%20Commands%20Fixture
+wait 2
+cra://debug?extensionPopup=bar-opened
+expect-log extension popup bar-opened: shown

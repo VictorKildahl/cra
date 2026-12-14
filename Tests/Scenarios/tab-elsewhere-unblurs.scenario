@@ -26,4 +26,14 @@ cra://debug?selectTab=n=two&window=1
 wait 2
 cra://debug?pagesElsewhere=switched
 expect-log pages elsewhere switched: w0 live=n=one blurred=- \| w1 live=n=two blurred=-$
+# The first window got its page back in the background: the second stays the window in use (⌘T opens there). It took
+# the keys with the page, so ⌘T opened in the first window and ⌃Tab back to the tab blurred it in the second (mareszhar).
+cra://debug?activeWindow=switched
+expect-log active window switched: w1$
+cra://debug?selectTab=n=one&window=1
+wait 2
+cra://debug?pagesElsewhere=again
+expect-log pages elsewhere again: w0 live=- blurred=n=one \| w1 live=n=one blurred=-$
+cra://debug?activeWindow=again
+expect-log active window again: w1$
 reject-log fault:

@@ -1325,6 +1325,8 @@ struct TabRowModel: Equatable {
     /// The icon's and title's opacity: below 1 for a pinned tab with no live page while "Fade pinned tabs that aren’t
     /// loaded" is on (UnloadedTabFade).
     var fade: Double = 1
+    /// The tab's container colour ("#RRGGBB", TabContainer, #1535): a bar at the row's leading edge. nil for none.
+    var containerColor: String? = nil
 }
 
 final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
@@ -1337,6 +1339,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
     private var focusRing: FocusRingLayer?
     /// Arc's ring round a tab a call shares (TabSharing): 2 pt systemYellow along the fill's edge.
     private var sharedRing: CALayer?
+    /// A tab container's colour bar (#1535) at the fill's leading edge.
+    private var containerBar: CALayer?
     /// `cra://debug?tabSharing`: the row shows the yellow ring.
     var showsSharedRing: Bool { sharedRing != nil && sharedRing?.isHidden == false }
     /// `cra://debug?tabSharing`: the row shows "Share this tab instead".
@@ -1441,6 +1445,22 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                 layer?.addSublayer(r)
                 sharedRing = r
             }
+        }
+        if let hex = m.containerColor {
+            let bar = containerBar ?? {
+                let b = CALayer()
+                b.cornerRadius = 1.5
+                b.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull()]
+                b.zPosition = 8
+                layer?.addSublayer(b)
+                containerBar = b
+                return b
+            }()
+            bar.backgroundColor = NSColor(hex: hex).cgColor
+            bar.frame = containerBarRect
+        } else if containerBar != nil {
+            containerBar?.removeFromSuperlayer()
+            containerBar = nil
         }
         rebuildAccessories()
         refreshBackground()
@@ -1722,6 +1742,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     var isDeveloperRow: Bool { model?.developerMode == true }
 
+    /// The container's bar: 3 pt wide at the fill's leading edge, half its height (#1535).
+    private var containerBarRect: CGRect {
+        let f = fillRect
+        return CGRect(x: f.minX + 3, y: f.midY - f.height / 4, width: 3, height: f.height / 2)
+    }
+
+    /// `cra://debug?rowContainer`: the container colour the row shows, nil for none.
+    var shownContainerColor: String? { containerBar == nil ? nil : model?.containerColor }
+
     /// Scenarios (cra://debug?developerRow, #1174): whether the line under the title shows, and whether every
     /// shown line sits inside the row's fill, where developer mode's ring runs.
     var debugTextReadout: String {
@@ -2001,6 +2030,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         focusRing?.frame = fillRect
         sharedRing?.frame = fillRect
+        containerBar?.frame = containerBarRect
         refreshRegion()
     }
 
@@ -3528,6 +3558,12 @@ final class DividerRowView: SidebarRowView {
     /// Scenarios (cra://debug?todayClear=): whether the line shows ↓ Clear now.
     var debugClear: String { !hasToday ? "no line" : clear != nil ? "shown" : "hidden" }
     func debugClearLook(hover: Bool?) -> String { clear?.debugLook(hover: hover) ?? "no button" }
+    func debugClickClear() -> Bool {
+        guard let clear, let window = clear.window else { return false }
+        let center = clear.convert(NSPoint(x: clear.bounds.midX, y: clear.bounds.midY), to: nil)
+        TestGesture.click(at: center, in: window)
+        return true
+    }
 
     private func refresh() {
         line.layer?.backgroundColor = colors.separator.cgColor
@@ -3540,7 +3576,7 @@ final class DividerRowView: SidebarRowView {
         if show, clearButton == nil, let list {
             let b = ClearButton(colors: colors) { [weak list] in
                 guard let list else { return }
-                list.store.clearToday(list.spaceID, playing: list.ui.audibleTabIDs)
+                list.actions.clearToday(list.spaceID)
             }
             b.alphaValue = 0
             addSubview(b)

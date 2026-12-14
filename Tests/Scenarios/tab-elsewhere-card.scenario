@@ -1,0 +1,36 @@
+# A tab open in two windows (Discord, Abid, 13 Dec 2026): the window not in use shows the page's blurred snapshot, and
+# over it a card that says another window has the page, with Show Here. People took the bare blur (or black, with no
+# snapshot yet) for a blank window. Show Here makes that window the one in use: the page and the card change places.
+# Once no other window shows the page, the card goes with the blur. The rule is CraCore PageElsewhere; this is the card.
+budget rss=1200 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+pace 0.5
+wait 2
+cra://open?url=${PAGE}?n=two
+wait 3
+cra://open?url=${PAGE}?n=one
+wait 4
+cra://debug?elsewhereCard=start
+expect-log elsewhere card start: w0 cards=-$
+
+# The second window, in use, selects the first window's tab: the first blurs it, with the card over it.
+cra://action/newWindow
+wait 3
+cra://debug?selectTab=n=one&window=1
+wait 3
+cra://debug?elsewhereCard=taken
+expect-log elsewhere card taken: w0 cards=n=one \| w1 cards=-$
+
+# Show Here in the first window: the page comes back to it, and the second window has the card now.
+cra://debug?elsewhereCard=here&here=0
+wait 3
+cra://debug?pagesElsewhere=here
+expect-log pages elsewhere here: w0 live=n=one blurred=- \| w1 live=- blurred=n=one$
+expect-log elsewhere card here: w0 cards=- \| w1 cards=n=one$
+
+# The second window switches to another tab: nothing is elsewhere, no card anywhere.
+cra://debug?selectTab=n=two&window=1
+wait 3
+cra://debug?elsewhereCard=switched
+expect-log elsewhere card switched: w0 cards=- \| w1 cards=-$
+reject-log fault:

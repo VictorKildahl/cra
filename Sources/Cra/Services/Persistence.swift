@@ -28,7 +28,8 @@ enum ProfileCleanup {
     static func run() {
         let names = file.load(or: { [] })
         guard !names.isEmpty else { return }
-        for name in names where name.hasPrefix("Profile ") {
+        // A removed tab container's folder goes the same way (#1535).
+        for name in names where ChromiumProfileFolder.removable(name) {
             try? FileManager.default.removeItem(at: AppPaths.chromiumCache.appendingPathComponent(name, isDirectory: true))
             removed?(name)
         }

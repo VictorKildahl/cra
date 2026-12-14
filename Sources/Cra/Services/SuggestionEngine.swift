@@ -676,7 +676,7 @@ final class SuggestionEngine {
         if currentTabID != nil {
             for e in ExtensionCommand.offered(extensionCommands()) {
                 let title = ExtensionCommand.title(name: e.name)
-                let s = nameScore(title, triggers: ExtensionCommand.triggers(name: e.name))
+                let s = ExtensionCommand.score(query: q, name: e.name)
                 guard s > 0 else { continue }
                 let id = ExtensionCommand.commandID(e.extensionID)
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Extension", url: nil,

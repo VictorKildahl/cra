@@ -33,8 +33,8 @@ import Testing
             .init(frame: CGRect(x: 1728, y: 0, width: 300, height: 880), alpha: 1, isOwnPart: true),
             .init(frame: CGRect(x: 2028, y: 0, width: 1100, height: 880), alpha: 1, isOwnPart: false),
         ], covered: false),
-        .init(name: "another app over all but a 3 pt strip",
-              above: [.init(frame: CGRect(x: 1731, y: 0, width: 1397, height: 880), alpha: 1, isOwnPart: false)], covered: false),
+        .init(name: "another app over all but a 12 pt strip",
+              above: [.init(frame: CGRect(x: 1740, y: 0, width: 1388, height: 880), alpha: 1, isOwnPart: false)], covered: false),
         .init(name: "a see-through window and an app over half",
               above: [.init(frame: frame, alpha: 0, isOwnPart: false),
                       .init(frame: CGRect(x: 1728, y: 0, width: 700, height: 880), alpha: 1, isOwnPart: false)], covered: false),
@@ -51,6 +51,11 @@ import Testing
         ], covered: true),
         .init(name: "another app over all but a 1 pt strip (a shadow, a rounding)",
               above: [.init(frame: CGRect(x: 1729, y: 0, width: 1399, height: 880), alpha: 1, isOwnPart: false)], covered: true),
+        // #1043 (stanlyliao): a window manager's tiles leave a few points of Cra past the app in front.
+        .init(name: "another app over all but a 3 pt strip (a window manager's misaligned tile)",
+              above: [.init(frame: CGRect(x: 1731, y: 0, width: 1397, height: 880), alpha: 1, isOwnPart: false)], covered: true),
+        .init(name: "another app over all but an 11 pt strip",
+              above: [.init(frame: CGRect(x: 1728, y: 11, width: 1400, height: 869), alpha: 1, isOwnPart: false)], covered: true),
         .init(name: "another app given with a negative size", above: [.init(frame: CGRect(x: 3128, y: 880, width: -1400, height: -880), alpha: 1, isOwnPart: false)], covered: true),
         .init(name: "minimised, hidden or on another desktop", onScreen: false, above: [], covered: true),
         .init(name: "not on screen, its page window still listed", onScreen: false,
@@ -292,12 +297,24 @@ struct WindowCoverageDetailTests {
     typealias T = WindowCoverageTests
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func namesWhatIsLeftInSight() {
+        var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 53, width: 1728, height: 1064))
+        orca["kCGWindowOwnerName"] = "Orca"
+        let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
+                                      inFront: [T.info(T.host, pid: T.pid, T.main, alpha: 0), orca],
+                                      pid: T.pid, isOwnPart: { $0 == T.host })
+        #expect(d == "window 0,33 1728x1084, left in sight: 0,33 1728x20, over it: Orca@0 0,53 1728x1064")
+    }
+
+    /// The reporter's tiles: Orca's top 8 pt below Cra's. Nothing a video is watched through, so it's out of sight.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func aWindowManagersFewPointsLeaveNothingInSight() {
         var orca = T.info(501, pid: T.other, CGRect(x: 0, y: 41, width: 1728, height: 1076))
         orca["kCGWindowOwnerName"] = "Orca"
         let d = WindowCoverage.detail(window: T.info(87008, pid: T.pid, T.main),
                                       inFront: [T.info(T.host, pid: T.pid, T.main, alpha: 0), orca],
                                       pid: T.pid, isOwnPart: { $0 == T.host })
-        #expect(d == "window 0,33 1728x1084, left in sight: 0,33 1728x8, over it: Orca@0 0,41 1728x1076")
+        #expect(d == "window 0,33 1728x1084, left in sight: none, over it: Orca@0 0,41 1728x1076")
+        #expect(WindowCoverage.isCovered(frame: T.main, onScreen: true,
+                                         above: [.init(frame: CGRect(x: 0, y: 41, width: 1728, height: 1076), alpha: 1, isOwnPart: false)]))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1043")) func coveredLeavesNothing() {

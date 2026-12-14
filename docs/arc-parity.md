@@ -218,6 +218,13 @@ Settings ▸ Max ▸ Watched Pages. A watch that fails six checks in a row (over
 with why: the page asks to sign in, answers with an error, no longer loads; its row says the same. It runs only while Cra does, and never for pages in Incognito or on this Mac or the local
 network (`PageWatch`, `PageWatchPolicy`, `PageWatchJudging`, `PageWatchStructured`, `PageWatchService`, scripts/test-page-watch.sh, scenario page-watch).
 
+Cra's own, beyond Arc's "Clear unselected Today tabs" (PR #1612, Victor 13 Dec 2026): once Clear has taken every other Today
+tab, the next Clear (↓ Clear or ⇧⌘K) takes the selected tab too, after its page's "Leave site?" if it asks; never one playing sound,
+shown in another window or sharing a split or group (`TodayClear.remainingSelected`). Each Clear is one ⌘Z: the background tabs
+come back together in their order without switching away from the page Clear kept, the last tab as a closed tab does
+(`ArchivedItem.clearBatchID`, `IncognitoClosedTabs.remainingClearBatch`, StoreTests, scenarios clear-today-two-passes-undo,
+clear-today-floating-undo and clear-today-undo-with-open-page). ⇧⌘T still brings Clear's tabs back one at a time.
+
 Cra's own, not in Arc (GitHub #1015, Victor 30 Nov 2026): Settings ▸ Tabs ▸ "Switch tabs from behind other apps", off by
 default, lets the click on a sidebar row that brings Cra forward from behind another app open that row too, every time
 (the row takes the first mouse, `PageFirstClick.sidebarRowTakesClick`). Off, Cra does what Arc 1.174.3 does: that click

@@ -329,4 +329,12 @@ struct MCPAutoQuitTests {
         #expect(QuitPrompt.on(source: .agentsDone, downloadsRunning: true, warnBeforeQuitting: true) == .none)
         #expect(MenuBarMode.outcome(enabled: true, source: .agentsDone) == .quit)
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1559"))
+    func theBridgeSendsPeopleToTheAgentsSwitchWhereItIs() {
+        let message = MCPAgentLaunch.unavailableMessage("connection refused")
+        #expect(message.contains("Settings ▸ AI ▸ Agents ▸ Allow local agents to control Cra"))
+        #expect(!message.contains("Advanced"), "Settings has no Advanced pane since 0.1.71")
+        #expect(message.hasSuffix("connection refused"))
+    }
 }

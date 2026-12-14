@@ -38,6 +38,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Points travelled since the space swipe locked, and recent deltas for its release speed.
     var swipeTravel: CGFloat = 0
     var swipeSamples: [(time: TimeInterval, dx: CGFloat)] = []
+    /// When the fingers lifted (the scroll's ended event), so a rest before the lift counts (LibrarySwipe.releaseSamples).
+    var swipeLiftTime: TimeInterval?
     /// The trackpad ticks of the swipe: Arc's page detent, and one on release (issue #260).
     var swipeHaptics = PageDetentHaptics()
     /// Shift + wheel over the sidebar adding up toward a space change.
@@ -89,6 +91,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
+    /// The extension whose popup was open as the command bar came up over it, taking its focus (#1654).
+    var popupUnderCommandBar: String?
     /// The sidebar address the open bar hangs from (#663), nil while it is the centred bar.
     var commandBarAnchor: NSRect?
     /// ⌘L opened Arc's panel over the focused page's developer bar (#663 follow-up).
@@ -773,6 +777,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
+        sidebarActions.clearToday = { [weak self] space in self?.clearToday(space, fromSidebar: true) }
         sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
@@ -1459,8 +1464,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             CraLog.note("Download \(download.identifier) \(download.state == .cancelled ? "cancelled" : "failed"): \(download.receivedBytes) of \(download.totalBytes) bytes")
         }
         let inserted = windowDownloads.insert(download.identifier).inserted
-        if inserted {
-            ChromeDownloadAnimation.suppress()
+        if inserted { ChromeDownloadAnimation.suppress() }
+        // A download asking where to save flies once the panel has given it a place, never on Cancel (#1645).
+        let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
+            profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
+        if DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty),
+           flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
         }
         if !isIncognito, let sourceTab, let sourceBrowser, !sourceBrowser.isIncognito, !sourceBrowser.isAgent, !sourceBrowser.isClosed {
@@ -1596,6 +1605,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var finishedDownloadCount: Int { finishedDownloads.count }
     /// Downloads this window's pages started (its flight and stall checks).
     private var windowDownloads: Set<UInt32> = []
+    /// Downloads whose file flew to the bin: once each, after a save panel's answer when it asks (#1645).
+    private var flownDownloads: Set<UInt32> = []
 
     /// Keeps the Library button's file current: its path once known, its Quick Look
     /// thumbnail once the download is complete (Arc showed a text file's page).

@@ -51,6 +51,27 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
+    /// A Peek fades the page above this fill, even where the material skips blur under an opaque card.
+    private let peekGround = NSView()
+    private var peekGroundRelease: DispatchWorkItem?
+    var hasPeekGround: Bool { !peekGround.isHidden }
+
+    func setPeekGround(_ color: NSColor?, after duration: TimeInterval) {
+        peekGroundRelease?.cancel()
+        peekGroundRelease = nil
+        if let color {
+            peekGround.frame = contentContainer.frame
+            peekGround.layer?.cornerRadius = paneCornerRadius
+            peekGround.layer?.backgroundColor = color.withAlphaComponent(1).cgColor
+            peekGround.isHidden = false
+        } else if duration > 0 {
+            let release = DispatchWorkItem { [weak self] in self?.peekGround.isHidden = true }
+            peekGroundRelease = release
+            DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: release)
+        } else {
+            peekGround.isHidden = true
+        }
+    }
     /// Pane cards in pane order (one card, `noTabID`, when nothing is selected).
     private(set) var paneCards: [PaneCardView] = []
     private var handles: [SplitDraggerHandleView] = []
@@ -278,8 +299,14 @@ final class ShellView: NSView {
     /// the card's top brings it out (ToolbarAutoHide).
     var autoHideToolbar = false { didSet { if autoHideToolbar != oldValue { needsLayout = true } } }
     /// Settings ▸ Design ▸ Pages ▸ "Show the toolbar without waiting": the floating bar comes out on
-    /// the first pointer sample in the strip instead of after `ToolbarAutoHide.revealDwell`.
-    var revealToolbarAtOnce = false { didSet { toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce) } }
+    /// the first pointer sample in the strip and goes on the first one away, with no waits at all;
+    /// only the quick slide still plays in both directions.
+    var revealToolbarAtOnce = false {
+        didSet {
+            toolbarTracker.revealWait = ToolbarAutoHide.revealWait(atOnce: revealToolbarAtOnce)
+            toolbarTracker.hideDelay = ToolbarAutoHide.hideDelay(atOnce: revealToolbarAtOnce)
+        }
+    }
     /// Whether the card's bar floats over its page instead of sitting above it.
     var toolbarFloats: Bool { floats(panes: paneCards.count, fullscreen: contentFullscreen) }
     private func floats(panes: Int, fullscreen: Bool) -> Bool {
@@ -657,6 +684,9 @@ final class ShellView: NSView {
         vibrancyLift.isHidden = true
         addSubview(vibrancyLift)
         addSubview(backgroundHost)
+        peekGround.wantsLayer = true
+        peekGround.isHidden = true
+        addSubview(peekGround)
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
@@ -1551,6 +1581,7 @@ final class ShellView: NSView {
             resizeHandle.isHidden = f.handle.isEmpty || !sidebarResizable
         }
         contentContainer.frame = f.content
+        if hasPeekGround { peekGround.frame = f.content; peekGround.layer?.cornerRadius = f.cornerRadius }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
         placeLoadingIndicator(over: f.content)
         cardCornerRadius = f.cornerRadius
@@ -1840,6 +1871,7 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         if !sidebarDetached { sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p) }
         contentContainer.frame = content
+        if hasPeekGround { peekGround.frame = content }
         loadingIndicator.frame = loadingIndicatorFrame(over: content)
         layoutContentChildren()
         slideAlongside?(p)
@@ -1913,83 +1945,6 @@ extension NSWindow {
             w = c.parent
         }
         return .left
-    }
-}
-
-/// Thin vertical strip between sidebar and content that drags the width.
-final class ResizeHandleView: NSView {
-    var onDrag: ((CGFloat) -> Void)?
-    /// A press on the strip; `onResize` then gets the whole drag.
-    var onBegin: (() -> Void)?
-    /// Points from where the press began (+ wider) and the pointer's speed in points a second;
-    /// called instead of `onDrag` when set (the sidebar, #287: Arc keeps the edge under the
-    /// pointer, snaps at slow speeds and hides the sidebar when dragged far enough).
-    var onResize: ((_ translation: CGFloat, _ speed: CGFloat) -> Void)?
-    var onEnd: (() -> Void)?
-    /// A double click on the strip (the sidebar's: Arc's default width, #819). Its press starts no drag.
-    var onDoubleClick: (() -> Void)?
-    /// The sidebar's side: on the right a drag toward the window's left makes it wider (#464).
-    var side: SidebarSide = .left
-    private var lastX: CGFloat = 0
-    private var startX: CGFloat = 0
-    private var lastTime: TimeInterval = 0
-    private var speed: CGFloat = 0
-    /// A press on the strip is in progress. The shell keeps the strip in place meanwhile, even
-    /// when the drag hides the sidebar: a hidden view gets no more of the drag (#287).
-    private(set) var dragging = false
-    private var tracking: NSTrackingArea?
-
-    /// The window is movable by its background; this strip must own its drags.
-    override var mouseDownCanMoveWindow: Bool { false }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
-
-    /// A page window or the floating sidebar's panel is usually not key, so track
-    /// always and set the cursor ourselves.
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let t = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .activeAlways], owner: self, userInfo: nil)
-        addTrackingArea(t)
-        tracking = t
-    }
-
-    override func cursorUpdate(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
-    override func mouseEntered(with event: NSEvent) { NSCursor.resizeLeftRight.set() }
-    override func mouseExited(with event: NSEvent) { if !dragging { NSCursor.arrow.set() } }
-
-    /// The pointer's x as a left-hand sidebar's drag sees it: + is wider.
-    private func x(_ event: NSEvent) -> CGFloat { side.place(dx: event.locationInWindow.x) }
-
-    override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2, let onDoubleClick {
-            onDoubleClick()
-            return
-        }
-        lastX = x(event)
-        startX = lastX
-        lastTime = event.timestamp
-        speed = 0
-        dragging = true
-        onBegin?()
-    }
-    override func mouseDragged(with event: NSEvent) {
-        guard dragging else { return }
-        let x = x(event)
-        let dt = event.timestamp - lastTime
-        // Smoothed like a pan recognizer's velocity, so one quick event doesn't read as a fling.
-        if dt > 0 { speed = speed * 0.5 + (x - lastX) / CGFloat(dt) * 0.5 }
-        if let onResize { onResize(x - startX, speed) } else { onDrag?(x - lastX) }
-        lastX = x
-        lastTime = event.timestamp
-        NSCursor.resizeLeftRight.set()
-    }
-    override func mouseUp(with event: NSEvent) {
-        guard dragging else { return }
-        dragging = false
-        onEnd?()
-        superview?.needsLayout = true
-        if !bounds.contains(convert(event.locationInWindow, from: nil)) { NSCursor.arrow.set() }
     }
 }
 

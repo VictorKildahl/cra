@@ -1,0 +1,19 @@
+# promise: #1560
+# A pinned tab you renamed keeps its name wherever you browse in it, as in Arc (MetaMmodern checked Arc, #1560). Only
+# "Renamed pinned tabs show the page you're on" (off by default) shows the page's title; renamed-pinned-tab-shows-page.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/pinTab
+wait 1
+cra://debug?renameSelectedTab=Main%20repo
+wait 0.5
+cra://debug?rowTitle=home&row=n=home
+expect-log row title home: 'Main repo' away=0$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href='?n=elsewhere'"}
+expect-log loaded 127\.0\.0\.1
+wait 1.5
+cra://debug?rowTitle=away&row=n=elsewhere
+expect-log row title away: 'Main repo' away=1$
+reject-log fault:

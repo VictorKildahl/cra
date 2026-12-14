@@ -37,4 +37,28 @@ struct IncognitoClosedTabsTests {
         #expect(tabs.count(in: space) == IncognitoClosedTabs.kept)
         #expect(tabs.reopen(in: space)?.item.tab?.url == "https://\(IncognitoClosedTabs.kept + 4).example")
     }
+
+    /// PR #1612: ⌘Z after Clear in an Incognito window brings back the rest of that Clear's tabs, newest first, and
+    /// leaves tabs closed on their own, or by another Clear, for ⇧⌘T.
+    @Test func undoTakesTheRestOfOneClearOnly() {
+        let space = UUID(), batch = UUID(), other = UUID()
+        func entry(_ url: String, _ id: UUID?) -> ArchivedItem {
+            ArchivedItem(archivedAt: Date(), reason: .clear, sourceSpaceID: space, wasPinned: false,
+                         item: SidebarItem.tab(url, title: "", parent: nil), clearBatchID: id)
+        }
+        var tabs = IncognitoClosedTabs()
+        tabs.closed(entry("https://alone.example", nil))
+        tabs.closed(entry("https://older-clear.example", other))
+        tabs.closed(entry("https://a.example", batch))
+        tabs.closed(entry("https://b.example", batch))
+        tabs.closed(entry("https://c.example", batch))
+        #expect(tabs.reopen(in: space)?.item.tab?.url == "https://c.example")
+        #expect(tabs.remainingClearBatch(batch, in: space).compactMap(\.item.tab?.url) == ["https://b.example", "https://a.example"])
+        #expect(tabs.count(in: space) == 2)
+        #expect(tabs.remainingClearBatch(batch, in: space).isEmpty, "taken once")
+        #expect(tabs.reopen(in: space)?.item.tab?.url == "https://older-clear.example")
+        #expect(tabs.remainingClearBatch(other, in: space).isEmpty)
+        #expect(tabs.reopen(in: space)?.item.tab?.url == "https://alone.example")
+        #expect(tabs.remainingClearBatch(batch, in: UUID()).isEmpty, "an unknown window")
+    }
 }

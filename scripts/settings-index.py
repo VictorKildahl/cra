@@ -31,6 +31,7 @@ FILES = [
                        "Sources/Cra/UI/Settings/AirTrafficControlView.swift"]),
     ("tabs/newTabs", [("Sources/Cra/UI/Settings/TabsLinksPages.swift", "", "struct NewTabsPage")]),
     ("tabs/views", ["Sources/Cra/UI/Settings/LinksPane.swift"]),
+    ("tabs/containers", ["Sources/Cra/UI/Settings/ContainersPage.swift"]),
     ("ai/max", ["Sources/Cra/UI/Settings/MaxPane.swift"]),
     ("ai/agents", ["Sources/Cra/UI/Settings/AgentsPane.swift", ("Sources/Cra/UI/Settings/AnsweredAgentRow.swift", "Agents that asked"), "Sources/Cra/UI/Settings/MCPAgentTiles.swift", ("Sources/Cra/UI/Settings/CommandLineRow.swift", "Command line")]),
     ("shortcuts", ["Sources/Cra/UI/Settings/ShortcutsPane.swift"]),

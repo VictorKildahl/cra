@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// How long Cra watches for an extension popup's window to frame it under its button (ExtensionActions,
@@ -15,5 +16,12 @@ public enum ExtensionPopupPlacement {
     /// a page for the popup exists, not shown yet and not closed.
     public static func keepsLooking(elapsed: TimeInterval, pageLoading: Bool) -> Bool {
         elapsed < (pageLoading ? whilePageLoads : withoutPage)
+    }
+
+    /// Whether the browser window `frame` (screen points) is the one a popup's `anchor` hangs from, its edges
+    /// included. The anchor is the page card's top right; in full screen with the sidebar and the toolbar hidden the
+    /// card reaches the window's top edge, which `CGRect.contains` leaves out, and the popup was never framed (#1582).
+    public static func window(_ frame: CGRect, holds anchor: CGPoint) -> Bool {
+        anchor.x >= frame.minX && anchor.x <= frame.maxX && anchor.y >= frame.minY && anchor.y <= frame.maxY
     }
 }

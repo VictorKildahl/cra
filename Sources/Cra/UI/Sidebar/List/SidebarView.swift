@@ -194,6 +194,10 @@ final class SidebarView: NSView {
         dock = SpaceDockView(store: store, ui: ui, actions: actions)
         super.init(frame: .zero)
         wantsLayer = true
+        // Both views must participate in the Space layer's recession, instead of AppKit
+        // flattening the header into the parent while transforming only the pager.
+        tabs.wantsLayer = true
+        topBar.wantsLayer = true
         pager.wantsLayer = true
         trayMask.startPoint = CGPoint(x: 0.5, y: 0)
         trayMask.endPoint = CGPoint(x: 0.5, y: 1)
@@ -528,7 +532,7 @@ final class SidebarView: NSView {
     /// A swipe's reveal `r` (SidebarUIState.libraryReveal): the Library is the page before the
     /// first space and slides in over the space's content while the sidebar widens under them
     /// (LibrarySwipe). The content stays where it is and recedes, shrinking toward the Library's
-    /// width and fading, and shows only past the Library's edge, as Arc's does (#942). Each keeps
+    /// width and fading underneath the Library, as Arc's does (#942). Each keeps
     /// its own width, so neither lays out again as it moves. Once the swipe has landed the window
     /// controller has set the page, and the column takes that state.
     private func applyLibraryReveal() {
@@ -574,62 +578,63 @@ final class SidebarView: NSView {
         tabs.isHidden = base <= 0
         if base > 0 {
             tabs.frame = NSRect(x: 0, y: 0, width: base, height: bounds.height)
-            recede(reveal: r, under: x + library, library: library)
+            recede(reveal: r, library: library)
         }
     }
 
-    /// The tab list is clipped by the passing Library, but its toggle and the native window
-    /// buttons fade as one row above that clip. Only the native buttons return on the Library rail.
-    func followDockedLibraryControls(_ controls: CraWindow.DockedLibraryControls?) {
-        guard let toggle = topBar.sidebarToggleButton else { return }
-        guard let controls, !ui.windowFullscreen, !(window is FloatingSidebarPanel) else {
-            if toggle.superview !== topBar { topBar.addSubview(toggle) }
-            toggle.alphaValue = 1
-            toggle.isHidden = false
-            topBar.needsLayout = true
+    private var spaceTitleDots: [NSImageView] = []
+    var hasSpaceTitlePreview: Bool { spaceTitleDots.count == 3 }
+
+    /// The lights, Sidebar toggle, favorites and tabs live under the same Space
+    /// layer during this gesture. The Library draws above them, not through a hard cut.
+    func showSpaceTitlePreview(_ lights: [NSImage]?) {
+        guard let lights else {
+            for dot in spaceTitleDots { dot.removeFromSuperview() }
+            spaceTitleDots.removeAll()
             return
         }
-        // Keep the real button but put it above the content mask only for this transition.
-        // SidebarView routes clicks to the Library or itself while that transition is active.
-        if toggle.superview !== self { addSubview(toggle, positioned: .above, relativeTo: libraryHost) }
-        toggle.frame = topBar.sidebarToggleFrame(toggle).offsetBy(dx: controls.outgoingToggleShift ?? 0, dy: 0)
-        toggle.alphaValue = controls.outgoingToggleShift == nil ? 0 : controls.opacity
-        toggle.isHidden = toggle.alphaValue == 0
+        guard spaceTitleDots.isEmpty else { return }
+        let pitch = CGFloat(TrafficLightLayout.systemPitch(
+            macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion))
+        for (i, image) in lights.enumerated() {
+            let frame = NSRect(x: CGFloat(TrafficLightLayout.leading) + CGFloat(i) * pitch,
+                               y: CraMetrics.titleRowCenter - image.size.height / 2,
+                               width: image.size.width, height: image.size.height)
+            let dot = NSImageView(frame: frame)
+            dot.image = image
+            dot.imageScaling = .scaleNone
+            dot.setAccessibilityElement(false)
+            topBar.addSubview(dot)
+            spaceTitleDots.append(dot)
+        }
+    }
+
+    var debugSpaceTitlePreview: String {
+        guard !spaceTitleDots.isEmpty, spaceTitleDots.allSatisfy({ $0.superview === topBar }),
+              topBar.superview === tabs else { return "none" }
+        return "shared/" + String(format: "%.2f", tabs.alphaValue)
     }
 
     var debugLibraryToggle: String {
         guard let toggle = topBar.sidebarToggleButton else { return "none" }
-        return toggle.isHiddenOrHasHiddenAncestor ? "hidden" : String(format: "%.1f", toggle.alphaValue)
+        if toggle.isHiddenOrHasHiddenAncestor || tabs.alphaValue == 0 { return "hidden" }
+        return String(format: "%.1f", tabs.alphaValue * toggle.alphaValue)
     }
 
-    /// Clips the tab list's layer past the Library's edge while a swipe moves the Library over it.
-    private var recedeMask: CALayer?
-
-    /// The space's content under a Library `r` of the way in: shrunk toward the Library's width across and the
-    /// column's middle down, faded, and showing only right of the Library's edge `edge` (LibrarySwipe.contentScale,
-    /// contentAlpha, #942). nil puts it back as it was.
-    private func recede(reveal r: CGFloat?, under edge: CGFloat = 0, library: CGFloat = 0) {
+    /// The Library slides over one fading, receding Space layer, like the recording
+    /// of Arc: even the part behind the Library's translucent UI is still fading.
+    private func recede(reveal r: CGFloat?, library: CGFloat = 0) {
         guard let layer = tabs.layer else { return }
         guard let r else {
             layer.sublayerTransform = CATransform3DIdentity
-            layer.mask = nil
-            recedeMask = nil
             return
         }
         let s = LibrarySwipe.contentScale(reveal: r)
         let anchor = LibrarySwipe.contentAnchor(library: library, height: tabs.bounds.height)
-        // A sublayer transform works from the layer's middle (FolderPreview): about the anchor from there.
         let a = CGPoint(x: anchor.x - tabs.bounds.midX, y: anchor.y - tabs.bounds.midY)
         layer.sublayerTransform = CATransform3DConcat(CATransform3DMakeScale(s, s, 1),
                                                       CATransform3DMakeTranslation((1 - s) * a.x, (1 - s) * a.y, 0))
         tabs.alphaValue = LibrarySwipe.contentAlpha(reveal: r)
-        let mask = recedeMask ?? CALayer()
-        mask.backgroundColor = NSColor.black.cgColor
-        let h = tabs.bounds.height
-        // Past the Library's edge, and wide enough for content that shrinks toward a point past the column's.
-        mask.frame = NSRect(x: edge, y: -h, width: 2 * max(library, tabs.bounds.width), height: h * 3)
-        recedeMask = mask
-        if layer.mask !== mask { layer.mask = mask }
     }
 
     /// Scenarios (#942): where a swipe has the Library and the space's content, as a debug hook holds it.
@@ -639,9 +644,9 @@ final class SidebarView: NSView {
         let host = libraryHost
         // Where the content shows its point (26, 100), a row's corner: through the layer's own transform.
         let p = CGPoint(x: 26 - tabs.bounds.midX, y: 100 - tabs.bounds.midY).applying(t)
-        return String(format: "reveal %.2f: library x=%d tabs x=%d scale=%.3f alpha=%.2f clip=%d row=(%.1f,%.1f) %@",
+        return String(format: "reveal %.2f: library x=%d tabs x=%d scale=%.3f alpha=%.2f row=(%.1f,%.1f) %@",
                       Double(r), Int((host?.frame.minX ?? 0).rounded()), Int(tabs.frame.minX.rounded()), Double(t.a),
-                      Double(tabs.alphaValue), Int((recedeMask?.frame.minX ?? -1).rounded()),
+                      Double(tabs.alphaValue),
                       Double(p.x + tabs.bounds.midX), Double(p.y + tabs.bounds.midY), host?.railReadout ?? "no library")
     }
 
@@ -666,7 +671,6 @@ final class SidebarView: NSView {
         let b = tabs.bounds
         let th = topBar.preferredHeight
         topBar.frame = NSRect(x: 0, y: 0, width: b.width, height: th)
-        if let controls = (window as? CraWindow)?.dockedLibraryControls { followDockedLibraryControls(controls) }
         // Arc's list viewport ends 50 pt above the window bottom; the dock sits centred in that band.
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: 10, y: b.height - 6 - dockH, width: b.width - 20, height: dockH)
@@ -759,7 +763,13 @@ final class SidebarTopBarView: NSView {
         return pill.isHidden ? nil : pill.shownItems
     }
 
-    func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool { !pill.isHidden && pill.debugPress(item) }
+    /// A press on one of the field's buttons, as a click: the pointer is on the field then, so its buttons are out. Since
+    /// the shade follows where the real pointer rests (#1546), a hover set earlier may have gone by now.
+    func debugURLFieldPress(_ item: ToolbarComposition.Item) -> Bool {
+        guard !pill.isHidden else { return false }
+        if !hoverHeader { hoverHeader = true; layoutSubtreeIfNeeded() }
+        return pill.debugPress(item)
+    }
 
     /// Scenario hooks (#344): a click on the URL field, then what it shows ("editing <text>" or
     /// "not editing"); typing into the field being edited, then Return or Escape.

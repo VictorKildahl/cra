@@ -176,6 +176,21 @@ extension AppDelegate {
             CraLog.note("new tab opens: \(v.rawValue)")
             return true
         }
+        // clearTodayIn=<space title>: that space's Clear on its Spaces card, as the card's button runs it (#1612).
+        if let title = dict["clearTodayIn"] {
+            guard let sid = store.spaceOrder.first(where: { store.spaces[$0]?.title == title }) else {
+                CraLog.note("clear today in \(title): no such space"); return true
+            }
+            main.clearToday(sid, fromSidebar: true)
+            CraLog.note("clear today in \(title): pressed")
+            return true
+        }
+        // renameSelectedTab=<title>: the selected tab named, as Rename Tab's field leaves it.
+        if let title = dict["renameSelectedTab"], let id = main.selectedTabID {
+            store.rename(id, to: title)
+            CraLog.note("renamed selected tab: \(store.item(id)?.displayTitle ?? "?")")
+            return true
+        }
         // homePageLightSlow=<factor>: the page's light plays that many times slower (1 for its own speed).
         if let v = dict["homePageLightSlow"].flatMap(Double.init), v > 0 { HomePowerUp.debugSlowdown = v; return true }
         // homePageGround=<label>: the home card's dark veil with New Tab ▸ Home Page, the page's light, the card's fill.
@@ -313,6 +328,18 @@ extension AppDelegate {
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }
         // rowAgentMark=<label>&row=<text in its address>: the ring or tint on an agent tab's row (Mark in the sidebar).
         if let label = dict["rowAgentMark"], let part = dict["row"] { CraLog.note(main.rowAgentMarkReadout(label, row: part)); return true }
+        // containers=<label>: the tab containers there are, whether the list is the person's own (saved in sidebar.json)
+        // and how many have a Chromium folder Cra keeps settings in (#1535; on from the start, Victor 14 Dec 2026).
+        if let label = dict["containers"] {
+            let folders = store.chromiumFolders.filter { $0.hasPrefix("Container ") }.count
+            CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
+            return true
+        }
+        // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
+        if let label = dict["rowContainer"], let part = dict["row"] {
+            CraLog.note(main.rowContainerReadout(label, row: part, move: dict["move"]))
+            return true
+        }
         if let label = dict["rowControls"], let part = dict["row"] {
             main.rowControlsReadout(label, row: part, hover: dict["hover"] == "1") { CraLog.note($0) }
             return true
@@ -488,6 +515,8 @@ extension AppDelegate {
                     : dict["target"] == "iconPicker" ? IconPickerEscapeView.shownWindow
                     : dict["target"] == "find" ? main.debugFindPanel
                     : dict["target"] == "sheet" ? w.attachedSheet
+                    : dict["target"] == "floating" ? main.floatingSidebar?.panelWindow
+                    : dict["target"] == "key" ? NSApp.keyWindow
                     : dict["target"] == "littleFind" ? littleWindows.last?.finder.debugPanel : main.openCommandPanel
                 // source=keyboard: typed on the keyboard (source process 0), not posted by an app as a mouse driver does (#714).
                 TestGesture.key(String(k[0]), keyCode: code, modifiers: flags, in: target ?? w, fromKeyboard: dict["source"] == "keyboard")
@@ -785,6 +814,11 @@ extension AppDelegate {
         // above Today shows ↓ Clear in the shown space and on the Library ▸ Spaces cards.
         if let label = dict["todayClear"] {
             CraLog.note("today clear \(label): " + SpaceListView.debugTodayClear(ui: main.sidebarUI))
+            return true
+        }
+        if let label = dict["clickTodayClear"] {
+            let clicked = SpaceListView.debugClickTodayClear(ui: main.sidebarUI)
+            CraLog.note("today clear click \(label): \(clicked ? "posted" : "missing")")
             return true
         }
         // todayClearLook=<label>[&hover=1|0]: "today clear look <label>: arrow=0|1 ink=rest|primary tip=<text> keys=<keys>

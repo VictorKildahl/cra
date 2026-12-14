@@ -26,6 +26,11 @@ cra://debug?toolbar=at:700,30
 expect-log toolbar at:700,30: bar out=1
 cra://debug?toolbar=at:700,56
 expect-log toolbar at:700,56: bar out=1
+# A pointer thrown past the window's top edge keeps the bar for 24 pt (DiaTweaks' zone, PR #1656).
+cra://debug?toolbar=at:700,-20
+expect-log toolbar at:700,-20: bar out=1
+cra://debug?toolbar=at:700,-30
+expect-log toolbar at:700,-30: away out=1
 cra://debug?toolbar=at:700,70
 expect-log toolbar at:700,70: away out=1
 cra://debug?toolbar=in
@@ -46,3 +51,11 @@ cra://action/devTools
 wait 2
 cra://debug?toolbar=closed
 expect-log toolbar closed: floats=1 out=0 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=1
+# With "show the toolbar without waiting" the bar goes on the first sample after the pointer leaves.
+cra://debug?revealToolbarAtOnce=on
+wait 1
+cra://debug?toolbar=out
+expect-log toolbar out: floats=1 out=1 inset=0 page=[0-9]+/[0-9]+ short=0 barHidden=0
+cra://debug?toolbar=at:700,70
+expect-log toolbar at:700,70: away out=0
+cra://debug?revealToolbarAtOnce=off

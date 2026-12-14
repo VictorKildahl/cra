@@ -313,6 +313,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     private var findOwner: AskOnPageContext?
     /// The tab whose page load ended the find bar's search, until that load ends.
     private var findAfterLoad = FindAfterLoad()
+    /// The main-frame navigation of the tab the bar searched, when it searched: a later one is another page (FindAfterLoad).
+    private var findNavigation: Int?
     /// One current document's type probe, never page text or a URL-wide cache.
     var askOnPageDocument: AskOnPageDocumentSnapshot?
     var askOnPageQuoteOperation: AskOnPageQuoteOperation?
@@ -2243,7 +2245,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
 
     func browser(_ browser: CraBrowser, didChangeLoading loading: Bool, canGoBack: Bool, canGoForward: Bool) {
         guard let id = tabID(of: browser) else { return }
-        if loading, findOwner?.tabID == id { stopFinding(false); findAfterLoad.loadStopped(id) }
+        // Another page in the bar's tab ends its search; a frame's load, which turns loading too, doesn't (FindAfterLoad).
+        if findOwner?.tabID == id, FindAfterLoad.loadEndsSearch(navigationNow: browser.navigationStarts, searchedOn: findNavigation) {
+            stopFinding(false)
+            findAfterLoad.loadStopped(id)
+        }
         // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
         if loading {
@@ -2727,6 +2733,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         guard let owner = findPageContext() else { stopFinding(false); return nil }
         if findOwner != owner { stopFinding(false); findOwner = owner }
         findAfterLoad.searched()
+        findNavigation = runtimes[owner.tabID]?.browser.navigationStarts
         let previous = findState
         let request = findState.begin(query, matchCase: matchCase, purpose: purpose)
         if previous.request != request { retireAskOnPageQuote() }
@@ -3068,7 +3075,8 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                                                   isStandalone: standalone, spaceAvailable: { self.isRouteSpaceAvailable($0) }) {
             let tab = store.createTab(url: url, in: targetSpace, select: !background, parent: nil, index: nil,
                                       window: windowID, referrer: source)
-            if store.profilePath(space: targetSpace) != browser.profilePath {
+            // The tab's own folder: its space's profile, or the container it took from `source` (#1535).
+            if store.profilePath(item: tab.id) != browser.profilePath {
                 // Returning nil lets PageHost::Adopt close the source-profile WebContents cleanly so
                 // mismatched profiles are never paired (#868).
                 if background {

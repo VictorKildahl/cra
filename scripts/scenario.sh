@@ -111,6 +111,9 @@
 #                               and a copy of it one version on takes its place; with `chrome`, that copy's engine
 #                               is on another Chrome too (Versions/<chrome> moved), so new pages can't start (the
 #                               recorder's "launch failed" then counts as no crash)
+#   info-plist-unreadable      Cra's Info.plist can't be read by the account running it (mode 000), as for an app copied
+#                               in by another account without read access for this one: macOS then can't name the app
+#                               (no bundle identifier). The scenario runs its own copy of the app, as replace-app does
 #   ends-a-page                the scenario ends a page's process itself (Task Manager's End task, #855): a renderer
 #                               the recorder saw "killed" then counts as no crash
 #   requires screen            takes over the screen (CRA_SCENARIO_SCREEN=1); cra://debug?activate=1 there also brings the
@@ -322,12 +325,14 @@ fi
 
 OUT="$ROOT/build/scenarios/$NAME${CRA_FLAGS:+-${CRA_FLAGS//[^a-z]/}}"
 rm -rf "$OUT" && mkdir -p "$OUT"
-# replace-app replaces the app it runs, so that is a copy of the build.
-if grep -q '^replace-app' "$FILE"; then
+# replace-app replaces the app it runs and info-plist-unreadable changes it, so that is a copy of the build.
+if grep -qE '^(replace-app|info-plist-unreadable)' "$FILE"; then
   if ! mkdir -p "$OUT/app" || ! cp -c -R "$APP" "$OUT/app/Cra.app"; then
     echo "No copy of $APP"; exit 2
   fi
   APP="$OUT/app/Cra.app"; EXE="$APP/Contents/MacOS/$(basename "$EXE")"
+  # Made readable again by cleanup, so the copy can be looked at after the run.
+  grep -q '^info-plist-unreadable$' "$FILE" && chmod 000 "$APP/Contents/Info.plist"
 fi
 # The physical path: /tmp is a link to /private/tmp, and CEF takes a profile's folder for one
 # outside root_cache_path through it (in-memory storage instead), so spaces on a profile need it.
@@ -353,7 +358,9 @@ while read -r _ seed json; do echo "$json" > "$DATA/$seed"; done < <(grep '^seed
 while read -r _ kv; do app_env+=("$kv"); done < <(grep '^env ' "$FILE")
 # Hover follows a resting pointer (#1546), so wherever the real one rests on this Mac would hover the copy's toolbar
 # into a snapshot. A scenario that never moves it (no click or drag) gives the copy none; hoverPointer= still places one.
-grep -qE '^(click|drag)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
+# One that takes the screen (requires screen) drives the real pointer and keys by its own hooks (dividerCursor=, space
+# previous) and keeps it: ignoring it dropped split-divider-cursor's mouse events (hover=arrow, #1417).
+grep -qE '^(click|drag|requires screen)( |$)' "$FILE" || app_env+=(CRA_TEST_IGNORE_POINTER=1)
 if grep -q '^home$' "$FILE"; then
   app_env+=(CFFIXED_USER_HOME="$DATA/home")
 fi
@@ -625,6 +632,7 @@ cleanup() {
   [ -n "${BYSTANDER:-}" ] && { kill "$BYSTANDER"; wait "$BYSTANDER"; } 2>/dev/null
   kill "$SERVER" "$STALLER" "$TRICKLER" "$WS_SERVER" 2>/dev/null
   cp "$DATA"/cra*.log "$OUT/" 2>/dev/null
+  [ -f "$OUT/app/Cra.app/Contents/Info.plist" ] && chmod 644 "$OUT/app/Cra.app/Contents/Info.plist"
   [ -n "${CRA_SCENARIO_DATA:-}" ] || rm -rf "$DATA"
 }
 trap cleanup EXIT
@@ -968,7 +976,7 @@ while IFS= read -r raw || [ -n "$raw" ]; do
       fi
       rm -rf "$APP" && mv "$next" "$APP"
       echo "  Cra.app replaced by $version${2:+ on another Chrome}" ;;
-    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page) ;;
+    fresh|requires|port|seed|env|arg|extension|profile|home|home-file|data-symlink|crash-report|hold-fds|ends-a-page|info-plist-unreadable) ;;
     *) problem "unknown scenario line: $line" ;;
   esac
 done < "$FILE"

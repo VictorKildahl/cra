@@ -30,6 +30,22 @@ extension SettingsArt {
         }
     }
 
+    /// A new folder lands at the top of Pinned, above the pinned tabs, its name ready to type (#1649).
+    static var newFoldersAtTop: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t) {
+                ArtTabRow(title: 0.5, selected: true, symbol: "folder", ink: t.ink)
+                ArtTabRow(favicon: blue, title: 0.7)
+                ArtTabRow(favicon: red, title: 0.45)
+                ArtTabRow(favicon: green, title: 0.8)
+                ArtTabRow(favicon: yellow, title: 0.55)
+            }
+            .at(12, 3)
+            ArtSymbol(name: "arrow.up", size: 11, color: t.ink, weight: .heavy).at(69, 4)
+        }
+    }
+
     /// The New Tab button sits above the tabs instead of under them.
     static var newTabButtonAtTop: some View {
         let t = ArtTint.sky
@@ -813,5 +829,44 @@ extension SettingsArt {
             }
             .at(9, 5)
         }
+    }
+}
+
+// MARK: Address bar (Settings ▸ General)
+
+extension SettingsArt {
+    /// The address bar at the top of the sidebar: the field in the space colour's ink above the tabs, the page with
+    /// nothing across its top.
+    static var addressBarSidebar: some View {
+        let t = ArtTint.lavender
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t)
+                .overlay(alignment: .topLeading) { addressField(t, width: 13).at(2.5, 9.2) }
+                .at(9, 5)
+        }
+    }
+
+    /// The address bar in a toolbar above the page: the field in the ink across the page's top, the sidebar only tabs.
+    static var addressBarToolbar: some View {
+        let t = ArtTint.peach
+        return ArtCanvas(tint: t) {
+            ArtWindow(tint: t, rows: 3, selected: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    addressField(t, width: 30).padding(.leading, 2.5).frame(height: 7.5)
+                    Rectangle().fill(Color.black.opacity(0.1)).frame(height: 0.6)
+                    ArtLines(count: 4, width: 32).padding(.leading, 4).padding(.top, 4)
+                }
+            }
+            .at(9, 5)
+        }
+    }
+
+    /// The address field the pair is about: a bar in the tint's ink with the address in white.
+    private static func addressField(_ t: ArtTint, width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 1.2, style: .continuous).fill(t.ink.opacity(0.85))
+            .overlay(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.9)).frame(width: width * 0.55, height: 1.4).padding(.leading, 1.8)
+            }
+            .frame(width: width, height: 4.4)
     }
 }

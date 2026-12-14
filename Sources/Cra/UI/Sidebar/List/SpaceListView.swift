@@ -265,6 +265,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         return line.debugClearLook(hover: hover)
     }
 
+    static func debugClickTodayClear(ui: SidebarUIState) -> Bool {
+        (shownList(ui: ui)?.views[.divider] as? DividerRowView)?.debugClickClear() ?? false
+    }
+
     /// The shown space's list in the sidebar of `ui`'s window, not a Spaces card's.
     private static func shownList(ui: SidebarUIState) -> SpaceListView? {
         all.allObjects.first { $0.ui === ui && $0.window != nil && $0.showsNewTab && $0.store.showsSpace($0.spaceID, in: $0, window: ui.windowID) }
@@ -510,9 +514,10 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// A tab's title as its row shows it. Arc's tidy titles: a known site's page shows a shorter title unless the tab
     /// has a name.
-    private static func shownTitle(_ item: SidebarItem) -> String {
-        guard item.title == nil, let tab = item.tab else { return item.displayTitle }
-        return TidyTitleRules.arc.tidy(item.displayTitle, url: tab.url)
+    /// `showsPage`: a renamed pinned tab away from its pinned page shows the page's title (RenamedTabTitle, #1560).
+    private static func shownTitle(_ item: SidebarItem, showsPage: Bool = false) -> String {
+        guard let tab = item.tab, item.title == nil || showsPage else { return item.displayTitle }
+        return TidyTitleRules.arc.tidy(item.pageTitle, url: tab.url)
     }
 
     private func build() -> Built? {
@@ -703,7 +708,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                 // Tidy Tab Titles' rename: "Double-click to rename" under the new name for a few seconds.
                 let tidyRename = tidyEffects[item.id]
                 let subtitle = tidyRename != nil ? TidyTitlesService.subtitle : tab.sidebarSubtitle(developerMode: developerMode)
-                let title = Self.shownTitle(item)
+                let title = Self.shownTitle(item, showsPage: RenamedTabTitle.showsPage(
+                    enabled: store.settings.renamedPinnedTabsShowPage, renamed: item.title != nil, pinned: pinned, navigatedAway: navigatedAway))
                 let liveIcon = tab.liveItemURL != nil && tab.customIconKey == nil
                     ? row.parent.flatMap { store.liveFolder(containing: $0) }?.liveFolder.flatMap { LiveFolderPluginStore.shared.entry(for: $0)?.icon }
                     : HomePage.rowShowsMark(opens: store.settings.newTabOpens, emptyTab: item.isEmptyTab, customIcon: tab.customIconKey != nil) ? HomeRowMark.image : nil
@@ -723,7 +729,8 @@ final class SpaceListView: NSView, NSDraggingSource {
                     peekIcon: peekBadges[item.id].flatMap { icon($0.iconKey).0 },
                     tidyRename: tidyRename,
                     fade: UnloadedTabFade.opacity(fadePinned: fadeUnloaded, fadeToday: fadeUnloadedToday, pinned: pinned,
-                                                  awake: awake.contains(item.id), selected: selected)))
+                                                  awake: awake.contains(item.id), selected: selected),
+                    containerColor: store.container(ofItem: item.id)?.color.hex))
             case .split:
                 let children = store.children(of: item.id).filter(\.isTab)
                 let cells = children.map { c -> SplitRowModel.Cell in
@@ -2292,12 +2299,19 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// waits for the pointer to rest. A background copy never shows that tip: the controller checks the real pointer.
     func debugAsksTip(for row: SidebarRowView) -> Bool { tipTarget === row }
 
+    /// Recrossing the same row after a cancelled swipe must begin a fresh preview hover.
+    func clearFolderPreviewHover() {
+        guard hovered?.previewFolderID != nil else { return }
+        hovered?.isHovered = false
+        hovered = nil
+    }
+
     private func hoverAt(_ windowPoint: NSPoint?) {
         var target: SidebarRowView?
         var local = NSPoint.zero
         // A swipe slides the strip under the pointer: no hover until it settles. Nor under a list hung over the
         // tabs (Library's downloads): its rows, not the tabs under them, are what the pointer is on (#770).
-        if let wp = windowPoint, ui.spaceSwipe == 0, ui.libraryPage == nil,
+        if let wp = windowPoint, ui.spaceSwipe == 0, !ui.spaceSwipeTracking, ui.libraryReveal == nil, ui.libraryPage == nil,
            let window, isUncovered(atScreenPoint: window.convertPoint(toScreen: wp)) {
             let p = document.convert(wp, from: nil)
             if document.shownRect.contains(p), let row = rows.first(where: { placed($0).contains(p) }), let v = views[row.key] {
@@ -2557,7 +2571,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let size = row.bounds.size
         let label = Self.countLabel(picks.count)
         guard let stack = SidebarDragGap.stack(row: size, count: picks.count, label: label.size().width) else { return nil }
-        let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+        let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map { Self.shownTitle($0) })
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let own = words.flatMap(row.swapTitle)
@@ -2618,7 +2632,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             // From the row's key: a scenario's second kept drag finds the row lifted out of `rows`.
             let picks: [UUID] = if case .item(let id) = row.key { ui.group(for: id, in: store) } else { [] }
             // A stack's row names the picked tabs in its title's place while it is shot, then shows its own again.
-            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map(Self.shownTitle))
+            let words = SidebarDragGap.stackTitle(picks.compactMap { store.item($0) }.map { Self.shownTitle($0) })
             let own = words.flatMap(row.swapTitle)
             let shots = widths.compactMap { w in row.floatingShot(fillWidth: w).map { (w, $0) } }
             if let own { _ = row.swapTitle(own) }

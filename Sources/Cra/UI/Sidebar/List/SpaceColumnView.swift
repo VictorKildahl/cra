@@ -667,7 +667,7 @@ enum SpaceMenu {
         case .newFolder:
             MenuItems.add(m, action: "newFolder") {
                 open()
-                ui.renamingID = store.createFolder(named: "New Folder", in: space.pinnedContainerID, index: 0).id
+                ui.renamingID = store.newFolder(inSpace: id)?.id
             }
         case .liveFolders:
             SidebarMenus.addLiveFolderPlugins(to: MenuItems.submenu(m, "Live Folders"), space: id, store: store, window: anchor.window)

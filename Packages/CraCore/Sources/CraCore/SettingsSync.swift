@@ -93,7 +93,17 @@ public enum SettingsSync {
             guard core.hasPrefix(stem) else { continue }
             let rest = core.dropFirst(stem.count)
             // Something after the mark: `sidebar-.json` or `sidebars.json` is no copy.
-            for mark in ["-", " ", ".sync-conflict-"] where rest.hasPrefix(mark) && rest.count > mark.count { return true }
+            for mark in ["-", ".sync-conflict-"] where rest.hasPrefix(mark) && rest.count > mark.count { return true }
+            // After a space only what providers write: ` 2`, ` (1)`, ` (… conflicted copy …)`. `settings backup.json`, a
+            // file of the user's in a folder they named Cra, stays.
+            if rest.hasPrefix(" ") {
+                let tail = rest.dropFirst()
+                if !tail.isEmpty, tail.allSatisfy(\.isNumber) { return true }
+                if tail.hasPrefix("("), tail.hasSuffix(")") {
+                    let inner = tail.dropFirst().dropLast()
+                    if !inner.isEmpty, inner.allSatisfy(\.isNumber) || inner.contains("conflicted copy") { return true }
+                }
+            }
         }
         return false
     }

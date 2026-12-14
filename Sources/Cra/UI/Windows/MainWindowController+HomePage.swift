@@ -73,7 +73,10 @@ extension MainWindowController {
         // An empty tab on its own that this window didn't make this launch (one restored from before quitting) is a New
         // Tab all the same: it closes when left, and Escape closes it (review, 11 Dec 2026). Only with Home Page: with
         // Command Bar an empty tab stays as in Arc.
-        if homeTabID == nil, !inSplit, store.settings.newTabOpens == .homePage, let id = selectedTabID, panes == [id], store.item(id)?.isEmptyTab == true { homeTabID = id }
+        // Not one the person named or gave an icon (HomePage.adoptsRestoredEmptyTab): an empty tab is never archived.
+        if homeTabID == nil, let id = selectedTabID, let item = store.item(id),
+           HomePage.adoptsRestoredEmptyTab(opens: store.settings.newTabOpens, inSplit: inSplit, lone: panes == [id], emptyTab: item.isEmptyTab,
+                                           named: item.title?.isEmpty == false, customIcon: item.tab?.customIconKey != nil) { homeTabID = id }
         if let id = homeTabID {
             // Moved to another window, or made a pane of a split (Add Split View): no longer this window's New Tab to close.
             let elsewhere = app.mainWindows.contains { $0 !== self && $0.selectedTabID == id }

@@ -112,36 +112,16 @@ extension MainWindowController {
 }
 
 /// Over the blurred snapshot of a tab whose page is full screen in its own Space: where it is, and the ways to it and
-/// back. Arc's dialog card and buttons (DialogSurface, DialogButton), as Cra's other cards over a page.
+/// back (PageStandInCard).
 private struct VideoSpaceStandIn: View {
     let goToVideo: () -> Void
     let exit: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "play.rectangle.fill")
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(Color(DialogPalette.dark.label))
-            VStack(spacing: 4) {
-                Text("Playing in full screen")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color(DialogPalette.dark.title))
-                Text("This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(DialogTheme.body)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                DialogButton(title: "Exit Full Screen", key: "", enabled: true, style: .secondary, action: exit)
-                DialogButton(title: "Go to Video", key: "", enabled: true, style: .accent, action: goToVideo)
-            }
+        PageStandInCard(symbol: "play.rectangle.fill", title: "Playing in full screen",
+                        message: "This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them.") {
+            DialogButton(title: "Exit Full Screen", key: "", enabled: true, style: .secondary, action: exit)
+            DialogButton(title: "Go to Video", key: "", enabled: true, style: .accent, action: goToVideo)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
-        .frame(width: 320)
-        .modifier(DialogSurface(cornerRadius: 16))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.opacity(0.35))
     }
 }

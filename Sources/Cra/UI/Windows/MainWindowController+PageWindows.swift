@@ -776,6 +776,26 @@ extension MainWindowController {
         return "row agent mark \(label): \(row.agentMarkReadout)"
     }
 
+    /// `cra://debug?rowContainer=<label>&row=<address part>` (#1535): "row container <label>: <container or none>
+    /// bar=<colour or none> folder=<the Chromium folder its page loads in>". With `move=<container name or none>` the tab
+    /// goes there first, as Move to Container ▸ does.
+    func rowContainerReadout(_ label: String, row part: String, move: String?) -> String {
+        func matches(_ id: UUID) -> Bool { (browsers.runtime(for: id)?.browser.currentURL ?? store.item(id)?.tab?.url ?? "").contains(part) }
+        if let move, let id = store.allTabs().map(\.id).first(where: matches) {
+            let offered = store.containersForMenu
+            store.moveTabs([id], to: offered.first { $0.name == move }, offered: offered)
+            refresh()
+        }
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        guard let row = rows.first(where: { r in r.model.map { matches($0.id) } ?? false }), let id = row.model?.id else {
+            return "row container \(label): no row at \(part)"
+        }
+        let folder = browsers.runtime(for: id).map { $0.browser.profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default" } ?? "unloaded"
+        let folderName = folder.hasPrefix("Container ") ? store.tabContainers.first { $0.directoryName == folder }.map { "container " + $0.name } ?? folder : folder
+        return "row container \(label): \(store.container(ofItem: id)?.name ?? "none") bar=\(row.shownContainerColor ?? "none") folder=\(folderName)"
+    }
+
     func tabSharingReadout(_ label: String, hover: String?, press: Bool, done: @escaping (String) -> Void) {
         func url(_ id: UUID) -> String {
             app.mainWindows.lazy.compactMap { $0.browsers.runtime(for: id)?.browser.currentURL }.first ?? id.uuidString
@@ -1238,13 +1258,12 @@ extension MainWindowController {
 
     /// The link a Peek opens from (GitHub #204): Arc grows the card out of it and closes it back in.
     /// The link under the pointer in `tabID`'s page, else the page's focused link, found by
-    /// PeekLayout's script in Cra's isolated world (inside open shadow roots too), with a picture of
-    /// it cut from Chromium's screenshot. Answers within `PeekSource.wait` whatever Chromium does.
+    /// PeekLayout's script in Cra's isolated world (inside open shadow roots too). Answers within
+    /// `PeekSource.wait` whatever Chromium does.
     /// When the page names no link but the Peek came from a click on it (a closed shadow root,
     /// another site's frame, a page too busy to answer), the card grows from the click instead
-    /// (GitHub #359); with neither, nil, and it grows from the whole area. No picture when the
-    /// screenshot is late. `pointer` (screen coordinates) and `sinceMouseDown` stand in for the
-    /// mouse's own for cra://debug?peekFrom.
+    /// (GitHub #359); with neither, nil, and it grows from the whole area.
+    /// `pointer` (screen coordinates) and `sinceMouseDown` stand in for the mouse's own for cra://debug?peekFrom.
     func peekSource(fromTab tabID: UUID?, pointer: NSPoint? = nil, sinceMouseDown: Double? = nil, reopenedAt: NSPoint? = nil,
                     completion: @escaping (PeekSource?) -> Void) {
         // ⇧⌘T brought it back: from the pointer, wherever it rests in the window, never a link (#944).
@@ -1253,7 +1272,7 @@ extension MainWindowController {
             let at = window.convertPoint(fromScreen: reopenedAt)
             if let origin = PeekLayout.reopenOrigin(pointer: at, in: bounds) {
                 CraLog.note("peek: from the pointer (reopened) at \(Int(origin.rect.minX)),\(Int(origin.rect.minY)) \(Int(origin.rect.width))×\(Int(origin.rect.height))")
-                completion(PeekSource(tabID: tabID ?? UUID(), rect: origin.rect, image: nil, fromLink: false))
+                completion(PeekSource(tabID: tabID ?? UUID(), rect: origin.rect, fromLink: false))
             } else {
                 CraLog.note("peek: from the whole area (reopened, the pointer is outside the window)")
                 completion(nil)
@@ -1267,7 +1286,7 @@ extension MainWindowController {
             return
         }
         let completion: (PeekSource?) -> Void = { source in
-            CraLog.note(source.map { "peek: from \($0.fromLink ? "a link" : "the click") at \(Int($0.rect.minX)),\(Int($0.rect.minY)) \(Int($0.rect.width))×\(Int($0.rect.height))\($0.fromLink && $0.image == nil ? ", no picture" : "")" }
+            CraLog.note(source.map { "peek: from \($0.fromLink ? "a link" : "the click") at \(Int($0.rect.minX)),\(Int($0.rect.minY)) \(Int($0.rect.width))×\(Int($0.rect.height))" }
                 ?? "peek: from the whole area (no link under the pointer or focused)")
             completion(source)
         }
@@ -1275,24 +1294,17 @@ extension MainWindowController {
         let clickAge = sinceMouseDown ?? CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
         let fractionPointer = pageFrame.contains(m)
             ? CGPoint(x: (m.x - pageFrame.minX) / pageFrame.width, y: (pageFrame.maxY - m.y) / pageFrame.height) : nil
-        var fraction: CGRect??
-        var picture: CGImage??
         var answered = false
-        let finish: (Bool) -> Void = { [weak window] timedOut in
+        let finish: (CGRect?) -> Void = { [weak window] found in
             guard !answered, let window else { return }
-            if fraction == nil, !timedOut { return }
-            // The picture is only for a link: without one, the click or the area needs none.
-            if picture == nil, !timedOut, (fraction ?? nil) != nil { return }
             answered = true
             let page = window.convertFromScreen(pageFrame)
-            let found = fraction ?? nil
             let link = found.flatMap { PeekLayout.source(fraction: $0, in: page) }
             switch PeekLayout.origin(link: link, pointer: window.convertPoint(fromScreen: m), sinceMouseDown: clickAge, page: page) {
             case .link(let rect)?:
-                let image = (found.flatMap { f in (picture ?? nil).flatMap { PeekSource.crop($0, to: f) } })
-                completion(PeekSource(tabID: tabID, rect: rect, image: image, fromLink: true))
+                completion(PeekSource(tabID: tabID, rect: rect, fromLink: true))
             case .click(let rect)?:
-                completion(PeekSource(tabID: tabID, rect: rect, image: nil, fromLink: false))
+                completion(PeekSource(tabID: tabID, rect: rect, fromLink: false))
             case nil:
                 completion(nil)
             }
@@ -1302,13 +1314,9 @@ extension MainWindowController {
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
         rt.browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { result, _ in
             let found = PeekSource.value(result).flatMap(PeekLayout.fraction(fromScript:))
-            DispatchQueue.main.async { if fraction == nil { fraction = .some(found) }; finish(false) }
+            DispatchQueue.main.async { finish(found) }
         }
-        rt.browser.captureScreenshot(params: PeekLayout.screenshotParams) { shot, _ in
-            let image = PeekSource.image(fromScreenshot: shot)
-            DispatchQueue.main.async { if picture == nil { picture = .some(image) }; finish(false) }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + PeekSource.wait) { finish(true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeekSource.wait) { finish(nil) }
     }
 
     /// cra://debug?peekFrom: where a Peek from the selected tab would grow from with the pointer at
@@ -1387,12 +1395,15 @@ extension MainWindowController {
         let content = shell.contentContainer
         // Pages in their own windows (DevTools docked, or CRA_EMBED_PAGES=0); embedded ones go with the content.
         let pages = browsers.runtimes.values.compactMap(\.hostWindow).filter { $0.parent === window && !EmbeddedPages.isHost($0) }
-        return String(format: "veiled=%d alpha=%.2f scale=%@ windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, scale(content),
+        return String(format: "veiled=%d alpha=%.2f scale=%@ ground=%d windows=%@", peekVeil.isOn ? 1 : 0, content.alphaValue, scale(content),
+                      shell.hasPeekGround ? 1 : 0,
                       pages.map { String(format: "%.2f@", $0.alphaValue) + scale($0.contentView) }.joined(separator: ","))
     }
 
     func applyPeekVeil(duration: TimeInterval, timing: CAMediaTimingFunction? = nil) {
         let look = PeekLayout.backdrop(veiled: peekVeil.isOn, edgeToEdge: shell.fillsWindow)
+        let ground = sidebarUI.shownPalette(of: focusedSpace).gradientColors.first ?? .gray
+        shell.setPeekGround(peekVeil.isOn ? NSColor(ground) : nil, after: duration)
         let content = shell.contentContainer
         let center = CGPoint(x: content.bounds.midX, y: content.bounds.midY)
         PeekTransition.scaleBackdrop(content, around: center, to: look.scale, duration: duration, timing: timing)

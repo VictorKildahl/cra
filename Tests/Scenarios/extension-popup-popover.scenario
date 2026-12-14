@@ -23,6 +23,10 @@ expect-log extension popup popover geometry: popover tip=0,0 left=0 right=0 bott
 expect-log extension popup popover tip: over ${EXTENSION_ID}
 cra://dismiss
 wait 1
+# cra://dismiss leaves an extension's popup open; its action closes it, as Chrome's button does (#1654).
+cra://debug?extensionAction=${EXTENSION_ID}
+expect-log its popup was open, closes it
+wait 1
 # Switched off: Arc's titled window again, hanging from the button.
 cra://debug?extensionPopupsAttachedOn=0
 cra://debug?extensionAction=${EXTENSION_ID}

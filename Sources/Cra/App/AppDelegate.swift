@@ -426,6 +426,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.1; done; sleep 0.3; " + (custom ? "exec \"$2\"" : "exec /usr/bin/open \"$2\""),
                        "cra-relaunch", String(ProcessInfo.processInfo.processIdentifier), target]
+        // The copy that comes back is the user's, even when an agent's bridge opened this one (MCPAgentLaunch).
+        p.environment = MCPAgentLaunch.relaunchEnvironment(ProcessInfo.processInfo.environment)
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
         do { try p.run() } catch { main.showWindow(nil); return }
@@ -663,8 +665,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.onProfileNamesChanged = { [store] in ChromiumProfileNames.apply(store: store) }
         ChromiumProfileNames.apply(store: store)
         // Shared extensions belong in every profile, one made later too (discussion #595).
-        ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.profiles.map(\.directoryName) ?? []) }
-        observeChanges(of: { [store] in store.profiles.map(\.directoryName) }) { _ in ExtensionStore.shared.pushManagedExtensions() }
+        // A tab container's folder (#1535) is a profile of its own, so it gets them as well.
+        ExtensionStore.profileFoldersSource = { [weak self] in ["Default"] + (self?.store.chromiumFolders ?? []) }
+        observeChanges(of: { [store] in store.chromiumFolders }) { _ in ExtensionStore.shared.pushManagedExtensions() }
     }
 
     /// Chromium's secure DNS setting (Settings > Privacy, chrome://settings/security), left on
@@ -1964,6 +1967,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // bar's window: in a window with no tab the File menu hides Close Tab and the panel has no close
             // button of its own, so ⌘W went nowhere (#644).
             let fromBar = window === self.main?.openCommandPanel
+            // Clicking Clear can leave the keyboard in the floating sidebar's separate panel.
+            // Route undo to its owning browser, not to whichever browser was last key.
+            if let panel = window as? FloatingSidebarPanel {
+                guard let owner = self.mainWindows.first(where: { $0.floatingSidebar?.panelWindow === panel }) else { return event }
+                return self.undoClosedTab(event, in: owner) ? nil : event
+            }
             guard window.windowController is MainWindowController || window === self.main.window || fromBar else { return event }
             if !fromBar, self.undoClosedTab(event) { return nil }
             guard let action = self.bindings.action(for: event), !fromBar || action.id == "closeTab" else { return event }
@@ -2153,7 +2162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     private func runExtensionCommand(_ event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection([.command, .option, .control])
-        guard !held.isEmpty, !event.isARepeat, let main, event.window === main.window || event.window?.parent === main.window else { return false }
+        // In the browser window, or in an extension's popup over it: its shortcut there closes it (#1654).
+        guard !held.isEmpty, !event.isARepeat, let main,
+              event.window === main.window || event.window?.parent === main.window || ExtensionPopupWindow.isPopup(event.window) else { return false }
         if extensionCommandPress == event.timestamp { return true }
         // chrome://extensions/shortcuts records a key by its press: Chrome holds its shortcuts back there.
         if main.selectedTab?.tab?.url.hasPrefix("chrome://extensions") == true { return false }
@@ -2315,19 +2326,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// `undo` is ⌘Z's (undoClosedTab): after Delete Folder it brings the folder back with its tabs at once. In an
     /// Incognito window it brings back the tab closed there last, kept in memory only (#1369). After one ⌘W on picked tabs
     /// it brings all of them back as the ⌘W found them: picked, with the one in front in front (ReopenClosedPicks).
-    func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false) {
-        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-        let outcome = store.reopenLastClosed(in: main.windowID, peek: peek, undo: undo)
+    func reopenClosedTab(pointer: NSPoint? = nil, undo: Bool = false, in browser: MainWindowController? = nil) {
+        guard let owner = browser ?? main else { return }
+        let peek = owner.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        let outcome = store.reopenLastClosed(in: owner.windowID, peek: peek, undo: undo)
         // The picks of one ⌘W come back picked, so a second ⌘W closes them together again (ReopenClosedPicks).
         let picks = store.takeReopenedPicks()
         if !picks.isEmpty {
-            main.sidebarUI.clearPicks(anchor: store.selectedTabID(window: main.windowID))
-            main.sidebarUI.multiSelection = picks
+            owner.sidebarUI.clearPicks(anchor: store.selectedTabID(window: owner.windowID))
+            owner.sidebarUI.multiSelection = picks
         }
         if case .peek(let url, let tabID)? = outcome {
-            main.closedPeek = nil
-            if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: main.windowID) }
-            openPeek(url: url, over: main, fromTab: tabID, reopenedAt: pointer ?? NSEvent.mouseLocation)
+            owner.closedPeek = nil
+            if let tabID, store.item(tabID) != nil { store.selectTab(tabID, window: owner.windowID) }
+            openPeek(url: url, over: owner, fromTab: tabID, reopenedAt: pointer ?? NSEvent.mouseLocation)
         }
     }
 
@@ -2337,42 +2349,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
     /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
     /// field while nothing is typed there (TabGroupEdits.undoesFromNameField).
-    private func undoClosedTab(_ event: NSEvent) -> Bool {
-        guard Shortcut("z", .command).matches(event), !easelHasKey(event) else { return false }
-        if textFieldHasKey(event) { return undoNewGroupFromNameField(event) }
+    private func undoClosedTab(_ event: NSEvent, in browser: MainWindowController? = nil) -> Bool {
+        guard Shortcut("z", .command).matches(event), !easelHasKey(event), let owner = browser ?? main else { return false }
+        if textFieldHasKey(event) { return undoNewGroupFromNameField(event, in: owner) }
         // The last thing to undo may be a new group or a tidy (Arc's "Undo Tidy Tabs"); a tab closed since comes first.
-        if undoNewGroup() || store.undoTidy() || undoRemoveFavorite() { return true }
+        if undoNewGroup(in: owner) || store.undoTidy() || undoRemoveFavorite(in: owner) { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (#1207).
         store.recordCommandUse("reopenClosedTab")
-        reopenClosedTab(undo: true)
+        reopenClosedTab(undo: true, in: owner)
         return true
     }
 
     /// ⌘Z's undo of New Group with Tab or New Group with N Tabs in the front window, unless a Peek closed since comes back
     /// first. A name field still open on the group closes as Escape closes it, whether or not it has the keyboard.
-    private func undoNewGroup() -> Bool {
+    private func undoNewGroup(in owner: MainWindowController) -> Bool {
         guard keyLittleWindow == nil else { return false }
         let group = store.groupToUndo
-        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        let peek = owner.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
         guard store.undoNewGroup(peek: peek) else { return false }
-        if main.sidebarUI.renamingID == group { main.sidebarUI.renamingID = nil }
+        if owner.sidebarUI.renamingID == group { owner.sidebarUI.renamingID = nil }
         return true
     }
 
     /// ⌘Z typed in the name field New Group opens, before a name is typed there: the group goes. Any other ⌘Z in a text
     /// field is the field's.
-    private func undoNewGroupFromNameField(_ event: NSEvent) -> Bool {
+    private func undoNewGroupFromNameField(_ event: NSEvent, in owner: MainWindowController) -> Bool {
         let typed = ((event.window ?? NSApp.keyWindow)?.firstResponder as? NSText)?.string ?? ""
         let group = store.groupToUndo
-        return TabGroupEdits.undoesFromNameField(renaming: main.sidebarUI.renamingID, typed: typed, made: group,
-                                                 name: group.flatMap { store.item($0)?.title }) && undoNewGroup()
+        return TabGroupEdits.undoesFromNameField(renaming: owner.sidebarUI.renamingID, typed: typed, made: group,
+                                                 name: group.flatMap { store.item($0)?.title }) && undoNewGroup(in: owner)
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.
-    private func undoRemoveFavorite() -> Bool {
-        guard keyLittleWindow == nil, !main.isIncognito else { return false }
-        let peek = main.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-        return store.undoRemoveFavorite(in: main.windowID, peek: peek)
+    private func undoRemoveFavorite(in owner: MainWindowController) -> Bool {
+        guard keyLittleWindow == nil, !owner.isIncognito else { return false }
+        let peek = owner.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
+        return store.undoRemoveFavorite(in: owner.windowID, peek: peek)
     }
 
     private func easelHasKey(_ event: NSEvent) -> Bool { easelHasKey(in: event.window ?? NSApp.keyWindow) }
@@ -2463,8 +2475,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
                 break
             }
-            let f = store.createFolder(named: "New Folder", in: store.focusedSpace.pinnedContainerID, index: 0)
-            main.sidebarUI.renamingID = f.id
+            // Arc's New Folder: an empty folder at the end of Pinned, its name ready to type (#1649).
+            if let f = store.newFolder(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = f.id }
         case "newSpace": main.beginSpaceCreation()
         case "newProfile": if !main.isIncognito, let w = main.window { main.showNewProfileDialog(over: w) }
         case "share": main.shareSelectedPage()
@@ -2667,7 +2679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 store.setMuted(c, !t.muted)
                 runtime(for: c)?.browser.setAudioMuted(!t.muted)
             }
-        case "clearToday": store.clearToday(playing: main.sidebarUI.audibleTabIDs)
+        case "clearToday": main.clearToday()
         case "pictureInPicture": main.currentBrowser?.requestPictureInPicture(automatic: false)
         case "readerMode": main.toggleReader()
         case "nextTab": main.cycleTab(1)

@@ -24,11 +24,19 @@ enum ExtensionLaunch: Equatable {
     /// toolbar to anchor Chrome's popup. `onWebKitPage`: the page plays in Safari's engine
     /// (docs/protected-media.md), where Chrome can't run an action: an extension with a popup
     /// opens it in a window of its own (1Password's, to copy a login), one without does nothing.
-    static func decide(_ id: String, available: [Extension], hasPage: Bool, onWebKitPage: Bool = false) -> ExtensionLaunch {
+    /// `noTab`: a normal window with no tab selected, where `tablessPages` open instead of the popup.
+    static func decide(_ id: String, available: [Extension], hasPage: Bool, onWebKitPage: Bool = false,
+                       noTab: Bool = false) -> ExtensionLaunch {
         guard let e = available.first(where: { $0.id == id }), e.enabled else { return .nothing }
         if onWebKitPage { return runsOnWebKitPage(e) ? fallback(e) : .nothing }
-        return hasPage ? .runAction : fallback(e)
+        if hasPage { return .runAction }
+        if noTab, let page = tablessPages[e.id] { return .openTab(url: "chrome-extension://\(e.id)/\(page)") }
+        return fallback(e)
     }
+
+    /// Extensions whose popup closes itself at once when no tab is active (it asks for the active tab first),
+    /// by id, with the page of their own that opens in a tab instead (PR #1646). NordPass 7.13.8.
+    static let tablessPages = ["eiaeiblijfjekdanodkjadfinkhbfgcd": "app.html"]
 
     /// Whether its button works on a WebKit page (else it dims there): only a popup can open
     /// without the page, and it can't fill the page or see it.

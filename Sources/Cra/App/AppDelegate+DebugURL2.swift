@@ -389,6 +389,9 @@ extension AppDelegate {
         if let label = dict["memberCard"] { CraLog.note(MemberCardHover.readout(label)); return true }
         // memberCardName=<label>: the name on the card last drawn, for the custom-name scenario.
         if let label = dict["memberCardName"] { CraLog.note("member card name \(label): \(MemberCardHover.shared.name)"); return true }
+        // settingsTitle=<label>: the Settings window's title as macOS has it (Window menu, Mission Control), which
+        // names the tab in front: "settings title <label>: <title>" (Discussion #1585).
+        if let label = dict["settingsTitle"] { CraLog.note("settings title \(label): \(settingsWindow?.title ?? "none")"); return true }
         if let v = dict["memberCardPoint"] {
             CraLog.note(MemberCardHover.screenPoint(v, in: debugSettingsPane == SettingsTab.sync.rawValue ? settingsWindow : nil))
             return true

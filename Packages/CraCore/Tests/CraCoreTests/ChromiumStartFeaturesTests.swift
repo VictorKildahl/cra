@@ -31,6 +31,25 @@ import Testing
         }
     }
 
+    /// A Cra whose bundle identifier macOS can't read (its Info.plist unreadable for this account) ended at every launch:
+    /// the engine asked for UNUserNotificationCenter for page banners, and macOS raised "could not determine
+    /// bundleIdentifier of the application". There the engine isn't told to; page banners stay on the older center.
+    @Test(.bug(id: "crash-notifications-no-bundle-id"))
+    func withoutABundleIdentifierPageBannersLeaveUNUserNotificationCenterAlone() {
+        for major in [14, 15, 26, 27] {
+            #expect(ChromiumStartFeatures.atStart(macOSMajor: major, notificationCenterUsable: false)
+                == ChromiumStartFeatures.all(macOSMajor: major))
+            #expect(ChromiumStartFeatures.atStart(macOSMajor: major, notificationCenterUsable: true)
+                == ChromiumStartFeatures.atStart(macOSMajor: major))
+        }
+        #expect(ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: "dk.kildahl.cra",
+                                                               bundlePath: "/Applications/Cra.app"))
+        #expect(!ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: nil, bundlePath: "/Applications/Cra.app"))
+        #expect(!ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: "", bundlePath: "/Applications/Cra.app"))
+        // The Cra binary run on its own (a build folder, a harness): its bundle is the folder it's in.
+        #expect(!ChromiumStartFeatures.notificationCenterUsable(bundleIdentifier: "dk.kildahl.cra", bundlePath: "/tmp/build"))
+    }
+
     @Test func aScenarioCanSayWhichMacOSItIs() {
         #expect(ChromiumStartFeatures.macOSMajor(environment: ["CRA_MACOS_MAJOR": "27"], actual: 26) == 27)
         #expect(ChromiumStartFeatures.macOSMajor(environment: [:], actual: 26) == 26)

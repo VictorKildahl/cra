@@ -16,6 +16,17 @@ struct DownloadBinTests {
         #expect(DownloadBin.ink == RGB(0x2A / 255.0, 0x2E / 255.0, 0xFF / 255.0))
     }
 
+    /// With "Ask Where to Save Each File" the animation and the bin wait for the save panel's answer: a download with no
+    /// file name yet is still asking, and one cancelled there never gets one. Cra threw the file at the Library button
+    /// while the panel was open, and after Cancel. A profile that doesn't ask has nothing to wait for (#491's bin).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1645"))
+    func theAnimationWaitsForTheSavePanel() {
+        #expect(!DownloadBin.flies(asksWhereToSave: true, hasFileName: false))
+        #expect(DownloadBin.flies(asksWhereToSave: true, hasFileName: true))
+        #expect(DownloadBin.flies(asksWhereToSave: false, hasFileName: false))
+        #expect(DownloadBin.flies(asksWhereToSave: false, hasFileName: true))
+    }
+
     /// A click on the indicator opens Downloads, never a Finder window; without a download up, the page last shown.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1172"))
     func aClickOnTheIndicatorOpensDownloads() {

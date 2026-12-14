@@ -845,6 +845,29 @@ struct TabGroupEditsTests {
 
     /// A folder made on cards with no name given is called New Group, its name ready to type, and Arc's New Folder with
     /// cards off. The menu on picked tabs says New Group with N Tabs on cards (PickedTabsMenuTests).
+    /// Arc's New Folder puts the folder at the end of Pinned, below the pinned tabs and folders already there, not first
+    /// (Arc 1.177.0, Tabs ▸ New Folder…). An empty Pinned gets it as its one row.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1649"))
+    func newFolderGoesLastInPinned() {
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 0, atTop: false) == 0)
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 1, atTop: false) == 1)
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 21, atTop: false) == 21)
+    }
+
+    /// "New folders at the top" (Cra's own) puts it first instead, however many rows Pinned holds. The setting is off
+    /// unless chosen, a settings.json from before it keeps Arc's way, and a choice made is kept.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1649"))
+    func newFoldersAtTheTopIsOffUnlessChosen() throws {
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 0, atTop: true) == 0)
+        #expect(TabGroupEdits.newFolderIndex(inPinnedOf: 21, atTop: true) == 0)
+        #expect(AppSettings().newFoldersAtTop == false, "Arc puts a new folder at the end of Pinned")
+        let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(old.newFoldersAtTop == false, "a settings.json from before the setting keeps Arc's way")
+        var on = AppSettings()
+        on.newFoldersAtTop = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).newFoldersAtTop)
+    }
+
     @Test func newGroupsAreCalledGroupOnCards() {
         #expect(TabGroupEdits.newName(cards: true) == "New Group")
         #expect(TabGroupEdits.newName(cards: false) == "New Folder")

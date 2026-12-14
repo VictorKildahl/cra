@@ -33,4 +33,12 @@ import Testing
         #expect(!PageElsewhere.blurs(in: one, windows: held, activeWindow: two))
         #expect(!PageElsewhere.blurs(in: two, windows: held, activeWindow: two))
     }
+
+    /// The window in use switches away from a tab another window has open: that window gets the page back, and with it
+    /// it took the keys, became the window in use, and ⌘T opened there (#1499, mareszhar). Only the window in use focuses.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1499")) func aWindowGettingItsPageBackLeavesTheKeys() {
+        #expect(!PageElsewhere.focusesPage(requested: true, windowInUse: false))
+        #expect(PageElsewhere.focusesPage(requested: true, windowInUse: true))
+        #expect(!PageElsewhere.focusesPage(requested: false, windowInUse: true), "the command bar open, a rename: no focus as before")
+    }
 }

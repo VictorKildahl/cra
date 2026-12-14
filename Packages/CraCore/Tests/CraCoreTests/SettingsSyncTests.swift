@@ -29,6 +29,17 @@ struct SettingsSyncTests {
         for name in kept { #expect(!SettingsSync.isConflictCopy(name), "\(name)") }
     }
 
+    /// After a space, providers write a number or a parenthesis that is one: a file the user keeps in a folder they named
+    /// Cra themselves (the bundle folder is then that folder) is no copy, and a write leaves it.
+    @Test func filesOfTheUsersAreNoConflictCopies() {
+        for name in ["settings backup.json", "sidebar old.json", "keybindings (mine).json", "manifest copy.json"] {
+            #expect(!SettingsSync.isConflictCopy(name), "\(name)")
+        }
+        for name in ["settings 12.json", "sidebar (2).json", "manifest (Mac mini's conflicted copy).json"] {
+            #expect(SettingsSync.isConflictCopy(name), "\(name)")
+        }
+    }
+
     @Test func manifestRoundTrips() throws {
         let m = SyncManifest(device: "Studio", deviceID: "id-Studio", writtenAt: t0, files: ["sidebar.json": "abc", "settings.json": "def"])
         let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601

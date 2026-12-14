@@ -58,7 +58,9 @@ extension MainWindowController {
         shell.loadingIndicator.powerSaving = saving
     }
 
-    func refresh() {
+    func refresh() { refresh(focusPageOnSelectionChange: true) }
+
+    func refresh(focusPageOnSelectionChange: Bool) {
         LinkSummaryPreviewController.shared.validate(windowID: windowID)
         guard !isTornDown, !isPutAway else { return }
         let space = focusedSpace
@@ -145,6 +147,7 @@ extension MainWindowController {
             c.elsewhereSnapshot = c.showsElsewhere || c.videoAway != nil ? app.runtime(for: c.tabID)?.snapshot : nil
         }
         syncVideoSpaceStandIns()
+        syncElsewhereStandIns()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
         // browsers.show, so the old page stops finding) and comes back when you return.
@@ -156,7 +159,10 @@ extension MainWindowController {
             // Arc: a tab switch puts a playing video in Picture in Picture, a space switch doesn't (#703).
             let autoPiP = AutoPictureInPictureMoment.opensOnLeaving(from: pagesShownForSpace, to: focusedSpaceID,
                                                                     alsoOnSpaceSwitch: store.settings.autoPictureInPictureOnSpaceSwitch)
-            browsers.show(live, focused: liveFocus, focus: !commandBar.isOpen, autoPictureInPicture: autoPiP)
+            // A window not in use that gets its page back leaves the keys where they are (#1499).
+            browsers.show(live, focused: liveFocus,
+                          focus: PageElsewhere.focusesPage(requested: focusPageOnSelectionChange && !commandBar.isOpen, windowInUse: isActiveWindow),
+                          autoPictureInPicture: autoPiP)
         } else if pagesShownForSpace != focusedSpaceID {
             browsers.spaceChanged(to: focusedSpaceID)
         }
@@ -700,6 +706,33 @@ extension MainWindowController {
         let live = browsers.visibleTabIDs.map(name).joined(separator: ",")
         let blurred = shell.paneCards.filter(\.showsElsewhere).map { name($0.tabID) }.joined(separator: ",")
         return "live=\(live.isEmpty ? "-" : live) blurred=\(blurred.isEmpty ? "-" : blurred)"
+    }
+
+    /// Each card blurred because another window has its page says so, with Show Here; a full-screen video's card wins.
+    private func syncElsewhereStandIns() {
+        for c in shell.paneCards {
+            let wants = c.showsElsewhere && c.videoAway == nil
+            if wants, c.elsewhereCard == nil {
+                c.elsewhereCard = NSHostingView(rootView: ElsewhereStandIn(showHere: { [weak self] in self?.showPageHere() }))
+            } else if !wants, c.elsewhereCard != nil {
+                c.elsewhereCard = nil
+            }
+        }
+    }
+
+    /// Show Here: this becomes the window in use, as a click on it does, so its blurred pages come back to it.
+    func showPageHere() {
+        store.activeWindowID = windowID
+        showWindow(nil)
+        NSApp.activate()
+        refresh()
+    }
+
+    /// `cra://debug?elsewhereCard=` (Discord, Abid): the pages whose card says another window has them, "-" for none.
+    var debugElsewhereCards: String {
+        let name = { (id: UUID) in URL(string: self.store.item(id)?.tab?.url ?? "")?.query ?? id.uuidString.prefix(8).description }
+        let cards = shell.paneCards.filter { $0.elsewhereCard != nil }.map { name($0.tabID) }.joined(separator: ",")
+        return "cards=\(cards.isEmpty ? "-" : cards)"
     }
 
     /// PageElsewhere (#1499): a window that holds the page but has switched away gives it back, so the blur goes.

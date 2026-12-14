@@ -8,7 +8,7 @@ struct LibrarySwipeTests {
 
     @Test(arguments: [
         [0.5, 1.0, 208.5], [0.25, 0.5, 268.25], [0.0, 0.0, 328.0],
-        [0.75, 0.5, 312.75], [1.0, 0.0, 417.0], [1.1, 0.0, 425.9],
+        [0.75, 0.5, 312.75], [1.0, 0.0, 417.0], [1.1, 0.0, 458.7],
     ])
     func pinKeepsWidthAndLetsReleaseSettleOrReverse(_ test: [Double]) {
         let start = LibrarySwipe.PinStart(reveal: 0.5, drawnWidth: 208.5, base: 328, library: 417)
@@ -17,22 +17,18 @@ struct LibrarySwipeTests {
         #expect(abs(remaining - test[1]) < 0.001)
         #expect(abs(width - test[2]) < 0.001)
     }
-    @Test func dockedWindowControlsFollowTheVisibleRow() {
-        func lights(_ reveal: CGFloat, _ side: SidebarSide = .left) -> (offset: CGFloat, opacity: CGFloat) {
-            LibrarySwipe.dockedWindowControls(reveal: reveal, base: 328, library: 417, side: side, windowWidth: 1280)
+    @Test func theTwoTitleRowsFollowTheirOwnPagesReversibly() {
+        let base: CGFloat = 328, library: CGFloat = 417
+        for r: CGFloat in [0, 0.12, 0.35, 0.57, 0.35, 0.12, 0] {
+            #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == LibrarySwipe.contentAlpha(reveal: r))
+
         }
-        #expect(lights(0).offset == 0)
-        #expect(lights(0).opacity == 1)
-        #expect(lights(0.35).offset > 0)
-        #expect(lights(0.35).opacity == LibrarySwipe.contentAlpha(reveal: 0.35))
-        #expect(lights(0.65).offset < -100)
-        #expect(lights(0.9).offset < 0)
-        #expect(lights(1).offset == 0)
-        #expect(lights(1).opacity == 1)
-        #expect(lights(0, .right).offset == 952)
-        #expect(lights(0.65, .right).opacity == 0)
-        #expect(lights(1, .right).offset == 863)
-        #expect(lights(1, .right).opacity == 1)
+        for r: CGFloat in [0.58, 0.8, 0.95, 1, 1.05, 0.95, 0.8] {
+            #expect(LibrarySwipe.spaceTitleOpacity(reveal: r, base: base) == nil)
+            let dots = LibrarySwipe.dockedWindowControls(reveal: r, base: base, library: library,
+                                                         side: .left, windowWidth: 1280)
+            #expect(dots.offset == LibrarySwipe.libraryX(reveal: r, base: base, library: library))
+        }
     }
 
     @Test func windowControlsLeaveWithTheLibraryWhenTheSidebarIsHidden() {
@@ -64,11 +60,17 @@ struct LibrarySwipeTests {
         #expect(lights.opacity == (reveal > 0 ? 1 : 0))
     }
 
-    /// The Library's right edge moves with the fingers, point for point.
-    @Test func followsTheFingersOneToOne() {
-        #expect(LibrarySwipe.reveal(from: 0, travel: 208.5, width: 417) == 0.5)
-        #expect(LibrarySwipe.reveal(from: 1, travel: -208.5, width: 417) == 0.5)
+    /// Arc 1.177 (Victor's own, 14 Dec 2026): 836 points of the fingers bring any page all the way in, so a 417 pt
+    /// page moves half a point a point and the 744 pt Spaces page nearly a whole one. Cra's had followed the fingers
+    /// point for point, twice as fast as Arc's on the narrow pages.
+    @Test func followsTheFingersAtArcsPaceOnEveryPage() {
+        #expect(LibrarySwipe.reveal(from: 0, travel: 418, width: 417) == 0.5)
+        #expect(LibrarySwipe.reveal(from: 1, travel: -418, width: 417) == 0.5)
+        #expect(LibrarySwipe.reveal(from: 0, travel: 418, width: 744) == 0.5)
         #expect(LibrarySwipe.libraryX(reveal: 0.5, base: 347, library: 417) == -208.5)
+        #expect(LibrarySwipe.libraryX(reveal: 0.5, base: 347, library: 744) == -372)
+        // Measured: 604 points in left the Library 0.719 of the way in (the Downloads page, 117 pt short).
+        #expect(abs(LibrarySwipe.reveal(from: 0, travel: 604, width: 417)! - 0.719) < 0.005)
     }
 
     /// Like Arc, the sidebar widens with the reveal and lands at the Library's width.
@@ -79,7 +81,7 @@ struct LibrarySwipeTests {
         #expect(LibrarySwipe.sidebarWidth(reveal: -0.2, base: 260, library: 330) == 260)
         // Rubber-banding past, it keeps widening and the Library rides its edge.
         let w = LibrarySwipe.sidebarWidth(reveal: 1.1, base: 347, library: 417)
-        #expect(w > 417)
+        #expect(abs(w - 458.7) < 0.01)
         #expect(LibrarySwipe.libraryX(reveal: 1.1, base: 347, library: 417) == w - 417)
     }
 
@@ -91,16 +93,27 @@ struct LibrarySwipeTests {
     /// space, as two quick space swipes go two pages (Loom report, 9 Nov 2026: the second swipe
     /// rubber-banded on the first space). It counts from the page the slide was headed for.
     @Test func aSwipeThatCatchesTheLibraryLeavingGoesOnToTheNextSpace() {
-        #expect(LibrarySwipe.reveal(from: 0.2, travel: -40, width: 400, toward: 0) == 0.1)
-        #expect(LibrarySwipe.reveal(from: 0.2, travel: -100, width: 400, toward: 0) == nil)
+        #expect(abs(LibrarySwipe.reveal(from: 0.2, travel: -83.6, width: 400, toward: 0)! - 0.1) < 0.0001)
+        #expect(LibrarySwipe.reveal(from: 0.2, travel: -200, width: 400, toward: 0) == nil)
         // What's left of the fingers' travel once the Library is out pages the spaces.
-        #expect(LibrarySwipe.travelPastSpace(from: 0.2, travel: -100, width: 400) == -20)
+        #expect(abs(LibrarySwipe.travelPastSpace(from: 0.2, travel: -200, width: 400) + 32.8) < 0.0001)
         // Caught on its way in, or swiped out from rest, it still gives way past the space.
-        #expect(LibrarySwipe.reveal(from: 0.8, travel: -400, width: 400, toward: 1)! < 0)
-        #expect(LibrarySwipe.reveal(from: 1, travel: -500, width: 400)! < 0)
+        #expect(LibrarySwipe.reveal(from: 0.8, travel: -800, width: 400, toward: 1)! < 0)
+        #expect(LibrarySwipe.reveal(from: 1, travel: -1000, width: 400)! < 0)
     }
 
-    /// Past either end it gives way like the space swipe: never more than half a page.
+    /// Pushed on past the open Library, the Library and the sidebar's edge go on together, a little less for every
+    /// point (Arc 1.177: 0.08 pt a point at first, 20.5 pt at 300, 44.5 pt at 720, 81 frames within 0.5 pt rms).
+    @Test func rubberBandsPastTheLibraryAsArcDoes() {
+        for (travel, arc) in [(24, 2.0), (120, 8.5), (300, 20.5), (480, 31.5), (720, 44.5)] as [(CGFloat, CGFloat)] {
+            #expect(abs(LibrarySwipe.overshoot(travel: travel) - arc) < 1.5)
+        }
+        let past = LibrarySwipe.reveal(from: 1, travel: 300, width: 417)!
+        #expect(abs(LibrarySwipe.libraryX(reveal: past, base: 329, library: 417) - LibrarySwipe.overshoot(travel: 300)) < 0.001)
+        #expect(abs(LibrarySwipe.sidebarWidth(reveal: past, base: 329, library: 417) - 417 - LibrarySwipe.overshoot(travel: 300)) < 0.001)
+    }
+
+    /// Past either end it gives way: never more than half a page.
     @Test func rubberBandsPastEitherEnd() {
         let past = LibrarySwipe.reveal(from: 0, travel: 347 * 3, width: 347)!
         #expect(past > 1 && past < 1.5)
@@ -111,7 +124,9 @@ struct LibrarySwipeTests {
 
     @Test(arguments: [
         (0.4, 0.0, 0.0), (0.6, 0.0, 1.0),
-        (0.2, 1.0, 1.0), (0.8, -1.0, 0.0), (0.4, 0.5, 0.0),
+        (0.2, 1.0, 1.0), (0.8, -1.0, 0.0), (0.4, 0.1, 0.0),
+        // Arc: any release still moving goes on, 80 points in at about 200 a second (0.24 reveals a second) too.
+        (0.1, 0.24, 1.0), (0.9, -0.24, 0.0),
     ])
     func whereItSettles(reveal: Double, velocity: Double, target: Double) {
         #expect(LibrarySwipe.target(reveal: CGFloat(reveal), velocity: CGFloat(velocity)) == CGFloat(target))
@@ -119,8 +134,27 @@ struct LibrarySwipeTests {
 
     @Test func velocityFromRecentSamples() {
         let samples: [(time: Double, dx: CGFloat)] = [(1.00, 10), (1.02, 10), (1.04, 10)]
-        #expect(abs(LibrarySwipe.velocity(samples: samples, width: 375) - 2) < 0.001)
+        #expect(abs(LibrarySwipe.velocity(samples: samples, width: 375) - 750 / 836) < 0.001)
         #expect(LibrarySwipe.velocity(samples: [(1, 5)], width: 375) == 0)
+    }
+
+    /// Fingers that rest before lifting have stopped: Arc lets a release after a 60 ms rest go on, and one after
+    /// 150 ms go by the position. Cra kept the movement from before the rest and flicked either way.
+    @Test func aRestBeforeTheLiftEndsTheFlick() {
+        let drag: [(time: Double, dx: CGFloat)] = (0..<10).map { (1 + Double($0) * 0.008, 4) }
+        let last = drag.last!.time
+        let rested = LibrarySwipe.releaseSamples(drag, liftedAt: last + 0.15)
+        #expect(LibrarySwipe.target(reveal: 0.3, velocity: LibrarySwipe.velocity(samples: rested, width: 417)) == 0)
+        let brief = LibrarySwipe.releaseSamples(drag, liftedAt: last + 0.06)
+        #expect(LibrarySwipe.target(reveal: 0.3, velocity: LibrarySwipe.velocity(samples: brief, width: 417)) == 1)
+        let moving = LibrarySwipe.releaseSamples(drag, liftedAt: last + 0.008)
+        #expect(LibrarySwipe.velocity(samples: moving, width: 417) > 0.2)
+    }
+
+    /// Arc comes back into Media after the Library was left on Boosts, and into any other page where it was left.
+    @Test func theLibraryComesBackOnMediaAfterBoosts() {
+        #expect(LibraryPage.boosts.remembered == .media)
+        for page in LibraryPage.allCases where page != .boosts { #expect(page.remembered == page) }
     }
 
     /// The space swipe's spring: critically damped, so it never overshoots, and it picks up

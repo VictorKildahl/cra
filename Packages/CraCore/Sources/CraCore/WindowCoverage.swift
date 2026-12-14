@@ -23,9 +23,10 @@ public enum WindowCoverage {
         }
     }
 
-    /// Strips narrower than this are left out: a window's shadow or a rounding of its frame, not
-    /// something the user watches.
-    static let sliver: CGFloat = 2
+    /// Strips narrower than this are left out: a window's shadow, a rounding of its frame, or the few points a window
+    /// manager's tiles leave of Cra past the app in front (#1043, stanlyliao: an 8 pt strip at the top kept Picture in
+    /// Picture from starting). Nothing a video is watched through. 2 pt until Victor chose 12 on 14 Dec 2026.
+    static let sliver: CGFloat = 12
 
     /// `displays`: the displays' bounds; only the part of the window on them can be seen. None given, all of it counts.
     public static func isCovered(frame: CGRect, onScreen: Bool, above: [Above], displays: [CGRect] = []) -> Bool {

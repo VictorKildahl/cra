@@ -1,0 +1,23 @@
+# promise: #1582
+# An extension's shortcut with the page card at the window's top edge (Edge-to-edge content, the sidebar and the toolbar
+# hidden), as full screen with the sidebar hidden puts it (extension-shortcut-popup-fullscreen): the popup's anchor, the
+# card's top right, sat on the window's top edge, which a rect doesn't contain, so Cra never took the popup Chrome showed
+# and it stayed where Chrome put it, without Cra's frame or its close button (GitHub #1582, mareszhar). This one needs no
+# screen. The popup's page loads, and Cra says it framed it; on 0.1.71 it said "not shown after 30 s".
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "edgeToEdgeContent": true}
+cra://debug?installExtension=${FIXTURES}/CommandsExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=shortcut-edge
+wait 3
+cra://debug?chromePref=extensions.commands
+expect-log chrome pref extensions\.commands: .*"mac:Alt\+Shift\+Y":\{"command_name":"_execute_action","extension":"${COMMANDS_EXTENSION_ID}"
+cra://action/toggleSidebar
+wait 1.5
+cra://debug?key=Y,16,655360
+expect-log extension command [a-p]{8}: opens its popup
+expect-log "GET /page\.html\?n=commands-popup-opened HTTP
+expect-log extension popup shown
+reject-log extension popup not shown after

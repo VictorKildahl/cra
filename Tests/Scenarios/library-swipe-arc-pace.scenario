@@ -1,0 +1,27 @@
+# The swipe into the Library moves as Arc 1.177's does (Victor's own Arc, measured frame by frame on 14 Dec 2026):
+# 836 points of the fingers for the whole way on every page, a release after the fingers rested goes by the
+# position, one still moving goes on, and the Library comes back on Media after Boosts.
+budget rss=700 stalls50=10
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Work","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=library-arc-pace
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# 280 points in and a 200 ms rest: a third of the way at Arc's pace, so it goes back. Point for point it was two
+# thirds in and opened, and the movement before the rest flicked it in as well.
+cra://debug?swipe=7,40&holdSwipe=200
+wait 1.5
+expect-log library slid out on [1-9][0-9]* frames
+reject-log library slid in
+# The same 280 points lifted 30 ms after the last move: still moving, it goes on in (Arc: after a 60 ms rest too).
+cra://debug?swipe=7,40&holdSwipe=30
+wait 1.5
+expect-log library slid in on [1-9][0-9]* frames over [0-9]+ ms, page downloads
+# Left on Boosts, the Library comes back on Media.
+cra://action/viewBoosts
+wait 1
+cra://debug?swipe=-30,25
+wait 1.5
+cra://debug?swipe=30,25
+wait 1.5
+expect-log library slid in on [1-9][0-9]* frames over [0-9]+ ms, page media

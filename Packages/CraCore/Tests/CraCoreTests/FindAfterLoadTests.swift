@@ -51,4 +51,11 @@ struct FindAfterLoadTests {
         // In an Ask on Page conversation the field holds a question, and typing doesn't find.
         #expect(!again(findsWhileTyping: false))
     }
+
+    /// Only another page ends the bar's search: a main-frame navigation since it searched. A frame's load is the same page.
+    @Test func onlyAnotherPageEndsTheSearch() {
+        #expect(!FindAfterLoad.loadEndsSearch(navigationNow: 3, searchedOn: 3), "a frame's load")
+        #expect(FindAfterLoad.loadEndsSearch(navigationNow: 4, searchedOn: 3), "a link's page")
+        #expect(FindAfterLoad.loadEndsSearch(navigationNow: 0, searchedOn: nil), "nothing known: as before, it ends")
+    }
 }

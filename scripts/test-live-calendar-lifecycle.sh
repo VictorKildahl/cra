@@ -15,6 +15,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} -I "$
   Packages/CraCore/Sources/CraCore/Perf/*.swift \
   Sources/Cra/Perf/Perf.swift \
   Sources/Cra/Services/Persistence.swift \
+  Packages/CraCore/Sources/CraCore/TabContainer.swift \
   Sources/Cra/Services/CraLog.swift \
   Sources/Cra/Services/LiveCalendarClient.swift \
   Tests/LiveCalendarLifecycleTests.swift -o "$TEST_DIR/live-calendar-tests"

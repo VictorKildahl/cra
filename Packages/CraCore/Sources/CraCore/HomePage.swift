@@ -150,6 +150,14 @@ public enum HomePage {
         return FrequentSites.Site(host: host, url: url, title: given.isEmpty ? FrequentSites.title(host: host, frontPageTitle: nil) : given)
     }
 
+    /// Whether an empty tab shown alone, which this window didn't make this launch (restored from before quitting), is
+    /// taken as a New Tab: closed once left, Escape closing it. Only with Home Page, and not one the person named or gave
+    /// an icon: that one is theirs, and an empty tab is never archived, so closing it lost it.
+    public static func adoptsRestoredEmptyTab(opens: NewTabOpens, inSplit: Bool, lone: Bool, emptyTab: Bool,
+                                              named: Bool, customIcon: Bool) -> Bool {
+        opens == .homePage && !inSplit && lone && emptyTab && !named && !customIcon
+    }
+
     /// A New Tab's row in the sidebar wears the Cra mark where a page's favicon goes, unless it was given an icon of its own.
     /// With Command Bar there is no home page, and the row looks as it does in Arc.
     public static func rowShowsMark(opens: NewTabOpens, emptyTab: Bool, customIcon: Bool) -> Bool {

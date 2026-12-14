@@ -102,6 +102,11 @@ struct BehaviorPage: View {
                 SettingsToggleRow("Load pinned tabs when Cra opens",
                                   detail: "Every pinned tab and Favorite loads in the background as soon as you open Cra, so its page is ready when you go to it. Off, as in Arc, each loads the first time you open it.",
                                   isOn: $store.settings.loadPinnedTabsOnLaunch)
+                SettingsCardDivider()
+                // Not in Arc (GitHub #1560): Arc's renamed pinned tab keeps its name on every page (RenamedTabTitle).
+                SettingsToggleRow("Renamed pinned tabs show the page you’re on",
+                                  detail: "A pinned tab you renamed shows the title of the page it’s on once you browse away from its pinned page, and its name again when you go back. Off, as in Arc, it keeps its name wherever you browse.",
+                                  isOn: $store.settings.renamedPinnedTabsShowPage)
             }
 
             SettingsHeader("Links").padding(.top, 20)
@@ -189,6 +194,11 @@ struct NewTabsPage: View {
                 SettingsSwitchRow("New tabs at the top",
                                   detail: "A new tab goes above your other tabs instead of below them.",
                                   isOn: $store.settings.newTabsAtTop) { SettingsArt.newTabsAtTop }
+                SettingsCardDivider()
+                // Not in Arc (GitHub #1649): Arc's New Folder puts the folder at the end of Pinned.
+                SettingsSwitchRow("New folders at the top",
+                                  detail: "A new folder goes above your pinned tabs instead of below them. Off, as in Arc, it goes at the end of Pinned.",
+                                  isOn: $store.settings.newFoldersAtTop) { SettingsArt.newFoldersAtTop }
                 SettingsCardDivider()
                 SettingsSwitchRow("New Tab button above tabs",
                                   detail: "The + New Tab row sits at the top of the tab list, where you can always reach it.",

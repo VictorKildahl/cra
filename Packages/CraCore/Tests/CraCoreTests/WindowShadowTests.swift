@@ -45,7 +45,9 @@ struct WindowOpacityTests {
 
 /// A see-through window's shadow is drawn once, under it, not redrawn by macOS on every change on screen (#1068).
 struct WindowShadowKindTests {
-    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
+    /// #1559: Mission Control recomputed the system shadow of a see-through window at every size of its animation,
+    /// which an older Intel GPU couldn't keep up with; the drawn one is a fixed picture.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"), .bug("https://github.com/VictorKildahl/cra/issues/1559"))
     func aSeeThroughWindowsShadowIsDrawnOnce() {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false) == .drawn)
     }

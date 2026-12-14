@@ -22,6 +22,12 @@ public enum DownloadBin {
     /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
     public static func showsFile(running: Bool) -> Bool { !running }
 
+    /// Arc's download animation and the bin, for a download that has just started. With "Ask Where to Save Each File"
+    /// they wait for the save panel's answer: a download with no file name yet is still asking (Chromium reports it
+    /// before the panel opens), and one cancelled there never gets a name. Cra threw the file at the Library button
+    /// while the panel was open and left it after Cancel (#1645). A profile that doesn't ask has nothing to wait for.
+    public static func flies(asksWhereToSave: Bool, hasFileName: Bool) -> Bool { hasFileName || !asksWhereToSave }
+
     /// Hide from Arc on a row takes the bin away with it when the row is the bin's download: the running or
     /// cancelled one by its id, the finished file by its path (#1172). Cra left the bin, a cancelled
     /// download's file icon, for the 30 s it stays after a download ends, with nothing in the list behind it.

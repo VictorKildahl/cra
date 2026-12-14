@@ -1,0 +1,28 @@
+# Cra's own, beyond Arc's "Clear unselected Today tabs" (PR #1612): the first Clear keeps the active Today tab; the next takes it.
+# Cmd-Z reverses the two actions, each as a unit.
+budget rss=1000 stalls50=35
+pace 0.4
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+cra://open?url=${PAGE}?n=clear-a
+cra://open?url=${PAGE}?n=clear-b
+cra://open?url=${PAGE}?n=clear-c
+wait 1
+cra://debug?selectTab=n=clear-b
+cra://debug?todayOrder=initial
+expect-log today order initial: \S+n=clear-c \| \S+n=clear-b \| \S+n=clear-a$
+cra://action/clearToday
+cra://debug?todayOrder=first
+expect-log today order first: \S+n=clear-b$
+cra://action/clearToday
+until-log cra://debug?selectedTab=second selected tab second: none$
+cra://debug?todayOrder=second
+expect-log today order second: *$
+cra://debug?key=z,6,1048576
+cra://debug?todayOrder=undoOne
+expect-log today order undoOne: \S+n=clear-b$
+cra://debug?key=z,6,1048576
+cra://debug?todayOrder=undoTwo
+expect-log today order undoTwo: \S+n=clear-c \| \S+n=clear-b \| \S+n=clear-a$
+cra://debug?selectedTab=undoTwo
+expect-log selected tab undoTwo: \S+n=clear-b$
+reject-log fault:

@@ -85,6 +85,8 @@ public struct TabData: Codable, Equatable {
     /// A pinned tab's own page title (Arc: resetTabTitle), last reported while the tab was on it.
     /// Going back to the pinned page shows it again before the page loads (GitHub #139).
     public var homeTitle: String?
+    /// The tab container its pages load in (TabContainer, #1535); nil loads them in the space's profile.
+    public var containerID: UUID?
 
     public var iconKey: String? { customIconKey ?? faviconKey }
 
@@ -482,6 +484,8 @@ public struct SidebarDocument: Codable, Equatable {
     /// Arc's favorites per profile (topApps{profile}), with AppSettings.sharedFavorites on: the
     /// list each profile's spaces show. A list outlives its spaces, as in Arc (#154).
     public var profileFavorites: [ProfileFavorites]?
+    /// The tab containers (#1535), in the order menus list them; missing until the first one is made.
+    public var tabContainers: [TabContainer]?
 
     public init(version: Int = 1, spaceOrder: [UUID], spaces: [Space], favoritesContainerID: UUID? = nil, items: [SidebarItem],
                 profiles: [BrowserProfile]? = nil, profileFavorites: [ProfileFavorites]? = nil, defaultProfileName: String? = nil) {
@@ -530,9 +534,12 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
     /// the command bar suggests it on that profile only. nil for a tab closed in a space, and for a Little Window's
     /// page archived before Cra kept it, which is suggested everywhere as before.
     public var sourceProfile: String? = nil
+    /// A single Clear invocation. Undo restores its surviving entries together.
+    public var clearBatchID: UUID? = nil
 
     public init(archivedAt: Date, reason: ArchiveReason, sourceSpaceID: UUID?, wasPinned: Bool, item: SidebarItem,
-                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil) {
+                fromLittleWindow: Bool? = nil, sourceFolderID: UUID? = nil, sourceIndex: Int? = nil, sourceProfile: String? = nil,
+                clearBatchID: UUID? = nil) {
         self.archivedAt = archivedAt
         self.reason = reason
         self.sourceSpaceID = sourceSpaceID
@@ -542,6 +549,7 @@ public struct ArchivedItem: Codable, Identifiable, Equatable {
         self.sourceFolderID = sourceFolderID
         self.sourceIndex = sourceIndex
         self.sourceProfile = sourceProfile
+        self.clearBatchID = clearBatchID
     }
 }
 
@@ -640,6 +648,9 @@ public struct AppSettings: Codable, Equatable {
     public private(set) var autoArchiveDays: Int?
     public var searchEngine: SearchEngine = .google
     public var newTabsAtTop: Bool = true
+    /// Settings ▸ Tabs & Links ▸ New tabs ▸ "New folders at the top", Cra's own (GitHub #1649), off by default: New Folder
+    /// puts its folder first in Pinned (`TabGroupEdits.newFolderIndex`). Off is Arc's: at the end of Pinned.
+    public var newFoldersAtTop: Bool = false
     /// Tabs ▸ "Show the New Tab button above tabs": the + New Tab row leads Today
     /// instead of following its last tab. On like Arc, which keeps it under the divider.
     public var newTabButtonAtTop: Bool = true
@@ -993,6 +1004,10 @@ public struct AppSettings: Codable, Equatable {
     /// Cra's windows are up, every Favorite and pinned tab loads behind the open tab (`PinnedLaunchLoad`). Off is Arc's:
     /// each loads when it's first opened.
     public var loadPinnedTabsOnLaunch: Bool = false
+    /// Settings ▸ Tabs & Links ▸ Behavior ▸ "Renamed pinned tabs show the page you're on", Cra's own, not in Arc
+    /// (GitHub #1560), off by default: a renamed pinned tab or Favorite shows the title of the page it's on while it's
+    /// away from its pinned page (`RenamedTabTitle`). Off is Arc's: it keeps its name.
+    public var renamedPinnedTabsShowPage: Bool = false
     /// Settings ▸ General ▸ "Show loaded tabs in closed folders", Cra's own, not in Arc (Discussion #1031), off by default: a
     /// closed folder or group keeps every tab inside it whose page is loaded in sight, not only the open one
     /// (`FolderPeek.shown`). Off is Arc's.
@@ -1411,6 +1426,7 @@ extension AppSettings {
         autoArchiveDays = autoArchive.longerThanArc ? autoArchive.days : nil
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? .google
         newTabsAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabsAtTop) ?? true
+        newFoldersAtTop = try c.decodeIfPresent(Bool.self, forKey: .newFoldersAtTop) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .newTabButtonDefaultMigrated) == true {
             newTabButtonAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabButtonAtTop) ?? true
         }
@@ -1547,6 +1563,7 @@ extension AppSettings {
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
         loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
+        renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
         showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
@@ -1698,6 +1715,7 @@ extension TabData {
         liveGoneAt = try c.decodeIfPresent(Date.self, forKey: .liveGoneAt)
         themeColor = try c.decodeIfPresent(String.self, forKey: .themeColor)
         homeTitle = try c.decodeIfPresent(String.self, forKey: .homeTitle)
+        containerID = try c.decodeIfPresent(UUID.self, forKey: .containerID)
     }
 }
 

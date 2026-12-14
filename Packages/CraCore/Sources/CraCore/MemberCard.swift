@@ -111,3 +111,14 @@ public enum ShareCra {
     /// What the system share menu and the member card's Share… send.
     public static var text: String { "\(message)\n\n\(link)" }
 }
+
+extension AppSettings {
+    /// The member's name as Cra shows it: the one chosen for the card (Settings ▸ the pencil under it) when there
+    /// is one, else macOS's. The card, the first Settings tab and the Settings window's title all take it, so a
+    /// name chosen to keep the macOS one out of screenshots isn't shown beside the card anyway (Discussion #1585).
+    /// A blank choice is no choice, as `memberName`'s documentation says.
+    public func memberFullName(macName: String) -> String {
+        guard let chosen = memberName, !chosen.allSatisfy(\.isWhitespace) else { return macName }
+        return chosen
+    }
+}

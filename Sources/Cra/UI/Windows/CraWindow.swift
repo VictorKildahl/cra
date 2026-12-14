@@ -240,25 +240,57 @@ final class CraWindow: NSWindow {
     struct DockedLibraryControls: Equatable {
         var offset: CGFloat
         var opacity: CGFloat
-        // Nil when the native buttons belong to the incoming Library rail, which has no toggle.
-        var outgoingToggleShift: CGFloat? = nil
+        var showsSpaceRow = false
     }
+
+    private var spaceLightImages: [NSImage]?
 
     var dockedLibraryControls: DockedLibraryControls? {
         didSet {
             guard dockedLibraryControls != oldValue else { return }
+            let sidebar = (contentView as? ShellView)?.sidebarHost as? SidebarView
+            guard !styleMask.contains(.fullScreen), !leavingFullScreen else {
+                sidebar?.showSpaceTitlePreview(nil)
+                return
+            }
+            if dockedLibraryControls?.showsSpaceRow == true {
+                if spaceLightImages == nil { spaceLightImages = captureSpaceLightImages() }
+                sidebar?.showSpaceTitlePreview(spaceLightImages)
+            } else {
+                sidebar?.showSpaceTitlePreview(nil)
+                if dockedLibraryControls == nil { spaceLightImages = nil }
+            }
             positionTrafficLights()
-            ((contentView as? ShellView)?.sidebarHost as? SidebarView)?.followDockedLibraryControls(dockedLibraryControls)
-            guard !styleMask.contains(.fullScreen), !leavingFullScreen else { return }
-            let opacity = dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
-            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-                guard let button = standardWindowButton(type) else { continue }
-                // At zero, use AppKit's hidden state, not alpha zero: ⌘M still
-                // needs its native minimize button to have nonzero alpha.
+            let preview = dockedLibraryControls?.showsSpaceRow == true && sidebar?.hasSpaceTitlePreview == true
+            let opacity = preview ? 0 : dockedLibraryControls?.opacity ?? (appliedTrafficLightsHidden ? 0 : 1)
+            for button in nativeSpaceLights {
+                // AppKit still needs nonzero alpha on its hidden Minimize button.
                 button.alphaValue = opacity > 0 ? opacity : 1
                 button.isHidden = opacity == 0
             }
         }
+    }
+
+    private var nativeSpaceLights: [NSButton] {
+        let types: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        return types.compactMap { standardWindowButton($0) }
+    }
+
+    private func captureSpaceLightImages() -> [NSImage]? {
+        let buttons = nativeSpaceLights
+        guard buttons.count == 3 else { return nil }
+        let images = buttons.compactMap { button -> NSImage? in
+            let wasHidden = button.isHidden, alpha = button.alphaValue
+            defer { button.isHidden = wasHidden; button.alphaValue = alpha }
+            button.isHidden = false
+            button.alphaValue = 1
+            guard let rep = button.bitmapImageRepForCachingDisplay(in: button.bounds) else { return nil }
+            button.cacheDisplay(in: button.bounds, to: rep)
+            let image = NSImage(size: button.bounds.size)
+            image.addRepresentation(rep)
+            return image
+        }
+        return images.count == buttons.count ? images : nil
     }
 
     /// Entering or leaving full screen changes whether the lights show (#308), so they are

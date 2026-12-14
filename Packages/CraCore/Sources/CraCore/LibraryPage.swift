@@ -4,6 +4,10 @@ import Foundation
 public enum LibraryPage: String, CaseIterable, Sendable {
     case media, downloads, easels, spaces, boosts, archive
 
+    /// The page the Library comes back on after it was left on this one: Arc 1.177 swipes back into Media after
+    /// Boosts (14 Dec 2026, Victor's Arc), and into any other page it was left on.
+    public var remembered: LibraryPage { self == .boosts ? .media : self }
+
     public var title: String {
         switch self {
         case .media: "Media"

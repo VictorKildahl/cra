@@ -27,6 +27,8 @@ extension MainWindowController {
     /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
     func openCommandBar(_ mode: CommandBarMode, fromSidebarAddress: Bool = false, group: UUID? = nil) {
         guard let window else { return }
+        // The bar takes the popup's focus, which closes it: its row then closes it rather than opening it again (#1654).
+        if !commandBar.isOpen { popupUnderCommandBar = ExtensionPopupWindow.shownExtensionID }
         // The bar takes over from the sidebar's address field edited in place (#344).
         (shell.sidebarHost as? SidebarView)?.endAddressEditing()
         // A click on the address that closed the bar leaves it closed (Arc, GitHub #88).
@@ -322,7 +324,7 @@ extension MainWindowController {
             if let ext = ExtensionCommand.extensionID(commandID: id) {
                 store.recordCommandUse(id)
                 CraLog.note("command bar: extension \(ext) runs its action")
-                runExtensionAction(ext)
+                runExtensionAction(ext, shownBefore: popupUnderCommandBar)
             } else {
                 app.perform(id)
             }

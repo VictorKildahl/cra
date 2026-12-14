@@ -393,4 +393,15 @@ struct HomeMarkChoiceTests {
         let kept = HomePage.readableAccent(navy, on: white, light: true)
         #expect(abs(kept.r - navy.r) < 0.01 && abs(kept.b - navy.b) < 0.01)
     }
+
+    /// With Home Page, an empty tab on its own restored from before quitting counts as a New Tab, closed once left; one
+    /// the person named or gave an icon is theirs, kept as any tab (an empty tab is never archived, so closing it lost it).
+    @Test func aRestoredEmptyTabIsANewTabUnlessItWasMadeTheirs() {
+        #expect(HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: false, lone: true, emptyTab: true, named: false, customIcon: false))
+        #expect(!HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: false, lone: true, emptyTab: true, named: true, customIcon: false))
+        #expect(!HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: false, lone: true, emptyTab: true, named: false, customIcon: true))
+        #expect(!HomePage.adoptsRestoredEmptyTab(opens: .commandBar, inSplit: false, lone: true, emptyTab: true, named: false, customIcon: false))
+        #expect(!HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: true, lone: true, emptyTab: true, named: false, customIcon: false))
+        #expect(!HomePage.adoptsRestoredEmptyTab(opens: .homePage, inSplit: false, lone: true, emptyTab: false, named: false, customIcon: false))
+    }
 }
