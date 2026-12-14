@@ -3,10 +3,12 @@ import SwiftUI
 /// Settings ▸ Tabs & Links ▸ Containers (#1535): each container's colour and name, Remove, and Add Container. Not Arc's:
 /// Firefox's and Ardia's tab containers, on from the start with Firefox's four (Victor, 14 Dec 2026), one list for every
 /// profile, so a page of its own beside the other tab settings, as Firefox keeps them, not inside each profile's card.
-/// A tab goes in one from its menu (Move to Container ▸); removing one puts its tabs back in their space's profile and
-/// deletes its cookies and site data at the next launch.
+/// A tab goes in one from its menu (Move to Container ▸); Clear Data… opens Chrome's Delete browsing data in a tab in that
+/// container, which deletes its cookies and site data at once and keeps it; removing one puts its tabs back in their
+/// space's profile and deletes its cookies and site data at the next launch.
 struct ContainersPage: View {
     @Environment(SidebarStore.self) private var store
+    let actions: SettingsActions
 
     var body: some View {
         SettingsCardPane {
@@ -49,8 +51,12 @@ struct ContainersPage: View {
                     .textFieldStyle(.plain).font(.system(size: 13))
             }
         } trailing: {
-            Button("Remove") { store.removeContainer(c.id) }
-                .help("Its tabs go back to their space’s profile; its cookies and site data are deleted.")
+            HStack(spacing: 8) {
+                Button("Clear Data…") { actions.clearContainerData(c.id) }
+                    .help("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay.")
+                Button("Remove") { store.removeContainer(c.id) }
+                    .help("Its tabs go back to their space’s profile; its cookies and site data are deleted.")
+            }
         }
     }
 }

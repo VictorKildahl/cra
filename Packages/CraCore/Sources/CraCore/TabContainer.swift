@@ -87,6 +87,16 @@ public enum TabContainerRule {
     /// stays as older Cras wrote it; the list, even an empty one, once it was changed.
     public static func stored(_ list: [TabContainer], changed: Bool) -> [TabContainer]? { changed ? list : nil }
 
+    /// Settings ▸ Containers ▸ Clear Data… (#1535, Victor 14 Dec 2026): Chrome's Delete browsing data in a new tab in that
+    /// container, so what it deletes is the container's own (its Chromium folder), at once, and the container and its tabs
+    /// stay. Arc's Clear Browsing Data opens the same dialog for a profile; Remove is the only other way to empty one.
+    public static let clearDataPage = "chrome://settings/clearBrowserData"  // BrowsingDataClear.pageURL
+
+    /// Whether History ticked in Chrome's dialog also clears Cra's own history (the command bar's). Not when the dialog is
+    /// in a container's tab: Cra's history isn't kept per container, so it would take every space's pages with it when
+    /// the person only meant to empty one container.
+    public static func clearsCommandBarHistory(inContainer container: TabContainer?) -> Bool { container == nil }
+
     /// The list once a container is removed: its tabs go back to the space's profile.
     public static func removing(_ id: UUID, from containers: [TabContainer]) -> [TabContainer] {
         containers.filter { $0.id != id }

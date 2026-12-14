@@ -11,6 +11,8 @@ struct SettingsActions {
     /// Extensions ▸ Install from .crx File…: the package to Chrome's installer through chrome://extensions; a message
     /// back for a file that isn't a current package (#1065).
     var installCrx: (URL) -> String? = { _ in nil }
+    /// Containers ▸ Clear Data…: Chrome's Delete browsing data in a new tab in that container (#1535).
+    var clearContainerData: (UUID) -> Void = { _ in }
     var exportDiagnostics: () -> Void = {}
     var newProfile: () -> Void = {}
     /// Advanced ▸ Reset Translated-site Prompts (Arc): the translate choices of every profile are forgotten.
@@ -289,7 +291,7 @@ struct SettingsRoot: View {
         case .behavior: BehaviorPage()
         case .newTabs: NewTabsPage()
         case .views: LinksPane()
-        case .containers: ContainersPage()
+        case .containers: ContainersPage(actions: actions)
         case .max: MaxPane()
         case .agents: AgentsPane(actions: actions)
         case .about: SystemAboutPage(actions: actions)

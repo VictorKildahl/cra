@@ -335,6 +335,13 @@ extension AppDelegate {
             CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // clearContainerData=<container name>: Settings ▸ Containers ▸ Clear Data… for it (#1535).
+        if let name = dict["clearContainerData"] {
+            guard let c = store.tabContainers.first(where: { $0.name == name }) else { CraLog.note("clear container data: no \(name)"); return true }
+            openContainerClearData(c.id)
+            CraLog.note("clear container data: \(name)")
+            return true
+        }
         // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
         if let label = dict["rowContainer"], let part = dict["row"] {
             CraLog.note(main.rowContainerReadout(label, row: part, move: dict["move"]))

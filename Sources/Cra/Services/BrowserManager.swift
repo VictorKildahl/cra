@@ -1399,7 +1399,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     /// bar's history is Cra's. Hear the dialog's "Delete data" and clear the same history here.
     /// One wait per page (a second load finds the first); the page answers once, then it waits
     /// again.
-    private func watchClearBrowsingData(_ browser: CraBrowser) {
+    private func watchClearBrowsingData(_ browser: CraBrowser, item id: UUID) {
         let js = """
         (() => {
           if (typeof chrome === 'undefined' || typeof chrome.send !== 'function') return null;
@@ -1420,8 +1420,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         let json = String(data: try! JSONSerialization.data(withJSONObject: params), encoding: .utf8)!
         browser.sendDevToolsMethod("Runtime.evaluate", params: json, completion: Self.replyOnMain { [weak self, weak browser] result, _ in
             guard let self, let browser, let message = Self.stringResult(result) else { return }
-            if let range = BrowsingDataClear.historyRange(messageJSON: message, now: self.clock.now) { self.store.clearHistory(range) }
-            if browser.currentURL.hasPrefix("chrome://settings") { self.watchClearBrowsingData(browser) }
+            // In a container's tab (Settings ▸ Containers ▸ Clear Data…, #1535) it deletes the container's own history only.
+            if let range = BrowsingDataClear.historyRange(messageJSON: message, now: self.clock.now),
+               TabContainerRule.clearsCommandBarHistory(inContainer: self.store.container(ofItem: id)) { self.store.clearHistory(range) }
+            if browser.currentURL.hasPrefix("chrome://settings") { self.watchClearBrowsingData(browser, item: id) }
         })
     }
 
@@ -2595,7 +2597,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         ExtensionStore.shared.installFromWebStore(using: browser, profile: store.profileDirectoryName(item: id))
         // …and it gets the shared extensions it lacks, or loses one taken out of it (discussion #595).
         ExtensionStore.shared.reconcileShared(profile: store.profileDirectoryName(item: id), using: browser)
-        if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser) }
+        if url.hasPrefix("chrome://settings") { watchClearBrowsingData(browser, item: id) }
         store.recordVisit(url: url, title: title.isEmpty ? (store.item(id)?.tab?.savedTitle ?? "") : title, profile: store.profileID(item: id))
     }
 

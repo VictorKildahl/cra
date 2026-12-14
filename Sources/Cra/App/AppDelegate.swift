@@ -1376,6 +1376,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return main
     }
 
+    /// Settings ▸ Containers ▸ Clear Data… (#1535): Chrome's Delete browsing data in a new tab in that container, in a
+    /// normal window, as Clear Browsing Data opens it for the space's profile. The tab's row shows the container's colour.
+    func openContainerClearData(_ id: UUID) {
+        let normal = useNormalWindow()
+        _ = store.createTab(url: TabContainerRule.clearDataPage, select: true, container: id)
+        normal.showWindow(nil)
+    }
+
     /// The normal window a page sent to `spaceID` opens in (SpaceWindow): one already showing
     /// the space, else the one in use last, which then switches to it.
     @discardableResult
@@ -2833,6 +2841,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     window.showWindow(nil)
                 },
                 installCrx: { [weak self] url in self?.installCrx(url) },
+                clearContainerData: { [weak self] id in
+                    guard let self else { return }
+                    self.openContainerClearData(id)
+                    self.settingsWindow?.close()
+                },
                 exportDiagnostics: { [weak self] in self?.exportDiagnostics() },
                 newProfile: { [weak self] in
                     guard let self, let w = self.settingsWindow else { return }

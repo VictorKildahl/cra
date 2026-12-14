@@ -133,6 +133,8 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
+    /// A tab's container (#1535): the harness's tabs are in none, so Delete browsing data clears Cra's history as before.
+    func container(ofItem id: UUID) -> TabContainer? { nil }
     var itemSpaces: [UUID: UUID] = [:]
     /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
     var sharedFavoriteItems: Set<UUID> = []

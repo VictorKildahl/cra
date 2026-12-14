@@ -108,4 +108,16 @@ struct TabContainerTests {
         #expect(SettingsPage.containers.title == "Containers")
         #expect(SettingsSearch.results(for: "container").contains { $0.page == .containers })
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    func aContainersDataClearsWithoutRemovingIt() {
+        // The issue asks to clear a container's site data in Settings; Remove alone threw the container away. Clear Data…
+        // opens Chrome's Delete browsing data in a tab in the container, which deletes that container's folder's data.
+        #expect(TabContainerRule.clearDataPage == "chrome://settings/clearBrowserData")
+        #expect(TabContainerRule.clearDataPage == BrowsingDataClear.pageURL)
+        // History ticked there leaves Cra's own history alone: it isn't kept per container, so clearing it would empty
+        // the command bar of every space. The same dialog outside a container still clears it.
+        #expect(!TabContainerRule.clearsCommandBarHistory(inContainer: work))
+        #expect(TabContainerRule.clearsCommandBarHistory(inContainer: nil))
+    }
 }

@@ -1,0 +1,52 @@
+# promise: #1535
+# Clearing a container's data without removing it (#1535, Victor 14 Dec 2026): Settings ▸ Containers ▸ Clear Data… opens
+# Chrome's Delete browsing data in a new tab in that container. Its Delete data empties the container's cookies at once,
+# its tab still in Work, while the space's own cookies stay. History ticked there leaves Cra's command bar history alone:
+# Cra doesn't keep it per container, so it would empty every space's.
+budget rss=1000 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+cra://debug?historyHas=n=plain
+expect-log history has n=plain: 1$
+
+# Clear Data… for Work: Chrome's dialog, in a tab in Work.
+cra://debug?clearContainerData=Work
+expect-log clear container data: Work$
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href"}
+expect-log "value":"chrome://settings/clearBrowserData"
+cra://debug?rowContainer=dialog&row=clearBrowserData
+expect-log row container dialog: Work bar=#FF9F00 folder=container Work$
+# Delete data with cookies and history ticked, all time, as the dialog's button sends it.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(chrome.send('clearBrowsingData',['cra-delete',['browser.clear_data.cookies','browser.clear_data.browsing_history'],4]),'deleted')"}
+expect-log "value":"deleted"
+wait 4
+
+# Work's tab is still in Work, signed out; the space's tab keeps its cookie; the command bar keeps its history.
+cra://debug?selectTab=n=boxed
+wait 1
+cra://debug?rowContainer=after&row=n=boxed
+expect-log row container after: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'work cookie after: ['+document.cookie+']'"}
+expect-log work cookie after: \[\]
+cra://debug?selectTab=n=plain
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain cookie after: ['+document.cookie+']'"}
+expect-log plain cookie after: \[who=plain\]
+# Its own text, so the line before the clear can't answer for it.
+cra://debug?historyHas=?n=plain
+expect-log history has \?n=plain: 1$
+cra://debug?containers=kept
+expect-log containers kept: Personal,Work,Banking,Shopping saved=1
+reject-log fault:
