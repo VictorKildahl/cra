@@ -611,6 +611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         audioServiceBeforeSleep = nil
         for w in mainWindows { w.browsers.systemDidWake() }
         sleepIdleTabs()
+        MCPServer.shared.expireDueSessions()
     }
 
     /// Settings ▸ Tabs ▸ Tab Cleanup, read every minute so a change counts from the next pass.

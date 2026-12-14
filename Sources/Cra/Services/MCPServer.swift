@@ -58,6 +58,7 @@ final class MCPServer {
 
     /// Sessions `cra` commands name, kept between their connections (MCPSessionKeeper).
     @ObservationIgnored private var keeper = MCPSessionKeeper()
+    @ObservationIgnored private var sessionGraces: [UUID: TimeInterval] = [:]
 
     /// How long a session outlives its last connection; a test copy shortens it with -mcpSessionGrace <seconds>.
     @ObservationIgnored private let sessionGrace: TimeInterval =
@@ -417,7 +418,7 @@ extension MCPServer {
         for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
         for page in pages.values { page.detach() }
-        pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); keeper.removeAll()
+        pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); sessionGraces.removeAll(); keeper.removeAll()
         working.removeAll(); showWorking()
     }
 
@@ -500,6 +501,9 @@ extension MCPServer {
                         if !owner.adopted, let clientName = protocolSession.clientName, let named = protocolSession.sessionName {
                             owner.adopted = true
                             self.adopt(owner, client: client, clientName: clientName, session: named, peer: peer)
+                            if let requestedKeep = protocolSession.sessionKeep {
+                                self.sessionGraces[owner.id] = MCPSessionKeeper.clampedGrace(requestedKeep, defaultGrace: self.sessionGrace)
+                            }
                         }
                         self.lastTool = name
                         let clientName = protocolSession.clientName ?? ""
@@ -550,8 +554,14 @@ extension MCPServer {
     /// A `cra` command named `session`: from now on it uses that session of its agent's, kept from the agent's earlier
     /// commands if one is (MCPSessionKeeper). Who the agent is comes from the socket, not from what the client says.
     private func adopt(_ owner: Owner, client: Int32, clientName: String, session: String, peer: MCPPeer) {
+        expireDueSessions()
         guard let key = MCPSessionKeeper.key(clientName: clientName, signer: peer.signer, launcher: peer.launcher, session: session) else { return }
-        let joined = keeper.join(owner.id, key: key)
+        let outcome = keeper.join(owner.id, key: key, now: Date())
+        if let expired = outcome.expired {
+            sessionGraces.removeValue(forKey: expired)
+            endSession(expired)
+        }
+        let joined = outcome.owner
         guard joined != owner.id else { return }
         remove(client, from: owner.id)
         owner.id = joined
@@ -566,17 +576,25 @@ extension MCPServer {
         remove(client, from: owner)
         // Stopped stays set until the session's last connection ends: the others' calls keep refusing (canContinue).
         let stopped = stoppedSessions.contains(owner)
-        let closing = keeper.close(owner, stopped: stopped, now: Date(), grace: sessionGrace)
-        if closing != .stillOpen { stoppedSessions.remove(owner) }
-        switch closing {
+        let grace = sessionGraces[owner] ?? sessionGrace
+        let outcome = keeper.closeSession(owner, stopped: stopped, now: Date(), grace: grace, canEvict: { [self] id in !self.sessionHasRunningDownloads(id) })
+        for evicted in outcome.evicted {
+            sessionGraces.removeValue(forKey: evicted)
+            endSession(evicted)
+        }
+        if outcome.closing != .stillOpen { stoppedSessions.remove(owner) }
+        switch outcome.closing {
         case .stillOpen:
             break
         case .end:
+            sessionGraces.removeValue(forKey: owner)
             endSession(owner)
         case .keep(let until):
             let generation = generation
+            let leaseID = outcome.leaseID
             DispatchQueue.main.asyncAfter(deadline: .now() + max(0, until.timeIntervalSinceNow) + 0.05) { [weak self] in
-                guard let self, self.generation == generation, self.keeper.expire(owner, now: Date()) else { return }
+                guard let self, self.generation == generation, self.keeper.expire(owner, leaseID: leaseID, now: Date()) else { return }
+                self.sessionGraces.removeValue(forKey: owner)
                 self.endSession(owner)
                 self.considerQuitting()
             }
@@ -584,6 +602,22 @@ extension MCPServer {
         detachPagesIfIdle()
         considerQuitting()
         close(client)
+    }
+
+    private func sessionHasRunningDownloads(_ owner: UUID) -> Bool {
+        if agentTabs.contains(where: { $0.value.owner == owner && transfers[$0.key]?.hasRunningDownloads == true }) { return true }
+        return (ownedTabs[owner] ?? []).contains { transfers[$0]?.hasRunningDownloads == true }
+    }
+
+    func expireDueSessions() {
+        let expired = keeper.expireDue(now: Date())
+        guard !expired.isEmpty else { return }
+        for owner in expired {
+            sessionGraces.removeValue(forKey: owner)
+            endSession(owner)
+        }
+        detachPagesIfIdle()
+        considerQuitting()
     }
 
     /// A session is over: its pill and face go, its windowless pages close and its panes are no longer its own.

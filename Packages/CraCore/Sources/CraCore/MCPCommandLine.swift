@@ -39,6 +39,8 @@ public enum MCPCommandLine {
         public var json = false
         /// The session it shares with earlier commands (`--session`, else CRA_SESSION, else the agent's own: "").
         public var session = ""
+        /// Optional keep-alive seconds after disconnect (`--keep` or CRA_SESSION_KEEP; server caps at 1800s).
+        public var keep: TimeInterval? = nil
         /// Seconds to wait for Cra's answer (`--timeout`); past it the tool may or may not have run.
         public var timeout = MCPCommandLine.defaultTimeout
         /// While Cra asks the user to allow the command, try again until they answer (`--no-wait` doesn't).
@@ -96,6 +98,7 @@ public enum MCPCommandLine {
         they started stay. --session NAME (or CRA_SESSION) keeps independent work apart.
         Options: --json          one JSON object: {"ok": true, "result", "images"} or {"ok": false, "code", "error"}
                  --session NAME  a session of its own (or CRA_SESSION)
+                 --keep S        keep session alive S seconds after command exits (default 30, max 1800; or CRA_SESSION_KEEP)
                  --timeout S     seconds to wait for Cra's answer (default 630)
                  --no-wait       fail at once while Cra asks the user to allow cra (it waits up to 90 s)
                  --version       this Cra's version
@@ -108,6 +111,13 @@ public enum MCPCommandLine {
         var rest = words[...]
         var json = false, waits = true, timeout = defaultTimeout
         var session = environment["CRA_SESSION"] ?? ""
+        var keep: TimeInterval?
+        if let rawKeep = environment["CRA_SESSION_KEEP"], !rawKeep.isEmpty {
+            guard let seconds = TimeInterval(rawKeep), seconds.isFinite, seconds >= 0 else {
+                return .failure(Failure(message: "CRA_SESSION_KEEP must be non-negative seconds: \(rawKeep)"))
+            }
+            keep = seconds
+        }
         while let word = rest.first, word.hasPrefix("--"), !["--help"].contains(word) {
             rest = rest.dropFirst()
             if word == "--json" { json = true; continue }
@@ -129,13 +139,22 @@ public enum MCPCommandLine {
                 session = name
                 continue
             }
-            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --session NAME, --timeout S, --no-wait, --version."))
+            if word == "--keep" || word.hasPrefix("--keep=") {
+                let value = word == "--keep" ? rest.first : String(word.dropFirst("--keep=".count))
+                if word == "--keep" { rest = rest.dropFirst() }
+                guard let seconds = value.flatMap(TimeInterval.init), seconds.isFinite, seconds >= 0 else {
+                    return .failure(Failure(message: "--keep must be non-negative seconds: \(value ?? "")"))
+                }
+                keep = seconds
+                continue
+            }
+            return .failure(Failure(message: "cra has no option \(word). Options go before the tool: --json, --session NAME, --keep S, --timeout S, --no-wait, --version."))
         }
         guard session.isEmpty || MCPSessionKeeper.isValidName(session) else {
             return .failure(Failure(message: "A session name is letters, digits, '.', '_' and '-', up to 64, starting with a letter or digit: \(session)"))
         }
         return parse(Array(rest), stdin: stdin).map {
-            Invocation(command: $0, json: json, session: session, timeout: timeout, waitsForApproval: waits)
+            Invocation(command: $0, json: json, session: session, keep: keep, timeout: timeout, waitsForApproval: waits)
         }
     }
 
@@ -207,10 +226,12 @@ public enum MCPCommandLine {
 
     /// The lines to send, in order. The reply to answer is the one with id 2. `session` names the session the server
     /// keeps between commands (MCPSessionKeeper); "" is the agent's own.
-    public static func requests(for command: Command, session: String = "") -> [Data] {
+    public static func requests(for command: Command, session: String = "", keep: TimeInterval? = nil) -> [Data] {
+        var meta: [String: Any] = ["craSession": session]
+        if let keep { meta["craSessionKeep"] = keep }
         let initialize: [String: Any] = ["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": [
             "protocolVersion": MCPProtocol.version, "capabilities": [:] as [String: Any],
-            "clientInfo": ["name": clientName, "version": "1.0"], "_meta": ["craSession": session]]]
+            "clientInfo": ["name": clientName, "version": "1.0"], "_meta": meta]]
         let ready: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
         let ask: [String: Any]
         switch command {
@@ -591,11 +612,12 @@ public enum MCPCommandLine {
 
         ## Sessions
 
-        Commands run one after another share a session for 30 seconds after each: the windowless pages, split panes and
+        Commands run one after another share a session for 30 seconds after each (override with `--keep S` or
+        `CRA_SESSION_KEEP`, up to 1800 seconds; `0` ends it immediately): the windowless pages, split panes and
         console logs they started stay. Give independent work its own session:
 
         ```sh
-        \(c) --session research tab_open url=https://example.com windowless=true
+        \(c) --session research --keep 300 tab_open url=https://example.com windowless=true
         ```
 
         ## Answers

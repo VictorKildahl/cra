@@ -153,6 +153,12 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     tools_json = cli("--json", "tools")
     assert json.loads(tools_json.stdout)["result"] == [{"name": "tabs_list", "description": "List the user's tabs. More."}], tools_json.stdout
 
+    kept = cli("--keep", "120", "tools")
+    assert kept.returncode == 0 and seen[-1][0]["params"]["_meta"].get("craSessionKeep") == 120, seen[-1]
+    env_kept = subprocess.run([binary, "--cli-at", path, "tools"], capture_output=True, timeout=15, text=True,
+                              env=dict(os.environ, CRA_SESSION_KEEP="300"))
+    assert env_kept.returncode == 0 and seen[-1][0]["params"]["_meta"].get("craSessionKeep") == 300, seen[-1]
+
     # Mistakes, help, the skill and install never connect.
     sessions = len(seen)
     wrong = cli("page_read")
@@ -164,6 +170,7 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert cli("--session", "../x", "tools").returncode == 2
     assert cli("page_read", "tabId=A", "tabId=B").stderr == "tabId is given twice.\n"
     assert cli("--timeout", "0", "tools").returncode == 2
+    assert cli("--keep", "-1", "tools").returncode == 2
     version = cli("--version")
     assert version.returncode == 0 and version.stdout.startswith("cra "), version
     assert cli("help", "page_read").stdout.startswith("cra page_read")
