@@ -525,4 +525,21 @@ struct MCPProtocolTests {
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": "true"]) == "viewport must be true or false.")
         #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "viewport": 1]) == "viewport must be true or false.")
     }
+
+    @Test func waitNotTextTitleAndSnapshotSelectorValidation() throws {
+        let snap = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_snapshot" })
+        let snapProps = try #require((snap["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]])
+        #expect(snapProps["selector"]?["type"] as? String == "string")
+        #expect(MCPProtocol.validate(name: "page_snapshot", arguments: ["tabId": "id", "selector": "#panel"]))
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "selector": ""]) == "selector must be 1–2048 bytes.")
+        #expect(MCPProtocol.problem(name: "page_snapshot", arguments: ["tabId": "id", "selector": "#panel", "rootRef": "e-1"]) == "Give one scope: rootRef or selector.")
+
+        let wait = try #require(MCPProtocol.tools.first { $0["name"] as? String == "page_wait" })
+        let waitProps = try #require((wait["inputSchema"] as? [String: Any])?["properties"] as? [String: [String: Any]])
+        #expect(waitProps["notText"]?["type"] as? String == "string")
+        #expect(waitProps["title"]?["type"] as? String == "string")
+        #expect(MCPProtocol.validate(name: "page_wait", arguments: ["tabId": "id", "notText": "Loading...", "title": "Dashboard"]))
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "notText": ""]) == "notText must not be empty.")
+        #expect(MCPProtocol.problem(name: "page_wait", arguments: ["tabId": "id", "title": ""]) == "title must not be empty.")
+    }
 }

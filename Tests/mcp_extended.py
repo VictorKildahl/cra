@@ -783,6 +783,20 @@ try:
         check('permission navigation '+str(attempt+1)+' leaves the normal profile unblocked',js(client,normal,'Notification.permission')=='default')
     staged=[p for p in agent_staged if p.is_file()]
     check('upload copies have private permissions',bool(staged) and all(p.stat().st_mode&0o777==0o600 for p in staged))
+    snap_scoped=value(client.tool('page_snapshot',{'tabId':agent,'selector':'.drag-row'}))
+    snap_text=json.dumps(snap_scoped)
+    check('page_snapshot selector scopes to generic container',
+          'A little green card' in snap_text and 'Drop it here' in snap_text and 'Slide from left to right' not in snap_text)
+    fail('page_snapshot selector rejects invalid syntax',client.tool('page_snapshot',{'tabId':agent,'selector':'[invalid'}))
+    fail('page_snapshot selector rejects multiple matches',client.tool('page_snapshot',{'tabId':agent,'selector':'.card'}))
+    fail('page_snapshot selector rejects missing match',client.tool('page_snapshot',{'tabId':agent,'selector':'.nonexistent'}))
+    check('page_snapshot still works after selector errors',
+          'Slide from left to right' in json.dumps(value(client.tool('page_snapshot',{'tabId':agent}))))
+    js(client,agent,"setTimeout(() => { document.title = 'Workshop Done'; document.querySelector('#session').textContent = 'Finished'; }, 150)")
+    wait_done=value(client.tool('page_wait',{'tabId':agent,'title':'Workshop Done','notText':'Session checked by the test server','timeoutMs':4000}))
+    check('page_wait supports title and notText',wait_done.get('status')=='matched')
+    fail('page_wait notText times out when text remains',client.tool('page_wait',{'tabId':agent,'notText':'Finished','timeoutMs':300}))
+    fail('page_wait title times out when title mismatches',client.tool('page_wait',{'tabId':agent,'title':'Never Matches','timeoutMs':300}))
     baseline=live_count()-1
     value(client.tool('tab_close',{'tabId':agent}))
     eventually(lambda:live_count()==baseline)

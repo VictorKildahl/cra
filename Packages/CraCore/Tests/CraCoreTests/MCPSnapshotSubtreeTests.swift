@@ -153,4 +153,25 @@ struct MCPSnapshotSubtreeTests {
         let scope = try #require(MCPSnapshotSubtree.scope(rootBackendNodeID: 777, trees: [tree], frameTrees: [:], suppressedByTree: suppressed))
         #expect(scope.allowedNodeIDs == Set(["3", "4", "5"]))
     }
+
+    @Test func scopeForSelectorAllowsGenericContainerAndKeepsEditableSuppression() throws {
+        let tree: [[String: Any]] = [
+            axNode(id: "1", role: "RootWebArea", backend: 100, children: ["2", "5"]),
+            axNode(id: "2", role: "generic", backend: 200, children: ["3", "4"]),
+            axNode(id: "3", role: "button", backend: 201),
+            axNode(id: "4", role: "textbox", backend: 202, children: ["40"]),
+            axNode(id: "40", role: "StaticText", backend: 203),
+            axNode(id: "5", role: "generic", backend: 300, children: ["6"], ignored: true),
+            axNode(id: "6", role: "link", backend: 301),
+        ]
+        let suppressed = [MCPSnapshotSubtree.suppressedNodeIDs(in: tree)]
+        #expect(MCPSnapshotSubtree.scope(rootBackendNodeID: 200, trees: [tree], frameTrees: [:], suppressedByTree: suppressed) == nil)
+        let genericScope = try #require(MCPSnapshotSubtree.scopeForSelector(rootBackendNodeID: 200, trees: [tree], frameTrees: [:], suppressedByTree: suppressed))
+        #expect(genericScope.allowedNodeIDs == Set(["2", "3", "4", "40"]))
+        #expect(suppressed[0].contains("40"))
+        let ignoredScope = try #require(MCPSnapshotSubtree.scopeForSelector(rootBackendNodeID: 300, trees: [tree], frameTrees: [:], suppressedByTree: suppressed))
+        #expect(ignoredScope.allowedNodeIDs == Set(["5", "6"]))
+        #expect(MCPSnapshotSubtree.scopeForSelector(rootBackendNodeID: 203, trees: [tree], frameTrees: [:], suppressedByTree: suppressed) == nil)
+        #expect(MCPSnapshotSubtree.scopeForSelector(rootBackendNodeID: 999, trees: [tree], frameTrees: [:], suppressedByTree: suppressed) == nil)
+    }
 }
