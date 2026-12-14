@@ -66,7 +66,19 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if self.path == "/signed-in":
             self.send_header("Set-Cookie", "who=user; Path=/; HttpOnly; SameSite=Lax")
         self.end_headers()
-        try: self.wfile.write((PAGE % (self.path, self.path)).encode())
+        if self.path == "/external-links":
+            body = (
+                "<!doctype html><title>External</title>"
+                "<a id='ask-app' href='macappstore://apps.apple.com/app/id1?token=xyz'>Ask</a> "
+                "<a id='mail-app' href='mailto:secret@example.com?subject=pw'>Mail</a> "
+                "<a id='news-app' href='news:comp.lang'>News</a> "
+                "<iframe id='sub' src='/sub-a'></iframe>"
+            )
+        elif self.path in ("/sub-a", "/sub-b"):
+            body = f"<!doctype html><title>{self.path}</title><p>{self.path}</p>"
+        else:
+            body = PAGE % (self.path, self.path)
+        try: self.wfile.write(body.encode())
         except (BrokenPipeError, ConnectionResetError): pass
     def log_message(self, *args): pass
 
@@ -411,6 +423,48 @@ try:
     check("each connection has a clean profile folder", len(clean_folders()) == 2, clean_folders())
     check("clean needs windowless", failure(client.tool("tab_open", {"url": url + "/x", "clean": True})) == "clean=true needs windowless=true.")
     check("clean takes no space", "space doesn't apply" in (failure(client.tool("tab_open", {"url": url + "/x", "windowless": True, "clean": True, "space": "Space"})) or ""))
+    # Windowless agent pages block external app links without handing them to macOS.
+    ext_tab = value(client.tool("tab_open", {"url": url + "/external-links", "windowless": True}))["tabId"]
+    ready(client, ext_tab)
+    ask_res = client.tool("page_click", {"tabId": ext_tab, "selector": "#ask-app"})
+    ask_sc = ask_res["result"].get("structuredContent", {})
+    ask_text = ask_res["result"]["content"][0]["text"]
+    ask_tab = next(t for t in tabs(client) if t["id"] == ext_tab)
+    check("windowless page reports blocked macappstore external link without asking",
+          ask_sc.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "macappstore:"}
+          and ask_tab.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "macappstore:"}
+          and "token=xyz" not in ask_text and "token=xyz" not in json.dumps(ask_tab)
+          and "already asking" not in (folder / "browser.log").read_text(errors="replace"),
+          {"sc": ask_sc, "tab": ask_tab})
+    mail_res = client.tool("page_click", {"tabId": ext_tab, "selector": "#mail-app"})
+    mail_sc = mail_res["result"].get("structuredContent", {})
+    mail_text = mail_res["result"]["content"][0]["text"]
+    mail_tab = next(t for t in tabs(client) if t["id"] == ext_tab)
+    log_after_mail = (folder / "browser.log").read_text(errors="replace")
+    check("windowless page blocks mailto without opening Mail and redacts recipient",
+          mail_sc.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "mailto:"}
+          and mail_tab.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "mailto:"}
+          and "secret@example.com" not in mail_text and "secret@example.com" not in json.dumps(mail_tab)
+          and "blocked external app link mailto:" in log_after_mail
+          and "opens Mail for mailto:" not in log_after_mail,
+          {"sc": mail_sc, "tab": mail_tab})
+    news_res = client.tool("page_click", {"tabId": ext_tab, "selector": "#news-app"})
+    news_sc = news_res["result"].get("structuredContent", {})
+    check("windowless page blocks news external link",
+          news_sc.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "news:"},
+          news_sc)
+    # Subframe navigation must not clear the top-level page's blocker.
+    js(client, ext_tab, "document.getElementById('sub').src = '/sub-b'; 1")
+    eventually(lambda: js(client, ext_tab, "document.getElementById('sub').contentDocument && document.getElementById('sub').contentDocument.location.pathname == '/sub-b'"))
+    sub_tab = next(t for t in tabs(client) if t["id"] == ext_tab)
+    check("subframe navigation preserves external link blocker",
+          sub_tab.get("blocker") == {"kind": "external_app", "state": "blocked", "scheme": "news:"},
+          sub_tab)
+    # Main-frame navigation clears the blocker.
+    value(client.tool("page_navigate", {"tabId": ext_tab, "url": url + "/plain"}))
+    eventually(lambda: "blocker" not in next(t for t in tabs(client) if t["id"] == ext_tab))
+    check("main-frame navigation clears external link blocker", True)
+    value(client.tool("tab_close", {"tabId": ext_tab}))
     other.close()
     client.close()
     quit_browser()
@@ -437,15 +491,20 @@ try:
     time.sleep(1)
     check("and opens no Cra", not cra_pids(), cra_pids())
     defaults("write", bundle_id, "mcpEnabled", "-bool", "YES")
-    # Two agents starting together: one opens Cra, the other waits for that one instead of giving up.
-    both = []
-    starters = [threading.Thread(target=lambda: both.append(Client(timeout=60))) for _ in range(2)]
+    # Two agents starting together: initialize answers without launching Cra (#1570), then the first tools/call opens
+    # Cra and both wait for that one instead of giving up or opening two.
+    both = [Client(timeout=60), Client(timeout=60)]
+    check("handshake alone opens no Cra", not cra_pids() and not listening())
+    results = [None, None]
+    def call_tabs(index):
+        results[index] = both[index].tool("tabs_list")
     started = time.monotonic()
+    starters = [threading.Thread(target=call_tabs, args=(i,)) for i in range(2)]
     for starter in starters: starter.start()
     for starter in starters: starter.join()
     check("the bridge opens Cra and connects", listening(), f"{time.monotonic() - started:.1f}s")
     check("two agents starting together both connect",
-          len(both) == 2 and all(c.tool("tabs_list").get("result") is not None for c in both), len(both))
+          len(both) == 2 and all(r is not None and r.get("result") is not None for r in results), results)
     pids = cra_pids()
     ours.update(pids)
     check("one Cra was opened", len(pids) == 1, pids)
@@ -484,8 +543,8 @@ try:
     saved_scripting = saved.stdout.strip() if saved.returncode == 0 else ""
     defaults("write", bundle_id, "scriptingURLs", "-bool", "YES")
     taker = Client(timeout=60)
-    ours.update(cra_pids())
     taken = value(taker.tool("tab_open", {"url": url + "/taken", "select": True}))["tabId"]
+    ours.update(cra_pids())
     ready(taker, taken)
     eventually(lambda: "mcp pill shows:" in log_text(), 15)
     subprocess.run(["open", "-g", "-b", bundle_id, "cra://debug?mcpStop=1"], capture_output=True)
@@ -506,10 +565,12 @@ try:
     ours.add(str(other.pid))
     eventually(lambda: (other_folder / "cra.log").exists() and "launch: opened" in (other_folder / "cra.log").read_text(errors="replace"), 30)
     check("no Cra listens on this folder", not listening())
-    started = time.monotonic()
     beside = Client(timeout=60)
+    check("handshake beside another copy opens no Cra", not listening() and cra_pids() == [str(other.pid)])
+    started = time.monotonic()
+    beside_ok = beside.tool("tabs_list").get("result") is not None
     took = time.monotonic() - started
-    check("with a copy on another folder running, the bridge opens its own", listening() and took < 20, f"{took:.1f}s")
+    check("with a copy on another folder running, the bridge opens its own", beside_ok and listening() and took < 20, f"{took:.1f}s")
     pids = cra_pids()
     ours.update(pids)
     check("so two copies run", len(pids) == 2 and str(other.pid) in pids, pids)

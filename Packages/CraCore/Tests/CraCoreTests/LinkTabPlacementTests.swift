@@ -75,15 +75,22 @@ struct LinkTabPlacementTests {
         func order(_ parent: UUID) -> [String] { items[parent]!.children.map { items[$0]?.tab?.url ?? "?" } }
     }
 
-    /// Off unless turned on, for new settings and ones saved before the key existed; kept once on.
+    /// On by default, as Arc places every link's tab: for new settings, for ones saved before the key existed, and for ones
+    /// that saved it off while it was off by default (no mark), which turn it on once. A file saved after that keeps what
+    /// it says, so a switch turned off stays off, and settings from another Mac never undo this Mac's mark.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
-    func theSettingIsOffByDefault() throws {
-        let old = try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data("{}".utf8))
-        #expect(!AppSettings().backgroundTabsBelowCurrent && !old.backgroundTabsBelowCurrent)
-        var on = AppSettings()
-        on.backgroundTabsBelowCurrent = true
-        let saved = try ModelFixtureTests.decoder.decode(AppSettings.self, from: ModelFixtureTests.encoder.encode(on))
-        #expect(saved.backgroundTabsBelowCurrent)
+    func theSettingIsOnByDefault() throws {
+        func load(_ json: String) throws -> AppSettings { try ModelFixtureTests.decoder.decode(AppSettings.self, from: Data(json.utf8)) }
+        #expect(AppSettings().backgroundTabsBelowCurrent && AppSettings().backgroundTabsBelowCurrentDefaultMigrated)
+        #expect(try load("{}").backgroundTabsBelowCurrent)
+        #expect(try load(#"{"backgroundTabsBelowCurrent": false}"#).backgroundTabsBelowCurrent)
+        var off = AppSettings()
+        off.backgroundTabsBelowCurrent = false
+        let saved = try ModelFixtureTests.decoder.decode(AppSettings.self, from: ModelFixtureTests.encoder.encode(off))
+        #expect(!saved.backgroundTabsBelowCurrent)
+        #expect(AppSettings().applyingSynced(saved).backgroundTabsBelowCurrentDefaultMigrated)
+        #expect(UsageStats.reportedSettings.contains("backgroundTabsBelowCurrent"))
+        #expect(UsageStats.unreportedSettings.contains("backgroundTabsBelowCurrentDefaultMigrated"))
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/532"))
@@ -446,11 +453,12 @@ struct LinkTabPlacementTests {
     /// Tabs group, else where new tabs go.
     /// Arc puts a page's ⌘-clicked tabs right below it in Today, in the order clicked (GitHub #1607's recording, as
     /// tonibiocic measured on Arc 1.176.0). Cra does that with Settings ▸ Links ▸ "Open background tabs below the current
-    /// tab" on, which Victor keeps off by default (30 Nov 2026); tabs a page opens in front go below it either way (#1106).
+    /// tab" on, which is on by default since Victor chose Arc's order on 14 Dec 2026 (PR #1506; off from 30 Nov until then);
+    /// tabs a page opens in front go below it either way (#1106).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1607"))
     func withTheSettingOnCommandClickedTabsLineUpBelowTheirPage() {
         typealias P = LinkTabPlacement
-        #expect(!AppSettings().backgroundTabsBelowCurrent)
+        #expect(AppSettings().backgroundTabsBelowCurrent)
         #expect(P.popupSlots(background: true, backgroundTabsBelowCurrent: true, standalone: true)
                 == [.belowSource(afterEarlierLinks: true)])
         #expect(P.popupSlots(background: false, backgroundTabsBelowCurrent: false, standalone: true)

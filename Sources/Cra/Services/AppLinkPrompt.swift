@@ -92,6 +92,13 @@ enum AppLinkPrompt {
         return box
     }
 
+    /// A page nobody sees or clicks (an agent's windowless tab, an Instant Links prefetch, a page watch) hands no
+    /// link to macOS: no app opens behind the user's back, and the agent hears the scheme (#1659). An easel's live
+    /// card is windowless too, but the clicks reaching it are the user's own, so its links go on as a tab's do.
+    private static func nobodyClicks(_ browser: CraBrowser) -> Bool {
+        browser.isAgent && !EaselLivePage.isLive(browser)
+    }
+
     /// Whether `url` is another app's. Then it is dealt with here (asked about, opened or
     /// refused) and must not load or open a tab. Without a click (`userGesture`) nothing opens.
     @discardableResult
@@ -100,19 +107,34 @@ enum AppLinkPrompt {
         // question about the boost. Without a click nothing is asked.
         if BoostInstall.isBoostLink(url) {
             let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
-            if userGesture { BoostInstall.offer(url, over: browser.containerView.window, from: page) }
+            if nobodyClicks(browser) {
+                let blockedScheme = AppLinks.agentBlockedScheme(for: url) ?? "cra:"
+                CraLog.note("agent page \(page) blocked boost link \(blockedScheme)")
+                MCPPage.noteBlocker(MCPBlocker(kind: .externalApp, state: .blocked, scheme: blockedScheme), for: browser)
+            } else if userGesture { BoostInstall.offer(url, over: browser.containerView.window, from: page) }
             else { CraLog.note("page \(page) can't offer a boost (no click)") }
             return true
         }
         // An easel's Open in Cra, the same way: only on a click, asked about first.
         if EaselShare.isEaselLink(url) {
             let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
-            if userGesture { EaselShare.offer(url, over: browser.containerView.window, from: page) }
+            if nobodyClicks(browser) {
+                let blockedScheme = AppLinks.agentBlockedScheme(for: url) ?? "cra:"
+                CraLog.note("agent page \(page) blocked easel link \(blockedScheme)")
+                MCPPage.noteBlocker(MCPBlocker(kind: .externalApp, state: .blocked, scheme: blockedScheme), for: browser)
+            } else if userGesture { EaselShare.offer(url, over: browser.containerView.window, from: page) }
             else { CraLog.note("page \(page) can't offer an easel (no click)") }
             return true
         }
         let kind = AppLinks.kind(of: url)
         if kind == .page { return false }
+        if nobodyClicks(browser) {
+            let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
+            let blockedScheme = AppLinks.agentBlockedScheme(for: url) ?? MCPBlocker.sanitizeScheme(url)
+            CraLog.note("agent page \(page) blocked external app link \(blockedScheme ?? "unknown:")")
+            MCPPage.noteBlocker(MCPBlocker(kind: .externalApp, state: .blocked, scheme: blockedScheme), for: browser)
+            return true
+        }
         let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
         let scheme = url.prefix { $0 != ":" }.lowercased() + ":"
         guard kind != .refused, userGesture, let target = URL(string: url) else {

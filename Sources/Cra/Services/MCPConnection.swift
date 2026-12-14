@@ -128,6 +128,8 @@ enum MCPConnection {
         case .help: finish([.text(MCPCommandLine.help)], .ok)
         case .usage(let name): finish([.text(MCPCommandLine.usage(name))], .ok)
         case .skill: finish([.text(MCPCommandLineSetup.skill)], .ok)
+        case .schema(let name):
+            finish([.text(MCPCommandLine.schemaText(for: name, pretty: !json))], .ok)
         case .version:
             let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
             finish([.text("\(MCPCommandLineSetup.command) \(version)")], .ok)

@@ -1,0 +1,26 @@
+# promise: #1659
+# An agent's windowless page (MCP tab_open windowless=true) that clicks a link to another app's scheme hands
+# nothing to macOS: nobody sees that page, so nothing may open Mail, the App Store or any other app from it
+# (before #1659 a mailto: or news: link there opened Mail at once). The agent hears the scheme only, never the
+# address. The user's own tab still treats the same link as before. Neither scheme used here has an app that
+# opens without asking, so an unfixed build opens nothing either.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=user
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?agentPage=${PAGE}?n=agent
+wait 2
+# A scheme no app opens: the agent page blocks it before asking macOS for an app.
+cra://debug?pageEval=agent-noapp&agent=1&js=(a=>(a.href='craagentnoapp:x?secret=1',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))
+expect-log page eval agent-noapp: clicked
+expect-log agent page 127\.0\.0\.1 blocked external app link craagentnoapp:$
+reject-log wants craagentnoapp:
+# A scheme Cra asks about first: there is no window to ask over, so it is blocked, not left "already asking".
+cra://debug?pageEval=agent-store&agent=1&js=(a=>(a.href='macappstore://apps.apple.com/app/id1?secret=2',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))
+expect-log page eval agent-store: clicked
+expect-log agent page 127\.0\.0\.1 blocked external app link macappstore:$
+reject-log for macappstore:
+reject-log secret=
+# The user's own tab: the same kind of link goes on to macOS as it always did.
+cra://debug?pageEval=user-noapp&js=(a=>(a.href='craagentnoapp:y',document.body.append(a),a.click(),'clicked'))(document.createElement('a'))
+expect-log page eval user-noapp: clicked
+expect-log page 127\.0\.0\.1 wants craagentnoapp:, no app opens it

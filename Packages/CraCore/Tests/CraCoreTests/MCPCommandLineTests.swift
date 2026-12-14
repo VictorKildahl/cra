@@ -459,4 +459,23 @@ struct MCPCommandLineTests {
         let badLoop = D.diagnose(probe: .invalidPath(ELOOP))
         #expect(badLoop.status == "invalid_path" && badLoop.summary.contains("symbolic links"))
     }
+
+    /// `cra schema <tool>` prints what `cra help` leaves out: each argument's description, choices and limits.
+    @Test func schemaPrintsEachToolsFullSchema() throws {
+        #expect(MCPCommandLine.parse(["schema", "page_click"]) == .success(.schema("page_click")))
+        #expect(MCPCommandLine.parse(["schema"]) == .failure(.init(message: "Usage: cra [--json] schema <tool>")))
+        #expect(MCPCommandLine.parse(["schema", "page_clik"]) == .failure(.init(message: "Cra has no tool page_clik. Did you mean page_click? `cra tools` lists them.")))
+        #expect(MCPCommandLine.requests(for: .schema("page_click")).isEmpty)
+        for tool in MCPProtocol.tools {
+            let name = try #require(tool["name"] as? String)
+            let printed = try #require(JSONSerialization.jsonObject(with: Data(MCPCommandLine.schemaText(for: name).utf8)) as? [String: Any])
+            #expect(printed["name"] as? String == name)
+            #expect(printed["inputSchema"] is [String: Any])
+        }
+        let upload = try #require(JSONSerialization.jsonObject(with: Data(MCPCommandLine.schemaText(for: "page_upload", pretty: true).utf8)) as? [String: Any])
+        let paths = try #require(((upload["inputSchema"] as? [String: Any])?["properties"] as? [String: Any])?["paths"] as? [String: Any])
+        #expect(paths["maxItems"] as? Int == 8 && !MCPCommandLine.usage("page_upload").contains("maxItems"))
+        #expect(MCPCommandLine.skill(command: "cra").contains("`cra schema <tool>`"))
+    }
+
 }

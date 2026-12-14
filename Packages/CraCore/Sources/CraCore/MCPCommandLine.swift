@@ -17,6 +17,8 @@ public enum MCPCommandLine {
         case call(String, arguments: String)
         /// How agents use `cra`, as a skill (SKILL.md) for Claude Code, Codex and Cursor.
         case skill
+        /// One tool's full JSON inputSchema from `MCPProtocol.tools`.
+        case schema(String)
         /// `cra` on the PATH and the skill where agents look (MCPCommandLineInstall), as Settings ▸ AI ▸ Agents does.
         case install
         /// `--version`: this Cra's version.
@@ -80,6 +82,7 @@ public enum MCPCommandLine {
                cra <tool> -               the arguments as one JSON object on stdin
                cra tools          every tool the running Cra offers
                cra help <tool>    one tool's arguments
+               cra schema <tool>  one tool's full JSON schema: each argument's description, choices and limits
                cra doctor --mcp   passive local MCP preflight without connecting or opening Cra
                cra skill          how an agent uses cra, as a skill
                cra install        cra on your PATH (~/.local/bin) and its skill where agents find it
@@ -145,6 +148,11 @@ public enum MCPCommandLine {
         }
         if first == "tools", words.count == 1 { return .success(.tools) }
         if first == "skill", words.count == 1 { return .success(.skill) }
+        if first == "schema" {
+            guard words.count == 2 else { return .failure(Failure(message: "Usage: cra [--json] schema <tool>")) }
+            let name = words[1]
+            return schema(name) == nil ? .failure(unknown(name)) : .success(.schema(name))
+        }
         if first == "install", words.count == 1 { return .success(.install) }
         if first == "doctor" {
             return words == ["doctor", "--mcp"] ? .success(.doctorMCP) : .failure(Failure(message: "Usage: cra [--json] doctor --mcp"))
@@ -206,7 +214,7 @@ public enum MCPCommandLine {
         let ready: [String: Any] = ["jsonrpc": "2.0", "method": "notifications/initialized"]
         let ask: [String: Any]
         switch command {
-        case .help, .usage, .skill, .install, .version, .doctorMCP: return []
+        case .help, .usage, .skill, .schema, .install, .version, .doctorMCP: return []
         case .tools: ask = ["jsonrpc": "2.0", "id": 2, "method": "tools/list"]
         case .call(let name, let json):
             let arguments = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? [:]
@@ -290,7 +298,7 @@ public enum MCPCommandLine {
     }
 
     private static func unknown(_ name: String) -> Failure {
-        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + ["tools", "help", "doctor", "skill", "install"]
+        let names = MCPProtocol.tools.compactMap { $0["name"] as? String } + ["tools", "help", "schema", "doctor", "skill", "install"]
         let guess = nearest(name, among: names).map { " Did you mean \($0)?" } ?? ""
         return Failure(message: "Cra has no tool \(name).\(guess) `cra tools` lists them.")
     }
@@ -545,7 +553,8 @@ public enum MCPCommandLine {
         # Cra from the shell
 
         `\(c)` runs one of Cra's agent tools against the user's running Cra and prints the answer: JSON text, or the path
-        of a saved image. `\(c) tools` lists the tools and `\(c) help <tool>` shows a tool's arguments. Arguments are
+        of a saved image. `\(c) tools` lists the tools, `\(c) help <tool>` shows a tool's arguments and
+        `\(c) schema <tool>` its full JSON schema. Arguments are
         `name=value` words (numbers, true/false and JSON arrays are typed for you) or one JSON object.
 
         ## A task
@@ -605,6 +614,16 @@ public enum MCPCommandLine {
         - Ask the user before sending, posting, buying or deleting anything they didn't ask for.
         - Don't navigate or close the user's own tabs unless asked. Close the tabs you opened.
         """
+    }
+
+    /// Full JSON schema (`name`, `description`, `inputSchema`) for one tool in `MCPProtocol.tools`.
+    public static func schemaText(for name: String, pretty: Bool = false) -> String {
+        guard let tool = MCPProtocol.tools.first(where: { $0["name"] as? String == name }) else { return "{}" }
+        let options: JSONSerialization.WritingOptions = pretty
+            ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            : [.sortedKeys, .withoutEscapingSlashes]
+        let data = (try? JSONSerialization.data(withJSONObject: tool, options: options)) ?? Data("{}".utf8)
+        return String(decoding: data, as: UTF8.self)
     }
 
     /// Each `command …` line of the skill's code blocks, as the words after the command.

@@ -2,10 +2,10 @@ import Foundation
 
 /// Where a tab a link opens goes in the sidebar, next to the tab it came from.
 ///
-/// Arc puts a link's tab right below its source tab in Today. Cra did that for "Open Link in New Tab",
-/// but a ⌘-click or middle click on the engine went to the top of Today with every other new tab.
-/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532, off by default)
-/// sends those below the source too, in the order they were opened.
+/// Arc puts a link's tab below its source tab in Today, after the source's list. Cra did that for "Open Link in New
+/// Tab", but a ⌘-click or middle click on the engine went to the top of Today with every other new tab.
+/// Settings ▸ Links ▸ "Open background tabs below the current tab" (GitHub #532), on by default as Arc has no such
+/// setting, sends those below the source too, in the order they were opened; off, they go where new tabs go.
 public enum LinkTabPlacement {
     /// A place in the sidebar: `index` among `parent`'s children.
     public struct Slot: Equatable {

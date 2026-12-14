@@ -92,6 +92,20 @@ extension AppDelegate {
         if let wait = dict["easelLive"].flatMap(Double.init), let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {
             canvas.debugLive(after: wait); return true
         }
+        // easelLiveEval=<label>&js=<expression>: the expression's value in an open easel's live page, run as from a click on
+        // its card (the user's own click reaches that page): "easel live eval <label>: <value>" (#1659).
+        if let label = dict["easelLiveEval"], let js = dict["js"] {
+            guard let page = EaselLivePage.anyLive else { CraLog.note("easel live eval \(label): no page"); return true }
+            let params = (try? JSONSerialization.data(withJSONObject: ["expression": js, "returnByValue": true, "userGesture": true]))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+            page.sendDevToolsMethod("Runtime.evaluate", params: params) { result, error in
+                let value = result.flatMap { $0.data(using: .utf8) }
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                    .flatMap { ($0["result"] as? [String: Any])?["value"] }
+                CraLog.note("easel live eval \(label): \(value.map { "\($0)" } ?? error ?? "none")")
+            }
+            return true
+        }
         // easelCaptureButton=<showLive|showScreenshot|->: a click on that button of the open easel's first capture's hover
         // bar, through the canvas's mouse handling; cra.log says the bar's buttons and whether the card is live (#1168).
         if let name = dict["easelCaptureButton"], let canvas = (main.currentBrowser as? EaselBrowser)?.canvasView {

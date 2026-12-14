@@ -204,6 +204,19 @@ final class MCPPage {
 
     static func dialog(of browser: CraBrowser) -> [String: Any]? { dialogs[ObjectIdentifier(browser)] }
 
+    private static var blockers: [ObjectIdentifier: MCPBlocker] = [:]
+    static func blocker(of browser: CraBrowser) -> MCPBlocker? { blockers[ObjectIdentifier(browser)] }
+    @discardableResult static func noteBlocker(_ blocker: MCPBlocker, for browser: CraBrowser) -> UUID {
+        blockers[ObjectIdentifier(browser)] = blocker
+        return blocker.id
+    }
+    static func clearBlocker(for browser: CraBrowser, token: UUID? = nil) {
+        let id = ObjectIdentifier(browser)
+        guard let current = blockers[id] else { return }
+        if let token, current.id != token { return }
+        blockers.removeValue(forKey: id)
+    }
+
     /// The file chooser a page opened while page_upload intercepted choosers (Page.fileChooserOpened),
     /// by browser: its input's backend node and whether it takes several files. page_upload takes it.
     static var fileChoosers: [ObjectIdentifier: (node: Int, multiple: Bool)] = [:]
@@ -260,6 +273,7 @@ final class MCPPage {
         browser.agentFocus.attached = false
         browser.devToolsEventHandler = nil
         Self.dialogs.removeValue(forKey: ObjectIdentifier(browser))
+        Self.blockers.removeValue(forKey: ObjectIdentifier(browser))
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         clearMocks()
@@ -342,10 +356,11 @@ final class MCPPage {
         case "Runtime.executionContextDestroyed" where capturingConsole:
             guard let object = Self.json(params), let ctxID = object["executionContextId"] as? Int else { return }
             console.executionContextDestroyed(ctxID)
-        case "Page.frameNavigated" where capturingConsole || networkLog.isCapturing || !networkUsers.isEmpty || mockLifecycle.fetchEnabled:
+        case "Page.frameNavigated":
             guard let object = Self.json(params),
                   let frame = object["frame"] as? [String: Any],
                   frame["parentId"] == nil || frame["parentId"] is NSNull else { return }
+            Self.blockers.removeValue(forKey: id)
             if capturingConsole { console.didNavigate() }
             if networkLog.isCapturing || !networkUsers.isEmpty { networkLog.didNavigate(currentLoaderID: frame["loaderId"] as? String) }
             if mockLifecycle.fetchEnabled {

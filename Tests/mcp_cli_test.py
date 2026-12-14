@@ -170,6 +170,11 @@ with tempfile.TemporaryDirectory(prefix="cra-mcp-cli-", dir="/tmp") as folder:
     assert "Usage: cra" in cli().stdout
     skill = cli("skill")
     assert skill.returncode == 0 and skill.stdout.startswith("---\nname: cra\n") and "cra tab_open url=" in skill.stdout, skill.stdout[:200]
+    schema_out = cli("schema", "page_click")
+    assert schema_out.returncode == 0 and json.loads(schema_out.stdout)["name"] == "page_click", schema_out
+    schema_json = cli("--json", "schema", "page_click")
+    assert schema_json.returncode == 0 and json.loads(schema_json.stdout)["result"]["inputSchema"]["type"] == "object", schema_json
+    assert cli("schema", "no_such_tool").returncode == 2
     home = pathlib.Path(folder) / "home"
     (home / ".claude").mkdir(parents=True)
     env = dict(os.environ, CRA_AGENT_CONFIG_HOME=str(home), PATH="/usr/bin:/bin")
