@@ -17,10 +17,16 @@ public enum WindowShadow {
         case none, system, drawn
     }
 
-    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false) -> Kind {
+    public static func kind(seeThrough: Bool, powerSaving: Bool, fullScreen: Bool, liveResize: Bool = false,
+                            macOSMajor: Int = 26) -> Kind {
         guard casts(seeThrough: seeThrough, powerSaving: powerSaving) else { return .none }
-        return seeThrough && !fullScreen && !liveResize ? .drawn : .system
+        return seeThrough && !fullScreen && !liveResize && drawsShadow(macOSMajor: macOSMajor) ? .drawn : .system
     }
+
+    /// Whether Cra draws a see-through window's shadow itself on this macOS. The drawn shadow is fitted to macOS 26's
+    /// system shadow and checked there. On macOS 27 its window came out as a light box with hard edges that brightened
+    /// whatever was behind it, instead of a dark fade (#1672), so there the window keeps the system's shadow, as Arc's does.
+    public static func drawsShadow(macOSMajor: Int) -> Bool { macOSMajor < 27 }
 }
 
 /// The system window shadow of macOS 26, drawn once: a CoreGraphics shadow of the window's shape and a thin dark ring at

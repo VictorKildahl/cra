@@ -1,0 +1,37 @@
+# On macOS 27 a see-through window keeps the system's shadow instead of the one Cra draws under it (#1672). The drawn
+# shadow is fitted to macOS 26; on 27.2.1 its window came out as a light box with hard edges that brightened the desktop
+# and the windows behind, taller under the key window, where a dark fade belongs. Arc's windows cast the system's.
+# Power saving still drops it, and macOS 26 keeps drawing it (window-drawn-shadow, #1068).
+# promise: #1672
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=macos27
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+wait 2
+cra://debug?drawnShadow=on26
+expect-log drawn shadow on26: system=false drawn=(active|inactive) visible=true below=true
+cra://debug?shadowMacOS=27
+wait 1
+cra://debug?drawnShadow=on27
+expect-log drawn shadow on27: system=true drawn=none window=\d+ shadowWindow=0$
+cra://debug?windowShadow=on27
+expect-log window shadow on27: shadow=true opaque=false$
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?drawnShadow=resized27
+expect-log drawn shadow resized27: system=true drawn=none window=\d+ shadowWindow=0$
+cra://debug?powerSaving=1
+wait 1
+cra://debug?windowShadow=saving27
+expect-log window shadow saving27: shadow=false opaque=false$
+cra://debug?powerSaving=0
+wait 1
+cra://debug?drawnShadow=back27
+expect-log drawn shadow back27: system=true drawn=none window=\d+ shadowWindow=0$
+cra://debug?shadowMacOS=0
+wait 1
+cra://debug?drawnShadow=back26
+expect-log drawn shadow back26: system=false drawn=(active|inactive) visible=true below=true
+reject-log fault:

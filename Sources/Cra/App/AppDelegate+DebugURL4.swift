@@ -535,6 +535,13 @@ extension AppDelegate {
                         + " window=\(w.windowNumber) shadowWindow=\(main.drawnShadow?.windowNumber ?? 0)")
             return true
         }
+        // shadowMacOS=<n>: the window's shadow as Cra picks it on macOS <n> (WindowShadow.drawsShadow, #1672); 0 goes back
+        // to the macOS it runs on.
+        if let v = dict["shadowMacOS"].flatMap(Int.init) {
+            DrawnWindowShadow.macOSMajorOverride = v > 0 ? v : nil
+            main.refreshShadow()
+            return true
+        }
         // drawnShadowFits=<label>: "drawn shadow fits <label>: true|false shadow=… window=…", whether the drawn shadow's
         // window sits round the window as its look says, not pushed down under the menu bar.
         if let label = dict["drawnShadowFits"], let w = main.window {

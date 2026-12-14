@@ -31,6 +31,10 @@ final class DrawnWindowShadow {
     /// One image per look, corner radius and screen scale: a few hundred KB each, made once.
     private static var images: [ImageKey: CGImage] = [:]
 
+    /// The macOS it runs on, for WindowShadow.kind (#1672). `cra://debug?shadowMacOS=<n>` plays another one, 0 the real one.
+    static var macOSMajorOverride: Int?
+    static var macOSMajor: Int { macOSMajorOverride ?? ProcessInfo.processInfo.operatingSystemVersion.majorVersion }
+
     init(owner: NSWindow) {
         self.owner = owner
     }

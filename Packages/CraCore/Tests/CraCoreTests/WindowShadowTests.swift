@@ -70,6 +70,20 @@ struct WindowShadowKindTests {
         #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, liveResize: true) == .none)
     }
 
+    /// #1672: on macOS 27 the drawn shadow's window lightened what was behind it in a hard-edged box, taller under the
+    /// key window, instead of darkening it. There the window keeps the system's shadow; power saving still drops it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1672"))
+    func macOS27KeepsTheSystemShadow() {
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 28) == .system)
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: true, fullScreen: false, macOSMajor: 27) == .none)
+        #expect(WindowShadow.kind(seeThrough: false, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
+        // macOS 26, where it was fitted, keeps drawing it (#1068).
+        #expect(WindowShadow.kind(seeThrough: true, powerSaving: false, fullScreen: false, macOSMajor: 26) == .drawn)
+        #expect(!WindowShadow.drawsShadow(macOSMajor: 27))
+        #expect(WindowShadow.drawsShadow(macOSMajor: 26))
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func fullScreenDrawsNone() {
         // macOS draws no shadow round a full-screen window; the system's is left to it.
