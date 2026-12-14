@@ -418,6 +418,26 @@ final class NowPlayingTrayView: NSView {
         return spots.joined(separator: " ") + " moves=\(card.mouseDownCanMoveWindow ? 1 : 0)"
     }
 
+    private var frontIsland: NowPlayingIslandCardView? { order.reversed().lazy.compactMap { self.cards[$0] as? NowPlayingIslandCardView }.first }
+
+    /// cra://debug?nowPlayingHits=<label>: what a click on the front island's artwork, title, artist, times and bottom edge
+    /// lands on ("card", or the class of the view that would take it instead), and whether a press on the card can drag
+    /// the window (#1657).
+    var debugIslandHits: String {
+        guard let card = frontIsland, let frameView = window?.contentView?.superview else { return "none" }
+        let spots = card.debugSpots.map { name, p -> String in
+            let hit = frameView.hitTest(frameView.convert(card.convert(p, to: nil), from: nil))
+            return "\(name)=" + (hit === card ? "card" : hit.map { String(describing: type(of: $0)) } ?? "nothing")
+        }
+        return spots.joined(separator: " ") + " moves=\(card.mouseDownCanMoveWindow ? 1 : 0)"
+    }
+
+    /// cra://debug?nowPlayingClick=<spot>: that spot of the front island, in its window's coordinates.
+    func debugIslandSpot(_ name: String) -> NSPoint? {
+        guard let card = frontIsland, let p = card.debugSpots.first(where: { $0.0 == name })?.1 else { return nil }
+        return card.convert(p, to: nil)
+    }
+
     /// cra://debug?agentCardTakeOver=1: Take Over in the front windowless card's menu.
     func debugTakeOverAgentCard() {
         guard let card = order.reversed().lazy.compactMap({ self.cards[$0] as? AgentCardView }).first(where: \.windowless) else {

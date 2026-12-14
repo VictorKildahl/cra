@@ -279,6 +279,9 @@ final class SidebarView: NSView {
     func debugClickAgentCard() { player.debugClickAgentCard() }
     func debugTakeOverAgentCard() { player.debugTakeOverAgentCard() }
     var debugAgentCardHits: String { player.debugAgentCardHits }
+    /// cra://debug?nowPlayingHits and nowPlayingClick: the front island's spots (#1657).
+    var debugIslandHits: String { player.debugIslandHits }
+    func debugIslandSpot(_ name: String) -> NSPoint? { player.debugIslandSpot(name) }
     func debugSetPlayerOpen(_ open: Bool) { player.debugSetOpen(open) }
 
     required init?(coder: NSCoder) { fatalError() }
