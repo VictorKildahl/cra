@@ -40,7 +40,8 @@ struct ContainersPage: View {
                         }
                     }
                 } label: {
-                    Circle().fill(Color(nsColor: NSColor(hex: c.color.hex))).frame(width: 12, height: 12)
+                    // An image, not a SwiftUI shape: a borderless menu on macOS draws no shape as its label.
+                    Image(nsImage: SidebarMenus.containerDot(c.color, size: 14))
                 }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Colour")

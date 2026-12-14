@@ -281,8 +281,8 @@ enum SidebarMenus {
     }
 
     /// A container's colour as a menu row's dot.
-    static func containerDot(_ color: TabContainer.Color) -> NSImage {
-        NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
+    static func containerDot(_ color: TabContainer.Color, size: CGFloat = 12) -> NSImage {
+        NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
             NSColor(hex: color.hex).setFill()
             NSBezierPath(ovalIn: r.insetBy(dx: 1.5, dy: 1.5)).fill()
             return true
