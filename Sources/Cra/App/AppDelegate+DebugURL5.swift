@@ -392,6 +392,23 @@ extension AppDelegate {
             for rt in main.browsers.runtimes.values { (rt.browser as? WebKitBrowser)?.debugPressPictureInPictureBackToTab() }
             return true
         }
+        // nowPlayingHits=<label>: what a click on the front island's artwork, title, artist, times and bottom edge lands on,
+        // "island hits <label>: cover=NowPlayingCoverView title=card artist=card times=card edge=card moves=0" when the card
+        // takes every click its controls don't (#1657). nowPlayingClick=<spot>: a click on one of those spots through the
+        // event queue, as clickAt's.
+        if let label = dict["nowPlayingHits"] {
+            CraLog.note("island hits \(label): \((main.shell.sidebarHost as? SidebarView)?.debugIslandHits ?? "none")")
+            return true
+        }
+        if let spot = dict["nowPlayingClick"] {
+            guard let sidebar = main.shell.sidebarHost as? SidebarView, let w = sidebar.window, let p = sidebar.debugIslandSpot(spot) else {
+                CraLog.note("island click \(spot): no island")
+                return true
+            }
+            CraLog.note("island click \(spot) at \(Int(p.x)),\(Int(p.y))")
+            TestGesture.click(at: p, in: w)
+            return true
+        }
         // The sidebar player without the pointer: play/pause/next/previous/pip on the newest
         // card ("state" only logs), then its cards: "Cra nowPlaying[<label>] <host> playing=… prev=… next=… video=… pip=…".
         if let op = dict["nowPlaying"], let np = main.browsers.nowPlaying {

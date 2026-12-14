@@ -242,6 +242,38 @@ public enum NowPlayingIsland {
         return (camera - restCallStep, camera)
     }
 
+    /// The parts of the island a click lands on (#1657).
+    public enum Part: String, CaseIterable, Sendable {
+        /// The open card's title, and the artist under it.
+        case title, artist
+        /// The resting island's one line: the title and the artist together.
+        case line
+        /// The artwork, a button, the progress bar or the volume slider: each has a click of its own.
+        case control
+        /// Anything else on the card: its fill, the times, the room between its parts.
+        case background
+    }
+
+    public enum Click: Equatable, Sendable {
+        /// The control under the pointer takes it.
+        case control
+        /// The card takes it and goes back to the playing tab, as the artwork does.
+        case backToTab
+        /// The card takes it and does nothing.
+        case nothing
+    }
+
+    /// What a click on a part of the island does (#1657). The words go back to the playing tab, the artist's as the
+    /// title's, and every click its controls don't take stays on the card. A click on the artist, a plain label, went
+    /// on past the island and selected the tab row behind it.
+    public static func click(on part: Part) -> Click {
+        switch part {
+        case .control: .control
+        case .title, .artist, .line: .backToTab
+        case .background: .nothing
+        }
+    }
+
     /// Seeking needs a position and a finite length (a live stream has neither).
     public static func canSeek(_ media: NowPlayingMedia?) -> Bool {
         guard let m = media, m.position != nil, let d = m.duration else { return false }
