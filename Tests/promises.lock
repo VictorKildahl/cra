@@ -3348,12 +3348,16 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabLoadsInItsContainerWhileTheContainerIsThere  8721764b2f72
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::containerFoldersAreReKeyedAndDeletedLikeProfiles  63e073c6d28f
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::containersAreOnFromTheStart  95aeafc6835b
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::containersHaveAPageInTabsAndLinks  75b6896cb8d5
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::eachContainerHasItsOwnFolder  b69ef6619272
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::linksAndPopupsStayInTheOpenersContainer  e17c54a1640b
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::startersAreFirefoxsFour  3b7fa09019b6
+#1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theFileHoldsContainersOnlyOnceChanged  006990c2d2c6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
+#1535  Tests/Scenarios/tab-containers-on-by-default.scenario  01c874715ed1
 #1535  Tests/Scenarios/tab-containers.scenario  23b5c8fa2e77
-#1535  Tests/StoreTests.swift::tabContainersFollowTheirTabs  7d4b251af792
+#1535  Tests/StoreTests.swift::tabContainersFollowTheirTabs  d0367c4d0493
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd

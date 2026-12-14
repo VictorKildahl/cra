@@ -18,11 +18,14 @@ public struct TabContainer: Identifiable, Codable, Equatable, Sendable {
     /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles.
     public var directoryName: String { "Container \(id.uuidString)" }
 
-    /// The containers a first "Open in Container" offers, as Firefox and Ardia start out.
+    /// The containers Cra starts with, as Firefox and Ardia do: on by default (Victor, 14 Dec 2026). Their ids are fixed,
+    /// so Settings and Move to Container ▸ name the same four before the person changes any.
     public static func starters() -> [TabContainer] {
-        [TabContainer(name: "Personal", color: .blue), TabContainer(name: "Work", color: .orange),
-         TabContainer(name: "Banking", color: .green), TabContainer(name: "Shopping", color: .pink)]
+        [TabContainer(id: starterID(1), name: "Personal", color: .blue), TabContainer(id: starterID(2), name: "Work", color: .orange),
+         TabContainer(id: starterID(3), name: "Banking", color: .green), TabContainer(id: starterID(4), name: "Shopping", color: .pink)]
     }
+
+    private static func starterID(_ n: Int) -> UUID { UUID(uuidString: "C0A7A1E5-0000-4000-8000-00000000000\(n)")! }
 
     /// Firefox's eight container colours.
     public enum Color: String, Codable, CaseIterable, Sendable {
@@ -76,6 +79,13 @@ public enum TabContainerRule {
     public static func inherited(from opener: UUID?, in containers: [TabContainer]) -> UUID? {
         container(of: opener, in: containers)?.id
     }
+
+    /// The containers there are: the person's own list once they changed it (empty included), Firefox's four before.
+    public static func shown(saved: [TabContainer]?) -> [TabContainer] { saved ?? TabContainer.starters() }
+
+    /// What sidebar.json keeps: nothing while the list is still the starters nobody changed, so an untouched file
+    /// stays as older Cras wrote it; the list, even an empty one, once it was changed.
+    public static func stored(_ list: [TabContainer], changed: Bool) -> [TabContainer]? { changed ? list : nil }
 
     /// The list once a container is removed: its tabs go back to the space's profile.
     public static func removing(_ id: UUID, from containers: [TabContainer]) -> [TabContainer] {

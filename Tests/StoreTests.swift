@@ -6540,11 +6540,14 @@ enum StoreTests {
         let mail = store.createTab(url: "https://mail.example.com/", title: "Mail", in: sid)
         let spacePath = store.profilePath(item: mail.id)
         let offered = store.containersForMenu
-        expect(offered.map(\.name) == ["Personal", "Work", "Banking", "Shopping"] && store.tabContainers.isEmpty,
-               "Move to Container lists Firefox's four before any is used, and making the menu keeps none (#1535)")
+        expect(offered.map(\.name) == ["Personal", "Work", "Banking", "Shopping"] && store.tabContainers == offered,
+               "containers are on from the start: Settings and Move to Container list Firefox's four (#1535, Victor 14 Dec)")
+        expect(store.document.tabContainers == nil && store.chromiumFolders.allSatisfy { !$0.hasPrefix("Container ") },
+               "untouched, the sidebar file keeps no list and no container has a folder")
         guard let work = offered.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
         store.moveTabs([mail.id], to: work, offered: offered)
-        expect(store.tabContainers.map(\.name) == ["Personal", "Work", "Banking", "Shopping"], "picking one keeps the four")
+        expect(store.tabContainers.map(\.name) == ["Personal", "Work", "Banking", "Shopping"]
+               && store.document.tabContainers?.map(\.id) == offered.map(\.id), "picking one keeps the four, now in the file")
         expect(store.container(ofItem: mail.id)?.id == work.id
                && store.profilePath(item: mail.id) == AppPaths.chromiumCache.appendingPathComponent(work.directoryName).path,
                "the tab's pages load in Work's own folder")
@@ -6575,6 +6578,10 @@ enum StoreTests {
         expect(store.container(ofItem: mail.id) == nil && store.profilePath(item: mail.id) == spacePath
                && !store.tabContainers.contains { $0.id == work.id },
                "removing the container puts its tabs back in the space's profile")
+        for c in store.tabContainers { store.removeContainer(c.id) }
+        let emptied = (try? JSONEncoder().encode(store.document)).flatMap { try? JSONDecoder().decode(SidebarDocument.self, from: $0) }
+        expect(emptied?.tabContainers == [] && TabContainerRule.shown(saved: emptied?.tabContainers).isEmpty,
+               "with every container removed the list stays empty after a relaunch; the starters don't come back")
     }
 
     // promise: #600

@@ -21,7 +21,10 @@ final class SidebarStore {
     private(set) var profiles: [BrowserProfile] = []
 
     /// Tab containers (#1535), in the order menus list them: each keeps its tabs' cookies and storage apart.
-    var tabContainers: [TabContainer] = []
+    /// The tab containers (#1535): Firefox's four until the person changes the list (on by default, Victor 14 Dec 2026).
+    var tabContainers: [TabContainer] = TabContainer.starters()
+    /// Whether the list is the person's own (changed, or a tab put in one), and so saved in sidebar.json.
+    var tabContainersChanged = false
 
     /// The Default profile's name once renamed (#666); nil shows "Default".
     private(set) var defaultProfileName: String?
@@ -183,7 +186,8 @@ final class SidebarStore {
             if s.standaloneWindowID != nil { blankSpaceIDs.insert(s.id) }
         }
         profiles = doc.profiles ?? []
-        tabContainers = doc.tabContainers ?? []
+        tabContainers = TabContainerRule.shown(saved: doc.tabContainers)
+        tabContainersChanged = doc.tabContainers != nil
         defaultProfileName = doc.defaultProfileName
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
@@ -1415,7 +1419,8 @@ extension SidebarStore {
         shownTabs = [:]
         for s in doc.spaces { spaces[s.id] = s }
         profiles = doc.profiles ?? []
-        tabContainers = doc.tabContainers ?? []
+        tabContainers = TabContainerRule.shown(saved: doc.tabContainers)
+        tabContainersChanged = doc.tabContainers != nil
         defaultProfileName = doc.defaultProfileName
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
@@ -1466,7 +1471,7 @@ extension SidebarStore {
         var doc = SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: saved + blank, items: kept,
                                   profiles: profiles, profileFavorites: profileFavorites.isEmpty ? nil : profileFavorites,
                                   defaultProfileName: defaultProfileName)
-        doc.tabContainers = tabContainers.isEmpty ? nil : tabContainers
+        doc.tabContainers = TabContainerRule.stored(tabContainers, changed: tabContainersChanged)
         return doc
     }
 
@@ -4326,8 +4331,8 @@ extension SidebarStore {
         AppPaths.chromiumCache.appendingPathComponent(c.directoryName, isDirectory: true).path
     }
 
-    /// Every container's Chromium folder name.
-    var containerFolders: [String] { tabContainers.map(\.directoryName) }
+    /// Every container's Chromium folder name; none while the starters are untouched, as none of them has a folder yet.
+    var containerFolders: [String] { tabContainersChanged ? tabContainers.map(\.directoryName) : [] }
 
     /// Every Chromium folder Cra loads pages in besides Default: the profiles', then the containers', for the
     /// settings Cra keeps in each one (dark websites, shared extensions and the like).
@@ -4338,14 +4343,11 @@ extension SidebarStore {
         [nil] + chromiumFolders.map { AppPaths.chromiumCache.appendingPathComponent($0, isDirectory: true).path }
     }
 
-    /// The containers Move to Container ▸ lists: Firefox's four until one is used, as Ardia starts out too.
-    var containersForMenu: [TabContainer] { tabContainers.isEmpty ? TabContainer.starters() : tabContainers }
+    /// The containers Move to Container ▸ lists: Firefox's four from the start, as Ardia starts out too.
+    var containersForMenu: [TabContainer] { tabContainers }
 
-    /// Puts tabs in `c`, one of `containersForMenu`: picking a starter keeps the four.
+    /// Puts tabs in `c`, one of `containersForMenu`.
     func moveTabs(_ ids: [UUID], to c: TabContainer?, offered: [TabContainer]) {
-        if let c, container(c.id) == nil, offered.contains(c) {
-            tabContainers += offered.filter { o in !tabContainers.contains { $0.id == o.id } }
-        }
         setContainer(c?.id, forTabs: ids)
     }
 
@@ -4362,6 +4364,7 @@ extension SidebarStore {
             changed = true
         }
         guard changed else { return }
+        if cid != nil { tabContainersChanged = true }  // a starter in use has a folder now: keep the list
         touch()
     }
 
@@ -4369,6 +4372,7 @@ extension SidebarStore {
     func addContainer(name: String, color: TabContainer.Color) -> TabContainer {
         let c = TabContainer(name: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Container" : name, color: color)
         tabContainers.append(c)
+        tabContainersChanged = true
         touch()
         return c
     }
@@ -4376,6 +4380,7 @@ extension SidebarStore {
     func updateContainer(_ c: TabContainer) {
         guard let i = tabContainers.firstIndex(where: { $0.id == c.id }) else { return }
         tabContainers[i] = c
+        tabContainersChanged = true
         touch()
     }
 
@@ -4391,6 +4396,7 @@ extension SidebarStore {
             items[tid] = it
         }
         tabContainers = TabContainerRule.removing(id, from: tabContainers)
+        tabContainersChanged = true
         ProfileCleanup.schedule(c.directoryName)
         touch()
     }

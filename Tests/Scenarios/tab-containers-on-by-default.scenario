@@ -1,0 +1,27 @@
+# promise: #1535
+# Tab containers are on from the start (Victor, 14 Dec 2026): a Cra that never touched them has Firefox's four, Personal,
+# Work, Banking and Shopping, in Move to Container ▸ and in Settings ▸ Tabs & Links ▸ Containers, a page of their own as
+# Firefox keeps them with its tab settings (not inside each profile's card). Untouched, the sidebar file keeps no list and
+# none has a folder yet; once one is used, the list is saved, and removing them all leaves it empty after a relaunch.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?containers=fresh
+expect-log containers fresh: Personal,Work,Banking,Shopping saved=0 folders=0$
+cra://action/settings
+wait 1
+cra://debug?settingsPane=containers
+wait 1
+cra://debug?windowState=page
+expect-log window state page: settings visible=1 front=1 tab=tabs/containers size=864x650
+# The page Settings search finds for "containers".
+cra://debug?settingsPane=tabs/containers
+wait 1
+cra://debug?windowState=again
+expect-log window state again: settings visible=1 front=1 tab=tabs/containers
+# Using one keeps the four, now in the file, with that one's folder.
+cra://debug?rowContainer=moved&row=n=first&move=Banking
+wait 2
+cra://debug?containers=used
+expect-log containers used: Personal,Work,Banking,Shopping saved=1 folders=4$

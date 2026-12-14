@@ -76,4 +76,36 @@ struct TabContainerTests {
         #expect(c.color == .blue)
         #expect(TabContainer.Color.allCases.allSatisfy { $0.hex.count == 7 && $0.hex.hasPrefix("#") })
     }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    func containersAreOnFromTheStart() {
+        // Victor, 14 Dec 2026: containers are on by default. A Cra that never touched them lists Firefox's four, the
+        // same four every time (Settings and Move to Container ▸ name the same containers), with no folder until used.
+        let starters = TabContainer.starters()
+        #expect(starters.map(\.name) == ["Personal", "Work", "Banking", "Shopping"])
+        #expect(starters == TabContainer.starters())
+        #expect(TabContainerRule.shown(saved: nil) == starters)
+        // Once the person has their own list, it's theirs, even with every container removed.
+        #expect(TabContainerRule.shown(saved: [work]) == [work])
+        #expect(TabContainerRule.shown(saved: []) == [])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    func theFileHoldsContainersOnlyOnceChanged() {
+        // Untouched, sidebar.json stays as before (no tabContainers key), so the fixtures and older Cras read it as
+        // they did; a change saves the list, an empty one included, so removed starters don't come back.
+        let starters = TabContainer.starters()
+        #expect(TabContainerRule.stored(starters, changed: false) == nil)
+        #expect(TabContainerRule.stored(starters, changed: true) == starters)
+        #expect(TabContainerRule.stored([], changed: true) == [])
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1535"))
+    func containersHaveAPageInTabsAndLinks() {
+        // Victor, 14 Dec 2026: a place of their own in the new Settings. Firefox keeps containers with its tab
+        // settings; containers belong to no profile, so not inside each profile's card.
+        #expect(SettingsPage.containers.tab == .tabs)
+        #expect(SettingsPage.containers.title == "Containers")
+        #expect(SettingsSearch.results(for: "container").contains { $0.page == .containers })
+    }
 }

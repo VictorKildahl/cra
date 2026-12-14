@@ -52,7 +52,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     // Design: how Cra looks.
     case addressBar, sidebar, pages, appIcon, commandBar
     // Tabs & Links: what tabs and links do.
-    case previews, behavior, newTabs, views
+    case previews, behavior, newTabs, views, containers
     // AI.
     case max, agents
     // System: Cra on this Mac.
@@ -63,7 +63,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
     public var tab: SettingsTab {
         switch self {
         case .addressBar, .sidebar, .pages, .appIcon, .commandBar: return .design
-        case .previews, .behavior, .newTabs, .views: return .tabs
+        case .previews, .behavior, .newTabs, .views, .containers: return .tabs
         case .max, .agents: return .ai
         case .about, .environment, .reports: return .system
         }
@@ -80,6 +80,7 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         case .behavior: return "Behavior"
         case .newTabs: return "New tabs"
         case .views: return "Views"
+        case .containers: return "Containers"
         case .max: return "Max"
         case .agents: return "Agents"
         case .about: return "About"

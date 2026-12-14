@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Settings ▸ Profiles ▸ Tab Containers (#1535): each container's colour and name, Remove, and Add Container. A tab goes in
-/// one from its menu (Move to Container ▸); removing one puts its tabs back in their space's profile and deletes its
-/// cookies and site data at the next launch.
-struct TabContainersSection: View {
+/// Settings ▸ Tabs & Links ▸ Containers (#1535): each container's colour and name, Remove, and Add Container. Not Arc's:
+/// Firefox's and Ardia's tab containers, on from the start with Firefox's four (Victor, 14 Dec 2026), one list for every
+/// profile, so a page of its own beside the other tab settings, as Firefox keeps them, not inside each profile's card.
+/// A tab goes in one from its menu (Move to Container ▸); removing one puts its tabs back in their space's profile and
+/// deletes its cookies and site data at the next launch.
+struct ContainersPage: View {
     @Environment(SidebarStore.self) private var store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsHeader("Tab Containers")
-            Text("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        SettingsCardPane {
+            SettingsBlurb("A tab in a container keeps its own cookies and site data, so you can be signed in to two accounts of one site side by side. Right-click a tab and choose Move to Container; links and pop-ups it opens stay in its container.")
             SettingsCard {
                 ForEach(Array(store.tabContainers.enumerated()), id: \.element.id) { i, c in
                     if i > 0 { SettingsCardDivider() }
@@ -25,6 +25,8 @@ struct TabContainersSection: View {
                     }
                 } trailing: { EmptyView() }
             }
+            .settingsSearchTarget("Tab Containers")
+            .padding(.top, 16)
         }
     }
 

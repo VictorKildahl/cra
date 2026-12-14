@@ -14,7 +14,7 @@ struct SettingsTabTests {
 
     @Test func theTabsThatHoldManySettingsHavePages() {
         #expect(SettingsTab.design.pages == [.addressBar, .sidebar, .pages, .appIcon, .commandBar])
-        #expect(SettingsTab.tabs.pages == [.previews, .behavior, .newTabs, .views])
+        #expect(SettingsTab.tabs.pages == [.previews, .behavior, .newTabs, .views, .containers])
         #expect(SettingsTab.ai.pages == [.max, .agents])
         #expect(SettingsTab.system.pages == [.about, .environment, .reports])
         for tab in [SettingsTab.sync, .general, .profiles, .shortcuts, .privacy, .extensions] { #expect(tab.pages.isEmpty, "\(tab)") }
