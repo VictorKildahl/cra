@@ -8,7 +8,9 @@ requires alone 100 pages, twice those of fifty-tabs, which failed beside two oth
 budget rss=1600 stalls50=160
 pace 0.3
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+# "Open background tabs below the current tab" off (on by default since PR #1506), so the new tab goes to the top of Today,
+# far from the scrolled-away list: the reveal this scenario is about.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false, "backgroundTabsBelowCurrent": false, "backgroundTabsBelowCurrentDefaultMigrated": true}
 
 cra://debug?windowSize=1200x800
 repeat 100 cra://open?url=${PAGE}?n=${i}x
