@@ -5,6 +5,9 @@ import QuartzCore
 final class DrawnShadowPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+    /// Where it is put: round the window, its top above a window right under the menu bar. AppKit kept windows out of
+    /// the menu bar as they went on screen, so the shadow went down by as much and its edge ran under the window's.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
 /// A see-through browser window's shadow, drawn once in a click-through window right under it (WindowShadow.Kind, #1068).
@@ -78,6 +81,12 @@ final class DrawnWindowShadow {
         let f = panel.frame
         return "drawn=\(look == .active ? "active" : "inactive") visible=\(panel.isVisible) below=\(panel.parent === owner)"
             + String(format: " frame=%.0f,%.0f,%.0fx%.0f", f.minX, f.minY, f.width, f.height)
+    }
+
+    /// Whether the shadow's window is where `look` puts it round the window's frame, for cra://debug?drawnShadowFits.
+    var fits: Bool {
+        guard let owner, let panel, let look else { return false }
+        return panel.frame == look.frame(around: owner.frame)
     }
 
     /// The window number of the shadow's window, for a capture of it alone (cra://debug?drawnShadow).
