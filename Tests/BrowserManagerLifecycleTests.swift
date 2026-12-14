@@ -478,6 +478,7 @@ enum BrowserManagerLifecycleTests {
         pageHistoryCase()
         await permissionWaitsForItsTabCase()
         permissionPopoverStepsAsideCase()
+        await permissionBlockerQueueAndWithdrawalCase()
         await askOnPageQuoteCase()
         await askOnPageSnapshotCase()
         findCorrelationCase()
@@ -4777,6 +4778,119 @@ enum BrowserManagerLifecycleTests {
         again?.answer(.alertFirstButtonReturn)
         expect(answers == [true], "Allow answers it once")
         manager.closeAll()
+    }
+
+    @MainActor
+    private static func permissionBlockerQueueAndWithdrawalCase() async {
+        AppDialog.presented = []
+        let store = SidebarStore()
+        let container = NSView()
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 20, height: 20),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView!.addSubview(container)
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: container)
+
+        let tabA = store.createTab(url: "https://meet.example/call").id
+        let tabB = store.createTab(url: "https://example.test/front").id
+        manager.show(tabA, focus: false)
+        let browserA = page(manager, tabA)
+
+        // Same-tab FIFO queuing without overwriting head + promotion + terminal denied state.
+        var answers: [String] = []
+        manager.browser(browserA, requestsPermissionForOrigin: "https://meet.example", kinds: 2) { answers.append("mic \($0)") }
+        expect(MCPPage.blocker(of: browserA)?.kind == .permission
+               && MCPPage.blocker(of: browserA)?.state == .waiting
+               && MCPPage.blocker(of: browserA)?.origin == "meet.example"
+               && MCPPage.blocker(of: browserA)?.detail == "microphone",
+               "first permission request sets waiting blocker with origin and detail")
+        manager.browser(browserA, requestsPermissionForOrigin: "https://meet.example", kinds: 8) { answers.append("notifications \($0)") }
+        expect(MCPPage.blocker(of: browserA)?.state == .waiting
+               && MCPPage.blocker(of: browserA)?.detail == "microphone",
+               "second concurrent request stays queued behind active head blocker")
+        AppDialog.presented[0].answer(.alertFirstButtonReturn)
+        expect(answers == ["mic true"]
+               && MCPPage.blocker(of: browserA)?.state == .waiting
+               && MCPPage.blocker(of: browserA)?.detail == "notifications",
+               "allowing head promotes queued blocker in BrowserManager")
+        AppDialog.presented[1].answer(.alertSecondButtonReturn)
+        expect(answers == ["mic true", "notifications false"]
+               && MCPPage.blocker(of: browserA)?.state == .denied
+               && MCPPage.blocker(of: browserA)?.detail == "notifications",
+               "denying second permission sets terminal denied blocker")
+
+        // Subframe/non-committed load preserves blocker; main-frame committed load clears it.
+        manager.browser(browserA, didChangeCommittedLoad: false)
+        expect(MCPPage.blocker(of: browserA)?.state == .denied, "non-committed load keeps blocker")
+        manager.browser(browserA, didChangeCommittedLoad: true)
+        expect(MCPPage.blocker(of: browserA) == nil, "main-frame committed load clears blocker")
+
+        // Tab unload drops queued permission blocker cleanly.
+        manager.show(tabB, focus: false)
+        let browserB = page(manager, tabB)
+        manager.browser(browserB, requestsPermissionForOrigin: "https://example.test", kinds: 1) { answers.append("unload \($0)") }
+        expect(MCPPage.blocker(of: browserB)?.detail == "camera", "front tab permission sets camera blocker")
+        manager.unload(tabB)
+        await drainMainQueue()
+        expect(MCPPage.blocker(of: browserB) == nil, "unloading tab removes its blocker")
+
+        // Window handoff preserves blocker semantics and clears on answer.
+        let mover = store.createTab(url: "https://call.example/room").id
+        manager.show(mover, focus: false)
+        let moving = page(manager, mover)
+        manager.show(tabA, focus: false)
+        manager.browser(moving, requestsPermissionForOrigin: "https://call.example", kinds: 1 | 2) { answers.append("handoff \($0)") }
+        expect(MCPPage.blocker(of: moving)?.state == .waiting && MCPPage.blocker(of: moving)?.detail == "camera,microphone",
+               "behind-tab request surfaces waiting blocker before window move")
+        let otherContainer = NSView()
+        let otherWindow = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 20, height: 20),
+                                   styleMask: .borderless, backing: .buffered, defer: true)
+        otherWindow.isReleasedWhenClosed = false
+        defer { otherWindow.close() }
+        otherWindow.contentView!.addSubview(otherContainer)
+        let otherManager = BrowserManager(store: store, favicons: FaviconCache(), container: otherContainer)
+        otherManager.takeRuntimeFromOtherWindow = { manager.release($0) }
+        otherManager.show(mover, focus: false)
+        await drainMainQueue()
+        expect(MCPPage.blocker(of: moving)?.state == .waiting
+               && MCPPage.blocker(of: moving)?.origin == "call.example"
+               && MCPPage.blocker(of: moving)?.detail == "camera,microphone",
+               "moving page to another window retains its waiting permission blocker")
+        AppDialog.presented.last!.answer(.alertFirstButtonReturn)
+        expect(answers.last == "handoff true" && MCPPage.blocker(of: moving) == nil,
+               "answering blocker after handoff clears it")
+
+        // Chromium withdrawal clears both active front and queued behind blockers.
+        manager.browser(browserA, requestsPermissionForOrigin: "https://meet.example", kinds: 4) { answers.append("withdrawn \($0)") }
+        expect(MCPPage.blocker(of: browserA)?.detail == "location", "location blocker active before withdrawal")
+        manager.browserWithdrewPermissionRequest(browserA)
+        expect(MCPPage.blocker(of: browserA) == nil, "withdrawing active request clears blocker")
+
+        // Queued behind-tab withdrawal also clears blocker without surfacing when switched back.
+        let tabC = store.createTab(url: "https://example.org/c").id
+        manager.show(tabC, focus: false)
+        manager.browser(browserA, requestsPermissionForOrigin: "https://meet.example", kinds: 2) { answers.append("behind \($0)") }
+        expect(MCPPage.blocker(of: browserA)?.state == .waiting && MCPPage.blocker(of: browserA)?.detail == "microphone",
+               "behind-tab queued request sets waiting blocker")
+        manager.browserWithdrewPermissionRequest(browserA)
+        expect(MCPPage.blocker(of: browserA) == nil, "withdrawing behind-tab queued request clears blocker")
+
+        // Incognito tab omits origin from permission blocker.
+        let privateTab = store.createTab(url: "https://private.example/").id
+        store.incognitoItems.insert(privateTab)
+        manager.show(privateTab, focus: false)
+        let privateBrowser = page(manager, privateTab)
+        manager.browser(privateBrowser, requestsPermissionForOrigin: "https://private.example", kinds: 8) { _ in }
+        expect(MCPPage.blocker(of: privateBrowser)?.state == .waiting
+               && MCPPage.blocker(of: privateBrowser)?.origin == nil
+               && MCPPage.blocker(of: privateBrowser)?.detail == "notifications",
+               "incognito permission blocker omits origin")
+        manager.browserWithdrewPermissionRequest(privateBrowser)
+        expect(MCPPage.blocker(of: privateBrowser) == nil, "withdrawing incognito blocker clears it")
+
+        manager.closeAll()
+        otherManager.closeAll()
     }
 
     @MainActor
