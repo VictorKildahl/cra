@@ -3366,6 +3366,7 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theFileHoldsContainersOnlyOnceChanged  006990c2d2c6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
 #1535  Tests/Scenarios/tab-container-clear-data.scenario  d13a72116771
+#1535  Tests/Scenarios/tab-container-clear-site.scenario  1ba539bcdc08
 #1535  Tests/Scenarios/tab-containers-on-by-default.scenario  01c874715ed1
 #1535  Tests/Scenarios/tab-containers.scenario  23b5c8fa2e77
 #1535  Tests/StoreTests.swift::tabContainersFollowTheirTabs  d0367c4d0493

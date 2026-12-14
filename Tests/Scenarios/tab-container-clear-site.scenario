@@ -1,0 +1,47 @@
+# promise: #1535
+# One site's data in one container (#1535, Victor 14 Dec 2026: "can a user clear just one?"): Clear Cookies and Refresh
+# (Arc's, View menu and the site menu) on a tab in a container clears that site in that container only. The same site
+# in the space keeps its cookie, and another site in the same container keeps its own.
+budget rss=1000 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+# Another site in Work: the same server as localhost, a page the Work tab opens, so it stays in Work.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"window.open(location.origin.replace('127.0.0.1','localhost')+'/page.html?n=other');'opened'","userGesture":true}
+expect-log loaded localhost
+wait 2
+cra://debug?rowContainer=other&row=n=other
+expect-log row container other: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=other; path=/';'other cookie: ['+document.cookie+']'"}
+expect-log other cookie: \[who=other\]
+
+# Clear Cookies and Refresh on Work's 127.0.0.1 tab.
+cra://debug?selectTab=n=boxed
+wait 1
+cra://action/clearCookies
+expect-log clearing cookies for 127\.0\.0\.1
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'boxed cookie after: ['+document.cookie+']'"}
+expect-log boxed cookie after: \[\]
+cra://debug?rowContainer=after&row=n=boxed
+expect-log row container after: Work bar=#FF9F00 folder=container Work$
+# The other site in Work keeps its cookie; the same site in the space keeps its own.
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'other cookie after: ['+document.cookie+']'"}
+expect-log other cookie after: \[who=other\]
+cra://debug?selectTab=n=plain
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain cookie after: ['+document.cookie+']'"}
+expect-log plain cookie after: \[who=plain\]
+reject-log fault:
