@@ -29,4 +29,10 @@ public enum PageElsewhere {
         if showing.contains(where: { $0.id == activeWindow }) { return true }
         return showing.first.map { $0.id != window } ?? false
     }
+
+    /// Whether a window that shows pages after a change gives the focused one the keys. Only the window in use does:
+    /// a window that gets its page back in the background, because the window in use switched away from it, took the
+    /// keys with it and became the window in use itself. Then ⌘T opened there, ⌃Tab back to the tab blurred it in the
+    /// window the person was in, and a click on its row there changed nothing until a click on the page (#1499, mareszhar).
+    public static func focusesPage(requested: Bool, windowInUse: Bool) -> Bool { requested && windowInUse }
 }

@@ -3281,9 +3281,10 @@
 #1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::otherFrameworksWindowsStillCloseIt  8878c5a40c15
 #1498  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupFocusTests.swift::thePasskeyPromptKeepsThePopupWhereverItHangs  d079dcbf8102
 #1498  Tests/Scenarios/extension-popup-close-reason.scenario  3b1a2f830a3b
+#1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::aWindowGettingItsPageBackLeavesTheKeys  c1d5dd598634
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::theBlurGoesOnceTheOtherWindowSwitchesAway  8a4f4355910a
 #1499  Packages/CraCore/Tests/CraCoreTests/PageElsewhereTests.swift::whoKeepsThePage  198f626d063e
-#1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  f21ddd80ae30
+#1499  Tests/Scenarios/tab-elsewhere-unblurs.scenario  377623dffff9
 #1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::aSpaceWithNoNameIsSpace  e484979b1e32
 #1503  Packages/CraCore/Tests/CraCoreTests/PinTabToastTests.swift::saysWhereTheTabWent  810d48523b2d
 #1503  Tests/Scenarios/pin-tab-toast.scenario  f9444e575866
