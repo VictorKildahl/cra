@@ -1055,8 +1055,13 @@ public struct AppSettings: Codable, Equatable {
     /// Opacity of the decorative glass view, in whole percent.
     public var sidebarGlassOpacity: Double = Self.defaultSidebarGlassOpacity
 
+    /// The opacity slider's step, in percent: 0 to 100 in steps of 1 drew a hundred ticks under the slider, a dashed
+    /// line, where Settings' other sliders show 5 to 17 (Margin, Tab size, Favorites per row).
+    public static let sidebarGlassOpacityStep: Double = 5
+
     public static func clampedSidebarGlassOpacity(_ value: Double) -> Double {
-        value.isFinite ? min(100, max(0, value.rounded())) : defaultSidebarGlassOpacity
+        guard value.isFinite else { return defaultSidebarGlassOpacity }
+        return min(100, max(0, (value / sidebarGlassOpacityStep).rounded() * sidebarGlassOpacityStep))
     }
 
     /// A nil opacity leaves controls on their usual backgrounds.

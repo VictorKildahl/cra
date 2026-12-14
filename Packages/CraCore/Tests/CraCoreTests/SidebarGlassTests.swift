@@ -84,7 +84,7 @@ struct SidebarGlassTests {
         #expect(settings.effectiveSidebarGlassOpacity(supported: true, reduceTransparency: false) == 0.65)
     }
 
-    @Test(arguments: [(-5.0, nil), (0, nil), (34.7, 0.35), (125, 1), (.nan, 0.65)] as [(Double, Double?)])
+    @Test(arguments: [(-5.0, nil), (0, nil), (34.7, 0.35), (41, 0.4), (125, 1), (.nan, 0.65)] as [(Double, Double?)])
     func controlGlassUsesTheClampedPercentage(percent: Double, expected: Double?) {
         var settings = AppSettings()
         settings.liquidGlassSidebarControls = true
@@ -135,6 +135,10 @@ struct SidebarGlassTests {
         #expect(try load(#"{"sidebarGlassOpacity":-5}"#).sidebarGlassOpacity == 0)
         #expect(try load(#"{"sidebarGlassOpacity":125}"#).sidebarGlassOpacity == 100)
         #expect(try load(#"{"sidebarGlassOpacity":"unknown"}"#).sidebarGlassOpacity == 65)
+        // Steps of 5, as the slider moves: an older whole-percent value lands on the nearest step.
+        #expect(try load(#"{"sidebarGlassOpacity":63}"#).sidebarGlassOpacity == 65)
+        #expect(try load(#"{"sidebarGlassOpacity":72}"#).sidebarGlassOpacity == 70)
+        #expect(AppSettings.clampedSidebarGlassOpacity(98) == 100)
         var settings = AppSettings()
         settings.sidebarGlassOpacity = 35
         let restored = try decoder.decode(AppSettings.self, from: JSONEncoder().encode(settings))

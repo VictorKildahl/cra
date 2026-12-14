@@ -94,7 +94,8 @@ struct DesignSidebarPage: View {
                                        detail: "At 0%, sidebar controls use their usual backgrounds.",
                                        picture: { SettingsArt.glassOpacity(store.settings.sidebarGlassOpacity) },
                                        trailing: { SettingsPointsSlider("Glass opacity", value: $store.settings.sidebarGlassOpacity, range: 0...100,
-                                                                        clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%") })
+                                                                        clamp: AppSettings.clampedSidebarGlassOpacity, unit: "%",
+                                                                        step: AppSettings.sidebarGlassOpacityStep) })
                 }
                 SettingsCardDivider()
                 // Not in Arc (Safari's bar): the sidebar takes the colour the toolbar takes from the page (PageTint).
