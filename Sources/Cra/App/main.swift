@@ -1,6 +1,24 @@
 import AppKit
 import CraCEF
 
+/// During a custom full-screen entry, deliver typing to the new bar's field editor before AppKit
+/// can discard it on the way to the key window (#1318).
+@objc(CraBrowserApplication)
+final class CraBrowserApplication: CraApplication {
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, isActive,
+           let panel = keyWindow as? CommandBarPanel, event.window === panel,
+           let host = panel.parent?.windowController as? MainWindowController,
+           host.acceptsEarlyTyping, host.openCommandPanel === panel,
+           event.modifierFlags.isDisjoint(with: [.command, .control, .function]), event.characters?.isEmpty == false,
+           let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor {
+            panel.sendEvent(event)
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (#752).
@@ -29,7 +47,7 @@ MainActor.assumeIsolated {
     Perf.launch()
     // Order matters: the CefAppProtocol NSApplication must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.
-    let app = CraApplication.shared
+    let app = CraBrowserApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
     Perf.phase("storeLoaded")
