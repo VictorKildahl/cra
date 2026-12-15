@@ -1189,7 +1189,7 @@ public struct AppSettings: Codable, Equatable {
     /// emoji), off by default: on Open folders on cards, a group in Today that first holds tabs from two or more sites
     /// gets one emoji that the Mac's Apple Intelligence model picks from its tab titles (`GroupEmoji`).
     public var groupEmoji: Bool = false
-    /// Arc Max's 5-Second Previews (fiveSecondPreviewsEnabled / fiveSecondPreviews): hover or Shift-hover
+    /// Arc Max's 5-Second Previews (hoverCardsEnabled, Arc's hover cards): hover or Shift-hover
     /// on a link generates a summary of the webpage using the Mac's Apple Intelligence model.
     /// Off by default, like Arc Max.
     public var fiveSecondPreviews: Bool = false
