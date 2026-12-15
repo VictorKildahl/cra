@@ -55,6 +55,19 @@ layer_backdrop_reason() {
   sed -n 's/^requires layer-backdrop  *//p' "$1" | head -1 | grep .
 }
 
+# "requires macos <major> <why>": what it checks only that macOS and later do (#1318: ⌘N's bar takes keys during the
+# slide into full screen only on macOS 27, where Cra draws that slide itself). On an older macOS this prints the why and
+# the scenario is skipped. CRA_SCENARIO_MACOS stands in for this Mac's major version (tests).
+older_macos_reason() {
+  local needed why have
+  needed=$(sed -n 's/^requires macos  *\([0-9][0-9]*\).*/\1/p' "$1" | head -1)
+  [ -n "$needed" ] || return 1
+  have=${CRA_SCENARIO_MACOS:-$(sw_vers -productVersion | cut -d. -f1)}
+  [ "$have" -lt "$needed" ] || return 1
+  why=$(sed -n 's/^requires macos  *[0-9][0-9]*  *//p' "$1" | head -1)
+  echo "needs macOS $needed${why:+: $why}"
+}
+
 # Whether `scenario.sh all` may run it beside others (CRA_LANES): not one that takes the screen, serves a fixed port or
 # compares snapshots, nor one that "requires alone <why>": what it measures (frames, helpers reaped, a core's worth of
 # CPU, focus) goes wrong while two other Cras share GitHub's virtual Mac, though it passes there by itself.

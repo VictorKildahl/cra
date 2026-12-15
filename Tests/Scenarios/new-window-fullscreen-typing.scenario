@@ -2,6 +2,8 @@
 # From a full-screen window, typing as soon as New Window returns must reach the new bar.
 # Waiting for the Space to finish sliding before opening it lost the start of the query.
 requires screen
+# On macOS 26 Cra keeps AppKit's own slide and the bar opens once it ends, so this would lose "as" there.
+requires macos 27 the bar opens during the slide only where Cra draws it (FullScreenEntry.needsCustomTransition)
 env CRA_TEST_BACKGROUND=0
 budget rss=700 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}

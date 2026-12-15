@@ -2887,7 +2887,7 @@
 #1318  Packages/CraCore/Tests/CraCoreTests/FullScreenEntryTests.swift::theHeldOutSidebarWaitsForTheEntry  77740c2bff95
 #1318  Tests/Scenarios/fullscreen-entry-floating-sidebar-out.scenario  80d811b221e9
 #1318  Tests/Scenarios/new-window-fullscreen-straight-in.scenario  312ec540d3a6
-#1318  Tests/Scenarios/new-window-fullscreen-typing.scenario  f7b1e8777053
+#1318  Tests/Scenarios/new-window-fullscreen-typing.scenario  6fc86b9c6ef4
 #1318  Tests/Scenarios/new-window-fullscreen.scenario  adc2cce0ac62
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aScrollAfterASwipeShowsTheLegacyKnob  1ef865a7dda4
 #1319  Packages/CraCore/Tests/CraCoreTests/ListKnobGateTests.swift::aSwipeBetweenSpacesHidesTheLegacyKnobUntilItEnds  aaa5c10acbf8

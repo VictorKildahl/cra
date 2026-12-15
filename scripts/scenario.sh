@@ -123,6 +123,7 @@
 #   requires real-mac <why>    can't pass on GitHub's virtual Mac (its GPU, display or timing): skipped where
 #                               CRA_SCENARIO_VM=1 (the Nightly), run on a Mac
 #   requires layer-backdrop <why>  reads what only the CABackdropLayer path draws: skipped with CRA_FLAGS=backdrop=material
+#   requires macos <major> <why>  checks what only that macOS and later do: skipped on an older one (#1318)
 #   requires alone <why>       runs by itself after the others in `all`, never beside them (runs_in_lane)
 #   port <n>                   serve ${PAGE} on a fixed port (snapshots show the address)
 # The fixture server answers an address with ?delay=<s> (or &delay=<s>) that many seconds late, and /auth with an
@@ -321,6 +322,9 @@ if why=$(real_mac_reason "$FILE"); then
 fi
 if why=$(layer_backdrop_reason "$FILE"); then
   echo "$NAME: skipped on the material backdrop ($why)"; exit 0
+fi
+if why=$(older_macos_reason "$FILE"); then
+  echo "$NAME: skipped on macOS $(sw_vers -productVersion) ($why)"; exit 0
 fi
 if grep -q '^requires screen' "$FILE" && [ "${CRA_SCENARIO_SCREEN:-}" != "1" ]; then
   echo "$NAME: skipped (takes over the screen; CRA_SCENARIO_SCREEN=1 runs it)"; exit 0
