@@ -21,18 +21,23 @@ enum ToolbarSampler {
     static func sample(_ browser: CraBrowser, background: @escaping @MainActor () -> String? = { nil }, attempt: Int = 0,
                        completion: @escaping @MainActor (String?) -> Void) {
         let scale = Double(browser.containerView.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2)
-        let scrollbar = scrollbarWidth
+        let scrollbar = scrollbarWidth, canvas = canvasHex
         browser.captureScreenshot(params: #"{"format":"png","optimizeForSpeed":true}"#) { [weak browser] shot, _ in
             guard let shot else { MainActor.assumeIsolated { completion(nil) }; return }
             DispatchQueue.global(qos: .utility).async {
-                let hex = (try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any])
+                let read = (try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any])
                     .flatMap { $0["data"] as? String }.flatMap { Data(base64Encoded: $0) }
-                    .flatMap { corner(of: $0, scale: scale, scrollbarWidth: scrollbar) }
-                guard let hex else { DispatchQueue.main.async { MainActor.assumeIsolated { completion(nil) } }; return }
+                    .flatMap { corner(of: $0, scale: scale, scrollbarWidth: scrollbar, canvas: canvas) }
+                guard let read else { DispatchQueue.main.async { MainActor.assumeIsolated { completion(nil) } }; return }
+                let hex = read.hex
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
+                        // A reading of the canvas colour says whether the frame was painted and what came of it (#1704).
+                        if hex.caseInsensitiveCompare(canvas) == .orderedSame {
+                            CraLog.note("toolbar reading is the canvas colour: painted=\(read.painted ? 1 : 0) attempt=\(attempt)")
+                        }
                         guard attempt < ToolbarSample.canvasRetries,
-                              ToolbarSample.readsOnlyTheCanvas(reading: hex, canvas: canvasHex, background: background()) else {
+                              ToolbarSample.readsOnlyTheCanvas(reading: hex, canvas: canvas, background: background(), painted: read.painted) else {
                             completion(hex)
                             return
                         }
@@ -57,10 +62,26 @@ enum ToolbarSampler {
         return String(format: "#%02X%02X%02X", byte(c.redComponent), byte(c.greenComponent), byte(c.blueComponent))
     }
 
-    nonisolated private static func corner(of png: Data, scale: Double, scrollbarWidth: Double) -> String? {
+    /// The corner's colour, and whether the capture holds anything besides the canvas (ToolbarSample.onlyCanvas, #1704),
+    /// read from a 160 × 100 grid of the capture's own pixels (nearest-neighbour: no blending, so a blank frame's copy is
+    /// exactly the canvas, edges included).
+    nonisolated private static func corner(of png: Data, scale: Double, scrollbarWidth: Double, canvas: String) -> (hex: String, painted: Bool)? {
         guard let source = CGImageSourceCreateWithData(png as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              let p = ToolbarSample.patch(imageWidth: image.width, imageHeight: image.height, scale: scale, scrollbarWidth: scrollbarWidth),
+              let hex = corner(of: image, scale: scale, scrollbarWidth: scrollbarWidth) else { return nil }
+        let w = 160, h = 100
+        guard let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: srgb,
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
+              let bytes = ctx.data else { return (hex, false) }
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let rgba = Array(UnsafeBufferPointer(start: bytes.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
+        return (hex, !ToolbarSample.onlyCanvas(rgba: rgba, canvas: canvas))
+    }
+
+    nonisolated private static func corner(of image: CGImage, scale: Double, scrollbarWidth: Double) -> String? {
+        guard let p = ToolbarSample.patch(imageWidth: image.width, imageHeight: image.height, scale: scale, scrollbarWidth: scrollbarWidth),
               let crop = image.cropping(to: CGRect(x: p.x, y: p.y, width: p.width, height: p.height)),
               let srgb = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: p.width, height: p.height, bitsPerComponent: 8, bytesPerRow: p.width * 4,
