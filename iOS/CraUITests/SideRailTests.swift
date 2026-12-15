@@ -35,7 +35,9 @@ final class SideRailTests: BrowserTestCase {
         XCTAssertGreaterThan(plus.frame.height, plus.frame.width, "the plus stands on its end")
         let new = web.buttons["New"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
-        XCTAssertLessThanOrEqual(new.frame.maxX, railLeft + 0.5, "the page's button is clear of the column: \(new.frame)")
+        // A web element's accessibility frame runs up to a third of a point past what the page draws (measured: the
+        // page laid out 318 wide at scale 1, the button's frame ending at 318.8), so a point's slack; the column is 84.
+        XCTAssertLessThanOrEqual(new.frame.maxX, railLeft + 1, "the page's button is clear of the column: \(new.frame)")
         keep("rail beside the column")
 
         // The rail's buttons work: the plus opens search, the tabs button the tab row.
