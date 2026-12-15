@@ -72,21 +72,29 @@ enum SidebarSymbols {
         name == "magnifyingglass" ? ArcGlassImage.image(size: size) : image(name, size: size, weight: .medium)
     }
 
-    /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
-    /// across and 73 % up the SF Symbol; the second chevron is drawn 27 % further back, its arms 16 % long.
+    /// Arc's double-headed ↻ (icon-browser-navigation-force-reload, #942, #1733): a circle open from its right to its top,
+    /// whose line runs on from the top into a head, and a second head on its own just ahead of that one, with no line
+    /// between them. Stroked from Arc's 20 pt vector, its points as offsets from the circle's centre (y up), and sized
+    /// and placed as arrow.clockwise is at `size`: the circle's centre sits 1/16 of the height below the image's middle
+    /// (NSImageView.pressTurn), its outer edge 0.47 × the point size out.
     private static func ignoreCacheReloadImage(size: CGFloat, weight: NSFont.Weight) -> NSImage? {
         guard let base = image("arrow.clockwise", size: size, weight: weight) else { return nil }
         let s = base.size
-        let out = NSImage(size: s, flipped: false) { r in
-            base.draw(in: r)
-            let w = s.width
-            let tip = NSPoint(x: w * (0.75 - 0.27), y: s.height * 0.73)
-            let arm = w * 0.16
+        // Arc's line is a touch thicker or thinner as the weight goes.
+        let g = DoubleArrowGlyph.self
+        let k = size * 0.47 / g.outerRadius
+        let line = g.lineWidth * k * (weight == .regular ? 0.9 : weight == .semibold ? 1.12 : weight == .bold ? 1.25 : 1)
+        let out = NSImage(size: s, flipped: false) { _ in
+            let c = NSPoint(x: s.width / 2, y: s.height / 2 - s.height / 16)
+            func at(_ p: DoubleArrowGlyph.Point) -> NSPoint { NSPoint(x: c.x + p.x * k, y: c.y + p.y * k) }
             let p = NSBezierPath()
-            p.move(to: NSPoint(x: tip.x - arm, y: tip.y + arm))
-            p.line(to: tip)
-            p.line(to: NSPoint(x: tip.x - arm, y: tip.y - arm))
-            p.lineWidth = w * 0.085
+            p.appendArc(withCenter: c, radius: g.circleRadius * k, startAngle: 0, endAngle: 90, clockwise: true)
+            for (i, stroke) in [g.tail, g.backLowerArm, g.frontHead].enumerated() {
+                for (j, point) in stroke.enumerated() where i > 0 || j > 0 {
+                    if j == 0 { p.move(to: at(point)) } else { p.line(to: at(point)) }
+                }
+            }
+            p.lineWidth = line
             p.lineCapStyle = .round
             p.lineJoinStyle = .round
             NSColor.black.setStroke()
