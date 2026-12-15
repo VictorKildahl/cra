@@ -38,6 +38,12 @@ protocol CloudSyncTransport: AnyObject {
     /// Saves and deletes in one atomic step, each record over the version its `tags` entry names (none: only when the
     /// server has no such record). Returns record name → new tag for every saved record.
     func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String]
+    /// What CloudKit says of the iCloud account (CloudSyncAvailability.choose).
+    func account() async -> CloudSyncAvailability.Account
+    /// Makes the zone's subscription (CloudSync.subscriptionID): a silent push when another Mac saves.
+    func subscribe() async throws
+    /// Posted when the iCloud account changes (CKAccountChanged); nil for a transport whose account doesn't.
+    var accountChanged: Notification.Name? { get }
 }
 
 /// The zone, in memory: what one CloudKit private database holds for every Mac that syncs with it.
@@ -56,6 +62,11 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
         var pageSize = Int.max
         /// What the next fetch or save throws instead, once.
         var nextError: CloudSyncTransportError?
+        /// What `account()` says, for every Mac on this server.
+        var account: CloudSyncAvailability.Account = .available
+        /// How many times a Mac made the subscription.
+        private(set) var subscriptions = 0
+        fileprivate func countSubscription() { subscriptions += 1 }
         /// The next fetch is served as it would have been before the last save: a Mac that fetched just before another
         /// Mac saved, and saves after it.
         var staleNextFetch = false
@@ -110,6 +121,12 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
         guard let token, token.count == 8 else { return 0 }
         return Int(token.withUnsafeBytes { Int64(littleEndian: $0.loadUnaligned(as: Int64.self)) })
     }
+
+    func account() async -> CloudSyncAvailability.Account { server.account }
+
+    func subscribe() async throws { server.countSubscription() }
+
+    var accountChanged: Notification.Name? { nil }
 
     func fetchChanges(since token: Data?) async throws -> CloudSyncChanges {
         try server.take { s in

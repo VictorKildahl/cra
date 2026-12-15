@@ -1,0 +1,143 @@
+import Foundation
+
+/// Settings ▸ Sync through CloudKit (#1670), wired: SettingsSyncService keeping "Sync with iCloud"'s bundle in the mirror
+/// folder, CloudSyncMirror rounds moving it through the in-memory zone, two Macs, one with iCloud Drive off
+/// (scripts/test-cloud-sync.sh). The rules themselves are CraCore's CloudSyncTests; the mirror alone is
+/// CloudSyncMirrorTests.
+@main
+@MainActor
+enum CloudSyncServiceTests {
+    private static var checks = 0
+
+    static func main() async {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-cloud-service-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        setenv("CRA_DATA_DIR", data.path, 1)
+        await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
+        print("CloudKit sync service: \(checks) checks passed")
+    }
+
+    private static func expect(_ ok: Bool, _ what: String, line: Int = #line) {
+        guard ok else {
+            FileHandle.standardError.write(Data("FAIL line \(line): \(what)\n".utf8))
+            exit(1)
+        }
+        checks += 1
+    }
+
+    /// One Mac's service on its own mirror, with rounds held until `settle` runs them.
+    @MainActor
+    private final class Mac {
+        let sync: SettingsSyncService
+        let store: SidebarStore
+        let clock: ManualScheduler
+        var rounds: [@MainActor () async -> Void] = []
+        var pushes = 0
+
+        init(_ name: String, server: InMemoryCloudSyncTransport.Server, data: URL, drive: Bool, push: Bool, clock: ManualScheduler) {
+            self.clock = clock
+            store = SidebarStore(clock: clock)
+            let home = data.appendingPathComponent(name, isDirectory: true)
+            sync = SettingsSyncService(store: store, clock: clock, device: name, deviceID: name.lowercased(),
+                                       easels: home.appendingPathComponent("Easels", isDirectory: true))
+            sync.hasDriveIdentity = { drive }
+            sync.hasPushEntitlement = { push }
+            sync.registerForPush = { [unowned self] in pushes += 1 }
+            sync.startCloudRound = { [unowned self] round in rounds.append(round) }
+            sync.useCloudKit(CloudSyncMirror(folder: home.appendingPathComponent(CloudSync.mirrorFolderName, isDirectory: true),
+                                             transport: InMemoryCloudSyncTransport(server: server)))
+        }
+
+        /// Runs the rounds asked for, and the ones they ask for, until none is left.
+        func settle() async {
+            var n = 0
+            while !rounds.isEmpty, n < 20 {
+                let round = rounds.removeFirst()
+                await round()
+                n += 1
+            }
+        }
+    }
+
+    // promise: #1670
+    /// GitHub #1670: a Mac whose profile turns iCloud Drive off couldn't turn "Sync with iCloud" on. Through CloudKit it
+    /// can: its bundle goes up from the mirror, a second Mac is asked about it like with the Documents container, and each
+    /// Mac's changes reach the other.
+    private static func twoMacsSyncThroughCloudKitWithICloudDriveOff(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // The managed Mac: no iCloud Drive identity, the account there.
+        let a = Mac("Studio", server: server, data: data, drive: false, push: true, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Studio Space", emoji: "🎛️")
+        await a.sync.refreshCloudAccount()
+        expect(a.sync.iCloudAvailable && a.sync.cloudAvailability == .cloudKit, "with iCloud Drive off the switch can turn on (#1670)")
+        expect(a.pushes == 1, "a build signed for push registers for it once")
+        expect(a.sync.enableICloud() == .downloading && a.sync.location == .iCloud,
+               "turning it on fetches the zone first, so another Mac's bundle is asked about")
+        await a.settle()
+        expect(a.sync.isEnabled && a.sync.pendingChoice == nil, "an empty zone: no question, sync is on")
+        expect(server.paths[CloudSync.manifestRecordName] == SettingsSync.manifestName && server.paths.values.contains(SettingsSync.sidebarName),
+               "the first Mac's bundle is in the zone")
+        expect(server.subscriptions == 1, "the zone's subscription is made once")
+        expect(!a.sync.readout().contains("round=-"), "the readout says what the last round did")
+
+        // The second Mac, with iCloud Drive on: the same zone, and a copy in the Documents container for the iPhone.
+        a.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let container = data.appendingPathComponent("container", isDirectory: true)
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        let b = Mac("MacBook", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        unsetenv("CRA_SYNC_ICLOUD_DIR")
+        expect(b.pushes == 0, "without the push entitlement nothing registers; the poll runs the rounds")
+        expect(b.sync.enableICloud() == .downloading, "the second Mac waits for its first round")
+        await b.settle()
+        expect(b.sync.pendingChoice?.device == "Studio", "the first Mac's bundle came down, and the second Mac is asked about it")
+        let copied = container.appendingPathComponent("Documents/Cra/\(SettingsSync.manifestName)")
+        expect(FileManager.default.fileExists(atPath: copied.path),
+               "with iCloud Drive on, the bundle is also in the Documents container, where the iPhone reads it")
+        b.sync.useRemote()
+        await b.settle()
+        expect(b.store.orderedSpaces.map(\.title).contains("Studio Space"), "Use That Sidebar: the second Mac takes the first's spaces")
+
+        // The second Mac changes something: it goes up, and a push brings it to the first.
+        _ = b.store.createSpace(title: "Laptop Space", emoji: "💻")
+        b.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await b.settle()
+        expect(server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Laptop Space") } == true,
+               "a change on the second Mac is in the zone after its next round")
+        a.sync.remoteNotification()
+        await a.settle()
+        expect(a.store.orderedSpaces.map(\.title).contains("Laptop Space"), "a push runs a round on the first Mac, which applies it")
+        expect(server.subscriptions == 2, "each Mac subscribed once, however many rounds ran")
+
+        // The poll does it without push.
+        _ = a.store.createSpace(title: "Second Studio Space", emoji: "🎚️")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(b.store.orderedSpaces.map(\.title).contains("Second Studio Space"), "the 30-second poll runs a round too")
+
+        // Signed out of iCloud: the switch says why, and nothing more goes up.
+        server.account = .noAccount
+        await a.sync.refreshCloudAccount()
+        expect(!a.sync.iCloudAvailable && a.sync.error == "Sign in to iCloud in System Settings to sync this way.",
+               "no account: sync waits, with a line that says what to do")
+        let saves = server.saves
+        _ = a.store.createSpace(title: "Offline Space", emoji: "📴")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(server.saves == saves, "nothing is saved while the account is gone")
+        server.account = .available
+        await a.sync.refreshCloudAccount()
+        await a.settle()
+        expect(a.sync.error == nil && server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Offline Space") } == true,
+               "signed in again, sync resumes and what changed meanwhile goes up")
+
+        a.sync.disable()
+        b.sync.disable()
+    }
+}

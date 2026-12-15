@@ -59,6 +59,52 @@ final class CloudSyncMirror {
         }
     }
 
+    /// What CloudKit says of the iCloud account.
+    func account() async -> CloudSyncAvailability.Account { await transport.account() }
+
+    /// Posted when the iCloud account changes.
+    var accountChanged: Notification.Name? { transport.accountChanged }
+
+    /// Makes the zone's subscription once, and again after the zone was deleted (CloudSyncState.subscribed). A failure
+    /// leaves it for the next round: without it the poll still runs the rounds.
+    func subscribeOnce() async {
+        guard !state.subscribed else { return }
+        do {
+            try await transport.subscribe()
+            state.subscribed = true
+            try saveState()
+        } catch {}
+    }
+
+    /// Copies the mirror's bundle into `folder` (the iCloud Documents container's `Cra`), for readers that know only it:
+    /// the iPhone and an older Cra on another Mac. Only a whole bundle, files first and the manifest last, as a Mac writes
+    /// one; bundle files the manifest doesn't list go, anything else in the folder stays. True when it wrote anything.
+    @discardableResult
+    func copyBundle(to folder: URL) throws -> Bool {
+        let local = readMirror()
+        guard let manifest = local.manifest, let all = CloudSync.wholeBundle(local) else { return false }
+        let there = Self.read(folder)
+        guard there.manifest != manifest || there.files != all else { return false }
+        for (path, hash) in all.sorted(by: { $0.key < $1.key }) where there.files[path] != hash {
+            try write(Data(contentsOf: bundleURL(path)), to: folder.appendingPathComponent(path))
+        }
+        for path in there.files.keys where all[path] == nil { try? FileManager.default.removeItem(at: folder.appendingPathComponent(path)) }
+        try write(manifest, to: folder.appendingPathComponent(SettingsSync.manifestName))
+        return true
+    }
+
+    /// After a round: the subscription, once, and the copy for the Documents container's readers (CloudSyncRoute).
+    func afterRound(copyTo folder: URL?) async {
+        await subscribeOnce()
+        if let folder { _ = try? copyBundle(to: folder) }
+    }
+
+    /// Whether the mirror holds a bundle the zone hasn't had from this Mac: a round would upload it.
+    var hasUnsentBundle: Bool {
+        guard let manifest = try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)) else { return false }
+        return Self.hash(manifest) != state.synced
+    }
+
     // MARK: Fetch
 
     private func pull() async throws {
@@ -142,7 +188,10 @@ final class CloudSyncMirror {
     // MARK: Files
 
     /// The mirror as it is now: the manifest's bytes and the hash of every bundle file in it.
-    func readMirror() -> CloudSyncSide {
+    func readMirror() -> CloudSyncSide { Self.read(bundle) }
+
+    /// A bundle folder as it is now.
+    static func read(_ bundle: URL) -> CloudSyncSide {
         let fm = FileManager.default
         var files: [String: String] = [:]
         var paths = SettingsSync.fileNames
@@ -159,7 +208,7 @@ final class CloudSyncMirror {
             }
         }
         for path in paths where CloudSync.isBundlePath(path) {
-            if let data = try? Data(contentsOf: bundleURL(path)) { files[path] = Self.hash(data) }
+            if let data = try? Data(contentsOf: bundle.appendingPathComponent(path)) { files[path] = Self.hash(data) }
         }
         return CloudSyncSide(manifest: try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)), files: files)
     }

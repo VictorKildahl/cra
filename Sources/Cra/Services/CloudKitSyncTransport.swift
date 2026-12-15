@@ -34,6 +34,8 @@ final class CloudKitSyncTransport: CloudSyncTransport {
         }
     }
 
+    var accountChanged: Notification.Name? { .CKAccountChanged }
+
     /// A silent push when another Mac saves in the zone. The app registers for remote notifications and runs a
     /// CloudSyncMirror round when one comes; without push, the round runs on the service's poll.
     func subscribe() async throws {

@@ -278,6 +278,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let self else { return }
             for id in removed { self.closeEasel(id) { self.main?.closeTab($0) } }
         }
+        // Sync through CloudKit records (#1670): only in a build that asks for it (CloudKitSyncTransport.isEnabled) until
+        // the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md).
+        if let transport = CloudKitSyncTransport() {
+            composition.sync.useCloudKit(CloudSyncMirror(folder: AppPaths.file(CloudSync.mirrorFolderName), transport: transport))
+            composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
+        }
         composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()
@@ -898,6 +904,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func handleGetURLEvent(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
         guard let s = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue else { return }
         if bootstrapped { openExternalURL(s) } else { pendingURLs.append(s) }
+    }
+
+    /// The zone's subscription (CloudSync.subscriptionID): another Mac saved, so a sync round runs now.
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        composition.sync.remoteNotification()
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        CraLog.note("sync: no push (\(error.localizedDescription)); rounds run on the poll")
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

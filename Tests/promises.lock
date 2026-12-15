@@ -3526,8 +3526,11 @@
 #1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::everyStackedRowIsWholePointsWhateverTheHeightOrDivider  fc468076457a
 #1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::stackedPanesShareAnOddHeightInWholePoints  8b4c6c2851e2
 #1668  Tests/Scenarios/split-stacked-resize.scenario  dec58f9ec544
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitKeepsTheBundleInTheMirrorAndCopiesItForTheIPhoneWhenItCan  0a1fe9b6e424
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitSyncsWithICloudDriveOff  2e84016ee4b6
+#1670  Packages/CraCore/Tests/CraCoreTests/ICloudSyncContainerTests.swift::cloudKitIsClaimedWhenTheProfileAllowsIt  c4620d81a160
 #1670  Tests/CloudSyncMirrorTests.swift::twoMacsRoundTrip  b37569a0376c
+#1670  Tests/CloudSyncServiceTests.swift::twoMacsSyncThroughCloudKitWithICloudDriveOff  31eb68c979e7
 #1671  Tests/Scenarios/sidebar-header-double-click-developer.scenario  a714ae92fd07
 #1671  Tests/Scenarios/sidebar-header-double-click.scenario  0021d3400e94
 #1672  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::macOS27KeepsTheSystemShadow  0759d4162401
