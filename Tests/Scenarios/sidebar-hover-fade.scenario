@@ -28,11 +28,11 @@ expect-log sidebar hover fade library-in: fill=150$
 cra://debug?hover=LibraryButtonView&hoverOff=1&hoverFade=library-out
 expect-log sidebar hover fade library-out: fill=150$
 
-# The first Space is inactive. The imported space uses an icon rather than a dot.
+# The first Space is inactive. Arc's dock fades slower than its other hovers: 250 ms (PR #1694). The imported space uses an icon rather than a dot.
 cra://debug?hover=SpaceCellView,0&hoverFade=space-in
-expect-log sidebar hover fade space-in: fill=150 ink=150$
+expect-log sidebar hover fade space-in: fill=250 ink=250$
 cra://debug?hover=SpaceCellView,0&hoverOff=1&hoverFade=space-out
-expect-log sidebar hover fade space-out: fill=150 ink=150$
+expect-log sidebar hover fade space-out: fill=250 ink=250$
 
 cra://debug?reduceMotion=on
 cra://debug?hover=SidebarURLPill&hoverFade=reduced-address

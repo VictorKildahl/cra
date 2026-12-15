@@ -11,14 +11,17 @@ enum SidebarHoverFade {
         let fade = CABasicAnimation(keyPath: path)
         fade.fromValue = from
         fade.toValue = to
-        fade.duration = 0.15
+        fade.duration = SidebarHoverTiming.control
         switch self {
         case .field:
             fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
         case .button:
             fade.timingFunction = CAMediaTimingFunction(controlPoints: 0.62, 0, 0.82, 1)
         case .space:
-            fade.timingFunction = CAMediaTimingFunction(name: .default)
+            // Arc's dock fades slower than its other hovers (PR #1694).
+            fade.duration = SidebarHoverTiming.spaceDock
+            let c = SidebarHoverTiming.spaceDockCurve
+            fade.timingFunction = CAMediaTimingFunction(controlPoints: Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
         }
         return fade
     }
