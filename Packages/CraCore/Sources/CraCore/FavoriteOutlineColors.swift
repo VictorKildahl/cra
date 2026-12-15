@@ -89,9 +89,14 @@ public struct FavoriteTileShadow: Equatable, Sendable {
     /// cast under the whole tile shows through and greys it (#1237: #F9F9F9 drew as #EDEDED on a light space). Even-odd:
     /// a rectangle `reach` past the tile with the tile's rounded shape cut out of it.
     public static func area(tile: CGRect, corner: CGFloat, reach: CGFloat = 12) -> CGPath {
+        let outline = CGPath(roundedRect: tile, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        return area(tile: tile, outline: outline, reach: reach)
+    }
+
+    public static func area(tile: CGRect, outline: CGPath, reach: CGFloat = 12) -> CGPath {
         let path = CGMutablePath()
         path.addRect(tile.insetBy(dx: -reach, dy: -reach))
-        path.addRoundedRect(in: tile, cornerWidth: corner, cornerHeight: corner)
+        path.addPath(outline)
         return path
     }
 }

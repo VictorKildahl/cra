@@ -1847,15 +1847,14 @@ final class FavoritesEmptyCard: FavoritesDropTarget {
     }
 
     /// Arc's dragged row over the card (2x capture, dark theme, 2 Dec 2026): a favorite tile as tall as the tiles
-    /// (47 pt at Arc's tab height) and as wide, their 13 pt corners, white at ~47 % so the card shows through, a
+    /// (47 pt at Arc's tab height) and as wide, with rounded corners, white at ~47 % so the card shows through, a
     /// 2 pt rim of white at ~77 %, and the site's 16 pt icon in the middle, 10 % darker. No shadow.
     static func tile(icon: NSImage?) -> NSImage {
         let side = SidebarDensitySetting.current.tileHeight
         return NSImage(size: NSSize(width: side, height: side), flipped: false) { r in
-            let corner = FavoriteTileMetrics.corner
             NSColor.white.withAlphaComponent(0.47).setFill()
-            NSBezierPath(roundedRect: r.insetBy(dx: 2, dy: 2), xRadius: corner - 2, yRadius: corner - 2).fill()
-            let rim = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: corner - 1, yRadius: corner - 1)
+            NSBezierPath(cgPath: FavoriteTileMetrics.outline(in: r, inset: 2)).fill()
+            let rim = NSBezierPath(cgPath: FavoriteTileMetrics.outline(in: r, inset: 1))
             rim.lineWidth = 2
             NSColor.white.withAlphaComponent(0.77).setStroke()
             rim.stroke()
@@ -2051,7 +2050,13 @@ final class FavoritePeekBadge: NSView {
 }
 
 enum FavoriteTileMetrics {
-    static let corner: CGFloat = 13
+    /// Arc 1.177 uses the same continuous corner on every tile, including the last row.
+    static let corner: CGFloat = 12
+
+    static func outline(in rect: CGRect, inset: CGFloat = 0) -> CGPath {
+        Path(roundedRect: rect.insetBy(dx: inset, dy: inset), cornerRadius: corner - inset, style: .continuous).cgPath
+    }
+
     /// A site's icon on a tile (Arc 1.172.1 at 1x, 9 Nov 2026, GitHub #293): 16 pt, centred with the
     /// half point dropped, so 15 pt under the top of a 47 pt tile. Cra drew 20 pt, which looked heavy.
     static let favicon: CGFloat = 16
@@ -2064,8 +2069,7 @@ enum FavoriteTileMetrics {
     }
 }
 
-/// A favorite tile. Arc 1.170: 13 pt circular corners (re-measured on Arc 1.175, #1048); the active
-/// tile is the hover fill with a 2 pt rim in its icon's main colour at half strength (Arc 1.175, #1048),
+/// A favorite tile. The active tile is the hover fill with a 2 pt rim in its icon's main colour at half strength (Arc 1.175, #1048),
 /// darker for an icon without colour, over Arc's soft shadow (#1237); inactive tiles sit ~4.5% darker than the sidebar. A picked tile colour keeps
 /// its hue in every state; hover and selection shade it. With the logo outline setting on, the
 /// rim is a Dia-like gradient of the open site's logo colours instead (PR #267).
@@ -2272,12 +2276,14 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = FavoriteTileMetrics.corner
+        layer?.cornerCurve = .continuous
         shadowCaster.shadowColor = NSColor.black.cgColor
         shadowArea.fillRule = .evenOdd
         shadowCaster.mask = shadowArea
         shadowCaster.isHidden = true
         layer?.addSublayer(shadowCaster)
         shade.cornerRadius = FavoriteTileMetrics.corner
+        shade.cornerCurve = .continuous
         layer?.addSublayer(shade)
         rim.type = .conic
         rim.startPoint = CGPoint(x: 0.5, y: 0.5)
@@ -2570,17 +2576,16 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         CATransaction.setDisableActions(true)
         keyRingLayer?.frame = bounds
         shade.frame = bounds
+        let outline = FavoriteTileMetrics.outline(in: bounds)
         shadowCaster.frame = bounds
-        shadowCaster.shadowPath = CGPath(roundedRect: bounds, cornerWidth: FavoriteTileMetrics.corner, cornerHeight: FavoriteTileMetrics.corner, transform: nil)
+        shadowCaster.shadowPath = outline
         shadowArea.frame = bounds
-        shadowArea.path = FavoriteTileShadow.area(tile: bounds, corner: FavoriteTileMetrics.corner)
+        shadowArea.path = FavoriteTileShadow.area(tile: bounds, outline: outline)
         rim.frame = bounds
         rimMask.frame = bounds
         // At full glass leave one point around the outline for the native bezel.
         let inset = rimMask.lineWidth / 2 + (innerRim == nil ? 0 : glassStyle?.opacity ?? 0)
-        rimMask.path = CGPath(roundedRect: bounds.insetBy(dx: inset, dy: inset),
-                             cornerWidth: FavoriteTileMetrics.corner - inset,
-                             cornerHeight: FavoriteTileMetrics.corner - inset, transform: nil)
+        rimMask.path = FavoriteTileMetrics.outline(in: bounds, inset: inset)
         if let innerRim, let mask = innerRim.mask as? CAShapeLayer {
             innerRim.frame = bounds
             mask.frame = bounds
@@ -2594,7 +2599,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         if cells.count > 1, layer?.mask != nil {
             // The cuts are holes in the tile (even-odd), so fill, rim and focus ring all stop at them.
             let path = CGMutablePath()
-            path.addRoundedRect(in: bounds, cornerWidth: FavoriteTileMetrics.corner, cornerHeight: FavoriteTileMetrics.corner)
+            path.addPath(outline)
             let vertical = model?.vertical == true
             for (a, b) in zip(cells, cells.dropFirst()) {
                 path.addRect(vertical ? CGRect(x: 0, y: a.maxY, width: bounds.width, height: b.minY - a.maxY)
@@ -2820,7 +2825,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         let size = bounds.size, pad = Self.dragShadow
         return NSImage(size: NSSize(width: size.width + 2 * pad, height: size.height + 2 * pad), flipped: true) { _ in
             let card = NSRect(x: pad, y: pad, width: size.width, height: size.height)
-            let shape = NSBezierPath(roundedRect: card, xRadius: FavoriteTileMetrics.corner, yRadius: FavoriteTileMetrics.corner)
+            let shape = NSBezierPath(cgPath: FavoriteTileMetrics.outline(in: card))
             // The shadow only outside the card, so it doesn't show through the see-through fill.
             NSGraphicsContext.saveGraphicsState()
             let outside = NSBezierPath(rect: NSRect(x: 0, y: 0, width: card.maxX + pad, height: card.maxY + pad))

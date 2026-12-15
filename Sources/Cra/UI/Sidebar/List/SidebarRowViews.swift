@@ -818,6 +818,7 @@ class SidebarRowView: NSView {
     /// Arc starts a nested row's fill after its indent, so the gutter by a folder's tabs stays
     /// empty (GitHub #139). The fill, shadow, drop badge and focus ring all follow it.
     var fillLeading: CGFloat { 0 }
+    var fillCorner: CGFloat { CraMetrics.rowCorner }
     var fillRect: CGRect {
         CGRect(x: fillLeading, y: Self.fillInset, width: max(0, bounds.width - fillLeading), height: max(0, bounds.height - 2 * Self.fillInset))
     }
@@ -833,10 +834,10 @@ class SidebarRowView: NSView {
         // The open row's shadow spills past the row (#831): clipped, it showed only in the 2 pt between the row's edge
         // and its fill, cut flat, and the row read as inset. What the row draws inside rounds its own corners.
         clipsToBounds = false
-        fillLayer.cornerRadius = CraMetrics.rowCorner
+        fillLayer.cornerRadius = fillCorner
         fillLayer.cornerCurve = .continuous
         // Changes show at once, as the view's own layer background did.
-        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(),
+        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "cornerRadius": NSNull(),
                              "shadowOpacity": NSNull(), "shadowPath": NSNull(), "shadowOffset": NSNull(),
                              "shadowColor": NSNull(), "shadowRadius": NSNull()]
         layer?.insertSublayer(fillLayer, at: 0)
@@ -943,7 +944,7 @@ class SidebarRowView: NSView {
                 fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level)
             } else {
                 fillLayer.borderWidth = 0
-                fillLayer.cornerRadius = CraMetrics.rowCorner
+                fillLayer.cornerRadius = fillCorner
             }
             CATransaction.commit()
             boxed = level != nil
@@ -1020,7 +1021,7 @@ class SidebarRowView: NSView {
         selectionGlass = glass
         // The ordinary selection fill sits underneath the glass, with regional hover and text above it.
         fillLayer.zPosition = -1
-        glass.show(in: self, opacity: opacity, dark: colors.isDark)
+        glass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: fillCorner)
         glass.fit(to: fillRect)
     }
 
@@ -1048,7 +1049,7 @@ class SidebarRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         l.frame = fill.bounds
-        let shape = CGPath(roundedRect: l.bounds, cornerWidth: fill.cornerRadius, cornerHeight: fill.cornerRadius, transform: nil)
+        let shape = Path(roundedRect: l.bounds, cornerRadius: fill.cornerRadius, style: .continuous).cgPath
         l.shadowPath = shape
         l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: isFlipped))
         // Everything around the fill, out as far as the shadow shows, and not the fill itself (even-odd).
@@ -1063,6 +1064,7 @@ class SidebarRowView: NSView {
     override func layout() {
         super.layout()
         fillLayer.frame = fillFrame
+        if !boxed { fillLayer.cornerRadius = fillCorner }
         selectionGlass?.fit(to: fillRect)
         if shadowLayer.shadowOpacity > 0 { placeShadow() }
         if let keyRingLayer {
@@ -1381,13 +1383,16 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override var pressRow: SidebarRowPress.Row { .tab }
 
+    /// Arc 1.177 uses 12 pt on the 36 pt fill. Keep that proportion at Cra's other tab heights.
+    override var fillCorner: CGFloat { ((CraMetrics.rowHeight - 2 * Self.fillInset) / 3).rounded() }
+
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
         addSubview(favicon)
         addSubview(slash)
         addSubview(titleLabel)
         addSubview(subtitleLabel)
-        regionLayer.cornerRadius = CraMetrics.rowCorner
+        regionLayer.cornerRadius = fillCorner
         regionLayer.cornerCurve = .continuous
         regionLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
         layer?.insertSublayer(regionLayer, at: 1)
@@ -1450,7 +1455,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                 let r = CALayer()
                 r.borderWidth = TabSharing.ringWidth
                 r.borderColor = NSColor.systemYellow.cgColor
-                r.cornerRadius = CraMetrics.rowCorner
+                r.cornerRadius = fillCorner
                 r.cornerCurve = .continuous
                 r.actions = ["bounds": NSNull(), "position": NSNull()]
                 r.frame = fillRect

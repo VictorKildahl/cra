@@ -1,5 +1,11 @@
 import AppKit
 
+/// The sidebar header and dock controls share a 6 pt continuous hover corner.
+private func roundSidebarButton(_ layer: CALayer?) {
+    layer?.cornerRadius = 6
+    layer?.cornerCurve = .continuous
+}
+
 /// The whole left column in AppKit, laid out like Arc: traffic lights + sidebar toggle with the
 /// nav buttons at the right of the top row, the space pager (favorites, header, tab list), the
 /// update banner and the dock. The Library takes the column over while it is open.
@@ -867,6 +873,7 @@ final class SidebarTopBarView: NSView {
         let b = buttons[key] ?? {
             let b = SidebarGlyphButton(symbol: symbol, size: size, height: height, iconSize: iconSize, weight: weight, help: help, colors: colors, action: action)
             b.fadesOnHover = true
+            roundSidebarButton(b.layer)
             buttons[key] = b
             addSubview(b)
             return b
@@ -1309,7 +1316,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         tip = ArcTooltipAnchorView(frame: .zero)
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = 12
         layer?.cornerCurve = .continuous
         // Arc shows an address's start and fades it out before the buttons, no "…" (#1489, SidebarAddressField.fade).
         label.lineBreakMode = .byClipping
@@ -1913,6 +1920,7 @@ final class SpaceDockView: NSView {
         super.init(frame: .zero)
         Self.all.add(self)
         plus.fadesOnHover = true
+        roundSidebarButton(plus.layer)
         plus.setMenuOpen(false)
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
@@ -2378,7 +2386,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         self.ui = ui
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        roundSidebarButton(layer)
         emojiHolder.wantsLayer = true
         emojiHolder.layerUsesCoreImageFilters = true
         emoji.alignment = .center
@@ -2689,8 +2697,7 @@ final class LibraryButtonView: NSView {
         wantsLayer = true
         // Round the glyph's hover fill. Rounding the button itself clips the overhanging thumbnail.
         glyph.wantsLayer = true
-        glyph.layer?.cornerRadius = 7
-        glyph.layer?.cornerCurve = .continuous
+        roundSidebarButton(glyph.layer)
         addSubview(glyph)
         (tip.text, tip.keys) = ArcTooltipLabel.split("View Library (⇧⌘L)")
         tip.placement = .trailing

@@ -436,6 +436,10 @@ a Previews card keeps that card, and the row keeps Arc's close button and shows 
   controls fade in and out on hover. The address buttons fade as a group and the Space icons
   brighten with their hovered cell. See [Sidebar hover fades](arc-reverse-engineering.md#sidebar-hover-fades-arc-11770-15-dec-2026).
 
+- Sidebar corners (Arc 1.177.0, 15 Dec 2026): 12 pt continuous corners on the address field, favorites and the
+  standard tab fill. Header buttons, Library, Space icons and the plus button use 6 pt continuous hover corners.
+  See [Sidebar corner curves](arc-reverse-engineering.md#sidebar-corner-curves-arc-11770-15-dec-2026).
+
 - Command bar (⌘T / File ▸ New Tab…), 7 Nov 2026, 57 fps region recordings of both apps: Arc's bar is
   there complete from one frame to the next, no fade or scale; Cra's too. Matches.
 
