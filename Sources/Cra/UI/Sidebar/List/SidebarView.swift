@@ -1297,10 +1297,9 @@ private final class DevMenuChevron: NSView, PointerHovering {
     }
 }
 
-/// Arc's menu (Reload ✓ ⌘R, Refresh (Ignore Cache) ⇧⌘R | Clear Cookies and Refresh) in the
-/// registry's words, with Clear Cache beside Clear Cookies and Cra's developer items under
-/// them (#89). Developer Mode's ⌄ after ↻ opens it, and so does a right-click on the toolbar's ↻.
-/// Its rows are CraCore's ReloadMenuRows: Clear Site Data and Refresh only for a Developer Mode site.
+/// Arc's menu (Reload ✓ ⌘R, Refresh (Ignore Cache) ⇧⌘R | Clear Cookies and Refresh) with Cra's developer
+/// items under it (#89). Developer Mode's ⌄ after ↻ opens it, and so does a right-click on the toolbar's ↻.
+/// Its rows are CraCore's ReloadMenuRows (#1733: Arc's rows only, no Clear Cache or Clear Site Data).
 @MainActor
 enum ReloadMenu {
     /// `choose`: Developer Mode's ⌄ (#942), where Reload and Refresh (Ignore Cache) also set how the site refreshes;

@@ -488,8 +488,8 @@ built release app with a test profile. Note anything that fails in the release's
   the popover.
 - **#9:** for a pinned extension, Monochrome, Symbol, Choose Image… and Original Icon each work
   and survive a restart.
-- **#89:** in developer mode the ⌄ chevron lists Refresh ⌘R, Force Refresh ⇧⌘R, Clear Cookies
-  and Refresh, Clear Cache and Refresh, View Source ⌥⌘U and Developer Tools ⌥⌘I. Tab row
+- **#89, #1733:** in developer mode the ⌄ chevron lists Reload ⌘R, Refresh (Ignore Cache) ⇧⌘R, Clear
+  Cookies and Refresh (Arc's rows), then View Source ⌥⌘U and Developer Tools ⌥⌘I. Tab row
   context menus show their shortcuts.
   A right-click or ⌃-click on the toolbar's ↻ shows the same menu, outside developer mode too
   (#517); a plain click still reloads. In a split, a right-click on the other pane's ↻ focuses that

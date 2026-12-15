@@ -1,22 +1,23 @@
 import Foundation
 
 /// The reload menu (Developer Mode's ⌄ after ↻, and a right-click on the toolbar's ↻), row for row as
-/// key-action identifiers, a separator between sections: Arc's Refresh and Force Refresh, its Clear Cookies
-/// and Refresh with Clear Cache beside it, and Cra's developer items under them (#89).
+/// key-action identifiers, a separator between sections: Arc's rows, then Cra's developer items (#89).
 ///
 ///     Reload ✓, Refresh (Ignore Cache)
 ///     ──
-///     Clear Cookies and Refresh, Clear Cache and Refresh, Clear Site Data and Refresh (Developer Mode only)
+///     Clear Cookies and Refresh
 ///     ──
 ///     View Source, Developer Tools
 ///
-/// Clear Site Data and Refresh (#853) signs the site out and empties its storage, so the menu lists it only
-/// while the page's site is in Developer Mode (Discussion #518). Everywhere else ↻'s right-click keeps
-/// Arc's rows; the View menu, the site menu's … and the command bar still have it.
+/// Arc 1.177's BrowserNavigationButtons has only "Refresh (Ignore Cache)" and "Clear Cookies and Refresh" beside
+/// Reload (read from Victor's own Arc, 15 Dec 2026, the same menu as giladgd's screenshot in #942 and ryansegal1's
+/// in #1544). Cra's menu also had Clear Cache and Refresh and, in Developer Mode, Clear Site Data and Refresh
+/// (#853, Discussion #518); Victor (15 Dec, #1733): "do what Arc does". Both stay in the View menu, the site
+/// menu's … and the command bar.
 public enum ReloadMenuRows {
     public static let sections: [[String]] = [
         ["reload", "hardReload"],
-        ["clearCookies", "clearCache", "clearSiteData"],
+        ["clearCookies"],
         ["viewSource", "devTools"],
     ]
 
@@ -31,13 +32,7 @@ public enum ReloadMenuRows {
         }
     }
 
-    /// Whether a row shows for a page whose site is, or isn't, in Developer Mode.
-    public static func shows(_ id: String, developerMode: Bool) -> Bool {
-        id == "clearSiteData" ? developerMode : true
-    }
-
-    /// The rows that show, in sections, as the menu draws them.
-    public static func shown(developerMode: Bool) -> [[String]] {
-        sections.map { $0.filter { shows($0, developerMode: developerMode) } }.filter { !$0.isEmpty }
-    }
+    /// The rows that show, in sections, as the menu draws them: the same in and out of Developer Mode since Arc's
+    /// menu has no row that depends on it (#1733).
+    public static func shown(developerMode: Bool) -> [[String]] { sections }
 }
