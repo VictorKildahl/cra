@@ -385,11 +385,12 @@ enum ArcImporter {
                                                          faviconPath: (si["id"] as? String).flatMap { faviconFile(forItemID: $0, in: "ArchiveItemsFaviconCache") }))
             }
             plan.archive.sort { $0.archivedAt > $1.archivedAt }
-            if plan.archive.count > 1500 {
-                plan.archiveSkipped += plan.archive[1500...].map {
-                    ImportSkip(title: $0.customTitle ?? $0.pageTitle, url: $0.url, reason: .olderArchive(limit: 1500), kind: .archive)
+            // As many as Cra's archive keeps (#614), as the Crest import takes; the older ones are listed as left out.
+            if plan.archive.count > ArchiveLimit.kept {
+                plan.archiveSkipped += plan.archive[ArchiveLimit.kept...].map {
+                    ImportSkip(title: $0.customTitle ?? $0.pageTitle, url: $0.url, reason: .olderArchive(limit: ArchiveLimit.kept), kind: .archive)
                 }
-                plan.archive.removeLast(plan.archive.count - 1500)
+                plan.archive.removeLast(plan.archive.count - ArchiveLimit.kept)
             }
         }
 
@@ -801,6 +802,7 @@ extension SidebarStore {
 
         if includeArchive {
             let known = Set(archive.compactMap { $0.item.tab?.url })
+            var entries: [ArchivedItem] = []
             for e in plan.archive where !known.contains(e.url) {
                 var item = SidebarItem.tab(e.url, title: e.pageTitle, parent: nil)
                 item.title = e.customTitle
@@ -809,9 +811,10 @@ extension SidebarStore {
                     item.data = .tab(t)
                 }
                 let sid = e.spaceTitle.flatMap(spaceID(titled:))
-                appendArchived(ArchivedItem(archivedAt: e.archivedAt, reason: e.reason, sourceSpaceID: sid, wasPinned: false, item: item))
-                result.archived += 1
+                entries.append(ArchivedItem(archivedAt: e.archivedAt, reason: e.reason, sourceSpaceID: sid, wasPinned: false, item: item))
             }
+            appendArchived(contentsOf: entries)
+            result.archived += entries.count
         }
 
         if includeSettings {

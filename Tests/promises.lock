@@ -3567,6 +3567,7 @@
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::currentBundleCanResetToDefaultsAndClearOptionalValues  d0b58e8a30b9
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::olderBundleCannotResetFieldsItNeverWrote  aaae1053a6e9
 #1723  Tests/StoreTests.swift::syncKeepsGlassWhenAnOlderMacOmitsIt  28f125ddc6cb
+#1726  Tests/StoreTests.swift::arcArchiveBeyondTheArchiveLimitIsListed  f1c7f274de37
 #1727  Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 #1728  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aLongSwipeKeepsFollowingWithGrowingResistance  bfc36a3ccb8f
 #1728  Tests/Scenarios/peek-swipe-dismiss.scenario  0435bed33db4

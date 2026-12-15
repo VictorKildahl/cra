@@ -1368,8 +1368,13 @@ extension SidebarStore {
         touch()
     }
 
-    func appendArchived(_ entry: ArchivedItem) {
-        archive.append(entry)
+    func appendArchived(_ entry: ArchivedItem) { appendArchived(contentsOf: [entry]) }
+
+    /// An import's archive goes in at once and is sorted once: sorted after each entry, an import of 10,000 of Arc's held
+    /// the main thread for over 30 s in the store harness (#1726). With none, the archive (and archive.json) stays as it was.
+    func appendArchived(contentsOf entries: [ArchivedItem]) {
+        guard !entries.isEmpty else { return }
+        archive.append(contentsOf: entries)
         archive.sort { $0.archivedAt > $1.archivedAt }
     }
 
