@@ -36,6 +36,16 @@ public enum SidebarHeaderLayout {
         return (0..<3).map { (first + Double($0) * (size + gap), size) }
     }
 
+    /// How far Arc's title-row hover boxes sit above the traffic lights' centre, in points, with the glyph dropped back by the
+    /// same amount so it stays on the lights (#876). From @giladgd's pixel-aligned captures (#942, 1 px = 1 pt): the
+    /// lights fill y 18..31, every box in Developer Mode's row (toggle, ← → ⌄) y 8..39, its glyph y 18..31 (#1730).
+    public static let titleRowBoxRaise: Double = 1
+
+    /// A title-row box's top (in a flipped header) for a box `height` tall on a row whose lights are centred at `centre`.
+    public static func titleRowBox(centre: Double, height: Double) -> (y: Double, glyphDrop: Double) {
+        (centre - titleRowBoxRaise - height / 2, titleRowBoxRaise)
+    }
+
     /// A Developer Mode site's title row (← → ↻ ⌄), every box 32 pt tall.
     public static let developerButtonHeight: Double = 32
 

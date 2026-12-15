@@ -675,17 +675,21 @@ extension AppDelegate {
         // their alpha; "-" when a window has none. Then a "window lights" line: with the sidebar out over the page, its own
         // buttons, in its row or taken by AppKit, and where the window's are from it (#1205).
         // titleRow=<label>: how far each shown sidebar glyph in the traffic lights' row sits above (+) or below (−) the
-        // lights' centre, in points, left to right (#876; Arc's toggle, ← → ↻ share the lights' centre).
+        // lights' centre, in points, left to right (#876; Arc's toggle, ← → ↻ share the lights' centre). Then a
+        // "title row <label> boxes" line: the same for each button's box, which on Arc's stands 1 pt above (#1730).
         if let label = dict["titleRow"] {
             for (i, m) in mainWindows.enumerated() {
                 guard let w = m.window, let close = w.standardWindowButton(.closeButton), let content = w.contentView else { continue }
                 let lights = close.convert(close.bounds, to: nil).midY
-                func glyphs(_ v: NSView) -> [NSView] {
-                    (v is SidebarGlyphButton && !v.isHiddenOrHasHiddenAncestor ? [v] : []) + v.subviews.flatMap(glyphs)
+                func buttons(_ v: NSView) -> [SidebarGlyphButton] {
+                    ((v as? SidebarGlyphButton).flatMap { $0.isHiddenOrHasHiddenAncestor ? nil : [$0] } ?? []) + v.subviews.flatMap(buttons)
                 }
-                let row = glyphs(content).map { $0.convert($0.bounds, to: nil) }.filter { abs($0.midY - lights) < 12 }
-                    .sorted { $0.minX < $1.minX }.map { String(format: "%+.1f", $0.midY - lights) }
-                CraLog.note("title row \(label): main\(i) glyphs=\(row.joined(separator: ","))")
+                let row = buttons(content).filter { abs($0.convert($0.bounds, to: nil).midY - lights) < 12 }
+                    .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+                let glyphs = row.map { String(format: "%+.1f", $0.convert($0.glyphFrame, to: nil).midY - lights) }
+                let boxes = row.map { String(format: "%+.1f", $0.convert($0.bounds, to: nil).midY - lights) }
+                CraLog.note("title row \(label): main\(i) glyphs=\(glyphs.joined(separator: ","))")
+                CraLog.note("title row \(label) boxes: main\(i) boxes=\(boxes.joined(separator: ","))")
             }
         }
         // listHeight=<label>: the shown space's list in the main window, its document's height against the list's and

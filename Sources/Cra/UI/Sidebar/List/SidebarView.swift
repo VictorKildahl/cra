@@ -1090,7 +1090,10 @@ final class SidebarTopBarView: NSView {
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
-        return NSRect(x: x, y: CraMetrics.titleRowCenter - size / 2, width: size, height: size)
+        // Arc's box stands 1 pt above the lights, its glyph on them (#1730, from giladgd's captures in #942).
+        let box = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(size))
+        toggle.glyphDrop = CGFloat(box.glyphDrop)
+        return NSRect(x: x, y: CGFloat(box.y), width: size, height: size)
     }
 
     override func layout() {
@@ -1109,6 +1112,7 @@ final class SidebarTopBarView: NSView {
         if narrow {
             for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                 b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
+                b.glyphDrop = 0
             }
         }
         if compact {
@@ -1116,19 +1120,24 @@ final class SidebarTopBarView: NSView {
             if !narrow, !devNav {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                     b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
+                    b.glyphDrop = 0
                 }
             }
             pill.frame = NSRect(x: 8, y: CraMetrics.titleAreaHeight + 2, width: w - 16, height: pill.height)
         }
         if devNav, !narrow {
-            // ← → ↻ ⌄ in Arc's boxes, all 32 pt tall on the lights' line (#1730).
+            // ← → ↻ ⌄ in Arc's boxes, all 32 pt tall, standing 1 pt above the lights with their glyphs on them (#1730).
             let boxes = SidebarHeaderLayout.developerButtons(width: Double(w))
-            let h = CGFloat(SidebarHeaderLayout.developerButtonHeight), y = CraMetrics.titleRowCenter - h / 2
+            let h = CGFloat(SidebarHeaderLayout.developerButtonHeight)
+            let row = SidebarHeaderLayout.titleRowBox(centre: Double(CraMetrics.titleRowCenter), height: Double(h))
+            let y = CGFloat(row.y), drop = CGFloat(row.glyphDrop)
             for (b, box) in zip(nav, boxes) {
                 b.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
+                b.glyphDrop = drop
             }
-            if let c = chevron, let box = boxes.last {
+            if let c = chevron as? DevMenuChevron, let box = boxes.last {
                 c.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
+                c.glyphDrop = drop
             }
         }
     }
@@ -1250,6 +1259,12 @@ private final class DevMenuChevron: NSView, PointerHovering {
         image.imageScaling = .scaleNone
         image.autoresizingMask = [.width, .height]
         addSubview(image)
+    }
+
+    /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the lights, their glyphs on
+    /// them (#1730).
+    var glyphDrop: CGFloat = 0 {
+        didSet { if glyphDrop != oldValue { image.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop) } }
     }
 
     /// cra://debug?devChevron=: whether it shows its hover fill now.

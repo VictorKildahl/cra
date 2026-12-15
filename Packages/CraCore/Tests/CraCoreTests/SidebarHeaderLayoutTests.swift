@@ -117,4 +117,17 @@ struct SidebarHeaderLayoutTests {
         #expect(row[3].x + row[3].width == 262 - SidebarHeaderLayout.edgeInset)
         #expect(row[1].x - (row[0].x + row[0].width) == 2)
     }
+
+    /// Arc's title-row boxes sit 1 pt above the traffic lights' centre while their glyphs stay on it: in @giladgd's
+    /// pixel-aligned captures (#942, 1 px = 1 pt) the lights fill y 18..31 and every hover box in Developer Mode's row
+    /// (the toggle, ← → and ⌄) fills y 8..39, its glyph y 18..31. Cra's boxes were centred on the lights (y 9..40).
+    /// Victor, 15 Dec: the toggle goes 1 pt up, as Arc's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1730"))
+    func titleRowBoxesSitAPointAboveTheLightsWithTheGlyphOnThem() {
+        let lightsTop = 18.0, lightsBottom = 32.0, centre = (lightsTop + lightsBottom) / 2
+        let box = SidebarHeaderLayout.titleRowBox(centre: centre, height: 32)
+        #expect(box.y == 8 && box.y + 32 == 40, "Arc's box: y 8..39")
+        #expect(box.y + 16 + SidebarHeaderLayout.titleRowBoxRaise == centre, "the glyph, dropped by the raise, is on the lights' centre")
+        #expect(SidebarHeaderLayout.titleRowBoxRaise == 1)
+    }
 }

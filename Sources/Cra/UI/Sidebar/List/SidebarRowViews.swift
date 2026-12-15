@@ -499,10 +499,24 @@ final class SidebarGlyphButton: NSView {
         }
     }
 
+    /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the traffic lights, their
+    /// glyphs on them (#1730).
+    var glyphDrop: CGFloat = 0 {
+        didSet {
+            guard glyphDrop != oldValue else { return }
+            glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
+            needsLayout = true
+        }
+    }
+
+    /// The glyph's frame in this button, for the title row's readout (#876 measures glyphs, #1730 boxes).
+    var glyphFrame: NSRect { glyph.frame }
+
     override func layout() {
         super.layout()
+        glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
-        let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
+        let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
         let centre = convert(CGPoint(x: mid.x.rounded(), y: mid.y.rounded()), from: nil)
         if let plusMark {
             // Turned about its own centre, so the layer sits on the glyph, not on the button.
