@@ -2738,6 +2738,8 @@ final class LibraryButtonView: NSView {
         let (download, active) = withObservationTracking { (ui.recentDownload, ui.appActive) } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
+        // The hover area takes the bin in once it has a file (#1718): new each time the bin comes, goes or gets one.
+        defer { if window != nil { updateTrackingAreas() } }
         guard let download else { bin.isHidden = true; shownDownload = nil; return }
         bin.isHidden = false
         binImage.contents = download.image
@@ -2828,13 +2830,55 @@ final class LibraryButtonView: NSView {
             + ", draws \(drawn) \(Int(badge.frame.width))pt"
     }
 
+    /// Where hovering it opens the downloads list (#1718): the button, and the bin over its corner once the bin has a
+    /// file, as a click there opens the Library. The bin hangs outside the button's bounds, which its visible rect was.
+    var hoverArea: NSRect { DownloadBin.hoverArea(button: bounds, bin: bin.isHidden ? nil : bin.frame, binHasFile: binHasFile) }
+
+    /// The tracking area for the bin's part, on the nearest view above whose visible rect holds it: AppKit clips a view's
+    /// tracking areas to its own visible rect, and the bin hangs outside this button's bounds (#1718).
+    private var binTracking: (area: NSTrackingArea, host: NSView)?
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         // From the pointer, also when it is already inside (#1546).
         trackPointer()
+        if let old = binTracking { old.host.removeTrackingArea(old.area) }
+        binTracking = nil
+        let area = hoverArea
+        guard area != bounds else { return }
+        var host = superview
+        while let h = host, !h.visibleRect.contains(convert(area, to: h)) { host = h.superview }
+        guard let host else { return }
+        let t = NSTrackingArea(rect: convert(area, to: host), options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways],
+                               owner: self, userInfo: nil)
+        host.addTrackingArea(t)
+        binTracking = (t, host)
     }
-    override func mouseEntered(with event: NSEvent) { hovering = true; ui.libraryHovered = true; ui.downloadsHoverChanged() }
-    override func mouseExited(with event: NSEvent) { hovering = false; ui.libraryHovered = false; ui.downloadsHoverChanged() }
+
+    /// The bin's area goes with the button: a tracking area doesn't keep its owner.
+    override func viewWillMove(toSuperview newSuperview: NSView?) {
+        if let old = binTracking { old.host.removeTrackingArea(old.area) }
+        binTracking = nil
+        super.viewWillMove(toSuperview: newSuperview)
+    }
+
+    /// cra://debug?libraryBinHover=<label> (#1718): the hover checks see the pointer on the bin's top right, outside the
+    /// button, without the real pointer moving; nil without a bin.
+    func debugBinCornerInWindow() -> NSPoint? {
+        guard !bin.isHidden else { return nil }
+        return convert(NSPoint(x: bin.frame.maxX - 3, y: bin.frame.minY + 3), to: nil)
+    }
+    // Two areas (the button's own and the bin's on a view above, #1718) overlap: whether it's hovered is where the pointer is.
+    override func mouseEntered(with event: NSEvent) { pointerAt(event) }
+    override func mouseExited(with event: NSEvent) { pointerAt(event) }
+    override func mouseMoved(with event: NSEvent) { pointerAt(event) }
+    private func pointerAt(_ event: NSEvent) {
+        let inside = hoverArea.contains(convert(event.locationInWindow, from: nil))
+        guard inside != hovering || inside != ui.libraryHovered else { return }
+        hovering = inside
+        ui.libraryHovered = inside
+        ui.downloadsHoverChanged()
+    }
     override func mouseDown(with event: NSEvent) {}
     /// Anywhere on it, the bin too: the Library, on Downloads while the bin is up. Cra's bin opened a Finder
     /// window, which Arc's never does (#1172).
@@ -2883,6 +2927,7 @@ extension SidebarTopBarView: PointerHovering {
 }
 
 extension LibraryButtonView: PointerHovering {
+    var pointerHoverRect: NSRect { hoverArea }
     var pointerHovered: Bool { hovering }
     func pointerHoverChecked(_ inside: Bool) {
         guard hovering != inside else { return }

@@ -1,0 +1,19 @@
+# promise: #1718
+# Hovering the finished download's thumbnail over the Library button opens the downloads list, as hovering the button
+# under it does (GitHub #1718, Chandraprakash-Darji, 0.1.71 on macOS 27: only the button's part opened it). The thumbnail
+# hangs up and to the right of the button and takes its clicks once it has a file (#491, #1172); its hover was only the
+# button's bounds. libraryBinHover puts the hover checks' pointer on the thumbnail's top right, outside the button.
+home
+budget rss=600 stalls50=5
+cra://open?url=file://${FIXTURES}/Pages/downloads.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mousePressed","x":36,"y":56,"button":"left","clickCount":1}
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseReleased","x":36,"y":56,"button":"left","clickCount":1}
+expect-log Download finished
+wait 2
+cra://debug?downloadState=finished
+expect-log download state finished: running=false .* bin=shown \(file\), its edge hits the bin, draws thumbnail
+cra://debug?libraryBinHover=thumbnail
+expect-log library bin hover thumbnail: hovered=1 list=open$
+reject-log fault:

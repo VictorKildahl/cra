@@ -140,6 +140,24 @@ extension AppDelegate {
             CraLog.note("library button click \(at): \(done ? "clicked" : "nothing there")")
             return true
         }
+        // libraryBinHover=<label> (#1718): the hover checks see the pointer on the download bin's top right, outside the
+        // Library button (as hoverPointer), and half a second later "library bin hover <label>: hovered=<0|1> list=<open|closed>"
+        // says whether the button took it and the downloads list opened. The real pointer comes back after.
+        if let label = dict["libraryBinHover"] {
+            guard let library = main.sidebarUI.libraryAnchor as? LibraryButtonView, let w = library.window,
+                  let p = library.debugBinCornerInWindow() else { CraLog.note("library bin hover \(label): no bin"); return true }
+            PointerHover.pointer = { win in win === w ? p : win.convertPoint(fromScreen: w.convertPoint(toScreen: p)) }
+            PointerHover.sweep(window: w)
+            let ui = main.sidebarUI
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                MainActor.assumeIsolated {
+                    CraLog.note("library bin hover \(label): hovered=\(ui.libraryHovered ? 1 : 0) list=\(ui.downloadsListOpen ? "open" : "closed")")
+                    PointerHover.pointer = PointerHover.realPointer
+                    PointerHover.sweep(window: w)
+                }
+            }
+            return true
+        }
         // libraryHover=1|0: the pointer on the sidebar's Library button, or gone; cra.log says where its
         // glyph was drawn once at rest and in how many frames it got there (#608).
         if let on = dict["libraryHover"] {
