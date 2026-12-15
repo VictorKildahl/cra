@@ -1,0 +1,190 @@
+import CraCore
+import Foundation
+import Testing
+
+/// The iPhone app's way into the Mac's Spaces (u/VonkOne on Reddit, 14 Dec 2026): the app can open on the Spaces,
+/// a Space has a New Tab, a tab opened from a Space goes back to it, and tabs left on the phone go to the Mac's Today.
+struct MobileSpaceTabsTests {
+    /// Open To Search is the app as it was: the search sheet unless Auto-Open Keyboard is off and a tab is open.
+    @Test func openToSearchIsTheAppAsItWas() {
+        let open = MobileOpenTo.search
+        #expect(open.screen(opensKeyboard: true, skipsSearch: false, hasTab: true, hasSpaces: true) == .search)
+        #expect(open.screen(opensKeyboard: false, skipsSearch: false, hasTab: true, hasSpaces: true) == .page)
+        #expect(open.screen(opensKeyboard: false, skipsSearch: false, hasTab: false, hasSpaces: true) == .search)
+        #expect(open.screen(opensKeyboard: true, skipsSearch: true, hasTab: true, hasSpaces: true) == .page)
+    }
+
+    /// Open To Spaces opens the Mac's Spaces whatever the keyboard setting and the tabs; with no Spaces on the phone
+    /// (never synced, or signed out of iCloud) it falls back to search, not to a sheet that only explains sync.
+    @Test func openToSpacesNeedsTheMacsSpaces() {
+        let open = MobileOpenTo.spaces
+        #expect(open.screen(opensKeyboard: true, skipsSearch: false, hasTab: true, hasSpaces: true) == .spaces)
+        #expect(open.screen(opensKeyboard: false, skipsSearch: false, hasTab: false, hasSpaces: true) == .spaces)
+        #expect(open.screen(opensKeyboard: true, skipsSearch: false, hasTab: true, hasSpaces: false) == .search)
+        #expect(open.screen(opensKeyboard: false, skipsSearch: false, hasTab: true, hasSpaces: false) == .page)
+    }
+
+    /// settings.json: a file from before Open To loads as Search, the choice is saved, and a value from a newer build
+    /// falls back to Search without losing the rest of the file.
+    @Test func openToIsSavedAndOlderFilesLoad() throws {
+        let old = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"opensKeyboardOnLaunch":false}"#.utf8))
+        #expect(old.opensTo == .search)
+        #expect(!old.opensKeyboardOnLaunch)
+        var settings = MobileSettings()
+        settings.opensTo = .spaces
+        let again = try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings))
+        #expect(again.opensTo == .spaces)
+        let newer = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"opensTo":"widgets","hasSearched":true}"#.utf8))
+        #expect(newer.opensTo == .search)
+        #expect(newer.hasSearched)
+    }
+
+    /// A Space's New Tab: the search it starts opens a tab that is the Space's. Only that search: a later search from
+    /// + is an ordinary tab, an incognito one never belongs to a Space, and a sheet put away without opening anything
+    /// ends the New Tab.
+    @Test func onlyTheNewTabsOwnSearchBelongsToTheSpace() {
+        let space = UUID(), tab = UUID(), first = UUID(), second = UUID(), secret = UUID()
+        var tabs = MobileSpaceTabs()
+        tabs.startNewTab(in: space)
+        tabs.searchOpened(tab, incognito: false)
+        #expect(tabs.newTabSpace == nil)
+        #expect(tabs.space(of: tab) == space && !tabs.isMacTab(tab))
+        tabs.startNewTab(in: space)
+        tabs.searchClosed()
+        tabs.searchOpened(first, incognito: false)
+        #expect(tabs.space(of: first) == nil)
+        tabs.startNewTab(in: space)
+        tabs.searchOpened(secret, incognito: true)
+        #expect(tabs.space(of: secret) == nil)
+        tabs.searchOpened(second, incognito: false)
+        #expect(tabs.space(of: second) == nil, "the New Tab was used up by the tab before")
+    }
+
+    /// A tab opened from a Space's row goes back to that Space and is the Mac's own; however a tab went, it is
+    /// forgotten once it is no longer open.
+    @Test func aTabFromASpaceRemembersItUntilItCloses() {
+        let space = UUID(), row = UUID(), fresh = UUID(), kept = UUID()
+        var tabs = MobileSpaceTabs()
+        tabs.opened(row, from: space)
+        tabs.opened(kept, from: space)
+        #expect(tabs.space(of: row) == space && tabs.isMacTab(row))
+        tabs.startNewTab(in: space)
+        tabs.searchOpened(fresh, incognito: false)
+        tabs.closed(row)
+        #expect(tabs.space(of: row) == nil && !tabs.isMacTab(row))
+        tabs.keep(only: [kept])
+        #expect(tabs.origins == [kept: space] && tabs.macTabs == [kept])
+    }
+
+    /// Picking Open To ▸ Spaces turns on Send Tabs to Your Mac; picking Search leaves it as it is. Both are saved, and
+    /// a file from before them loads with both off.
+    @Test func openToSpacesTurnsOnSendingTabs() throws {
+        var settings = MobileSettings()
+        #expect(!settings.sendsTabsToMac)
+        settings.pickOpenTo(.spaces)
+        #expect(settings.opensTo == .spaces && settings.sendsTabsToMac)
+        settings.pickOpenTo(.search)
+        #expect(settings.opensTo == .search && settings.sendsTabsToMac, "left on")
+        settings.sendsTabsToMac = false
+        settings.pickOpenTo(.search)
+        #expect(!settings.sendsTabsToMac)
+        settings.sendsTabsToMac = true
+        let again = try JSONDecoder().decode(MobileSettings.self, from: JSONEncoder().encode(settings))
+        #expect(again.sendsTabsToMac)
+        let old = try JSONDecoder().decode(MobileSettings.self, from: Data(#"{"hasSearched":true}"#.utf8))
+        #expect(!old.sendsTabsToMac && old.opensTo == .search)
+    }
+
+    // MARK: Tabs left on the phone, to the Mac's Today
+
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let work = UUID(), play = UUID()
+
+    func leaving(_ tab: UUID, _ url: String, incognito: Bool = false) -> MobileMacToday.Leaving {
+        .init(tab: tab, url: url, title: "Title", incognito: incognito)
+    }
+
+    /// With Send Tabs to Your Mac on, a tab left on a page goes to the Mac's first Space's Today, or the Space last
+    /// looked at in the Spaces sheet, or its own Space when a Space's New Tab made it.
+    @Test func aLeftTabGoesToTheRightSpacesToday() throws {
+        let search = MobileSearch(.google)
+        var sync = MobileMacToday()
+        let a = UUID(), b = UUID(), c = UUID()
+        let sent = sync.leaving(leaving(a, "https://a.example/"), sendsAll: true, origin: nil, isMacTab: false,
+                                macSpaces: [work, play], search: search, now: now)
+        let first = try #require(sent)
+        #expect(first.action == .today && first.tabID == a && first.spaceID == work && first.url == "https://a.example/")
+        sync.looked(at: play)
+        let looked = sync.leaving(leaving(b, "https://b.example/"), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work, play],
+                                  search: search, now: now)
+        #expect(looked?.spaceID == play)
+        let own = sync.leaving(leaving(c, "https://c.example/"), sendsAll: true, origin: work, isMacTab: false, macSpaces: [work, play],
+                               search: search, now: now)
+        #expect(own?.spaceID == work)
+        sync.looked(at: UUID())
+        let gone = sync.leaving(leaving(UUID(), "https://d.example/"), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work, play],
+                                search: search, now: now)
+        #expect(gone?.spaceID == work, "a Space the Mac no longer has falls back to its first")
+    }
+
+    /// Left again on the same page, nothing is sent; on another page, an update from the page sent before.
+    @Test func aTabLeftAgainUpdatesOnlyWhenItsPageChanged() throws {
+        let search = MobileSearch(.google)
+        var sync = MobileMacToday()
+        let tab = UUID()
+        func leave(_ url: String) -> PhonePins.Request? {
+            sync.leaving(leaving(tab, url), sendsAll: true, origin: nil, isMacTab: false, macSpaces: [work], search: search, now: now)
+        }
+        #expect(leave("https://a.example/")?.action == .today)
+        #expect(leave("https://a.example/") == nil)
+        let next = leave("https://a.example/next")
+        let update = try #require(next)
+        #expect(update.action == .update && update.tabID == tab && update.fromURL == "https://a.example/" && update.url == "https://a.example/next")
+        let saved = try JSONDecoder().decode(MobileMacToday.self, from: JSONEncoder().encode(sync))
+        #expect(saved == sync, "kept across launches in mac-today.json")
+        sync.keep(only: [])
+        #expect(leave("https://a.example/next")?.action == .today, "a tab forgotten starts again (the Mac adds it once, by its id)")
+    }
+
+    /// Never sent: with the switch off a tab no Space's New Tab made, an incognito tab, a tab opened from a Space's row
+    /// (the Mac's own), the search's results, a Browse for Me answer, a page that isn't on the web, or anything while
+    /// no Mac's Spaces are on the phone. A Space's New Tab sends its tab with the switch off.
+    @Test func whatIsNeverSent() {
+        let search = MobileSearch(.google)
+        var sync = MobileMacToday()
+        func send(_ url: String, sendsAll: Bool = true, origin: UUID? = nil, isMacTab: Bool = false, incognito: Bool = false,
+                  spaces: [UUID]? = nil) -> PhonePins.Request? {
+            sync.leaving(leaving(UUID(), url, incognito: incognito), sendsAll: sendsAll, origin: origin, isMacTab: isMacTab,
+                         macSpaces: spaces ?? [work], search: search, now: now)
+        }
+        #expect(send("https://a.example/", sendsAll: false) == nil)
+        #expect(send("https://a.example/", sendsAll: false, origin: work)?.spaceID == work, "a New Tab's tab goes anyway")
+        #expect(send("https://a.example/", incognito: true) == nil)
+        #expect(send("https://a.example/", origin: work, isMacTab: true) == nil)
+        #expect(send(search.searchURL("crabs")) == nil)
+        #expect(send("cra-browse:crabs") == nil)
+        #expect(send("data:text/html,hi") == nil)
+        #expect(send("https://a.example/", spaces: []) == nil)
+        #expect(sync.sent.isEmpty == false && sync.sent.count == 1, "only what was sent is remembered")
+    }
+
+    /// The Spaces sheet's New Tab row comes after a Space's pinned rows and before Today, in every Space, empty ones
+    /// too; without asking for it the rows are as before.
+    @Test func theNewTabRowFollowsThePinnedRows() {
+        var document = SidebarDocument.fresh()
+        let space = document.spaces[0]
+        let pinned = SidebarItem.tab("https://mail.example/", title: "Mail", parent: space.pinnedContainerID)
+        let today = SidebarItem.tab("https://news.example/", title: "News", parent: space.todayContainerID)
+        document.items += [pinned, today]
+        for (container, child) in [(space.pinnedContainerID, pinned.id), (space.todayContainerID, today.id)] {
+            document.items[document.items.firstIndex { $0.id == container }!].children = [child]
+        }
+        #expect(MobileSpaces.spaces(in: document)[0].rows.map(\.kind) == [.tab(url: "https://mail.example/"), .todayHeader, .tab(url: "https://news.example/")])
+        let rows = MobileSpaces.spaces(in: document, newTab: true)[0].rows
+        #expect(rows.map(\.kind) == [.tab(url: "https://mail.example/"), .newTab, .todayHeader, .tab(url: "https://news.example/")])
+        #expect(rows[1].title == "New Tab")
+        #expect(Set(rows.map(\.id)).count == rows.count, "every row has its own id")
+
+        #expect(MobileSpaces.spaces(in: SidebarDocument.fresh(), newTab: true)[0].rows.map(\.kind) == [.newTab])
+    }
+}

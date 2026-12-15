@@ -117,6 +117,22 @@ enum SyncedSidebar {
         })
     }
 
+    /// The Mac's Spaces in its order, as last read: empty while no Mac's sidebar is on the phone.
+    static var macSpaceIDs: [UUID] { mac.map { MobileSpaces.spaces(in: $0.document).map(\.id) } ?? [] }
+
+    /// A tab left on the phone, to a Space's Today (`MobileMacToday`): written beside the Mac's bundle with the pins; the
+    /// Spaces sheet shows it at once and a Mac carries it out at its next look.
+    static func send(_ request: PhonePins.Request) {
+        guard let folder = mac?.folder else { return }
+        PhonePinsStore.change(in: folder, { $0.requests.append(request) }, done: { pins in
+            guard var read = mac else { return }
+            read.pins = pins
+            mac = read
+            sheet.remember(.spaces(read.shown), askedICloud: false)
+            NotificationCenter.default.post(name: changed, object: nil)
+        })
+    }
+
     /// Whether the Mac's Spaces are on the phone already, without asking iCloud for them.
     static func hasSpaces(_ done: @escaping (Bool) -> Void) {
         // Signed out of iCloud there is nothing to find, and finding the container can take seconds.

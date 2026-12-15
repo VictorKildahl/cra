@@ -11,10 +11,17 @@ final class SpacesModel: ObservableObject {
     @Published var state: State = .loading
     /// Folders opened by a tap; Arc Search shows them shut.
     @Published var openFolders = Set<UUID>()
-    @Published var selected: UUID?
+    @Published var selected: UUID? { didSet { if let selected { looked(selected) } } }
+    /// Open To ▸ Spaces: each Space shows a New Tab row.
+    var showsNewTab = false
+    /// The Space on show, which a tab left on the phone goes to when it came from no Space.
+    var looked: (UUID) -> Void = { _ in }
     /// "Save links to Cra from other apps!" stands in front of the Spaces (asked once).
     @Published var asksToShare = false
-    var open: (String) -> Void = { _ in }
+    /// Opens a tab's address here, with the Space it is in.
+    var open: (String, UUID) -> Void = { _, _ in }
+    /// A Space's New Tab: a search for a tab of that Space, which goes to its Today on the Mac once left.
+    var newTab: (UUID) -> Void = { _ in }
     /// Whether the share prompt was answered before, and recording that it now has been.
     var sharePromptSeen: () -> Bool = { true }
     var markSharePromptSeen: () -> Void = {}
@@ -36,7 +43,7 @@ final class SpacesModel: ObservableObject {
 
     var spaces: [MobileSpaces.SpaceView] {
         guard case .spaces(let document) = state else { return [] }
-        return MobileSpaces.spaces(in: document, openFolders: openFolders, moreFolderIcons: SyncedSidebar.moreFolderIcons)
+        return MobileSpaces.spaces(in: document, openFolders: openFolders, moreFolderIcons: SyncedSidebar.moreFolderIcons, newTab: showsNewTab)
     }
 
     /// Before the sheet shows: what the last read found, so a reopened sheet has its Spaces at
@@ -174,7 +181,7 @@ struct SpacesView: View {
         SpacePage(header: Metrics.header, rowsTop: Metrics.rowsTop, edge: palette.text.opacity(0.12)) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(space.rows) { row in
-                    rowView(row, palette: palette)
+                    rowView(row, in: space.id, palette: palette)
                 }
             }
             .padding(.horizontal, Metrics.side)
@@ -193,8 +200,16 @@ struct SpacesView: View {
         }
     }
 
-    @ViewBuilder private func rowView(_ row: MobileSpaces.Row, palette: Palette) -> some View {
+    @ViewBuilder private func rowView(_ row: MobileSpaces.Row, in space: UUID, palette: Palette) -> some View {
         switch row.kind {
+        case .newTab:
+            // The Mac sidebar's "+ New Tab": its plus where a tab's icon is, in the rows' own type.
+            Button { model.newTab(space) } label: {
+                label(row, palette: palette, icon: Image(systemName: "plus").font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(palette.text.opacity(0.7)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("space-new-tab")
         case .todayHeader:
             Rectangle().fill(palette.text.opacity(0.14)).frame(height: 1)
                 .frame(height: 30)
@@ -210,7 +225,7 @@ struct SpacesView: View {
             .accessibilityValue(folderValue(open: open, look: row.folder))
             .accessibilityIdentifier("space-folder-\(row.title)")
         case .tab(let url):
-            Button { model.open(url) } label: {
+            Button { model.open(url, space) } label: {
                 label(row, palette: palette, icon: icon(for: url, palette: palette))
             }
             .buttonStyle(.plain)

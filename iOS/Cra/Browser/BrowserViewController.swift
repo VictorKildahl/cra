@@ -489,6 +489,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         center.addObserver(self, selector: #selector(appWillResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(appDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.addObserver(self, selector: #selector(leaveForBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
         Self.saveFakeShareForTest()
         center.addObserver(self, selector: #selector(performLaunchAction), name: LaunchAction.notification, object: nil)
         center.addObserver(self, selector: #selector(faviconsChanged), name: FaviconStore.didChange, object: nil)
@@ -515,8 +516,24 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         if !didOfferSearchOnLaunch {
             didOfferSearchOnLaunch = true
             if LaunchAction.pending != nil { return performLaunchAction() }
-            let wantsSearch = (settings.value.opensKeyboardOnLaunch && !LaunchOptions.skipsSearch) || store.selected == nil
-            if wantsSearch { setSearching(true, incognito: false) }
+            // App Settings ▸ Open To: the search sheet as Arc Search opens, or the Mac's Spaces when they are here.
+            let opensTo = self.opensTo
+            let screen = { (hasSpaces: Bool) in
+                opensTo.screen(opensKeyboard: self.settings.value.opensKeyboardOnLaunch, skipsSearch: LaunchOptions.skipsSearch,
+                               hasTab: self.store.selected != nil, hasSpaces: hasSpaces)
+            }
+            if opensTo == .spaces {
+                SyncedSidebar.hasSpaces { [weak self] has in
+                    guard let self, self.presentedViewController == nil, !self.isSearching else { return }
+                    switch screen(has) {
+                    case .spaces: self.showSpaces()
+                    case .search: self.setSearching(true, incognito: false)
+                    case .page: break
+                    }
+                }
+            } else if screen(false) == .search {
+                setSearching(true, incognito: false)
+            }
             if LaunchOptions.holdsPill { bar.pill.isHighlighted = true }
             if LaunchOptions.showsVoiceOverlay {
                 let overlay = VoiceOverlayView(frame: view.bounds)
@@ -535,6 +552,14 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     var didOfferSearchOnLaunch = false
+    /// App Settings ▸ Open To, or a test's `-CraOpenTo`.
+    var opensTo: MobileOpenTo { LaunchOptions.opensTo ?? settings.value.opensTo }
+    /// The tabs started from the Mac's Spaces sheet: the Space each goes back to, and which are the Mac's own.
+    var spaceTabs = MobileSpaceTabs()
+    /// What each tab left on the phone sent to the Mac's Today (App Settings ▸ Send Tabs to Your Mac).
+    lazy var macToday = MacTodayTabs(directory: LaunchOptions.dataDirectory)
+    /// The open tabs as the tab stack last saw them, so a tab closed since is sent as it was.
+    private var lastOpenTabs: [UUID: MobileTab] = [:]
     var didSummarizeFirstPage = false
     var didShowOnboarding = false
 
@@ -1226,6 +1251,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
                       replacingMenuAt replacingTop: CGFloat? = nil, editingAddress: Bool = false,
                       deferDrawerMaterial: Bool = false, releaseVelocity: CGFloat = 0) {
         guard searching != isSearching else { return }
+        if !searching { spaceTabs.searchClosed() }
         // Closing from a tap or the keyboard: the word goes as the close starts. A drag keeps it
         // until the finger is released (the gesture hides it then).
         if !searching, keepingPull == nil {
@@ -1666,6 +1692,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func open(_ address: String) {
         captureSnapshot()
         let tab = store.open(url: address, incognito: incognitoSearch)
+        // The tab a Space's New Tab searched for is that Space's.
+        if isSearching { spaceTabs.searchOpened(tab.id, incognito: tab.isIncognito) }
         show(tab)
         // Opened from the tab row: the row gives way to the new page.
         leaveSwitcherForPage()
@@ -1720,6 +1748,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func show(_ tab: MobileTab) {
         let page = self.page(for: tab)
         guard page !== shownPage else { return }
+        // The tab given up for this one is left.
+        if let leaving = shownPage, let left = store.tabs.first(where: { $0.id == leaving.tabID }) { leave(left) }
         closeReader()
         dropBlockerNotices()
         shownPage?.webView.removeFromSuperview()
@@ -1755,6 +1785,15 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// `animated`, a tab that changes cards in the button moves between them (`TabStackButton.setSnapshots`).
     func refreshTabStack(animated: Bool = true) {
+        // A tab put in the archive since is left as it was (a popup the page closed, or tabs Clear Data took, are not);
+        // what was sent is kept for tabs the phone still has.
+        let open = Dictionary(store.tabs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for id in lastOpenTabs.keys where open[id] == nil {
+            if let archived = store.archived.first(where: { $0.id == id }) { leave(archived) }
+        }
+        lastOpenTabs = open
+        spaceTabs.keep(only: Set(open.keys))
+        macToday.change { $0.keep(only: Set(open.keys).union(store.archived.map(\.id))) }
         // The button previews the two tabs to this page's left in the switcher, never the page
         // itself: the nearest on top, and the one before it underneath.
         // A private tab's page shows nowhere but on screen: its card in the button is blurred.
@@ -2140,17 +2179,31 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     // MARK: Spaces
 
-    /// The Mac's Spaces, from the tab row's left button. A tap on a tab there opens it here.
-    @objc func showSpaces() {
+    /// The Mac's Spaces, from the tab row's left button. A tap on a tab there opens it here, and swiped back past
+    /// its first page it comes back to its Space; a Space's New Tab starts a search whose page is pinned there.
+    @objc func showSpaces() { presentSpaces(selecting: nil) }
+
+    func presentSpaces(selecting space: UUID?) {
         let model = SpacesModel()
+        model.showsNewTab = opensTo == .spaces
+        model.looked = { [weak self] in self?.macToday.change { [id = $0] in $0.looked(at: id) } }
+        model.selected = space
         model.favicon = { [weak self] in self?.favicons.icon(for: $0) }
         model.fetchFavicon = { [weak self] in self?.favicons.fetchFromHomePage(for: $0) }
         model.close = { [weak self] in self?.dismiss(animated: true) }
-        model.open = { [weak self] address in
+        model.open = { [weak self] address, space in
             guard let self else { return }
             self.dismiss(animated: true)
             self.incognitoSearch = false
             self.open(address)
+            if let tab = self.store.selected { self.spaceTabs.opened(tab.id, from: space) }
+        }
+        model.newTab = { [weak self] space in
+            guard let self else { return }
+            self.dismiss(animated: true) {
+                self.spaceTabs.startNewTab(in: space)
+                self.setSearching(true, incognito: false)
+            }
         }
         model.sharePromptSeen = { [weak self] in self?.settings.value.hasSeenSharePrompt ?? true }
         model.markSharePromptSeen = { [weak self] in self?.settings.update { $0.hasSeenSharePrompt = true } }
@@ -2716,6 +2769,42 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             guard page === self?.shownPage else { return }
             self?.captureSnapshot()
         }
+    }
+
+    // MARK: Tabs to the Mac's Today
+
+    /// A tab left on the phone (another tab picked, the tab closed, the app left) goes to a Space's Today on the Mac when
+    /// Send Tabs to Your Mac is on or a Space's New Tab made it (`MobileMacToday`). With the Mac's sidebar not read yet
+    /// this launch, it is read first.
+    func leave(_ tab: MobileTab, readingFirst: Bool = true) {
+        let origin = spaceTabs.space(of: tab.id)
+        guard settings.value.sendsTabsToMac || origin != nil else { return }
+        var leaving = MobileMacToday.Leaving(tab: tab.id, url: tab.url, title: tab.title, incognito: tab.isIncognito)
+        if let page = store.existingPage(tab.id), let url = page.webView.url?.absoluteString {
+            leaving.url = url
+            if let title = page.webView.title, !title.isEmpty { leaving.title = title }
+        }
+        if leaving.title.isEmpty { leaving.title = URL(string: leaving.url)?.host ?? leaving.url }
+        let spaces = SyncedSidebar.macSpaceIDs
+        if spaces.isEmpty {
+            guard readingFirst else { return }
+            return SyncedSidebar.hasSpaces { [weak self] has in if has { self?.send(leaving, origin: origin) } }
+        }
+        send(leaving, origin: origin)
+    }
+
+    private func send(_ leaving: MobileMacToday.Leaving, origin: UUID?) {
+        var request: PhonePins.Request?
+        macToday.change {
+            request = $0.leaving(leaving, sendsAll: settings.value.sendsTabsToMac, origin: origin, isMacTab: spaceTabs.isMacTab(leaving.tab),
+                                 macSpaces: SyncedSidebar.macSpaceIDs, search: settings.value.search, now: Date())
+        }
+        if let request { SyncedSidebar.send(request) }
+    }
+
+    /// The tab on screen, as the app goes to the background.
+    @objc func leaveForBackground() {
+        if let page = shownPage, let tab = store.tabs.first(where: { $0.id == page.tabID }) { leave(tab) }
     }
 
     func webPage(_ page: WebPage, didDragBy drag: CGFloat) {

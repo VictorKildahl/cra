@@ -87,6 +87,8 @@ enum LaunchOptions {
     static var openURL: String? { LaunchOptions.value("CraOpenURL") }
     static var typedText: String? { LaunchOptions.value("CraType") }
     static var skipsSearch: Bool { LaunchOptions.value("CraSearch") == "NO" }
+    /// `-CraOpenTo spaces` (or `search`): App Settings ▸ Open To for this launch, for a test.
+    static var opensTo: MobileOpenTo? { LaunchOptions.value("CraOpenTo").flatMap(MobileOpenTo.init(rawValue:)) }
     static var fakeModel: Bool { fakeModelMode != nil }
     /// `-CraFakeModel YES` answers from the page's own sentences; `REFUSES` refuses Summarize's typed
     /// answer and writes the plain one (#1294); `DECLINES` refuses both.
