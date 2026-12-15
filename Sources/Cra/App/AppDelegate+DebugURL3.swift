@@ -169,6 +169,14 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
+        // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
+        if dict["littleEdge"] != nil {
+            guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let top = NSScreen.screens.first?.frame.maxY
+            else { CraLog.note("little edge point: none"); return true }
+            CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            return true
+        }
         if dict["littleClose"] != nil {
             guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let button = w.standardWindowButton(.closeButton),
                   let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little close point: none"); return true }
@@ -395,6 +403,18 @@ extension AppDelegate {
         // a Little Window is used on another desktop); a test copy can't switch Spaces.
         if let off = dict["mainOtherSpace"] {
             main.debugOffActiveSpace = off == "1"
+            return true
+        }
+        // littleKeys=<label> (#1698): what in the newest Little Window takes typed keys (⌘C) once it is key, whether or
+        // not Cra is in front: "page" when it is the page's own view, else its class; whether the window is key, and its
+        // width (a resize by its edge).
+        if let label = dict["littleKeys"] {
+            guard let little = littleWindows.last(where: { !$0.isPeek }), let w = little.window else {
+                CraLog.note("little keys \(label): no little window"); return true
+            }
+            let render = little.browser.flatMap { EmbeddedPages.renderView(in: $0.containerView) }
+            let to = w.firstResponder.map { $0 === render ? "page" : NSStringFromClass(type(of: $0)) } ?? "nothing"
+            CraLog.note("little keys \(label): to \(to) key=\(w.isKeyWindow ? 1 : 0) width=\(Int(w.frame.width))")
             return true
         }
         if let label = dict["littleFocus"] {
