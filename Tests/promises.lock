@@ -3665,6 +3665,7 @@
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
 #1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
+#1742  Tests/Scenarios/toolbar-site-controls-glyph.scenario  7d4ce4b26931
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

@@ -389,6 +389,13 @@ final class PaneToolbarView: NSView {
         }.joined(separator: " ")
     }
 
+    /// Scenarios (#1742): the site controls button's glyph and size, "cra.siteControls 18x18", "-" while it isn't shown.
+    var debugSiteControlsGlyph: String {
+        guard rightItems.contains(where: { if case .extensions = $0 { return true } else { return false } }),
+              let b = buttons["extensions"], !b.isHidden else { return "-" }
+        return b.debugGlyph
+    }
+
     /// Scenarios (#694): "hover=black 5% url=black 5%", the fills under the pointer on this bar.
     var debugHover: String {
         func name(_ c: NSColor) -> String {
@@ -646,7 +653,9 @@ final class PaneToolbarView: NSView {
                     bar.actions.showDeveloperExtensions(bar.paneTabID, bar.buttonFrameOnScreen("extensions"))
                 }
             case .extensions:
-                return glyph("extensions", "slider.horizontal.2.square", help: "Extensions", width: rightBox, iconSize: 16) {
+                // Arc's squircle site controls glyph, the one the sidebar's address field draws (CraCore SiteControlsGlyph, #1742).
+                return glyph("extensions", SidebarSymbols.siteControls, help: "Extensions", width: rightBox,
+                             iconSize: CGFloat(SiteControlsGlyph.box)) {
                     if let pane = $0.paneTabID { $0.actions.paneExtensionsMenu(pane) } else { $0.actions.showExtensionsMenu() }
                 }
             case .addSplit:
@@ -1032,6 +1041,11 @@ final class ToolbarGlyphButton: NSView {
     private var shown: (String?, NSImage?, CGFloat, NSColor, Bool, NSFont.Weight)?
     /// The symbol it shows, for scenarios.
     var debugSymbol: String { shown?.0 ?? "-" }
+    /// Scenarios (#1742): "<symbol> <w>x<h>", the glyph and the size of the image it draws.
+    var debugGlyph: String {
+        let size = imageView.image?.size ?? .zero
+        return "\(debugSymbol) \(Int(size.width))x\(Int(size.height))"
+    }
     /// Scenarios: whether a click does something (a dimmed button's doesn't).
     var debugEnabled: Bool { enabled }
     private var hover = NSColor.white.withAlphaComponent(0.1)

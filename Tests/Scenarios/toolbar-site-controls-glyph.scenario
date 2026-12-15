@@ -1,0 +1,15 @@
+# promise: #1742
+# The toolbar's site controls button draws Arc's glyph too, the same one the sidebar's address field draws (#1742):
+# an 18 pt squircle with two ring-knobbed sliders, CraCore SiteControlsGlyph (SiteControlsGlyphTests). The toolbar
+# drew SF's slider.horizontal.2.square at 16 pt.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=toolbarglyph
+expect-log GET /page.html\?n=toolbarglyph
+wait 2
+cra://debug?toolbarItems=glyph
+expect-log toolbar items glyph: .*siteControls
+cra://debug?toolbarSiteControls=glyph
+expect-log toolbar site controls glyph: cra\.siteControls 18x18$
+reject-log fault:
