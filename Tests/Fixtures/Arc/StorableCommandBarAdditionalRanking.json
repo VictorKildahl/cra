@@ -1,0 +1,22 @@
+{
+ "version": 1,
+ "dataByProfile": [
+  {"default": true},
+  {
+   "queriesToSelectedArchetype": {
+    "ma": {"selectedAt": 815184000, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.com/mail", "title": "Mail"}}}},
+    "cal": {"selectedAt": 815184060, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumNavigateWhatYouTyped", "url": "https://example.com/calendar", "title": "Calendar"}}}},
+    "blog": {"selectedAt": 815184120, "archetype": {"type": "tab", "associatedValues": {"associatedValue0": {"tabID": "B0000000-0000-4000-8000-000000000001", "url": "https://example.com/blog", "title": "My blog"}}}},
+    "news": {"selectedAt": 815184180, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.com/news", "title": "News"}}}},
+    "weather": {"selectedAt": 815184240, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumSearchWhatYouTyped", "url": "https://search.example.com/?q=weather", "title": "weather"}}}}
+   }
+  },
+  {"custom": {"_0": {"directoryBasename": "Profile 2", "machineID": "fixture-machine"}}},
+  {
+   "queriesToSelectedArchetype": {
+    "docs": {"selectedAt": 815184300, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.com/docs", "title": "Docs"}}}},
+    "tr": {"selectedAt": 815184360, "archetype": {"type": "tab", "associatedValues": {"associatedValue0": {"tabID": "B0000000-0000-4000-8000-000000000002", "url": "https://example.com/tracker", "title": "Tracker"}}}}
+   }
+  }
+ ]
+}

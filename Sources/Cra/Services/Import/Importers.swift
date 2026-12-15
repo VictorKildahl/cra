@@ -129,6 +129,9 @@ struct ImportPlan {
     var skipped: [ImportSkip] = []
     /// Archived tabs the importer left out, listed when the archive comes over.
     var archiveSkipped: [ImportSkip] = []
+    /// Arc's ⌘T memory, what was picked for each text typed in its bar (#1726). No tile: like the typed addresses
+    /// (#809), it comes with the import, and the log says how many.
+    var commandBarPicks: [ImportedCommandBarPicks.Pick] = []
 
     var tabCount: Int {
         func count(_ items: [ImportedItem]) -> Int { items.reduce(0) { $0 + ($1.isFolder ? count($1.children) : 1) } }
@@ -258,14 +261,17 @@ enum ArcImporter {
         return plan
     }
 
-    /// The plan from a StorableSidebar.json's contents and a StorableArchiveItems.json's (favicons
-    /// and profiles still come from `supportDir`).
+    /// The plan from a StorableSidebar.json's contents, a StorableArchiveItems.json's and a
+    /// StorableCommandBarAdditionalRanking.json's (favicons and profiles still come from `supportDir`).
     static func plan(sidebar data: Data,
-                     archive: Data? = try? Data(contentsOf: supportDir.appendingPathComponent("StorableArchiveItems.json"))) throws -> ImportPlan {
+                     archive: Data? = try? Data(contentsOf: supportDir.appendingPathComponent("StorableArchiveItems.json")),
+                     ranking: Data? = try? Data(contentsOf: supportDir.appendingPathComponent("StorableCommandBarAdditionalRanking.json"))) throws -> ImportPlan {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sidebar = root["sidebar"] as? [String: Any],
               let containers = sidebar["containers"] as? [[String: Any]] else { throw ImportError.unreadable("Arc's sidebar") }
         var plan = ImportPlan(source: "Arc")
+        // ⌘T's picks (#1726), whatever the sidebar holds; a file that is missing or damaged brings none.
+        plan.commandBarPicks = ranking.map(ImportedCommandBarPicks.picks(fromArcRanking:)) ?? []
         // A file can hold an older spaces container ahead of the real one, one untitled space with an
         // empty Today (#749): take the one holding the most items, the first of equals.
         guard let main = containers.filter({ $0["spaces"] != nil })
@@ -841,6 +847,9 @@ extension SidebarStore {
             prefs.siteProfiles.adopt(Dictionary(plan.settings.siteProfiles.compactMap { pick in profile(folder: pick.folder).map { (pick.site, $0) } },
                                                 uniquingKeysWith: { a, _ in a }))
         }
+        // Arc's ⌘T memory (#1726) joins what Cra's bar learned; importing again adds nothing.
+        let picks = adoptCommandBarPicks(plan.commandBarPicks)
+        if picks > 0 { CraLog.note("import: \(picks) command bar picks") }
         touchAfterImport()
         return result
     }

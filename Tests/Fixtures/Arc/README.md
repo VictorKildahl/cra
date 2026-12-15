@@ -15,6 +15,9 @@ Profile 2, other.example.com on a Profile 9 no space is on).
 User Data/Default/History is a Chromium History with only the `urls` columns the import reads:
 example.com/ typed 12 times, the Today tab example.com/today/1 once and today/2 visited but never
 typed, so ⌘T completes "example" to example.com after an import (#809).
+StorableCommandBarAdditionalRanking.json is Arc's ⌘T memory in both profiles (#1726): the pages
+picked for "ma", "cal", "news" and "docs", the open tabs picked for "blog" and "tr", and a
+search for "weather", which an import leaves out.
 SidebarItemsFaviconCache holds an icon each for the pinned folder's two tabs (orange for
 home-p1, blue for home-p2), named md5(item id) as Arc names them: two tabs on one host with
 different icons (#673). ArchiveItemsFaviconCache holds a green icon for the archived tab a1,
