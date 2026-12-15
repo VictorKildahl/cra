@@ -444,8 +444,100 @@ enum ExtensionStoreMigrationTests {
         }
     }
 
+    /// A tab container's folder (one for every space) has the profiles' Web Store extensions, switched as there and using
+    /// a profile's data, and loses one no profile has any more that Cra put there (Macstein23, Discord 15 Dec 2026:
+    /// 1Password in a container).
+    static func containerExtensions() throws {
+        let box = TabContainer.starters()[1].directoryName  // Work
+        let boxPath = { AppPaths.chromiumCache.appendingPathComponent(box, isDirectory: true).path }
+        func liveIDs(_ key: String) -> Set<String> {
+            let json = CraCEFRuntime.settingsByProfile[key] ?? "{}"
+            return Set(((try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]).keys)
+        }
+        try run("container-gets-its-profiles-extensions") { install in
+            try FileManager.default.removeItem(at: install.copy)
+            try install.installStoreCopy()
+            try install.liveSettings(install.settings())
+            // The container's folder has loaded (a Work tab in Default), with one extension added there by hand.
+            try FileManager.default.createDirectory(atPath: boxPath(), withIntermediateDirectories: true)
+            try install.liveSettings(["own": ["location": 1, "from_webstore": true, "path": "own/1.0_0"]], profile: box)
+            CraCEFRuntime.managed = [:]
+            CraCEFRuntime.installs = []
+            CraCEFRuntime.storage = [:]
+            CraCEFRuntime.switched = []
+            ExtensionStore.profileFoldersSource = { ["Default", box] }
+            let store = ExtensionStore()
+            store.reload()
+            check(CraCEFRuntime.installs.map(\.id) == [install.id] && CraCEFRuntime.installs.map(\.profile) == [boxPath()],
+                  "the container's folder gets Default's store install")
+            check(CraCEFRuntime.managed[box] == [install.id], "Chrome keeps it in the container's folder")
+            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == "Default"
+                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
+                  "the container's folder uses Default's data, so it is signed in there")
+
+            // The store installed it there; turned off in Default: off in the container.
+            var both = install.settings()
+            both["own"] = ["location": 1, "from_webstore": true, "path": "own/1.0_0"]
+            try install.liveSettings(both, profile: box)
+            var off = install.settings()
+            off[install.id] = ["location": 1, "from_webstore": true, "path": install.relativePath, "disable_reasons": [1]]
+            try install.liveSettings(off)
+            store.reload()
+            check(CraCEFRuntime.switched.contains { $0.id == install.id && !$0.on && $0.profile == boxPath() },
+                  "turned off in Default: off in its container")
+            check(ExtensionStore.loadContainerRecord().installed == [box: [install.id]], "Cra notes what it put in the container")
+
+            // Removed from Default: it leaves the container; the one added there stays.
+            try install.liveSettings([:])
+            store.reload()
+            check(!liveIDs(boxPath()).contains(install.id), "removed from Default: removed from its container")
+            check(liveIDs(boxPath()).contains("own"), "an extension added in the container stays")
+            check(CraCEFRuntime.managed[box] == nil, "Chrome lets go of it there")
+            check(ExtensionStore.loadContainerRecord().isEmpty, "nothing owed: no record")
+        }
+
+        // Another profile's extension: the container has it in every space, with that profile's data, until Default has it too.
+        try run("container-gets-another-profiles-extensions") { install in
+            try FileManager.default.removeItem(at: install.copy)
+            let hobbies = "Profile 1"
+            let hobbiesDir = AppPaths.chromiumCache.appendingPathComponent(hobbies, isDirectory: true)
+            let inHobbies = hobbiesDir.appendingPathComponent("Extensions/\(install.id)/1.0_0", isDirectory: true)
+            try FileManager.default.createDirectory(at: inHobbies.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: fixture, to: inHobbies)
+            try FileManager.default.createDirectory(atPath: boxPath(), withIntermediateDirectories: true)
+            try install.liveSettings([:])
+            try install.liveSettings(install.settings(), profile: hobbies)
+            try install.liveSettings([:], profile: box)
+            CraCEFRuntime.managed = [:]
+            CraCEFRuntime.installs = []
+            CraCEFRuntime.storage = [:]
+            ExtensionStore.profileFoldersSource = { ["Default", hobbies, box] }
+            let store = ExtensionStore()
+            store.reload()
+            check(CraCEFRuntime.installs.map(\.id) == [install.id] && CraCEFRuntime.installs.map(\.profile) == [boxPath()],
+                  "the container's folder gets Hobbies' store install, though Default lacks it")
+            check(CraCEFRuntime.managed[box] == [install.id], "Chrome keeps Hobbies' extension in the container")
+            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == hobbies
+                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, hobbies].sorted(),
+                  "the container uses Hobbies' data for it")
+            // Default installs it too, apart: Default's account in the container.
+            try install.installStoreCopy()
+            try install.liveSettings(install.settings())
+            try install.liveSettings(install.settings(), profile: box)
+            store.reload()
+            check((CraCEFRuntime.storage[install.id]?["home"] as? String) == "Default"
+                  && (CraCEFRuntime.storage[install.id]?["profiles"] as? [String]) == [box, "Default"].sorted(),
+                  "in both profiles: the container uses Default's data")
+            // Gone from Default, still in Hobbies: it stays in the container.
+            try install.liveSettings([:])
+            store.reload()
+            check(liveIDs(boxPath()).contains(install.id), "still in Hobbies: still in the container")
+        }
+    }
+
     static func main() throws {
         try sharedExtensions()
+        try containerExtensions()
         try removedCopiesStayRemoved()
         try removedCopyWithEmptyEntry()
         try pinnedComeOnlyFromAnImportedBrowser()

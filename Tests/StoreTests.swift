@@ -198,6 +198,7 @@ enum StoreTests {
             { reopenAndUndoBringBackACommandClickGroupThatWentWithItsTab() },
             { duplicateFavoritesAndSplits() },
             { tabContainersFollowTheirTabs() },
+            { tabContainersShareTheirLoginsAcrossSpaces() },
             { optionDragCopiesTab() },
             { windowsShareTheSidebar() },
             { clearTodayArchivesInOnePass() },
@@ -6691,6 +6692,32 @@ enum StoreTests {
         let emptied = (try? JSONEncoder().encode(store.document)).flatMap { try? JSONDecoder().decode(SidebarDocument.self, from: $0) }
         expect(emptied?.tabContainers == [] && TabContainerRule.shown(saved: emptied?.tabContainers).isEmpty,
                "with every container removed the list stays empty after a relaunch; the starters don't come back")
+    }
+
+    // promise: #1535
+    /// A container is one Chromium folder for every space, whatever the space's profile, so its logins are the same in
+    /// each (Victor, 15 Dec 2026, after Macstein23's 1Password ask on Discord: the container gets the profiles'
+    /// extensions in that one folder). Removing the container deletes it.
+    @MainActor
+    private static func tabContainersShareTheirLoginsAcrossSpaces() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let hobbies = store.createProfile(name: "Hobbies")
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(hobbies.id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        let here = store.createTab(url: "https://mail.example.com/", in: home)
+        let there = store.createTab(url: "https://mail.example.com/", in: side)
+        store.setContainer(work.id, forTabs: [here.id, there.id])
+        let path = AppPaths.chromiumCache.appendingPathComponent(work.directoryName, isDirectory: true).path
+        expect(store.profilePath(item: here.id) == path && store.profilePath(item: there.id) == path,
+               "Work in a Default space and in a Hobbies space: the same folder, so the same logins")
+        expect(store.chromiumFolders.filter(ChromiumProfileFolder.isContainer).contains(work.directoryName)
+               && store.chromiumFolders.filter { $0.hasPrefix(work.directoryName) }.count == 1,
+               "the settings Cra keeps in each folder (and the containers' extensions) reach its one folder")
+        store.removeContainer(work.id)
+        expect(Set(JSONStore<[String]>("deleted-profiles.json").load(or: { [] })).contains(work.directoryName),
+               "removing a container deletes its folder")
     }
 
     // promise: #600

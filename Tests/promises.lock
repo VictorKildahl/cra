@@ -3366,6 +3366,13 @@
 #1531  Packages/CraCore/Tests/CraCoreTests/ToastTonesTests.swift::theDefaultLightThemesToastIsStrongLilac  567fa3d31275
 #1531  Tests/ShinyToastTests.swift::aDarkGreyThemesToastIsArcs  7c9c99c3ff94
 #1533  Tests/Scenarios/restored-tab-loads-fresh.scenario  65a7c52a8f30
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::aContainerFollowsTheProfilesExtensionsAndKeepsItsOwn  118c8e1d26da
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::aContainerGetsEveryProfilesExtensionsOffOnlyWhereAllHaveItOff  0a9163234d38
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::aContainerIsOneFolderForEverySpace  3e3c36c9a754
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::aContainersExtensionsUseAProfilesData  0cfa62d22830
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::anUnpackedExtensionOfSomeProfilesLoadsInTheContainers  34bb336e7486
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::chromeKeepsAContainersExtensionsInstalledThere  d7449e5e9611
+#1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::theRecordReadsWhatItWrites  35d45c6caa67
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aContainersDataClearsWithoutRemovingIt  ccd19f891b6a
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabAnExtensionOpensFromAContainerStaysInIt  f13d6599d736
@@ -3380,11 +3387,13 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
 #1535  Tests/Scenarios/tab-container-clear-data.scenario  d13a72116771
 #1535  Tests/Scenarios/tab-container-clear-site.scenario  1ba539bcdc08
+#1535  Tests/Scenarios/tab-container-extension-data.scenario  3edf223cba48
 #1535  Tests/Scenarios/tab-container-extension-tab.scenario  2cf48cee162c
 #1535  Tests/Scenarios/tab-container-space-extension-tab.scenario  736e619d1dbf
 #1535  Tests/Scenarios/tab-containers-on-by-default.scenario  01c874715ed1
 #1535  Tests/Scenarios/tab-containers.scenario  23b5c8fa2e77
 #1535  Tests/StoreTests.swift::tabContainersFollowTheirTabs  d0367c4d0493
+#1535  Tests/StoreTests.swift::tabContainersShareTheirLoginsAcrossSpaces  026d603a8bce
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd

@@ -30,8 +30,10 @@ public struct ExtensionProfiles: Codable, Equatable, Sendable {
 
     /// --cra-load-extension-profiles for the --load-extension `folders` in that order: each one's
     /// profiles joined by "|", "*" for every profile. nil when every folder loads everywhere.
-    public func commandLineValue(forFolders names: [String]) -> String? {
-        let values = names.map { name in folders[name].map { $0.sorted().joined(separator: "|") } ?? "*" }
+    /// `containers`: tab containers' folders, which load a folder any profile loads (a container is one folder for every
+    /// space, whatever its profile).
+    public func commandLineValue(forFolders names: [String], containers: [String] = []) -> String? {
+        let values = names.map { name in folders[name].map { list in Array(Set(list.isEmpty ? [] : list + containers)).sorted().joined(separator: "|") } ?? "*" }
         return values.allSatisfy { $0 == "*" } ? nil : values.joined(separator: ",")
     }
 

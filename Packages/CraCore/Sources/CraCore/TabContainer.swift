@@ -15,7 +15,8 @@ public struct TabContainer: Identifiable, Codable, Equatable, Sendable {
         self.color = color
     }
 
-    /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles.
+    /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles: one for every space, so
+    /// its logins are the same in each, whatever the space's profile (Victor, 15 Dec 2026).
     public var directoryName: String { "Container \(id.uuidString)" }
 
     /// The containers Cra starts with, as Firefox and Ardia do: on by default (Victor, 14 Dec 2026). Their ids are fixed,
@@ -63,6 +64,11 @@ public enum ChromiumProfileFolder {
 
     /// Whether `name` is a folder Cra deletes once its profile or container is deleted (never Default).
     public static func removable(_ name: String) -> Bool { name.hasPrefix("Profile ") || name.hasPrefix("Container ") }
+
+    /// Whether `name` is a tab container's folder (TabContainer.directoryName), not a profile's.
+    public static func isContainer(_ name: String) -> Bool {
+        name.hasPrefix("Container ") && UUID(uuidString: String(name.dropFirst("Container ".count))) != nil
+    }
 }
 
 /// Which container a tab's pages load in (#1535).

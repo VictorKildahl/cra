@@ -4657,6 +4657,20 @@ enum BrowserManagerLifecycleTests {
                "a loaded page lets its profile's imported Web Store copies install from the store (#203)")
         expect(ExtensionStore.shared.sharedProfiles == ["Default"],
                "and brings its profile's shared extensions up to date: one a profile lacks is installed as it loads (#595)")
+        // A container tab's page (#1535): its container's one folder gets the profiles' extensions (Macstein23, Discord 15 Dec
+        // 2026: 1Password in a container), and the profile's own steps are left to the profile's tabs.
+        let work = TabContainer(name: "Work", color: .orange)
+        let boxed = store.createTab(url: url).id
+        store.itemContainers[boxed] = work
+        let inBox = manager.ensureRuntime(for: boxed)!
+        ExtensionStore.shared.webStoreProfiles = []
+        ExtensionStore.shared.sharedProfiles = []
+        manager.browser(inBox.browser, didFinishLoadingURL: url, title: "Options", statusCode: 200)
+        expect(ExtensionStore.shared.containerFolders == [work.directoryName],
+               "a container tab's loaded page brings the container's folder the profiles' extensions")
+        expect(ExtensionStore.shared.webStoreProfiles.isEmpty && ExtensionStore.shared.sharedProfiles.isEmpty,
+               "and leaves the profile's imported copies and shared extensions to the profile's own tabs")
+        store.itemContainers = [:]
         manager.browser(rt.browser, didFailLoadingURL: url, errorCode: -20)
         clock.advance(by: 0.25)
         expect(rt.browser.loads.count == ExtensionPageRetry.attempts + 1, "a page that loaded starts counting again")

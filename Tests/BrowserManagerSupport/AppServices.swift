@@ -133,8 +133,10 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
     }
     func profileDirectoryName(item: UUID) -> String { "Default" }
     func profileID(item: UUID) -> UUID? { nil }
-    /// A tab's container (#1535): the harness's tabs are in none, so Delete browsing data clears Cra's history as before.
-    func container(ofItem id: UUID) -> TabContainer? { nil }
+    /// A tab's container (#1535): the harness's tabs are in none unless a case puts one in, so Delete browsing data
+    /// clears Cra's history as before.
+    var itemContainers: [UUID: TabContainer] = [:]
+    func container(ofItem id: UUID) -> TabContainer? { itemContainers[id] }
     var itemSpaces: [UUID: UUID] = [:]
     /// Favorites every space shares (#154): as SidebarStore's, one is in the window's space.
     var sharedFavoriteItems: Set<UUID> = []
@@ -275,6 +277,9 @@ typealias AppSettings = SidebarStore.Settings
     /// The profiles a loaded page brought its shared extensions up to date in (discussion #595), in order.
     var sharedProfiles: [String] = []
     func reconcileShared(profile: String, using browser: CraBrowser? = nil) { sharedProfiles.append(profile) }
+    /// The container folders a loaded page brought the profiles' extensions to (#1535), in order.
+    var containerFolders: [String] = []
+    func reconcileContainer(_ folder: String, using browser: CraBrowser? = nil) { containerFolders.append(folder) }
 }
 enum BrowsingDataClear {
     enum Range { case allTime }
