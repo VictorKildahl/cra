@@ -2,6 +2,14 @@ import CraCore
 import Testing
 
 struct AppLinksTests {
+    @Test(arguments: [("ms-powerpoint", "pptx"), ("ms-word", "docx"), ("ms-excel", "xlsx")])
+    func sharePointOpenInApp(scheme: String, ext: String) {
+        let document = "https://tenant.sharepoint.com/sites/team/Shared%20Documents/A%20%26%20B/Q%2520.\(ext)?OR=a&CID=b%2Fc&CT=3"
+        let escaped = "\(scheme):ofe%7Cu%7C\(document)"
+        #expect(AppLinks.target("\(scheme):ofe|u|\(document)")?.absoluteString == escaped)
+        #expect(AppLinks.target(escaped)?.absoluteString == escaped)
+    }
+
     @Test(arguments: [
         // Spotify's "Open in Desktop app" (GitHub #207) and other apps' links.
         ("spotify:album:06CjF89lLSSiVWXujVVtQs", AppLinks.Kind.asksFirst),
