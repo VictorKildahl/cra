@@ -46,6 +46,10 @@ final class PaneToolbarView: NSView {
         var fill = NSColor.clear
         /// The page's site refreshes ignoring the cache: ↻ has its second head (#942).
         var reloadIgnoresCache = false
+        /// The page's site is in Developer Mode, even in a split pane whose bar stays the plain one: ↻ never turns into ✕.
+        var developerMode = false
+        /// What ↻ shows while the page loads (RefreshButton, #1733): ✕ only half a second into a load.
+        var refreshGlyph = RefreshButton.Glyph.reload
         var fg = NSColor.labelColor
         var fgDim = NSColor.secondaryLabelColor
         var placeholder = NSColor.tertiaryLabelColor
@@ -194,13 +198,34 @@ final class PaneToolbarView: NSView {
 
     private func sync() {
         syncQueued = false
-        let m = withObservationTracking { build() } onChange: { [weak self] in
+        var m = withObservationTracking { build() } onChange: { [weak self] in
             Task { @MainActor in self?.scheduleSync() }
         }
+        let refresh = refreshTracker.update(key: m.tabID?.uuidString ?? "", isLoading: m.isLoading,
+                                            ignoresCache: m.reloadIgnoresCache, developerMode: m.developerMode, now: Date())
+        m.refreshGlyph = refresh.glyph
+        recheckRefresh(after: refresh.recheck)
         guard m != model else { return }
         let old = model
         model = m
         apply(old: old)
+        if let spin = refresh.spin { buttons["reload"]?.spin(spin) }
+    }
+
+    private var refreshTracker = RefreshButton.Tracker()
+    private var refreshRecheck: DispatchWorkItem?
+
+    /// Builds the bar again when ↻ is due to turn into ✕ (RefreshButton.stopDelay).
+    private func recheckRefresh(after delay: TimeInterval?) {
+        refreshRecheck?.cancel()
+        refreshRecheck = nil
+        guard let delay else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.refreshRecheck = nil
+            self?.sync()
+        }
+        refreshRecheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     private func build() -> Model {
@@ -223,6 +248,7 @@ final class PaneToolbarView: NSView {
             m.tabID = item.id
             m.kind = !m.inSplit && store.settings.isDeveloperMode(url: t.url) ? .developer : .normal
             m.reloadIgnoresCache = store.settings.refreshesIgnoringCache(url: t.url)
+            m.developerMode = store.settings.isDeveloperMode(url: t.url)
             m.url = t.url
             let human = SuggestionEngine.humanURL(t.url)
             // The host as people read it: Cyrillic, not Punycode (IDNDisplay, #1148).
@@ -372,6 +398,10 @@ final class PaneToolbarView: NSView {
     func debugDeveloperBar() -> String { urlButton.debugDeveloperBar() }
 
     /// Scenarios (#944): the symbol on the bar's extensions button, and that button pressed.
+    /// For scenarios (#1733): the ↻ glyph, "double-headed" for Refresh (Ignore Cache).
+    var debugReloadSymbol: String {
+        buttons["reload"].map { $0.debugSymbol == SidebarSymbols.ignoreCacheReload ? "double-headed" : $0.debugSymbol } ?? "none"
+    }
     var debugExtensionsSymbol: String { buttons["extensions"]?.debugSymbol ?? "none" }
     /// The pinned extensions' buttons on this bar, "<id>=on" or "=off" (dimmed), in order; on a WebKit page only those
     /// with a popup are on (ExtensionLaunch.runsOnWebKitPage).
@@ -500,7 +530,8 @@ final class PaneToolbarView: NSView {
                 return glyph("forward", "arrow.right", help: wide ? "" : "Go Forward (⌘])", enabled: enabled, width: 37, iconSize: navSize,
                              weight: navWeight, history: wide ? nil : .forward) { if !wide { $0.navigate("goForward") } }
             case .reload(let loading, let enabled):
-                let b = glyph("reload", loading ? "xmark" : m.reloadIgnoresCache ? SidebarSymbols.ignoreCacheReload : "arrow.clockwise",
+                // ✕ only half a second into a load, and never in Developer Mode or with Refresh (Ignore Cache) (#1733).
+                let b = glyph("reload", SidebarSymbols.refresh(loading ? m.refreshGlyph : m.reloadIgnoresCache ? .ignoreCacheReload : .reload),
                               help: enabled ? (m.reloadIgnoresCache ? "Refresh (Ignore Cache) (⌘R)" : "Refresh (⌘R)") : "", enabled: enabled, width: 37,
                               iconSize: navSize, weight: navWeight, animated: enabled) { if !wide { $0.navigate("reload") } }
                 // A right-click (or ⌃-click) shows the reload menu: Force Refresh, Clear Cookies, Clear Cache and the
@@ -1023,6 +1054,9 @@ final class ToolbarGlyphButton: NSView {
         action()
         return true
     }
+
+    /// The double-headed ↻'s turn at either end of a load (#1733).
+    func spin(_ direction: RefreshButton.Spin) { imageView.spin(direction) }
 
     /// `animated` swaps another symbol in the way Arc swaps refresh and stop.
     func configure(symbol: String?, image: NSImage?, help: String, enabled: Bool, width: CGFloat, iconSize: CGFloat,

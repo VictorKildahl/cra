@@ -72,6 +72,15 @@ enum SidebarSymbols {
         name == "magnifyingglass" ? ArcGlassImage.image(size: size) : image(name, size: size, weight: .medium)
     }
 
+    /// The symbol for what a refresh button shows (RefreshButton.Glyph, #1733).
+    static func refresh(_ glyph: RefreshButton.Glyph) -> String {
+        switch glyph {
+        case .reload: "arrow.clockwise"
+        case .ignoreCacheReload: ignoreCacheReload
+        case .stop: "xmark"
+        }
+    }
+
     /// Arc's double-headed ↻ (icon-browser-navigation-force-reload, #942, #1733): a circle open from its right to its top,
     /// whose line runs on from the top into a head, and a second head on its own just ahead of that one, with no line
     /// between them. Stroked from Arc's 20 pt vector, its points as offsets from the circle's centre (y up), and sized
@@ -228,6 +237,29 @@ extension NSImageView {
         CATransaction.commit()
     }
 
+    /// The double-headed ↻'s full turn when a load starts (clockwise) or ends (anticlockwise), on Arc's spring
+    /// (RefreshButton.spinTurns, #1733), about the arrow's circle as pressTurn turns it.
+    func spin(_ direction: RefreshButton.Spin) {
+        guard let layer, window != nil else { return }
+        let flipped = layer.contentsAreFlipped()
+        var c = Self.centre(of: layer)
+        c.y += (flipped ? 1 : -1) * (image?.size.height ?? 0) / 16
+        let sign: CGFloat = (direction == .clockwise) == flipped ? 1 : -1
+        func turned(_ turns: Double) -> CATransform3D {
+            var t = CATransform3DMakeTranslation(c.x, c.y, 0)
+            t = CATransform3DRotate(t, sign * CGFloat(turns) * 2 * .pi, 0, 0, 1)
+            return CATransform3DTranslate(t, -c.x, -c.y, 0)
+        }
+        let steps = 60
+        let d = RefreshButton.spinDuration
+        let anim = CAKeyframeAnimation(keyPath: "transform")
+        anim.values = (0...steps).map { NSValue(caTransform3D: turned(RefreshButton.spinTurns(at: d * Double($0) / Double(steps)) - 1)) }
+        anim.isAdditive = true
+        anim.duration = d
+        anim.calculationMode = .linear
+        layer.add(anim, forKey: "spin")
+    }
+
     /// The layer's centre relative to its anchor: AppKit keeps a view layer's anchor where it likes.
     private static func centre(of layer: CALayer) -> CGPoint {
         CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
@@ -355,6 +387,9 @@ final class SidebarGlyphButton: NSView {
         shownSymbol = symbol
         turnsOnPress = animated && symbol == "arrow.clockwise"
     }
+
+    /// The double-headed ↻'s turn at either end of a load (#1733).
+    func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }
 
     /// Arc's link → checkmark → link after a click on Copy Link (GitHub #361).
     func playCopyCheck(glyphSize: CGFloat) { glyph.playCopyCheck(glyphSize: glyphSize) }

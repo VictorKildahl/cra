@@ -47,6 +47,8 @@ final class SidebarView: NSView {
     /// Whether Developer Mode's ⌄ stands after ↻ (#942, #1544).
     var debugDevChevron: Bool { topBar.debugDevChevron }
     var debugDevHeader: String { topBar.debugDevHeader }
+    /// For scenarios (#1733): the header's ↻ turns so far.
+    var debugRefreshSpins: [String] { topBar.debugRefreshSpins }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
@@ -775,7 +777,24 @@ final class SidebarTopBarView: NSView {
         let hover = (chevron as? DevMenuChevron)?.debugFilled == true ? 1 : 0
         return "width=\(Int(bounds.width)) boxes=\(boxes.joined(separator: " ")) chevronHover=\(hover)"
     }
+    private(set) var debugRefreshSpins: [String] = []
     private var lastReloadSymbol = ""
+    private var reloadTracker = RefreshButton.Tracker()
+    private var reloadRecheck: DispatchWorkItem?
+
+    /// Updates the header again when ↻ is due to turn into ✕ (RefreshButton.stopDelay).
+    private func recheckReload(after delay: TimeInterval?) {
+        reloadRecheck?.cancel()
+        reloadRecheck = nil
+        guard let delay else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.reloadRecheck = nil
+            self.sync()
+        }
+        reloadRecheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
         hoverHeader = on
@@ -921,8 +940,14 @@ final class SidebarTopBarView: NSView {
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
         let canGoBack = peek?.canGoBack ?? ui.canGoBack, canGoForward = peek?.canGoForward ?? ui.canGoForward
         let ignoresCache = tab?.tab.map { store.settings.refreshesIgnoringCache(url: $0.url) } ?? false
-        let reloadSymbol = (peek?.isLoading ?? ui.isLoading) ? "xmark" : ignoresCache ? SidebarSymbols.ignoreCacheReload : "arrow.clockwise"
+        // Arc keeps ↻ for the first half second of a load, and never shows ✕ in Developer Mode or with Refresh (Ignore
+        // Cache), whose double-headed ↻ spins at each end of the load instead (#1733).
+        let refresh = reloadTracker.update(key: (tab?.id.uuidString ?? "") + (peek == nil ? "" : " peek"),
+                                           isLoading: peek?.isLoading ?? ui.isLoading, ignoresCache: ignoresCache,
+                                           developerMode: devNav, now: Date())
+        let reloadSymbol = SidebarSymbols.refresh(refresh.glyph)
         lastReloadSymbol = reloadSymbol
+        recheckReload(after: refresh.recheck)
         fullscreen = ui.windowFullscreen
         // Arc 1.171: the header always carries the sidebar toggle; the toolbar has one only while the
         // sidebar is hidden (PaneToolbarView), so a floating sidebar shows both.
@@ -954,10 +979,12 @@ final class SidebarTopBarView: NSView {
             shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
+            if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         } else if compact {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
+            if let spin = refresh.spin { buttons["reload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {
             b.removeFromSuperview()

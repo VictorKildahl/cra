@@ -14,6 +14,16 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        // refreshButton=<label>: the sidebar header's ↻ and the toolbar's, and the turns the double-headed ↻ has made so
+        // far (#1733).
+        if let label = dict["refreshButton"] {
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            let spins = sidebar?.debugRefreshSpins ?? []
+            CraLog.note("refresh button \(label): sidebar=\(sidebar?.debugReloadGlyph ?? "-") toolbar=\(bar?.debugReloadSymbol ?? "-") "
+                + "spins=\(spins.isEmpty ? "none" : spins.joined(separator: ","))")
+            return true
+        }
         if let id = dict["extensionToolbarClick"], let w = main.window,
            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView,
            let frame = bar.extensionButtonFrameOnScreen(id) {
