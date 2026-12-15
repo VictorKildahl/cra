@@ -60,7 +60,7 @@ enum AppLinkPrompt {
     /// An address typed in a command bar and sent with Return (#604): another app's opens it here and
     /// needs no tab; the caller loads a page, searches an address no app opens, and drops a refused one.
     static func openTyped(_ url: String) -> AppLinks.Typed {
-        let target = AppLinks.target(url)
+        let target = SerializedURL.parse(url)
         let app = target.flatMap { application(toOpen: $0) }
         let typed = AppLinks.typed(url, hasApp: app != nil, appIsCra: app.map(isCra) ?? false)
         let scheme = url.prefix { $0 != ":" }.lowercased() + ":"
@@ -144,7 +144,7 @@ enum AppLinkPrompt {
         }
         let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
         let scheme = url.prefix { $0 != ":" }.lowercased() + ":"
-        guard kind != .refused, userGesture, let target = AppLinks.target(url) else {
+        guard kind != .refused, userGesture, let target = SerializedURL.parse(url) else {
             CraLog.note("page \(page) can't open \(scheme) \(kind == .refused ? "(refused)" : "(no click)")")
             return true
         }

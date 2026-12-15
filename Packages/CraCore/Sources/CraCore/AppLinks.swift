@@ -30,19 +30,6 @@ public enum AppLinks {
     /// Chrome's kAllowedSchemes.
     static let openedSchemes: Set<String> = ["mailto", "news", "snews"]
 
-    /// The URL used both to find the receiving app and to open it.
-    public static func target(_ address: String) -> URL? {
-        switch address.prefix(while: { $0 != ":" }).lowercased() {
-        case "ms-powerpoint", "ms-word", "ms-excel":
-            // With literal pipes in ofe|u|, URL(string:) escapes the entire path on macOS 27,
-            // turning SharePoint's https: into https%3A and %20 into %2520. Read the serialized
-            // bytes so Foundation escapes the pipes and preserves the embedded document URL.
-            return URL(dataRepresentation: Data(address.utf8), relativeTo: nil)
-        default:
-            return URL(string: address)
-        }
-    }
-
     /// Chrome's flood guard for a page's own redirect to another app (Slack's "Launching…" page
     /// after a sign-in, Spotify's "open in the app" on a first visit): a click asks every time;
     /// without one, a page asks once, then gets nothing until a page loads again (another page,
