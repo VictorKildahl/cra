@@ -74,6 +74,7 @@ extension MainWindowController {
         // then ⌘T or ⌘L): the panel goes.
         if !commandBarOnHome, homePage.searching { homePage.endSearch() }
         if commandBarOnHome, commandPanel?.isVisible == true { orderOutCommandPanel() }
+        if commandBarOnHome { homeSearchWaits = false }
         commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
             CommandBarDeveloperInput(glyphCenterX: $0.glyphCenterX - $0.bar.minX, textX: $0.textX - $0.bar.minX, glyph: $0.glyph,
                                      glyphTint: $0.tint, topRadius: $0.cardRadius, inputHeight: $0.bar.height, font: $0.font)

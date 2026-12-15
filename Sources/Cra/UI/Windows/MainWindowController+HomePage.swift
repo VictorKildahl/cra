@@ -131,11 +131,30 @@ extension MainWindowController {
             let key = "\(focusedSpaceID)|\(selectedTabID?.uuidString ?? "none")"
             page.appear(first: homeIntroSeen.insert(key).inserted)
         }
-        // The page takes the keys when nothing else has them, so typing starts a search.
-        if !wasShown, !commandBar.isOpen, let window, window.isKeyWindow,
-           window.firstResponder == nil || window.firstResponder === window {
-            window.makeFirstResponder(page)
+        // The page takes the keys when nothing else has them, so typing starts a search, and its search opens with the
+        // caret in the box once the window is in use (startHomeSearch).
+        if !wasShown {
+            homeSearchWaits = true
+            if !commandBar.isOpen, let window, window.isKeyWindow,
+               window.firstResponder == nil || window.firstResponder === window {
+                window.makeFirstResponder(page)
+            }
+            DispatchQueue.main.async { [weak self] in self?.startHomeSearch() }
         }
+    }
+
+    /// The page that just came in opens its search on the box, so the caret blinks where typing goes, as on ⌘N's New Tab
+    /// (Victor, 15 Dec 2026: "the cursor is in the input field, but the blinking cursor is not there"). Only in the window
+    /// in use, with nothing else holding its keys, and once per showing: Escape leaves the page at rest.
+    func startHomeSearch() {
+        guard homeSearchWaits else { return }
+        guard homeShown else { homeSearchWaits = false; return }
+        // Not in a window behind another app's: opening the search brings Cra forward. A background test instance has no key
+        // window and never comes forward.
+        guard !commandBar.isOpen, !homeTabBarPending, let window, window.isVisible, window.isKeyWindow || HitchMonitor.background,
+              keysAreFree(in: window) else { return }
+        homeSearchWaits = false
+        openHomeSearchFromPage()
     }
 
     /// The sites added to the row (HomeSites.row); worked out again when they change.

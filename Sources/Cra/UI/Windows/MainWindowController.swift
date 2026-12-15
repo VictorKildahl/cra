@@ -120,6 +120,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var afterHomeTabBar: (() -> Void)?
     /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
     var homeTabBarPending = false
+    /// The home page just came in (Cra's first window, a window whose last tab closed): its search opens on the box, caret
+    /// blinking, once the window is the one in use (startHomeSearch).
+    var homeSearchWaits = false
     /// The home page's extras as last gathered: the space and choices they were for (they gather again on a change).
     var homeExtrasKey = ""
     var commandBarClosingClick = DismissingClick()

@@ -1,0 +1,25 @@
+# With New tab opens ▸ Home Page, the window Cra opens with shows the page's search with its caret blinking in the box,
+# as ⌘N's New Tab does (Victor, 15 Dec 2026: "the cursor is in the input field, but the blinking cursor is not there").
+# The page held the keys, so typing started a search, but nothing was in the box to draw a caret. So does a window whose
+# last tab closed.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+cra://debug?windowSize=1280x800
+wait 3
+cra://debug?homePage=launch
+expect-log home page launch: shown=1 on=none .*bar=1 onBox=1 inPage=1
+cra://debug?commandPanelShown=launch
+expect-log command panel shown launch: visible=0 .*open=1 pageSearch=1
+cra://debug?homePageType=w
+wait 1
+cra://debug?homePage=typed
+expect-log home page typed: shown=1 on=none .*bar=1 onBox=1 inPage=1
+cra://dismiss
+wait 1
+cra://open?url=${PAGE}?n=one
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/closeTab
+wait 2
+cra://debug?homePage=closed
+expect-log home page closed: shown=1 on=none .*bar=1 onBox=1 inPage=1

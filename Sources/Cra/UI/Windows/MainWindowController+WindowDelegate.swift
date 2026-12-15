@@ -101,6 +101,8 @@ extension MainWindowController {
         // use, and an automatic Picture in Picture's video stays out.
         if !PictureInPictureChrome.shared.isInFrontForWindow { browsers.windowVisibilityChanged(covered: false) }
         reclaimPages()
+        // Cra's first window: its home page's search opens once the window is in use.
+        startHomeSearch()
     }
 
     func windowDidBecomeMain(_ notification: Notification) {
