@@ -229,9 +229,10 @@ if [ "${1:-}" = "all" ]; then
 fi
 
 # web-features: every scenario Tests/web-features.tsv names (docs/web-features.md), what scripts/release.sh runs on
-# a release's build. Those that run without the screen go CRA_LANES at a time (default 6; most of a scenario is waiting,
-# so 3 lanes took 552 s and 6 about half), at most three of them starting at once (CRA_LAUNCH_SLOTS), the screen ones
-# one by one after them (CRA_SCENARIO_SCREEN=1). build/scenarios/web-features.txt says how it went, with the engine.
+# a release's build. Those that may run beside others (runs_in_lane) go CRA_LANES at a time (default 6; most of a
+# scenario is waiting, so 3 lanes took 552 s and 6 about half), at most three of them starting at once
+# (CRA_LAUNCH_SLOTS); the screen ones (CRA_SCENARIO_SCREEN=1) and those that require alone, a fixed port or a snapshot
+# one by one after them, as in `all`. build/scenarios/web-features.txt says how it went, with the engine.
 if [ "${1:-}" = "web-features" ]; then
   names=$(python3 -I scripts/web-features.py --scenarios) || exit 2
   mkdir -p build/scenarios
@@ -239,7 +240,7 @@ if [ "${1:-}" = "web-features" ]; then
   RESULTS="$(mktemp /tmp/cra-web-features.XXXXXX)"
   quiet=() screen=()
   for n in $names; do
-    if grep -q '^requires screen' "Tests/Scenarios/$n.scenario"; then screen+=("$n"); else quiet+=("$n"); fi
+    if runs_in_lane "Tests/Scenarios/$n.scenario"; then quiet+=("$n"); else screen+=("$n"); fi
   done
   run_one() { "$1" "$2" > "build/scenarios/$2.out" 2>&1; echo "$2 $?" >> "$3"; }
   export -f run_one

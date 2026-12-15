@@ -61,8 +61,9 @@ installed web apps only, no UI).
 - **Nightly**: every scenario, these among them, the screen ones too.
 
 `scripts/scenario.sh web-features` runs the scenarios that need no screen six at a time (`CRA_LANES`), at most three
-of them starting at once (`CRA_LAUNCH_SLOTS`: more stall each other's start-up past its budget), then the screen ones
-one by one (`CRA_SCENARIO_SCREEN=1`); without it they're listed as skipped.
+of them starting at once (`CRA_LAUNCH_SLOTS`: more stall each other's start-up past its budget), then one by one the
+screen ones (`CRA_SCENARIO_SCREEN=1`; without it they're listed as skipped) and those that `requires alone`, serve a
+fixed port or compare a snapshot, as `scenario.sh all` does.
 `build/scenarios/web-features.txt` says how it went.
 
 ## Adding a feature or changing the seam
