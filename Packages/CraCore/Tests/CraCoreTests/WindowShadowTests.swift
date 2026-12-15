@@ -84,6 +84,18 @@ struct WindowShadowKindTests {
         #expect(WindowShadow.drawsShadow(macOSMajor: 26))
     }
 
+    /// #1688: a maximized window on macOS 27 showed a see-through band between its bottom edge and the shadow, wider
+    /// with Translucent sidebar on. That band was the drawn shadow's window (#1672). With the sidebar translucent or not,
+    /// a see-through window there casts the system's shadow, so no window of Cra's own stands under it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1688"))
+    func aMaximizedWindowOnMacOS27HasNoBandUnderIt() {
+        for seeThrough in [true, false] {
+            #expect(WindowShadow.kind(seeThrough: seeThrough, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
+            #expect(WindowShadow.kind(seeThrough: seeThrough, powerSaving: false, fullScreen: false, liveResize: true,
+                                      macOSMajor: 27) == .system)
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func fullScreenDrawsNone() {
         // macOS draws no shadow round a full-screen window; the system's is left to it.
