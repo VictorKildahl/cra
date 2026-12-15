@@ -3448,7 +3448,7 @@
 #1570  Packages/CraCore/Tests/CraCoreTests/MCPAgentLaunchActivationTests.swift::agentLaunchStaysHidden  a0627cbfb65b
 #1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::handshakeIsAnsweredWithoutCra  06f525031159
 #1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::toolCallReplaysTheHandshake  f1393b90da15
-#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::turnedOffToolsFollowTheSettingsFile  dcc7926dc2d9
+#1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::turnedOffToolsFollowTheSettingsFile  24a7772e22ee
 #1570  Packages/CraCore/Tests/CraCoreTests/MCPOnDemandTests.swift::unreachableCallFails  350e77e8a247
 #1570  Tests/Scenarios/mcp-agent-launch-stays-hidden.scenario  72037f09058d
 #1576  Packages/CraCore/Tests/CraCoreTests/RecentTabOrderTests.swift::onlyThisSessionsTabs  ec9f6901db55

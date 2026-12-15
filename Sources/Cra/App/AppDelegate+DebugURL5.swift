@@ -852,6 +852,15 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { v.removeFromSuperview() }
             return true
         }
+        if let bannerAction = dict["headerBanner"] {
+            switch bannerAction {
+            case "dismiss": BrowserHeadersService.shared.dismissBanner()
+            case "expand": BrowserHeadersService.shared.expandBanner()
+            case "abort": BrowserHeadersService.shared.abortFromBanner()
+            default: break
+            }
+            return true
+        }
         if dict["siteControls"] != nil { main.debugSiteControls(); return true }
         // siteControlsRead=1, siteControlsPress=<label>[&accessory=1]: the open Site Control
         // Center's action buttons and Boost rows, read or pressed (#478).

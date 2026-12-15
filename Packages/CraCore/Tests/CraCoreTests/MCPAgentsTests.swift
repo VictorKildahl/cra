@@ -340,8 +340,8 @@ struct MCPAgentsTests {
     }
 
     @Test func pageMockFollowsAllowsScriptsInDisabledTools() {
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "history_search"])
-        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock"])
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: false).disabledTools == ["page_evaluate", "page_mock", "browser_headers", "history_search"])
+        #expect(MCPSettings(allowsScripts: false, allowsHistory: true).disabledTools == ["page_evaluate", "page_mock", "browser_headers"])
         #expect(MCPSettings(allowsScripts: true, allowsHistory: false).disabledTools == ["history_search"])
         #expect(MCPSettings(allowsScripts: true, allowsHistory: true).disabledTools.isEmpty)
     }

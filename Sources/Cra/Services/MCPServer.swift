@@ -150,6 +150,7 @@ extension MCPServer {
 
     private func clearAllMocks() {
         for page in pages.values { page.clearMocks() }
+        BrowserHeadersService.shared.clearAll()
     }
 
     /// history_search: off unless the user turns it on.
@@ -316,6 +317,12 @@ extension MCPServer {
 
     func start(app: AppDelegate) {
         self.app = app
+        BrowserHeadersService.shared.onRulesChanged = { [weak self] _ in
+            guard let self else { return }
+            for page in self.pages.values {
+                page.syncHeaderNetworkWatch()
+            }
+        }
         setEnabled(UserDefaults.standard.bool(forKey: "mcpEnabled"))
         // An installed `cra` and its skills follow this Cra (MCPCommandLineSetup.refresh).
         let testCopy = Self.keepsSettingToThisRun
@@ -426,6 +433,7 @@ extension MCPServer {
         for tab in agentTabs.values { MCPPage.removeBlocker(for: tab.browser); tab.browser.close() }
         agentTabs.removeAll()
         for page in pages.values { page.detach() }
+        BrowserHeadersService.shared.clearAll()
         pages.removeAll(); pointerPositions.removeAll(); ownedTabs.removeAll(); sessionGraces.removeAll(); keeper.removeAll()
         working.removeAll(); showWorking()
     }
@@ -450,13 +458,15 @@ extension MCPServer {
         let session = generation
         let peer = MCPPeer.of(socket: client)
         let protocolSession = MCPSession()
-        protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "page_mock", "history_search"] }
+        protocolSession.disabledTools = { [weak self] in self?.settings.disabledTools ?? ["page_evaluate", "page_mock", "browser_headers", "history_search"] }
         protocolSession.offReason = { name in
             switch name {
             case "history_search":
                 return "history_search is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents read your history."
             case "page_mock":
                 return MCPMock.disabledReason
+            case "browser_headers":
+                return BrowserHeaders.disabledReason
             default:
                 return "page_evaluate is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages; until then use page_read, page_snapshot and page_screenshot."
             }
@@ -526,13 +536,15 @@ extension MCPServer {
                         }
                         self.lastTool = name
                         let clientName = protocolSession.clientName ?? ""
-                        self.noteActivity(agent: clientName == MCPCommandLine.clientName ? MCPCommandLine.pillName(agent: peer.agent) : MCPAgents.displayName(clientName),
-                                          session: owner.id, tool: name, arguments: arguments)
-                        self.perform(name, arguments: arguments, owner: owner.id, canContinue: { [weak self] in
+                        let agentDisplayName = clientName == MCPCommandLine.clientName ? MCPCommandLine.pillName(agent: peer.agent) : MCPAgents.displayName(clientName)
+                        self.noteActivity(agent: agentDisplayName, session: owner.id, tool: name, arguments: arguments)
+                        self.perform(name, arguments: arguments, owner: owner.id, agentName: agentDisplayName, canContinue: { [weak self] in
                             self?.enabled == true && self?.generation == session && self?.stoppedSessions.contains(owner.id) == false
                                 && reply.isPending && !reply.isCancelled
                                 && (!MCPProtocol.inputTools.contains(name) || MCPConnection.peerIsOpen(client))
-                        }, completion: completion)
+                        }, completion: { result in
+                            completion(Self.withHeaderNotice(result, owner: owner.id, agentName: agentDisplayName))
+                        })
                     }) { data in
                         if let key, state.requests[key] === reply { state.requests.removeValue(forKey: key) }
                         reply.finish(data)
@@ -829,7 +841,18 @@ extension MCPServer {
         for (fd, identity) in identities where identity == id { shutdown(fd, SHUT_RDWR) }
     }
 
-    private func perform(_ name: String, arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool,
+    private static func withHeaderNotice(_ result: [String: Any], owner: UUID, agentName: String?) -> [String: Any] {
+        let meta = result["_meta"] as? [String: Any]
+        if meta?[MCPProtocol.askingKey] as? Bool == true { return result }
+        guard let notice = BrowserHeadersService.shared.consumePendingNotice(for: owner, agentName: agentName) else { return result }
+        var updated = result
+        var content = (updated["content"] as? [[String: Any]]) ?? []
+        content.append(["type": "text", "text": notice])
+        updated["content"] = content
+        return updated
+    }
+
+    private func perform(_ name: String, arguments: [String: Any], owner: UUID, agentName: String? = nil, canContinue: @escaping () -> Bool,
                          woke: Bool = false, completion: @escaping ([String: Any]) -> Void) {
         func reject(_ code: MCPInputOutcome.Failure, _ message: String) {
             completion(MCPInputOutcome.rejected(MCPProtocol.content(message, failed: true), for: name, code: code))
@@ -843,6 +866,7 @@ extension MCPServer {
         if name == "tab_open" { openTab(arguments, owner: owner, app: app, canContinue: canContinue, completion: completion); return }
         if name == "site_notes" { notes(arguments, owner: owner, completion: completion); return }
         if name == "history_search" { historySearch(arguments, completion: completion); return }
+        if name == "browser_headers" { browserHeaders(arguments, owner: owner, agentName: agentName, completion: completion); return }
         if name == "folder_create" { folderCreate(arguments, completion: completion); return }
         // A tab in a profile closed to agents is as unknown as a closed one (Discussion #1183).
         guard let text = arguments["tabId"] as? String, let id = UUID(uuidString: text) else {
@@ -1776,6 +1800,41 @@ extension MCPServer {
         let rows: [[String: Any]] = found.map { ["title": String($0.title.prefix(300)), "url": String($0.url.prefix(2000)),
                                                  "lastVisit": formatter.string(from: $0.lastVisit), "visits": $0.visitCount] }
         completion((try? MCPCDP.content(["entries": rows, "count": rows.count, "contentTrust": "untrusted"])) ?? MCPProtocol.content("[]"))
+    }
+
+    private func browserHeaders(_ arguments: [String: Any], owner: UUID, agentName: String?, completion: @escaping ([String: Any]) -> Void) {
+        guard allowsScripts else {
+            completion(MCPProtocol.content(BrowserHeaders.disabledReason, failed: true))
+            return
+        }
+        switch BrowserHeadersService.shared.applyMCP(arguments: arguments, owner: owner, agentName: agentName) {
+        case .failure(let error):
+            completion(MCPProtocol.content(error.message, failed: true))
+        case .success(let outcome):
+            var payload = outcome.payload
+            guard let pending = outcome.pendingConfirmation else {
+                completion((try? MCPCDP.content(payload)) ?? MCPProtocol.content("{}"))
+                return
+            }
+            guard pending.expectsApplied else {
+                payload["applied"] = true
+                completion((try? MCPCDP.content(payload)) ?? MCPProtocol.content("{}"))
+                return
+            }
+            Task { @MainActor in
+                switch await ChromiumFilterLists.waitForApplied(revision: pending.revision, timeout: 1.5) {
+                case .applied, .superseded:
+                    payload["applied"] = true
+                    completion((try? MCPCDP.content(payload)) ?? MCPProtocol.content("{}"))
+                case .failed:
+                    completion(MCPProtocol.content("Chromium failed to apply the declarativeNetRequest header rules.", failed: true))
+                case .timedOut:
+                    payload["applied"] = false
+                    payload["warning"] = "Header rules were written to Chromium but confirmation timed out; reload if the next request does not reflect them yet."
+                    completion((try? MCPCDP.content(payload)) ?? MCPProtocol.content("{}"))
+                }
+            }
+        }
     }
 
     /// The space called `name`, or with none the one in front. Under All profiles any space; with only some profiles

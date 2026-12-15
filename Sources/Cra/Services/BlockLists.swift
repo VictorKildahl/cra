@@ -384,7 +384,7 @@ extension BlockLists {
                         confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
                     }
                 } catch {
-                    ChromiumFilterLists.expectNetworkRules(false)
+                    ChromiumFilterLists.expectNetworkRules(ChromiumFilterLists.hasHeaderRules)
                     Self.setNativeDomains(domains)
                     Self.chromiumOwnsDomains = false
                     DispatchQueue.main.async { [self] in

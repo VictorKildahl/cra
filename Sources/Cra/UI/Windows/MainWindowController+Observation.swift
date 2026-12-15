@@ -23,6 +23,9 @@ extension MainWindowController {
             _ = TidyTabsService.shared.modelAvailable
             _ = PowerSource.shared.onBattery
             _ = PowerSource.shared.lowBattery
+            _ = BrowserHeadersService.shared.store
+            _ = BrowserHeadersService.shared.conflicts
+            _ = BrowserHeadersService.shared.bannerDismissed
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -176,6 +179,10 @@ extension MainWindowController {
         sidePanel.followSelectedTab()
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
+        shell.updateHeaderOverrideBanner(
+            summary: BrowserHeadersService.shared.bannerSummary,
+            dismissed: BrowserHeadersService.shared.bannerDismissed
+        )
         shell.layoutContentChildren()
         floatingSidebar?.finishMaterialHandoff(to: space.id)
         // A pill per page (#1123), after the layout: each agent tab's pill over its pane as the panes now lie, or away.

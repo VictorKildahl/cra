@@ -504,6 +504,16 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             openedURL = url
             state.url = (url == "about:blank" ? "" : url) ?? ""
         }
+        shell.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner() }
+        shell.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner() }
+        shell.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner() }
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(headerOverridesChanged),
+            name: BrowserHeadersService.didChangeNotification,
+            object: nil
+        )
+        headerOverridesChanged()
         observeBarSetting()
     }
 
@@ -889,6 +899,11 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     }
 
     // MARK: Promote / close
+
+    @objc private func headerOverridesChanged() {
+        let svc = BrowserHeadersService.shared
+        shell.updateHeaderOverrideBanner(summary: svc.bannerSummary, dismissed: svc.bannerDismissed)
+    }
 
     @objc private func videoPlaybackChanged(_ notification: Notification) {
         if window?.isVisible == true { refreshTarget() }

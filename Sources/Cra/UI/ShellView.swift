@@ -51,6 +51,10 @@ final class ShellView: NSView {
     let resizeHandle = ResizeHandleView()
     /// The content area (card minus nothing): holds the pane cards and handles.
     let contentContainer = NSView()
+    let headerBannerView = HeaderOverrideBannerView()
+    let headerStripView = HeaderOverrideStripView()
+    private var headerBannerSummary: BrowserHeaders.BannerSummary?
+    private var headerBannerDismissed = false
     /// A Peek fades the page above this fill, even where the material skips blur under an opaque card.
     private let peekGround = NSView()
     private var peekGroundRelease: DispatchWorkItem?
@@ -696,6 +700,10 @@ final class ShellView: NSView {
         contentContainer.wantsLayer = true
         contentContainer.layer?.backgroundColor = NSColor.clear.cgColor
         addSubview(contentContainer)
+        headerBannerView.isHidden = true
+        headerStripView.isHidden = true
+        addSubview(headerBannerView)
+        addSubview(headerStripView)
         addSubview(loadingIndicator)
         parkingView.isHidden = true
         parkingView.autoresizesSubviews = false
@@ -1587,16 +1595,58 @@ final class ShellView: NSView {
             + " captures=\(live.count)[\(live.map { r($0.frame) }.joined(separator: ";"))] masked=\(backdropLayer?.mask != nil ? 1 : 0)"
     }
 
+    func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
+        let changed = (headerBannerSummary != summary) || (headerBannerDismissed != dismissed)
+        headerBannerSummary = summary
+        headerBannerDismissed = dismissed
+        if let summary {
+            headerBannerView.configure(with: summary)
+            headerStripView.configure(with: summary)
+        }
+        if changed {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
+    }
+
     func apply(_ f: Frames) {
         if !sidebarDetached { sidebarHost.frame = f.sidebar }
         if !resizeHandle.dragging {
             resizeHandle.frame = f.handle
             resizeHandle.isHidden = f.handle.isEmpty || !sidebarResizable
         }
-        contentContainer.frame = f.content
-        if hasPeekGround { peekGround.frame = f.content; peekGround.layer?.cornerRadius = f.cornerRadius }
+        var contentFrame = f.content
+        if let _ = headerBannerSummary {
+            if !headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideBannerView.height + 40 {
+                let bannerH = HeaderOverrideBannerView.height
+                let gap: CGFloat = contentFullscreen ? 0 : 6
+                headerBannerView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - bannerH, width: contentFrame.width, height: bannerH)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                headerBannerView.layer?.cornerRadius = min(f.cornerRadius, 10)
+                CATransaction.commit()
+                headerBannerView.isHidden = false
+                headerStripView.isHidden = true
+                contentFrame.size.height = max(0, contentFrame.height - bannerH - gap)
+            } else if headerBannerDismissed && contentFrame.width >= 120 && contentFrame.height >= HeaderOverrideStripView.height + 40 {
+                let stripH = HeaderOverrideStripView.height
+                let gap: CGFloat = contentFullscreen ? 0 : 2
+                headerStripView.frame = NSRect(x: contentFrame.minX, y: contentFrame.maxY - stripH, width: contentFrame.width, height: stripH)
+                headerBannerView.isHidden = true
+                headerStripView.isHidden = false
+                contentFrame.size.height = max(0, contentFrame.height - stripH - gap)
+            } else {
+                headerBannerView.isHidden = true
+                headerStripView.isHidden = true
+            }
+        } else {
+            headerBannerView.isHidden = true
+            headerStripView.isHidden = true
+        }
+        contentContainer.frame = contentFrame
+        if hasPeekGround { peekGround.frame = contentFrame; peekGround.layer?.cornerRadius = f.cornerRadius }
         if sidebarSide == .right { (window as? CraWindow)?.positionTrafficLights() }
-        placeLoadingIndicator(over: f.content)
+        placeLoadingIndicator(over: contentFrame)
         cardCornerRadius = f.cornerRadius
         sidebarHost.layer?.cornerRadius = f.sidebarCorner
         if f.sidebarCorner > 0 {

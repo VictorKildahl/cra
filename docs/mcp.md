@@ -228,6 +228,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
 | `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
+| `browser_headers` | Inject, override, or remove HTTP request and/or response headers across the live browser instance (clears when Cra quits), only with **Let agents run JavaScript in pages** on (off by default) |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
 a target: ref, selector or x/y.`).
@@ -658,6 +659,15 @@ redirects, and WebKit tabs are refused, and responses are inline only (no local 
 Rules are bounded to 32 rules and 256 KiB of response bodies per tab, persist across same-origin
 navigations and reloads, and clear automatically on cross-origin navigation, tab close or sleep,
 turning **Let agents run JavaScript in pages** off, or when the client's MCP session disconnects.
+
+### Browser HTTP header overrides
+
+`browser_headers` injects, overrides, or removes HTTP request and response headers (such as canary/staging routing tags like `x-canary-env` or CORS debug headers) across the live Cra browser instance via Chromium's native `declarativeNetRequest` (`modifyHeaders`) engine, only while **Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages** is on:
+
+- **Lifecycle & apply confirmation**: rules stay strictly in memory (never written to disk, no Settings UI) and clear automatically when Cra quits, when **Allow local agents to control Cra** or **Let agents run JavaScript in pages** is turned off, or when the user clicks **Abort** on the browser banner. `action="set"` and `action="clear"` wait asynchronously for Chromium's `declarativeNetRequest` worker confirmation and return `applied: true` when ready.
+- **Wildcards and security guardrails**: `domains` is required on `action="set"` and accepts explicit hosts (`staging.example.com`, `localhost`), subdomain wildcards (`*.example.com`), top-level domains (`*.com`), or explicit global wildcard (`["*"]`), plus an optional `urlFilter`. For protocol integrity and to guard against prompt-injected session hijacking, transport framing headers (`Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `TE`) and auth/session credential headers (`Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie`) are blocked.
+- **User visibility and control**: while rules are active, Cra displays a top banner in main windows and Little Windows showing the agent, active rules, **Dismiss** (collapses into a zero-occlusion 4 pt top hairline strip above the page that re-expands on click), and **Abort** (immediately drops all overrides and reports to the agent on its next tool call).
+- **Conflict detection & plaintext inspection**: across all agent-attached tabs, Cra monitors wire-level `Network.requestWillBeSentExtraInfo` (requests) and post-DNR `Network.responseReceived` (responses) headers; if an override is blocked or overwritten (for example by an installed extension or proxy), the mismatch is surfaced on the banner and reported proactively to the agent on the next tool response (along with any enabled network-capable extensions in the profile). Active non-credential injected header names are shown unredacted in `page_network`.
 
 ## From a shell (`cra`)
 

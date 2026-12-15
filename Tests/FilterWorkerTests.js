@@ -42,9 +42,9 @@ function worker() {
         },
     });
     vm.runInContext(source, runtime);
-    state.apply = async (revision, rules = [loaderRule], siteExceptions = [pause('new.example')]) => {
+    state.apply = async (revision, rules = [loaderRule], siteExceptions = [pause('new.example')], headerRules = []) => {
         receive({ revision });
-        const payload = Buffer.from(JSON.stringify({ revision, rules, siteExceptions }));
+        const payload = Buffer.from(JSON.stringify({ revision, rules, siteExceptions, headerRules }));
         receive({ id: revision, chunk: payload.toString('base64') });
         receive({ id: revision, done: true });
         await vm.runInContext('updates', runtime);
@@ -144,4 +144,19 @@ test('a document exception excludes the site and its subdomains from recovery', 
     assert.deepEqual(state.scripts, []);
     await state.apply('removed', [loaderRule], []);
     assert.deepEqual(state.scripts[0].excludeMatches, []);
+});
+
+test('merges headerRules with block rules and rolls back cleanly on failure', async () => {
+    const state = worker();
+    const headerDyn = {
+        id: 100000, priority: 100,
+        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'x-canary-env', operation: 'set', value: 'canary-1' }] },
+        condition: { resourceTypes: ['main_frame', 'xmlhttprequest'] },
+    };
+    assert.deepEqual(await state.apply('headers-v1', [loaderRule], [pause('new.example')], [headerDyn]), { applied: 'headers-v1' });
+    assert.deepEqual(state.dynamic, [loaderRule, headerDyn]);
+
+    state.fail = 'dynamic';
+    assert.deepEqual(await state.apply('headers-v2', [], [], []), { failed: 'headers-v2' });
+    assert.deepEqual(state.dynamic, [loaderRule, headerDyn]);
 });

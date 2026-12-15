@@ -66,17 +66,95 @@ enum ChromiumFilterLists {
         let revision: String
         let rules: [DesktopNetworkRules.Rule]
         let siteExceptions: [DesktopNetworkRules.Rule]
+        let headerRules: [BrowserHeaders.DNRModifyHeadersRule]
+    }
+
+    private static let stateLock = NSLock()
+    private static var latestBlockRules: [DesktopNetworkRules.Rule] = []
+    private static var latestSiteExceptions: [DesktopNetworkRules.Rule] = []
+    private static var latestHeaderRules: [BrowserHeaders.DNRModifyHeadersRule] = []
+    private static let maxDynamicDNRRules = 30_000
+
+    enum HeaderApplyOutcome: Sendable {
+        case applied
+        case failed
+        case superseded
+        case timedOut
     }
 
     /// Publish the notification last, so readers always have a complete replacement.
     @discardableResult
     static func publish(_ rules: [DesktopNetworkRules.Rule], siteExceptions: [DesktopNetworkRules.Rule] = []) throws -> String {
+        stateLock.lock()
+        latestBlockRules = rules
+        latestSiteExceptions = siteExceptions
+        let headerRules = latestHeaderRules
+        stateLock.unlock()
+        return try writeSnapshot(blockRules: rules, siteExceptions: siteExceptions, headerRules: headerRules).revision
+    }
+
+    /// Publishes runtime `browser_headers` DNR rules while preserving the active ad-block snapshot.
+    @discardableResult
+    static func publishHeaderRules(_ headerRules: [BrowserHeaders.DNRModifyHeadersRule]) throws -> (revision: String, expectsApplied: Bool) {
+        stateLock.lock()
+        latestHeaderRules = headerRules
+        let blockRules = latestBlockRules
+        let siteExceptions = latestSiteExceptions
+        stateLock.unlock()
+        return try writeSnapshot(blockRules: blockRules, siteExceptions: siteExceptions, headerRules: headerRules)
+    }
+
+    static var hasHeaderRules: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return !latestHeaderRules.isEmpty
+    }
+
+    /// Waits for the bundled Chromium DNR helper to confirm `revision` in `applied` or `failed`.
+    static func waitForApplied(revision: String, timeout: TimeInterval = 1.5) async -> HeaderApplyOutcome {
+        let dir = directory
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        func checkStatus() -> HeaderApplyOutcome? {
+            if let applied = (try? String(contentsOf: dir.appendingPathComponent("applied"), encoding: .utf8))?
+                .trimmingCharacters(in: .whitespacesAndNewlines), applied == revision {
+                return .applied
+            }
+            if let failed = (try? String(contentsOf: dir.appendingPathComponent("failed"), encoding: .utf8))?
+                .trimmingCharacters(in: .whitespacesAndNewlines), failed == revision {
+                return .failed
+            }
+            if !isCurrent(revision) {
+                return .superseded
+            }
+            return nil
+        }
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if let outcome = checkStatus() { return outcome }
+            try? await Task.sleep(nanoseconds: 25_000_000)
+        }
+        return checkStatus() ?? .timedOut
+    }
+
+    private static func writeSnapshot(
+        blockRules: [DesktopNetworkRules.Rule],
+        siteExceptions: [DesktopNetworkRules.Rule],
+        headerRules: [BrowserHeaders.DNRModifyHeadersRule]
+    ) throws -> (revision: String, expectsApplied: Bool) {
+        let allowedBlockCount = max(0, maxDynamicDNRRules - headerRules.count)
+        let boundedBlockRules = blockRules.count > allowedBlockCount ? Array(blockRules.prefix(allowedBlockCount)) : blockRules
         let revision = UUID().uuidString
         let encoder = JSONEncoder()
-        try encoder.encode(Snapshot(revision: revision, rules: rules, siteExceptions: siteExceptions)).write(to: directory.appendingPathComponent("rules.json"), options: .atomic)
+        let snapshot = Snapshot(
+            revision: revision,
+            rules: boundedBlockRules,
+            siteExceptions: siteExceptions,
+            headerRules: headerRules
+        )
+        try encoder.encode(snapshot).write(to: directory.appendingPathComponent("rules.json"), options: .atomic)
         try encoder.encode(["revision": revision]).write(to: directory.appendingPathComponent("revision.json"), options: .atomic)
-        expectNetworkRules(!rules.isEmpty)
-        return revision
+        let expectsApplied = !boundedBlockRules.isEmpty || !headerRules.isEmpty
+        expectNetworkRules(expectsApplied)
+        return (revision, expectsApplied)
     }
 
     /// Frameworks that provision the helper per profile also wait for its first

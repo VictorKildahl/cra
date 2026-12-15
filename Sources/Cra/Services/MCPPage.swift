@@ -139,6 +139,7 @@ final class MCPPage {
     private var styleCSSEnabled = false
     private var styleSheets: [String: MCPStyles.StyleSheetMeta] = [:]
     private var networkLog = MCPNetworkLog()
+    private var networkRequestURLs: [String: String] = [:]
     private var mockLifecycle = MCPMockLifecycle()
     var allowsScriptsProvider: () -> Bool = { false }
     /// Image pixels per CSS pixel of the last inline viewport page_screenshot; x/y arguments use the same pixels.
@@ -253,6 +254,13 @@ final class MCPPage {
             MainActor.assumeIsolated { self?.event(method, params, id: id) }
         }
         _ = try? await cdp.call("Page.enable", cleanup: true)
+        if BrowserHeadersService.shared.hasActiveRules && !(browser is WebKitBrowser) {
+            let first = networkUsers.isEmpty
+            networkUsers.insert("headers")
+            if first && !networkLog.isCapturing {
+                _ = try? await cdp.call("Network.enable", ["maxTotalBufferSize": 0, "maxResourceBufferSize": 0], timeout: 2, cleanup: true)
+            }
+        }
         // The size and colour scheme its agent asked for, again: a DevTools host that lost the page (a prerendered page swapped in) lost them.
         if reapplyEmulation {
             if viewport != nil { try? await applyViewport(cdp: cdp) }
@@ -281,6 +289,7 @@ final class MCPPage {
         Self.dialogWaiters.removeValue(forKey: ObjectIdentifier(browser))
         Self.fileChoosers.removeValue(forKey: ObjectIdentifier(browser))
         clearMocks()
+        networkRequestURLs.removeAll()
         guard !browser.isClosed else { return }
         if !browser.isAgent { browser.sendDevToolsMethod("Emulation.setFocusEmulationEnabled", params: #"{"enabled":false}"#) { _, _ in } }
         if viewport != nil {
@@ -344,7 +353,9 @@ final class MCPPage {
         case "Page.fileChooserOpened":
             guard let object = Self.json(params), let node = object["backendNodeId"] as? Int else { return }
             Self.fileChoosers[id] = (node, object["mode"] as? String == "selectMultiple")
-        case "Network.requestWillBeSent", "Network.responseReceived", "Network.loadingFinished", "Network.loadingFailed":
+        case "Network.requestWillBeSent", "Network.requestWillBeSentExtraInfo",
+             "Network.responseReceived", "Network.responseReceivedExtraInfo",
+             "Network.loadingFinished", "Network.loadingFailed":
             if (networkLog.isCapturing || !networkUsers.isEmpty), let object = Self.json(params) { networkEvent(method, object) }
         case "Runtime.consoleAPICalled" where capturingConsole:
             guard let object = Self.json(params) else { return }
@@ -1796,10 +1807,64 @@ final class MCPPage {
         }
     }
 
+    func syncHeaderNetworkWatch() {
+        guard attached, !(browser is WebKitBrowser), !browser.isClosed else { return }
+        if BrowserHeadersService.shared.hasActiveRules {
+            let first = networkUsers.isEmpty
+            networkUsers.insert("headers")
+            if first && !networkLog.isCapturing {
+                browser.sendDevToolsMethod("Network.enable", params: #"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#) { _, _ in }
+            }
+        } else {
+            stopNetwork("headers")
+        }
+    }
+
     private func networkEvent(_ method: String, _ object: [String: Any]) {
-        guard object["requestId"] is String else { return }
+        guard let requestID = object["requestId"] as? String else { return }
         lastNetworkEvent = .now
-        networkLog.recordEvent(method: method, params: object)
+        if method == "Network.requestWillBeSent",
+           let reqURL = (object["request"] as? [String: Any])?["url"] as? String {
+            if networkRequestURLs.count >= 1000 { networkRequestURLs.removeAll() }
+            networkRequestURLs[requestID] = reqURL
+        }
+        let url = (object["request"] as? [String: Any])?["url"] as? String
+            ?? (object["response"] as? [String: Any])?["url"] as? String
+            ?? networkRequestURLs[requestID]
+        let extraVisible = url.map { BrowserHeadersService.shared.visibleHeaderNames(forURL: $0) } ?? []
+        if networkLog.isCapturing {
+            networkLog.recordEvent(method: method, params: object, extraVisibleHeaders: extraVisible)
+        }
+        if BrowserHeadersService.shared.hasActiveRules, let url {
+            if method == "Network.requestWillBeSentExtraInfo",
+               let headers = object["headers"] as? [String: Any] {
+                BrowserHeadersService.shared.recordWireHeaders(
+                    target: .request,
+                    headers: headers,
+                    url: url,
+                    profilePath: browser.profilePath
+                )
+            } else if method == "Network.responseReceived",
+                      let response = object["response"] as? [String: Any],
+                      response["fromDiskCache"] as? Bool != true,
+                      response["fromPrefetchCache"] as? Bool != true,
+                      response["fromServiceWorker"] as? Bool != true,
+                      let headers = response["headers"] as? [String: Any],
+                      !headers.isEmpty {
+                let status = (response["status"] as? Int) ?? (response["status"] as? NSNumber)?.intValue ?? 0
+                if status != 0 && status != 304 {
+                    BrowserHeadersService.shared.recordWireHeaders(
+                        target: .response,
+                        headers: headers,
+                        url: url,
+                        profilePath: browser.profilePath
+                    )
+                }
+            }
+        }
+        if method == "Network.loadingFinished" || method == "Network.loadingFailed" {
+            networkRequestURLs.removeValue(forKey: requestID)
+        }
     }
 
     private func networkList(writesOnly: Bool, failedOnly: Bool, resourceTypes: [String]?, clear: Bool, cdp: MCPCDP) async throws -> [String: Any] {

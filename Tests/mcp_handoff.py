@@ -263,10 +263,10 @@ try:
     c1 = Client()
     c2 = Client()
 
-    # Ensure tools/list advertises tab_handoff (37 when history_search is off by default) and leaves existing contracts intact.
+    # Ensure tools/list advertises tab_handoff (38 when history_search is off by default) and leaves existing contracts intact.
     tools_resp = c1.call("tools/list")["result"]["tools"]
     tool_names = [t["name"] for t in tools_resp]
-    check("tools/list includes tab_handoff (37 with history_search off)", len(tools_resp) == 37 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
+    check("tools/list includes tab_handoff (38 with history_search off)", len(tools_resp) == 38 and "tab_handoff" in tool_names and "history_search" not in tool_names, (len(tools_resp), "tab_handoff" in tool_names))
 
     # Remember baseline sidebar tabs (non-windowless).
     baseline_sidebar = [t["id"] for t in tabs(c1) if not t.get("windowless")]

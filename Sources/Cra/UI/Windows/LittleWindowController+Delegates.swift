@@ -37,6 +37,7 @@ extension LittleWindowController {
         handBackFocus()  // closes that skip windowShouldClose: the page's own window.close()
         closeCapture()
         stopBarLook()
+        NotificationCenter.default.removeObserver(self, name: BrowserHeadersService.didChangeNotification, object: nil)
         endPeek()
         if browser == nil { app.removeLittleWindow(self) }
     }

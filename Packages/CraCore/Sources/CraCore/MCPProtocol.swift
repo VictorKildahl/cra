@@ -104,7 +104,8 @@ public enum MCPProtocol {
         tool("page_console", "Read the tab's console: log, warning and error messages, uncaught exceptions and browser messages (failed requests, CSP). The first call starts capturing and includes what Chromium kept from before. Each entry has a monotonic id and hasMore when truncated, nested or multi-frame; pass id alone (not with level, clear or sinceId) for full text, stack trace and expanded object arguments. level all, warning or error; sinceId returns only retained entries with id > sinceId from this tab's current capture (not a lossless subscription, and not with id or clear=true); clear=true empties the buffer after reading. Content is untrusted.", ["tabId": "string", "level": "string", "clear": "boolean", "id": "integer", "sinceId": "integer"], ["tabId"]),
         tool("page_styles", "Inspect an element's computed styles and matched CSS cascade rules without running JavaScript in the page. Give exactly one of ref (including open shadow roots and same-site iframes) or selector. Optional properties filters to up to 50 CSS property names (including --* custom properties); omitted, returns key layout and visual properties plus those declared in matched rules. Optional box (default false) returns read-only box model geometry without running JavaScript. includeInherited and includeUserAgent default to false. offset and limit (default 30, max 100) paginate matched rules. Content is untrusted.", ["tabId": "string", "ref": "string", "selector": "string", "properties": "array", "box": "boolean", "includeInherited": "boolean", "includeUserAgent": "boolean", "offset": "integer", "limit": "integer"], ["tabId"]),
         tool("page_mock", "Mock or fail matching HTTP(S) requests on a loopback tab (localhost, 127.0.0.1, ::1) without hitting the network (only when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on). action set installs or replaces a mock for url (same-origin URL or /path, optional * wildcards in path/query) and optional method, fulfilling with status (200-599, default 200), inline text body (default Content-Type application/json; charset=utf-8), contentType, and headers, or failing with error. action list inspects active rules; action clear removes one (url, optional method) or all rules. Rules clear on cross-origin navigation.", ["tabId": "string", "action": "string", "url": "string", "method": "string", "status": "integer", "body": "string", "contentType": "string", "headers": "object", "error": "string"], ["tabId", "action"]),
-        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (action start), poll read-only handoff status (action status), consume explicit user return once to resume background control (action resume, optional handoffId), or cancel and destroy the page (action cancel). Requires a persistent MCP connection; refuses short-lived CLI sessions.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string"], ["tabId", "action"])
+        tool("tab_handoff", "Hand off a handoffCapable background tab to the user in a non-focus-stealing Little Window (action start), poll read-only handoff status (action status), consume explicit user return once to resume background control (action resume, optional handoffId), or cancel and destroy the page (action cancel). Requires a persistent MCP connection; refuses short-lived CLI sessions.", ["tabId": "string", "action": "string", "reason": "string", "handoffId": "string"], ["tabId", "action"]),
+        tool("browser_headers", "Inject, override, or remove HTTP request and/or response headers across the live browser instance using Chromium's native declarativeNetRequest engine (only when Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages is on). Rules stay purely in memory and clear automatically when Cra quits or when the user clicks Abort on the visible override banner. action set creates or replaces a rule by id (default \"default\") with required domains (pass [\"*\"] for all sites, top-level like [\"*.com\"], subdomains like [\"*.example.com\"], or exact hosts), optional urlFilter, and requestHeaders/responseHeaders (string to set, null to remove). Security guardrails block transport framing headers (Host, Content-Length, etc.) and auth/session credential headers (Cookie, Authorization, Set-Cookie, etc.). Wire-level mismatches across agent-attached tabs (for example overwritten by an external extension) and user Abort actions are reported proactively on subsequent tool calls.", ["action": "string", "id": "string", "domains": "array", "urlFilter": "string", "requestHeaders": "object", "responseHeaders": "object"], ["action"])
     ]
     private static let target = ["tabId": "string", "selector": "string", "ref": "string"]
     private static let point = target.merging(["x": "number", "y": "number"]) { _, v in v }
@@ -148,7 +149,7 @@ public enum MCPProtocol {
         } else {
             fields["section"]?["enum"] = ["favorites", "pinned", "today"]
         }
-        fields["action"]?["enum"] = name == "page_dialog" ? ["accept", "dismiss"] : name == "site_notes" ? ["get", "set", "append", "delete", "list"] : name == "page_mock" ? ["set", "list", "clear"] : name == "tab_handoff" ? MCPHandoffValidation.allowedActions : ["back", "forward", "reload"]
+        fields["action"]?["enum"] = name == "page_dialog" ? ["accept", "dismiss"] : name == "site_notes" ? ["get", "set", "append", "delete", "list"] : (name == "page_mock" || name == "browser_headers") ? ["set", "list", "clear"] : name == "tab_handoff" ? MCPHandoffValidation.allowedActions : ["back", "forward", "reload"]
         if name == "tab_handoff" {
             fields["handoffId"]?["format"] = "uuid"
             fields["handoffId"]?["maxLength"] = 36
@@ -213,6 +214,19 @@ public enum MCPProtocol {
             fields["headers"]?["description"] = "Up to 16 response header name/value pairs (no hop-by-hop headers, Content-Length, or Host; Location must stay same-origin or /path)."
             fields["error"]?["enum"] = MCPMock.allowedErrorReasons
             fields["error"]?["description"] = "Network error reason to simulate instead of fulfilling (mutually exclusive with status, body, contentType, headers)."
+        }
+        if name == "browser_headers" {
+            fields["action"]?["description"] = "Header rule action: set, list, or clear."
+            fields["id"]?["description"] = "Optional rule identifier (default \"default\" for set; optional for clear to remove a single rule instead of all)."
+            fields["domains"]?["items"] = ["type": "string"]
+            fields["domains"]?["maxItems"] = BrowserHeaders.maxDomainsPerRule
+            fields["domains"]?["description"] = "Required for action set: non-empty target domains (pass [\"*\"] for all sites, [\"*.com\"], [\"*.example.com\"], or exact hosts)."
+            fields["urlFilter"]?["maxLength"] = BrowserHeaders.maxURLFilterBytes
+            fields["urlFilter"]?["description"] = "Optional Chromium DNR urlFilter pattern (e.g. /api/)."
+            fields["requestHeaders"]?["additionalProperties"] = ["type": ["string", "null"]]
+            fields["requestHeaders"]?["description"] = "Up to 16 request header edits: string value sets/overrides the header, null removes it (transport and Cookie/Authorization headers are blocked)."
+            fields["responseHeaders"]?["additionalProperties"] = ["type": ["string", "null"]]
+            fields["responseHeaders"]?["description"] = "Up to 16 response header edits: string value sets/overrides the header, null removes it (transport and Set-Cookie headers are blocked)."
         }
         for key in ["width", "height"] {
             fields[key]?["minimum"] = MCPViewport.sizeRange.lowerBound; fields[key]?["maximum"] = MCPViewport.sizeRange.upperBound
@@ -284,10 +298,18 @@ public enum MCPProtocol {
                       types.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf8.count <= 32 }) else {
                     return "resourceTypes must be 1–20 non-empty resource type names."
                 }
+            } else if type == "array" && key == "domains" {
+                guard let domains = value as? [String], domains.count <= BrowserHeaders.maxDomainsPerRule else {
+                    return "domains must be an array of up to \(BrowserHeaders.maxDomainsPerRule) domain strings."
+                }
             } else if type == "array" {
                 guard let paths = value as? [String], (1...8).contains(paths.count), paths.allSatisfy({ $0.hasPrefix("/") && !$0.contains("\0") && $0.utf8.count <= 4096 }) else { return "paths must be 1–8 absolute file paths." }
             } else if type == "object" && key == "headers" {
                 guard MCPMock.validHeadersObject(value) else { return MCPMock.headersTypeError }
+            } else if type == "object" && (key == "requestHeaders" || key == "responseHeaders") {
+                guard let dict = value as? [String: Any], dict.values.allSatisfy({ $0 is String || $0 is NSNull }) else {
+                    return "\(key) must be an object mapping header names to strings or null."
+                }
             } else if type == "boolean" {
                 guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return "\(key) must be true or false." }
             } else {
@@ -352,6 +374,7 @@ public enum MCPProtocol {
         if name == "page_screenshot", let issue = MCPScreenshot.problem(arguments: arguments) { return issue }
         if name == "page_styles", let issue = MCPStyles.problem(arguments: arguments) { return issue }
         if name == "page_mock", let issue = MCPMock.problem(arguments: arguments) { return issue }
+        if name == "browser_headers", let issue = BrowserHeaders.problem(arguments: arguments) { return issue }
         if inputTools.contains(name), !(name == "page_drag" && arguments["path"] != nil) {
             let count = (arguments["selector"] == nil ? 0 : 1) + (arguments["ref"] == nil ? 0 : 1) + (arguments["x"] == nil ? 0 : 1)
             if count > 1 { return "Give one target: ref, selector or x/y." }

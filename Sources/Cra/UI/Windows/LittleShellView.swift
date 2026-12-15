@@ -6,6 +6,10 @@ import SwiftUI
 final class LittleShellView: NSView {
     private(set) var toolbarHost = NSView()
     let page = NSView()
+    let headerBannerView = HeaderOverrideBannerView()
+    let headerStripView = HeaderOverrideStripView()
+    private var headerBannerSummary: BrowserHeaders.BannerSummary?
+    private var headerBannerDismissed = false
     /// Reports the page area (window coordinates) so a Chrome-style page window can follow it.
     var onPageFrame: ((NSRect) -> Void)?
     var onHover: ((LittleHover) -> Void)?
@@ -125,6 +129,10 @@ final class LittleShellView: NSView {
         page.layer?.masksToBounds = true
         page.layer?.backgroundColor = CraBrowser.pageCanvasColor.cgColor
         page.autoresizesSubviews = true
+        headerBannerView.isHidden = true
+        headerStripView.isHidden = true
+        addSubview(headerBannerView)
+        addSubview(headerStripView)
         addSubview(page)
     }
 
@@ -135,6 +143,20 @@ final class LittleShellView: NSView {
         toolbarHost = bar
         addSubview(bar, positioned: .below, relativeTo: page)
         needsLayout = true
+    }
+
+    func updateHeaderOverrideBanner(summary: BrowserHeaders.BannerSummary?, dismissed: Bool) {
+        let changed = (headerBannerSummary != summary) || (headerBannerDismissed != dismissed)
+        headerBannerSummary = summary
+        headerBannerDismissed = dismissed
+        if let summary {
+            headerBannerView.configure(with: summary)
+            headerStripView.configure(with: summary)
+        }
+        if changed {
+            needsLayout = true
+            layoutSubtreeIfNeeded()
+        }
     }
 
     func setToolbar(_ toolbar: LittleToolbarView) {
@@ -226,7 +248,35 @@ final class LittleShellView: NSView {
             handoffBanner.frame = NSRect(x: inset, y: b.maxY - top - bannerH, width: max(0, b.width - 2 * inset), height: bannerH)
             top += bannerH
         }
-        page.frame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        var pageFrame = NSRect(x: inset, y: b.minY + inset, width: max(0, b.width - 2 * inset), height: max(0, b.height - top - inset))
+        if !isCard, let _ = headerBannerSummary {
+            if !headerBannerDismissed && pageFrame.width >= 120 && pageFrame.height >= HeaderOverrideBannerView.height + 40 {
+                let bannerH = HeaderOverrideBannerView.height
+                let gap: CGFloat = fullscreen ? 0 : 4
+                headerBannerView.frame = NSRect(x: pageFrame.minX, y: pageFrame.maxY - bannerH, width: pageFrame.width, height: bannerH)
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                headerBannerView.layer?.cornerRadius = min(pageCornerRadius, 10)
+                CATransaction.commit()
+                headerBannerView.isHidden = false
+                headerStripView.isHidden = true
+                pageFrame.size.height = max(0, pageFrame.height - bannerH - gap)
+            } else if headerBannerDismissed && pageFrame.width >= 120 && pageFrame.height >= HeaderOverrideStripView.height + 40 {
+                let stripH = HeaderOverrideStripView.height
+                let gap: CGFloat = fullscreen ? 0 : 2
+                headerStripView.frame = NSRect(x: pageFrame.minX, y: pageFrame.maxY - stripH, width: pageFrame.width, height: stripH)
+                headerBannerView.isHidden = true
+                headerStripView.isHidden = false
+                pageFrame.size.height = max(0, pageFrame.height - stripH - gap)
+            } else {
+                headerBannerView.isHidden = true
+                headerStripView.isHidden = true
+            }
+        } else {
+            headerBannerView.isHidden = true
+            headerStripView.isHidden = true
+        }
+        page.frame = pageFrame
         page.layer?.cornerRadius = pageCornerRadius
         let corners: CACornerMask = floatsBar ? [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMaxXMinYCorner]
