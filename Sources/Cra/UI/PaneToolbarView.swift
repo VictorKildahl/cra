@@ -1145,7 +1145,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     var onEditingChange: (Bool) -> Void = { _ in }
     var selection = NSColor.selectedTextBackgroundColor
     private var field: NSTextField?
-    private var savedSelectionAttributes: [NSAttributedString.Key: Any]?
+    /// The window's field editor is shared: its colours go back when the edit ends (FieldEditorTint).
+    private let editorTint = FieldEditorTint()
     private var resignObserver: NSObjectProtocol?
     private var url = ""
     private var ink = NSColor.white
@@ -1379,13 +1380,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         tip.isHidden = true
         window.makeKey()
         window.makeFirstResponder(f)
-        if let editor = f.currentEditor() as? NSTextView {
-            // The window's field editor is shared: put its selection colours back afterwards.
-            savedSelectionAttributes = editor.selectedTextAttributes
-            editor.selectedTextAttributes = [.backgroundColor: selection, .foregroundColor: ink]
-            editor.insertionPointColor = ink
-            editor.selectAll(nil)
-        }
+        editorTint.apply(to: f, selection: [.backgroundColor: selection, .foregroundColor: ink], caret: ink)
+        f.currentEditor()?.selectAll(nil)
         // A click into the page (its own window) ends the edit, like a click elsewhere on the bar.
         resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.endEditing(commit: false) }
@@ -1400,8 +1396,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
         resignObserver = nil
         let text = f.stringValue
-        if let editor = f.currentEditor() as? NSTextView, let saved = savedSelectionAttributes { editor.selectedTextAttributes = saved }
-        savedSelectionAttributes = nil
+        editorTint.restore()
         if f.currentEditor() != nil { f.window?.makeFirstResponder(nil) }
         f.removeFromSuperview()
         label.isHidden = false

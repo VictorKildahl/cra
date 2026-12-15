@@ -193,6 +193,8 @@ extension AppDelegate {
         }
         // homePageLightSlow=<factor>: the page's light plays that many times slower (1 for its own speed).
         if let v = dict["homePageLightSlow"].flatMap(Double.init), v > 0 { HomePowerUp.debugSlowdown = v; return true }
+        // homePageCaret=<label>: the colour the page search's caret draws in ("system" for macOS's own).
+        if let label = dict["homePageCaret"] { CraLog.note("home page caret \(label): \(main.debugHomeCaret)"); return true }
         // homePageGround=<label>: the home card's dark veil with New Tab ▸ Home Page, the page's light, the card's fill.
         if let label = dict["homePageGround"] { CraLog.note("home page ground \(label): \(main.debugHomeGround)"); return true }
         // homePageCards=<label>: the cards laid out, those that can't be seen, and the row's offset from the bar's middle.

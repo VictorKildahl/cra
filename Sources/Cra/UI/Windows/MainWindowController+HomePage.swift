@@ -232,6 +232,21 @@ extension MainWindowController {
             + "tiles=\(tiles.compactMap { $0["host"] as? String }.joined(separator: ","))"
     }
 
+    /// cra://debug?homePageCaret=<label> (scenario home-page-caret): the colour the page search's caret draws in, "system"
+    /// for macOS's own, else its RGB in the field's appearance; "-" without a search holding the keys.
+    var debugHomeCaret: String {
+        guard homeShown, let editor = homePage.search?.field.currentEditor() as? NSTextView else { return "caret=-" }
+        guard let color = editor.insertionPointColor else { return "caret=none" }
+        if color == .textInsertionPointColor { return "caret=system" }
+        var rgb = "?"
+        editor.effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let c = color.usingColorSpace(.sRGB) {
+                rgb = [c.redComponent, c.greenComponent, c.blueComponent].map { String(Int(($0 * 255).rounded())) }.joined(separator: ",")
+            }
+        }
+        return "caret=\(rgb)"
+    }
+
     /// cra://debug?homePageGround=<label> (scenario home-page-light-ground): the dark veil the card takes with New Tab ▸
     /// Home Page on a dark appearance ("-" for Arc's empty card), whether the page draws light, the card's colour and the
     /// space's colour as the mark and the light take it (HomeMark.vivid).

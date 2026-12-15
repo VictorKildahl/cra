@@ -779,18 +779,14 @@ class SidebarRowView: NSView {
 
     /// Arc's selection while a row's name is edited (#944): the row's ink at 20 % over the row, as the URL field's,
     /// not the system's accent colour. The window's field editor is shared, so its colours go back when the edit ends.
-    private var savedRenameSelection: [NSAttributedString.Key: Any]?
+    private let renameTint = FieldEditorTint()
 
     func themeRenameEditor(_ field: NSTextField) {
-        guard let editor = field.currentEditor() as? NSTextView else { return }
-        if savedRenameSelection == nil { savedRenameSelection = editor.selectedTextAttributes }
-        editor.selectedTextAttributes = Self.renameSelection(ink: colors.textPrimary)
-        editor.insertionPointColor = colors.textPrimary
+        renameTint.apply(to: field, selection: Self.renameSelection(ink: colors.textPrimary), caret: colors.textPrimary)
     }
 
     func restoreRenameEditor(_ field: NSTextField) {
-        if let editor = field.currentEditor() as? NSTextView, let saved = savedRenameSelection { editor.selectedTextAttributes = saved }
-        savedRenameSelection = nil
+        renameTint.restore()
     }
 
     /// The selection's colours for a row whose text is `ink`.
