@@ -77,14 +77,29 @@ final class ArcTooltipController {
         // On mouse idle: every move restarts the wait.
         pendingFor = view
         timer?.invalidate()
+        let activeWhenWaitBegan = NSApp.isActive
         timer = Timer.scheduledTimer(withTimeInterval: view.idleDelay, repeats: false) { [weak self, weak view] _ in
             Task { @MainActor in
                 guard let self, let view, self.pendingFor === view, !self.paused else { return }
-                // Its control went from under a resting pointer without an exit: no tip by the pointer (#527).
-                guard Self.ownsTip(view, at: NSEvent.mouseLocation) else { self.cancelPending(); return }
+                // Checked again as the wait ends, as Arc does (#1732): its control went from under a resting pointer
+                // without an exit (#527), another app's window came over it (a capture tool's), or Cra lost the focus.
+                let mouse = NSEvent.mouseLocation
+                guard TooltipGate.mayShow(pointerOnControl: Self.ownsTip(view, at: mouse),
+                                          ownWindowFrontmost: Self.craWindowFrontmost(at: mouse),
+                                          activeWhenWaitBegan: activeWhenWaitBegan, activeNow: NSApp.isActive) else {
+                    self.cancelPending()
+                    return
+                }
                 self.show(for: view)
             }
         }
+    }
+
+    /// Whether the frontmost window under a screen point is one of Cra's, not another app's (#1732). With none found
+    /// there is nothing over Cra's.
+    static func craWindowFrontmost(at mouse: NSPoint) -> Bool {
+        let number = NSWindow.windowNumber(at: mouse, belowWindowWithWindowNumber: 0)
+        return number <= 0 || NSApp.window(withWindowNumber: number) != nil
     }
 
     /// Where the pointer is on `view`: its frame on screen, for an AppKit control only the part of
