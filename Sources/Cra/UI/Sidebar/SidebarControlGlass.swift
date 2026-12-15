@@ -17,7 +17,7 @@ final class SidebarControlGlass {
 
     private(set) var background: NSView?
 
-    func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil) {
+    func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil, cornerRadius: CGFloat? = nil) {
         #if compiler(>=6.2)
         if #available(macOS 26, *) {
             let glass: GlassBackground
@@ -26,7 +26,6 @@ final class SidebarControlGlass {
             } else {
                 glass = GlassBackground(frame: host.bounds)
                 glass.style = .clear
-                glass.cornerRadius = host.layer?.cornerRadius ?? 0
                 glass.autoresizingMask = [.width, .height]
                 glass.setAccessibilityElement(false)
                 glass.wantsLayer = true
@@ -37,6 +36,8 @@ final class SidebarControlGlass {
             if glass.superview !== host {
                 host.addSubview(glass, positioned: .below, relativeTo: nil)
             }
+            let radius = cornerRadius ?? host.layer?.cornerRadius ?? 0
+            if glass.cornerRadius != radius { glass.cornerRadius = radius }
             if glass.alphaValue != opacity { glass.alphaValue = opacity }
             let appearance: NSAppearance.Name = dark ? .darkAqua : .aqua
             if glass.appearance?.name != appearance { glass.appearance = NSAppearance(named: appearance) }

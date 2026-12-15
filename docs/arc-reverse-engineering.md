@@ -6272,3 +6272,22 @@ available), opened in a Little Arc window and the field clicked with the real po
   from another device", with the popup's arrow at the click. Arc does not hide it. On Victor's Arc, 1Password takes the
   request over and shows its own bar instead, so that Arc shows no Chrome entry: the extension's doing, not Arc's.
   Cra: keeps Chrome's entry (docs/release-checklist.md, #1435).
+
+## Sidebar corner curves (Arc 1.177.0, 15 Dec 2026)
+
+- [O code] The arm64 slice sets a 12 pt continuous corner on the address field
+  (`CommandBarPlaceholderView`), each favorite tile (`AppTrayItemBackgroundView`), and
+  the ordinary tab selection fill (`CellSelectionStateView`). The tile sets its own
+  corner independently of the grid. The 2x captures cover three favorites in one row
+  and nine over three rows.
+- [O code] The Space dock hover layer (`SidebarDockItemView`) uses a 6 pt continuous corner.
+- [O capture] The Sidebar toggle, Library and plus have 6 pt continuous hover corners.
+  Their 2x outlines were compared with Core Animation's circular and continuous curves
+  rendered at the same scale. The Library's upper-left corner was measured clear of the
+  glyph's glow and tooltip.
+- [I] Back, Forward and Reload use the same `TranslucentButton` component as the Sidebar
+  toggle in `BrowserNavigationButtons`. The three navigation buttons were not measured
+  individually in the hover captures.
+- Cra uses 12 pt on the address field, favorites and the default 36 pt tab fill, and 6 pt
+  on the header and dock controls. Cra scales the tab fill's radius with its custom
+  tab heights.
