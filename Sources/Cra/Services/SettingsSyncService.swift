@@ -675,6 +675,8 @@ extension SettingsSyncService {
         var keybindings: Data
         var easels: [UUID: Easel]? = nil
         var folder: URL? = nil
+        /// The original settings, before decoding filled in defaults for keys an older Cra never wrote.
+        var settingsData: Data? = nil
     }
 
     private enum Look {
@@ -1188,7 +1190,7 @@ extension SettingsSyncService {
             switch manifest.easels.map({ decodedEasels($0, in: folder) }) {
             case .some(nil): break // An easel that doesn't decode leaves the bundle unread, as an unreadable sidebar does.
             case let easels: bundle = Bundle(document: document, settings: appSettings, keybindings: data[SettingsSync.keybindingsName] ?? Data("{}".utf8),
-                                             easels: easels ?? nil, folder: folder)
+                                             easels: easels ?? nil, folder: folder, settingsData: data[SettingsSync.settingsName])
             }
         }
         let state = SettingsSync.folderState(manifest: manifestState, files: states, readable: bundle != nil)
@@ -1325,17 +1327,15 @@ extension SettingsSyncService {
                 base = base.removing(back)
             }
             document = SidebarMerge.merge(base: base, local: local.document, remote: bundle.document)
-            // A setting changed here since that bundle stays, as the sidebar's changes do; a history from an older Cra
-            // has no settings to merge against, and the bundle's replace this Mac's as before.
-            if let baseSettings = history.baseSettings(for: manifest) {
-                settings = SettingsMerge.merge(base: baseSettings, local: local.settings, remote: bundle.settings)
-            }
+            // With no settings in an older history, take every choice the remote file supplies.
+            let baseSettings = history.baseSettings(for: manifest) ?? local.settings
+            settings = SettingsMerge.merge(base: baseSettings, local: local.settings, remote: bundle.settings, remoteData: bundle.settingsData)
             CraLog.note("sync: \(manifest.device)'s bundle merged with what changed here since the one it was written from")
         } else if merge {
             // No bundle in common (#1199): put together with what is here, nothing deleted, not applied whole.
             let local = localBundle()
             document = SidebarMerge.mergeWithoutBase(local: local.document, remote: bundle.document)
-            settings = SettingsMerge.mergeWithoutBase(local: local.settings, remote: bundle.settings)
+            settings = SettingsMerge.mergeWithoutBase(local: local.settings, remote: bundle.settings, remoteData: bundle.settingsData)
             CraLog.note("sync: \(manifest.device)'s bundle has no bundle in common with this Mac; put together with this sidebar, nothing deleted")
         }
         store.replace(document: document)
