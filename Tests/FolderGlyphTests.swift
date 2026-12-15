@@ -287,7 +287,7 @@ enum FolderGlyphTests {
     private static func show(_ glyph: FolderGlyphView, open: Bool = false, emblem: FolderEmblem?,
                              tint: NSColor = .blue, peeked: Bool = false, animated: Bool = false) {
         glyph.show(expanded: open, peeked: peeked, emblem: emblem, tint: tint,
-                   fillColor: .white, animated: animated)
+                   fillColor: .white, motion: animated ? .standard : nil)
         glyph.layoutSubtreeIfNeeded()
     }
 

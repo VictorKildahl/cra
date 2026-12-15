@@ -2263,7 +2263,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ m: FolderRowModel) {
+    func apply(_ m: FolderRowModel, motion: SidebarRowMotion? = nil) {
         guard m != model else { return }
         // The same folder opening or closing turns its glyph; a row taking another folder doesn't.
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
@@ -2277,7 +2277,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                 pick.image.map { FolderEmblem(image: $0, coloring: pick.coloring, replacesFolder: m.replacesFolder) }
             }
         glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
-                   tint: m.tint, fillColor: m.fill, backColor: m.back, animated: toggled && window != nil)
+                   tint: m.tint, fillColor: m.fill, backColor: m.back, motion: toggled ? motion : nil)
         showIcon(m)
         titleLabel.stringValue = m.title
         let tone = m.color.titleColor(dark: colors.isDark)
@@ -2318,6 +2318,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
+    var debugTurnAnimation: CAAnimation? { glyph.debugTurnAnimation }
     override func baseFill() -> NSColor { isHovered ? colors.hoverFill : .clear }
     override var previewFolderID: UUID? {
         guard let m = model, !m.expanded, !m.editing, m.tabCount > 0 else { return nil }
@@ -4174,7 +4175,7 @@ final class GroupHeaderRowView: SidebarRowView {
         }
         let g = glyph ?? FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
         g.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, tint: m.tint, fillColor: m.fill, backColor: m.back,
-               animated: animated)
+               motion: animated ? .standard : nil)
         if g.superview !== self { addSubview(g) }
         glyph = g
     }
