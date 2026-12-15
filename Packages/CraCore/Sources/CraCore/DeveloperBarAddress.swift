@@ -56,3 +56,11 @@ public enum DeveloperBarAddress {
     /// Arc's red for the crossed-out lock on the developer bar, sRGB (211, 97, 77).
     public static let insecureRed = RGB(211.0 / 255, 97.0 / 255, 77.0 / 255)
 }
+
+extension SidebarAddressField {
+    /// What the sidebar's field reads for the page at `url`: Arc's red crossed-out lock when it is http off this Mac
+    /// (#1737). Here, beside the glyph's rule, so SidebarAddressField.swift builds on its own (scripts/test-arc-glass.sh).
+    public static func reads(address: String, hasPage: Bool, searching: Bool = false, url: String) -> SidebarAddressField {
+        reads(address: address, hasPage: hasPage, searching: searching, insecure: DeveloperBarAddress.glyph(url: url) == .insecure)
+    }
+}

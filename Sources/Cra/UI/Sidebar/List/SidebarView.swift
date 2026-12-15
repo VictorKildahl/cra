@@ -111,6 +111,7 @@ final class SidebarView: NSView {
     func debugTakeURLFieldSlides() -> String { topBar.debugTakeURLFieldSlides() }
     /// Scenarios (#1489): the fade over a long address.
     var debugURLFieldFade: String { topBar.debugURLFieldFade }
+    var debugURLFieldLock: String { topBar.debugURLFieldLock }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -829,6 +830,8 @@ final class SidebarTopBarView: NSView {
 
     func debugTakeURLFieldSlides() -> String { pill.isHidden ? "hidden" : pill.debugTakeSlides() }
     var debugURLFieldFade: String { pill.isHidden ? "hidden" : pill.debugFade }
+    /// Scenarios (#1737): the red lock before an http address off this Mac.
+    var debugURLFieldLock: String { pill.isHidden ? "hidden" : pill.debugLock() }
 
     /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
     var debugURLFieldLook: String {
@@ -1324,6 +1327,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     var glassOpacity: CGFloat? { didSet { if glassOpacity != oldValue { refreshFill() } } }
     /// The magnifier before "Search..." while there's no page (#1400).
     private let glass = SidebarFieldGlass()
+    /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (#1737).
+    private let lock = NSImageView()
     private var textLeading: CGFloat = 12
     private let tip: ArcTooltipAnchorView
     private var accessories: [NSView] = []
@@ -1401,6 +1406,11 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         addSubview(label)
         glass.isHidden = true
         layer?.addSublayer(glass)
+        lock.isHidden = true
+        lock.image = SidebarSymbols.image(SidebarAddressField.lockSymbol, size: CGFloat(SidebarAddressField.lockPointSize), weight: .semibold)
+        lock.contentTintColor = NSColor(DeveloperBarAddress.insecureRed)
+        lock.setAccessibilityLabel("Not Secure")
+        addSubview(lock)
         translateLine.isHidden = true
         tip.followsCursor = true
         tip.autoresizingMask = [.width, .height]
@@ -1457,7 +1467,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         self.colors = colors
         self.hasTab = hasTab
         tip.text = url
-        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching)
+        let reads = SidebarAddressField.reads(address: text, hasPage: hasTab, searching: searching, url: url)
         // Arc slides the text across when the magnifier comes or goes (#1492); only a field on screen does.
         let wasGlass = !glass.isHidden
         let slide = window == nil || isHiddenOrHasHiddenAncestor || field != nil ? nil
@@ -1470,6 +1480,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         glass.isHidden = !reads.showsGlass
+        lock.isHidden = !reads.showsInsecureLock
         effectiveAppearance.performAsCurrentDrawingAppearance { glass.strokeColor = colors.textTertiary.cgColor }
         CATransaction.commit()
         let tone = SidebarTones.addressPlaceholder(dark: colors.isDark)
@@ -1697,6 +1708,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let lh = label.intrinsicContentSize.height
         let labelY = translateLine.isHidden ? (h - lh) / 2 : CGFloat(TranslateURLLine.addressBaseline) - label.firstBaselineOffsetFromTop
         label.frame = NSRect(x: x - SidebarText.inset, y: labelY, width: max(0, right - x) + 2 * SidebarText.inset, height: lh)
+        // The lock's middle where the magnifier's is, on the address's line (#1737).
+        let ls = lock.image?.size ?? .zero
+        lock.frame = backingAlignedRect(NSRect(x: centre - ls.width / 2, y: label.frame.midY - ls.height / 2, width: ls.width, height: ls.height),
+                                        options: .alignAllEdgesNearest)
         refreshFade(room: max(0, right - x))
         tip.frame = NSRect(x: 0, y: 0, width: right, height: h)
         field?.frame = label.frame
@@ -1743,8 +1758,24 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        let p = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(p), !onLock(p) else { return }
         click()
+    }
+
+    /// A click before the address with the lock shown does nothing, as in Arc (#1737).
+    private func onLock(_ p: NSPoint) -> Bool { !lock.isHidden && field == nil && p.x < textLeading - SidebarText.inset }
+
+    /// Scenarios (#1737): the lock's middle, its size and colour, where the text starts, and what a click on the lock
+    /// does; "lock=-" without one.
+    func debugLock() -> String {
+        layoutSubtreeIfNeeded()
+        let fmt = { (v: CGFloat) in String(format: "%g", Double(v)) }
+        guard !lock.isHidden else { return "lock=- textX=\(fmt(label.frame.minX + SidebarText.inset))" }
+        let red = lock.contentTintColor == NSColor(DeveloperBarAddress.insecureRed)
+        let middle = NSPoint(x: lock.frame.midX, y: lock.frame.midY)
+        return "lock=\(fmt(lock.frame.midX)) mid=\(fmt(lock.frame.midY - label.frame.midY)) box=\(fmt(lock.frame.width))x\(fmt(lock.frame.height)) red=\(red ? 1 : 0) "
+            + "textX=\(fmt(label.frame.minX + SidebarText.inset)) click=\(onLock(middle) ? "nothing" : "opens")"
     }
 
     /// Arc opens the command bar; with #344's option the address is edited where it is.

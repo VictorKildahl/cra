@@ -696,6 +696,11 @@ extension MainWindowController {
             CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
             return
         }
+        if step == "lock" {
+            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
+            CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
+            return
+        }
         if step == "state" {
             CraLog.note("url field state: " + (sidebar?.debugURLFieldState ?? "none") + ", command bar " + (commandBar.isOpen ? "open" : "closed")
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))

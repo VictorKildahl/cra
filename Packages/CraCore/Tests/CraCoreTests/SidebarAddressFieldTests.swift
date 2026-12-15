@@ -28,6 +28,33 @@ import Testing
         #expect(page == SidebarAddressField(text: "example.com", showsGlass: false, textLeading: 12))
     }
 
+    /// An http page off this Mac reads behind Arc's red crossed-out lock, where the magnifier sits, from 34 pt; this
+    /// Mac's own http addresses, https and the search field don't (giladgd's captures of Arc in #942).
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1737"))
+    func anHttpPageOffThisMacReadsBehindARedLock() {
+        let off = SidebarAddressField.reads(address: "neverssl.com", hasPage: true, url: "http://neverssl.com/")
+        #expect(off == SidebarAddressField(text: "neverssl.com", showsGlass: false, textLeading: 34, showsInsecureLock: true))
+        for url in ["https://example.com/", "http://localhost:3000/", "http://127.0.0.1:8080/x", "file:///tmp/a.html"] {
+            #expect(SidebarAddressField.reads(address: "x", hasPage: true, url: url)
+                    == SidebarAddressField(text: "x", showsGlass: false, textLeading: 12), "\(url)")
+        }
+        // ⌃Space's search field keeps the magnifier over an insecure page.
+        #expect(SidebarAddressField.reads(address: "neverssl.com", hasPage: true, searching: true, url: "http://neverssl.com/")
+                == SidebarAddressField(text: "Search...", showsGlass: true, textLeading: 34))
+        #expect(SidebarAddressField.lockSymbol == DeveloperBarAddress.Glyph.insecure.symbol)
+    }
+
+    /// The text doesn't slide when the lock and the magnifier trade places: both read from 34 pt.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1737"))
+    func theLockAndTheMagnifierTradePlacesWithoutASlide() {
+        let lock = SidebarAddressField.reads(address: "neverssl.com", hasPage: true, url: "http://neverssl.com/")
+        let empty = SidebarAddressField.reads(address: "", hasPage: false)
+        let page = SidebarAddressField.reads(address: "example.com", hasPage: true, url: "https://example.com/")
+        #expect(SidebarAddressField.slide(from: lock, to: empty) == nil)
+        #expect(SidebarAddressField.slide(from: empty, to: lock) == nil)
+        #expect(SidebarAddressField.slide(from: empty, to: page) == 22)
+    }
+
     /// Arc sets "Search..." heavier than a page's address: medium against regular, both 13 pt. Measured on the 2x
     /// capture in PR #1451, the placeholder's strokes are 9.6 px wide in Arc, 8.0 in Cra's regular and 9.6 in medium.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1400"))
