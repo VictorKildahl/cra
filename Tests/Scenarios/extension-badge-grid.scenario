@@ -1,0 +1,16 @@
+# Set and clear a badge without navigating. Only the button image should change.
+# Three pins overflow the narrow URL field. The popup fixture has no icon, so give its pin a star (Tests/Fixtures/Extension/ID).
+budget rss=700 stalls50=10
+extension ${FIXTURES}/Extension
+extension ${FIXTURES}/PopupLayoutExtension
+extension ${FIXTURES}/PopupContextExtension
+seed windows.json {"sidebarWidth":170}
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"showToolbar":false}
+seed pinned-extensions.json ["jeackjeedkojbpbfclolioidbpgjnnjg","ckcmkjfaopdbngdpflbgnofgcfilloli","beocpamkchbhpbbnhagpioljlmckbifg"]
+seed extension-icons.json {"jeackjeedkojbpbfclolioidbpgjnnjg":{"monochrome":false,"symbol":"star"}}
+cra://debug?pinBadge=${EXTENSION_ID}&text=7
+# The star is a template. Compositing a coloured badge produces a non-template image.
+until-log cra://debug?readPinBadge=${EXTENSION_ID} pin badge: changed=true template=false gridSyncs=[0-9]+$
+cra://debug?pinBadge=${EXTENSION_ID}
+until-log cra://debug?readPinBadge=${EXTENSION_ID} pin badge: changed=true template=true gridSyncs=[0-9]+$
+reject-log pin badge: .*gridSyncs=[1-9]

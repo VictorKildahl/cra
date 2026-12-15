@@ -991,7 +991,9 @@ final class FavoritesGridView: NSView {
     private let strip = FavoritesDropStrip()
     private let card = FavoritesEmptyCard()
     private var extensionButtons: [String: ToolbarGlyphButton] = [:]
-    private var extensionOrder: [String] = []
+    private var extensionPins: [Pin] = []
+    private var extensionAppearance: PinAppearance?
+    private var extensionsStale = false
     private var favoritesID: UUID?
     private(set) var palette: SpacePalette?
     private var swipeTint: FavoriteSwipeTint?
@@ -1065,6 +1067,7 @@ final class FavoritesGridView: NSView {
         addSubview(notesHost)
         registerForDraggedTypes([.craSidebarItem])
         sync()
+        syncExtensions()
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1086,10 +1089,45 @@ final class FavoritesGridView: NSView {
     }
 
     private func catchUp() {
-        guard stale, window?.isVisible == true, !syncQueued else { return }
-        stale = false
-        syncQueued = true
-        sync()
+        guard window?.isVisible == true else { return }
+        if stale, !syncQueued {
+            stale = false
+            syncQueued = true
+            sync()
+        }
+        if extensionsStale { syncExtensions() }
+    }
+
+    /// One-shot observation. A closed or minimized window stops reading after the first change
+    /// and catches up when it shows (#1077).
+    private func observeGridChanges<Value>(_ read: () -> Value,
+                                           onChange: @escaping @MainActor @Sendable (FavoritesGridView, Bool) -> Void) -> Value {
+        withObservationTracking(read) { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                onChange(self, self.window?.isVisible == true)
+            }
+        }
+    }
+
+    /// Scenarios: count only this grid's syncs between setting the badge and reading its button.
+    private var debugPinUpdate: (image: NSImage, syncs: Int)?
+
+    static func debugPinBadge(_ id: String, text: String?, ui: SidebarUIState, space: UUID) {
+        guard let grid = all.allObjects.first(where: { $0.ui === ui && $0.spaceID == space && $0.window?.isVisible == true }),
+              let button = grid.extensionButtons[id], !button.isHidden,
+              let image = button.subviews.compactMap({ $0 as? NSImageView }).first?.image else {
+            CraLog.note("pin badge: no button image")
+            return
+        }
+        if let text {
+            grid.debugPinUpdate = (image, 0)
+            let profile = grid.store.profileDirectoryName(space: space)
+            let update = ExtensionActionUpdate(extensionID: id, profile: profile, targetID: nil, state: .init(badgeText: text))
+            ExtensionStore.shared.applyActionUpdate(update, tab: nil)
+        } else if let before = grid.debugPinUpdate {
+            CraLog.note("pin badge: changed=\(image !== before.image) template=\(image.isTemplate) gridSyncs=\(before.syncs)")
+        }
     }
 
     /// Every grid's syncs since launch, and those that ran while the grid's window wasn't on screen, for
@@ -1107,35 +1145,20 @@ final class FavoritesGridView: NSView {
 
     private func sync() {
         Self.syncCount += 1
+        debugPinUpdate?.syncs += 1
         if window != nil, window?.isVisible != true { Self.hiddenSyncCount += 1 }
         syncQueued = false
         var models: [(UUID, FavoriteTileModel)] = []
         var palette: SpacePalette?
         var standalone = true
         var closed = true
-        var pins: [Pin] = []
-        var protectedMedia: String?
         var playing: [UUID: Playing] = [:]
         var draggingID: UUID?
-        withObservationTracking {
+        observeGridChanges {
             // A row's drag in this window starts or ends: the card takes or drops its drag look.
             draggingID = ui.draggingID
             guard let space = store.space(spaceID) else { return }
             palette = ui.shownPalette(of: space)
-            // Arc (4 Nov): with the URL field in the sidebar, the pins leave it for this grid.
-            if !store.settings.showToolbar, !store.isIncognito(space: spaceID) {
-                let ext = ExtensionStore.shared
-                let profile = store.profileDirectoryName(space: spaceID)
-                let entries = ext.entries(inProfile: profile)
-                let tab = store.selectedTabID(in: spaceID, window: ui.windowID)
-                protectedMedia = tab.flatMap { ui.navState(for: $0).protectedMedia }
-                pins = ext.pinnedIDs(inProfile: profile).compactMap { id in
-                    entries.first { $0.extensionID == id }.map {
-                        Pin(id: id, name: $0.name, icon: ext.toolbarIcon(for: $0, profile: profile, tab: tab),
-                            badge: ext.badge(for: $0, profile: profile, tab: tab))
-                    }
-                }
-            }
             favoritesID = space.favoritesContainerID
             standalone = store.isStandalone(space: spaceID)
             closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
@@ -1191,24 +1214,18 @@ final class FavoritesGridView: NSView {
                                                             offHosts: store.settings.favoriteBadgeOffHosts ?? [],
                                                             alsoHosts: FavoriteTileView.badgeHostsForScenarios))))
             }
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self, !self.syncQueued else { return }
-                // A grid whose window isn't on screen (closed, minimized) catches up when it shows: a closed window's
-                // grids synced on every change for as long as Cra ran, each tab switch slower the more windows had come
-                // and gone (#1077).
-                guard self.window?.isVisible == true else { self.stale = true; return }
-                self.syncQueued = true
-                self.sync()
-            }
+        } onChange: { grid, visible in
+            guard !grid.syncQueued else { return }
+            guard visible else { grid.stale = true; return }
+            grid.syncQueued = true
+            grid.sync()
         }
         self.palette = palette
         let ids = models.map(\.0)
         let showsCard = FavoritesEmptyCardDrop.shows(hasFavorites: !ids.isEmpty, standalone: standalone, closed: closed,
                                                      draggedOverName: nameDragged)
         // Arc drops the card and moves the list up in one frame, like a first tile coming in.
-        let countChanged = ids.count != order.count || showsCard == card.isHidden || pins.count != extensionOrder.count
-        showExtensions(pins, palette: palette, protectedMedia: protectedMedia)
+        let countChanged = ids.count != order.count || showsCard == card.isHidden
         for (id, t) in tiles where !ids.contains(id) {
             t.removeFromSuperview()
             tiles[id] = nil
@@ -1234,6 +1251,7 @@ final class FavoritesGridView: NSView {
         card.isHidden = !showsCard
         // Arc's card under a drag that the favorites take, wherever the pointer is: no ×, its edge in the space's colour.
         card.dragging = nameDragged || draggingID.map(takes) == true
+        showExtensions(extensionPins)
         needsLayout = true
         if countChanged { onHeightChange(false) }
     }
@@ -1257,53 +1275,116 @@ final class FavoritesGridView: NSView {
         }
     }
 
-    private struct Pin { let id: String; let name: String; let icon: NSImage?; let badge: ExtensionBadge? }
+    private struct Pin: Equatable {
+        let id: String
+        let icon: NSImage?
+        let badge: ExtensionBadge?
+        let help: String
+        let enabled: Bool
+
+        static func == (lhs: Pin, rhs: Pin) -> Bool {
+            lhs.id == rhs.id && lhs.icon === rhs.icon && lhs.badge == rhs.badge
+                && lhs.help == rhs.help && lhs.enabled == rhs.enabled
+        }
+    }
+
+    private struct PinAppearance: Equatable {
+        let tint: Color?
+        let restFill: Color?
+        let dark: Bool
+        let iconSize: CGFloat
+    }
+
+    /// Extension actions can change frequently. Track the pins apart from the favorites so an
+    /// action updates only the affected buttons and leaves the tile models and layout alone.
+    private func syncExtensions() {
+        extensionsStale = false
+        let pins = observeGridChanges({ readExtensions() }) { grid, visible in
+            guard visible else { grid.extensionsStale = true; return }
+            grid.syncExtensions()
+        }
+        showExtensions(pins)
+    }
+
+    private func readExtensions() -> [Pin] {
+        // Arc (4 Nov): with the URL field in the sidebar, the pins leave it for this grid.
+        guard store.space(spaceID) != nil, !store.settings.showToolbar, !store.isIncognito(space: spaceID) else { return [] }
+        let ext = ExtensionStore.shared
+        let profile = store.profileDirectoryName(space: spaceID)
+        let ids = ext.pinnedIDs(inProfile: profile)
+        guard !ids.isEmpty else { return [] }
+        // The default badge colour follows the Mac even when the space has a fixed theme.
+        _ = SystemAppearance.shared.isDark
+        let entries = ext.entries(inProfile: profile)
+        let tab = store.selectedTabID(in: spaceID, window: ui.windowID)
+        let protectedMedia = tab.flatMap { ui.navState(for: $0).protectedMedia }
+        return ids.compactMap { id in
+            guard let entry = entries.first(where: { $0.extensionID == id }) else { return nil }
+            // On a WebKit page those without a popup dim and say why (docs/protected-media.md).
+            let state = ext.pinButton(id, protectedMedia: protectedMedia, help: entry.name)
+            return Pin(id: id, icon: ext.toolbarIcon(for: entry, profile: profile, tab: tab),
+                       badge: ext.badge(for: entry, profile: profile, tab: tab), help: state.help, enabled: state.enabled)
+        }
+    }
 
     /// The pinned extensions' buttons, in pin order; none while the toolbar shows them. Arc 1.171
     /// (4 Nov) draws each cell like a favorite tile, the tile's fill at rest and its hover fill,
     /// the 18 pt icon centred, and names it in a tooltip (its toolbar pins have none, #106).
-    private func showExtensions(_ pins: [Pin], palette: SpacePalette?, protectedMedia: String?) {
-        let colors = palette.map(SidebarColors.init) ?? SidebarColors()
-        let dark = palette?.isDark ?? false
-        let ids = pins.map(\.id)
-        for (id, b) in extensionButtons where !ids.contains(id) {
-            b.removeFromSuperview()
-            extensionButtons[id] = nil
+    private func showExtensions(_ pins: [Pin]) {
+        guard !pins.isEmpty || !extensionPins.isEmpty else { return }
+        let appearance = PinAppearance(tint: palette?.textSecondary, restFill: palette?.pillFill, dark: palette?.isDark ?? false,
+                                       iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow))
+        let styleChanged = appearance != extensionAppearance
+        guard styleChanged || pins != extensionPins else { return }
+        let countChanged = pins.count != extensionPins.count
+        let orderChanged = !pins.elementsEqual(extensionPins) { $0.id == $1.id }
+        let oldPinsByID = orderChanged ? Dictionary(extensionPins.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last }) : [:]
+        if orderChanged {
+            let ids = Set(pins.map(\.id))
+            for (id, b) in extensionButtons where !ids.contains(id) {
+                b.removeFromSuperview()
+                extensionButtons[id] = nil
+            }
         }
         let ext = ExtensionStore.shared
-        for p in pins {
-            let b = extensionButtons[p.id] ?? {
+        let tint = appearance.tint.map(NSColor.init) ?? .secondaryLabelColor
+        let restFill = appearance.restFill.map(NSColor.init) ?? .clear
+        let hover = appearance.dark ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.09)
+        for (i, p) in pins.enumerated() {
+            let id = p.id
+            let oldPin = orderChanged ? oldPinsByID[id] : extensionPins[i]
+            guard styleChanged || oldPin != p else { continue }
+            let b = extensionButtons[id] ?? {
                 let b = ToolbarGlyphButton()
-                extensionButtons[p.id] = b
+                b.cornerRadius = 10
+                b.iconRowHeight = PinnedExtensionGrid.cellHeight
+                b.action = { [weak self] in self?.actions.runExtension(id) }
+                // Arc's menu for the pinned extension (#695).
+                b.menuProvider = { [weak self] in
+                    guard let self else { return nil }
+                    let profile = self.store.profileDirectoryName(space: self.spaceID)
+                    return ExtensionStore.shared.entries.first { $0.extensionID == id }.map {
+                        ExtensionsMenu.actionMenu(for: $0, profile: profile, open: { [weak self] in self?.actions.openURL($0) })
+                    }
+                }
+                extensionButtons[id] = b
                 addSubview(b, positioned: .below, relativeTo: notesHost)
                 return b
             }()
-            // On a WebKit page those without a popup dim and say why (docs/protected-media.md).
-            let state = ext.pinButton(p.id, protectedMedia: protectedMedia, help: p.name)
-            b.configure(symbol: nil, image: ext.badged(p.icon, p.badge, tint: colors.textSecondary),
-                        help: state.help, enabled: state.enabled,
-                        width: 28, iconSize: PinnedExtensionGrid.iconSize(narrow: SidebarDensitySetting.current.narrow), tint: colors.textSecondary,
-                        hover: dark ? NSColor.white.withAlphaComponent(0.15) : NSColor.black.withAlphaComponent(0.09))
-            b.restFill = palette.map { NSColor($0.pillFill) } ?? .clear
-            b.cornerRadius = 10
-            b.iconRowHeight = PinnedExtensionGrid.cellHeight
-            let id = p.id
-            b.action = { [weak self] in self?.actions.runExtension(id) }
-            // Arc's menu for the pinned extension (#695).
-            b.menuProvider = { [weak self] in
-                guard let self else { return nil }
-                let profile = self.store.profileDirectoryName(space: self.spaceID)
-                return ExtensionStore.shared.entries.first { $0.extensionID == id }.map {
-                    ExtensionsMenu.actionMenu(for: $0, profile: profile, open: { [weak self] in self?.actions.openURL($0) })
-                }
-            }
+            b.configure(symbol: nil, image: ext.badged(p.icon, p.badge, tint: tint),
+                        help: p.help, enabled: p.enabled, width: 28, iconSize: appearance.iconSize,
+                        tint: tint, hover: hover)
+            b.restFill = restFill
         }
-        extensionOrder = ids
+        extensionPins = pins
+        extensionAppearance = appearance
+        if orderChanged { needsLayout = true }
+        if countChanged { onHeightChange(false) }
     }
 
     /// None while they all fit in the URL field (`w` is its width too).
     private func extensionGrid(forWidth w: CGFloat) -> PinnedExtensionGrid {
-        let n = extensionOrder.count
+        let n = extensionPins.count
         return PinnedExtensionGrid(count: PinnedExtensionGrid.fitsInURLField(count: n, fieldWidth: w) ? 0 : n, width: w,
                                    narrow: SidebarDensitySetting.current.narrow)
     }
@@ -1346,9 +1427,9 @@ final class FavoritesGridView: NSView {
         super.layout()
         let w = bounds.width
         let ext = extensionGrid(forWidth: w)
-        for (i, id) in extensionOrder.enumerated() {
-            extensionButtons[id]?.isHidden = ext.count == 0
-            if ext.count > 0 { extensionButtons[id]?.frame = ext.frame(at: i) }
+        for (i, pin) in extensionPins.enumerated() {
+            extensionButtons[pin.id]?.isHidden = ext.count == 0
+            if ext.count > 0 { extensionButtons[pin.id]?.frame = ext.frame(at: i) }
         }
         let top = ext.favoritesOffset
         let grid = grid(forWidth: w)

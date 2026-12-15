@@ -465,6 +465,14 @@ extension AppDelegate {
             if store.isPinnedCollapsed(sid) != (v == "1") { store.togglePinnedCollapsed(sid) }
             return true
         }
+        if let id = dict["pinBadge"] {
+            FavoritesGridView.debugPinBadge(id, text: dict["text"] ?? "", ui: main.sidebarUI, space: store.focusedSpaceID)
+            return true
+        }
+        if let id = dict["readPinBadge"] {
+            FavoritesGridView.debugPinBadge(id, text: nil, ui: main.sidebarUI, space: store.focusedSpaceID)
+            return true
+        }
         // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.
         if let label = dict["favoritesGrids"] { CraLog.note("favorites grids \(label): \(FavoritesGridView.debugCounts)"); return true }
         // Settings ▸ Profiles' search engine picker, by keyword; profile=<id> is that profile's card, else Default's (#1057).
