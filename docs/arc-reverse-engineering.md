@@ -6300,6 +6300,9 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
   the ordinary tab selection fill (`CellSelectionStateView`). The tile sets its own
   corner independently of the grid. The 2x captures cover three favorites in one row
   and nine over three rows.
+- [O code] The folder header (`ListHeaderCellView`) owns a `CellSelectionStateView`, and the split row inherits
+  one from `SelectableCellView`. In 2x captures, the folder's outer hover outline matches the 36 pt tab fill.
+  Cra uses `TabSize.tabFillCorner` on all three outer fills. The inner pane highlights use a separate corner rule.
 - [O code] The Space dock hover layer (`SidebarDockItemView`) uses a 6 pt continuous corner.
 - [O capture] The Sidebar toggle, Library and plus have 6 pt continuous hover corners.
   Their 2x outlines were compared with Core Animation's circular and continuous curves

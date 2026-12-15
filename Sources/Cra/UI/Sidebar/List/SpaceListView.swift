@@ -1737,10 +1737,11 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// cra://debug?rowLook=<id> (#831): how that item's row draws now (SidebarRowView.debugDrawnLook), nil when no list
     /// of the window shows it.
-    static func debugRowLook(_ itemID: UUID, ui: SidebarUIState) -> String? {
+    static func debugRowLook(_ itemID: UUID, ui: SidebarUIState, includeFillCorner: Bool) -> String? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
-            return row.debugDrawnLook
+            let look = row.debugDrawnLook
+            return includeFillCorner ? "\(look) corner=\(row.debugDrawnFillCorner)" : look
         }
         return nil
     }
