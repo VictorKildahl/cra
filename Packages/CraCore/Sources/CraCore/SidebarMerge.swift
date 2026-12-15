@@ -230,8 +230,8 @@ public struct SyncHistory: Codable, Equatable {
     public struct Entry: Codable, Equatable {
         public var id: UUID
         public var document: SidebarDocument
-        /// The bundle's settings, what SettingsMerge merges against. Nil in a history an older Cra wrote: that bundle's
-        /// settings replace this Mac's whole, as before.
+        /// The bundle's settings, what SettingsMerge merges against. With no settings in an older history,
+        /// sync takes each choice the incoming file supplies.
         public var settings: AppSettings?
         /// The bundle's easels without their pictures, what Easel.merge merges against. Nil for a bundle without
         /// easels and in a history an older Cra wrote: then no easel is deleted.

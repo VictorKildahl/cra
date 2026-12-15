@@ -7035,6 +7035,7 @@ enum StoreTests {
         syncKeepsAClosedTabClosed()
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
+        syncKeepsGlassWhenAnOlderMacOmitsIt()
         syncCarriesOutPinsFromThePhone()
         syncPutsTabsLeftOnThePhoneInToday()
     }
@@ -7193,6 +7194,52 @@ enum StoreTests {
         expect(b.settings.autoArchive(profileID: nil) == .never, "Never reaches the second Mac")
         expect(b.settings.warnBeforeQuitting, "which keeps its own change")
         syncA.disable(); syncB.disable()
+    }
+
+    // promise: #1723
+    /// A Cra from before Liquid Glass reads an enabled setting, then writes back a bundle without those keys.
+    @MainActor
+    private static func syncKeepsGlassWhenAnOlderMacOmitsIt() {
+        let pair = EaselMacs()
+        defer { pair.done() }
+        pair.a.settings.liquidGlassSidebarControls = true
+        pair.a.settings.sidebarGlassActiveOnly = true
+        pair.a.settings.sidebarGlassMonochromeTint = true
+        pair.a.settings.sidebarGlassOpacity = 35
+        pair.syncAToB()
+        expect(pair.b.settings.liquidGlassSidebarControls, "the common bundle has glass on")
+
+        pair.b.settings.warnBeforeQuitting.toggle()
+        pair.clockB.advance(by: 10)
+        pair.syncB.poll()
+        let url = pair.bundle.appendingPathComponent(SettingsSync.settingsName)
+        guard var manifest = pair.manifest, manifest.deviceID == "macbook",
+              let data = try? Data(contentsOf: url),
+              var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return expect(false, "the second Mac wrote the next bundle")
+        }
+        for key in ["liquidGlassSidebarControls", "sidebarGlassActiveOnly", "sidebarGlassMonochromeTint", "sidebarGlassOpacity"] {
+            fields.removeValue(forKey: key)
+        }
+        guard let older = try? JSONSerialization.data(withJSONObject: fields) else { return expect(false, "older settings encode") }
+        try? older.write(to: url)
+        manifest.files[SettingsSync.settingsName] = SettingsSyncService.hash(older)
+        pair.write(manifest)
+        pair.clockA.advance(by: 20)
+        pair.syncA.poll()
+        expect(pair.a.settings.warnBeforeQuitting == pair.b.settings.warnBeforeQuitting, "the other setting still syncs")
+        expect(pair.a.settings.usesMonochromeFavoriteGlass && pair.a.settings.sidebarGlassOpacity == 35,
+               "an older Mac omitting glass settings must not reset them")
+
+        // A Mac that knows about glass can still turn it off.
+        pair.clockB.advance(by: 20)
+        pair.syncB.poll()
+        pair.b.settings.liquidGlassSidebarControls = false
+        pair.clockB.advance(by: 10)
+        pair.syncB.poll()
+        pair.clockA.advance(by: 30)
+        pair.syncA.poll()
+        expect(!pair.a.settings.liquidGlassSidebarControls, "an explicit off still syncs")
     }
 
     /// A tab looked at on one Mac is in use: the other Mac's archive pass doesn't take it, also when that pass ran before
