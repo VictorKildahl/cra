@@ -208,6 +208,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Saved page histories of tabs that are gone, other than the latest closed (PageHistory, #273).
         PageHistoryStore.shared.prune(keeping: PageHistory.kept(
             sidebarTabs: Set(store.allTabs().map(\.id)), archive: store.archive.map(\.id)))
+        // Home page pictures (#1684) that no space keeps any more.
+        HomeBackgroundFiles.removeUnused(spaces: Array(store.spaces.values))
         // Arc's "When opening Arc, restore windows from previous session", off: one window comes back.
         if !store.settings.restoreWindows { store.keepOnlyActiveWindow() }
         // Settings ▸ Advanced "When opening Cra, start on a new tab": the window in front opens on

@@ -3979,6 +3979,13 @@ extension SidebarStore {
         return spaces[id] ?? space
     }
 
+    /// The picture behind the space's home page (#1684); nil for none. Only that field: a theme being previewed stays a preview.
+    func setHomeBackground(_ background: HomeBackground?, forSpace id: UUID) {
+        guard spaces[id] != nil, spaces[id]?.homeBackground != background else { return }
+        spaces[id]?.homeBackground = background
+        touch()
+    }
+
     func updateSpace(_ space: Space) {
         guard let previous = spaces[space.id] else { return }
         defer {

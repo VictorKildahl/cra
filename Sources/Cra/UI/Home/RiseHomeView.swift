@@ -562,24 +562,64 @@ final class RiseHomeView: HomeDesignView {
     private var rowIsFull: Bool { extras.choices.pinnedSites.count >= FrequentSites.limit }
 
 
-    /// The corner button's menu: Edit Theme… for the space, then the page's own (as a right-click shows it), opening
-    /// over the button.
-    private func customizeMenu() {
+    /// The corner button's menu: Edit Theme… and Background for the space, then the page's own (as a right-click shows it).
+    private func cornerMenu() -> NSMenu {
         let menu = pageMenu()
-        // An incognito or Blank Window's space has a theme of its own that isn't edited.
+        // An incognito or Blank Window's space has a theme of its own that isn't edited, and no background.
         if !extras.isPrivate {
             let theme = NSMenuItem(title: "Edit Theme…", action: #selector(editThemeFromMenu), keyEquivalent: "")
             theme.target = self
             theme.image = NSImage(systemSymbolName: "paintbrush.pointed", accessibilityDescription: nil)
             menu.insertItem(theme, at: 0)
-            menu.insertItem(.separator(), at: 1)
+            let background = NSMenuItem(title: "Background", action: nil, keyEquivalent: "")
+            background.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
+            background.submenu = backgroundMenu()
+            menu.insertItem(background, at: 1)
+            menu.insertItem(.separator(), at: 2)
         }
+        return menu
+    }
+
+    /// Background ▸ (#1684): None, Cra's pictures and the wallpaper, the space's own picture when it has one, then Choose a
+    /// Picture…; the one shown ticked.
+    private func backgroundMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let current = host?.designBackground()
+        let ticked = current?.ticked ?? .none
+        var kinds = HomeBackground.menuKinds
+        if current?.hasPicture == true { kinds.append(.picture) }
+        for kind in kinds {
+            if kind == .sand || kind == .wallpaper { menu.addItem(.separator()) }
+            let item = NSMenuItem(title: kind.title, action: #selector(pickBackground(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = kind.rawValue
+            item.state = kind == ticked ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let choose = NSMenuItem(title: "Choose a Picture…", action: #selector(chooseBackgroundPicture), keyEquivalent: "")
+        choose.target = self
+        menu.addItem(choose)
+        return menu
+    }
+
+    @objc private func pickBackground(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String, let kind = HomeBackground.Kind(rawValue: raw) else { return }
+        host?.designExtra(.background(kind))
+    }
+
+    @objc private func chooseBackgroundPicture() { host?.designExtra(.chooseBackgroundPicture) }
+
+    /// The corner button's menu, opening over the button.
+    private func customizeMenu() {
+        let menu = cornerMenu()
         // Its bottom right on the button's top right: the button is flipped, so up is negative.
         menu.popUp(positioning: nil, at: NSPoint(x: themeButton.bounds.maxX - menu.size.width, y: -6 - menu.size.height), in: themeButton)
     }
 
     override func debugPressMenu(_ path: [String]) -> String {
-        var menu = pageMenu()
+        var menu = cornerMenu()
         for (i, title) in path.enumerated() {
             guard let index = menu.items.firstIndex(where: { $0.title.hasPrefix(title) }) else { return "missing \(path.joined(separator: "/"))" }
             if i == path.count - 1 {

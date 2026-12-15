@@ -52,6 +52,8 @@ enum HomeExtraAction {
     case editSite(FrequentSites.Site, url: String, name: String)
     /// A card's Remove, Move Left and Move Right (by host, -1 or +1); the page's Show Removed Sites.
     case removeSite(FrequentSites.Site), moveSite(String, Int), showRemovedSites
+    /// The corner button's Background ▸ one of its pictures, or Choose a Picture… (#1684).
+    case background(HomeBackground.Kind), chooseBackgroundPicture
 }
 
 /// The Default Browser bar at the page's foot, after Dia's "Dia works best as your default browser" (Victor, 10 Dec

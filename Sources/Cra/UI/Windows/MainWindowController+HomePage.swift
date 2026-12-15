@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The home page in a browser window (CraCore HomePage): which card shows it, its sites, the bar on its box, and the
 /// New Tab Settings ▸ Tabs ▸ "New tab opens" ▸ Home Page makes.
@@ -46,6 +47,10 @@ extension MainWindowController {
             self.store.selectTab(id, window: self.windowID)
         }
         page.extrasData = { [weak self] in self?.homeExtrasData() ?? HomeExtrasData() }
+        page.currentBackground = { [weak self] in
+            guard let self, !self.homeIsPrivate else { return nil }
+            return self.focusedSpace.homeBackground
+        }
         page.onExtra = { [weak self] action in self?.homeExtra(action) }
         page.onOpenFile = { [weak self] in
             guard let self, let window = self.window else { return }
@@ -110,9 +115,10 @@ extension MainWindowController {
         let dimmed = HomePage.dimsCard(newTabPage: store.settings.newTabOpens == .homePage, onTab: !panes.isEmpty,
                                        appearanceLight: card.emptyCardIsLight)
         card.homeDim = dimmed ? HomePage.dimmedAlpha(colors: colors) : nil
-        page.light = HomePage.drawsLight(appearanceLight: card.emptyCardIsLight, colors: colors, dimmed: dimmed)
-        page.ground = HomePage.ground(colors: colors, appearanceLight: card.emptyCardIsLight, dimmed: dimmed)
         page.palette = colors.map { NSColor(hex: $0) }
+        page.setThemeLook(light: HomePage.drawsLight(appearanceLight: card.emptyCardIsLight, colors: colors, dimmed: dimmed),
+                          ground: HomePage.ground(colors: colors, appearanceLight: card.emptyCardIsLight, dimmed: dimmed))
+        page.showBackground(homeBackgroundSource())
         page.sites = homeSites(fresh: !wasShown)
         card.layoutSubtreeIfNeeded()
         // The version Cra just updated to: its What's New line stays until dismissed, past this launch.
@@ -464,7 +470,78 @@ extension MainWindowController {
             homePage.extrasChanged()
         case .editTheme:
             break
+        case .background(let kind):
+            guard !homeIsPrivate else { return }
+            store.setHomeBackground(HomeBackground.choosing(kind, over: focusedSpace.homeBackground), forSpace: focusedSpaceID)
+            refreshHomeBackground()
+        case .chooseBackgroundPicture:
+            chooseHomeBackgroundPicture()
         }
+    }
+
+    // MARK: The page's background (#1684)
+
+    /// What the focused space's page draws behind it: nothing in an incognito or Blank Window.
+    func homeBackgroundSource() -> HomeBackgroundView.Source? {
+        guard !homeIsPrivate, let kind = focusedSpace.homeBackground?.shown else { return nil }
+        let palette = focusedSpace.theme.shown.colors.map { NSColor(hex: $0) }
+        switch kind {
+        case .picture:
+            return .init(kind: kind, file: HomeBackgroundFiles.url(focusedSpace.homeBackground?.file), palette: [])
+        case .wallpaper:
+            let screen = window?.screen ?? NSScreen.main
+            return .init(kind: kind, file: HomeBackgroundFiles.wallpaperImage(screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }), palette: [])
+        case .spaceColors:
+            return .init(kind: kind, file: nil, palette: palette)
+        default:
+            return .init(kind: kind, file: nil, palette: [])
+        }
+    }
+
+    func refreshHomeBackground() {
+        if homeShown { homePage.showBackground(homeBackgroundSource()) }
+    }
+
+    /// Background ▸ Choose a Picture…: an image file picked in a sheet, copied into the data folder for the space.
+    func chooseHomeBackgroundPicture() {
+        guard !homeIsPrivate, let window else { return }
+        if commandBar.isOpen { commandBar.close() }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a picture for this space's home page."
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { return }
+            self.useHomeBackgroundPicture(url)
+        }
+    }
+
+    /// `url` copied in and shown behind the space's page; the copy it replaced deleted once no space keeps it. False for a
+    /// file that isn't a picture.
+    @discardableResult
+    func useHomeBackgroundPicture(_ url: URL) -> Bool {
+        let id = focusedSpaceID
+        guard let name = HomeBackgroundFiles.copy(url) else { NSSound.beep(); return false }
+        let chosen = HomeBackground.choosingPicture(name, over: store.spaces[id]?.homeBackground)
+        store.setHomeBackground(chosen.background, forSpace: id)
+        if chosen.replaced != nil { HomeBackgroundFiles.removeUnused(spaces: Array(store.spaces.values)) }
+        refreshHomeBackground()
+        return true
+    }
+
+    /// cra://debug?homePageBackground=<label> (scenario home-page-background): the space's background as saved, what the
+    /// page draws, the veil over it, whether the page draws light, and the pictures in the data folder.
+    var debugHomeBackground: String {
+        let saved = focusedSpace.homeBackground
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: HomeBackgroundFiles.folder.path)) ?? []).filter { HomeBackground.isStoredName($0) }
+        let mine = saved?.file.map { files.contains($0) ? "kept" : "gone" } ?? "-"
+        guard homeShown else { return "shown=0 kind=\(saved?.kind ?? "-") file=\(mine) files=\(files.count)" }
+        let bg = homePage.background
+        let veil = bg.look.map { String(format: "%@,%.2f", $0.veilWhite ? "white" : "black", $0.veilAlpha) } ?? "-"
+        return "shown=1 kind=\(saved?.kind ?? "-") ticked=\(saved?.ticked.rawValue ?? "none") drawn=\(bg.debugDrawn) veil=\(veil) "
+            + "light=\(homePage.light ? 1 : 0) file=\(mine) files=\(files.count)"
     }
 
     private func refreshHomeSites() {
