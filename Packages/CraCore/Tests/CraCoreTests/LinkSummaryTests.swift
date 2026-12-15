@@ -411,6 +411,14 @@ struct LinkSummaryTests {
         }
     }
 
+    @Test func relativePreviewLinksKeepEscapesWhenResolved() {
+        let base = u("http://example.org/posts/page")
+        let target = LinkSummaryFetchPolicy.target("../items?filter[]=red%20blue&sku=A%26B#section", relativeTo: base, httpsOnly: true)
+        #expect(target?.absoluteString == "https://example.org/items?filter%5B%5D=red%20blue&sku=A%26B")
+        let content = LinkSummaryContent.Extracted(image: "../images/A%20B/[1].png")
+        #expect(content.imageURL(page: base)?.absoluteString == "http://example.org/images/A%20B/%5B1%5D.png")
+    }
+
     @Test func requestCapturesDefaultProfileAndEffectiveFetchURL() {
         let defaultRequest = request("http://example.com/private", httpsOnly: true, query: "price", language: "Danish")
         #expect(defaultRequest.profile == .default)

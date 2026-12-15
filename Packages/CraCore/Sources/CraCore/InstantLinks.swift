@@ -282,10 +282,10 @@ public enum InstantLinks {
         var links: [URL] = []
         var seen: Set<String> = []
         for case let raw as String in (object["links"] as? [Any]) ?? [] {
-            guard links.count < limit, var url = URL(string: raw), isWeb(url) else { continue }
+            guard links.count < limit, var url = SerializedURL.parse(raw), isWeb(url) else { continue }
             if isGoogle(url), let name = ["/url": "q", "/goto": "url"][url.path],
                let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == name })?.value,
-               let target = URL(string: q), isWeb(target) {
+               let target = SerializedURL.parse(q), isWeb(target) {
                 url = target
             }
             if isGoogle(url) { continue }

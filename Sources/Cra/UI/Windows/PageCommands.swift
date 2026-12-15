@@ -29,7 +29,7 @@ enum PageCommands {
     /// Add to Reading List, AirDrop, Mail, Notes, Copy, Edit Extensions…), hanging from the top
     /// centre of the page as Arc 1.172.1 shows it.
     static func share(_ host: PageCommandHost) {
-        guard let url = host.commandPage.flatMap({ URL(string: $0.url) }),
+        guard let url = host.commandPage.flatMap({ SerializedURL.parse($0.url) }),
               let window = host.commandWindow, let content = window.contentView else { return }
         let page = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
         let top = content.isFlipped ? page.minY : page.maxY

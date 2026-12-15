@@ -164,7 +164,7 @@ public enum LinkSummaryFetchPolicy {
     public static let timeout: TimeInterval = 20
 
     public static func target(_ raw: String, relativeTo base: URL? = nil, httpsOnly: Bool) -> URL? {
-        guard let parsed = URL(string: raw, relativeTo: base)?.absoluteURL,
+        guard let parsed = SerializedURL.parse(raw, relativeTo: base),
               var parts = URLComponents(url: parsed, resolvingAgainstBaseURL: false),
               parts.user == nil, parts.password == nil,
               LinkSummaryPolicy.canPreview(link: parsed), let host = parsed.host()?.lowercased() else { return nil }
@@ -205,7 +205,7 @@ public enum LinkSummaryContent {
 
         /// The banner picture's address, resolved against the page, when it is a public web address.
         public func imageURL(page: URL) -> URL? {
-            guard let image, let url = URL(string: image, relativeTo: page)?.absoluteURL,
+            guard let image, let url = SerializedURL.parse(image, relativeTo: page),
                   LinkSummaryPolicy.canPreview(link: url) else { return nil }
             return url
         }

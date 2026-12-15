@@ -189,6 +189,13 @@ struct PageWatchTests {
         #expect(try list.adding(watch("https://shop.example.com/kettle?colour=green"), incognito: false).get().watches.count == 2)
     }
 
+    @Test func aWatchDistinguishesSpacesFromLiteralPercentEscapes() {
+        let saved = watch(kettle + "?filter[]=red%20blue")
+        let list = PageWatches(watches: [saved])
+        #expect(list.watch(url: kettle + "?filter%5B%5D=red%20blue#top", profileID: nil)?.id == saved.id)
+        #expect(list.watch(url: kettle + "?filter%5B%5D=red%2520blue", profileID: nil) == nil)
+    }
+
     /// The tab a notification goes to shows the watch's page by the same rule.
     @Test func aWatchKnowsItsPageAsTheListMatchesIt() {
         let w = watch()

@@ -6,7 +6,7 @@ import Foundation
 /// An incognito window offers nothing, as Chrome's doesn't.
 public enum HandoffPage {
     public static func url(for address: String, offTheRecord: Bool) -> URL? {
-        guard !offTheRecord, let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+        guard !offTheRecord, let url = SerializedURL.parse(address), let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty else { return nil }
         return url
     }
