@@ -984,6 +984,8 @@ enum CraMetrics {
     static var rowHeight: CGFloat { SidebarDensitySetting.current.rowHeight }
     static var rowSpacing: CGFloat { SidebarDensitySetting.current.rowSpacing }
     static var rowCorner: CGFloat { SidebarDensitySetting.current.rowCorner }
+    /// A tab's fill, its hover regions and the rings round it: Arc 1.177's 12 pt continuous at 40 (TabSize.tabFillCorner).
+    static var tabFillCorner: CGFloat { SidebarDensitySetting.current.tabFillCorner }
     /// A tab, folder, split or New Tab row's title: Arc's 14 pt, Settings ▸ Tabs ▸ Text size makes it smaller.
     static var titleSize: CGFloat { SidebarDensitySetting.current.textSize }
     static let favicon: CGFloat = 16

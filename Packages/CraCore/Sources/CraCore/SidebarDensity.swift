@@ -78,6 +78,9 @@ public struct TabSize: Equatable, Sendable {
     public var rowSpacing: CGFloat { 1 }
     /// A row's fill's corner, the same share of every height: Arc's 10 at 40, 8 at 32, 7 at 28.
     public var rowCorner: CGFloat { (rowHeight / 4).rounded() }
+    /// A tab's fill's continuous corner: Arc 1.177's 12 pt on its 36 pt fill (`CellSelectionStateView`, PR #1690), a
+    /// third of the fill at every height, so 9 at 32 and 8 at 28.
+    public var tabFillCorner: CGFloat { ((rowHeight - 2 * Self.fillInset) / 3).rounded() }
     /// A favorite tile's height: Arc's 47 at 40, 36 at 32 (Yab's Compact takes its pins from 45 to 34), on the
     /// line through both, so 31 at 28. Shorter, never narrower: the grid keeps Arc's columns.
     public var tileHeight: CGFloat { (47 - (40 - rowHeight) * 11 / 8).rounded() }

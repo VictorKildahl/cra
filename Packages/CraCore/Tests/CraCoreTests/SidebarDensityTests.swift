@@ -112,10 +112,13 @@ import Testing
     @Test func cornerAndTilesFollowTheHeight() {
         let at = { (h: Double) in TabSize(height: h) }
         #expect(at(40).rowCorner == 10 && at(32).rowCorner == 8 && at(28).rowCorner == 7)
+        #expect(at(40).tabFillCorner == 12 && at(32).tabFillCorner == 9 && at(28).tabFillCorner == 8,
+                "Arc 1.177's 12 pt on its 36 pt tab fill, a third of the fill at Cra's other heights (PR #1690)")
         #expect(at(40).tileHeight == 47 && at(32).tileHeight == 36 && at(28).tileHeight == 31)
         for h in stride(from: 28.0, through: TabSize.heightRange.upperBound, by: 1) {
             let s = at(h)
             #expect(s.tileHeight >= 16 + 2 * 6 && s.rowCorner * 2 < s.rowHeight)
+            #expect(s.tabFillCorner * 2 < s.rowHeight - 2 * TabSize.fillInset, "a tab's fill keeps a straight edge")
             #expect(h == 28 || s.tileHeight >= at(h - 1).tileHeight, "taller rows never make shorter tiles")
         }
         #expect(FavoritesLayout(count: 6, width: 312, size: at(28)).frame(at: 4).height == 31)

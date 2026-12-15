@@ -923,7 +923,7 @@ class SidebarRowView: NSView {
             keyRingLayer = nil
             return
         }
-        let r = FocusRingLayer(ink: colors.textPrimary)
+        let r = FocusRingLayer(ink: colors.textPrimary, radius: fillCorner)
         r.frame = fillRect
         r.zPosition = 11
         layer?.addSublayer(r)
@@ -1383,8 +1383,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override var pressRow: SidebarRowPress.Row { .tab }
 
-    /// Arc 1.177 uses 12 pt on the 36 pt fill. Keep that proportion at Cra's other tab heights.
-    override var fillCorner: CGFloat { ((CraMetrics.rowHeight - 2 * Self.fillInset) / 3).rounded() }
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
 
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
@@ -2000,8 +1999,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         var x = CGFloat(lead.iconX)
         favicon.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
-        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: CraMetrics.rowCorner) }
-        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: CraMetrics.rowCorner) }
+        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: fillCorner) }
+        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: fillCorner) }
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).
             x += CraMetrics.favicon + 4
