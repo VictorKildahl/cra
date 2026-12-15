@@ -3551,6 +3551,7 @@
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::currentBundleCanResetToDefaultsAndClearOptionalValues  d0b58e8a30b9
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::olderBundleCannotResetFieldsItNeverWrote  aaae1053a6e9
 #1723  Tests/StoreTests.swift::syncKeepsGlassWhenAnOlderMacOmitsIt  28f125ddc6cb
+#1727  Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
