@@ -3647,6 +3647,8 @@
 #1733  Packages/CraCore/Tests/CraCoreTests/ReloadMenuRowsTests.swift::onlyArcsClearRow  d3c5c3a4d41d
 #1733  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::reloadMatchesArcsRing  3f816dacfde6
 #1733  Tests/Scenarios/refresh-button-arc.scenario  8043e0fc5aab
+#1733  Tests/Scenarios/refresh-button-size.scenario  06b7e7545b9a
+#1733  Tests/Scenarios/split-pane-reload-menu.scenario  7aab41fa3c2d
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aBlurKeepsTheEditReturnAndEscapeDoNot  58bf6b09c485
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aTabSwitchOrALoadDropsTheEdit  031e20b7ee66
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::suggestionsOpenWithTheFirstEdit  37944ae1c77d
@@ -3663,8 +3665,6 @@
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
 #1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
-#1733  Tests/Scenarios/refresh-button-size.scenario  06b7e7545b9a
-#1733  Tests/Scenarios/split-pane-reload-menu.scenario  7aab41fa3c2d
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
