@@ -1118,6 +1118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             EaselShare.offer(url, over: main.window, from: "another app")
             return
         }
+        // A page in a named tab container (`ext+container:`, the Firefox extension's format, #1716): asked about first.
+        if ContainerLink.isLink(url) {
+            let normal = useNormalWindow()
+            normal.showWindow(nil)
+            if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+            ContainerLinkOpen.offer(url, over: normal.window, from: "another app")
+            return
+        }
         if let u = URL(string: url), u.scheme?.lowercased() == "cra" {
             if Self.isUserFacing(u) || UserDefaults.standard.bool(forKey: "scriptingURLs") {
                 handleInternalURL(u)

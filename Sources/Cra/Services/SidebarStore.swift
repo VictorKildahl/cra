@@ -967,6 +967,9 @@ extension SidebarStore {
             // `container`: a page that comes with its live browser (a Peek's) stays in the container it loaded in.
             if !leavesIncognito {
                 t.containerID = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+                // A starter in use has a folder now, as Move to Container keeps it: a tab opened straight into one
+                // (an `ext+container:` link, #1716, or Clear Data…) lists its folder with the others.
+                if t.containerID != nil { tabContainersChanged = true }
             }
             // A background tab joins ⌃Tab's recent tabs when opened, as in Arc.
             if !select { t.timeLastActiveAt = clock.now }

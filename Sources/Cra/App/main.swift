@@ -39,6 +39,9 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "--cli" {
                           readOnlyPath: { AppPaths.readOnlyFile("mcp.sock").path })
 }
 
+// `Cra 'ext+container:…'` from a shell (#1716): handed to Cra through macOS, as `open` would, before anything of Cra starts.
+ContainerLinkOpen.handOverFromCommandLine(Array(CommandLine.arguments.dropFirst()))
+
 // No AutoFill panel flashing over the command bar or any other field of Cra's (AutoFillHeuristics).
 AutoFillHeuristics.turnOff()
 

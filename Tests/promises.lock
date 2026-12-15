@@ -3573,6 +3573,11 @@
 #1715  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::pinnedTabsShowWhileTheHeaderIsHidden  8e88ffa92d13
 #1715  Tests/Scenarios/pinned-collapsed-without-header.scenario  497965681b1b
 #1715  Tests/StoreTests.swift::collapsedPinnedShowsWithoutTheHeader  ea5cfd0a5e49
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::aCommandLineCarriesTheLinkAsFirefoxsDoes  93f5fd6e191c
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::onlyHttpAndHttpsPagesOpenAndANameIsNeeded  dda0104895fa
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::theFirefoxExtensionsLinkReadsAsAContainerAndAPage  3cda80cb4d0c
+#1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::theNamedContainerIsFoundElseMadeInTheColourAsked  53e55edf411c
+#1716  Tests/Scenarios/container-link-opens-in-container.scenario  8e61f10e6ee3
 #1717  Packages/CraCore/Tests/CraCoreTests/MCPTargetVisibilityTests.swift::aFieldThatShowsInsideAHiddenBlockIsVisible  ae7d58d7a6d6
 #1717  Packages/CraCore/Tests/CraCoreTests/MCPTargetVisibilityTests.swift::aHiddenFieldOrATransparentBlockStillHides  d561592c3d31
 #1718  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theThumbnailOpensTheListOnHoverAsTheButtonDoes  1846ae1d5a8c
