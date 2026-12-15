@@ -1,0 +1,182 @@
+import CryptoKit
+import Foundation
+
+/// Keeps the mirror folder (`<data folder>/CloudSync/Cra`) and the CloudKit zone in step, one whole bundle at a time
+/// (#1670, docs/sync-cloudkit.md). SettingsSyncService treats the mirror as its bundle folder, as it treats the iCloud
+/// Documents folder, so its merge, conflict copies, easels and the iPhone's pins work as they do there. A round fetches
+/// what changed in the zone, then downloads a newer bundle into the mirror (manifest last) or uploads the mirror's
+/// (all records in one atomic save), never both: a bundle another Mac saved is always downloaded and merged before
+/// this Mac's goes up (CloudSync.nextStep).
+final class CloudSyncMirror {
+    /// What a round did.
+    enum Outcome: Equatable {
+        case downloaded, uploaded, idle
+        /// A bundle is half there (in the zone or the mirror): the next round looks again.
+        case waiting
+    }
+
+    /// The folder SettingsSyncService reads and writes.
+    let bundle: URL
+    private let remote: URL
+    private let stateURL: URL
+    private let transport: CloudSyncTransport
+    private(set) var state: CloudSyncState
+
+    /// `folder`: `<data folder>/CloudSync`.
+    init(folder: URL, transport: CloudSyncTransport) {
+        bundle = folder.appendingPathComponent(SettingsSync.folderName, isDirectory: true)
+        remote = folder.appendingPathComponent("Remote", isDirectory: true)
+        stateURL = folder.appendingPathComponent(CloudSync.stateFileName)
+        self.transport = transport
+        state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode(CloudSyncState.self, from: $0) } ?? CloudSyncState()
+    }
+
+    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// One round: fetch, then download or upload. An upload another Mac beat is undone by CloudKit (nothing saved) and
+    /// the round downloads instead; the service merges, writes, and the next round uploads that.
+    @discardableResult
+    func sync() async throws -> Outcome {
+        try await pull()
+        let local = readMirror()
+        switch CloudSync.nextStep(local: local.manifest.map(Self.hash), remote: state.remoteManifest, synced: state.synced) {
+        case .idle:
+            return .idle
+        case .download:
+            return try download(local: local)
+        case .upload:
+            do {
+                return try await upload(local: local)
+            } catch CloudSyncTransportError.changedOnServer {
+                try await pull()
+                return try download(local: readMirror())
+            } catch CloudSyncTransportError.zoneGone {
+                forgetZone()
+                state.synced = nil
+                try saveState()
+                return .waiting
+            }
+        }
+    }
+
+    // MARK: Fetch
+
+    private func pull() async throws {
+        var more = true
+        while more {
+            let changes: CloudSyncChanges
+            do {
+                changes = try await transport.fetchChanges(since: state.changeToken)
+            } catch CloudSyncTransportError.tokenExpired {
+                forgetZone()
+                continue
+            } catch CloudSyncTransportError.zoneGone {
+                forgetZone()
+                state.synced = nil
+                continue
+            }
+            var kept: [CloudSyncRecord] = []
+            for p in changes.changed where Self.hash(p.data) == p.record.hash
+                && (p.record.kind == .manifest || CloudSync.isBundlePath(p.record.path)) {
+                try write(p.data, to: remoteURL(p.record.name))
+                kept.append(p.record)
+            }
+            for name in changes.deleted { try? FileManager.default.removeItem(at: remoteURL(name)) }
+            state.apply(changed: kept, tags: changes.tags, deleted: changes.deleted, token: changes.token)
+            more = changes.moreComing
+        }
+        try saveState()
+    }
+
+    private func forgetZone() {
+        state.forgetZone()
+        try? FileManager.default.removeItem(at: remote)
+    }
+
+    // MARK: Download
+
+    private func download(local: CloudSyncSide) throws -> Outcome {
+        let manifest = try? Data(contentsOf: remoteURL(CloudSync.manifestRecordName))
+        let side = CloudSyncSide(manifest: manifest, files: state.remoteFiles)
+        guard let manifest, let plan = CloudSync.downloadPlan(remote: side, local: local, hash: Self.hash) else { return .waiting }
+        let names = Dictionary(state.records.map { ($0.value.path, $0.key) }) { a, _ in a }
+        for path in plan.write {
+            guard let name = names[path] else { return .waiting }
+            try write(Data(contentsOf: remoteURL(name)), to: bundleURL(path))
+        }
+        for path in plan.remove { try? FileManager.default.removeItem(at: bundleURL(path)) }
+        try write(manifest, to: bundle.appendingPathComponent(SettingsSync.manifestName))
+        state.synced = Self.hash(manifest)
+        try saveState()
+        return .downloaded
+    }
+
+    // MARK: Upload
+
+    private func upload(local: CloudSyncSide) async throws -> Outcome {
+        let side = CloudSyncSide(manifest: try? Data(contentsOf: remoteURL(CloudSync.manifestRecordName)), files: state.remoteFiles)
+        guard let manifest = local.manifest, let plan = CloudSync.uploadPlan(local: local, remote: side, hash: Self.hash) else {
+            return .waiting
+        }
+        var payloads: [CloudSyncPayload] = []
+        for path in plan.save {
+            let data = try Data(contentsOf: bundleURL(path))
+            // The service wrote again since this round read the folder: the next round takes the new bundle whole.
+            guard Self.hash(data) == local.files[path] else { return .waiting }
+            payloads.append(CloudSyncPayload(record: CloudSyncRecord(kind: .file, path: path, hash: Self.hash(data), hashing: Self.hash),
+                                             data: data))
+        }
+        payloads.append(CloudSyncPayload(record: CloudSyncRecord(kind: .manifest, path: SettingsSync.manifestName,
+                                                                 hash: Self.hash(manifest), hashing: Self.hash), data: manifest))
+        let delete = plan.delete.map { CloudSync.recordName(path: $0, hash: Self.hash) }
+        let tags = Dictionary(uniqueKeysWithValues: payloads.compactMap { p in state.tag(for: p.record.name).map { (p.record.name, $0) } })
+        let saved = try await transport.save(payloads, tags: tags, delete: delete)
+        for p in payloads { try write(p.data, to: remoteURL(p.record.name)) }
+        for name in delete { try? FileManager.default.removeItem(at: remoteURL(name)) }
+        state.apply(changed: payloads.map(\.record), tags: saved, deleted: delete, token: nil)
+        state.synced = Self.hash(manifest)
+        try saveState()
+        return .uploaded
+    }
+
+    // MARK: Files
+
+    /// The mirror as it is now: the manifest's bytes and the hash of every bundle file in it.
+    func readMirror() -> CloudSyncSide {
+        let fm = FileManager.default
+        var files: [String: String] = [:]
+        var paths = SettingsSync.fileNames
+        let easels = bundle.appendingPathComponent(SettingsSync.easelsName, isDirectory: true)
+        for name in (try? fm.contentsOfDirectory(atPath: easels.path)) ?? [] {
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: easels.appendingPathComponent(name).path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                for picture in (try? fm.contentsOfDirectory(atPath: easels.appendingPathComponent(name).path)) ?? [] {
+                    paths.append("\(SettingsSync.easelsName)/\(name)/\(picture)")
+                }
+            } else {
+                paths.append("\(SettingsSync.easelsName)/\(name)")
+            }
+        }
+        for path in paths where CloudSync.isBundlePath(path) {
+            if let data = try? Data(contentsOf: bundleURL(path)) { files[path] = Self.hash(data) }
+        }
+        return CloudSyncSide(manifest: try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)), files: files)
+    }
+
+    private func bundleURL(_ path: String) -> URL { bundle.appendingPathComponent(path) }
+
+    /// A record's bytes as last fetched or saved, under the hash of its name (names hold "/" and "%").
+    private func remoteURL(_ name: String) -> URL { remote.appendingPathComponent(Self.hash(Data(name.utf8))) }
+
+    private func write(_ data: Data, to url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+
+    private func saveState() throws {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        try write(try e.encode(state), to: stateURL)
+    }
+}
