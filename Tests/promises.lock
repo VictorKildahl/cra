@@ -3543,6 +3543,7 @@
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theDownloadIsTheUsersClickOnALinkToThePageItself  8ec8a889881b
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theProbeReadsTheDocumentsMIMEType  53ff5f26c2eb
 #1699  Tests/Scenarios/save-page-as-pdf.scenario  677525d096c5
+#1702  Tests/Scenarios/incognito-window-no-blank-tab.scenario  bd562a5a6950
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aDropIsKeptFromWherePopupWouldHaveOpened  71edf42e9a37
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aShortcutsPopupOpensAtTheWindowsTopLeft  e730975c7ce1
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::onlyAPopupWithoutAButtonGoesToTheCorner  c683095364ca

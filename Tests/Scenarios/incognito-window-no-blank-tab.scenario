@@ -1,0 +1,29 @@
+# promise: #1702
+# ⇧⌘N opens an incognito window with Arc's command bar over its empty card and no tab, and leaves the window it came
+# from as it was: no blank tab in either. Dismissed, the bar leaves the incognito window empty (Arc's dark card, no
+# tab); a page opened from it is the window's only tab (GitHub #1702).
+budget rss=1200 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/newIncognitoWindow
+wait 3
+cra://debug?browserWindows=opened
+expect-log browser windows opened: count=2$
+expect-log browser windows opened: kind=normal listed=1 tabs=1 open=1 commandBar=0 pages=1$
+expect-log browser windows opened: kind=incognito listed=0 tabs=0 open=0 commandBar=1 pages=0$
+cra://dismiss
+wait 1
+cra://debug?browserWindows=dismissed
+expect-log browser windows dismissed: kind=normal listed=1 tabs=1 open=1 commandBar=0 pages=1$
+expect-log browser windows dismissed: kind=incognito listed=0 tabs=0 open=0 commandBar=0 pages=0$
+cra://commandbar?query=${PAGE}%3Fn%3Dprivate
+wait 1
+cra://debug?commandBarReturn=private
+expect-log loaded \(incognito\) \(HTTP 200\)
+wait 2
+cra://debug?browserWindows=page
+expect-log browser windows page: kind=normal listed=1 tabs=1 open=1 commandBar=0 pages=1$
+expect-log browser windows page: kind=incognito listed=0 tabs=1 open=1 commandBar=0 pages=1$
+reject-log fault:
