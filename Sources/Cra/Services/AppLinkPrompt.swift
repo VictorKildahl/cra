@@ -27,7 +27,7 @@ enum AppLinkPrompt {
     private static var debugHandedBack = 0
 
     /// Gives `target` to the app macOS has for it.
-    private static func handOver(_ target: URL) {
+    private static func handOver(_ target: URL, original: String) {
         if let scheme = target.scheme?.lowercased(), debugSchemesOwnedByCra.contains(scheme) {
             debugHandedBack += 1
             CraLog.note("macOS hands \(scheme): back to Cra (\(debugHandedBack))")
@@ -35,6 +35,13 @@ enum AppLinkPrompt {
             DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.openExternalURL(target.absoluteString) }
             return
         }
+        #if DEBUG
+        // cra.log is exported with diagnostics. Compare the handoff without recording paths or tokens.
+        let sent = target.absoluteString
+        let change = sent == original ? "unchanged" :
+            (sent == original.replacingOccurrences(of: "|", with: "%7C") ? "pipes escaped" : "other changes")
+        CraLog.note("app link to macOS: \(change)")
+        #endif
         NSWorkspace.shared.open(target)
     }
 
@@ -53,7 +60,7 @@ enum AppLinkPrompt {
     /// An address typed in a command bar and sent with Return (#604): another app's opens it here and
     /// needs no tab; the caller loads a page, searches an address no app opens, and drops a refused one.
     static func openTyped(_ url: String) -> AppLinks.Typed {
-        let target = URL(string: url)
+        let target = SerializedURL.parse(url)
         let app = target.flatMap { application(toOpen: $0) }
         let typed = AppLinks.typed(url, hasApp: app != nil, appIsCra: app.map(isCra) ?? false)
         let scheme = url.prefix { $0 != ":" }.lowercased() + ":"
@@ -62,7 +69,7 @@ enum AppLinkPrompt {
         case .openApp:
             let name = app.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "?"
             CraLog.note("command bar opens \(name) for \(scheme)")
-            if let target { handOver(target) }
+            if let target { handOver(target, original: url) }
         case .search: CraLog.note("command bar: no app opens \(scheme)\(app.map(isCra) == true ? " but Cra" : ""), searched")
         case .refuse: CraLog.note("command bar can't open \(scheme) (refused)")
         }
@@ -137,7 +144,7 @@ enum AppLinkPrompt {
         }
         let page = browser.isIncognito ? "(incognito)" : CraLog.host(browser.currentURL)
         let scheme = url.prefix { $0 != ":" }.lowercased() + ":"
-        guard kind != .refused, userGesture, let target = URL(string: url) else {
+        guard kind != .refused, userGesture, let target = SerializedURL.parse(url) else {
             CraLog.note("page \(page) can't open \(scheme) \(kind == .refused ? "(refused)" : "(no click)")")
             return true
         }
@@ -162,13 +169,13 @@ enum AppLinkPrompt {
         let rememberable = context && CraCEFRuntime.appLinkOriginIsRememberable()
         if kind == .asksFirst, context, CraCEFRuntime.appLinkAllowedWithoutAsking() {
             CraLog.note("page \(page) opens \(name) for \(scheme): always allowed")
-            handOver(target)
+            handOver(target, original: url)
             closeIfBlank(browser, scheme: scheme)
             return true
         }
         if kind == .opens {
             CraLog.note("page \(page) opens \(name) for \(scheme)")
-            handOver(target)
+            handOver(target, original: url)
             closeIfBlank(browser, scheme: scheme)
             return true
         }
@@ -199,7 +206,7 @@ enum AppLinkPrompt {
                 browser.allowAppLink(scheme: String(scheme.dropLast()), fromOrigin: origin)
                 CraLog.note("page \(page) always allows \(scheme) for its origin")
             }
-            handOver(target)
+            handOver(target, original: url)
             closeIfBlank(browser, scheme: scheme)
         }
         return true
