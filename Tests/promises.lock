@@ -3751,7 +3751,7 @@ web-page-popup-closes Tests/Scenarios/page-popup-closes.scenario  02d1ef71e3da
 web-page-pre-frame-canvas Tests/Scenarios/page-pre-frame-canvas.scenario  5ab409a44c04
 web-page-print-frame Tests/Scenarios/page-print-frame.scenario  63cf39432113
 web-page-repost Tests/Scenarios/page-repost.scenario  78d802860dd4
-web-page-resize-window Tests/Scenarios/page-resize-window.scenario  28b465942377
+web-page-resize-window Tests/Scenarios/page-resize-window.scenario  0e6849c88984
 web-page-save-pickers Tests/Scenarios/page-save-pickers.scenario  5364ca11eee8
 web-page-share-picker Tests/Scenarios/page-share-picker.scenario  24eeea592355
 web-page-share-tab Tests/Scenarios/page-share-tab.scenario  df5fb132612d
