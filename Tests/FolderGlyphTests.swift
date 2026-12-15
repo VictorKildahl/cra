@@ -16,6 +16,7 @@ enum FolderGlyphTests {
         imageRendering()
         backingScaleAndRemoval()
         symbolArtwork()
+        systemSymbolArtwork()
         liveFolderArtwork()
         print("Folder glyph: \(checks) checks passed")
     }
@@ -210,6 +211,48 @@ enum FolderGlyphTests {
             }
             expect(visible, "every picker symbol must render visible pixels: \(symbol)")
         }
+    }
+
+    @MainActor
+    private static func systemSymbolArtwork() {
+        let window = EmblemTestWindow(contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 100),
+                                     styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let glyph = makeGlyph()
+        window.contentView!.addSubview(glyph)
+        for name in ["cart.fill", "arrow.down", "tray.full.fill", "pin.fill"] {
+            let pick = FolderIconPick.system(name)
+            let artwork = pick.image!
+            for replacesFolder in [false, true] {
+                let emblem = FolderEmblem(image: artwork, coloring: .template, replacesFolder: replacesFolder)
+                let mode = replacesFolder ? "Replace Folder" : "Inside Folder"
+                let expected: ClosedRange<CGFloat> = replacesFolder ? 14...16 : 8...10
+                for scale: CGFloat in [1, 2] {
+                    window.testScale = scale
+                    glyph.viewDidChangeBackingProperties()
+                    show(glyph, emblem: emblem)
+                    let mark = imageLayer(in: glyph.layer!)!
+                    let ink = inkBounds(in: bitmap(mark))
+                    let extent = max(ink.width, ink.height) / scale
+                    expect(expected.contains(extent), "\(name) fits \(mode) at \(scale)× (\(extent) pt)")
+                    let errorX = abs(ink.midX / scale - mark.bounds.midX)
+                    let errorY = abs(ink.midY / scale - mark.bounds.midY)
+                    expect(max(errorX, errorY) <= 1, "\(name) stays centered in \(mode) at \(scale)×")
+                }
+            }
+            expect(pick.image === artwork, "both placements reuse the same symbol artwork")
+        }
+    }
+
+    private static func inkBounds(in bitmap: NSBitmapImageRep) -> CGRect {
+        var ink = CGRect.null
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide where pixel(bitmap, x: x, y: y).alphaComponent > 0.15 {
+                ink = ink.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        return ink
     }
 
     @MainActor
