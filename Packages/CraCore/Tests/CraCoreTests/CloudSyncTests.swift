@@ -1,0 +1,222 @@
+import CraCore
+import Foundation
+import Testing
+
+/// Sync through CloudKit records (#1670): the bundle Settings ▸ Sync writes, kept in step with a zone in the person's own
+/// iCloud private database instead of the iCloud Drive Documents container an MDM profile can turn off.
+struct CloudSyncTests {
+    /// Stands in for SHA-256 (CraCore has no CryptoKit): FNV-1a, 16 hex digits.
+    private static func hash(_ data: Data) -> String {
+        String(format: "%016llx", data.reduce(UInt64(0xcbf29ce484222325)) { ($0 ^ UInt64($1)) &* 0x100000001b3 })
+    }
+
+    private static let when = Date(timeIntervalSince1970: 1_800_000_000)
+    private static let easelID = UUID(uuidString: "6F1C2D8E-0B5A-4C1F-9E77-1A2B3C4D5E6F")!
+
+    private static func manifest(files: [String: Data], easels: [String: Data] = [:]) -> SyncManifest {
+        SyncManifest(device: "Mac", deviceID: "dev-a", writtenAt: when, files: files.mapValues(hash),
+                     id: UUID(), parentIDs: [], easels: easels.isEmpty ? nil : easels.mapValues(hash))
+    }
+
+    private static func encoded(_ m: SyncManifest) throws -> Data {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = .sortedKeys
+        return try e.encode(m)
+    }
+
+    // MARK: Availability: the fix for #1670
+
+    /// GitHub #1670: a managed Mac whose profile turns iCloud Drive off (allowCloudDocumentSync) gives Cra no ubiquity
+    /// identity, so "Sync with iCloud" couldn't turn on. CloudKit doesn't need iCloud Drive: with the account there,
+    /// sync goes through CloudKit whatever iCloud Drive says.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func cloudKitSyncsWithICloudDriveOff() {
+        let choice = CloudSyncAvailability.choose(cloudKit: true, account: .available, hasDriveIdentity: false)
+        #expect(choice == .cloudKit)
+        #expect(choice.reason == nil, "the switch turns on, with no line under it")
+    }
+
+    @Test func aBuildWithoutCloudKitKeepsTheDocumentsContainer() {
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true) == .documents)
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .couldNotDetermine, hasDriveIdentity: false)
+                == .unavailable(ICloudSyncUnavailable.reason(hasIdentity: false)))
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: false).reason
+                == "Sign in to iCloud and turn on iCloud Drive in System Settings to sync this way.")
+    }
+
+    @Test func cloudKitWithoutAnAccountSaysWhatToDo() {
+        // CloudKit asks for the account only, so the line doesn't name iCloud Drive.
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .noAccount, hasDriveIdentity: false).reason
+                == "Sign in to iCloud in System Settings to sync this way.")
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .restricted, hasDriveIdentity: false).reason
+                == "iCloud is restricted on this Mac, by its administrator or Screen Time.")
+        // An account CloudKit can't reach for now doesn't fall back to the Documents container: the two never mix.
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .temporarilyUnavailable, hasDriveIdentity: true).reason
+                == "iCloud can't be reached right now. Cra tries again by itself.")
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .couldNotDetermine, hasDriveIdentity: true).reason
+                == "iCloud can't be reached right now. Cra tries again by itself.")
+    }
+
+    // MARK: Record names
+
+    @Test func recordNamesAreStableAndCloudKitSafe() {
+        let easel = "Easels/\(Self.easelID.uuidString)/Photo 1.png"
+        let names = ["sidebar.json", "settings.json", "keybindings.json", "Easels/\(Self.easelID.uuidString).json", easel]
+            .map { CloudSync.recordName(path: $0, hash: Self.hash) }
+        #expect(Set(names).count == names.count, "one record per path")
+        #expect(names == ["sidebar.json", "settings.json", "keybindings.json", "Easels/\(Self.easelID.uuidString).json", easel]
+            .map { CloudSync.recordName(path: $0, hash: Self.hash) }, "the same path names the same record on every Mac")
+        for name in names {
+            #expect(name.utf8.count <= 255 && !name.hasPrefix("_") && name.allSatisfy { $0.isASCII }, "\(name)")
+            #expect(name != CloudSync.manifestRecordName)
+        }
+    }
+
+    @Test func aPathCloudKitCantNameGetsItsHash() {
+        let long = "Easels/\(Self.easelID.uuidString)/" + String(repeating: "å", count: 200) + ".png"
+        let name = CloudSync.recordName(path: long, hash: Self.hash)
+        #expect(name.utf8.count <= 255 && name.allSatisfy { $0.isASCII })
+        #expect(name == CloudSync.recordName(path: long, hash: Self.hash))
+        #expect(name != CloudSync.recordName(path: long + "x", hash: Self.hash))
+        // Not ASCII but short: still one name per path, and ASCII.
+        let accented = CloudSync.recordName(path: "Easels/\(Self.easelID.uuidString)/Café.png", hash: Self.hash)
+        #expect(accented.allSatisfy { $0.isASCII })
+        #expect(accented != CloudSync.recordName(path: "Easels/\(Self.easelID.uuidString)/Cafe.png", hash: Self.hash))
+    }
+
+    // MARK: Bundle ⇄ records
+
+    @Test func aBundleBecomesOneRecordPerFileAndTheManifest() throws {
+        let sidebar = Data("{\"items\":[]}".utf8)
+        let picture = Data([0x89, 0x50, 0x4E, 0x47])
+        let easelFile = "Easels/\(Self.easelID.uuidString).json"
+        let easelPicture = "Easels/\(Self.easelID.uuidString)/Photo.png"
+        let m = Self.manifest(files: ["sidebar.json": sidebar], easels: [easelFile: Data("{}".utf8), easelPicture: picture])
+        let manifestData = try Self.encoded(m)
+        let local = CloudSyncSide(manifest: manifestData, files: ["sidebar.json": Self.hash(sidebar), easelFile: Self.hash(Data("{}".utf8)),
+                                                                   easelPicture: Self.hash(picture)])
+        let records = CloudSync.records(for: local, hash: Self.hash)
+        #expect(records.map(\.path).sorted() == ["Easels/\(Self.easelID.uuidString)/Photo.png", easelFile, "manifest.json", "sidebar.json"].sorted())
+        #expect(records.last?.kind == .manifest, "the manifest goes last")
+        #expect(records.last?.name == CloudSync.manifestRecordName)
+        #expect(records.first { $0.path == "sidebar.json" }?.hash == Self.hash(sidebar))
+        #expect(records.allSatisfy { $0.name == ($0.kind == .manifest ? CloudSync.manifestRecordName
+                                                                          : CloudSync.recordName(path: $0.path, hash: Self.hash)) })
+    }
+
+    @Test func onlyBundleFilesTravel() {
+        #expect(CloudSync.isBundlePath("sidebar.json"))
+        #expect(CloudSync.isBundlePath("Easels/\(Self.easelID.uuidString).json"))
+        #expect(CloudSync.isBundlePath("Easels/\(Self.easelID.uuidString)/Photo.png"))
+        #expect(!CloudSync.isBundlePath("manifest.json"), "the manifest is a record of its own")
+        #expect(!CloudSync.isBundlePath("sidebar 2.json"), "a conflict copy stays on the Mac")
+        #expect(!CloudSync.isBundlePath(".sidebar.json.icloud"))
+        #expect(!CloudSync.isBundlePath("../sidebar.json"))
+        #expect(!CloudSync.isBundlePath("Easels/not-an-id.json"))
+    }
+
+    // MARK: Plans
+
+    @Test func anUploadSendsWhatChangedAndTheManifest() throws {
+        let a = Data("a".utf8), b = Data("b".utf8)
+        let m = Self.manifest(files: ["sidebar.json": b, "settings.json": a])
+        let local = CloudSyncSide(manifest: try Self.encoded(m), files: ["sidebar.json": Self.hash(b), "settings.json": Self.hash(a)])
+        let remote = CloudSyncSide(manifest: Data("old".utf8), files: ["sidebar.json": Self.hash(a), "settings.json": Self.hash(a),
+                                                                       "keybindings.json": Self.hash(a)])
+        let plan = try #require(CloudSync.uploadPlan(local: local, remote: remote, hash: Self.hash))
+        #expect(plan.save == ["sidebar.json"])
+        #expect(plan.delete == ["keybindings.json"], "a file the new manifest no longer lists goes")
+        #expect(plan.manifest)
+    }
+
+    @Test func aHalfWrittenBundleIsNeverUploaded() throws {
+        let a = Data("a".utf8)
+        let m = Self.manifest(files: ["sidebar.json": a, "settings.json": a])
+        // settings.json not written yet (or written with other bytes): the manifest promises what isn't there.
+        let local = CloudSyncSide(manifest: try Self.encoded(m), files: ["sidebar.json": Self.hash(a)])
+        #expect(CloudSync.uploadPlan(local: local, remote: CloudSyncSide(), hash: Self.hash) == nil)
+        let wrong = CloudSyncSide(manifest: try Self.encoded(m), files: ["sidebar.json": Self.hash(a), "settings.json": "other"])
+        #expect(CloudSync.uploadPlan(local: wrong, remote: CloudSyncSide(), hash: Self.hash) == nil)
+        #expect(CloudSync.uploadPlan(local: CloudSyncSide(manifest: Data("not json".utf8)), remote: CloudSyncSide(), hash: Self.hash) == nil)
+    }
+
+    @Test func aDownloadWritesTheManifestLastAndLeavesConflictCopies() throws {
+        let a = Data("a".utf8), b = Data("b".utf8)
+        let m = Self.manifest(files: ["sidebar.json": b, "settings.json": a])
+        let remote = CloudSyncSide(manifest: try Self.encoded(m), files: ["sidebar.json": Self.hash(b), "settings.json": Self.hash(a)])
+        let local = CloudSyncSide(manifest: Data("mine".utf8), files: ["sidebar.json": Self.hash(a), "settings.json": Self.hash(a),
+                                                                       "keybindings.json": Self.hash(a)])
+        let plan = try #require(CloudSync.downloadPlan(remote: remote, local: local, hash: Self.hash))
+        #expect(plan.write == ["sidebar.json"])
+        #expect(plan.remove == ["keybindings.json"])
+        #expect(plan.manifest)
+    }
+
+    @Test func aRemoteBundleStillArrivingIsNotDownloaded() throws {
+        let a = Data("a".utf8)
+        let m = Self.manifest(files: ["sidebar.json": a, "settings.json": a])
+        // CloudKit saved the records atomically, but a fetch can page between them.
+        let remote = CloudSyncSide(manifest: try Self.encoded(m), files: ["sidebar.json": Self.hash(a)])
+        #expect(CloudSync.downloadPlan(remote: remote, local: CloudSyncSide(), hash: Self.hash) == nil)
+        #expect(CloudSync.downloadPlan(remote: CloudSyncSide(), local: CloudSyncSide(), hash: Self.hash) == nil, "an empty zone")
+    }
+
+    // MARK: Order
+
+    @Test func aRemoteChangeIsDownloadedBeforeAnythingIsUploaded() {
+        // Both sides changed: download first. The service merges it (SidebarMerge) and writes a new bundle, which goes up next.
+        #expect(CloudSync.nextStep(local: "L2", remote: "R2", synced: "S") == .download)
+        #expect(CloudSync.nextStep(local: "S", remote: "R2", synced: "S") == .download)
+        #expect(CloudSync.nextStep(local: "L2", remote: "S", synced: "S") == .upload)
+        #expect(CloudSync.nextStep(local: "S", remote: "S", synced: "S") == .idle)
+        // What was just downloaded is not sent back (no echo).
+        #expect(CloudSync.nextStep(local: "R2", remote: "R2", synced: "R2") == .idle)
+    }
+
+    @Test func theFirstSyncUploadsOrDownloadsWhatIsThere() {
+        #expect(CloudSync.nextStep(local: "L", remote: nil, synced: nil) == .upload, "an empty zone gets this Mac's bundle")
+        #expect(CloudSync.nextStep(local: nil, remote: "R", synced: nil) == .download)
+        // Both have one and this Mac never synced: download, and the service's merge decides (as with the Documents container).
+        #expect(CloudSync.nextStep(local: "L", remote: "R", synced: nil) == .download)
+        #expect(CloudSync.nextStep(local: nil, remote: nil, synced: nil) == .idle)
+        // The zone was emptied (iCloud data deleted): this Mac sends its bundle again.
+        #expect(CloudSync.nextStep(local: "L", remote: nil, synced: "L") == .upload)
+    }
+
+    // MARK: Change tracking
+
+    @Test func fetchedChangesUpdateTheRemoteIndex() throws {
+        let sidebar = CloudSync.recordName(path: "sidebar.json", hash: Self.hash)
+        var state = CloudSyncState()
+        state.apply(changed: [CloudSyncRecord(kind: .file, path: "sidebar.json", hash: "h1", hashing: Self.hash),
+                              CloudSyncRecord(kind: .manifest, path: SettingsSync.manifestName, hash: "m1", hashing: Self.hash)],
+                    tags: [CloudSync.manifestRecordName: "t1", sidebar: "s1"], deleted: [], token: Data([1]))
+        #expect(state.remoteFiles == ["sidebar.json": "h1"])
+        #expect(state.remoteManifest == "m1")
+        #expect(state.manifestTag == "t1" && state.tag(for: sidebar) == "s1")
+        #expect(state.changeToken == Data([1]))
+        state.apply(changed: [CloudSyncRecord(kind: .file, path: "settings.json", hash: "h2", hashing: Self.hash)],
+                    deleted: [sidebar], token: Data([2]))
+        #expect(state.remoteFiles == ["settings.json": "h2"])
+        #expect(state.manifestTag == "t1", "a page without the manifest keeps its tag")
+        state.apply(changed: [], deleted: [CloudSync.manifestRecordName], token: nil)
+        #expect(state.remoteManifest == nil && state.manifestTag == nil)
+        #expect(state.changeToken == Data([2]), "an upload's result doesn't move the change token")
+        state.forgetZone()
+        #expect(state.records.isEmpty && state.changeToken == nil)
+    }
+
+    @Test func theSyncStateFileRoundTrips() throws {
+        var state = CloudSyncState()
+        state.apply(changed: [CloudSyncRecord(kind: .file, path: "sidebar.json", hash: "h1", hashing: Self.hash)],
+                    tags: ["sidebar.json": "t"], deleted: [], token: Data([9]))
+        state.synced = "m"
+        let data = try JSONEncoder().encode(state)
+        #expect(try JSONDecoder().decode(CloudSyncState.self, from: data) == state)
+        // A newer Cra's file: unknown keys are ignored, nothing is lost that this one uses.
+        let newer = Data(#"{"records":{"a":{"path":"a","hash":"b"}},"synced":"s","future":1}"#.utf8)
+        let read = try JSONDecoder().decode(CloudSyncState.self, from: newer)
+        #expect(read.remoteFiles == ["a": "b"] && read.synced == "s" && read.changeToken == nil)
+    }
+}

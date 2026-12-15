@@ -1,0 +1,254 @@
+import Foundation
+
+// Sync through CloudKit records (#1670, docs/sync-cloudkit.md). Settings ▸ Sync's bundle (SettingsSync: sidebar.json,
+// settings.json, keybindings.json, Easels/…, manifest.json written last) is kept in a mirror folder in the data folder,
+// and each file of it is one record in a zone of the person's own iCloud private database. The service reads and writes
+// the mirror as it reads and writes the iCloud Documents folder today, so its merge (SidebarMerge), conflict copies,
+// easels and the iPhone's pins don't change; these rules only move whole bundles between the mirror and the zone.
+// Nothing here knows CloudKit: the app's transport turns these records into CKRecords.
+
+/// Which way Settings ▸ Sync's "Sync with iCloud" goes on this Mac, or why it can't turn on.
+public enum CloudSyncAvailability: Equatable, Sendable {
+    /// Records in the person's iCloud private database: needs the iCloud account, not iCloud Drive.
+    case cloudKit
+    /// The iCloud Documents container (iCloud.dk.kildahl.cra): needs iCloud Drive.
+    case documents
+    /// The line under the switch.
+    case unavailable(String)
+
+    /// CloudKit's account status, as CKAccountStatus gives it.
+    public enum Account: Equatable, Sendable {
+        case available, noAccount, restricted, temporarilyUnavailable, couldNotDetermine
+    }
+
+    public var reason: String? {
+        if case .unavailable(let line) = self { return line }
+        return nil
+    }
+
+    /// `cloudKit`: this build syncs through CloudKit (signed with the CloudKit entitlement, and switched on). `account`:
+    /// what CloudKit says of the iCloud account; ignored without `cloudKit`. `hasDriveIdentity`: macOS gives Cra an
+    /// iCloud Drive identity (`ubiquityIdentityToken`), which a profile that turns iCloud Drive off takes away (#1670).
+    /// With CloudKit the Documents container is never used instead, so two Macs never sync through different stores.
+    public static func choose(cloudKit: Bool, account: Account, hasDriveIdentity: Bool) -> CloudSyncAvailability {
+        guard cloudKit else {
+            return hasDriveIdentity ? .documents : .unavailable(ICloudSyncUnavailable.reason(hasIdentity: false))
+        }
+        switch account {
+        case .available: return .cloudKit
+        case .noAccount: return .unavailable("Sign in to iCloud in System Settings to sync this way.")
+        case .restricted: return .unavailable("iCloud is restricted on this Mac, by its administrator or Screen Time.")
+        case .temporarilyUnavailable, .couldNotDetermine: return .unavailable("iCloud can't be reached right now. Cra tries again by itself.")
+        }
+    }
+}
+
+/// One record of the zone: a bundle file or the manifest. The app adds the bytes (a CKAsset) when it saves one.
+public struct CloudSyncRecord: Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// `CloudSync.fileRecordType`.
+        case file
+        /// `CloudSync.manifestRecordType`.
+        case manifest
+    }
+
+    /// The CKRecord.ID's name: `CloudSync.recordName` for a file, `CloudSync.manifestRecordName` for the manifest.
+    public var name: String
+    public var kind: Kind
+    /// The path in the bundle; `manifest.json` for the manifest.
+    public var path: String
+    /// The hash of the bytes, as the manifest lists it (SHA-256 hex in the app).
+    public var hash: String
+
+    public init(name: String, kind: Kind, path: String, hash: String) {
+        self.name = name
+        self.kind = kind
+        self.path = path
+        self.hash = hash
+    }
+
+    /// Named for its path.
+    public init(kind: Kind, path: String, hash: String, hashing: (Data) -> String) {
+        self.init(name: kind == .manifest ? CloudSync.manifestRecordName : CloudSync.recordName(path: path, hash: hashing),
+                  kind: kind, path: path, hash: hash)
+    }
+}
+
+/// What one side holds: the manifest's bytes and the hash of every bundle file, by path. The mirror folder on this Mac,
+/// or the zone as the last fetch left it.
+public struct CloudSyncSide: Equatable, Sendable {
+    public var manifest: Data?
+    public var files: [String: String]
+
+    public init(manifest: Data? = nil, files: [String: String] = [:]) {
+        self.manifest = manifest
+        self.files = files
+    }
+}
+
+/// Moves a whole bundle up: files whose bytes changed, then the manifest, in one atomic save (the zone is a custom zone,
+/// so CloudKit saves all of them or none). Paths, not record names.
+public struct CloudSyncUploadPlan: Equatable, Sendable {
+    public var save: [String]
+    public var delete: [String]
+    public var manifest: Bool
+}
+
+/// Moves a whole bundle down into the mirror: write and remove the files, then the manifest last, as a Mac writes a
+/// bundle (SettingsSync), so the service never reads a manifest whose files aren't there yet.
+public struct CloudSyncDownloadPlan: Equatable, Sendable {
+    public var write: [String]
+    public var remove: [String]
+    public var manifest: Bool
+}
+
+public enum CloudSync {
+    /// The CloudKit container: the same identifier as the iCloud Documents container, so one App ID capability holds both.
+    public static let containerID = "iCloud.dk.kildahl.cra"
+    /// The custom zone in the private database. Custom, for atomic saves and change tokens.
+    public static let zoneName = "CraSync"
+    /// The subscription that wakes Cra when another Mac saves (a silent push).
+    public static let subscriptionID = "cra-sync-changes"
+    public static let fileRecordType = "BundleFile"
+    public static let manifestRecordType = "Manifest"
+    public static let manifestRecordName = "manifest"
+    /// Record fields.
+    public static let pathField = "path"
+    public static let hashField = "hash"
+    public static let payloadField = "payload"
+    /// The mirror folder, in the data folder: `CloudSync/Cra` is the bundle folder the service syncs with.
+    public static let mirrorFolderName = "CloudSync"
+    /// What this Mac knows of the zone (CloudSyncState), beside the mirror.
+    public static let stateFileName = "cloud-sync.json"
+
+    private static let maxNameLength = 255
+    private static let plain = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/")
+
+    /// The record a bundle path is saved as, the same on every Mac. CloudKit takes ASCII names of at most 255 bytes that
+    /// don't start with "_": the path, with any other byte as %XX, or, past 255, `hash/` and the hash of the path.
+    public static func recordName(path: String, hash: (Data) -> String) -> String {
+        var name = ""
+        for byte in path.utf8 {
+            let c = Character(Unicode.Scalar(byte))
+            if byte < 0x80, plain.contains(c) { name.append(c) } else { name += String(format: "%%%02X", byte) }
+        }
+        if name.hasPrefix("hash/") || name.hasPrefix("_") || name == manifestRecordName { name = "%" + name }
+        guard name.utf8.count > maxNameLength else { return name }
+        return "hash/" + String(hash(Data(path.utf8)).filter { $0.isASCII && plain.contains($0) }.prefix(maxNameLength - 5))
+    }
+
+    /// Whether a path is a bundle file that travels as a record: the three files and the easels' (SettingsSync.easelPath).
+    /// Not the manifest (a record of its own), conflict copies, iCloud placeholders or anything else in the folder.
+    public static func isBundlePath(_ path: String) -> Bool {
+        SettingsSync.fileNames.contains(path) || SettingsSync.easelPath(path) != nil
+    }
+
+    /// What a manifest lists, without its dates and the rest, which these rules don't read.
+    private struct Listing: Decodable {
+        var files: [String: String]
+        var easels: [String: String]?
+        var all: [String: String] { files.merging(easels ?? [:]) { a, _ in a } }
+    }
+
+    /// Every path the manifest lists, with its hash, when the side holds all of them with those bytes: a whole bundle.
+    /// Nil for a bundle still being written or fetched, a manifest that doesn't decode, or one listing a path that isn't
+    /// a bundle file (it's never written to the mirror).
+    public static func wholeBundle(_ side: CloudSyncSide) -> [String: String]? {
+        guard let data = side.manifest, let listing = try? JSONDecoder().decode(Listing.self, from: data) else { return nil }
+        let all = listing.all
+        guard !listing.files.isEmpty, all.keys.allSatisfy(isBundlePath), all.allSatisfy({ side.files[$0.key] == $0.value }) else { return nil }
+        return all
+    }
+
+    /// The records a whole bundle is saved as, the manifest last. Empty for a bundle that isn't whole.
+    public static func records(for side: CloudSyncSide, hash: (Data) -> String) -> [CloudSyncRecord] {
+        guard let all = wholeBundle(side), let manifest = side.manifest else { return [] }
+        return all.keys.sorted().map { CloudSyncRecord(kind: .file, path: $0, hash: all[$0]!, hashing: hash) }
+            + [CloudSyncRecord(kind: .manifest, path: SettingsSync.manifestName, hash: hash(manifest), hashing: hash)]
+    }
+
+    /// The upload of the mirror's bundle over the zone's, or nil when the mirror holds no whole bundle.
+    public static func uploadPlan(local: CloudSyncSide, remote: CloudSyncSide, hash: (Data) -> String) -> CloudSyncUploadPlan? {
+        guard let all = wholeBundle(local) else { return nil }
+        return CloudSyncUploadPlan(save: all.keys.filter { remote.files[$0] != all[$0] }.sorted(),
+                                   delete: remote.files.keys.filter { all[$0] == nil }.sorted(),
+                                   manifest: true)
+    }
+
+    /// The download of the zone's bundle into the mirror, or nil when the zone holds no whole bundle (empty, or a fetch
+    /// that stopped between pages). Removes only bundle files the new manifest doesn't list: conflict copies stay.
+    public static func downloadPlan(remote: CloudSyncSide, local: CloudSyncSide, hash: (Data) -> String) -> CloudSyncDownloadPlan? {
+        guard let all = wholeBundle(remote) else { return nil }
+        return CloudSyncDownloadPlan(write: all.keys.filter { local.files[$0] != all[$0] }.sorted(),
+                                     remove: local.files.keys.filter { all[$0] == nil && isBundlePath($0) }.sorted(),
+                                     manifest: true)
+    }
+
+    public enum Step: Equatable, Sendable { case download, upload, idle }
+
+    /// What a sync round does, from the hashes of three manifests: the mirror's (`local`), the zone's (`remote`) and the
+    /// one this Mac last uploaded or downloaded (`synced`). A zone that changed is always downloaded first, even when the
+    /// mirror changed too: the service merges the other Mac's bundle with its own (SidebarMerge, as with the Documents
+    /// container) and writes a new one, and only that goes up. So no Mac writes over a bundle it hasn't seen, and a
+    /// bundle just downloaded isn't sent back.
+    public static func nextStep(local: String?, remote: String?, synced: String?) -> Step {
+        if let remote, remote != synced, remote != local { return .download }
+        if let local, local != remote { return .upload }
+        return .idle
+    }
+}
+
+/// What this Mac knows of the zone, kept in `CloudSync.stateFileName` beside the mirror: the change token of the last
+/// fetch, every record it has seen with its tag, and the manifest it last uploaded or downloaded.
+public struct CloudSyncState: Codable, Equatable, Sendable {
+    public struct Entry: Codable, Equatable, Sendable {
+        public var path: String
+        public var hash: String
+        /// What the transport needs to save over this record and only this version of it (CloudKit: the record's
+        /// archived system fields, which carry its change tag). Nil for a record this Mac hasn't fetched or saved.
+        public var tag: String?
+    }
+
+    /// CKServerChangeToken, archived.
+    public var changeToken: Data?
+    /// Record name → path, hash and tag, files and the manifest.
+    public var records: [String: Entry]
+    /// The hash of the manifest last uploaded or downloaded.
+    public var synced: String?
+
+    public init() { records = [:] }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        changeToken = try c.decodeIfPresent(Data.self, forKey: .changeToken)
+        records = try c.decodeIfPresent([String: Entry].self, forKey: .records) ?? [:]
+        synced = try c.decodeIfPresent(String.self, forKey: .synced)
+    }
+
+    /// The zone's bundle files, by path.
+    public var remoteFiles: [String: String] {
+        Dictionary(records.filter { $0.key != CloudSync.manifestRecordName }.values.map { ($0.path, $0.hash) }) { a, _ in a }
+    }
+
+    /// The hash of the zone's manifest.
+    public var remoteManifest: String? { records[CloudSync.manifestRecordName]?.hash }
+
+    /// The manifest record's tag: an upload saves over that version of it, or fails and downloads first.
+    public var manifestTag: String? { records[CloudSync.manifestRecordName]?.tag }
+
+    public func tag(for name: String) -> String? { records[name]?.tag }
+
+    /// One page of fetched changes, or what an upload saved and deleted (`token` nil: the next fetch starts where the
+    /// last one did, and finds the same records). `tags`: record name → its new tag.
+    public mutating func apply(changed: [CloudSyncRecord], tags: [String: String] = [:], deleted: [String], token: Data?) {
+        for name in deleted { records[name] = nil }
+        for record in changed { records[record.name] = Entry(path: record.path, hash: record.hash, tag: tags[record.name]) }
+        if let token { changeToken = token }
+    }
+
+    /// Forget the zone: its change token expired, or the zone was deleted. The next fetch reads every record again.
+    public mutating func forgetZone() {
+        changeToken = nil
+        records = [:]
+    }
+}
