@@ -1,7 +1,7 @@
 # Mission Control's blue outline hugs a see-through Cra window on macOS 27, as it does other apps' windows (#1693). In
 # 0.1.71 it ran 35-70 px outside: Mission Control outlines a window with the windows attached to it, and the shadow was
 # drawn in one that reaches past the window. On 27 the window has the system's shadow again (#1672), so nothing attached
-# to it at rest may reach outside it, for either size. macOS 26 still draws the shadow so, and its outline is still wide.
+# to it at rest may reach outside it, for either size. macOS 26 still draws the shadow, unattached (window-outline-macos26).
 # promise: #1693
 budget rss=900 stalls50=40
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}

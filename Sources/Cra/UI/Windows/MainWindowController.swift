@@ -486,6 +486,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self.refreshShadow()
         }
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
+        // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
+        // as it is no longer attached to it (#1693).
+        (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }

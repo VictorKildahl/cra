@@ -3521,8 +3521,13 @@
 #1678  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::everySpaceOnAProfileShowsTheSameFavorites  338000370b86
 #1678  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::britishSpellingsFindTheirSettings  ce6f3b99062f
 #1678  Tests/Scenarios/settings-search-british.scenario  514f6ba31231
+#1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::aShadowOnAnotherSpaceWithItsWindowStays  653ae0ffe75f
 #1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::anAttachedShadowWindowGrowsTheOutline  51d1bc8b082e
+#1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::noShadowIsLeftWithoutItsWindow  2793fe40dc7e
+#1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::onlyADragAttachesTheShadow  0efc683bf441
+#1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::theShadowGoesUnderAWindowShownOnTheSpaceInFront  8ca32ecb9bac
 #1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::windowsAttachedInsideLeaveTheOutlineOnTheWindow  e08299948e79
+#1693  Tests/Scenarios/window-outline-macos26.scenario  680aa84f7efd
 #1693  Tests/Scenarios/window-outline-macos27.scenario  161e968fd022
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b

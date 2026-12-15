@@ -63,12 +63,32 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
+        // The drawn shadow isn't attached to the window (#1693): it follows. During a drag it is, and AppKit moves it.
+        drawnShadow?.fit()
         saveFrame()
         // Moved while not key: AeroSpace parks the window of a workspace it leaves, or puts it back, with no change of key
         // when Cra wasn't the window in use there.
         if let window, !window.isKeyWindow {
             if browsers.windowCovered { comeHomeIfBackInSight() } else { startCoverageRecheck() }
         }
+    }
+
+    /// The user starts dragging the window (also a drag Cra starts with performDrag): its drawn shadow is attached for the
+    /// drag, so it moves in the same frame (#1693).
+    func windowWillMove(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        drawnShadow?.dragBegan()
+    }
+
+    /// The drawn shadow isn't attached to the window, so it doesn't go to the Dock with it by itself (#1693).
+    func windowWillMiniaturize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        drawnShadow?.windowWillMinimize()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        refreshShadow()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -315,6 +335,8 @@ extension MainWindowController {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
+        drawnShadow?.place()
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()

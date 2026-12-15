@@ -21,3 +21,38 @@ struct WindowOutlineTests {
         #expect(WindowOutline(window: window, attached: [window, window.insetBy(dx: 8, dy: 8), .zero]).hugs)
     }
 }
+
+/// #1693 on macOS 26: the drawn shadow's window is kept under the browser window by Cra instead of attached to it, so
+/// Mission Control's outline is the window's own.
+struct DrawnShadowPlacementTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    func theShadowGoesUnderAWindowShownOnTheSpaceInFront() {
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: true) == .under)
+        // Ordered in on the Space in front, as the window comes back to it.
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: false) == .under)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    func noShadowIsLeftWithoutItsWindow() {
+        // Closed, put away, ordered out, or in the Dock: an attached window went with it; this one has to be taken out.
+        #expect(DrawnShadowPlacement.of(windowShown: false, minimized: false, windowOnSpaceInFront: true, shadowOnSpaceInFront: true) == .out)
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: true, windowOnSpaceInFront: false, shadowOnSpaceInFront: true) == .out)
+        // The window was moved to another Space in Mission Control: its shadow stayed on this one, alone.
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: false, shadowOnSpaceInFront: true) == .out)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    func aShadowOnAnotherSpaceWithItsWindowStays() {
+        // Swiped to another Space: both slid away together and slide back together.
+        #expect(DrawnShadowPlacement.of(windowShown: true, minimized: false, windowOnSpaceInFront: false, shadowOnSpaceInFront: false) == .stays)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1693"))
+    func onlyADragAttachesTheShadow() {
+        #expect(DrawnShadowPlacement.attachedWhileDragging(true))
+        #expect(!DrawnShadowPlacement.attachedWhileDragging(false))
+        // Attached, it would count in the outline as it did in 0.1.71.
+        let window = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        #expect(WindowOutline(window: window, attached: []).hugs)
+    }
+}
