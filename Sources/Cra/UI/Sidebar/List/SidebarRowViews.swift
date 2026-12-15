@@ -978,6 +978,8 @@ class SidebarRowView: NSView {
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
     }
 
+    var debugDrawnFillCorner: CGFloat { fillLayer.cornerRadius }
+
     /// cra://debug?rowShadow (#831): the shadow the row casts now, "opacity=<o> radius=<r> drop=<points below the row,
     /// negative above>", or "none".
     var debugShadow: String {
@@ -2237,6 +2239,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private var semibold = false
     private var chevron: GroupChevronView?
 
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
+
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
         addSubview(glyph)
@@ -2649,6 +2653,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     }()
     private var shownButtons: SidebarClose.SplitButtons?
 
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
     override var pressRow: SidebarRowPress.Row { .split }
 
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
