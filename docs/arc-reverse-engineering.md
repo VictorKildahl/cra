@@ -195,6 +195,9 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   turns with the front panel and sits under the front shading. Arc's other fields there: `frontContainerLayer`,
   `frontPathLayer`, `_frontMaskLayer`, `frontShadingLayer`, `backLayer`, `_backMaskLayer`,
   `backShadingMaskLayer`, `backShadingLayer`, `_badgeLayer`, `_ellipsisLayer`.
+  The top edge of the front panel stays continuous through opening and closing (12 Dec recordings, 68 × 64 px
+  crops, checked frame by frame). Cra composites the tilted front in its own flat layer above the masked back
+  to keep the back from covering the stroke as the front tips.
 - [O] Folder glyph colours (4 Nov, offline Arc 1.171, 2x window captures in sRGB of the default dark theme, a
   dark gold and a light blue, folders opened over AX `AXDisclosing`): every panel is opaque and comes from the
   theme's primaryColorPalette. Back = midTone on every theme. Light themes: front tintedLight (#E4F2F8 exact),

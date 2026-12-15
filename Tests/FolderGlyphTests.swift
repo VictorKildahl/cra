@@ -59,7 +59,9 @@ enum FolderGlyphTests {
         show(glyph, emblem: emblem)
         let root = glyph.layer!
         let mark = imageLayer(in: root)!
-        let front = root.sublayers!.first!.sublayers!.last!
+        let front = mark.superlayer!
+        let frontHolder = root.sublayers!.first!.sublayers!.last!
+        expect(front.superlayer === frontHolder, "the tilted front is composited above the masked back")
         let corners = [CGPoint.zero, CGPoint(x: mark.bounds.width, y: 0),
                        CGPoint(x: 0, y: mark.bounds.height),
                        CGPoint(x: mark.bounds.width, y: mark.bounds.height)]
@@ -67,6 +69,7 @@ enum FolderGlyphTests {
         let cachedImage = sourceImage(mark)
         for open in [true, false, true, false] {
             show(glyph, open: open, emblem: emblem, animated: true)
+            expect(CATransform3DIsIdentity(frontHolder.transform), "the front's compositing layer stays flat during a toggle")
             for (i, corner) in corners.enumerated() {
                 let actual = mark.convert(corner, to: root)
                 let onPanel = CGPoint(x: (front.bounds.width - mark.bounds.width) / 2 + corner.x,

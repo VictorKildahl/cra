@@ -29,6 +29,7 @@ final class FolderGlyphView: NSView {
     private let back = CAShapeLayer()
     private let backShade = CAGradientLayer()
     private let backShadeMask = CAShapeLayer()
+    private let frontHolder = CALayer()
     private let front = CALayer()
     private let frontPanel = CAShapeLayer()
     private let frontShade = CAGradientLayer()
@@ -80,9 +81,11 @@ final class FolderGlyphView: NSView {
         backHolder.addSublayer(back)
         backHolder.mask = frontHole
         icon.addSublayer(backHolder)
-        // Under the panels, which Replace Folder hides: the front panel stays the icon's last layer.
+        // Under the panels, which Replace Folder hides.
         icon.insertSublayer(alone, at: 0)
-        icon.addSublayer(front)
+        // Composite the tilted front on a flat layer above the masked back so the back cannot cover its stroke.
+        frontHolder.addSublayer(front)
+        icon.addSublayer(frontHolder)
         layer?.addSublayer(icon)
         layer?.addSublayer(dots)
         for l in [mark, markMask, alone, aloneMask] { l.contentsGravity = .resizeAspect }
@@ -158,7 +161,7 @@ final class FolderGlyphView: NSView {
         let w = Self.side, h = Self.side
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for imageLayer in [icon, backHolder, back, backShade, backShadeMask, front, frontPanel,
+        for imageLayer in [icon, backHolder, back, backShade, backShadeMask, frontHolder, front, frontPanel,
                            frontShade, frontShadeMask, frontHole, mark, markMask, alone, aloneMask, dots] {
             imageLayer.contentsScale = scale
         }
@@ -189,6 +192,7 @@ final class FolderGlyphView: NSView {
         backShade.frame = back.bounds
         backShadeMask.frame = back.bounds
         backShadeMask.path = path
+        frontHolder.frame = icon.bounds
         let frontFrame = CGRect(x: 0, y: tabH, width: w, height: h - tabH)
         front.bounds = CGRect(origin: .zero, size: frontFrame.size)
         front.position = CGPoint(x: frontFrame.minX, y: frontFrame.maxY)
