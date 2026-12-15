@@ -7,7 +7,13 @@ import Foundation
 public enum ExtensionPopupToggle {
     /// Whether running `requested`'s action closes its popup rather than opening it: its popup is the one `shown`, or,
     /// from the command bar, was the one shown as the bar came up over it.
-    public static func closes(requested: String, shown: String?) -> Bool {
-        !requested.isEmpty && shown == requested
+    /// `requestedProfile` is the profile the action runs in, `shownProfile` the one the open popup was run in, when Cra
+    /// knows it. An extension shared across profiles has a popup per profile: run in another profile than the open
+    /// popup's, it opens that profile's popup in its place (#1430), as it did before #1654.
+    public static func closes(requested: String, shown: String?, requestedProfile: String? = nil,
+                              shownProfile: String? = nil) -> Bool {
+        guard !requested.isEmpty, shown == requested else { return false }
+        guard let requestedProfile, let shownProfile else { return true }
+        return requestedProfile == shownProfile
     }
 }

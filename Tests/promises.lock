@@ -3188,6 +3188,7 @@
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatMovesToAnotherTabClosesTheBar  df06e28272ac
 #1428  Packages/CraCore/Tests/CraCoreTests/CommandBarShortcutTests.swift::aShortcutThatWorksInTheBarKeepsIt  e98688d453b3
 #1428  Tests/Scenarios/command-bar-shortcut-closes.scenario  4b9c51c40175
+#1430  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::anotherProfilesPopupGivesWayToThisOne  70f6be4c281d
 #1430  Tests/Scenarios/extension-shared-popup-profile.scenario  580a2a7f925d
 #1431  Tests/Scenarios/extension-normal-window.scenario  ec1963ef66d7
 #1437  Tests/Scenarios/webkit-redirect-handoff.scenario  75c3af5e522a

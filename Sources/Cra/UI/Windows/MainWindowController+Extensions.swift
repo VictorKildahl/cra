@@ -166,8 +166,12 @@ extension MainWindowController {
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
                             triggerFrame: NSRect? = nil, shownBefore: String? = nil) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
-        // Its popup is open: running it again closes it, as Chrome's button does, however it was opened (#1654).
-        if ExtensionPopupToggle.closes(requested: id, shown: ExtensionPopupWindow.shownExtensionID ?? shownBefore) {
+        // Its popup is open: running it again closes it, as Chrome's button does, however it was opened (#1654). A shared
+        // extension's popup run in another profile gives way to this profile's instead (#1430).
+        let profile = profileDirectoryName + (pageIsIncognito ? " incognito" : "")
+        let shown = ExtensionPopupWindow.shownExtensionID
+        if ExtensionPopupToggle.closes(requested: id, shown: shown ?? shownBefore, requestedProfile: profile,
+                                       shownProfile: shown != nil ? ExtensionPopupWindow.shownProfile : nil) {
             CraLog.note("extension \(id.prefix(8)): its popup was open, closes it")
             ExtensionPopupWindow.closeShown()
             return
@@ -189,7 +193,7 @@ extension MainWindowController {
             guard let browser, let anchor else { return }
             let inDefaultProfile = profileDirectoryName == "Default"
             Task {
-                if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: inDefaultProfile),
+                if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: inDefaultProfile, profile: profile),
                    let e = available.first(where: { $0.id == id }) {
                     self.perform(ExtensionLaunch.fallback(e), anchor: anchor, triggerFrame: actualTrigger)
                 }

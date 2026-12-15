@@ -572,16 +572,18 @@ enum ExtensionPopupWindowTests {
         let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 314, height: 214),
                             styleMask: [.borderless], backing: .buffered, defer: false)
         page.isReleasedWhenClosed = false
-        ExtensionPopupWindow.present(page, anchor: NSPoint(x: -9000, y: -9000), extensionID: "toggle-ext")
+        ExtensionPopupWindow.present(page, anchor: NSPoint(x: -9000, y: -9000), extensionID: "toggle-ext", profile: "Profile 2")
         guard let frame = page.parent as? ExtensionPopupWindow else { fatalError("Popup frame missing") }
         page.orderFront(nil)
         expect(ExtensionPopupWindow.shownExtensionID == "toggle-ext", "the popup on screen names its extension (#1654)")
+        expect(ExtensionPopupWindow.shownProfile == "Profile 2", "and the profile its action ran in (#1430)")
         expect(ExtensionPopupWindow.isPopup(page) && ExtensionPopupWindow.isPopup(frame),
                "a key pressed in the popup's page or frame is the popup's (#1654)")
         expect(!ExtensionPopupWindow.isPopup(nil) && !ExtensionPopupWindow.isPopup(NSWindow()),
                "another window isn't the popup's")
         ExtensionPopupWindow.closeShown()
-        expect(!frame.isVisible && ExtensionPopupWindow.shownExtensionID == nil && !ExtensionPopupWindow.isPopup(page),
+        expect(!frame.isVisible && ExtensionPopupWindow.shownExtensionID == nil && !ExtensionPopupWindow.isPopup(page)
+               && ExtensionPopupWindow.shownProfile == nil,
                "running its action again closes the popup, and none is shown after (#1654)")
         ExtensionPopupWindow.closeShown()
     }
