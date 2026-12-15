@@ -123,6 +123,20 @@ struct DrawnShadowLookTests {
         #expect(look.frame(around: window.offsetBy(dx: 0, dy: 20), under: 1084).maxY == window.maxY + 20)
     }
 
+    /// #1696: with a Cra window a little under the menu bar, the menu bar turned more opaque, with a faint bar along its
+    /// bottom, while Cra was the active app (0.1.71). The active window's shadow reaches 38 pt above it and the inactive
+    /// one's 26 pt; both now stop at the menu bar's bottom, whichever app is in front.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1696"))
+    func neitherLookReachesIntoTheMenuBar() {
+        // A window 14 pt under a menu bar that ends at 1084.
+        let window = CGRect(x: 100, y: 170, width: 1400, height: 900)
+        for look in [DrawnShadowLook.active, .inactive] {
+            #expect(look.frame(around: window).maxY > 1084)
+            #expect(look.frame(around: window, under: 1084).maxY == 1084)
+            #expect(look.frame(around: window, under: 1084).minY == look.frame(around: window).minY)
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func theMenuBarEndsWhereItIsDrawn() {
         // Shown all the time: the screen's top less what visibleFrame leaves out above.
