@@ -17,13 +17,13 @@ expect-log pane lengths start: .* focused=1 horizontal$
 
 # The unfocused pane: the menu, and that pane takes the focus and the commands.
 cra://debug?paneReloadMenu=other&pane=0
-expect-log pane reload menu other: menu=.*Force Refresh the Page.*Clear Cookies and Refresh.* focused=0 page=0$
+expect-log pane reload menu other: menu=.*Refresh \(Ignore Cache\).*Clear Cookies and Refresh.* focused=0 page=0$
 
 # The focused pane: the menu, and the focus stays.
 cra://debug?paneReloadMenu=focused&pane=0
-expect-log pane reload menu focused: menu=.*Force Refresh the Page.*Clear Cookies and Refresh.* focused=0 page=0$
+expect-log pane reload menu focused: menu=.*Refresh \(Ignore Cache\).*Clear Cookies and Refresh.* focused=0 page=0$
 cra://debug?paneReloadMenu=back&pane=1
-expect-log pane reload menu back: menu=.*Force Refresh the Page.* focused=1 page=1$
+expect-log pane reload menu back: menu=.*Refresh \(Ignore Cache\).* focused=1 page=1$
 
 # Clear Site Data and Refresh is a row only while the page's site is in Developer Mode (Discussion #518).
 # scenario.sh starts 127.0.0.1 with Developer Mode turned off, as after ⌃D: the menu keeps Arc's rows.

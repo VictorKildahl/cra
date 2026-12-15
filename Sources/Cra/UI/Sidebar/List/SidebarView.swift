@@ -1305,7 +1305,7 @@ enum ReloadMenu {
             if m.numberOfItems > 0 { m.addItem(.separator()) }
             for id in group {
                 let on: Bool? = id == "reload" ? !ignoresCache : id == "hardReload" && ignoresCache ? true : nil
-                MenuItems.add(m, action: id, on: on) {
+                MenuItems.add(m, action: id, title: ReloadMenuRows.title(id), on: on) {
                     if let choose, id == "reload" || id == "hardReload" { choose(id == "hardReload") }
                     actions.performAction(id)
                 }
