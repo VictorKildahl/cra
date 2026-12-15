@@ -103,7 +103,10 @@ public struct SplitPaneLayout {
         let horizontal = orientation == .horizontal
         let total = (horizontal ? containerSize.width : containerSize.height) - gap * CGFloat(n - 1)
         let cross = horizontal ? containerSize.height : containerSize.width
-        let scale = max(1, backingScaleFactor)
+        // Rows end on whole points. A page given half a point of height at 2x drew a point higher after each
+        // window resize while its clicks stayed put, until a blank strip filled the pane's bottom (#1668).
+        // Columns keep pixel alignment: a page's width doesn't drift.
+        let scale = horizontal ? max(1, backingScaleFactor) : 1
         func snap(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
 
         // Clamp to the minimum, redistributing from the larger panes.

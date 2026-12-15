@@ -20,6 +20,45 @@ struct SplitPaneLayoutTests {
         #expect(lengths([a, b], factors: [a: 0.5, b: 0.5]) == [849, 849])
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1668"))
+    func stackedPanesShareAnOddHeightInWholePoints() {
+        // A page given half a point of height at 2x drew a point higher after each window resize, while its
+        // clicks stayed where they were (#1668, found and measured by JYDAG). Stacked rows end on whole points.
+        let panes = [a, b].map { SplitPaneLayout.Pane(id: $0, factor: 0.5) }
+        let size = CGSize(width: 829, height: 829)
+        let rows = SplitPaneLayout(panes: panes, orientation: .vertical, containerSize: size).compute()
+        #expect(rows.frames[a] == CGRect(x: 0, y: 419, width: 829, height: 410))
+        #expect(rows.gaps == [CGRect(x: 0, y: 409, width: 829, height: 10)])
+        #expect(rows.frames[b] == CGRect(x: 0, y: 0, width: 829, height: 409))
+
+        // Side by side keeps its pixel alignment: a page's width isn't what drifts.
+        let columns = SplitPaneLayout(panes: panes, orientation: .horizontal, containerSize: size).compute()
+        #expect(columns.frames[a]?.width == 409.5)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1668"))
+    func everyStackedRowIsWholePointsWhateverTheHeightOrDivider() {
+        // Window heights a point apart and divider positions anywhere, with two and three rows.
+        for ids in [[a, b], [a, b, c]] {
+            for height in stride(from: CGFloat(700), through: 760, by: 1) {
+                for first in stride(from: CGFloat(0.2), through: 0.6, by: 0.037) {
+                    var factors: [UUID: CGFloat] = [:]
+                    for (i, id) in ids.enumerated() { factors[id] = i == 0 ? first : (1 - first) / CGFloat(ids.count - 1) }
+                    let layout = SplitPaneLayout(panes: ids.map { .init(id: $0, factor: factors[$0]!) }, orientation: .vertical,
+                                                 containerSize: CGSize(width: 900, height: height))
+                    let result = layout.compute()
+                    let rects: [CGRect] = ids.map { result.frames[$0]! } + result.gaps
+                    for rect in rects {
+                        let whole: Bool = rect.minY == rect.minY.rounded() && rect.height == rect.height.rounded()
+                        #expect(whole, "\(ids.count) rows, height \(height), first \(first): \(rect)")
+                    }
+                    let filled: CGFloat = rects.reduce(0) { $0 + $1.height }
+                    #expect(filled == height)
+                }
+            }
+        }
+    }
+
     @Test func expandGivesTheOtherPanesTheMinimumAndTheFocusedOneTheRest() {
         // Arc: the focused right pane 1478 pt, the left one 220 pt.
         let f = SplitPaneLayout.expanding(b, in: [a, b])

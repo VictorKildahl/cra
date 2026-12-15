@@ -3512,6 +3512,9 @@
 #1664  Tests/StoreTests.swift::foldersArePerWindow  a7f1d9fd55f0
 #1666  Packages/CraCore/Tests/CraCoreTests/NowPlayingIslandTests.swift::openCardWithoutProgressHasNoGap  a7084c466f1b
 #1666  Tests/Scenarios/player-island-no-length.scenario  5ccc5e217128
+#1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::everyStackedRowIsWholePointsWhateverTheHeightOrDivider  fc468076457a
+#1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::stackedPanesShareAnOddHeightInWholePoints  8b4c6c2851e2
+#1668  Tests/Scenarios/split-stacked-resize.scenario  dec58f9ec544
 #1671  Tests/Scenarios/sidebar-header-double-click-developer.scenario  a714ae92fd07
 #1671  Tests/Scenarios/sidebar-header-double-click.scenario  0021d3400e94
 #1672  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::macOS27KeepsTheSystemShadow  0759d4162401
