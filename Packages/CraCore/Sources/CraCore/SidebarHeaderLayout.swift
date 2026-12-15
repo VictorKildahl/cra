@@ -36,6 +36,21 @@ public enum SidebarHeaderLayout {
         return (0..<3).map { (first + Double($0) * (size + gap), size) }
     }
 
+    /// A Developer Mode site's title row (← → ↻ ⌄), every box 32 pt tall.
+    public static let developerButtonHeight: Double = 32
+
+    /// A Developer Mode site's ← → ↻ ⌄ with the row not narrow: x and width, left to right. Arc's, from pixel-aligned
+    /// captures of Arc and Cra (#1730, from #942): ← and → are the toggle's 32 pt squares 2 pt apart, ← at width − 107;
+    /// ↻ and ⌄ are one split button 2 pt after →, ↻ 19 pt and ⌄ 14 pt, ending `edgeInset` from the edge.
+    public static func developerButtons(width: Double) -> [(x: Double, width: Double)] {
+        let chevron = 14.0, reload = 19.0, square = 32.0, gap = 2.0
+        let chevronX = width - edgeInset - chevron
+        let reloadX = chevronX - reload
+        let forwardX = reloadX - gap - square
+        let backX = forwardX - gap - square
+        return [(backX, square), (forwardX, square), (reloadX, reload), (chevronX, chevron)]
+    }
+
     /// How far a header button takes clicks and hover past its drawn 32 pt box, left and right: half of the 2 pt
     /// gap Arc leaves between them, so the pointer moving from one to the next is always over one (#818). Nothing
     /// draws there; the 28 pt narrow boxes touch already and take none.

@@ -46,6 +46,7 @@ final class SidebarView: NSView {
     var debugReloadGlyph: String { topBar.debugReloadGlyph }
     /// Whether Developer Mode's ⌄ stands after ↻ (#942, #1544).
     var debugDevChevron: Bool { topBar.debugDevChevron }
+    var debugDevHeader: String { topBar.debugDevHeader }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
@@ -766,6 +767,14 @@ final class SidebarTopBarView: NSView {
     var debugShownItems: [ToolbarComposition.Item]? { pill.isHidden ? nil : pill.shownItems }
     var debugReloadGlyph: String { lastReloadSymbol == SidebarSymbols.ignoreCacheReload ? "double-headed" : lastReloadSymbol }
     var debugDevChevron: Bool { chevron != nil }
+    /// cra://debug?devHeader: ← → ↻ ⌄ as "x,width,height" (x from the bar's left edge), and the ⌄'s hover (#1730).
+    var debugDevHeader: String {
+        guard devNav, !narrow else { return "not a developer row" }
+        let views: [NSView?] = [buttons["dback"], buttons["dforward"], buttons["dreload"], chevron]
+        let boxes = views.map { v in v.map { "\(Int($0.frame.minX)),\(Int($0.frame.width)),\(Int($0.frame.height))" } ?? "-" }
+        let hover = (chevron as? DevMenuChevron)?.debugFilled == true ? 1 : 0
+        return "width=\(Int(bounds.width)) boxes=\(boxes.joined(separator: " ")) chevronHover=\(hover)"
+    }
     private var lastReloadSymbol = ""
 
     func debugURLFieldHover(_ on: Bool) -> [ToolbarComposition.Item]? {
@@ -939,9 +948,12 @@ final class SidebarTopBarView: NSView {
             shown.append(button("more", symbol: morePanel == nil ? "ellipsis" : "xmark", help: "More options", size: 28, height: 28,
                                 iconSize: navIconSize(narrow: true), weight: narrowMoreWeight, active: active) { [weak self] in self?.toggleMorePanel() })
         } else if devNav {
-            shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
-            shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 34, height: 28, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 24, height: 24, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
+            // Arc's boxes (#1730): ← → the toggle's 32 pt squares, ↻ the 19 pt half of a split button whose ⌄ is the other.
+            let dev = SidebarHeaderLayout.developerButtons(width: Double(bounds.width)).map { CGFloat($0.width) }
+            let h = CGFloat(SidebarHeaderLayout.developerButtonHeight)
+            shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
+            shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
+            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
         } else if compact {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
@@ -953,8 +965,11 @@ final class SidebarTopBarView: NSView {
         }
         rowButtons = shown
         // The regular header's 32 pt buttons stand 2 pt apart, as in Arc; clicks reach across half of each gap (#818).
-        // The narrow and Developer Mode rows touch already.
-        for b in shown { b.hitOutset = narrow || (devNav && b !== toggle) ? 0 : CGFloat(SidebarHeaderLayout.hitOutset) }
+        // The narrow row's touch already, and so do a Developer Mode row's ↻ and ⌄ (#1730).
+        for b in shown {
+            let touching = narrow || (devNav && b === buttons["dreload"])
+            b.hitOutset = touching ? 0 : CGFloat(SidebarHeaderLayout.hitOutset)
+        }
         toggleShown = !narrow
         if devNav, !narrow, chevron == nil {
             let c = DevMenuChevron(actions: actions)
@@ -965,6 +980,7 @@ final class SidebarTopBarView: NSView {
             chevron = nil
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
+        (chevron as? DevMenuChevron)?.hoverFill = colors.hoverFill
         pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly
         pill.glassOpacity = compact ? SidebarControlGlass.opacity(in: store.settings) : nil
         pill.isHidden = !compact
@@ -1063,15 +1079,14 @@ final class SidebarTopBarView: NSView {
             pill.frame = NSRect(x: 8, y: CraMetrics.titleAreaHeight + 2, width: w - 16, height: pill.height)
         }
         if devNav, !narrow {
-            let y = CraMetrics.titleRowCenter - 14
-            var x = w - 6
-            if let c = chevron {
-                x -= 12
-                c.frame = NSRect(x: x, y: y, width: 12, height: 28)
+            // ← → ↻ ⌄ in Arc's boxes, all 32 pt tall on the lights' line (#1730).
+            let boxes = SidebarHeaderLayout.developerButtons(width: Double(w))
+            let h = CGFloat(SidebarHeaderLayout.developerButtonHeight), y = CraMetrics.titleRowCenter - h / 2
+            for (b, box) in zip(nav, boxes) {
+                b.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
             }
-            for b in nav.reversed() {
-                x -= b.size.width
-                b.frame = NSRect(x: x, y: y + (28 - b.size.height) / 2, width: b.size.width, height: b.size.height)
+            if let c = chevron, let box = boxes.last {
+                c.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
             }
         }
     }
@@ -1174,20 +1189,43 @@ final class SidebarTopBarView: NSView {
     }
 }
 
-/// The ⌄ after the developer-mode nav buttons: page actions in a menu.
-private final class DevMenuChevron: NSView {
+/// The ⌄ after the developer-mode nav buttons: page actions in a menu. The other half of ↻'s split button, with the
+/// same hover fill as the buttons beside it, kept while its menu is open (#1730).
+private final class DevMenuChevron: NSView, PointerHovering {
     private let actions: SidebarActions
     private let image = NSImageView()
     var tint: NSColor = .tertiaryLabelColor { didSet { image.contentTintColor = tint } }
+    var hoverFill: NSColor = .clear { didSet { if hoverFill != oldValue { refreshFill() } } }
+    private var hovering = false { didSet { if hovering != oldValue { refreshFill(fading: true) } } }
+    private var menuOpen = false { didSet { if menuOpen != oldValue { refreshFill() } } }
 
     init(actions: SidebarActions) {
         self.actions = actions
         super.init(frame: .zero)
+        wantsLayer = true
+        roundSidebarButton(layer)
         image.image = SidebarSymbols.image("chevron.down", size: 8, weight: .bold)
         image.imageScaling = .scaleNone
         image.autoresizingMask = [.width, .height]
         addSubview(image)
     }
+
+    /// cra://debug?devChevron=: whether it shows its hover fill now.
+    var debugFilled: Bool { hovering || menuOpen }
+
+    private func refreshFill(fading: Bool = false) {
+        let fill = (hovering || menuOpen ? hoverFill : .clear).cgColor
+        SidebarHoverFade.fill(fill, on: layer, fade: fading && window != nil && !isHiddenOrHasHiddenAncestor ? .button : nil)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackPointer()
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    var pointerHovered: Bool { hovering }
+    func pointerHoverChecked(_ inside: Bool) { if hovering != inside { hovering = inside } }
 
     required init?(coder: NSCoder) { fatalError() }
 
@@ -1203,6 +1241,8 @@ private final class DevMenuChevron: NSView {
     override func mouseDown(with event: NSEvent) {
         // The ⌄ is there only while the page's site is in Developer Mode. Reload or Refresh (Ignore Cache) picked here
         // sticks to the site, as in Arc (#942).
+        menuOpen = true
+        defer { menuOpen = false; recheckPointer() }
         ReloadMenu.make(actions, developerMode: true, ignoresCache: actions.refreshIgnoresCache(), choose: actions.setRefreshIgnoresCache)
             .popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
     }

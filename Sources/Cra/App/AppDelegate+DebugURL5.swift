@@ -945,6 +945,13 @@ extension AppDelegate {
             }
             return true
         }
+        // devHeader=<label>: a Developer Mode site's title row in the sidebar, ← → ↻ ⌄ as x,width,height from the sidebar's
+        // left edge, and whether the ⌄ shows its hover fill (#1730).
+        if let label = dict["devHeader"] {
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            CraLog.note("dev header \(label): \(sidebar?.debugDevHeader ?? "no sidebar")")
+            return true
+        }
         if let label = dict["developerGlyph"] {
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
             CraLog.note("developer glyph \(label): \(bar?.debugPressDeveloperGlyph() ?? "no bar")")

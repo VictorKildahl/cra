@@ -1,0 +1,22 @@
+# promise: #1730
+# A Developer Mode site's title row is Arc's (giladgd, #942 follow-up, pixel-aligned captures of Arc and Cra): ← and →
+# are the toggle's 32 pt squares 2 pt apart (Cra's were 34 × 28), ↻ and ⌄ one split button, 19 and 14 pt by 32 (Cra's
+# ↻ was 24 × 24), ending 6 pt from the sidebar's edge, and ⌄ lights up under the pointer as the others do (it had no
+# hover). The boxes are CraCore's (SidebarHeaderLayout.developerButtons); the pointer is the scenario's (hoverPointer).
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1100x520
+cra://open?url=${PAGE}?n=devrow
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?devHeader=row
+expect-log dev header row: width=328 boxes=221,32,32 255,32,32 289,19,32 308,14,32 chevronHover=0$
+cra://debug?hoverPointer=315,24
+wait 1
+cra://debug?devHeader=on-chevron
+expect-log dev header on-chevron: .* chevronHover=1$
+cra://debug?hoverPointer=real
+cra://action/toggleDeveloperMode
+wait 2
+reject-log fault:
