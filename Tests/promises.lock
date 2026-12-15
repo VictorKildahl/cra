@@ -3606,6 +3606,7 @@
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::keyMatchesRecordQuerySelection  edd8bed64193
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::picksComeInOneOrder  ace757d43a24
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::picksReadFromArcFile  a51bab73bfc1
+#1726  Tests/StoreTests.swift::arcArchiveBeyondTheArchiveLimitIsListed  f1c7f274de37
 #1726  Tests/StoreTests.swift::arcImportBringsCommandBarPicks  4f6846ed9909
 #1726  Tests/StoreTests.swift::arcImportWithoutRankingFile  6dbbdee4e79c
 #1726  Tests/StoreTests.swift::secondArcImportAddsNoPicks  0942fb7158ce

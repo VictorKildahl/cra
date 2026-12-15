@@ -56,7 +56,7 @@ enum StoreTests {
             { try crestImport() },
             { try arcImportReport() },
             { try arcSpacesOnOneProfileCountTheirFavoritesOnce() },
-            { try arcArchiveBeyondItsLimitIsListed() },
+            { try arcArchiveBeyondTheArchiveLimitIsListed() },
             { try arcTabThatIsNoLiveItemIsListed() },
             { try diaImportReport() },
             { try ardiaImportReport() },
@@ -865,18 +865,23 @@ enum StoreTests {
         for id in result.spaceIDs { store.deleteSpace(id) }
     }
 
-    /// Cra takes Arc's newest 1500 archived tabs; the older ones are listed, and only when the
-    /// archive comes over.
+    // promise: #1726
+    /// Cra takes as many of Arc's archived tabs as its own archive keeps (ArchiveLimit, #614), newest first, as the
+    /// Crest import does. It took the newest 1500, a cut from when the archive kept 2,000 (before #614; #1726).
+    /// The older ones are listed, and only when the archive comes over. The whole lot goes in newest first, and a
+    /// second import finds it already there.
     @MainActor
-    private static func arcArchiveBeyondItsLimitIsListed() throws {
+    private static func arcArchiveBeyondTheArchiveLimitIsListed() throws {
         let sidebar = try Data(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/Arc/StorableSidebar.json"))
-        let entries: [[String: Any]] = (0...1500).map { i in
+        let entries: [[String: Any]] = (0...ArchiveLimit.kept).map { i in
             ["sidebarItem": ["id": "old-\(i)", "data": ["tab": ["savedURL": "https://example.com/old/\(i)", "savedTitle": "Old \(i)"]]],
              "reason": "auto", "archivedAt": 700000000.0 + Double(i)]
         }
         let plan = try ArcImporter.plan(sidebar: sidebar, archive: JSONSerialization.data(withJSONObject: ["items": entries]))
-        expect(plan.archive.count == 1500 && plan.archiveSkipped == [ImportSkip(title: "Old 0", url: "https://example.com/old/0", reason: .olderArchive(limit: 1500), kind: .archive)],
-               "the oldest archived tab past 1500 is listed as left out")
+        expect(plan.archive.count == ArchiveLimit.kept
+               && plan.archiveSkipped == [ImportSkip(title: "Old 0", url: "https://example.com/old/0", reason: .olderArchive(limit: ArchiveLimit.kept), kind: .archive)],
+               "only the oldest archived tab past the archive's \(ArchiveLimit.kept) is listed as left out "
+                   + "(\(plan.archive.count) kept, \(plan.archiveSkipped.count) left out)")
         var archiveOnly = ImportPlan(source: "Arc")
         archiveOnly.archiveSkipped = plan.archiveSkipped
         let store = AppComposition(clock: ManualScheduler()).store
@@ -885,6 +890,18 @@ enum StoreTests {
         let archiveKept = store.apply(archiveOnly, includeArchive: true, includeSettings: false).report
         expect(archiveKept[.archive].isShown && archiveKept[.archive].skipped == plan.archiveSkipped && archiveKept[.archive].skipped.first?.kind == .archive,
                "with the archive and no space picked, they are on the archive tile")
+
+        store.clearArchive()  // an earlier test's saved archive (Arc's example.com/old/1) would be found already there
+        let first = store.apply(plan, includeArchive: true, includeSettings: false)
+        expect(first.archived == ArchiveLimit.kept && store.archive.count == ArchiveLimit.kept,
+               "every kept tab goes into the archive (\(first.archived) imported, \(store.archive.count) in it)")
+        expect(zip(store.archive, store.archive.dropFirst()).allSatisfy { $0.archivedAt >= $1.archivedAt }
+               && store.archive.first?.item.tab?.url == "https://example.com/old/\(ArchiveLimit.kept)",
+               "the archive reads newest first after the import")
+        let again = store.apply(plan, includeArchive: true, includeSettings: false)
+        expect(again.archived == 0 && store.archive.count == ArchiveLimit.kept,
+               "a second import adds none of them again (\(again.archived) imported)")
+        for id in first.spaceIDs + again.spaceIDs { store.deleteSpace(id) }
     }
 
     /// A tab someone put in Arc's GitHub live folder by hand stands for no pull request: the live
