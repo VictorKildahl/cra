@@ -1587,6 +1587,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return w
     }
 
+    func makeHandoffLittleWindow(adopting browser: CraBrowser, handoff: AgentHandoffSession, space: UUID? = nil) -> LittleWindowController {
+        let w = LittleWindowController(app: self, url: nil, space: space, adopting: browser, handoff: handoff)
+        littleWindows.append(w)
+        return w
+    }
+
     @discardableResult
     func openLittleWindow(url: String, activate: Bool = true, opener: CraBrowser? = nil, space: UUID? = nil,
                           fromOtherApp: Bool = false) -> LittleWindowController {
@@ -1649,7 +1655,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let open = Set(littleWindows.map(ObjectIdentifier.init))
         littleWindowLastUsed = littleWindowLastUsed.filter { open.contains($0.key) }
         // A Peek belongs to its tab; only Little Windows of their own are archived (Arc).
-        for w in littleWindows where !w.isPeek {
+        for w in littleWindows where !w.isPeek && !w.isHandoff {
             let id = ObjectIdentifier(w), isKey = w.window?.isKeyWindow == true
             if isKey || littleWindowLastUsed[id] == nil { littleWindowLastUsed[id] = now; continue }
             if rule.expired(lastUsed: littleWindowLastUsed[id]!, now: now, isKey: isKey) {

@@ -276,6 +276,10 @@ extension LittleWindowController {
         closeQuestion?.pageClosed()
         self.browser = nil
         clearDevTools()
+        if let pendingHandoff = handoff {
+            handoff = nil
+            pendingHandoff.onCancel()
+        }
         if let window, window.isVisible {
             // The page closed itself (window.close()); the window goes with it.
             archivePage()

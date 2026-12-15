@@ -93,8 +93,8 @@ extension MCPAgentPresence {
     /// playing tabs as the player lists them, then the agent tabs by their last step. A tab on screen (`onScreen`: its
     /// pane in the window) has no card, as a playing tab on screen has none: the pill shows there. With the setting off,
     /// no agent card.
-    public static func cardStack(media: [UUID], agents: [AgentCard], onScreen: Set<UUID>, enabled: Bool) -> [CardItem] {
-        let shown = enabled ? agents.filter { !onScreen.contains($0.tab) }.sorted { $0.at < $1.at } : []
+    public static func cardStack(media: [UUID], agents: [AgentCard], onScreen: Set<UUID>, enabled: Bool, alwaysShow: Set<UUID> = []) -> [CardItem] {
+        let shown = agents.filter { (enabled || alwaysShow.contains($0.tab)) && !onScreen.contains($0.tab) }.sorted { $0.at < $1.at }
         return media.map(CardItem.media) + shown.map { .agent($0.tab) }
     }
 
@@ -111,11 +111,16 @@ extension MCPAgentPresence {
     public enum CardClick: Equatable, Sendable {
         /// Opens the tab the agent works in.
         case openPage
+        /// Opens a menu to reveal the waiting handoff Little Window or Take Over (⌘.).
+        case openHandoffWindow
         /// A windowless page has nothing to open: a menu with the agent's words and Take Over (⌘.).
         case offerTakeOver
     }
 
-    public static func cardClick(windowless: Bool) -> CardClick { windowless ? .offerTakeOver : .openPage }
+    public static func cardClick(windowless: Bool, waitingHandoff: Bool = false) -> CardClick {
+        if waitingHandoff { return .openHandoffWindow }
+        return windowless ? .offerTakeOver : .openPage
+    }
 
     /// The tabs whose row wears the agent's face: those it works in, but not its windowless pages, which have no row.
     public static func faceTabs(working: Set<UUID>, windowless: Set<UUID>) -> Set<UUID> { working.subtracting(windowless) }

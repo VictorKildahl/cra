@@ -53,7 +53,9 @@ struct AgentMarksTests {
     func aWindowlessPagesCardOffersTakeOver() {
         let pulls = UUID(), download = UUID()
         #expect(MCPAgentPresence.cardClick(windowless: true) == .offerTakeOver)
+        #expect(MCPAgentPresence.cardClick(windowless: true, waitingHandoff: true) == .openHandoffWindow)
         #expect(MCPAgentPresence.cardClick(windowless: false) == .openPage)
+        #expect(MCPAgentPresence.cardStack(media: [], agents: [.init(tab: download, agent: "Agent", text: "Needs a hand", at: Date())], onScreen: [], enabled: false, alwaysShow: [download]) == [.agent(download)])
         #expect(MCPAgentPresence.faceTabs(working: [pulls, download], windowless: [download]) == [pulls])
     }
 
