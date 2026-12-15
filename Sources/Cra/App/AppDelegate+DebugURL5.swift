@@ -945,6 +945,13 @@ extension AppDelegate {
             }
             return true
         }
+        // developerBar=<label>: the focused pane's developer bar: its glyph, the hover it shows with the pointer on it, the
+        // URL's font size and its tooltip (#1731).
+        if let label = dict["developerBar"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            CraLog.note("developer bar \(label): \(bar?.debugDeveloperBar() ?? "no bar")")
+            return true
+        }
         // devHeader=<label>: a Developer Mode site's title row in the sidebar, ← → ↻ ⌄ as x,width,height from the sidebar's
         // left edge, and whether the ⌄ shows its hover fill (#1730).
         if let label = dict["devHeader"] {

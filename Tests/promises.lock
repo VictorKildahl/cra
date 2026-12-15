@@ -3570,6 +3570,9 @@
 #1727  Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 #1730  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::developerRowIsArcs32ptSquaresAndASplitReload  c78f2b6ac8b5
 #1730  Tests/Scenarios/developer-row-boxes.scenario  e636661a9cd3
+#1731  Packages/CraCore/Tests/CraCoreTests/DeveloperBarAddressTests.swift::arcsSizes  7b9716ac9bac
+#1731  Packages/CraCore/Tests/CraCoreTests/DeveloperBarAddressTests.swift::glyphByURL  177b93703b57
+#1731  Tests/Scenarios/developer-bar-address.scenario  e807839e647f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

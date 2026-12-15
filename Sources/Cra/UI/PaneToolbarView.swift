@@ -82,7 +82,7 @@ final class PaneToolbarView: NSView {
         let h = developer ? CGFloat(DeveloperBarPanel.inputHeight) : bounds.height
         let bar = NSRect(x: cardFrame.minX, y: cardFrame.maxY - h, width: cardFrame.width, height: h)
         let icon = window.convertToScreen(parts.icon), text = window.convertToScreen(parts.text)
-        let font = developer ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : parts.font
+        let font = developer ? ToolbarURLButton.developerFont : parts.font
         // The normal bar centres its host: the panel's address starts where the in-place field would, after the buttons.
         let dx = developer ? 0 : wideAddressStart - urlButton.frame.minX
         return (bar, icon.midX + dx, text.minX + SidebarText.inset + dx, parts.image, parts.tint, card.layer?.cornerRadius ?? 8,
@@ -368,6 +368,8 @@ final class PaneToolbarView: NSView {
     /// The sliders button (screen rect), for the Site Control Center opened from elsewhere (a toast's Why?).
     /// cra://debug?developerGlyph: the developer bar's glyph pressed, and its name (#942).
     func debugPressDeveloperGlyph() -> String { urlButton.debugPressDeveloperGlyph() }
+    /// cra://debug?developerBar: the developer bar's glyph, its hover, the URL's font and tooltip (#1731).
+    func debugDeveloperBar() -> String { urlButton.debugDeveloperBar() }
 
     /// Scenarios (#944): the symbol on the bar's extensions button, and that button pressed.
     var debugExtensionsSymbol: String { buttons["extensions"]?.debugSymbol ?? "none" }
@@ -1133,6 +1135,20 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// The developer bar's glyph, by its SF Symbol name.
     private(set) var developerGlyph = ""
 
+    /// cra://debug?developerBar: the developer bar's glyph (symbol, point size, red or not), the pointer over it as a move
+    /// there sets it and the hover fill it then shows, the URL's font size and the tooltip's text (#1731).
+    func debugDeveloperBar() -> String {
+        guard developer else { return "not a developer bar" }
+        let was = region
+        region = region(at: NSPoint(x: icon.frame.midX, y: icon.frame.midY))
+        let fill = siteFill.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.alphaComponent } ?? 0
+        let hovered = "\(region == .site ? "site" : "\(region)") fill=\(String(format: "%.2f", Double(fill)))"
+        region = was
+        let red = icon.contentTintColor == NSColor(DeveloperBarAddress.insecureRed)
+        let font = label.attributedStringValue.attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        return "glyph=\(developerGlyph) pt=\(Int(icon.image?.size.height ?? 0)) red=\(red ? 1 : 0) hover=\(hovered) box=\(Int(siteFill.frame.width))x\(Int(siteFill.frame.height)) font=\(Int(font?.pointSize ?? 0)) tip=\"\(tip.text)\""
+    }
+
     /// cra://debug?developerGlyph: the glyph's name, after a click on it.
     func debugPressDeveloperGlyph() -> String {
         guard developer else { return "not a developer bar" }
@@ -1194,6 +1210,8 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// The developer glyph's hover fill (#942).
     private let siteFill = NSView()
     private static let copyBox: CGFloat = 24, pillStart: CGFloat = 20, textStart: CGFloat = 27, pillPad: CGFloat = 7
+    /// The developer bar's URL, Arc's 11 pt monospaced (#1731).
+    static let developerFont = NSFont.monospacedSystemFont(ofSize: CGFloat(DeveloperBarAddress.urlFontSize), weight: .regular)
 
     override init(frame: NSRect) {
         tip = ArcTooltipAnchorView(frame: .zero)
@@ -1296,14 +1314,17 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         ink = fg
         field?.textColor = fg
         refreshFill()
-        tip.text = url
+        // Arc's developer bar shows no tooltip with the URL it already shows (#1731).
+        tip.text = developer && !DeveloperBarAddress.showsURLTooltip ? "" : url
         if developer {
-            // Arc: a lock over https, an "i" over anything else (#944).
-            developerGlyph = url.hasPrefix("https://") ? "lock.fill" : "info"
-            icon.image = SidebarSymbols.image(developerGlyph, size: 11, weight: .semibold)
-            icon.contentTintColor = fgDim
+            // Arc: a lock over https, its red crossed-out lock over http off this Mac, an "i" for this Mac's own
+            // addresses and anything else (#944, #1731), 14 pt.
+            let glyph = DeveloperBarAddress.glyph(url: url)
+            developerGlyph = glyph.symbol
+            icon.image = SidebarSymbols.image(developerGlyph, size: CGFloat(DeveloperBarAddress.glyphPointSize), weight: .semibold)
+            icon.contentTintColor = glyph == .insecure ? NSColor(DeveloperBarAddress.insecureRed) : fgDim
             // A Punycode host as people read it (#1148).
-            label.attributedStringValue = NSAttributedString(string: IDNDisplay.url(url), attributes: [.font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: fg])
+            label.attributedStringValue = NSAttributedString(string: IDNDisplay.url(url), attributes: [.font: Self.developerFont, .foregroundColor: fg])
         } else {
             icon.image = SidebarSymbols.image("link", size: 12, weight: .medium)
             icon.contentTintColor = fgDim
@@ -1340,9 +1361,10 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         let iconW = iconWidth
         let gap: CGFloat = developer ? 12 : 7
         icon.frame = NSRect(x: pad, y: 0, width: iconW, height: h)
-        // The glyph's own button in developer mode: a 22 pt box round it.
+        // The glyph's own button in developer mode: Arc's 28 pt box round it (#1731).
         siteFill.isHidden = !developer
-        siteFill.frame = NSRect(x: pad + iconW / 2 - 11, y: (h - 22) / 2, width: 22, height: 22)
+        let box = CGFloat(DeveloperBarAddress.glyphHoverBox)
+        siteFill.frame = NSRect(x: pad + iconW / 2 - box / 2, y: (h - box) / 2, width: box, height: box)
         let lh = label.intrinsicContentSize.height
         let lx = pad + iconW + gap
         label.frame = NSRect(x: lx - SidebarText.inset, y: (h - lh) / 2, width: max(0, bounds.width - lx - pad) + 2 * SidebarText.inset, height: lh)
@@ -1368,7 +1390,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = developer ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : NSFont.systemFont(ofSize: 13)
+        f.font = developer ? Self.developerFont : NSFont.systemFont(ofSize: 13)
         f.textColor = ink
         f.cell?.isScrollable = true
         f.cell?.wraps = false
@@ -1419,13 +1441,15 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
 
     private func refreshFill() {
         layer?.backgroundColor = (!split && (region == .address || (!developer && region != .none)) ? hover : .clear).cgColor
-        siteFill.layer?.backgroundColor = (developer && region == .site ? hover : .clear).cgColor
+        // The bar's URL has no hover in developer mode (its hover is clear); the glyph, a button, has the bar's (#1731).
+        siteFill.layer?.backgroundColor = (developer && region == .site ? copyHover : .clear).cgColor
         copyFill.layer?.backgroundColor = (split && region == .copy ? copyHover : .clear).cgColor
         addressFill.layer?.backgroundColor = (split && region == .address ? hover : .clear).cgColor
     }
 
-    private func region(at event: NSEvent) -> Region {
-        let p = convert(event.locationInWindow, from: nil)
+    private func region(at event: NSEvent) -> Region { region(at: convert(event.locationInWindow, from: nil)) }
+
+    private func region(at p: NSPoint) -> Region {
         guard bounds.contains(p) else { return .none }
         if developer && !siteFill.isHidden && siteFill.frame.contains(p) { return .site }
         return split && p.x < lead ? .copy : .address
