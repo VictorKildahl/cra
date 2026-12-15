@@ -112,6 +112,7 @@ final class SidebarView: NSView {
     /// Scenarios (#1489): the fade over a long address.
     var debugURLFieldFade: String { topBar.debugURLFieldFade }
     var debugURLFieldLock: String { topBar.debugURLFieldLock }
+    var debugURLFieldSiteControls: String { topBar.debugURLFieldSiteControls }
     /// The URL field edited in place puts the address back (#344).
     func endAddressEditing() { topBar.endAddressEditing() }
     /// The URL field is being edited in place (#344).
@@ -832,6 +833,7 @@ final class SidebarTopBarView: NSView {
     var debugURLFieldFade: String { pill.isHidden ? "hidden" : pill.debugFade }
     /// Scenarios (#1737): the red lock before an http address off this Mac.
     var debugURLFieldLock: String { pill.isHidden ? "hidden" : pill.debugLock() }
+    var debugURLFieldSiteControls: String { pill.isHidden ? "hidden" : pill.debugSiteControlsGlyph }
 
     /// Scenarios (#1400): the field as drawn, "text=Search... glass=17.5 textX=34 fits=1 weight=medium ink=white 0.30".
     var debugURLFieldLook: String {
@@ -1631,7 +1633,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 r.active = m.active
                 accessories.append(r)
             case .extensions:
-                let e = SidebarGlyphButton(symbol: "slider.horizontal.2.square", size: 28, height: 28, iconSize: 15, weight: accessoryWeight, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
+                let e = SidebarGlyphButton(symbol: SidebarSymbols.siteControls, size: 28, height: 28, iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Extensions", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
                 accessories.append(e)
             default:
@@ -1761,6 +1763,14 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let p = convert(event.locationInWindow, from: nil)
         guard bounds.contains(p), !onLock(p) else { return }
         click()
+    }
+
+    /// Scenarios (#1742): the glyph the site controls button draws and its size, "-" while it isn't shown.
+    var debugSiteControlsGlyph: String {
+        guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
+              let b = accessories[i] as? SidebarGlyphButton else { return "-" }
+        let size = b.subviews.compactMap { ($0 as? NSImageView)?.image?.size }.first ?? .zero
+        return "\(b.debugSymbol) \(Int(size.width))x\(Int(size.height))"
     }
 
     /// A click before the address with the lock shown does nothing, as in Arc (#1737).

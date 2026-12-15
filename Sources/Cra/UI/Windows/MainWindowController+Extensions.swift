@@ -696,6 +696,11 @@ extension MainWindowController {
             CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
             return
         }
+        if step == "sitecontrols" {
+            // #1742: the site controls button's glyph and size, "cra.siteControls 18x18".
+            CraLog.note("url field site controls: " + (sidebar?.debugURLFieldSiteControls ?? "none"))
+            return
+        }
         if step == "lock" {
             // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
             CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
