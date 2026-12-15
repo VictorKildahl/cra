@@ -97,6 +97,9 @@ built release app with a test profile. Note anything that fails in the release's
   shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27 the window keeps
   the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it picks with
   the macOS 27 way forced, this is how it looks. Ask the reporter.
+- **#1693 (macOS 27 only):** a Cra window with a see-through theme and another app's window, then Mission Control: hovered,
+  the blue outline hugs the Cra window as it does the other one. The outline is the Dock's, so `window-outline-macos27`
+  checks what it is drawn round (no attached window reaches outside). On macOS 26 the drawn shadow (#1068) still widens it.
 - **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
   button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
   shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
