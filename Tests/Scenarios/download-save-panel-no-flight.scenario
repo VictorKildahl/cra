@@ -1,9 +1,10 @@
-# promise: #1645
+# promise: #1645 #1706
 # With "Ask Where to Save Each File", a download (Save Image As…, Save Link As…, any link) first asks where it goes.
 # Cra threw Arc's download animation at the Library button and put the file on it while the save panel was still
-# open, and it stayed after Cancel. The animation and the bin wait for the panel's answer: nothing on Cancel, and once
-# Save is pressed they come as for any download. The answer is held (no panel on screen) and given as a panel's
-# would be: cancelled, or saved at a path.
+# open, and it stayed after Cancel; the downloads list kept a "Cancelled" row for the session, where Arc showed nothing.
+# The animation, the bin and the row wait for the panel's answer: nothing on Cancel, and once Save is pressed they come
+# as for any download. The answer is held (no panel on screen) and given as a panel's would be: cancelled, or saved at
+# a path.
 budget rss=700 stalls50=10
 env CRA_TEST_HOLD_DOWNLOAD_DESTINATION=1
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "downloadLocations": {"Default": {"folder": "/Library", "askWhereToSave": true}}}
@@ -14,18 +15,21 @@ expect-log download save panel held: opens in /Library$
 expect-log Download [0-9]+ started: no file name yet
 wait 2
 cra://debug?downloadState=asking
-expect-log download state asking: running=true .* bin=none
+expect-log download state asking: running=false progress=none rows=\[\] bin=none
 cra://debug?downloadDestination=cancel
 wait 2
 cra://debug?downloadState=cancelled
-expect-log download state cancelled: running=false .* bin=none
+expect-log download state cancelled: running=false progress=none rows=\[\] bin=none
 # Saved: the file flies to the bin as soon as it has its place.
 cra://open?url=${TRICKLE}/trickle.bin
 wait 3
 cra://debug?downloadState=asking-again
-expect-log download state asking-again: running=true .* bin=none
+expect-log download state asking-again: running=false progress=none rows=\[\] bin=none
 cra://debug?downloadDestination=save&path=/Users/Shared/cra-1645-saved.bin
 until-log cra://debug?downloadState=saved download state saved: running=true .* bin=shown
 cra://debug?download=cancel
 wait 2
+# Cancelled after Save: that one was a download, and its row stays.
+cra://debug?downloadState=saved-cancelled
+expect-log download state saved-cancelled: running=false progress=none rows=\["Cancelled"\]
 reject-log fault:

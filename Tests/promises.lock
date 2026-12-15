@@ -3485,7 +3485,7 @@
 #1640  Tests/Scenarios/extension-popup-slow-page.scenario  2a64d710f377
 #1642  Tests/Scenarios/peek-page-fullscreen.scenario  bfd26b5a5e4d
 #1645  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  ee61930d655a
-#1645  Tests/Scenarios/download-save-panel-no-flight.scenario  b5d5808cd51a
+#1645  Tests/Scenarios/download-save-panel-no-flight.scenario  8b77fd00c773
 #1649  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newFolderGoesLastInPinned  182821d5f8ca
 #1649  Packages/CraCore/Tests/CraCoreTests/TabGroupEditsTests.swift::newFoldersAtTheTopIsOffUnlessChosen  e6169e2774b4
 #1649  Tests/Scenarios/new-folder-at-top-setting.scenario  ea5437739caa
@@ -3532,6 +3532,7 @@
 #1693  Tests/Scenarios/window-outline-macos27.scenario  161e968fd022
 #1696  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::neitherLookReachesIntoTheMenuBar  413858529653
 #1696  Tests/Scenarios/window-drawn-shadow-menu-bar.scenario  e8cece32b554
+#1706  Tests/Scenarios/download-save-panel-no-flight.scenario  8b77fd00c773
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

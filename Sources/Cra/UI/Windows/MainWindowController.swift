@@ -1478,20 +1478,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 referrer: t.referrerID.flatMap { store.item($0)?.tab })
         }
         let known = DownloadHistory.shared.live.first { $0.id == download.identifier }
-        if download.state == .inProgress, known == nil || (known?.path.isEmpty == true && !download.fullPath.isEmpty) {
+        let inserted = windowDownloads.insert(download.identifier).inserted
+        if download.state == .inProgress, inserted || (known?.path.isEmpty != false && !download.fullPath.isEmpty) {
             // Each step once, for a diagnostics report (#491). Ids and sizes only, never the file.
-            CraLog.note("Download \(download.identifier) \(known == nil ? "started" : "got its file name"): "
+            CraLog.note("Download \(download.identifier) \(inserted ? "started" : "got its file name"): "
                 + "\(download.fullPath.isEmpty ? "no file name yet" : "has its file name"), \(download.receivedBytes) of \(download.totalBytes) bytes")
         } else if download.state == .cancelled || download.state == .interrupted, known?.running == true {
             CraLog.note("Download \(download.identifier) \(download.state == .cancelled ? "cancelled" : "failed"): \(download.receivedBytes) of \(download.totalBytes) bytes")
         }
-        let inserted = windowDownloads.insert(download.identifier).inserted
         if inserted { ChromeDownloadAnimation.suppress() }
-        // A download asking where to save flies once the panel has given it a place, never on Cancel (#1645).
+        // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
+        // (#1645). Chrome's own list doesn't show a download without one either.
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
             profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
-        if DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty),
-           flownDownloads.insert(download.identifier).inserted {
+        let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
+        if placed, flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
         }
         if !isIncognito, let sourceTab, let sourceBrowser, !sourceBrowser.isIncognito, !sourceBrowser.isAgent, !sourceBrowser.isClosed {
@@ -1509,10 +1510,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         // Progress and failures show in the downloads list, as in Arc (it has no download toast).
-        DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
-                                      total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
-                                      cancelled: download.state == .cancelled, failed: download.state == .interrupted,
-                                      paused: download.paused, incognito: isIncognito)
+        if placed {
+            DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
+                                          total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
+                                          cancelled: download.state == .cancelled, failed: download.state == .interrupted,
+                                          paused: download.paused, incognito: isIncognito)
+        }
         updateRecentDownload(download)
         if download.state == .cancelled || download.state == .interrupted || (download.state == .complete && download.fullPath.isEmpty) {
             TidyDownloadsService.shared.cancel(download.identifier, window: windowID)
