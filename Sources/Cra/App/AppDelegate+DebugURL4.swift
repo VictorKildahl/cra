@@ -542,6 +542,17 @@ extension AppDelegate {
             main.refreshShadow()
             return true
         }
+        // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
+        // Control's outline reaches past the front window for the windows attached to it (WindowOutline, #1693).
+        if let label = dict["windowOutline"], let w = main.window {
+            func attached(to w: NSWindow) -> [NSWindow] {
+                (w.childWindows ?? []).filter(\.isVisible).flatMap { [$0] + attached(to: $0) }
+            }
+            let o = WindowOutline(window: w.frame, attached: attached(to: w).map(\.frame))
+            CraLog.note("window outline \(label): hugs=\(o.hugs)"
+                        + String(format: " left=%.0f right=%.0f top=%.0f bottom=%.0f", o.left, o.right, o.top, o.bottom))
+            return true
+        }
         // drawnShadowFits=<label>: "drawn shadow fits <label>: true|false shadow=… window=…", whether the drawn shadow's
         // window sits round the window as its look says, not pushed down under the menu bar.
         if let label = dict["drawnShadowFits"], let w = main.window {
