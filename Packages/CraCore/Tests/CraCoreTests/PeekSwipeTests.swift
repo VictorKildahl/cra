@@ -37,8 +37,8 @@ struct PeekSwipeTests {
         #expect(abs(grown.width - 1336) <= 1.5)
         #expect(abs((grown.midX - Self.card.midX) + 41.8) <= 1.5)
         #expect(abs(grown.midY - Self.card.midY) < 0.01)
-        // No further than that.
-        #expect(PeekSwipe.card(Self.card, at: -3) == grown)
+        // Further than that only as a long swipe takes it, with growing resistance (#1728).
+        #expect(PeekSwipe.card(Self.card, at: -1.4).width > grown.width)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func theButtonsMoveAgainstTheCardWithoutScaling() {
@@ -102,12 +102,38 @@ struct PeekSwipeTests {
         let atLimit = Self.swipe(Array(repeating: 10, count: 10)).progress
         let pastLimit = Self.swipe(Array(repeating: 10, count: 11)).progress
         var further = Self.swipe(Array(repeating: 10, count: 30))
-        #expect(atLimit < pastLimit && pastLimit < further.progress && further.progress < 1)
+        #expect(atLimit < pastLimit && pastLimit < further.progress && further.progress < PeekSwipe.resistanceStart + PeekSwipe.resistanceRoom)
         #expect(pastLimit - atLimit < 0.1)
         #expect(further.end() == .close)
         // The system took the gesture: back to its place.
         var taken = Self.swipe(Array(repeating: 10, count: 10))
         #expect(taken.end(cancelled: true) == .settle)
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1728")) func aLongSwipeKeepsFollowingWithGrowingResistance() {
+        // giladgd's second recording of Arc (#944, 15 Dec 2026, 1 px per pt): a 1231 pt card got down to 1172 pt
+        // (× 0.953) with the fingers still on the trackpad, and up to 1293 (× 1.050) swung back. It never stops
+        // following them; each step moves it less than the one before.
+        var progress: [Double] = []
+        for steps in 1...60 { progress.append(Self.swipe(Array(repeating: 10, count: steps)).progress) }
+        for i in 1..<progress.count { #expect(progress[i] > progress[i - 1], "\((i + 1) * 10) pt") }
+        for i in 9..<(progress.count - 1) {
+            #expect(progress[i + 1] - progress[i] <= progress[i] - progress[i - 1] + 1e-12, "\((i + 1) * 10) pt")
+        }
+        // Still visibly moving between 150 and 300 pt of travel: more than half a percent of the card.
+        let at150 = PeekSwipe.scale(at: Self.swipe(Array(repeating: 10, count: 15)).progress)
+        let at300 = PeekSwipe.scale(at: Self.swipe(Array(repeating: 10, count: 30)).progress)
+        #expect(at150 - at300 >= 0.006)
+        // A long swipe reaches Arc's depth both ways.
+        let far = Self.swipe(Array(repeating: 10, count: 40))
+        #expect(PeekSwipe.scale(at: far.progress) <= 0.953)
+        let back = Self.swipe([10] + Array(repeating: -10, count: 41))
+        #expect(PeekSwipe.scale(at: back.progress) >= 1.050)
+        // However far, it never collapses or balloons.
+        let huge = Self.swipe(Array(repeating: 100, count: 100))
+        #expect(PeekSwipe.scale(at: huge.progress) > 0.9)
+        let hugeBack = Self.swipe([10] + Array(repeating: -100, count: 100))
+        #expect(PeekSwipe.scale(at: hugeBack.progress) < 1.1)
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/944")) func itSettlesBackOnArcsCurve() {
