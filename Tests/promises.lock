@@ -3539,6 +3539,10 @@
 #1696  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::neitherLookReachesIntoTheMenuBar  413858529653
 #1696  Tests/Scenarios/window-drawn-shadow-menu-bar.scenario  e8cece32b554
 #1698  Tests/Scenarios/little-window-keys-come-back.scenario  15f9ce990353
+#1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::aPDFIsSavedAsItselfAndAWebPageGetsTheFormatSheet  4d151dd3e811
+#1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theDownloadIsTheUsersClickOnALinkToThePageItself  8ec8a889881b
+#1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theProbeReadsTheDocumentsMIMEType  53ff5f26c2eb
+#1699  Tests/Scenarios/save-page-as-pdf.scenario  677525d096c5
 #1706  Tests/Scenarios/download-save-panel-no-flight.scenario  8b77fd00c773
 #1717  Packages/CraCore/Tests/CraCoreTests/MCPTargetVisibilityTests.swift::aFieldThatShowsInsideAHiddenBlockIsVisible  ae7d58d7a6d6
 #1717  Packages/CraCore/Tests/CraCoreTests/MCPTargetVisibilityTests.swift::aHiddenFieldOrATransparentBlockStillHides  d561592c3d31

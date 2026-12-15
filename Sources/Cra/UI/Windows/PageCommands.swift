@@ -56,9 +56,30 @@ enum PageCommands {
     }
 
     /// Arc's File ▸ Save Page As (⇧⌘S): Chrome's two formats, a single-file web archive or the
-    /// page's HTML.
+    /// page's HTML. A PDF is saved as itself, downloaded from its address, as Arc does (GitHub #1699).
     static func savePageAs(_ host: PageCommandHost) {
-        guard let b = host.commandBrowser, let window = host.commandWindow, let page = host.commandPage else { return }
+        guard let b = host.commandBrowser, host.commandPage != nil else { return }
+        b.sendDevToolsMethod(SavePageAs.probe.method, params: SavePageAs.probe.params) { [weak host, weak b] result, _ in
+            MainActor.assumeIsolated {
+                guard let host, let b else { return }
+                let type = SavePageAs.contentType(fromProbeReply: result)
+                switch SavePageAs.action(contentType: type) {
+                case .downloadDocument:
+                    CraLog.note("save page as: \(type ?? "?") downloads itself")
+                    b.sendDevToolsMethod(SavePageAs.download.method, params: SavePageAs.download.params) { _, error in
+                        guard let error else { return }
+                        NSLog("Cra: save PDF failed: %@", error)
+                        MainActor.assumeIsolated { host.showCommandToast("Couldn’t Save the Page", action: nil) }
+                    }
+                case .chooseFormat:
+                    chooseFormatAndSave(host, b)
+                }
+            }
+        }
+    }
+
+    private static func chooseFormatAndSave(_ host: PageCommandHost, _ b: CraBrowser) {
+        guard let window = host.commandWindow, let page = host.commandPage else { return }
         SavePageFormat.choose(title: page.title, over: window) { [weak host] selected, dest in
             let request = selected.request
             b.sendDevToolsMethod(request.method, params: request.params) { result, error in
