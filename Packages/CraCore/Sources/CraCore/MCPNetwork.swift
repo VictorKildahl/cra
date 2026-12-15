@@ -116,8 +116,8 @@ public struct MCPNetworkLog: Sendable {
         public var endTimestamp: Double?
         public var timing: Timing?
         public let initiator: Initiator?
-        public let requestHeaders: [String: String]
-        public let requestHeadersTruncated: Bool
+        public var requestHeaders: [String: String]
+        public var requestHeadersTruncated: Bool
         public var responseHeaders: [String: String]
         public var responseHeadersTruncated: Bool
         public let requestContentType: String?
@@ -513,17 +513,26 @@ public struct MCPNetworkLog: Sendable {
         return result
     }
 
-    public mutating func recordEvent(method: String, params: [String: Any]) {
-        recordEvent(method: method, params: params, capturing: isCapturing)
+    public mutating func recordEvent(method: String, params: [String: Any], extraVisibleHeaders: Set<String> = []) {
+        recordEvent(method: method, params: params, capturing: isCapturing, extraVisibleHeaders: extraVisibleHeaders)
     }
 
-    public mutating func recordEvent(method: String, params: [String: Any], capturing: Bool) {
+    public mutating func recordEvent(
+        method: String,
+        params: [String: Any],
+        capturing: Bool,
+        extraVisibleHeaders: Set<String> = []
+    ) {
         guard let requestID = Self.nonEmpty(params["requestId"]) else { return }
         switch method {
         case "Network.requestWillBeSent":
-            recordRequestWillBeSent(requestID: requestID, params: params, capturing: capturing)
+            recordRequestWillBeSent(requestID: requestID, params: params, capturing: capturing, extraVisibleHeaders: extraVisibleHeaders)
+        case "Network.requestWillBeSentExtraInfo":
+            recordRequestExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
         case "Network.responseReceived":
-            recordResponseReceived(requestID: requestID, params: params)
+            recordResponseReceived(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
+        case "Network.responseReceivedExtraInfo":
+            recordResponseExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
         case "Network.loadingFinished":
             recordLoadingFinished(requestID: requestID, params: params)
         case "Network.loadingFailed":
@@ -620,7 +629,12 @@ public struct MCPNetworkLog: Sendable {
         return index(forEntryID: entryID)
     }
 
-    private mutating func recordRequestWillBeSent(requestID: String, params: [String: Any], capturing: Bool) {
+    private mutating func recordRequestWillBeSent(
+        requestID: String,
+        params: [String: Any],
+        capturing: Bool,
+        extraVisibleHeaders: Set<String> = []
+    ) {
         guard let request = params["request"] as? [String: Any] else { return }
         let rawURL = request["url"] as? String ?? ""
         let (scrubbedURL, urlTrunc) = Self.truncateJSONBytes(MCPRedaction.url(rawURL), maxBytes: Self.urlByteLimit)
@@ -648,7 +662,7 @@ public struct MCPNetworkLog: Sendable {
         }
 
         let rawReqHeaders = request["headers"] as? [String: Any] ?? [:]
-        let (reqHeaders, reqHeadersTrunc) = Self.sanitizeHeaders(rawReqHeaders)
+        let (reqHeaders, reqHeadersTrunc) = Self.sanitizeHeaders(rawReqHeaders, extraVisibleNames: extraVisibleHeaders)
         let reqContentType = Self.extractHeaderMIME(rawReqHeaders)
         let reqContentLength = Self.extractContentLength(rawReqHeaders)
         let hasPostFlag = Self.boolValue(request["hasPostData"]) == true
@@ -732,7 +746,40 @@ public struct MCPNetworkLog: Sendable {
         }
     }
 
-    private mutating func recordResponseReceived(requestID: String, params: [String: Any]) {
+    private mutating func recordRequestExtraInfo(
+        requestID: String,
+        params: [String: Any],
+        extraVisibleHeaders: Set<String>
+    ) {
+        guard let idx = index(forRequestID: requestID),
+              let rawHeaders = params["headers"] as? [String: Any] else { return }
+        let filtered = rawHeaders.filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(":") }
+        guard !filtered.isEmpty else { return }
+        let (extra, extraTrunc) = Self.sanitizeHeaders(filtered, extraVisibleNames: extraVisibleHeaders)
+        var merged = entries[idx].requestHeaders
+        var truncated = entries[idx].requestHeadersTruncated || extraTrunc
+        for key in extra.keys.sorted() {
+            if merged[key] == nil && merged.count >= Self.maxHeadersPerSide {
+                truncated = true
+                continue
+            }
+            var candidate = merged
+            candidate[key] = extra[key]
+            if Self.jsonBytes(candidate) > Self.maxHeadersBytesPerSide {
+                truncated = true
+                continue
+            }
+            merged = candidate
+        }
+        entries[idx].requestHeaders = merged
+        entries[idx].requestHeadersTruncated = truncated
+    }
+
+    private mutating func recordResponseReceived(
+        requestID: String,
+        params: [String: Any],
+        extraVisibleHeaders: Set<String> = []
+    ) {
         guard let idx = index(forRequestID: requestID),
               let response = params["response"] as? [String: Any] else { return }
         let status = Self.intValue(response["status"]) ?? 0
@@ -754,7 +801,7 @@ public struct MCPNetworkLog: Sendable {
             entries[idx].encodedDataLength = encoded
         }
         let rawRespHeaders = response["headers"] as? [String: Any] ?? [:]
-        let (respHeaders, respTrunc) = Self.sanitizeHeaders(rawRespHeaders)
+        let (respHeaders, respTrunc) = Self.sanitizeHeaders(rawRespHeaders, extraVisibleNames: extraVisibleHeaders)
         entries[idx].responseHeaders = respHeaders
         entries[idx].responseHeadersTruncated = respTrunc
         entries[idx].responseContentType = Self.extractHeaderMIME(rawRespHeaders) ?? entries[idx].mimeType?.lowercased()
@@ -774,6 +821,36 @@ public struct MCPNetworkLog: Sendable {
             t.ttfbMs = Int(((respTS - start) * 1000).rounded())
         }
         if t.ttfbMs != nil || t.durationMs != nil { entries[idx].timing = t }
+    }
+
+    private mutating func recordResponseExtraInfo(
+        requestID: String,
+        params: [String: Any],
+        extraVisibleHeaders: Set<String>
+    ) {
+        guard let idx = index(forRequestID: requestID),
+              let rawHeaders = params["headers"] as? [String: Any] else { return }
+        let filtered = rawHeaders.filter { !$0.key.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(":") }
+        guard !filtered.isEmpty else { return }
+        let (extra, extraTrunc) = Self.sanitizeHeaders(filtered, extraVisibleNames: extraVisibleHeaders)
+        var merged = entries[idx].responseHeaders
+        var truncated = entries[idx].responseHeadersTruncated || extraTrunc
+        for key in extra.keys.sorted() {
+            if merged[key] != nil { continue }
+            if merged.count >= Self.maxHeadersPerSide {
+                truncated = true
+                continue
+            }
+            var candidate = merged
+            candidate[key] = extra[key]
+            if Self.jsonBytes(candidate) > Self.maxHeadersBytesPerSide {
+                truncated = true
+                continue
+            }
+            merged = candidate
+        }
+        entries[idx].responseHeaders = merged
+        entries[idx].responseHeadersTruncated = truncated
     }
 
     private mutating func recordLoadingFinished(requestID: String, params: [String: Any]) {
@@ -888,7 +965,10 @@ public struct MCPNetworkLog: Sendable {
         "hx-redirect", "hx-location", "hx-push-url", "hx-replace-url", "hx-current-url",
     ]
 
-    public static func sanitizeHeaders(_ raw: [String: Any]) -> (headers: [String: String], truncated: Bool) {
+    public static func sanitizeHeaders(
+        _ raw: [String: Any],
+        extraVisibleNames: Set<String> = []
+    ) -> (headers: [String: String], truncated: Bool) {
         var normalized: [(name: String, value: String)] = []
         normalized.reserveCapacity(raw.count)
         for (rawKey, rawVal) in raw {
@@ -921,6 +1001,7 @@ public struct MCPNetworkLog: Sendable {
             if nameTrunc { truncated = true }
             let rawValue = byName[rawName]!
             let sanitized: String
+            let isExplicitlyVisible = extraVisibleNames.contains(rawName) && !BrowserHeaders.alwaysRedactedHeaders.contains(rawName)
             if safeHeaders.contains(rawName) {
                 if rawName == "link" {
                     sanitized = redactLinkHeader(rawValue)
@@ -934,6 +1015,8 @@ public struct MCPNetworkLog: Sendable {
                 } else {
                     sanitized = scrubInlineCredentials(redactEmbeddedURLs(rawValue))
                 }
+            } else if isExplicitlyVisible {
+                sanitized = scrubInlineCredentials(redactEmbeddedURLs(rawValue))
             } else {
                 sanitized = "…"
             }

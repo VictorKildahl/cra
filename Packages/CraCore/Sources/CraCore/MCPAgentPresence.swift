@@ -294,6 +294,12 @@ public enum MCPAgentPresence {
             case "clear": what = "is clearing mocks\(on)"
             default: what = "is mocking requests\(on)"
             }
+        case "browser_headers":
+            switch arguments["action"] as? String {
+            case "list": what = "is checking browser header rules"
+            case "clear": what = "is clearing browser header rules"
+            default: what = "is modifying browser HTTP headers"
+            }
         case "page_download": what = site.map { "is downloading from \($0)" } ?? "is downloading a file"
         case "download_cancel": what = "is cancelling a download"
         case "page_pdf": what = site.map { "is saving \($0) as a PDF" } ?? "is saving a PDF"

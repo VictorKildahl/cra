@@ -79,6 +79,17 @@ def eventually(predicate, timeout=15):
 class Fixture(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path == "/api/headers-echo":
+            req_headers = {k.lower(): v for k, v in self.headers.items()}
+            payload = json.dumps({"headers": req_headers}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("X-Origin-Resp", "original")
+            self.send_header("X-Custom-Secret", "hdr_test_secret")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if path == "/api/binary":
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
@@ -543,16 +554,17 @@ try:
     check("dismissing the re-prompted agent closes its connection", eventually(lambda: auto.proc.poll() is not None))
 
     advertised = client.call("tools/list")["result"]["tools"]
-    check("37 tools advertised (history off)", len(advertised) == 37 and any(t["name"] == "page_mock" for t in advertised), [tool["name"] for tool in advertised])
+    check("38 tools advertised (history off)", len(advertised) == 38 and any(t["name"] == "page_mock" for t in advertised) and any(t["name"] == "tab_handoff" for t in advertised) and any(t["name"] == "browser_headers" for t in advertised), [tool["name"] for tool in advertised])
     command("cra://debug?mcpScripts=off")
     eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 35)
     off_names = [t["name"] for t in client.call("tools/list")["result"]["tools"]]
-    check("page_evaluate and page_mock are off unless the user turns scripts on",
-          "page_evaluate" not in off_names and "page_mock" not in off_names
+    check("script-gated tools are off unless the user turns scripts on",
+          "page_evaluate" not in off_names and "page_mock" not in off_names and "browser_headers" not in off_names
           and "page_evaluate is off" in failure(client.tool("page_evaluate", tabId="x", expression="1"))
-          and "page_mock is off" in failure(client.tool("page_mock", tabId="x", action="list")))
+          and "page_mock is off" in failure(client.tool("page_mock", tabId="x", action="list"))
+          and "browser_headers is off" in failure(client.tool("browser_headers", action="list")))
     command("cra://debug?mcpScripts=on")
-    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 37)
+    eventually(lambda: len(client.call("tools/list")["result"]["tools"]) == 38)
     def js(tab, expression):
         return value(client.tool("page_evaluate", tabId=tab, expression=expression))["result"].get("value")
     def events(tab):
@@ -1551,6 +1563,52 @@ try:
     value(client.tool("page_mock", tabId=mock_tab, action="set", url="/api/mock-live", body='{"source":"sidebar-close"}'))
     check("sidebar tab with active mock closes cleanly", value(client.tool("tab_close", tabId=mock_tab)).get("status") == "closed")
     check("closed mocked tab is no longer reachable", "No tab with that tabId" in failure(client.tool("page_mock", tabId=mock_tab, action="list")))
+
+    # browser_headers: explicit domains required, guardrails enforced, synchronous DNR apply confirmation, request/response overrides + clear.
+    check("browser_headers set requires explicit domains",
+          "domains is required" in failure(client.tool("browser_headers", action="set", requestHeaders={"X-Canary-Env": "canary-missing"})))
+    check("browser_headers blocks forbidden transport and credential headers",
+          "blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], requestHeaders={"Cookie": "bad"}))
+          and "blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], requestHeaders={"Host": "evil.example"})))
+    hdr_set = value(client.tool(
+        "browser_headers",
+        action="set",
+        id="e2e",
+        domains=["*"],
+        requestHeaders={"X-Canary-Env": "canary-e2e"},
+        responseHeaders={"X-Origin-Resp": "overridden"},
+    ))
+    check("browser_headers set confirms DNR apply synchronously",
+          hdr_set.get("applied") is True and hdr_set.get("ruleCount") == 1, hdr_set)
+    hdr_tab = value(client.tool("tab_open", url=url + "/index.html?hdr=1"))["tabId"]
+    value(client.tool("page_wait", tabId=hdr_tab, url=url + "/index.html?hdr=1"))
+    value(client.tool("page_network", tabId=hdr_tab))
+    hdr_echo = js(hdr_tab, "fetch('/api/headers-echo?step=1').then(r => r.json())")
+    check("browser_headers injects request header immediately without delay",
+          isinstance(hdr_echo, dict) and hdr_echo.get("headers", {}).get("x-canary-env") == "canary-e2e", hdr_echo)
+    hdr_reqs = eventually(lambda: [r for r in value(client.tool("page_network", tabId=hdr_tab))["requests"] if "/api/headers-echo?step=1" in r["url"]])
+    hdr_detail = value(client.tool("page_network", tabId=hdr_tab, id=hdr_reqs[-1]["id"]))
+    check("browser_headers overrides response header and keeps custom headers unredacted while secrets stay masked",
+          hdr_detail.get("requestHeaders", {}).get("x-canary-env") == "canary-e2e"
+          and hdr_detail.get("responseHeaders", {}).get("x-origin-resp") == "overridden"
+          and hdr_detail.get("responseHeaders", {}).get("x-custom-secret") == "…"
+          and "hdr_test_secret" not in json.dumps(hdr_detail),
+          hdr_detail)
+    hdr_list = value(client.tool("browser_headers", action="list"))
+    check("browser_headers list reports zero false conflicts when DNR rules succeed",
+          not hdr_list.get("conflicts"), hdr_list)
+    hdr_clear = value(client.tool("browser_headers", action="clear"))
+    check("browser_headers clear confirms removal",
+          hdr_clear.get("applied") is True and hdr_clear.get("ruleCount") == 0, hdr_clear)
+    value(client.tool("page_network", tabId=hdr_tab, clear=True))
+    hdr_after_clear = js(hdr_tab, "fetch('/api/headers-echo?step=2').then(r => r.json())")
+    hdr_after_reqs = eventually(lambda: [r for r in value(client.tool("page_network", tabId=hdr_tab))["requests"] if "/api/headers-echo?step=2" in r["url"]])
+    hdr_after_detail = value(client.tool("page_network", tabId=hdr_tab, id=hdr_after_reqs[-1]["id"]))
+    check("cleared browser_headers stops injecting and restores origin response header",
+          "x-canary-env" not in hdr_after_clear.get("headers", {})
+          and hdr_after_detail.get("responseHeaders", {}).get("x-origin-resp") == "original",
+          (hdr_after_clear, hdr_after_detail))
+    check("browser_headers test tab closes cleanly", value(client.tool("tab_close", tabId=hdr_tab)).get("status") == "closed")
 
     # Opt-in pre-navigation capture on tab_open (normal, split, and windowless clean+viewport) and page_navigate.
     cap_open = value(client.tool("tab_open", url=url + "/pre-capture-redirect?token=start_secret", captureNetwork=True))

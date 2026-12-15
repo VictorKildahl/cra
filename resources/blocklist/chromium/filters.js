@@ -71,7 +71,8 @@ function replacement(old, next) {
 }
 
 async function applySnapshot(snapshot) {
-    const { revision, rules, siteExceptions = [] } = snapshot;
+    const { revision, rules = [], siteExceptions = [], headerRules = [] } = snapshot;
+    const nextDynamic = rules.concat(headerRules);
     const storage = chrome.storage.session;
     if ((await storage.get('appliedFilterRevision')).appliedFilterRevision === revision) return;
     const dnr = chrome.declarativeNetRequest;
@@ -91,7 +92,7 @@ async function applySnapshot(snapshot) {
             changedSession = true;
         }
         // Chromium applies each DNR update atomically. Commit persistent rules last.
-        await dnr.updateDynamicRules(replacement(dynamic, rules));
+        await dnr.updateDynamicRules(replacement(dynamic, nextDynamic));
     } catch (error) {
         try {
             if (changedSession) await dnr.updateSessionRules(replacement(siteExceptions, session));

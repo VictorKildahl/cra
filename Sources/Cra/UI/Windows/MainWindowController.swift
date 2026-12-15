@@ -433,6 +433,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onEdgeHover = { [weak self] inStrip in
             if inStrip { self?.floatingSidebar?.edgeHovered() } else { self?.floatingSidebar?.edgeLeft() }
         }
+        shell.headerBannerView.onDismiss = { BrowserHeadersService.shared.dismissBanner() }
+        shell.headerBannerView.onAbort = { BrowserHeadersService.shared.abortFromBanner() }
+        shell.headerStripView.onExpand = { BrowserHeadersService.shared.expandBanner() }
 
         installSwipeMonitor()
         installChildClickMonitor()

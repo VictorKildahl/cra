@@ -227,6 +227,7 @@ public struct MCPSettings: Codable, Equatable, Sendable {
         if !allowsScripts {
             off.insert("page_evaluate")
             off.insert("page_mock")
+            off.insert("browser_headers")
         }
         if !allowsHistory { off.insert("history_search") }
         return off

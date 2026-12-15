@@ -61,7 +61,7 @@ struct MCPOnDemandTests {
 
     /// tools/list leaves out what that Cra's mcp.json turns off, and turns off by default what it does with none.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1570")) func turnedOffToolsFollowTheSettingsFile() {
-        #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "history_search"])
+        #expect(MCPOnDemand.disabledTools(settings: nil) == ["page_evaluate", "page_mock", "browser_headers", "history_search"])
         let allowed = Data(#"{"allowsScripts":true,"allowsHistory":true}"#.utf8)
         #expect(MCPOnDemand.disabledTools(settings: allowed).isEmpty)
     }

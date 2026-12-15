@@ -762,4 +762,48 @@ struct MCPNetworkTests {
         #expect(cleared["count"] as? Int == expectedFailedIDs.count && cleared["note"] as? String == "snap")
         #expect(log.list(writesOnly: false, failedOnly: false, clear: false, note: nil)["count"] as? Int == 0)
     }
+
+    @Test func extraVisibleHeadersRevealInjectedCanaryTagsButKeepSecretsRedacted() throws {
+        let raw: [String: Any] = [
+            "X-Canary-Env": "canary-alpha",
+            "X-Other-Custom": "hidden_value",
+            "Authorization": "Bearer secret_token",
+            "Cookie": "sid=secret_cookie",
+        ]
+        let (defaultHeaders, _) = MCPNetworkLog.sanitizeHeaders(raw)
+        #expect(defaultHeaders["x-canary-env"] == "…")
+        #expect(defaultHeaders["x-other-custom"] == "…")
+        #expect(defaultHeaders["authorization"] == "…")
+
+        let (visibleHeaders, _) = MCPNetworkLog.sanitizeHeaders(raw, extraVisibleNames: ["x-canary-env", "authorization", "cookie"])
+        #expect(visibleHeaders["x-canary-env"] == "canary-alpha")
+        #expect(visibleHeaders["x-other-custom"] == "…")
+        #expect(visibleHeaders["authorization"] == "…")
+        #expect(visibleHeaders["cookie"] == "…")
+
+        var log = MCPNetworkLog()
+        _ = log.beginCapture()
+        log.recordEvent(method: "Network.requestWillBeSent", params: req(id: "canary-1", headers: ["Accept": "application/json"]), extraVisibleHeaders: ["x-canary-env"])
+        log.recordEvent(method: "Network.requestWillBeSentExtraInfo", params: [
+            "requestId": "canary-1",
+            "headers": [":method": "GET", "X-Canary-Env": "canary-wire", "Authorization": "Bearer topsecret"],
+        ], extraVisibleHeaders: ["x-canary-env", "authorization"])
+        log.recordEvent(method: "Network.responseReceived", params: resp(id: "canary-1", headers: ["Content-Type": "application/json", "x-post-dnr": "overridden"]), extraVisibleHeaders: ["x-cra-resp", "x-post-dnr"])
+        log.recordEvent(method: "Network.responseReceivedExtraInfo", params: [
+            "requestId": "canary-1",
+            "headers": ["x-cra-resp": "injected_resp", "x-post-dnr": "raw_pre_dnr", "set-cookie": "a=b"],
+        ], extraVisibleHeaders: ["x-cra-resp", "x-post-dnr", "set-cookie"])
+        guard case .found(let plan) = log.detailPlan(id: 1) else {
+            Issue.record("Expected entry 1"); return
+        }
+        let detail = plan.buildPayload(allowsScripts: true, includeBody: false)
+        let reqH = try #require(detail["requestHeaders"] as? [String: String])
+        let respH = try #require(detail["responseHeaders"] as? [String: String])
+        #expect(reqH["x-canary-env"] == "canary-wire")
+        #expect(reqH[":method"] == nil)
+        #expect(reqH["authorization"] == "…")
+        #expect(respH["x-post-dnr"] == "overridden")
+        #expect(respH["x-cra-resp"] == "injected_resp")
+        #expect(respH["set-cookie"] == "…")
+    }
 }

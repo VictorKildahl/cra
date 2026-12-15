@@ -8,6 +8,8 @@ xcrun swiftc -swift-version 5 -parse-as-library $CRA_TEST_SWIFTC_FLAGS \
   Packages/CraCore/Sources/CraCore/MCPInputOutcome.swift \
   Packages/CraCore/Sources/CraCore/MCPScreenshot.swift \
   Packages/CraCore/Sources/CraCore/MCPStyles.swift \
+  Packages/CraCore/Sources/CraCore/BrowserHeaders.swift \
+  Packages/CraCore/Sources/CraCore/BrowserHeadersDNR.swift \
   Packages/CraCore/Sources/CraCore/MCPMock.swift \
   Packages/CraCore/Sources/CraCore/MCPSnapshot.swift \
   Packages/CraCore/Sources/CraCore/MCPProtocol.swift \
