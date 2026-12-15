@@ -1,0 +1,155 @@
+# Sync through CloudKit
+
+Settings ▸ General ▸ Sync's "Sync with iCloud" goes through Cra's iCloud Documents container
+(`iCloud.dk.kildahl.cra`). That container is iCloud Drive: a Mac whose MDM profile turns iCloud
+Drive off (`allowCloudDocumentSync`) gives Cra no ubiquity identity, and the switch can't turn on
+([#1670](https://github.com/VictorKildahl/cra/issues/1670)). Arc synced through CloudKit records
+(`iCloud.net.arc.sidebar`, CloudKit only), which such a profile leaves on. This page is the plan for
+moving Cra's sync to CloudKit records, and what the branch `issue-1670-cloudkit-sync` holds of it.
+
+## Design: a mirror folder
+
+The sync service (`Services/SettingsSyncService.swift`) already does everything hard against a
+folder: it writes a whole bundle (`sidebar.json`, `settings.json`, `keybindings.json`, `Easels/…`,
+then `manifest.json` last), reads another Mac's, merges the sidebar three ways (SidebarMerge, on the
+manifest's `parentIDs`), keeps conflict copies, carries easels and the iPhone's pin requests. None of
+that changes. CloudKit gets a folder of its own to sync with:
+
+- **The mirror** is `<data folder>/CloudSync/Cra`. The service treats it as its bundle folder, the
+  way it treats `<iCloud container>/Documents/Cra` today.
+- **CloudSyncMirror** (`Services/CloudSyncMirror.swift`) keeps the mirror and the zone in step, one
+  whole bundle at a time. Each round fetches what changed in the zone, then either downloads a newer
+  bundle into the mirror (files first, manifest last) or uploads the mirror's bundle (every record in
+  one atomic save). Never both in one round.
+- **CloudSyncTransport** (`Services/CloudSyncTransport.swift`) is all it knows of CloudKit:
+  `fetchChanges(since:)` and an atomic `save(_:tags:delete:)`. `CloudKitSyncTransport` is the real
+  one; `InMemoryCloudSyncTransport` stands in for it in tests, with one server shared by two Macs.
+- **The rules** are in CraCore (`CloudSync.swift`), pure and tested: record names, which paths
+  travel, the whole-bundle check, the upload and download plans, the order, the sync state, and
+  which way the switch goes (`CloudSyncAvailability`).
+
+## Records
+
+Container `iCloud.dk.kildahl.cra` (the same identifier as the Documents container), private
+database, custom zone `CraSync`. A custom zone gives atomic saves and change tokens.
+
+| Record type | Record name | Fields |
+|---|---|---|
+| `BundleFile` | the bundle path, e.g. `sidebar.json`, `Easels/<id>.json`, `Easels/<id>/<picture>`; bytes CloudKit can't take in a name as `%XX`; past 255 bytes `hash/<sha256 of the path>` | `path` (string), `hash` (SHA-256 hex, as the manifest lists it), `payload` (asset) |
+| `Manifest` | `manifest` | the same, for `manifest.json` |
+
+Only paths `CloudSync.isBundlePath` accepts travel: the three files and the easels' files. Conflict
+copies (`sidebar 2.json`), iCloud placeholders and anything else in the folder stay on the Mac, and a
+download never writes a path outside them, whatever a record says.
+
+A subscription (`CKRecordZoneSubscription`, id `cra-sync-changes`, silent push) wakes Cra when
+another Mac saves. Without push the round runs on the service's poll.
+
+## Order and conflicts
+
+`CloudSync.nextStep` decides from three manifest hashes: the mirror's, the zone's, and the one this
+Mac last uploaded or downloaded (`synced`).
+
+1. **The zone changed: download first**, even when the mirror changed too. The service then merges
+   the other Mac's bundle with its own, exactly as when iCloud Drive delivers another Mac's bundle
+   over this one's, and writes a merged bundle. That one goes up in the next round. No Mac writes
+   over a bundle it hasn't seen.
+2. **Only the mirror changed: upload.** Changed files, deleted files and the manifest go in one
+   atomic save, each record saved over the version this Mac last fetched (`savePolicy`
+   `.ifServerRecordUnchanged`, with the record's archived system fields kept as its tag in
+   `cloud-sync.json`).
+3. **Another Mac saved in between:** CloudKit refuses the whole save (`serverRecordChanged`), nothing
+   of this Mac's is saved, and the round fetches and downloads instead. Rule 1 takes over.
+4. **No echo:** a bundle just downloaded has `synced` equal to the zone's manifest, so it isn't sent
+   back. A Mac's own save comes back in its next fetch with the same hashes and changes nothing.
+5. **Half a bundle never moves.** A manifest whose listed files aren't all there with those hashes
+   (the service is still writing, a fetch stopped between pages, a damaged asset) is neither
+   uploaded nor downloaded; the next round looks again.
+6. **An expired change token** makes the Mac fetch every record again. **A deleted zone** (the
+   person deleted Cra's data in System Settings ▸ iCloud) makes it forget the zone and send its own
+   bundle again.
+
+`cloud-sync.json`, beside the mirror, holds the change token, every record's path, hash and tag,
+and `synced`. Unknown keys are ignored, so a newer Cra's file reads.
+
+## Which way the switch goes
+
+`CloudSyncAvailability.choose(cloudKit:account:hasDriveIdentity:)`:
+
+- A build that syncs through CloudKit uses it whenever the iCloud account is there, **with iCloud
+  Drive on or off** (the fix for #1670). With no account, a restricted one or CloudKit out of reach,
+  the switch stays off with a line that says why. It never falls back to the Documents container,
+  so two Macs never sync through different stores.
+- A build without CloudKit keeps the Documents container and today's lines.
+
+## What stays on the Mac
+
+The Chromium profile (logins, passwords, cookies, history, extensions' data), Little Arc and
+everything else outside the bundle. The bundle is what sync carries today, nothing more.
+
+## Privacy
+
+Records go only to the person's own iCloud private database, which only their Apple ID can read.
+Cra has no server, sees no record, and needs no account of its own: CONTRIBUTING.md's "nothing
+leaves the Mac" holds as it does for the Documents container and for a Dropbox folder. CloudKit's
+private database counts toward the person's own iCloud storage. Push is a silent wake-up with no
+content.
+
+## Moving over
+
+- **The first round** on a Mac uploads its bundle into an empty zone, or downloads the zone's when
+  another Mac was first. When both have one and this Mac never synced, it downloads and the merge
+  decides, as with the Documents container today.
+- **The iPhone** reads the Mac's sidebar from the Documents container (`iOS/Cra/Spaces/
+  SyncedSidebar.swift`). Until it reads the zone too, a Mac on CloudKit also writes its bundle to
+  the Documents container when iCloud Drive is on, and a Mac whose iCloud Drive is off has no
+  iPhone sync.
+- **Older Cra** on another Mac keeps syncing through the Documents container. A Mac on CloudKit
+  keeps writing there (when it can) until older Cras are gone.
+
+## On the branch
+
+- `Packages/CraCore/Sources/CraCore/CloudSync.swift` and `Tests/CraCoreTests/CloudSyncTests.swift`:
+  the rules above.
+- `Sources/Cra/Services/CloudSyncTransport.swift`: the protocol and the in-memory server.
+- `Sources/Cra/Services/CloudSyncMirror.swift`: the rounds.
+- `Sources/Cra/Services/CloudKitSyncTransport.swift`: the real transport. **Off** unless
+  `CRA_SYNC_CLOUDKIT=1`: `CKContainer` traps in a build signed without the CloudKit entitlement, so
+  nothing makes one until then. It compiles without the entitlement.
+- `scripts/test-cloud-sync.sh` (`Tests/CloudSyncMirrorTests.swift`): two Macs through the in-memory
+  server, both changing, a save another Mac beat, half bundles, paged fetches, an expired token, a
+  deleted zone, a deleted easel, a damaged record.
+- `scripts/build.sh` claims `icloud-services` CloudKit beside CloudDocuments when the profile allows
+  it (the current Developer ID profile does: `icloud-services = *`), and `aps-environment` when the
+  profile carries it.
+
+## Left to do
+
+1. Wire the mirror into SettingsSyncService: a CloudKit location whose bundle folder is the mirror,
+   a round after each write and on each poll, the dual write to the Documents container, and the
+   account check on launch and on `CKAccountChanged`.
+2. Settings ▸ Sync: the switch from `CloudSyncAvailability`, and its lines.
+3. Push: register for remote notifications and run a round on one; the subscription is made once.
+4. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
+5. The iPhone reads the zone (the same rules are in CraCore), then the Documents dual write can go.
+6. Deploy the schema to Production (below) before the first release that turns it on.
+
+## Apple portal (Victor)
+
+On developer.apple.com, as the Account Holder:
+
+1. **Identifiers → `dk.kildahl.cra` → Capabilities:** iCloud stays on with **Include CloudKit
+   support** and container `iCloud.dk.kildahl.cra` (done 9 Nov 2026, docs/release.md). Tick
+   **Push Notifications** (no certificate needed for CloudKit's silent pushes). Save.
+2. **Profiles → the Developer ID profile for `dk.kildahl.cra` → Edit → Save**, download it, and
+   check it carries both: `security cms -D -i Cra.provisionprofile | grep -A2 -E
+   'icloud-services|aps-environment'` (`icloud-services` `*` or a list with `CloudKit`;
+   `aps-environment` `production`).
+3. **Replace the `MACOS_PROVISIONING_PROFILE` secret** (`base64 -i Cra.provisionprofile | pbcopy`).
+4. **CloudKit Console** (icloud.developer.apple.com) → `iCloud.dk.kildahl.cra` → Development:
+   add the record types `BundleFile` and `Manifest`, each with `path` and `hash` (String) and
+   `payload` (Asset), or let a development-signed build save once and they appear. No index is
+   needed: the zone is read by change token. Then **Deploy Schema Changes** to Production. Developer
+   ID builds use Production (`icloud-container-environment`), which saves only deployed types.
+5. For the iPhone later: the same Push Notifications capability on the iOS App ID's profile, and
+   CloudKit in `iOS/Support/Cra.entitlements`.

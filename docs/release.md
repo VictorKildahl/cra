@@ -309,6 +309,10 @@ account's iCloud and sync within seconds; two Macs on one Apple ID is the full t
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes any build treat a folder as the container, for the
 store test and a check without an entitlement.
 
+Sync through CloudKit records, which works on Macs whose iCloud Drive is off (#1670), needs Push
+Notifications on the App ID and a regenerated profile: [sync-cloudkit.md](sync-cloudkit.md) has the
+design and the portal steps.
+
 ## Safe Browsing
 
 Chromium's phishing and malware lists come from Google's Safe Browsing API, which
