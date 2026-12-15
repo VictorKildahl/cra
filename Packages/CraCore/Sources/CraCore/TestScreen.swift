@@ -71,4 +71,43 @@ public enum TestScreen {
         let w = min(size.width, target.visibleFrame.width), h = min(size.height, target.visibleFrame.height)
         return CGRect(x: target.visibleFrame.midX - w / 2, y: target.visibleFrame.midY - h / 2, width: w, height: h)
     }
+
+    /// How a browser window orders onto the screen so a `CRA_TEST_BACKGROUND=1` copy never flashes in front.
+    public enum WindowPresentation: Equatable, Sendable {
+        /// Normal launch or new window: `NSWindowController.showWindow(_:)`.
+        case front
+        /// Background test instance: order behind all other windows (`NSWindow.orderBack(_:)`).
+        case back
+        /// Background test instance opening an additional window: order just above a sibling Cra window.
+        case above(Int)
+    }
+
+    /// One window index paired with how it should order at launch.
+    public struct LaunchStep: Equatable, Sendable {
+        public var index: Int
+        public var presentation: WindowPresentation
+
+        public init(index: Int, presentation: WindowPresentation) {
+            self.index = index
+            self.presentation = presentation
+        }
+    }
+
+    /// Order and presentation for restoring `windowCount` windows (`0` is frontmost).
+    /// Normal launches order back-to-front via `.front`; background test launches order front-to-back via
+    /// `.back` so window `0` ends above its siblings while staying behind every other app's windows.
+    public static func launchPresentation(windowCount: Int, background: Bool) -> [LaunchStep] {
+        guard windowCount > 0 else { return [] }
+        if background {
+            return (0..<windowCount).map { LaunchStep(index: $0, presentation: .back) }
+        }
+        return (0..<windowCount).reversed().map { LaunchStep(index: $0, presentation: .front) }
+    }
+
+    /// Presentation for a newly opened browser window.
+    public static func newWindowPresentation(background: Bool, existingFrontmostWindowNumber: Int?) -> WindowPresentation {
+        guard background else { return .front }
+        if let number = existingFrontmostWindowNumber, number > 0 { return .above(number) }
+        return .back
+    }
 }
