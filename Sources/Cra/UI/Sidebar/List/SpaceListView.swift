@@ -8,8 +8,10 @@ extension NSPasteboard.PasteboardType {
     static let urlName = NSPasteboard.PasteboardType("public.url-name")
 }
 
-/// A space's pinned and Today list, drawn by AppKit like Arc's sidebar (an AppKit list of
-/// cells), not SwiftUI. Scrolling moves one clip view; nothing is laid out or diffed per frame.
+/// One scrolling list of a space, drawn by AppKit like Arc's sidebar (an AppKit list of cells),
+/// not SwiftUI. The sidebar stacks the pinned tabs and Today as two of these panes (`.pinned`,
+/// `.today`), each with its own clip view; the Spaces page keeps Arc's one list (`.all`).
+/// Scrolling moves one clip view; nothing is laid out or diffed per frame.
 /// The list reads the store inside an observation scope, rebuilds its flat row models when
 /// anything it read changes (once per run loop turn), and hands each row view a new model only
 /// when it differs. Hover is one tracking area for the whole list, so scrolling under a resting
@@ -94,6 +96,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     let spaceID: UUID
+    /// Which rows this list draws. `.all` is Arc's one list (the Spaces page); the sidebar's
+    /// two panes build only their own section.
+    let scope: SidebarListScope
     /// The column's header: the list's menu opens the icon picker on it and renames there.
     weak var header: SpaceHeaderView?
     let store: SidebarStore
@@ -211,6 +216,23 @@ final class SpaceListView: NSView, NSDraggingSource {
     private var syncQueued = false
     private var synced = false
     private var laidOutWidth: CGFloat = -1
+    /// The rows' height at the current width, including the pane's top inset. The column sizes
+    /// the pinned pane from this and gives Today the rest.
+    private(set) var measuredContentHeight: CGFloat = 0
+    /// The column re-sizes both panes when a list's rows change height.
+    var onContentHeightChange: (() -> Void)?
+    /// Today's top padding in its own pane: 0 under the divider, 1 pt with the divider hidden
+    /// (Today empty), matching what the one-list layout leaves there. Ignored by `.all`.
+    var contentTopInset: CGFloat = 0 { didSet { if contentTopInset != oldValue { contentInsetChanged() } } }
+    /// A legacy scroller's 8 pt gutter, decided by the column so both panes' rows line up.
+    /// nil: this list decides (the Spaces page's one list).
+    var rowsInset: CGFloat? {
+        didSet {
+            guard rowsInset != oldValue else { return }
+            relayoutIfResized()
+            needsLayout = true
+        }
+    }
     private weak var hovered: SidebarRowView?
     private weak var tipTarget: (any ArcTooltipTarget)?
     /// While the list scrolls, rows slide under the pointer: no tips until it has rested.
@@ -289,8 +311,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Arc's Spaces page lists a space's tabs without the New Tab row.
     var showsNewTab = true { didSet { if showsNewTab != oldValue { scheduleSync() } } }
 
-    init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
+    init(spaceID: UUID, scope: SidebarListScope = .all, store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, favicons: FaviconCache) {
         self.spaceID = spaceID
+        self.scope = scope
         self.store = store
         self.ui = ui
         self.actions = actions
@@ -305,7 +328,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         scrollView.autohidesScrollers = true
         scrollView.hasHorizontalScroller = false
         scrollView.horizontalScrollElasticity = .none
-        scrollView.verticalScrollElasticity = .allowed
+        // The panes scroll on their own: the pinned pane's edges are inside the column, so a
+        // bounce there would open a gap at the divider. Today keeps the list's end bounce.
+        scrollView.verticalScrollElasticity = scope == .pinned ? .none : .allowed
         scrollView.automaticallyAdjustsContentInsets = false
         document.list = self
         document.wantsLayer = true
@@ -368,7 +393,24 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Arc's rows give up 8 pt to a legacy scroller, none to an overlay one.
-    private var rowsWidth: CGFloat { legacyScrollerShown ? bounds.width - 8 : bounds.width }
+    private var rowsWidth: CGFloat { bounds.width - (rowsInset ?? (legacyScrollerShown ? 8 : 0)) }
+
+    /// A pane's top padding: the one-list layout leaves 3 pt, then its row gap, above the first
+    /// pinned row; Today's first row sits at the divider's bottom.
+    private var paneTopInset: CGFloat {
+        switch scope {
+        case .pinned: return rows.isEmpty ? 3 : 4
+        case .today: return rows.isEmpty ? 0 : contentTopInset
+        case .all: return 3
+        }
+    }
+
+    private func contentInsetChanged() {
+        layoutRows()
+        placeViews(animated: false, fresh: [], gone: [])
+        materialize()
+        needsLayout = true
+    }
 
     @objc private func relayoutIfResized() {
         guard rowsWidth != laidOutWidth else { return fitDocumentHeight() }
@@ -393,6 +435,9 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// folder that closes near the end leaves the rows above it in place (SidebarListHeight.document).
     private var documentHeight: CGFloat {
         let clip = scrollView.contentView.bounds
+        // Only Today keeps Arc's ~121 pt of empty list after its last row; the pinned pane ends
+        // where its rows do.
+        guard scope != .pinned else { return max(contentBottom, clip.height) }
         return SidebarListHeight.document(contentBottom: contentBottom, visible: clip.height, shownTop: clip.minY,
                                           current: document.frame.height)
     }
@@ -409,6 +454,25 @@ final class SpaceListView: NSView, NSDraggingSource {
             + " scrolls=\(list.document.frame.height > clip + 0.5 ? "yes" : "no")"
             + " scroller=\(list.scrollView.hasVerticalScroller && scroller?.isHidden == false ? "shown" : "hidden")"
             + " legacy=\(scroller?.scrollerStyle == .legacy ? "yes" : "no")" + knob
+    }
+
+    /// For cra://debug?sidebarPanes: the shown space's lists by scope, each with the height it is given and its
+    /// document's, e.g. `all h=560 doc=760` or `pinned h=182 doc=182 today h=360 doc=480`: Arc's one list, or
+    /// Settings ▸ Design ▸ Sidebar's two panes.
+    static func panesReadout(in window: NSWindow?) -> String {
+        let shown = all.allObjects
+            .filter { $0.window === window && !$0.isHiddenOrHasHiddenAncestor && $0.visibleRect.width > 0 }
+            .map { list -> (String, String) in
+                let name: String
+                switch list.scope {
+                case .all: name = "all"
+                case .pinned: name = "pinned"
+                case .today: name = "today"
+                }
+                return (name, "\(name) h=\(Int(list.frame.height)) doc=\(Int(list.document.frame.height))")
+            }
+            .sorted { $0.0 < $1.0 }
+        return shown.isEmpty ? "none" : shown.map(\.1).joined(separator: " ")
     }
 
     /// For cra://debug?listScroll=end|top: the shown space's list scrolled to its document's end or its top at once, as
@@ -524,7 +588,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard let space = store.space(spaceID) else { return nil }
         let palette = ui.shownPalette(of: space)
         let window = ui.windowID
-        let drop = ui.listDrop
+        // A drop belongs to the pane that resolved it; the other pane shows no preview.
+        let drop = ui.listDrop?.scope == scope ? ui.listDrop : nil
+        let dragging = ui.draggingID
         let picks = ui.multiSelection
         let renaming = ui.renamingID
         let focusID = ui.keyboardFocusID
@@ -754,18 +820,24 @@ final class SpaceListView: NSView, NSDraggingSource {
 
         // A Blank Window's sidebar is its tabs only: no pinned section, no line (Arc, #220).
         let blank = store.isBlank(space: spaceID)
-        let pinnedKids = blank ? [] : store.item(space.pinnedContainerID)?.children ?? []
-        let pinnedItems = blank ? [] : store.listedPinnedItems(in: space, window: window)
-        // Each child's stored index in one pass, not a firstIndex(of:) per row (#618).
-        let pinnedIndex = SidebarChildOrder.indexes(pinnedKids)
-        for item in pinnedItems {
-            add(item, depth: 0, pinned: true, parent: space.pinnedContainerID, index: pinnedIndex[item.id] ?? 0)
+        var pinnedKids: [UUID] = []
+        var pinnedItems: [SidebarItem] = []
+        if scope != .today {
+            pinnedKids = blank ? [] : store.item(space.pinnedContainerID)?.children ?? []
+            pinnedItems = blank ? [] : store.listedPinnedItems(in: space, window: window)
+            // Each child's stored index in one pass, not a firstIndex(of:) per row (#618).
+            let pinnedIndex = SidebarChildOrder.indexes(pinnedKids)
+            for item in pinnedItems {
+                add(item, depth: 0, pinned: true, parent: space.pinnedContainerID, index: pinnedIndex[item.id] ?? 0)
+            }
         }
         let section = dropSection(drop)
         // With nothing pinned the list takes no room; a drag opens a real target. Not when
         // collapsed: the placeholder would claim an empty list and open under the pointer,
-        // taking drops meant for the top of Today.
-        if pinnedKids.isEmpty && drop != nil && !blank {
+        // taking drops meant for the top of Today. A pane has to open as soon as a drag starts
+        // anywhere, before the pointer can enter a 0 pt list.
+        let wantsPlaceholder = pinnedKids.isEmpty && !blank && (drop != nil || (scope == .pinned && dragging != nil))
+        if scope != .today && wantsPlaceholder {
             out.append(Row(key: .placeholder, content: .placeholder(active: section == .pinned)))
         }
         let pinnedCount = out.count
@@ -773,20 +845,25 @@ final class SpaceListView: NSView, NSDraggingSource {
         out.reserveCapacity(out.count + todayKids.count + 4)
         let tidy: DividerTidy = blank ? .none : store.tidyingSpaces.contains(spaceID) ? .running
             : TidyTabsService.shared.offers(spaceID, store: store) ? .offered : .none
-        out.append(Row(key: .divider, content: .divider(hasToday: !todayKids.isEmpty && !blank, tidy: tidy)))
+        if scope == .all {
+            out.append(Row(key: .divider, content: .divider(hasToday: !todayKids.isEmpty && !blank, tidy: tidy)))
+        }
         let newTab = Content.newTab(active: placeholder, glassOpacity: placeholder ? glassOpacity : nil)
-        let atTop = store.settings.newTabButtonAtTop
-        if atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
-        // Instant Links' "Searching the web for you…" (#407): transient, at the top of Today.
-        for r in InstantLinksService.shared.pending(in: spaceID) {
-            out.append(Row(key: .instantLinks(r.id), content: .instantLinks(InstantLinksRowModel(id: r.id, failed: r.failed, current: r.current))))
-        }
         // Where Today's first tab goes, and Pinned's at the top: an empty section opens Dia's gap there.
-        let starts = [space.pinnedContainerID: 0, space.todayContainerID: out.count]
-        for (index, item) in SidebarChildOrder.listed(todayKids, lookup: store.item) {
-            add(item, depth: 0, pinned: false, parent: space.todayContainerID, index: index)
+        var starts = [space.pinnedContainerID: 0]
+        if scope != .pinned {
+            let atTop = store.settings.newTabButtonAtTop
+            if atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
+            // Instant Links' "Searching the web for you…" (#407): transient, at the top of Today.
+            for r in InstantLinksService.shared.pending(in: spaceID) {
+                out.append(Row(key: .instantLinks(r.id), content: .instantLinks(InstantLinksRowModel(id: r.id, failed: r.failed, current: r.current))))
+            }
+            starts[space.todayContainerID] = out.count
+            for (index, item) in SidebarChildOrder.listed(todayKids, lookup: store.item) {
+                add(item, depth: 0, pinned: false, parent: space.todayContainerID, index: index)
+            }
+            if !atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
         }
-        if !atTop && showsNewTab { out.append(Row(key: .newTab, content: newTab)) }
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
@@ -1078,6 +1155,14 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// pinned row (41 pt) under the last pinned tab, and Cra's line left an 18 pt gap there
     /// (reported on X, 2 Nov 2026, with the pinned tabs collapsed).
     private func layoutRows() {
+        if scope == .all {
+            layoutAllRows()
+        } else {
+            layoutPaneRows()
+        }
+    }
+
+    private func layoutAllRows() {
         let width = rowsWidth
         let inner = max(0, width - 2 * CraMetrics.rowInset)
         var y: CGFloat = 3
@@ -1127,6 +1212,67 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func showScrollerIfOverflowing() {
         let overflows = SidebarListHeight.overflows(contentBottom: contentBottom, visible: scrollView.contentView.bounds.height)
         if scrollView.hasVerticalScroller != overflows { scrollView.hasVerticalScroller = overflows }
+    }
+
+    /// One pane's rows: no divider, no list after it. Pinned rows keep the one-list layout's
+    /// 3 pt inset plus its first row gap; Today starts at the divider's bottom.
+    private func layoutPaneRows() {
+        let width = rowsWidth
+        let inner = max(0, width - 2 * CraMetrics.rowInset)
+        var y = paneTopInset
+        for i in 0..<rows.count {
+            if i > 0 { y += CraMetrics.rowSpacing }
+            let h = rowHeight(rows[i], inner: inner)
+            rows[i].frame = NSRect(x: CraMetrics.rowInset, y: y, width: inner, height: h)
+            y += h
+        }
+        if scope == .pinned {
+            pinnedFrame = NSRect(x: CraMetrics.rowInset, y: 0, width: inner, height: y)
+            todayFrame = .zero
+        } else {
+            todayFrame = NSRect(x: CraMetrics.rowInset, y: 0, width: inner, height: y)
+            pinnedFrame = .zero
+        }
+        contentBottom = y
+        // The pinned pane ends where its rows do; only Today keeps Arc's ~121 pt of empty list
+        // after the New Tab row.
+        let tail: CGFloat = scope == .pinned ? 0 : 121
+        setDocument(width: width, height: max(y + tail, scrollView.contentView.bounds.height))
+        reportContentHeight(y)
+    }
+
+    private func rowHeight(_ row: Row, inner: CGFloat) -> CGFloat {
+        if case .liveStatus(let m)? = row.eager { return LiveStatusRowView.height(m, width: inner) }
+        return row.height ?? CraMetrics.rowHeight
+    }
+
+    private func setDocument(width: CGFloat, height: CGFloat) {
+        let docWidth = legacyScrollerShown ? scrollView.contentView.frame.width : width
+        if document.frame.size != NSSize(width: docWidth, height: height) {
+            document.frame = NSRect(x: 0, y: 0, width: docWidth, height: height)
+        }
+        showScrollerIfOverflowing()
+    }
+
+    /// The column watches this to size the pane. `.all` is the Spaces page's one list, sized by
+    /// its card, so only a pane reports.
+    private func reportContentHeight(_ y: CGFloat) {
+        let changed = abs(y - measuredContentHeight) > 0.01
+        measuredContentHeight = y
+        if changed, scope != .all { onContentHeightChange?() }
+    }
+
+    /// The height these rows take at `width`, without laying the pane out first. The column
+    /// sizes the pinned pane from this before it decides where the divider and Today go.
+    func contentHeight(forWidth width: CGFloat) -> CGFloat {
+        let inset = rowsInset ?? (legacyScrollerShown ? 8 : 0)
+        let inner = max(0, width - inset - 2 * CraMetrics.rowInset)
+        var y = paneTopInset
+        for i in 0..<rows.count {
+            if i > 0 { y += CraMetrics.rowSpacing }
+            y += rowHeight(rows[i], inner: inner)
+        }
+        return y
     }
 
     /// Dia's gap (SidebarDragGap): the lifted rows leave, the rows behind them close up, and a gap as tall as what left
@@ -1570,6 +1716,11 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Dia's TabOverflowGeometryTracker: the pill shows while the selected row is wholly
     /// past an edge of the visible list, at that edge.
     private func updateJumpPill(animated: Bool) {
+        // A short pinned pane has no room for the capsule without covering its only rows.
+        guard bounds.height >= 2 * CraMetrics.rowHeight else {
+            jumpPill.show(edge: nil, icons: [], animated: false)
+            return
+        }
         let visible = scrollView.contentView.bounds
         var edge: SidebarJumpPill.Edge?
         var tabs: [UUID] = []
@@ -2157,10 +2308,14 @@ final class SpaceListView: NSView, NSDraggingSource {
     }
 
     /// Arc 1.170 draws a full-width 1 pt hairline (~5% black over the light theme) at an edge of
-    /// the list only while rows are hidden past it, fading over ~0.25 s.
+    /// the list only while rows are hidden past it, fading over ~0.25 s. The panes meet at the
+    /// band, whose own line is the one boundary there: a pane hides the hairline on that side, or
+    /// a scrolled pane would draw a second (or third) line beside it.
     private func updateHairlines(animated: Bool) {
         let clip = scrollView.contentView.bounds
-        let state = (top: clip.minY > 0.5, bottom: contentBottom - clip.minY > clip.height + 0.5)
+        var state = (top: clip.minY > 0.5, bottom: contentBottom - clip.minY > clip.height + 0.5)
+        if scope == .today { state.top = false }
+        if scope == .pinned { state.bottom = false }
         let color = (colors.isDark ? NSColor.white.withAlphaComponent(0.07) : NSColor.black.withAlphaComponent(0.05)).cgColor
         topHairline.layer?.backgroundColor = color
         bottomHairline.layer?.backgroundColor = color
@@ -2950,7 +3105,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         autoscroller.stop()
         splitHold = .init()
         _ = reorderHaptics.offer(nil)
-        if ui.listDrop != nil { ui.listDrop = nil }
+        // Entering the other pane sends this list an exit after that pane resolved its drop;
+        // the fixed band between the panes owns its own drop too.
+        if let drop = ui.listDrop, drop.scope == scope, !drop.fromDivider { ui.listDrop = nil }
     }
 
     func performDrop(_ info: NSDraggingInfo) -> Bool {
@@ -2961,7 +3118,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
         guard let id = ui.draggingID, store.item(id) != nil else { return false }
         let point = document.convert(info.draggingLocation, from: nil)
-        let drop = ui.listDrop ?? resolve(dragged: id, at: point)
+        // The drop belongs to this pane only when it resolved it; otherwise resolve here.
+        let own = ui.listDrop.flatMap { $0.scope == scope && !$0.fromDivider ? $0 : nil }
+        let drop = own ?? resolve(dragged: id, at: point)
         ui.listDrop = nil
         reorderHaptics = .init()
         // ⌥ held: a copy goes there and the dragged tab stays, in its own window too (#1067).
@@ -3027,7 +3186,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// row's halves reorder, as in Arc (#942). AppKit sends draggingUpdated while the pointer rests, so the
     /// split shows without a move.
     func resolve(dragged id: UUID, at p: CGPoint, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> SidebarListDrop {
-        guard let space = store.space(spaceID) else { return SidebarListDrop(draggedID: id) }
+        guard let space = store.space(spaceID) else { return SidebarListDrop(draggedID: id, scope: scope) }
         let items = hitRows.filter { $0.itemID != nil }
         // While Dia's gap moves the rows, the drop is found on them at rest.
         let pinnedFrame = restRows == nil ? self.pinnedFrame : restPinnedFrame
@@ -3073,7 +3232,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             } else {
                 target = f < 0.5 ? before : after
             }
-        } else {
+        } else if scope == .all {
             // Between sections or past the last row: the divider splits pinned from today.
             if p.y < (pinnedFrame.maxY + todayFrame.minY) / 2, !store.isBlank(space: spaceID) {
                 target = .insert(parent: space.pinnedContainerID, index: p.y < pinnedFrame.minY ? 0 : store.children(of: space.pinnedContainerID).count)
@@ -3082,6 +3241,14 @@ final class SpaceListView: NSView, NSDraggingSource {
                 let firstToday = items.first { $0.parent == space.todayContainerID }?.frame.minY ?? todayFrame.minY
                 target = .insert(parent: space.todayContainerID, index: p.y < firstToday ? 0 : store.children(of: space.todayContainerID).count)
             }
+        } else if scope == .pinned {
+            // Past this pane's last row: the top of the pane prepends, below appends.
+            let first = items.first?.frame.minY ?? pinnedFrame.minY
+            target = .insert(parent: space.pinnedContainerID, index: p.y < first ? 0 : store.children(of: space.pinnedContainerID).count)
+        } else {
+            // The New Tab row may lead Today, so its first tab, not the pane, marks the top.
+            let firstToday = items.first { $0.parent == space.todayContainerID }?.frame.minY ?? todayFrame.minY
+            target = .insert(parent: space.todayContainerID, index: p.y < firstToday ? 0 : store.children(of: space.todayContainerID).count)
         }
 
         // On cards, a drop on an open folder's card as drawn goes in that folder, as Dia's box takes it
@@ -3125,7 +3292,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
-        var drop = SidebarListDrop(draggedID: id, target: target)
+        var drop = SidebarListDrop(draggedID: id, scope: scope, target: target)
         guard case .insert(let parent, let index)? = target else { return drop }
         let kids = store.item(parent)?.children ?? []
         var y: CGFloat?
@@ -3142,8 +3309,9 @@ final class SpaceListView: NSView, NSDraggingSource {
         let depth = items.first { $0.itemID == parent }
             .map { TabGroupCards.childDepth(tabGroup: store.item(parent)?.isTabGroup == true, depth: $0.depth, cards: folderCards) } ?? 0
         // Arc: the ring's outer edge 2 pt before the favicon, the line's end 3 pt inside the row.
-        drop.line = .init(y: y, minX: todayFrame.minX + CraMetrics.rowLeading - SidebarListMetrics.dropLead + CGFloat(depth) * CraMetrics.indent,
-                          maxX: todayFrame.maxX - SidebarListMetrics.dropTrail)
+        let line = scope == .pinned ? pinnedFrame : todayFrame
+        drop.line = .init(y: y, minX: line.minX + CraMetrics.rowLeading - SidebarListMetrics.dropLead + CGFloat(depth) * CraMetrics.indent,
+                          maxX: line.maxX - SidebarListMetrics.dropTrail)
         drop.rowAbove = items.last { $0.frame.maxY <= y + 1 }?.itemID
         drop.rowBelow = items.first { $0.frame.minY >= y - 1 }?.itemID
         return drop

@@ -259,6 +259,23 @@ extension SettingsArt {
         }
     }
 
+    /// Cra's own, not in Arc: Pinned and Today on either side of a band, its divider dragged taller with the
+    /// pointer on it (SidebarSectionDividerView, SidebarPaneBudget).
+    static var pinnedTodayPanes: some View {
+        let t = ArtTint.mint
+        return ArtCanvas(tint: t) {
+            ArtSidebar(tint: t, width: 58) {
+                ArtTabRow(favicon: blue, title: 0.7, height: 7)
+                ArtTabRow(favicon: red, title: 0.45, height: 7)
+                Rectangle().fill(Color.white.opacity(0.7)).frame(height: 0.8).padding(.vertical, 2)
+                ArtTabRow(favicon: green, title: 0.8, selected: true, height: 7)
+                ArtTabRow(favicon: yellow, title: 0.55, height: 7)
+            }
+            .at(15, 3)
+            ArtSymbol(name: "arrow.up.and.down", size: 8, color: t.ink, weight: .bold).at(76, 23)
+        }
+    }
+
     /// Not in Arc, after Dia: the pointer rests on a tab, and a card beside the sidebar shows its name over Pin, Add to
     /// Favorites, Split View and Ask on Page (TabHoverCard).
     static var tabHoverCard: some View {

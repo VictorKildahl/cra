@@ -127,6 +127,12 @@ struct DesignSidebarPage: View {
 
             SettingsHeader("Tabs").padding(.top, 20)
             SettingsFeatureCard {
+                // Cra's own, not in Arc, which scrolls the two as one list: the pins and Today in panes of their own
+                // (SidebarPaneBudget, SidebarSectionDividerView).
+                SettingsSwitchRow("Pinned and Today in two panes",
+                                  detail: "Pinned tabs and Today sit in panes of their own, one above the other, so the pins stay in view while Today scrolls. Drag the divider between them to set how much of the sidebar the pins take (every space keeps that height), or double-click it to go back to what their tabs need. Off, as in Arc, the two scroll as one list.",
+                                  isOn: $store.settings.twoPaneSidebar) { SettingsArt.pinnedTodayPanes }
+                SettingsCardDivider()
                 // Discussions #637 and SherpaScott on Discord, not in Arc: the sidebar's rows and their titles (TabSize).
                 SettingsFeatureRow("Tab size",
                                    detail: "Height: how tall tabs and folders are in the sidebar, from 28 to 44 pt (Arc’s is 40). Text size: how large their names are, from 11 to 16 pt (Arc’s is 14). Lower fits more before the sidebar scrolls.",

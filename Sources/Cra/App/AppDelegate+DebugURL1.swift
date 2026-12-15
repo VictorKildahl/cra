@@ -753,6 +753,8 @@ extension AppDelegate {
         }
         // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
         if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
+        // twoPaneSidebarOn=1|0: Settings ▸ Design ▸ Sidebar ▸ "Pinned and Today in two panes" switched.
+        if let v = dict["twoPaneSidebarOn"] { store.settings.twoPaneSidebar = v == "1"; return true }
         // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
         if let label = dict["favoritesLastRow"] {
             CraLog.note("favorites last row \(label): \(FavoritesGridView.debugLastRow(ui: main.sidebarUI) ?? "none")")

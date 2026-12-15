@@ -1121,6 +1121,10 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc), off by default:
     /// a short last row's tiles share the whole width (FavoritesLayout, TabSize.stretchLastFavoritesRow).
     public var stretchLastFavoritesRow: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ "Pinned and Today in two panes" (Cra's own; Arc scrolls the two as one list), off
+    /// by default: the pins and Today each scroll in a pane of their own, either side of a fixed divider that can be
+    /// dragged to set the pins' height (SidebarPaneBudget, SidebarSectionDividerView).
+    public var twoPaneSidebar: Bool = false
     /// Settings ▸ General ▸ "Show the hidden sidebar without waiting", Cra's own, not in Arc (GitHub #1229, as in Zen), off by
     /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
     /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (#293).
@@ -1334,6 +1338,9 @@ public struct WindowSession: Codable, Equatable, Identifiable {
 
 public struct WindowPrefs: Codable, Equatable {
     public var sidebarWidth: Double = 328
+    /// The height the user dragged the band between the pinned pane and Today to, in points below
+    /// the list's top. nil while the split follows the panes' content (SidebarPaneBudget).
+    public var pinnedPaneHeight: Double?
     /// With `collapsedTabGroups` and `peekedFolders`: the folders of the window last changed (`lastFolders`, #1664). Each
     /// window keeps its own in WindowSession.folders; these are what builds before #1664 read.
     public var expandedFolders: Set<UUID> = []
@@ -1603,6 +1610,7 @@ extension AppSettings {
         narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
         stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false
+        twoPaneSidebar = try c.decodeIfPresent(Bool.self, forKey: .twoPaneSidebar) ?? false
         revealHiddenSidebarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealHiddenSidebarAtOnce) ?? false
         libraryClickBesideCloses = try c.decodeIfPresent(Bool.self, forKey: .libraryClickBesideCloses) ?? false
         readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif
@@ -1648,6 +1656,7 @@ extension WindowPrefs {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sidebarWidth = try c.decodeIfPresent(Double.self, forKey: .sidebarWidth) ?? 328
+        pinnedPaneHeight = try c.decodeIfPresent(Double.self, forKey: .pinnedPaneHeight)
         expandedFolders = try c.decodeIfPresent(Set<UUID>.self, forKey: .expandedFolders) ?? []
         collapsedTabGroups = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedTabGroups) ?? []
         collapsedPinnedSpaces = try c.decodeIfPresent(Set<UUID>.self, forKey: .collapsedPinnedSpaces) ?? []
