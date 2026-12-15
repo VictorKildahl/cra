@@ -18,7 +18,8 @@ if [ "${1:-}" = "stop" ] && [ $# -eq 1 ]; then
   PID_FILE="$STATE_DIR/vdisplay.pid"
   if [ -f "$PID_FILE" ]; then
     PID="$(tr -d '[:space:]' < "$PID_FILE")"
-    if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+    # Only a vdisplay: a pid left in the file from an older run may belong to another process by now.
+    if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null && ps -p "$PID" -o command= 2>/dev/null | grep -q vdisplay; then
       kill "$PID" 2>/dev/null || true
       for _ in $(seq 1 30); do
         kill -0 "$PID" 2>/dev/null || break

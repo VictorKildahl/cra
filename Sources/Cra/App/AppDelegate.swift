@@ -1435,12 +1435,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// `then` runs once the window is in full screen with `inFullScreen`, else once it is shown.
+    /// The window number of the browser window nearest the front, for a background test copy's new window.
+    private func frontmostBrowserWindowNumber() -> Int? {
+        let existing = Set(mainWindows.compactMap(\.window))
+        return NSApp.orderedWindows.first(where: { existing.contains($0) && $0.isVisible })?.windowNumber
+            ?? mainWindows.compactMap(\.window).first(where: \.isVisible)?.windowNumber
+    }
+
     @discardableResult
     private func showNewWindow(_ session: WindowSession, inFullScreen: Bool = false,
                                then: ((MainWindowController) -> Void)? = nil) -> MainWindowController {
-        let existingWindows = Set(mainWindows.compactMap(\.window))
-        let existingFrontmost = NSApp.orderedWindows.first(where: { existingWindows.contains($0) && $0.isVisible })?.windowNumber
-            ?? mainWindows.compactMap(\.window).first(where: \.isVisible)?.windowNumber
+        // A background test copy (CRA_TEST_BACKGROUND) opens the window just above its frontmost sibling; only it needs
+        // to know which that is.
+        let existingFrontmost = HitchMonitor.background ? frontmostBrowserWindowNumber() : nil
         let c = MainWindowController(app: self, session: session)
         mainWindows.append(c)
         store.activeWindowID = c.windowID

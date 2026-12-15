@@ -166,5 +166,16 @@ while true; do sleep 0.1; done
                 os.kill(stub_pid, 9)
 
 
+    def test_stop_leaves_a_process_that_is_not_vdisplay(self):
+        # A pid file from an older run can name a pid another process has since been given.
+        other = subprocess.Popen(["sleep", "30"])
+        self.addCleanup(lambda: (other.kill(), other.wait()))
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.state_dir / "vdisplay.pid").write_text(f"{other.pid}\n")
+        r = subprocess.run([str(SCRIPT), "stop"], env=self.env(), capture_output=True, text=True, timeout=10)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIsNone(other.poll(), "stop killed a process that isn't vdisplay")
+        self.assertFalse((self.state_dir / "vdisplay.pid").exists())
+
 if __name__ == "__main__":
     unittest.main()
