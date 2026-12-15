@@ -404,6 +404,8 @@ final class SidebarGlyphButton: NSView {
 
     /// The double-headed ↻'s turn at either end of a load (#1733).
     func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }
+    /// cra://debug?refreshButton=: the drawn glyph's height in points (#1733).
+    var debugGlyphHeight: CGFloat { glyph.image?.size.height ?? 0 }
 
     /// Arc's link → checkmark → link after a click on Copy Link (GitHub #361).
     func playCopyCheck(glyphSize: CGFloat) { glyph.playCopyCheck(glyphSize: glyphSize) }

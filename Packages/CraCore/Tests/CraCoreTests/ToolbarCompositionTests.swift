@@ -259,3 +259,16 @@ struct ToolbarReaderTests {
         #expect(PeekAddress.fieldAccessories(T.urlFieldAccessories(pinnedExtensions: [], fieldWidth: 224, reader: .offered)) == [.copyURL])
     }
 }
+
+/// Cra's ↻ read a little bigger than Arc's (giladgd's screenshots on #942, #1733): arrow.clockwise's ring is 0.474 of its
+/// point size out from its centre, Arc's 6.977 pt.
+struct ReloadGlyphSizeTests {
+    @Test("↻ is drawn at the size that gives Arc's ring",
+          .bug("https://github.com/VictorKildahl/cra/issues/1733"))
+    func reloadMatchesArcsRing() {
+        let ring = ToolbarComposition.reloadGlyphPointSize * 7.35 / 15.5
+        #expect(abs(ring - DoubleArrowGlyph.outerRadius) < 0.05)
+        #expect(ToolbarComposition.reloadGlyphPointSize < ToolbarComposition.navigationGlyphPointSize)
+        #expect(ToolbarComposition.navigationGlyphPointSize == 15.5)
+    }
+}

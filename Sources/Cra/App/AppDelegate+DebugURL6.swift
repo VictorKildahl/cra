@@ -14,9 +14,9 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
-        // refreshButton=<label>[&menuClick=<x>,<y>|none]: the sidebar header's ↻ and the toolbar's, the turns the
+        // refreshButton=<label>[&menuClick=<x>,<y>|none][&height=1]: the sidebar header's ↻ and the toolbar's, the turns the
         // double-headed ↻ has made so far, and where Developer Mode's ⌄ would open its menu for a press at that point of
-        // it (its own coordinates, as AppKit gives them) or for one from Accessibility (#1733).
+        // it (its own coordinates, as AppKit gives them) or for one from Accessibility, and the header ↻'s height (#1733).
         if let label = dict["refreshButton"] {
             let sidebar = main.shell.sidebarHost as? SidebarView
             let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
@@ -28,7 +28,8 @@ extension AppDelegate {
                 menu = " menuAt=" + (p.map { "\(Int($0.x)),\(Int($0.y))" } ?? "no chevron")
             }
             CraLog.note("refresh button \(label): sidebar=\(sidebar?.debugReloadGlyph ?? "-") toolbar=\(bar?.debugReloadSymbol ?? "-") "
-                + "spins=\(spins.isEmpty ? "none" : spins.joined(separator: ","))" + menu)
+                + "spins=\(spins.isEmpty ? "none" : spins.joined(separator: ","))" + menu
+                + (dict["height"] != nil ? " height=\(String(format: "%.1f", sidebar?.debugReloadHeight ?? 0))" : ""))
             return true
         }
         if let id = dict["extensionToolbarClick"], let w = main.window,

@@ -49,6 +49,7 @@ final class SidebarView: NSView {
     var debugDevHeader: String { topBar.debugDevHeader }
     /// For scenarios (#1733): the header's ↻ turns so far.
     var debugRefreshSpins: [String] { topBar.debugRefreshSpins }
+    var debugReloadHeight: CGFloat { topBar.debugReloadHeight }
     func debugChevronMenuPoint(click: NSPoint?) -> NSPoint? { topBar.debugChevronMenuPoint(click: click) }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
     var debugMoreRows: [String] { topBar.debugMoreRows }
@@ -781,6 +782,8 @@ final class SidebarTopBarView: NSView {
         return "width=\(Int(bounds.width)) boxes=\(boxes.joined(separator: " ")) chevronHover=\(hover)"
     }
     private(set) var debugRefreshSpins: [String] = []
+    /// The header's ↻ glyph height in points, 0 without one (#1733).
+    var debugReloadHeight: CGFloat { (buttons["dreload"] ?? buttons["reload"]).map { $0.isHidden ? 0 : $0.debugGlyphHeight } ?? 0 }
     /// Where the ⌄'s menu opens for a press at `click` (in the ⌄'s coordinates), nil without a ⌄ (#1733).
     func debugChevronMenuPoint(click: NSPoint?) -> NSPoint? { (chevron as? DevMenuChevron)?.menuPoint(click: click) }
     private var lastReloadSymbol = ""
@@ -928,6 +931,10 @@ final class SidebarTopBarView: NSView {
     private func navIconSize(narrow: Bool) -> CGFloat {
         CGFloat(narrow ? ToolbarComposition.narrowNavigationGlyphPointSize : ToolbarComposition.navigationGlyphPointSize)
     }
+    /// ↻ a little smaller than ← → to match Arc's ring; ✕ as big as the arrows (#1733).
+    private func reloadIconSize(_ glyph: RefreshButton.Glyph) -> CGFloat {
+        glyph == .stop ? navIconSize(narrow: false) : CGFloat(ToolbarComposition.reloadGlyphPointSize)
+    }
     private var navWeight: NSFont.Weight { ToolbarComposition.navigationGlyphWeight.nsWeight }
     private var toggleWeight: NSFont.Weight { ToolbarComposition.toggleGlyphWeight.nsWeight }
     /// The narrow header's arrows are semibold and its ••• bold.
@@ -986,12 +993,12 @@ final class SidebarTopBarView: NSView {
             let h = CGFloat(SidebarHeaderLayout.developerButtonHeight)
             shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
+            shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         } else if compact {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
-            shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
+            shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["reload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {

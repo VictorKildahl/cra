@@ -561,9 +561,11 @@ final class PaneToolbarView: NSView {
                              weight: navWeight, history: wide ? nil : .forward) { if !wide { $0.navigate("goForward") } }
             case .reload(let loading, let enabled):
                 // ✕ only half a second into a load, and never in Developer Mode or with Refresh (Ignore Cache) (#1733).
-                let b = glyph("reload", SidebarSymbols.refresh(loading ? m.refreshGlyph : m.reloadIgnoresCache ? .ignoreCacheReload : .reload),
+                let shows: RefreshButton.Glyph = loading ? m.refreshGlyph : m.reloadIgnoresCache ? .ignoreCacheReload : .reload
+                let b = glyph("reload", SidebarSymbols.refresh(shows),
                               help: enabled ? (m.reloadIgnoresCache ? "Refresh (Ignore Cache) (⌘R)" : "Refresh (⌘R)") : "", enabled: enabled, width: 37,
-                              iconSize: navSize, weight: navWeight, animated: enabled) { if !wide { $0.navigate("reload") } }
+                              iconSize: shows == .stop ? navSize : CGFloat(ToolbarComposition.reloadGlyphPointSize), weight: navWeight,
+                              animated: enabled) { if !wide { $0.navigate("reload") } }
                 // A right-click (or ⌃-click) shows the reload menu: Force Refresh, Clear Cookies, Clear Cache and the
                 // developer items, with Clear Site Data while this bar's site is in Developer Mode (a split pane's
                 // too, though its bar stays the plain one). Its commands act on the focused page, so a split pane's

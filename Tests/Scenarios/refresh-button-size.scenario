@@ -1,0 +1,14 @@
+# promise: #1733
+# ↻ is drawn at 14.75 pt, where ← → are 15.5: Cra's ↻ read a pixel bigger than Arc's on giladgd's side-by-side screenshots
+# (#1733). arrow.clockwise's image is 19 pt tall at 14.75 pt and 20 pt at 15.5, in the regular header and in Developer
+# Mode's row.
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=size
+wait 3
+cra://debug?refreshButton=regular&height=1
+expect-log refresh button regular: sidebar=arrow.clockwise .* height=19.0$
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?refreshButton=developer&height=1
+expect-log refresh button developer: sidebar=arrow.clockwise .* height=19.0$

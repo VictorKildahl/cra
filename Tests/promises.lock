@@ -2146,7 +2146,7 @@
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsFromTheClick  59f39236630f
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::itGrowsOnArcsSpring  2a888ebd25d9
 #942   Packages/CraCore/Tests/CraCoreTests/ThemeEditorRevealTests.swift::thePageShowsThroughAsMuchAsArcs  9644ccf39edc
-#942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  31d426de9eb8
+#942   Tests/Scenarios/dev-refresh-ignore-cache.scenario  642d1eda1ad5
 #942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
 #942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
 #942   Tests/Scenarios/library-swipe-recedes.scenario  5b91aed0d856
@@ -3404,7 +3404,7 @@
 #1543  Tests/KeyBindingsTests.swift::openPasswordsArcWords  996e20b7dc06
 #1543  Tests/Scenarios/command-bar-manage-passwords.scenario  ee8df9a55e84
 #1544  Packages/CraCore/Tests/CraCoreTests/ReloadMenuRowsTests.swift::developerModeMenuStartsWithArcsRows  a34c00535e68
-#1544  Tests/Scenarios/dev-reload-menu.scenario  e359497f06f2
+#1544  Tests/Scenarios/dev-reload-menu.scenario  5a925e7a79e3
 #1545  Packages/CraCore/Tests/CraCoreTests/PeekTriggerTests.swift::aNewTabLinksPeekHostsTheEnginesPage  90390db9dd50
 #1545  Tests/BrowserManagerLifecycleTests.swift::newTabLinkPageCase  fd289704c335
 #1545  Tests/Scenarios/pinned-peek-keeps-referrer.scenario  d768cecb1f54
@@ -3641,6 +3641,8 @@
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerFollowsTheLoad  3f39ceecddc4
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerSpinsForIgnoreCache  3ffcba0c155a
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshMenuChevronTests.swift::menuOpensAtTheClick  fbbb034ea787
+#1733  Packages/CraCore/Tests/CraCoreTests/ReloadMenuRowsTests.swift::firstRowsReadAsArcsDo  25044d0fdd76
+#1733  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::reloadMatchesArcsRing  3f816dacfde6
 #1733  Tests/Scenarios/refresh-button-arc.scenario  8043e0fc5aab
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aBlurKeepsTheEditReturnAndEscapeDoNot  58bf6b09c485
 #1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aTabSwitchOrALoadDropsTheEdit  031e20b7ee66
@@ -3658,6 +3660,7 @@
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::twoSlidersWithRingKnobs  7c6d795570d8
 #1742  Tests/Scenarios/sidebar-site-controls-glyph.scenario  479f4999879d
+#1733  Tests/Scenarios/refresh-button-size.scenario  06b7e7545b9a
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
