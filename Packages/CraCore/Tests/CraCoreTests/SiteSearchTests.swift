@@ -5,6 +5,12 @@ import Testing
 /// Chromium's search engines in the command bar: its default searches what is typed, and its
 /// keywords take Tab next to Arc's sites (reported on X, 2 Nov 2026).
 struct SiteSearchTests {
+    @Test func suggestionTemplateKeepsEscapesInSearchTerms() {
+        let engine = ChromiumSearchEngine(name: "Shop", keyword: "shop", url: "https://example.org/?q={searchTerms}",
+                                          suggestURL: "https://example.org/suggest?type[]=item&q={searchTerms}")
+        #expect(engine.suggestURL("A & B%20")?.absoluteString == "https://example.org/suggest?type%5B%5D=item&q=A%20%26%20B%2520")
+    }
+
     /// Rows as Chromium 156 keeps them in Web Data (Cra's own profile, 3 Nov 2026).
     static let google = ChromiumSearchEngine(
         id: 9, name: "Google", keyword: "google.com",

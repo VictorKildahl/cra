@@ -1376,8 +1376,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard let tabID, let rt = browsers.runtime(for: tabID), browsers.visibleTabIDs.contains(tabID) else { return }
         let space = store.spaceID(ofItem: tabID) ?? focusedSpaceID
         guard !store.isIncognito(space: space) else { previews.stop(windowID: windowID); return }
-        let page = URL(string: rt.browser.currentURL)
-        guard let url = URL(string: link), LinkSummaryPolicy.canPreview(link: url, page: page) else {
+        let pageAddress = rt.browser.currentURL
+        let page = SerializedURL.parse(pageAddress)
+        guard let url = SerializedURL.parse(link), LinkSummaryPolicy.canPreview(link: url, page: page) else {
             previews.pointerLeftLink(windowID: windowID, tabID: tabID)
             return
         }
@@ -1391,7 +1392,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                   self.store.settings.fiveSecondPreviews, LinkSummaryService.shared.isAvailable,
                   self.selectedTabID == focused, self.focusedSpaceID == focusedSpace,
                   self.browsers.runtime(for: tabID) === rt, self.browsers.visibleTabIDs.contains(tabID),
-                  rt.navigationRevision == revision, rt.browser.currentURL == page?.absoluteString,
+                  rt.navigationRevision == revision, rt.browser.currentURL == pageAddress,
                   !self.store.isIncognito(space: self.store.spaceID(ofItem: tabID) ?? self.focusedSpaceID) else { return false }
             return LinkSummaryService.request(link: url, profilePath: self.store.profilePath(item: tabID),
                                               httpsOnly: self.store.settings.httpsOnly,
@@ -1420,7 +1421,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                     let value = PeekSource.value(result)
                     DispatchQueue.main.async {
                         guard isCurrent(), let frame = rt?.pageScreenFrame, let value, let href = value["href"] as? String,
-                              let foundURL = URL(string: href) else { done(nil); return }
+                              let foundURL = SerializedURL.parse(href) else { done(nil); return }
                         let rect = PeekLayout.fraction(fromScript: value).flatMap { PeekLayout.source(fraction: $0, in: frame) }
                         done(.init(rect: rect, arcLink: value["arc"] as? Bool ?? false, link: foundURL))
                     }

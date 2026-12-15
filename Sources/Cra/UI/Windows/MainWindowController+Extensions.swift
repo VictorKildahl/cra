@@ -806,7 +806,7 @@ extension MainWindowController {
     /// The share list over the Site Control Center's Share button; the control center stays
     /// open behind it, as in Arc.
     private func shareCurrentPage(from anchor: NSView) {
-        guard let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }).flatMap(URL.init(string:)) else { return }
+        guard let url = selectedTabID.flatMap({ store.item($0)?.tab?.url }).flatMap({ SerializedURL.parse($0) }) else { return }
         siteControlCenter.holdOpen(true)
         SharePicker.shared.show(url, relativeTo: anchor) { [weak self] chose in
             self?.siteControlCenter.holdOpen(false)

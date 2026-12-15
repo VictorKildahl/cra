@@ -440,7 +440,7 @@ final class LinkSummaryCardView: NSView {
             result = card.result
             finished = card.finished
             if card.finished, let result {
-                link = URL(string: result.url)
+                link = SerializedURL.parse(result.url)
                 shown = (result, card.image)
             }
         case .link(let t, let a): small = (t, a)

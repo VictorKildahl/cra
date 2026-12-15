@@ -1375,7 +1375,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let m = NSMenu()
         m.autoenablesItems = false
         MenuItems.add(m, action: "copyURL", title: "Copy URL") { actions.performAction("copyURL") }
-        if let link = URL(string: url) {
+        if let link = SerializedURL.parse(url) {
             let share = NSSharingServicePicker(items: [link]).standardShareMenuItem
             share.title = "Share"
             m.addItem(share)

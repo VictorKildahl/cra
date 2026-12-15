@@ -128,7 +128,8 @@ public struct PageWatches: Codable, Equatable, Sendable {
     }
 
     static func address(_ url: String) -> String {
-        guard var c = URLComponents(string: url) else { return url }
+        guard let page = SerializedURL.parse(url),
+              var c = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return url }
         c.fragment = nil
         c.scheme = c.scheme?.lowercased()
         c.percentEncodedHost = c.percentEncodedHost?.lowercased()

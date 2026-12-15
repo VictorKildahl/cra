@@ -31,7 +31,7 @@ final class ShinyToast {
         /// the macOS share menu for the address, from the button.
         static func share(_ url: String) -> Action {
             Action(title: "Share", symbol: "square.and.arrow.up", run: {}, anchored: { view, rect in
-                guard let u = URL(string: url) else { return }
+                guard let u = SerializedURL.parse(url) else { return }
                 NSSharingServicePicker(items: [u]).show(relativeTo: rect, of: view, preferredEdge: .minY)
             })
         }

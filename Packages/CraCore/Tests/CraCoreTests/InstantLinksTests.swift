@@ -293,6 +293,12 @@ struct InstantLinksTests {
         #expect(InstantLinks.results(fromJSON: json, limit: 5).links.map(\.absoluteString) == ["https://example.com/b?x=1"])
     }
 
+    @Test func directAndWrappedResultsKeepTheSameEscapes() {
+        let json = #"{"links":["https://example.org/A%20B/[1]","https://google.com/url?q=https%3A%2F%2Fexample.org%2FA%2520B%2F%5B1%5D"]}"#
+        let results = InstantLinks.results(fromJSON: json, limit: 2)
+        #expect(results.links.map(\.absoluteString) == ["https://example.org/A%20B/%5B1%5D"])
+    }
+
     @Test func resultsAreTheUsableLinksOfTheScriptsAnswer() {
         let json = """
         {"links": [

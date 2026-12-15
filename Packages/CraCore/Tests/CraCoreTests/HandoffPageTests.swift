@@ -12,6 +12,12 @@ struct HandoffPageTests {
         #expect(HandoffPage.url(for: "HTTPS://Example.com/", offTheRecord: false) != nil)
     }
 
+    @Test func handoffKeepsEscapesInFilteredPages() {
+        let address = "https://example.org/items?filter[]=red%20blue&sku=A%26B#tab|one%2Ftwo"
+        #expect(HandoffPage.url(for: address, offTheRecord: false)?.absoluteString
+            == "https://example.org/items?filter%5B%5D=red%20blue&sku=A%26B#tab%7Cone%2Ftwo")
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/745"))
     func pagesAnIPhoneCantOpenAndIncognitoOnesStayOnTheMac() {
         #expect(HandoffPage.url(for: "https://example.com/", offTheRecord: true) == nil)
