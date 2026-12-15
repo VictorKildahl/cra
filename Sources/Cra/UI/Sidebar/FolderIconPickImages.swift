@@ -1,8 +1,9 @@
 import AppKit
 
 extension FolderIconPick {
-    /// The folder's emblem: Arc's glyph or a template SF Symbol, or an emoji in its own colors.
-    /// nil for a symbol this Mac can't draw (picked on a newer macOS and synced here).
+    /// The emblem on the folder's front: Arc's glyph, or the SF Symbol drawn into the same 16 pt square as a template,
+    /// so the front panel scales and tints both alike, or an emoji in its own colors. nil for a symbol this Mac can't
+    /// draw (picked on a newer macOS and synced here): the folder then shows none.
     @MainActor var image: NSImage? {
         switch self {
         case .arc(let symbol): return symbol.image
@@ -26,7 +27,7 @@ extension FolderIconPick {
         return .template
     }
 
-    /// Drawn once per symbol: FolderEmblem compares images by identity.
+    /// Drawn once per symbol: FolderEmblem compares images by identity, and a new one would redraw the row.
     @MainActor private static var systemImages: [String: NSImage] = [:]
 
     @MainActor private static func systemImage(_ name: String) -> NSImage? {
@@ -34,8 +35,9 @@ extension FolderIconPick {
         let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .semibold).applying(.init(paletteColors: [.black]))
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config),
               symbol.size.width > 0, symbol.size.height > 0 else { return nil }
-        // Fit and center the drawing, since SF Symbol image sizes include padding. The glyph
-        // view fits the same artwork to the folder's front or to the full 16 pt square.
+        // A symbol's image size includes its padding, so it fits and centres by what it draws: about 15 of the 16 pt,
+        // as Arc's glyphs measure 14–15.5 (Replace Folder) and 8.5–9.5 (Inside). The glyph view fits this square to
+        // the folder's front or to the whole 16 pt.
         let ink = inkBounds(of: symbol)
         let bounds = ink ?? CGRect(origin: .zero, size: symbol.size)
         let side = FolderGlyphView.side
