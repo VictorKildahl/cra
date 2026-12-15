@@ -3622,6 +3622,10 @@
 #1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::anHttpPageOffThisMacReadsBehindARedLock  4234326ed37b
 #1737  Packages/CraCore/Tests/CraCoreTests/SidebarAddressFieldTests.swift::theLockAndTheMagnifierTradePlacesWithoutASlide  401e57c0dd61
 #1737  Tests/Scenarios/sidebar-address-insecure-lock.scenario  616999ef6b71
+#1739  Tests/BrowserManagerLifecycleTests.swift::adoptedStyleCase  24033ef50187
+#1739  Tests/BrowserManagerLifecycleTests.swift::pageStyleRefreshCase  a502e37411c8
+#1739  Tests/Scenarios/little-window-page-style.scenario  b98d99b34e2b
+#1739  Tests/StoreTests.swift::pageThemeAndCookieCSS  13ed964d00f1
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::itScales  64c251e11dcb
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theGlyphIsASixteenPointSquare  98e67e1f7a43
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426

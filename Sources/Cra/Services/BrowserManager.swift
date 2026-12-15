@@ -47,15 +47,8 @@ final class TabRuntime {
     }
 
     var closeQuestion: PageCloseAsk?
-    var hasElementHidingStyle = false
-    var recoveryOptions = 0
-    /// The site (host) the committed page was styled for (list filters, boost), nil until it commits.
-    /// Chromium reports a link's or redirect's page committing before its address (#869).
-    var styledSite: String?
-    /// The page's document runs the filter lists' procedural hiding (#845).
-    var hasProceduralHiding = false
-    /// The page's document has the kept-light stylesheet: its site is on Dark websites' list (#1452).
-    var keptLight = false
+    /// What Cra put on the page's document (PageStyle); a page from a Little Window brings its own.
+    var style = PageStyle()
     var progress: Double = 0
     /// Whether a title the page sets now goes in its history entry (HistoryTitle).
     var historyTitle = HistoryTitle()
@@ -79,14 +72,6 @@ final class TabRuntime {
     var infoBars: [PageInfoBar] = []
     /// What the page paints behind its content ("#RRGGBB", "" until reported).
     var backgroundColor: String = ""
-    /// Whether this document needs Cra's fallback Canvas background, nil until probed (#846).
-    var boostCanvasNeedsFallback: Bool?
-    /// Whether the fallback stylesheet is currently on this page.
-    var boostCanvasFallbackOn = false
-    /// Counts this tab's documents, so a probe answered after the next page committed is dropped.
-    var boostCanvasDocument = 0
-    /// The stylesheet last adopted for this page's Boost, so live edits with unchanged CSS don't repaint.
-    var boostCSS = ""
     /// Cra popped this tab's video out because the user left the tab (Arc's
     /// auto Picture in Picture); coming back brings the video home.
     var autoPictureInPicture = false
@@ -513,14 +498,19 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
     }
 
     /// Take over a live browser from elsewhere (a Little Window being promoted
-    /// to a tab): it keeps its history, scroll position and page state.
+    /// to a tab): it keeps its history, scroll position and page state. `style`: what the Little Window put on the
+    /// page, kept so its boost's script doesn't run again; the theme data becomes the tab's space's.
     @discardableResult
-    func adopt(_ browser: CraBrowser, for tabID: UUID, from origin: String = "a Little Window's") -> TabRuntime {
+    func adopt(_ browser: CraBrowser, for tabID: UUID, from origin: String = "a Little Window's", style: PageStyle? = nil) -> TabRuntime {
         transferDownloadSource(browser, tab: tabID)
         if let host = browser.hostWindow, let parent = host.parent { parent.removeChildWindow(host) }
         browser.containerView.removeFromSuperview()
         browser.delegate = self
         let rt = register(browser: browser, tabID: tabID)
+        if let style {
+            rt.style = style
+            style.applyTheme(to: browser, settings: styleSettings(tabID))
+        }
         rt.videoDocumentReady = browser.isCreated
         log(tabID, "takes over \(origin) page")
         store.updateTab(tabID, url: browser.currentURL, title: browser.currentTitle)
@@ -2210,7 +2200,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
     }
 
-    private static func jsonObjectString(_ object: [String: Any]) -> String {
+    static func jsonObjectString(_ object: [String: Any]) -> String {
         String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)!
     }
 
@@ -2219,11 +2209,11 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         return String(data: try! JSONSerialization.data(withJSONObject: params), encoding: .utf8)!
     }
 
-    private static func jsonString(_ s: String) -> String {
+    static func jsonString(_ s: String) -> String {
         String(data: try! JSONSerialization.data(withJSONObject: [s]), encoding: .utf8)!.dropFirst().dropLast().description
     }
 
-    private static func stringResult(_ result: String?) -> String? {
+    static func stringResult(_ result: String?) -> String? {
         guard let data = result?.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], json["exceptionDetails"] == nil else { return nil }
         return (json["result"] as? [String: Any])?["value"] as? String
@@ -2238,7 +2228,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         if runtimes[id]?.isAudible != true { nowPlaying?.remove(id) }
         // Our own error page is a data: URL; keep the real address in the model.
         if url.hasPrefix("data:text/html;base64,") { return }
-        if let runtime = runtimes[id] { restyleCommittedPage(runtime, url: url) }
+        runtimes[id]?.style.addressChanged(to: url, in: browser, settings: styleSettings(id))
         // A restored page has no address yet when it is shown.
         if id == visibleTabID { Perf.visibleSite(browser.isIncognito ? nil : SiteNames.siteHost(of: url)) }
         if !url.isEmpty, url != "about:blank" { store.updateTab(id, url: url) }
@@ -2354,219 +2344,52 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
                 runtime.videoDocumentReady = true
                 watchVideoPlayback(runtime)
                 reportVideoChange(since: wasPlayingVideo)
-                runtime.hasElementHidingStyle = false
-                runtime.recoveryOptions = 0
-                runtime.styledSite = Self.styledSite(of: browser.currentURL)
-                runtime.boostCanvasNeedsFallback = nil
-                runtime.boostCanvasDocument += 1
-                runtime.boostCanvasFallbackOn = false
-                runtime.boostCSS = ""
-                runtime.hasProceduralHiding = false
-                runtime.keptLight = false
-                applyElementHiding(to: runtime)
-                applyKeptLight(to: runtime)
             }
-            shareTheme(id, with: browser)
-            applyBoost(to: browser, clearing: false)
-            if !BlockLists.shared.isPaused(url: browser.currentURL), let css = store.cookieBannerCSS(item: id) { adopt(css, as: "__craCookieBanners", in: browser) }
+            (runtimes[id]?.style ?? PageStyle()).committed(browser, settings: styleSettings(id))
         } else {
-            runtimes[id]?.styledSite = nil
+            runtimes[id]?.style.loadStarted()
         }
         delegate?.browserManagerDidUpdate(id)
     }
 
-    private static func styledSite(of url: String) -> String { URL(string: url)?.host?.lowercased() ?? "" }
-
-    /// A committed page whose address names another site than the one it was styled for: a link's popup (no
-    /// address yet) or a page reached through a redirect (google.com/url?q=…), whose address Chromium reports
-    /// just after the commit. It gets that site's list filters and boost, replacing what the first guess put on
-    /// it (#869). A page's own address change (pushState) stays on its site and styles nothing again.
-    private func restyleCommittedPage(_ runtime: TabRuntime, url: String) {
-        guard let styled = runtime.styledSite else { return }
-        let site = Self.styledSite(of: url)
-        guard site != styled, !site.isEmpty else { return }
-        runtime.styledSite = site
-        applyElementHiding(to: runtime)
-        applyKeptLight(to: runtime)
-        applyBoost(to: runtime.browser)
+    /// What the page's settings say, for its PageStyle.
+    private func styleSettings(_ id: UUID) -> PageStyle.Settings {
+        PageStyle.Settings(blockCookieBanners: store.settings.blockCookieBanners, removesAdblockWarnings: store.settings.removesAdblockWarnings,
+                           keptLightCSS: { [store, engineHandlesAdaptiveDark] in engineHandlesAdaptiveDark ? "" : store.settings.keptLightCSS(url: $0) },
+                           cookieBannerCSS: { [store] in store.cookieBannerCSS(item: id) },
+                           themeCSS: { [store] in
+                               // Arc's "Allow websites to get your theme data": the space's palette, in the scheme its pages see.
+                               store.themeDataCSS(item: id, systemDark: NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+                           })
     }
 
     func refreshElementHiding() {
-        for runtime in runtimes.values { applyElementHiding(to: runtime) }
+        for runtime in runtimes.values { runtime.style.applyElementHiding(to: runtime.browser, settings: styleSettings(runtime.tabID)) }
     }
 
-    /// When the Chromium engine has the per-WebContents Adaptive Dark Mode hook, per-site light overrides
-    /// happen inside Blink at paint time with zero DOM/CSS injection (fingerprint-safe). Older prebuilt engines
-    /// fall back to `KeptLightPage.css`.
-    var engineHandlesAdaptiveDark: Bool = CraCEFRuntime.responds(to: NSSelectorFromString("setAdaptiveDarkMode:everywhere:sites:lightSubdomainHosts:"))
-
-    /// Dark websites' sites kept light (#1452): on older prebuilt engines without the per-WebContents hook,
-    /// a page on a listed site opts out of Chromium's force dark with a stylesheet from Cra's world
-    /// (`KeptLightPage`), and loses it when its site leaves the list or the switch goes off. On engines with
-    /// the adaptive dark hook, nothing is injected into the page DOM.
-    private func applyKeptLight(to runtime: TabRuntime) {
-        let css = engineHandlesAdaptiveDark ? "" : store.settings.keptLightCSS(url: runtime.browser.currentURL)
-        guard runtime.keptLight || !css.isEmpty else { return }
-        runPageScript(KeptLightPage.script(css), in: runtime.browser)
-        runtime.keptLight = !css.isEmpty
-    }
+    /// PageStyle.engineHandlesAdaptiveDark, settable for tests.
+    var engineHandlesAdaptiveDark = PageStyle.engineHandlesAdaptiveDark
 
     /// The list or the switch changed: every open page as its site now stands.
     func refreshKeptLight() {
-        for runtime in runtimes.values { applyKeptLight(to: runtime) }
+        for runtime in runtimes.values { runtime.style.applyKeptLight(to: runtime.browser, settings: styleSettings(runtime.tabID)) }
     }
 
     /// cra://debug?keptLight=state: the open pages that have the stylesheet, by host.
     var keptLightHosts: [String] {
-        runtimes.values.filter(\.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
+        runtimes.values.filter(\.style.keptLight).compactMap { URL(string: $0.browser.currentURL)?.host }.sorted()
     }
 
     /// The address of every open page (cra://debug?keptLight=state on engine -30, #1529).
     var openPageURLs: [String] { runtimes.values.map(\.browser.currentURL) }
 
-    private func applyElementHiding(to runtime: TabRuntime) {
-        let browser = runtime.browser
-        guard let url = URL(string: browser.currentURL), let scheme = url.scheme,
-              ["http", "https"].contains(scheme.lowercased()), let host = url.host else { return }
-        let active = !BlockLists.shared.isPaused(url: browser.currentURL)
-        let cookies = active && store.settings.blockCookieBanners
-        let warnings = active && store.settings.removesAdblockWarnings
-        let options = (cookies ? 1 : 0) + (warnings ? 2 : 0)
-        if options != runtime.recoveryOptions, let recovery = Self.pageRecovery {
-            runtime.recoveryOptions = options
-            let selectors = CookieBanners.selectors.joined(separator: ",")
-            runPageScript("(\(recovery))(\(cookies),\(warnings),\(Self.jsonString(selectors)))", in: browser)
-        }
-        applyProceduralHiding(to: runtime, host: host)
-        let css = BlockLists.shared.style(for: host)
-        guard runtime.hasElementHidingStyle || !css.isEmpty else { return }
-        // Important declarations in a layer outrank unlayered site author styles.
-        let layered = css.isEmpty ? "" : "@layer cra-list-filters {\n" + css + "\n}"
-        adopt(layered, as: "__craListFilters", in: browser)
-        runtime.hasElementHidingStyle = !css.isEmpty
-    }
-
-    /// The lists' procedural hiding for the page's site, in Cra's world (FilterPageScripts, #845): a promoted post
-    /// found by the text in it, again as the page adds posts. An empty list takes back what an earlier one hid.
-    private func applyProceduralHiding(to runtime: TabRuntime, host: String) {
-        let selectors = BlockLists.shared.procedural(for: host)
-        guard runtime.hasProceduralHiding || !selectors.isEmpty,
-              let expression = FilterPageScripts.proceduralExpression(selectors),
-              let params = try? JSONSerialization.data(withJSONObject: ["expression": expression]),
-              let json = String(data: params, encoding: .utf8) else { return }
-        runtime.browser.evaluate(inIsolatedWorld: PageScript.world, params: json) { _, _ in }
-        runtime.hasProceduralHiding = !selectors.isEmpty
-    }
-
-    /// Arc's "Allow websites to get your theme data": the space's palette as `--arc-palette-*` and
-    /// `--arc-background-*` variables on the page's root (ArcThemeData), in the scheme its pages see.
-    /// A stylesheet adopted from Cra's world, so the page's markup shows no trace of it, as in Arc.
-    private func shareTheme(_ id: UUID, with browser: CraBrowser) {
-        let systemDark = NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        guard let css = store.themeDataCSS(item: id, systemDark: systemDark) else { return }
-        adopt(css, as: "__craArcTheme", in: browser)
-    }
-
     /// Arc's Boosts: the site's boost for this page (set by the app; BoostStore), nil for none. `engineTints`:
     /// the page's engine draws the tint (`tint`, Boost.Colorize.engineString), so `css` leaves it out (#602).
     static var boostFor: ((_ url: String, _ engineTints: Bool) -> (css: String, js: String, tint: String?)?)?
 
-    /// The page's boost: its stylesheet adopted like the theme data, its script run in the page.
-    /// An emptied boost clears what an earlier one adopted. On Cra's Chromium engine its colours go to the engine,
-    /// which draws every colour but the page's images through them, as in Arc (#602); WebKit and CEF pages keep the
-    /// stylesheet's filter.
-    func applyBoost(to browser: CraBrowser, clearing: Bool = true) {
-        let engineTints = Boost.engineDrawsTint(chromiumEngine: EngineFramework.isChromiumEngine, webKitPage: browser is WebKitBrowser)
-        let boost = Self.boostFor?(browser.currentURL, engineTints)
-        // A new document has nothing adopted: no call unless there is a boost to put on it.
-        guard boost != nil || clearing else { return }
-        let css = boost?.css ?? ""
-        let rt = tabID(of: browser).flatMap { runtimes[$0] }
-        // A colour drag with the engine drawing the tint leaves this CSS unchanged; replacing an
-        // identical sheet would invalidate paint and flash the page's dark background (#846).
-        let reused = clearing && rt?.boostCSS == css
-        if !reused {
-            adopt(css, as: "__craBoost", in: browser)
-            rt?.boostCSS = css
-        }
-        applyBoostCanvasFallback(css.contains("filter:") == true, in: browser)
-        if engineTints { browser.setBoostTint(boost?.tint) }
-        if let js = boost?.js, !js.isEmpty { browser.executeJavaScript(js) }
-    }
-
-    /// A CSS filter on `html` also needs the page's background inside the filtered subtree, but only
-    /// when the page has no background of its own: a fallback would otherwise replace a site's
-    /// colours. Both `html` and `body` must compute transparent; a tint-only boost has no CSS filter
-    /// and is left alone (#846).
-    private func applyBoostCanvasFallback(_ needed: Bool, in browser: CraBrowser) {
-        guard let id = tabID(of: browser), let rt = runtimes[id],
-              !(browser is NativePage), PageEngines.engine(of: browser) == .chromium else { return }
-        guard needed else {
-            if rt.boostCanvasFallbackOn {
-                adopt("", as: "__craBoostCanvas", in: browser)
-                rt.boostCanvasFallbackOn = false
-            }
-            return
-        }
-        // The probe must run once per document: once Cra's Canvas background is adopted, reading it
-        // back would see it as the page's own background and toggle the fallback off on every edit.
-        if let needs = rt.boostCanvasNeedsFallback {
-            if needs != rt.boostCanvasFallbackOn {
-                adopt(needs ? "html { background-color: Canvas !important; }" : "",
-                      as: "__craBoostCanvas", in: browser)
-                rt.boostCanvasFallbackOn = needs
-            }
-            return
-        }
-        // Read once the page has loaded: at commit a site's stylesheet (one its script adds, or a slow
-        // file) isn't applied yet, and its dark background would read as none (#846). A page that never
-        // finishes loading is read after five seconds.
-        let js = "/*__craBoostCanvas*/new Promise(done=>{const read=()=>{"
-            + "const h=getComputedStyle(document.documentElement).backgroundColor;"
-            + "const b=getComputedStyle(document.body||document.documentElement).backgroundColor;"
-            + "const clear=s=>!s||s==='transparent'||s==='rgba(0, 0, 0, 0)';"
-            + "done(clear(h)&&clear(b)?'yes':'no');};"
-            + "if(document.readyState==='complete')return read();"
-            + "const t=setTimeout(read,5000);addEventListener('load',()=>{clearTimeout(t);read();},{once:true});})"
-        let params = Self.jsonObjectString(["expression": js, "returnByValue": true, "awaitPromise": true])
-        let document = rt.boostCanvasDocument
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: params) { [weak self, weak rt] result, _ in
-            DispatchQueue.main.async {
-                guard let self, let rt, self.runtimes[id] === rt, rt.boostCanvasDocument == document,
-                      let answer = Self.stringResult(result) else { return }
-                let needs = answer == "yes"
-                rt.boostCanvasNeedsFallback = needs
-                if needs {
-                    self.adopt("html { background-color: Canvas !important; }", as: "__craBoostCanvas", in: rt.browser)
-                    rt.boostCanvasFallbackOn = true
-                }
-            }
-        }
-    }
-
     /// Every page on `host` gets its boost again (the editor's changes, live).
     func reapplyBoosts(host: String) {
-        for rt in runtimes.values where URL(string: rt.browser.currentURL)?.host.map(Boost.siteHost).map({ $0 == host || $0.hasSuffix("." + host) }) == true {
-            applyBoost(to: rt.browser)
-        }
-    }
-
-    private static let pageRecovery = Bundle.main.url(forResource: "page-recovery", withExtension: "js", subdirectory: "blocklist")
-        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-
-    /// A stylesheet adopted by the page's document from Cra's world, kept under `name` there so a
-    /// later commit of the same document replaces it.
-    private func adopt(_ css: String, as name: String, in browser: CraBrowser) {
-        guard let literal = String(data: (try? JSONSerialization.data(withJSONObject: [css], options: [])) ?? Data(), encoding: .utf8) else { return }
-        let script = "(()=>{let s=window.\(name);if(!s){s=window.\(name)=new CSSStyleSheet();"
-            + "document.adoptedStyleSheets=[...document.adoptedStyleSheets,s];}s.replaceSync(\(literal)[0]);})()"
-        runPageScript(script, in: browser)
-    }
-
-    private func runPageScript(_ script: String, in browser: CraBrowser) {
-        guard let params = try? JSONSerialization.data(withJSONObject: ["expression": script]),
-              let json = String(data: params, encoding: .utf8) else { return }
-        browser.evaluate(inIsolatedWorld: PageScript.world, params: json) { _, _ in }
+        for rt in runtimes.values { rt.style.reapplyBoost(to: rt.browser, host: host) }
     }
 
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) {

@@ -6335,3 +6335,20 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
   At 1x and 2x, Arc had already removed the folder's tabs on the first frames of the upward slide. Cra's old fade
   still drew the tabs over the rows sliding up underneath. Cra now removes only the rows hidden by the folder closing
   before that slide.
+
+## What Little Arc's page gets: boosts, blocking, theme data (Arc 1.177.0, 15 Dec 2026, Paul's Arc)
+
+A probe page (an EasyList `.ad--300x250`, a OneTrust `#onetrust-banner-sdk`, `--arc-palette-background` read on
+its root) loaded in a tab, then opened from Terminal (`open -a Arc <url>`), which Arc showed in Little Arc ("Open in
+Space 1 ⌘O"). The page reported what it saw to the server that served it.
+- [O] Element hiding: on `127-0-0-1.nip.io` both hid the ad; on `127.0.0.1` neither did (Arc's lists skip a bare IP).
+- [O] Cookie banners (Arc's Block Cookie Banners is its CookieMonster and AdGuard Cookie Notices lists in
+  `BlockList.json`'s `enabledBlockLists`): with them on, both hid the banner.
+- [O] Theme data: Little Arc's page had the "Open in" space's palette (`#0A0D4BFF`, the tab's). On nip.io Arc left it
+  off in some loads of both kinds, so not every load gets it.
+- [S] Boosts: `BoostsClient.applyToAllWebContents` and `WebContentState+Boosts.swift` put a boost on every web
+  contents (tab, Little Arc, Peek), loaded from `arc://boost/v2/css|js/`. [U] Not seen live: New Boost from the command
+  bar opened no editor on 1.177.0.
+- Cra (#1739): a Little Window's or Peek's page gets the same as a tab's (`PageStyle`): the boost, the lists' element
+  hiding, the cookie banner rules, Dark websites' kept-light sheet and the theme data of the space "Open in" names (a
+  Peek's: its tab's space). "Open in" hands the page's PageStyle to the tab, so the boost's script doesn't run twice.

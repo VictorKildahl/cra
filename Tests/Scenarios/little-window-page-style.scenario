@@ -1,0 +1,66 @@
+# promise: #1739
+# A page in a Little Window (a link from another app) gets what a tab's page gets from Cra, as Arc gives Little Arc's
+# page a tab's boosts and blocking: the site's boost (its stylesheet, and its JavaScript once), the filter lists'
+# element hiding, the cookie banner rules and the space's theme data. Changes reach it at once: a boost switched off and
+# on, a list taken away. "Open in" moves the page into a tab as it is, without running the boost's JavaScript again, and the
+# tab's page keeps getting the boost's changes. A Peek's page gets them too. Cra's Little Windows had none of it: an x.com boost that redirects to
+# nitter redirected a tab's page, never a Little Window's, nor the tab it was moved to until a reload (GitHub #1739).
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}, "blockCookieBanners": true, "peekInEveryTab": true}
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"body { background: rgb(1, 2, 3) !important; }","js":"window.boostRuns = (window.boostRuns || 0) + 1"}]
+
+cra://open?url=${PAGE}?n=main
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?blockLists=${ORIGIN}/blocklist-slot-selectors.txt
+expect-log block lists: [0-9]+ domains, 1 added list
+wait 1
+
+# A link from another app: a Little Window, styled as a tab's page is.
+cra://debug?externalURL=${PAGE}?n=little
+wait 3
+cra://debug?littleShown=little
+expect-log little shown little: windows=1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"(()=>{const c=document.createElement('div');c.id='onetrust-banner-sdk';const a=document.createElement('div');a.id='slot';a.className='iklan-banner';document.body.append(c,a);return 'added'})()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"added"
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'little-'+getComputedStyle(document.body).backgroundColor+'-runs-'+window.boostRuns+'-cookie-'+getComputedStyle(document.getElementById('onetrust-banner-sdk')).display+'-ad-'+getComputedStyle(document.getElementById('slot')).display+'-theme-'+getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-title').trim()"} Cra cdp Runtime.evaluate .*"value":"little-rgb\(1, 2, 3\)-runs-1-cookie-none-ad-none-theme-#[0-9A-F]{8}"
+
+# The list taken away: the Little Window's page shows the slot again.
+cra://debug?blockLists=none
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'unlisted-'+getComputedStyle(document.getElementById('slot')).display"} Cra cdp Runtime.evaluate .*"value":"unlisted-block"
+
+# The boost switched off and on: the Little Window's page follows.
+cra://debug?boostsOn=0
+expect-log boosts on: 0
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'off-'+getComputedStyle(document.body).backgroundColor"}
+expect-log Cra cdp Runtime.evaluate .*"value":"off-rgba\(0, 0, 0, 0\)"
+cra://debug?boostsOn=1
+expect-log boosts on: 1
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'on-'+getComputedStyle(document.body).backgroundColor+'-runs-'+window.boostRuns"}
+expect-log Cra cdp Runtime.evaluate .*"value":"on-rgb\(1, 2, 3\)-runs-2"
+
+# "Open in Personal": the page goes into a tab as it is; its boost's script doesn't run again.
+cra://debug?littleToolbar=clickOpen
+expect-log littleToolbar clickOpen: clicked
+wait 2
+cra://debug?littleShown=moved
+expect-log little shown moved: windows=0
+cra://debug?selectedTab=moved
+expect-log selected tab moved: .*\?n=little$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'moved-'+getComputedStyle(document.body).backgroundColor+'-runs-'+window.boostRuns+'-cookie-'+getComputedStyle(document.getElementById('onetrust-banner-sdk')).display"}
+expect-log Cra cdp Runtime.evaluate .*"value":"moved-rgb\(1, 2, 3\)-runs-2-cookie-none"
+cra://debug?boostsOn=0
+expect-log boosts on: 0
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'tab-off-'+getComputedStyle(document.body).backgroundColor"}
+expect-log Cra cdp Runtime.evaluate .*"value":"tab-off-rgba\(0, 0, 0, 0\)"
+
+# A Peek (a link's popup, whose page commits before its address, #869) gets the boost and its tab's space's theme.
+cra://debug?boostsOn=1
+expect-log boosts on: 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+until-log cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'peek-'+location.search+'-'+getComputedStyle(document.body).backgroundColor+'-runs-'+window.boostRuns+'-theme-'+getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-title').trim()"} Cra cdp Runtime.evaluate .*"value":"peek-\?n=peek-rgb\(1, 2, 3\)-runs-1-theme-#[0-9A-F]{8}"
+reject-log fault:

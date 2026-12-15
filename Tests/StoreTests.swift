@@ -144,6 +144,7 @@ enum StoreTests {
             { profileTabsSpaceBySpace() },
             { newDocumentApps() },
             { themePreview() },
+            { pageThemeAndCookieCSS() },
             { try arcSpacesWithoutAThemeShareOneDefault() },
             { try arcItemListedTwice() },
             { try arcLiveFolderImportsLive() },
@@ -3496,6 +3497,34 @@ enum StoreTests {
         expect(store.settings.newDocumentApps == ["Default": .googleDoc], "deleting a profile drops its New documents app (#375)")
         store.settings.setNewDocumentApp(nil, profileID: nil)
         store.deleteSpace(home)
+    }
+
+    // promise: #1739
+    /// What a page gets from its space, by tab or by space (a Little Window's "Open in" space): "Allow websites to get
+    /// your theme data" gives a themed space's palette, none to an incognito space or with the setting off; Block
+    /// Cookie Banners gives the banner rules only when it is on.
+    @MainActor
+    private static func pageThemeAndCookieCSS() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let id = store.focusedSpace.id
+        if var s = store.space(id) { s.theme = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "light"); store.updateSpace(s) }
+        let tab = store.createTab(url: "https://example.com/themed")
+        store.settings.shareThemeWithWebsites = true
+        let css = store.themeDataCSS(space: id, systemDark: false)
+        expect(css?.contains("--arc-palette-title: #") == true, "a themed space gives its pages its palette")
+        expect(store.themeDataCSS(item: tab.id, systemDark: false) == css, "a tab gets its space's, as a Little Window opening into it does")
+        expect(store.themeDataCSS(space: nil, systemDark: false) == nil, "no space, no theme data")
+        let incognito = store.addIncognitoWindow(frame: nil, profileID: nil).focusedSpaceID
+        expect(store.themeDataCSS(space: incognito, systemDark: false) == nil, "an incognito space gives none")
+        store.settings.shareThemeWithWebsites = false
+        expect(store.themeDataCSS(space: id, systemDark: false) == nil, "with the setting off, none")
+        store.settings.shareThemeWithWebsites = true
+        store.settings.blockCookieBanners = false
+        expect(store.cookieBannerCSS == nil && store.cookieBannerCSS(item: tab.id) == nil, "Block Cookie Banners off: no banner rules")
+        store.settings.blockCookieBanners = true
+        expect(store.cookieBannerCSS?.contains("#onetrust-banner-sdk") == true && store.cookieBannerCSS(item: tab.id) == store.cookieBannerCSS,
+               "on: the banner rules, for a tab and a Little Window alike")
+        store.settings.blockCookieBanners = false
     }
 
     // promise: #170

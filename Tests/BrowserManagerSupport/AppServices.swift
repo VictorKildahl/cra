@@ -53,13 +53,16 @@ struct TestItem {
 enum TestRoot { case today }
 @MainActor final class BlockLists {
     static let shared = BlockLists()
+    /// What the lists hide on a host, as a case sets it: the hiding stylesheet and the procedural selectors.
+    var styles: [String: String] = [:]
+    var procedurals: [String: [String]] = [:]
     func isPaused(url: String) -> Bool { false }
-    func style(for host: String) -> String { "" }
-    func procedural(for host: String) -> [String] { [] }
+    func style(for host: String) -> String { styles[host] ?? "" }
+    func procedural(for host: String) -> [String] { procedurals[host] ?? [] }
 }
-/// The filter lists' page scripts (#845): no procedural hiding in the harness.
+/// The filter lists' page scripts (#845): the selectors named, so a case can see which ran.
 @MainActor enum FilterPageScripts {
-    static func proceduralExpression(_ selectors: [String]) -> String? { nil }
+    static func proceduralExpression(_ selectors: [String]) -> String? { "cra-procedural:" + selectors.joined(separator: ",") }
 }
 
 /// CraCore's LinkTabPlacement as the manager names it: its slot is the stub store's, and its order for a page's new

@@ -264,6 +264,7 @@ extension LittleWindowController {
     func browser(_ browser: CraBrowser, didChangeURL url: String) {
         if browser === self.browser { finder.addressChanged() }
         if url.hasPrefix("data:text/html;base64,") { return }
+        pageStyle.addressChanged(to: url, in: browser, settings: pageStyleSettings)
         state.url = url == "about:blank" ? "" : url
         peekParent?.syncPeekAddress()
         // The card's blank page went somewhere by itself: show it.
@@ -296,12 +297,14 @@ extension LittleWindowController {
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
         if !committed {
             browser.mainDocumentStarted()
+            pageStyle.loadStarted()
             state.isLoading = browser.showsPageLoading
             peekParent?.syncPeekAddress()
         }
         if committed {
             browser.mainDocumentCommitted()
             if browser === self.browser { stripColor.committed() }
+            pageStyle.committed(browser, settings: pageStyleSettings)
         }
         if committed { AppLinkPrompt.pageLoaded(browser) }
         syncSlowResponse(browser)
