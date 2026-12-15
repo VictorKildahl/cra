@@ -6272,3 +6272,20 @@ available), opened in a Little Arc window and the field clicked with the real po
   from another device", with the popup's arrow at the click. Arc does not hide it. On Victor's Arc, 1Password takes the
   request over and shows its own bar instead, so that Arc shows no Chrome entry: the extension's doing, not Arc's.
   Cra: keeps Chrome's entry (docs/release-checklist.md, #1435).
+
+## Sidebar hover fades (Arc 1.177.0, 15 Dec 2026)
+
+Measured the rendered pixels of the sidebar on a 2x display at 120 Hz, with the pointer
+entering and leaving each control and crossing directly between Favorites. For the Library,
+the sample stays below the animated glyph so its glow doesn't enter the fill measurement.
+
+- The address field, its buttons, and unselected Favorites ease out on entry and exit.
+- Sidebar, Back, Forward, Reload, Library and plus have a slower start. The Library
+  glyph has its own motion above the fill.
+- A normal-width Space cell's fill and the inactive icon's ink fade together. Switching
+  Spaces by swiping is a separate interaction.
+- A separate timing check puts the hover transition at about 150 ms across these controls,
+  including the Space icons. The captures show how the easing differs between controls.
+- Cra uses Core Animation's presentation values when a hover reverses while still fading.
+  The address buttons give up their hit area on exit and finish fading in the old position.
+  Reduce Motion applies the new state immediately.

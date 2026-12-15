@@ -270,7 +270,9 @@ final class SidebarGlyphButton: NSView {
     /// Filled in place of `mark` while ⌥ turns a split pane's ✕ into Arc's separate button (#1539).
     private var separateMark: CAShapeLayer?
     private var tip: ArcTooltipAnchorView?
-    private var hovering = false { didSet { refresh() } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(hoverChanged: true) } } }
+    /// Header, address and dock controls fade their hover fill. Rows share this button for their accessories.
+    var fadesOnHover = false
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -415,7 +417,7 @@ final class SidebarGlyphButton: NSView {
 
     /// Arc 1.170 draws these glyphs at roughly 26% black while the app is in the background; with
     /// the app active its header glyphs darken to ~59% black, disabled ones stay at ~24%.
-    private func refresh() {
+    private func refresh(hoverChanged: Bool = false) {
         let tint: NSColor
         if colors.isDark {
             // Arc's row ✕ is a touch brighter than its other glyphs (white 0.6 over the hover fill, 1x).
@@ -429,7 +431,13 @@ final class SidebarGlyphButton: NSView {
         plusMark?.strokeColor = (self.tint ?? tint).cgColor
         mark?.strokeColor = (self.tint ?? tint).cgColor
         separateMark?.fillColor = (self.tint ?? tint).cgColor
-        layer?.backgroundColor = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
+        let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
+        if fadesOnHover {
+            let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
+            SidebarHoverFade.fill(fill, on: layer, fade: animate ? .button : nil)
+        } else {
+            layer?.backgroundColor = fill
+        }
     }
 
     override func layout() {
