@@ -3574,6 +3574,15 @@
 #1731  Packages/CraCore/Tests/CraCoreTests/DeveloperBarAddressTests.swift::glyphByURL  177b93703b57
 #1731  Tests/Scenarios/developer-bar-address.scenario  e807839e647f
 #1732  Packages/CraCore/Tests/CraCoreTests/TooltipGateTests.swift::noTipWhenAnotherWindowIsOverTheControlOrFocusWent  c161ee4959b0
+#1733  Packages/CraCore/Tests/CraCoreTests/DoubleArrowGlyphTests.swift::headsStandApart  292af1668ddf
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::ignoreCacheSpins  f5b49e0543d2
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::neverStopWhenIgnoringCacheOrInDeveloperMode  b4722f5b0eba
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::spinCurveMatchesTheCapture  1a7091758ce0
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::stopShowsOnlyAfterTheDelay  2eefd3ba75d7
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerFollowsTheLoad  3f39ceecddc4
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerSpinsForIgnoreCache  3ffcba0c155a
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshMenuChevronTests.swift::menuOpensAtTheClick  fbbb034ea787
+#1733  Tests/Scenarios/refresh-button-arc.scenario  8043e0fc5aab
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85

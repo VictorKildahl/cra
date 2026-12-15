@@ -49,6 +49,7 @@ final class SidebarView: NSView {
     var debugDevHeader: String { topBar.debugDevHeader }
     /// For scenarios (#1733): the header's ↻ turns so far.
     var debugRefreshSpins: [String] { topBar.debugRefreshSpins }
+    func debugChevronMenuPoint(click: NSPoint?) -> NSPoint? { topBar.debugChevronMenuPoint(click: click) }
     var debugTopMenus: (bar: [String], field: [String]) { topBar.debugMenus }
     var debugMoreRows: [String] { topBar.debugMoreRows }
     /// Opens the narrow header's ••• as a click does; false when the header isn't narrow (no •••).
@@ -778,6 +779,8 @@ final class SidebarTopBarView: NSView {
         return "width=\(Int(bounds.width)) boxes=\(boxes.joined(separator: " ")) chevronHover=\(hover)"
     }
     private(set) var debugRefreshSpins: [String] = []
+    /// Where the ⌄'s menu opens for a press at `click` (in the ⌄'s coordinates), nil without a ⌄ (#1733).
+    func debugChevronMenuPoint(click: NSPoint?) -> NSPoint? { (chevron as? DevMenuChevron)?.menuPoint(click: click) }
     private var lastReloadSymbol = ""
     private var reloadTracker = RefreshButton.Tracker()
     private var reloadRecheck: DispatchWorkItem?
@@ -1267,11 +1270,18 @@ private final class DevMenuChevron: NSView, PointerHovering {
 
     override func mouseDown(with event: NSEvent) {
         // The ⌄ is there only while the page's site is in Developer Mode. Reload or Refresh (Ignore Cache) picked here
-        // sticks to the site, as in Arc (#942).
+        // sticks to the site, as in Arc (#942). The menu opens where the pointer pressed, as Arc's does (#1733).
         menuOpen = true
         defer { menuOpen = false; recheckPointer() }
         ReloadMenu.make(actions, developerMode: true, ignoresCache: actions.refreshIgnoresCache(), choose: actions.setRefreshIgnoresCache)
-            .popUp(positioning: nil, at: NSPoint(x: 0, y: -4), in: self)
+            .popUp(positioning: nil, at: menuPoint(click: convert(event.locationInWindow, from: nil)), in: self)
+    }
+
+    /// The menu's top left in this view's coordinates for a press at `click` (nil: one from Accessibility, with no pointer).
+    func menuPoint(click: NSPoint?) -> NSPoint {
+        let h = Double(bounds.height)
+        let at = RefreshMenuChevron.menuOrigin(click: click.map { (Double($0.x), isFlipped ? Double($0.y) : h - Double($0.y)) }, height: h)
+        return NSPoint(x: at.x, y: isFlipped ? at.y : h - at.y)
     }
 }
 
