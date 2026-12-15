@@ -70,4 +70,24 @@ struct MobileSideRailTests {
         // On its side the closed Duo keeps its bar and the camera's side.
         #expect(MobileSideInsets.pageScroll(size: CGSize(width: 678, height: 466), safeLeft: 0, safeRight: 84) == (0, 84))
     }
+
+    /// With a rail the Duo's column (no top safe area) stands on it, so the clock's ink is the rail's: dark on a light
+    /// rail (a light page's bottom, whatever its header), light on a dark or incognito one. Over the home or the tab row
+    /// there is no page beside the rail, and where the time stands over the page's top (a top safe area) the page's
+    /// band decides: the app's own rule.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1682")) func theStatusTextTakesTheRailsInk() {
+        #expect(MobileSideRail.lightStatusText(safeTop: 0, overPage: true, pageIsLight: true, incognito: false) == false)
+        #expect(MobileSideRail.lightStatusText(safeTop: 0, overPage: true, pageIsLight: false, incognito: false) == true)
+        #expect(MobileSideRail.lightStatusText(safeTop: 0, overPage: true, pageIsLight: true, incognito: true) == true)
+        #expect(MobileSideRail.lightStatusText(safeTop: 0, overPage: false, pageIsLight: true, incognito: false) == nil)
+        #expect(MobileSideRail.lightStatusText(safeTop: 62, overPage: true, pageIsLight: true, incognito: false) == nil)
+    }
+
+    /// The rail stands on the page's colour where the bar would read it, not on what lies behind the page: beside a dark
+    /// box on a white body it is the box's dark, as the bar over that page is.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1682")) func theRailStandsOnThePagesColour() {
+        #expect(MobileSideRail.baseFill(underBar: "#212529", darkMode: false) == "#212529")
+        #expect(MobileSideRail.baseFill(underBar: nil, darkMode: false) == "#FFFFFF")
+        #expect(MobileSideRail.baseFill(underBar: nil, darkMode: true) == "#000000")
+    }
 }

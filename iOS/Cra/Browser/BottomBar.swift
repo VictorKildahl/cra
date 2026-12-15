@@ -242,8 +242,17 @@ final class BottomBar: UIView {
         }
     }
 
+    /// Under the rail's material (#1682): the page's colour, as the bar has the page under it (`MobileSideRail.baseFill`).
+    private let railBase = UIView()
+    var railBaseColour: UIColor? {
+        didSet { railBase.backgroundColor = railBaseColour }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
+        railBase.isUserInteractionEnabled = false
+        railBase.isHidden = true
+        addSubview(railBase)
         addSubview(blur)
         // The material rounds its top corners as the drawer rises; the strip along the bottom
         // stays square, as the bar always has.
@@ -439,6 +448,7 @@ final class BottomBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        railBase.isHidden = railFrames == nil
         if let railFrames { return layOutRail(railFrames) }
         // The bar's material and colour reach as far up as the new tab drawer has. The strip at
         // the screen's bottom stays where it was; only the top edge moves.
@@ -480,6 +490,7 @@ final class BottomBar: UIView {
     /// The rail: its material the whole of it, square, nothing rising out of it (what grows from the bar elsewhere
     /// comes in as a sheet of its own), its hairline down the page's side, and the buttons where `MobileSideRail` says.
     private func layOutRail(_ frames: MobileSideRail.Frames) {
+        railBase.frame = bounds
         for surface in [blur, drawerEdge] as [UIView] {
             surface.frame = bounds
             surface.layer.cornerRadius = 0

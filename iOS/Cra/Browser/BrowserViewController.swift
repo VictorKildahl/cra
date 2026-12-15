@@ -622,6 +622,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     override var preferredStatusBarStyle: UIStatusBarStyle {
         // The new tab drawer over the pushed-back page takes white status bar text while it is up;
         // over the home screen there is no page to push back, so the text stays the app's own (#1189).
+        // On the Duo with a rail the time stands on the rail, not the page's top: the rail's ink (#1682).
+        if sideRail != nil, summaryHost == nil,
+           let light = MobileSideRail.lightStatusText(safeTop: view.safeAreaInsets.top,
+                                                      overPage: shownPage != nil && switcher == nil && !isSearching,
+                                                      pageIsLight: bar.pageIsLight, incognito: bar.isIncognito) {
+            return light ? .lightContent : .darkContent
+        }
         let fill: String?
         if let loading = browseLoading, loading.tabID == shownPage?.tabID, !statusBand.isHidden {
             fill = statusBandFill
@@ -727,8 +734,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             setNeedsStatusBarAppearanceUpdate()
         }
         // The bar's white overlay follows the page colour while Browse for Me paints the status band.
+        let railWasLight = bar.pageIsLight
         bar.pageIsLight = MobileBottomBar.pageIsLight(statusBarFill: shownFill(\.shownUnderBar),
                                                       darkMode: traitCollection.userInterfaceStyle == .dark)
+        // With a rail the time takes the rail's ink, which this just decided, and the rail stands on the page's colour
+        // (#1682).
+        if sideRail != nil {
+            if bar.pageIsLight != railWasLight { setNeedsStatusBarAppearanceUpdate() }
+            let base = MobileSideRail.baseFill(underBar: shownFill(\.shownUnderBar),
+                                               darkMode: traitCollection.userInterfaceStyle == .dark)
+            bar.railBaseColour = Palette.color(hex: base)
+        }
         applyDrawerChrome()
     }
 

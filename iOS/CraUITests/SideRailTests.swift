@@ -6,6 +6,9 @@ import XCTest
 /// (the Duo's own runtime is a download of its own, docs/ios.md).
 final class SideRailTests: BrowserTestCase {
     private static let column: CGFloat = 84
+    private static var isDuo: Bool { ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone19,4" }
+    /// The closed Duo's column: its own on the Duo, else the fake one.
+    private static var columnArguments: [String] { isDuo ? [] : ["-CraFakeSideColumn", "\(Int(column))"] }
 
     private static func page(_ title: String) -> String {
         "data:text/html,<meta/name=viewport/content=width=device-width><title>\(title)</title>"
@@ -17,7 +20,7 @@ final class SideRailTests: BrowserTestCase {
     /// The page ends where the rail starts and runs the screen's whole height; the tabs button, the plus and the
     /// menu stand one above the other in the rail, and the page's own right-hand button is clear of the column.
     func testTheControlsStandInARailBesideTheColumn() {
-        launch(["-CraOpenURL", Self.page("Rail"), "-CraSearch", "NO", "-CraFakeSideColumn", "\(Int(Self.column))"])
+        launch(["-CraOpenURL", Self.page("Rail"), "-CraSearch", "NO"] + Self.columnArguments)
         waitForPage("Rail")
         let window = app.windows.firstMatch.frame
         let railLeft = window.maxX - Self.column
@@ -49,7 +52,7 @@ final class SideRailTests: BrowserTestCase {
     // promise: #1682
     /// Scrolling the page never takes the rail away: it costs the page none of its height.
     func testScrollingKeepsTheRail() {
-        launch(["-CraOpenURL", Self.page("Scroll"), "-CraSearch", "NO", "-CraFakeSideColumn", "\(Int(Self.column))"])
+        launch(["-CraOpenURL", Self.page("Scroll"), "-CraSearch", "NO"] + Self.columnArguments)
         waitForPage("Scroll")
         let menu = app.buttons["bar-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -60,5 +63,23 @@ final class SideRailTests: BrowserTestCase {
         XCTAssertEqual(menu.frame.minY, before.minY, accuracy: 0.5, "the rail did not move: \(menu.frame) vs \(before)")
         XCTAssertFalse(app.buttons["bar-reveal"].exists && app.buttons["bar-reveal"].isHittable, "no strip to bring a bar back")
         keep("rail after scrolling")
+    }
+    /// Not a promise: it skips off the Duo. The decision is locked by MobileSideRailTests.theStatusTextTakesTheRailsInk.
+    /// On the Duo the column's clock and signal stand on the rail, not on the page's top: a page with a black header over
+    /// a white body has a light rail beside it, so the time is dark, as the rail's buttons are. It was white for the
+    /// header, nearly invisible on the light grey rail (GitHub's black header). Needs the Duo's own column: an iPhone's
+    /// time stands over the page's band whatever its sides.
+    func testTheStatusTextTakesTheRailsInk() throws {
+        guard Self.isDuo else {
+            throw XCTSkip("needs the iPhone Duo's status column (docs/ios.md: CRA_IOS_SIM=\"Cra Duo\")")
+        }
+        let page = "data:text/html,<meta/name=viewport/content=width=device-width>"
+            + "<title>Header</title><body/style=margin:0;background:white><div/style=background:black;height:160px></div>"
+            + "<h1>Header</h1><div/style=height:3000px></div>"
+        launch(["-CraAppearance", "light", "-CraTraceNewTabDrawer", "YES", "-CraOpenURL", page, "-CraSearch", "NO"])
+        waitForPage("Header")
+        sleep(3)
+        waitForTrace("dark time on the light rail") { $0.contains("status dark") && $0.contains("bar page light") }
+        keep("time on the rail")
     }
 }

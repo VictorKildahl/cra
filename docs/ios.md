@@ -131,8 +131,10 @@ On the closed screen held upright and on the open screen, Cra's controls stand i
 area (84 pt closed, 69 pt open), the tabs button, the plus (on its end) and the menu stand one above the other at its
 bottom, and the page is laid out on the rest of the screen, its whole height, with no bar under it and none to collapse.
 The new tab drawer and the page menu come in as sheets of their own rather than growing out of a bar. The closed Duo on
-its side keeps the bottom bar (#1230). On a simulator without the Duo runtime, `-CraFakeSideColumn 84` adds the column
-as a right safe area (`left:84` for the left), which `SideRailTests` uses.
+its side keeps the bottom bar (#1230). The column's clock and signal stand on the rail, so they take the rail's ink
+(`MobileSideRail.lightStatusText`): dark on the light rail beside a light page even under a black header such as
+GitHub's. On a simulator without the Duo runtime, `-CraFakeSideColumn 84` adds the column as a right safe area
+(`left:84` for the left), which `SideRailTests` uses; its clock test needs the Duo itself.
 
 On the closed screen, the search field and the tab switcher’s cards stay left of the status column; the rule applies only to a portrait-shaped window with a side inset, so iPhones keep their layout.
 

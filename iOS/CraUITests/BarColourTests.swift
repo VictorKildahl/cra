@@ -14,7 +14,11 @@ final class BarColourTests: BrowserTestCase {
     private func slabColour() -> (r: Int, g: Int, b: Int) {
         let window = app.windows.firstMatch
         let tabs = app.buttons["bar-tabs"].frame, pill = app.buttons["bar-search"].frame
-        let point = CGPoint(x: (tabs.maxX + pill.minX) / 2 - window.frame.minX, y: tabs.midY - window.frame.minY)
+        // On the Duo's rail (#1682) the pill stands below the tab button: the slab between them is the gap above the pill.
+        let stacked = pill.minY > tabs.maxY
+        let point = stacked
+            ? CGPoint(x: tabs.midX - window.frame.minX, y: (tabs.maxY + pill.minY) / 2 - window.frame.minY)
+            : CGPoint(x: (tabs.maxX + pill.minX) / 2 - window.frame.minX, y: tabs.midY - window.frame.minY)
         // A sideways screen's screenshot keeps its pixels upright and only says how to turn them:
         // drawn again, they come the way the screen shows them.
         let taken = window.screenshot().image

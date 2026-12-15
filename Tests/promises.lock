@@ -3536,6 +3536,16 @@
 #1678  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::everySpaceOnAProfileShowsTheSameFavorites  338000370b86
 #1678  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::britishSpellingsFindTheirSettings  ce6f3b99062f
 #1678  Tests/Scenarios/settings-search-british.scenario  514f6ba31231
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::aRailedPageHasNoSideScrollRoom  f7cb74957137
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::everythingElseKeepsTheBottomBar  3e273c21626a
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::theButtonsStandInTheRail  aeb018f18c61
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::theClosedDuoUprightHasARailOnTheColumnSide  f0905e847db3
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::theOpenDuoHasARailOnTheColumnSide  6e208be49b6b
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::thePageHasTheRestOfTheWindow  6dffa82ebda3
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::theRailStandsOnThePagesColour  ac636d6283c4
+#1682  Packages/CraCore/Tests/CraCoreTests/MobileSideRailTests.swift::theStatusTextTakesTheRailsInk  989cf1e709b8
+#1682  iOS/CraUITests/SideRailTests.swift::testScrollingKeepsTheRail  87bcc78f6a47
+#1682  iOS/CraUITests/SideRailTests.swift::testTheControlsStandInARailBesideTheColumn  88695089eb3e
 #1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::choosingAPictureReplacesTheCopy  1c0b4af259b4
 #1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::choosingKeepsThePicture  1ea2dac7d54a
 #1684  Packages/CraCore/Tests/CraCoreTests/HomeBackgroundTests.swift::lookOnThePicture  22cb7fd61471

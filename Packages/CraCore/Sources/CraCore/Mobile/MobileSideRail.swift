@@ -69,4 +69,23 @@ public enum MobileSideRail {
         let tabs = centred(CGSize(width: side, height: side), top: pill.minY - buttonGap - side)
         return Frames(rail: railFrame, page: page, tabs: tabs, pill: pill, menu: menu)
     }
+
+    /// Whether the status column's clock and signal take light text. With a rail and no top safe area (the Duo: its
+    /// column is the status bar) they stand on the rail, not on the page's top (a black header over a white page has a
+    /// light rail beside it), so their ink is the rail's buttons': dark on a light rail, light on a dark or incognito one
+    /// (`MobileBottomBar.lightChrome`). nil where the time stands over the page's top (a top safe area), and over the
+    /// home or the tab row, where no page stands beside the rail: the app's own rule decides.
+    public static func lightStatusText(safeTop: CGFloat, overPage: Bool, pageIsLight: Bool, incognito: Bool) -> Bool? {
+        guard safeTop <= 0, overPage else { return nil }
+        return !MobileBottomBar.lightChrome(darkMode: false, pageIsLight: pageIsLight, incognito: incognito,
+                                            floats: false, overDrawer: false)
+    }
+
+    /// The colour under the rail's material, as hex. The bar's material blurs the page under it; the rail has no page
+    /// under it, only what lies behind the page (its own background, white under a dark site's box), which made the rail
+    /// grey beside a dark page. It stands on the colour the page shows where the bar would read it, so it looks as the
+    /// bar would over that page; with nothing read yet, the app's own background.
+    public static func baseFill(underBar: String?, darkMode: Bool) -> String {
+        underBar ?? (darkMode ? "#000000" : "#FFFFFF")
+    }
 }
