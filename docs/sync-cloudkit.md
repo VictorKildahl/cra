@@ -107,32 +107,57 @@ content.
 - **Older Cra** on another Mac keeps syncing through the Documents container. A Mac on CloudKit
   keeps writing there (when it can) until older Cras are gone.
 
+## How it is wired
+
+- **The route** (`CloudSyncRoute`, CraCore): with CloudKit, "Sync with iCloud" keeps its bundle in the mirror, with
+  iCloud Drive on or off. The location in `sync.json` stays `iCloud`, so the file's format doesn't change and an older
+  Cra reads it. With iCloud Drive on, each whole bundle is also copied into the Documents container (`copiesToDocuments`)
+  for the iPhone and older Cra, which read only there.
+- **The service** (`SettingsSyncService`, the CloudKit extension at its end): `useCloudKit(_:)` before `start()`;
+  `refreshCloudAccount()` at launch and on `CKAccountChanged` asks CloudKit about the account and turns the switch on
+  or off by `CloudSyncAvailability`. Turning the switch on runs a round first, so another Mac's bundle is in the mirror
+  before the service looks, and the question about it comes as with the Documents container.
+- **Rounds** run on the service's 30-second poll, after a look that left an unsent bundle in the mirror
+  (`hasUnsentBundle`), after Use That Sidebar or Replace It, and on a push. One at a time; a look waits for the round.
+  A round that downloaded is looked at right away (merged, applied or asked about); what that look writes goes up next.
+- **Push** (`CloudSync.registersForPush`): only with CloudKit and only in a build signed with `aps-environment`. Then
+  `NSApp.registerForRemoteNotifications()`, and `application(_:didReceiveRemoteNotification:)` runs a round. Without it
+  the poll does the job. The zone's subscription is made after the first round, once (`cloud-sync.json` `subscribed`),
+  and again after the zone was deleted.
+- **Settings ▸ Sync:** the same switch. Its line comes from `CloudSyncAvailability.switchDetail`: with CloudKit it says
+  iCloud Drive can be on or off, without an account it says what to do.
+- **`cra://debug?sync=`** adds `cloudKit=`, `round=` (what the last round did, or why it failed) and `copiesToDocuments=`.
+
 ## On the branch
 
 - `Packages/CraCore/Sources/CraCore/CloudSync.swift` and `Tests/CraCoreTests/CloudSyncTests.swift`:
   the rules above.
 - `Sources/Cra/Services/CloudSyncTransport.swift`: the protocol and the in-memory server.
-- `Sources/Cra/Services/CloudSyncMirror.swift`: the rounds.
+- `Sources/Cra/Services/CloudSyncMirror.swift`: the rounds, the subscription and the copy to the Documents container.
 - `Sources/Cra/Services/CloudKitSyncTransport.swift`: the real transport. **Off** unless
   `CRA_SYNC_CLOUDKIT=1`: `CKContainer` traps in a build signed without the CloudKit entitlement, so
   nothing makes one until then. It compiles without the entitlement.
-- `scripts/test-cloud-sync.sh` (`Tests/CloudSyncMirrorTests.swift`): two Macs through the in-memory
-  server, both changing, a save another Mac beat, half bundles, paged fetches, an expired token, a
-  deleted zone, a deleted easel, a damaged record.
+- `Sources/Cra/Services/SettingsSyncService.swift`, `Sources/Cra/App/AppDelegate.swift`,
+  `Sources/Cra/UI/Settings/SyncSection.swift`: the wiring above.
+- `scripts/test-cloud-sync.sh`: `Tests/CloudSyncMirrorTests.swift` (two Macs through the in-memory server, both
+  changing, a save another Mac beat, half bundles, paged fetches, an expired token, a deleted zone, a deleted easel, a
+  damaged record) and `Tests/CloudSyncServiceTests.swift` (the service on a manual clock: a Mac with iCloud Drive off
+  turns sync on, a second Mac is asked about its bundle and gets the Documents copy, changes go both ways by push and by
+  poll, a signed-out account saves nothing and resumes).
 - `scripts/build.sh` claims `icloud-services` CloudKit beside CloudDocuments when the profile allows
   it (the current Developer ID profile does: `icloud-services = *`), and `aps-environment` when the
   profile carries it.
 
 ## Left to do
 
-1. Wire the mirror into SettingsSyncService: a CloudKit location whose bundle folder is the mirror,
-   a round after each write and on each poll, the dual write to the Documents container, and the
-   account check on launch and on `CKAccountChanged`.
-2. Settings ▸ Sync: the switch from `CloudSyncAvailability`, and its lines.
-3. Push: register for remote notifications and run a round on one; the subscription is made once.
-4. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
-5. The iPhone reads the zone (the same rules are in CraCore), then the Documents dual write can go.
-6. Deploy the schema to Production (below) before the first release that turns it on.
+1. The Apple portal steps below (Victor), then a build with `CRA_SYNC_CLOUDKIT=1` against the Development environment.
+2. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
+3. An older Cra writing into the Documents container while a Mac on CloudKit copies its bundle there: the older Mac's
+   changes reach the other Macs only through a Mac still on the Documents container. Decide whether a Mac on CloudKit
+   also reads the Documents container until older Cras are gone, or whether the release notes say to update every Mac.
+4. The iPhone reads the zone (the same rules are in CraCore), then the Documents copy can go.
+5. Deploy the schema to Production (below) before the first release that turns it on, and drop `CRA_SYNC_CLOUDKIT`
+   for the entitlement check alone.
 
 ## Apple portal (Victor)
 

@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Settings' first tab ▸ Sync: iCloud keeps the sidebar, the settings, the shortcuts and the easels the
-/// same on the user's Macs (SettingsSyncService); a folder a provider syncs is the other way.
+/// same on the user's Macs (SettingsSyncService), through CloudKit records in a build that has them (#1670, with
+/// iCloud Drive on or off) or the iCloud Documents container; a folder a provider syncs is the other way.
 /// Off, the card is one switch and "Use a folder instead…"; on, the state and Stop Syncing.
 /// The same bundle backs Export… and Import… for people with one Mac.
 struct SyncSection: View {
@@ -34,8 +35,8 @@ struct SyncSection: View {
         SettingsFeatureCard {
             SettingsPlainRow(SettingsTab.syncSwitch,
                                detail: sync.iCloudAvailable
-                                   ? "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account."
-                                   : iCloudUnavailableReason,
+                                   ? (sync.cloudAvailability ?? .documents).switchDetail
+                                   : sync.cloudAvailability?.reason ?? iCloudUnavailableReason,
                                trailing: {
                 Toggle(SettingsTab.syncSwitch, isOn: Binding(get: { sync.location == .iCloud }, set: { on in on ? enableICloud() : sync.disable() }))
                     .settingsSwitch().labelsHidden()
