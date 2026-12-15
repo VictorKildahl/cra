@@ -411,6 +411,16 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
       done
     done
     $PB -c "Add :com.apple.developer.icloud-services array" -c "Add :com.apple.developer.icloud-services:0 string CloudDocuments" "$APP_ENTITLEMENTS"
+    # Sync through CloudKit records (#1670, docs/sync-cloudkit.md), which works with iCloud Drive off: the same container,
+    # claimed when the profile allows CloudKit ("*" or CloudKit listed). The code stays off unless CRA_SYNC_CLOUDKIT=1.
+    # A silent push wakes Cra when another Mac saves, once the App ID has Push Notifications and the profile carries it.
+    services="$($PB -c "Print :Entitlements:com.apple.developer.icloud-services" "$PROFILE" 2>/dev/null || true)"
+    if [ "$services" = "*" ] || grep -qx '[[:space:]]*CloudKit' <<<"$services"; then
+      $PB -c "Add :com.apple.developer.icloud-services:1 string CloudKit" "$APP_ENTITLEMENTS"
+    fi
+    if $PB -c "Print :Entitlements:com.apple.developer.aps-environment" "$PROFILE" >/dev/null 2>&1; then
+      $PB -c "Add :com.apple.developer.aps-environment string production" "$APP_ENTITLEMENTS"
+    fi
     # A Developer ID profile grants Development and Production; a distributed build uses
     # Production, as Xcode's Developer ID export claims it.
     if $PB -c "Print :Entitlements:com.apple.developer.icloud-container-environment" "$PROFILE" >/dev/null 2>&1; then
