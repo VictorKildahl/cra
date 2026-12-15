@@ -188,6 +188,13 @@ extension AppDelegate {
             CraLog.note("folder icon set \(pick): \(item?.folderIconPick?.pickerID ?? "none") replaces=\(item?.folderIconReplaces == true ? 1 : 0)")
             return true
         }
+        // folderMotion=<folder UUID>&row=<row UUID> toggles the folder and reads the two animations just queued.
+        if let folder = dict["folderMotion"].flatMap(UUID.init(uuidString:)),
+           let row = dict["row"].flatMap(UUID.init(uuidString:)) {
+            let motion = SpaceListView.debugFolderMotion(folder, rowID: row, ui: main.sidebarUI)
+            CraLog.note("folder motion \(dict["label"] ?? folder.uuidString): \(motion ?? "none")")
+            return true
+        }
         // folderGlyphs=<label>: "folder glyphs <label>: Food=replaced:emoji:🍕, Code=inside:folder:code, Notes=folder, …",
         // each folder header with a view in the shown list and its glyph as drawn (FolderRowView.debugGlyph).
         if let label = dict["folderGlyphs"] {
