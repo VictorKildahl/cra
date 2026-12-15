@@ -8030,6 +8030,9 @@ enum StoreTests {
         let store = SidebarStore(clock: clock)
         let space = store.orderedSpaces[0]
         let mine = store.createTab(url: "https://mac.example/", in: space.id, pinned: false, select: false)
+        // The Today it lands on: this Mac's tab and any tab an earlier test in this process left in the shared data
+        // folder, which a store made here loads. One left there failed `== [tab, mine]` with CI's message (14-15 Dec).
+        let today = store.children(of: space.todayContainerID).map(\.id)
         let sync = SettingsSyncService(store: store, clock: clock, device: "Studio", deviceID: "studio")
         expect(sync.enable(folder: folder) == .synced, "the Mac writes its bundle")
         let bundle = folder.appendingPathComponent(SettingsSync.folderName)
@@ -8041,7 +8044,8 @@ enum StoreTests {
 
         clock.advance(by: 10)
         sync.poll()
-        expect(store.children(of: space.todayContainerID).map(\.id) == [tab, mine.id], "the phone's tab is on top of Today")
+        expect(today.contains(mine.id) && store.children(of: space.todayContainerID).map(\.id) == [tab] + today,
+               "the phone's tab is on top of Today")
         expect(store.item(tab)?.tab?.url == "https://phone.example/a" && store.item(tab)?.tab?.savedTitle == "A", "with its page and title")
 
         let next = PhonePins.Request.update(tabID: tab, url: "https://phone.example/b", title: "B", fromURL: "https://phone.example/a",
@@ -8050,7 +8054,7 @@ enum StoreTests {
         clock.advance(by: 10)
         sync.poll()
         expect(store.item(tab)?.tab?.url == "https://phone.example/b" && store.item(tab)?.tab?.savedTitle == "B", "it follows the phone's page")
-        expect(store.children(of: space.todayContainerID).count == 2, "added once")
+        expect(store.children(of: space.todayContainerID).count == today.count + 1, "added once")
 
         store.updateTab(tab, url: "https://mac.example/elsewhere", title: "Elsewhere")
         let again = PhonePins.Request.update(tabID: tab, url: "https://phone.example/c", title: "C", fromURL: "https://phone.example/b",
