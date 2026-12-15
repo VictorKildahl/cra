@@ -359,7 +359,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 switch ExtensionTabWindow.place(offTheRecord: profile == nil, openerWindow: openerWindow.map { ($0.windowID, $0.isIncognito) },
                                                 incognitoWindows: incognito.map(\.windowID)) {
                 case .normal:
-                    opened = self.openExtensionPage(url, window: self.useNormalWindow().windowID, profile: profile, select: !background)
+                    let window = self.useNormalWindow()
+                    // From a container's tab (1Password's open-and-fill on it): the page opens in that container, a tab
+                    // of its own that loads it in the container's folder. Chrome's page, made in the space's profile with
+                    // its sign-ins, goes (TabContainerRule.forExtensionTab).
+                    let inUse = self.store.selectedTabID(window: window.windowID).map {
+                        (container: self.store.container(ofItem: $0)?.id, profile: self.store.profileDirectoryName(item: $0))
+                    }
+                    if let container = TabContainerRule.forExtensionTab(extensionProfile: profile, inUse: inUse, in: self.store.tabContainers) {
+                        let tab = self.store.createTab(url: url, select: !background, window: window.windowID, container: container)
+                        // An extension running in the container itself made the page in its folder: the tab keeps it, and
+                        // the extension its tab id (#292). One of the space's profile made it there: it goes, and the tab
+                        // loads the address in the container.
+                        if self.store.container(container)?.directoryName == profile {
+                            CraLog.note("extension tab in a container: stays in it")
+                            opened = (tab.id, window.windowID)
+                        } else {
+                            CraLog.note("extension tab from a container's tab: opens in the container")
+                            if !background {
+                                window.browsers.show(tab.id, focus: true)
+                                window.showWindow(nil)
+                            }
+                            return nil
+                        }
+                    } else {
+                        opened = self.openExtensionPage(url, window: window.windowID, profile: profile, select: !background)
+                    }
                 case .incognito(let id):
                     CraLog.note("extension tab off the record: its incognito window")
                     opened = (self.store.createTab(url: url, select: !background, window: id).id, id)

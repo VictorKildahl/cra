@@ -1,0 +1,32 @@
+# promise: #1535
+# A tab an extension opens from a container's tab stays in that container (Victor 15 Dec 2026). An unpacked extension
+# loads in every profile, the container's own folder too, and runs there on a container's tab; Cra found no space on that
+# folder and opened what it asked for as a tab of the space's profile, signed in as the space's accounts. The fixture's
+# toolbar button opens a page with chrome.tabs.create: that tab is in Work, without the space's cookie, and it is the tab
+# the extension got back (#292: the answer page says the returned tab loaded and is found).
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?rowContainer=boxed&row=n=boxed
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+cra://debug?extensionAction=${TABS_CREATE_EXTENSION_ID}
+expect-log extension tab in a container: stays in it
+wait 4
+cra://debug?rowContainer=opened&row=n=opened
+expect-log row container opened: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'opened at '+location.search+' cookie: ['+document.cookie+']'"}
+expect-log opened at \?n=.* cookie: \[\]
+expect-log opened at \?n=answer-loaded-true-get-found-created-1 cookie: \[\]
+cra://debug?removeExtension=${TABS_CREATE_EXTENSION_ID}
+wait 1
+reject-log fault:
