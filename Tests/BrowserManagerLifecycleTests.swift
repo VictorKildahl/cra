@@ -522,6 +522,23 @@ enum BrowserManagerLifecycleTests {
         manager.find("link", forward: true)
         manager.browser(browser, didChangeLoading: false, canGoBack: true, canGoForward: false)
         expect(observer.findPagesLoaded == [tab], "a search started after the load stopped one stands: the load's end searches nothing")
+        // A link's load starts before its navigation counts (Chromium turns loading as the request goes out and counts the
+        // navigation with the new address), and the page answers the search in between. The search stands until the
+        // address changes, and the new page is searched once it has loaded. The load's start alone made that answer end
+        // the search unmarked, so the bar never searched the new page (find-bar-new-page).
+        let request = manager.findState.request!
+        browser.setFrameLoading(true)
+        manager.browser(browser, didFindMatches: 3, activeMatch: 1, generation: request.id, quote: false, identifier: 9, finalUpdate: true)
+        expect(manager.findState.request == request && manager.findState.count == 3,
+               "the page's answer as a link's load starts still counts: the search is the bar's until the address changes")
+        manager.find("link", forward: true)
+        expect(manager.findState.request == request, "and the bar's next ⌘G goes on with the same search")
+        browser.navigationStarts += 1
+        browser.navigate(to: "https://example.test/linked")
+        expect(manager.findState.request == nil, "the new address ends the search")
+        browser.setFrameLoading(true)
+        browser.setFrameLoading(false)
+        expect(observer.findPagesLoaded == [tab, tab], "once the linked page has loaded, the window is told to search it again")
     }
 
     @MainActor

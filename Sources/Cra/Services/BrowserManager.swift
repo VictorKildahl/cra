@@ -2259,9 +2259,16 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         // Any frame's load, as WebContents::IsLoading() reads it; the history title's window ends with it too.
         if loading { runtimes[id]?.historyTitle.started() } else { runtimes[id]?.historyTitle.stopped() }
-        if loading {
-            runtimes[id]?.navigationRevision &+= 1
+        if loading, let rt = runtimes[id] {
+            let before = rt.navigationRevision
+            rt.navigationRevision &+= 1
             invalidateAskOnPageDocument(for: id)
+            // A load that left the bar's search above (a frame's, or a link's until its new address shows) leaves it the
+            // bar's: the page's answers still count, and the new address ends it and has the new page searched once it
+            // has loaded. Before, the new revision alone made the next answer end it unmarked, so the page wasn't searched.
+            if let owner = findOwner, owner.tabID == id, owner.navigationRevision == before {
+                findOwner = owner.at(navigationRevision: rt.navigationRevision)
+            }
         }
         HitchMonitor.mark(loading ? "load-start" : "load-end")
         if loading { Perf.begin(.pageLoad, id.uuidString) } else {

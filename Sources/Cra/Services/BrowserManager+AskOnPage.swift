@@ -12,6 +12,12 @@ struct AskOnPageContext: Equatable {
     let url: String
     let profilePath: String?
     let incognito: Bool
+
+    /// The same page, at the revision a load that leaves it the same page moved its tab to.
+    func at(navigationRevision: UInt) -> AskOnPageContext {
+        AskOnPageContext(tabID: tabID, spaceID: spaceID, runtime: runtime, navigationRevision: navigationRevision,
+                         focusRevision: focusRevision, url: url, profilePath: profilePath, incognito: incognito)
+    }
 }
 
 extension BrowserManager: AskOnPagePageSource {
