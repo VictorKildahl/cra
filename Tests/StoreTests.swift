@@ -48,6 +48,9 @@ enum StoreTests {
             { try diaIconsFromItsDatabase() },
             { try importBringsTypedAddresses() },
             { try zenAndFirefoxBringTypedAddresses() },
+            { try arcImportBringsCommandBarPicks() },
+            { try secondArcImportAddsNoPicks() },
+            { try arcImportWithoutRankingFile() },
             { try ardiaImport() },
             { try phiImport() },
             { try crestImport() },
@@ -660,6 +663,72 @@ enum StoreTests {
         }
         // The tests after this one share history.json.
         JSONStore<[HistoryEntry]>("history.json").saveNow([])
+    }
+
+    // promise: #1726
+    /// An Arc import brings Arc's ⌘T memory: what was picked for each text typed in Arc's bar, in both of the fixture's
+    /// profiles (StorableCommandBarAdditionalRanking.json), joins what Cra's bar learned, so "ma" leads to the mail page
+    /// as it did in Arc. A text Cra already learned keeps Cra's pick, and a search's results page stays behind.
+    @MainActor
+    private static func arcImportBringsCommandBarPicks() throws {
+        let plan = try ArcImporter.plan()
+        expect(Set(plan.commandBarPicks.map(\.query)) == ["ma", "cal", "blog", "news", "weather", "docs", "tr"],
+               "the plan has both Arc profiles' picks, from the fixture and not this Mac's Arc: \(plan.commandBarPicks.map(\.query))")
+        let store = AppComposition(clock: ManualScheduler()).store
+        // An earlier test's save can be in the data folder: this one counts from what its store loaded.
+        let before = store.ranking.queriesToSelected
+        store.recordQuerySelection(query: "News", url: "https://example.com/today/1")
+        store.apply(plan, includeArchive: false, includeSettings: false)
+        let arc = ["ma": "https://example.com/mail", "cal": "https://example.com/calendar", "blog": "https://example.com/blog",
+                   "docs": "https://example.com/docs", "tr": "https://example.com/tracker"]
+        let picks = store.ranking.queriesToSelected
+        expect(arc.allSatisfy { picks[$0.key] == $0.value }, "Arc's page picks and its tab picks, as their pages, are Cra's bar's: \(picks)")
+        expect(picks["news"] == "https://example.com/today/1", "a text Cra already learned keeps Cra's pick, not Arc's")
+        expect(picks["weather"] == nil, "a search's results page stays behind")
+        expect(picks.count == Set(before.keys).union(arc.keys).union(["news"]).count
+               && before.allSatisfy { $0.key == "news" || picks[$0.key] == $0.value }, "and nothing else changes")
+        store.flushSaves()
+        // Only what every store that applied the fixture has: an earlier test's store saves commandbar.json 0.4 s after
+        // its own import, and that save can land between this flush and the load (testing.md rule 7).
+        let reloaded = AppComposition(clock: ManualScheduler()).store.ranking.queriesToSelected
+        expect(arc.allSatisfy { reloaded[$0.key] == $0.value }, "commandbar.json has them, as Cra's own loader reads it")
+    }
+
+    // promise: #1726
+    /// Importing Arc again adds no ⌘T pick: every text it brings is there already.
+    @MainActor
+    private static func secondArcImportAddsNoPicks() throws {
+        let plan = try ArcImporter.plan()
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.apply(plan, includeArchive: false, includeSettings: false)
+        // Whatever an earlier test left in the data folder, each of the fixture's texts has a pick now.
+        let between = store.ranking.queriesToSelected
+        expect(["ma", "cal", "news", "docs", "blog", "tr"].allSatisfy { between[$0] != nil },
+               "after the first import Cra's bar has the fixture's six page and tab picks: \(between.keys.sorted())")
+        store.apply(plan, includeArchive: false, includeSettings: false)
+        expect(store.ranking.queriesToSelected == between, "the second brings none")
+        expect(store.adoptCommandBarPicks(plan.commandBarPicks) == 0, "and has nothing left to add")
+        store.flushSaves()
+    }
+
+    // promise: #1726
+    /// Without Arc's ranking file, or with a damaged one, the import goes on as before: its spaces come, no pick, no fault.
+    @MainActor
+    private static func arcImportWithoutRankingFile() throws {
+        let sidebar = try Data(contentsOf: ArcImporter.supportDir.appendingPathComponent("StorableSidebar.json"))
+        let file = try Data(contentsOf: ArcImporter.supportDir.appendingPathComponent("StorableCommandBarAdditionalRanking.json"))
+        let faults = CraLog.faultCount
+        for ranking in [nil, file.prefix(file.count / 2), Data("not json".utf8)] as [Data?] {
+            let plan = try ArcImporter.plan(sidebar: sidebar, archive: nil, ranking: ranking)
+            expect(plan.commandBarPicks.isEmpty && plan.spaces.map(\.title) == ["Home", "Work"],
+                   "the spaces come and no pick (\(ranking.map { "\($0.count) bytes" } ?? "no file"))")
+            let store = AppComposition(clock: ManualScheduler()).store
+            let before = store.ranking.queriesToSelected
+            let result = store.apply(plan, includeArchive: false, includeSettings: false)
+            expect(result.spaces == 2 && store.ranking.queriesToSelected == before, "the import applies and the bar's picks stay as they were")
+            store.flushSaves()
+        }
+        expect(CraLog.faultCount == faults, "and nothing is logged as a fault")
     }
 
     /// Dia's plan brings each tab's icon from its profiles' Favicons databases, here a copy of the

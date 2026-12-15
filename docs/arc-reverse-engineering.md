@@ -126,6 +126,17 @@ Legend: [O] observed in shipped artifact or data file, [I] inference, [U] unknow
   what the user picked, i.e. it learns), typeTravelUsage (frequency + last 15 executions), siteEngagementScore,
   fuzzySearchConfidence, hotWords match %, title/url match % and position, recency, importance, customTitlePrefix boost,
   veryRecentTabOrDocumentBoost, derankCurrentItemURL, dedupByTitleAndHostList (figma, notion, github, zoom...).
+- [O] StorableCommandBarAdditionalRanking.json on disk (Dec 2026, a real profile's file, field names and types only, no
+  values kept): `{"version": 1, "dataByProfile": [profile, data, …]}`, the profile `{"default": true}` or
+  `{"custom": {"_0": {"directoryBasename": "Profile 2", …}}}` (an object keyed by name reads too). A profile's data:
+  `queriesToSelectedArchetype`, typed text → `{"archetype": {"type", "associatedValues"}, "selectedAt"}` in seconds
+  since 2001; `recentlySwitchedToTabs`, `[tabID, {"maxSize", "elements": [seconds…]}, …]`; `typeTravelUsage`. The
+  picked row is `associatedValues.associatedValue0`: its `type` is a `chromiumArchetype`'s subtype, its address
+  `url` (else its own `associatedValues.url`, else `originalURL`), and a `tab` adds Arc's `tabID`;
+  `searchWhatYouTyped` holds only `associatedValues.search`. Cra: CraCore ImportedCommandBarPicks (#1726) brings the
+  `topDomain`, `chromiumHistory`, `chromiumNavigate*` and `tab` picks with a web address into commandbar.json's
+  queriesToSelected; searches, `recentlySwitchedToTabs` (Arc's tab ids) and `typeTravelUsage` (Arc's command keys)
+  stay behind.
 - [O] Type-travel triggers e.g. "Go to Sidebar Item 3" / "3. tab" / "3. item".
 - [U] Weights of the ranking model (a CoreML tensor, CommandBarRankingTensor) are not recoverable statically.
 - [O] Site Search (29 Oct, Little Arc driven by keys posted to its pid, 2x captures): Arc seeds 19 sites into

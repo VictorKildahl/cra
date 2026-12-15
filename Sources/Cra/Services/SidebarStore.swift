@@ -4327,10 +4327,22 @@ extension SidebarStore {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, !window().isIncognito else { return }
         ranking.queriesToSelected[q] = url
-        if ranking.queriesToSelected.count > 500 {
+        if ranking.queriesToSelected.count > ImportedCommandBarPicks.cap {
             if let k = ranking.queriesToSelected.keys.first { ranking.queriesToSelected[k] = nil }
         }
         rankingFile.save(ranking)
+    }
+
+    /// Picks an Arc import brought (ImportedCommandBarPicks, #1726), where Cra's own leave room, saved as the bar's own
+    /// are. How many came: none when Cra had a pick for every text already, and then nothing is saved.
+    func adoptCommandBarPicks(_ picks: [ImportedCommandBarPicks.Pick]) -> Int {
+        guard !picks.isEmpty else { return 0 }
+        let merged = ImportedCommandBarPicks.merging(picks, into: ranking)
+        guard merged != ranking else { return 0 }
+        let added = merged.queriesToSelected.count - ranking.queriesToSelected.count
+        ranking = merged
+        rankingFile.save(ranking)
+        return added
     }
 
     /// Chrome's Delete browsing data deleted history: the command bar forgets it too, and the
