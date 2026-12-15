@@ -53,4 +53,34 @@ struct TestScreenTests {
         #expect(f.size == CGSize(width: 1920, height: 1080))
         #expect(left.visibleFrame.contains(f))
     }
+
+    @Test func launchPresentationPreservesRelativeOrderWithoutFlashingInBackground() {
+        #expect(TestScreen.launchPresentation(windowCount: 0, background: false) == [])
+        #expect(TestScreen.launchPresentation(windowCount: 0, background: true) == [])
+        #expect(TestScreen.launchPresentation(windowCount: 1, background: false) == [
+            TestScreen.LaunchStep(index: 0, presentation: .front),
+        ])
+        #expect(TestScreen.launchPresentation(windowCount: 1, background: true) == [
+            TestScreen.LaunchStep(index: 0, presentation: .back),
+        ])
+        #expect(TestScreen.launchPresentation(windowCount: 3, background: false) == [
+            TestScreen.LaunchStep(index: 2, presentation: .front),
+            TestScreen.LaunchStep(index: 1, presentation: .front),
+            TestScreen.LaunchStep(index: 0, presentation: .front),
+        ])
+        #expect(TestScreen.launchPresentation(windowCount: 3, background: true) == [
+            TestScreen.LaunchStep(index: 0, presentation: .back),
+            TestScreen.LaunchStep(index: 1, presentation: .back),
+            TestScreen.LaunchStep(index: 2, presentation: .back),
+        ])
+    }
+
+    @Test func newWindowPresentationStacksBehindOtherAppsWhenInBackground() {
+        #expect(TestScreen.newWindowPresentation(background: false, existingFrontmostWindowNumber: nil) == .front)
+        #expect(TestScreen.newWindowPresentation(background: false, existingFrontmostWindowNumber: 42) == .front)
+        #expect(TestScreen.newWindowPresentation(background: true, existingFrontmostWindowNumber: nil) == .back)
+        #expect(TestScreen.newWindowPresentation(background: true, existingFrontmostWindowNumber: 0) == .back)
+        #expect(TestScreen.newWindowPresentation(background: true, existingFrontmostWindowNumber: -1) == .back)
+        #expect(TestScreen.newWindowPresentation(background: true, existingFrontmostWindowNumber: 42) == .above(42))
+    }
 }

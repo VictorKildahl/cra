@@ -733,6 +733,24 @@ extension MainWindowController {
         holdSidebarOpenIfEmpty()
     }
 
+    /// Shows the window according to `presentation` so `CRA_TEST_BACKGROUND=1` test copies order
+    /// straight behind other apps without flashing in front, while keeping the same visibility and
+    /// empty-sidebar hooks as `showWindow(_:)`.
+    func showWindow(_ presentation: TestScreen.WindowPresentation) {
+        switch presentation {
+        case .front:
+            showWindow(nil)
+        case .back:
+            app.browserWindowWillShow(self)
+            window?.orderBack(nil)
+            holdSidebarOpenIfEmpty()
+        case .above(let windowNumber):
+            app.browserWindowWillShow(self)
+            window?.order(.above, relativeTo: windowNumber)
+            holdSidebarOpenIfEmpty()
+        }
+    }
+
     /// GitHub #483: a window with no tab holds its hidden sidebar open (SidebarPresentation.heldOpen),
     /// whatever made it so: the sidebar button, the last tab closing, a space with nothing selected or a
     /// relaunch. It waits for the window to be on screen and for a space swipe to land; a tab ends it,

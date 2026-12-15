@@ -134,7 +134,9 @@ A scenario (`Tests/Scenarios/*.scenario`) is a list of `cra://` commands plus a 
 directives (`wait`, `repeat`, `budget`, `helpers`, `relaunch`, `expect-log`, `snapshot`, `seed`, `env`,
 `arg`, `extension`, `home`; the header of `scripts/scenario.sh` lists them). It runs `build/Cra.app` on a throwaway data
 folder, behind your windows (`CRA_TEST_BACKGROUND`), with the fixture pages served from
-127.0.0.1. Logs, hitch log and snapshots land in `build/scenarios/<name>/`. Adding a journey
+127.0.0.1. Wrap a run in `scripts/virtual-display.sh -- scripts/scenario.sh <name>` to keep
+background scenario windows on a temporary virtual display off your main screen. Logs, hitch log
+and snapshots land in `build/scenarios/<name>/`. Adding a journey
 is a text file; the invariants come for free.
 
 `web-features` runs the scenarios `Tests/web-features.tsv` names: every way a page reaches its browser (file

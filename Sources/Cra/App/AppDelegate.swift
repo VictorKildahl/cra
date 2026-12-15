@@ -250,8 +250,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             isOnboarding = true
             main.showImport(firstRun: true)
         } else {
-            // The window in use last comes up in front.
-            for w in mainWindows.reversed() { w.showWindow(nil) }
+            // The window in use last comes up in front; a background test copy orders straight to the back
+            // in front-to-back order so the first window stays above the rest without flashing over other apps.
+            for step in TestScreen.launchPresentation(windowCount: mainWindows.count, background: HitchMonitor.background) {
+                mainWindows[step.index].showWindow(step.presentation)
+            }
             for w in mainWindows { w.enterSavedFullScreen() }
             loadPinnedTabsAtLaunch()
             // As ⌘T: the command bar makes the new tab, Esc leaves the window empty.
@@ -280,10 +283,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.attributeHistoryProfiles()
         // A restart into an update while the user was away leaves the front app alone, and a Cra an agent's bridge
         // opened stays hidden (MCPAgentLaunch.activatesAtLaunch, #1570).
-        if HitchMonitor.background {
-            // Measured behind whatever is in front; still on screen, so pages keep drawing.
-            for w in mainWindows { w.window?.orderBack(nil) }
-        }
         if MCPAgentLaunch.activatesAtLaunch(environment: ProcessInfo.processInfo.environment, measured: HitchMonitor.background,
                                             autoUpdate: SoftwareUpdater.shared.launchedByAutoUpdate) {
             NSApp.activate(ignoringOtherApps: true)
@@ -1439,13 +1438,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @discardableResult
     private func showNewWindow(_ session: WindowSession, inFullScreen: Bool = false,
                                then: ((MainWindowController) -> Void)? = nil) -> MainWindowController {
+        let existingWindows = Set(mainWindows.compactMap(\.window))
+        let existingFrontmost = NSApp.orderedWindows.first(where: { existingWindows.contains($0) && $0.isVisible })?.windowNumber
+            ?? mainWindows.compactMap(\.window).first(where: \.isVisible)?.windowNumber
         let c = MainWindowController(app: self, session: session)
         mainWindows.append(c)
         store.activeWindowID = c.windowID
         if inFullScreen {
             c.showInFullScreen(then: then.map { then in { [weak c] in if let c { then(c) } } })
         } else {
-            c.showWindow(nil)
+            c.showWindow(TestScreen.newWindowPresentation(background: HitchMonitor.background,
+                                                          existingFrontmostWindowNumber: existingFrontmost))
         }
         // A background test instance (CRA_TEST_BACKGROUND) never comes to the front.
         if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
