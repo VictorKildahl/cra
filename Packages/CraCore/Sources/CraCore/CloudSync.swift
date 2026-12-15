@@ -26,6 +26,18 @@ public enum CloudSyncAvailability: Equatable, Sendable {
         return nil
     }
 
+    /// The line under "Sync with iCloud": what the switch does, or why it can't turn on.
+    public var switchDetail: String {
+        switch self {
+        case .cloudKit:
+            return "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account, with iCloud Drive on or off."
+        case .documents:
+            return "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account."
+        case .unavailable(let line):
+            return line
+        }
+    }
+
     /// `cloudKit`: this build syncs through CloudKit (signed with the CloudKit entitlement, and switched on). `account`:
     /// what CloudKit says of the iCloud account; ignored without `cloudKit`. `hasDriveIdentity`: macOS gives Cra an
     /// iCloud Drive identity (`ubiquityIdentityToken`), which a profile that turns iCloud Drive off takes away (#1670).
@@ -39,6 +51,36 @@ public enum CloudSyncAvailability: Equatable, Sendable {
         case .noAccount: return .unavailable("Sign in to iCloud in System Settings to sync this way.")
         case .restricted: return .unavailable("iCloud is restricted on this Mac, by its administrator or Screen Time.")
         case .temporarilyUnavailable, .couldNotDetermine: return .unavailable("iCloud can't be reached right now. Cra tries again by itself.")
+        }
+    }
+}
+
+/// Where "Sync with iCloud" keeps its bundle on this Mac. SettingsSyncService syncs with one folder; with CloudKit that is
+/// the mirror (CloudSyncMirror moves it to and from the zone), else the iCloud Documents container.
+public struct CloudSyncRoute: Equatable, Sendable {
+    public enum Folder: Equatable, Sendable {
+        /// `<data folder>/CloudSync/Cra`, kept in step with the zone.
+        case mirror
+        /// `<iCloud container>/Documents/Cra`, which iCloud Drive moves.
+        case documents
+    }
+
+    /// Nil: "Sync with iCloud" can't run here (the switch's line says why).
+    public var folder: Folder?
+    /// Copy each whole bundle from the mirror into the Documents container as well. The iPhone (SyncedSidebar) and an
+    /// older Cra on another Mac read only there, so a Mac on CloudKit keeps writing it while iCloud Drive lets it.
+    public var copiesToDocuments: Bool
+
+    public init(folder: Folder?, copiesToDocuments: Bool) {
+        self.folder = folder
+        self.copiesToDocuments = copiesToDocuments
+    }
+
+    public static func choose(_ availability: CloudSyncAvailability, hasDriveIdentity: Bool) -> CloudSyncRoute {
+        switch availability {
+        case .cloudKit: return CloudSyncRoute(folder: .mirror, copiesToDocuments: hasDriveIdentity)
+        case .documents: return CloudSyncRoute(folder: .documents, copiesToDocuments: false)
+        case .unavailable: return CloudSyncRoute(folder: nil, copiesToDocuments: false)
         }
     }
 }
@@ -184,6 +226,13 @@ public enum CloudSync {
                                      manifest: true)
     }
 
+    /// Whether Cra registers for remote notifications: a silent push from the zone's subscription runs a round as soon as
+    /// another Mac saves. Only with CloudKit, and only in a build signed with `aps-environment` (registering without it
+    /// fails); otherwise the service's 30-second poll runs the rounds.
+    public static func registersForPush(_ availability: CloudSyncAvailability, hasPushEntitlement: Bool) -> Bool {
+        availability == .cloudKit && hasPushEntitlement
+    }
+
     public enum Step: Equatable, Sendable { case download, upload, idle }
 
     /// What a sync round does, from the hashes of three manifests: the mirror's (`local`), the zone's (`remote`) and the
@@ -215,6 +264,8 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public var records: [String: Entry]
     /// The hash of the manifest last uploaded or downloaded.
     public var synced: String?
+    /// The zone's subscription (CloudSync.subscriptionID) is made: once, and again after the zone was deleted.
+    public var subscribed = false
 
     public init() { records = [:] }
 
@@ -223,6 +274,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         changeToken = try c.decodeIfPresent(Data.self, forKey: .changeToken)
         records = try c.decodeIfPresent([String: Entry].self, forKey: .records) ?? [:]
         synced = try c.decodeIfPresent(String.self, forKey: .synced)
+        subscribed = try c.decodeIfPresent(Bool.self, forKey: .subscribed) ?? false
     }
 
     /// The zone's bundle files, by path.
@@ -250,5 +302,6 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public mutating func forgetZone() {
         changeToken = nil
         records = [:]
+        subscribed = false
     }
 }

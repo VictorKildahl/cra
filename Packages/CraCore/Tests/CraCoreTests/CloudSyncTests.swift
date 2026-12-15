@@ -60,6 +60,50 @@ struct CloudSyncTests {
 
     // MARK: Record names
 
+    // MARK: Route: which folder "Sync with iCloud" keeps the bundle in
+
+    /// GitHub #1670: with CloudKit, the service keeps its bundle in the mirror folder whether iCloud Drive is on or off,
+    /// and copies each whole bundle into the Documents container only while iCloud Drive is on: the iPhone and older Cra
+    /// read only there.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func cloudKitKeepsTheBundleInTheMirrorAndCopiesItForTheIPhoneWhenItCan() {
+        #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: false) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
+        #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: true))
+    }
+
+    @Test func withoutCloudKitTheRouteIsTheDocumentsContainerOrNone() {
+        #expect(CloudSyncRoute.choose(.documents, hasDriveIdentity: true) == CloudSyncRoute(folder: .documents, copiesToDocuments: false))
+        #expect(CloudSyncRoute.choose(.unavailable("x"), hasDriveIdentity: true) == CloudSyncRoute(folder: nil, copiesToDocuments: false))
+    }
+
+    /// The line under "Sync with iCloud": with CloudKit it says iCloud Drive doesn't matter; without, today's line.
+    @Test func theSwitchSaysWhatItDoes() {
+        let cloudKit = CloudSyncAvailability.cloudKit.switchDetail
+        let documents = CloudSyncAvailability.documents.switchDetail
+        #expect(cloudKit.contains("iCloud Drive on or off"))
+        #expect(documents == "Your spaces, pinned tabs, favorites, easels, settings and shortcuts stay the same on every Mac signed in to this iCloud account.")
+        #expect(CloudSyncAvailability.unavailable("Sign in.").switchDetail == "Sign in.")
+    }
+
+    /// Push only wakes Cra for CloudKit, and only in a build signed with aps-environment: registering without it fails,
+    /// and the 30-second poll does the job then.
+    @Test func pushOnlyWithCloudKitAndTheEntitlement() {
+        #expect(CloudSync.registersForPush(.cloudKit, hasPushEntitlement: true))
+        #expect(!CloudSync.registersForPush(.cloudKit, hasPushEntitlement: false))
+        #expect(!CloudSync.registersForPush(.documents, hasPushEntitlement: true))
+        #expect(!CloudSync.registersForPush(.unavailable("x"), hasPushEntitlement: true))
+    }
+
+    /// The zone's subscription is made once, after the first round, and again when the zone was deleted.
+    @Test func theSubscriptionIsMadeOnceAndAgainForANewZone() {
+        var state = CloudSyncState()
+        #expect(!state.subscribed)
+        state.subscribed = true
+        #expect(state.subscribed)
+        state.forgetZone()
+        #expect(!state.subscribed, "a deleted zone takes its subscription with it")
+    }
+
     @Test func recordNamesAreStableAndCloudKitSafe() {
         let easel = "Easels/\(Self.easelID.uuidString)/Photo 1.png"
         let names = ["sidebar.json", "settings.json", "keybindings.json", "Easels/\(Self.easelID.uuidString).json", easel]
