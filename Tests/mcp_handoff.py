@@ -417,6 +417,11 @@ try:
           promoted_row["section"] == "today" and count_of("/promote") == promote_gets_before, (promoted_row, count_of("/promote")))
     check("promoted tab keeps JS marker", js(c2, promoted_row["id"], "window.__handoffMarker") == "promoted-live")
     check("promoted tab keeps form value", js(c2, promoted_row["id"], "document.getElementById('draft').value") == "keep-me")
+    # The promoted page is the user's now, not an agent's: the engine stops muting it (and refusing its permission
+    # prompts, cancelling its downloads, dropping its app links), as for any tab (-[CraBrowser handToUser]).
+    mute_log = command_and_wait("cra://debug?tabMute=promoted", "tab mute promoted:")
+    promoted_mute = next((row for row in mute_log.split("tab mute promoted: ", 1)[-1].split(", ") if "/promote" in row), "")
+    check("promoted tab is no longer muted as an agent page", "page=unmuted" in promoted_mute, mute_log)
     c1.close()
     time.sleep(0.3)
     check("promoted Today tab survives original client disconnect",

@@ -62,6 +62,10 @@ extension MCPServer {
         guard !keptSessionOwners.contains(owner) else {
             completion(MCPProtocol.content(MCPHandoffError.shortLivedSessionUnsupported.localizedDescription, failed: true)); return
         }
+        // CEF draws an agent page windowless for good: a window couldn't show it (CRA_ENGINE=cef builds only).
+        guard EngineFramework.isChromiumEngine else {
+            completion(MCPProtocol.content("Handoff needs Cra's Chromium engine; this build runs on CEF.", failed: true)); return
+        }
         guard allowsTab(id, owner: owner, app: app), let agent = agentTabs[id], agent.owner == owner,
               agent.browser.isCreated, !agent.browser.isClosed else {
             completion(MCPProtocol.content("Tab is not an active background page owned by this connection.", failed: true)); return
@@ -128,7 +132,7 @@ extension MCPServer {
         handoffs.userPromote(tabID: id)
         clearHandoffCard(id)
         transfers.removeValue(forKey: id)?.close()
-        agentTabs.removeValue(forKey: id)
+        if let tab = agentTabs.removeValue(forKey: id) { MCPPage.removeBlocker(for: tab.browser) }
         pages.removeValue(forKey: id)?.detach()
         pointerPositions.removeValue(forKey: id)
         showWorking()

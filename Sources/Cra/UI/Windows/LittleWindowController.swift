@@ -952,6 +952,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     func movePage(_ page: CraBrowser, to tab: UUID, in destination: MainWindowController) {
         promoted = true
         endDevTools(of: page)
+        // An agent's page handed over and taken with ⌘O is the user's tab now: Chromium stops muting it, and its
+        // downloads, permission prompts and app links are the user's (#1709). The agent let go of it first (onPromote).
+        page.handToUser()
         browser = nil
         let fullscreen = pageFullscreen
         destination.browsers.adopt(page, for: tab)
