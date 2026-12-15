@@ -22,6 +22,11 @@ final class BottomBar: UIView {
     var sides: (left: CGFloat, right: CGFloat) = (0, 0) {
         didSet { if sides != oldValue { setNeedsLayout() } }
     }
+    /// On the iPhone Duo the bar is a rail beside the status column (`MobileSideRail`, #1682): these are its frames in
+    /// its superview, the rail's own being this view's. The buttons stand upright in it, the pill on its end.
+    var railFrames: MobileSideRail.Frames? {
+        didSet { if railFrames != oldValue { setNeedsLayout() } }
+    }
     var mode: Mode = .page { didSet { if mode != oldValue { applyMode() } } }
     /// Over the empty home screen's dots: no slab, the buttons float as they do over the tab row.
     var overBackdrop = false {
@@ -434,6 +439,7 @@ final class BottomBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let railFrames { return layOutRail(railFrames) }
         // The bar's material and colour reach as far up as the new tab drawer has. The strip at
         // the screen's bottom stays where it was; only the top edge moves.
         let rise = max(0, drawerRise)
@@ -468,6 +474,33 @@ final class BottomBar: UIView {
         // new tab pill is drawn by the sheet at the same edge, so the three stay in line.
         [tabsButton, menuButton, spacesButton, settingsButton].forEach { $0.center.y -= rise }
         menuRing.frame = frames.menu.insetBy(dx: -4, dy: -4).offsetBy(dx: 0, dy: -rise)
+        menuRing.layer.cornerRadius = menuRing.bounds.width / 2
+    }
+
+    /// The rail: its material the whole of it, square, nothing rising out of it (what grows from the bar elsewhere
+    /// comes in as a sheet of its own), its hairline down the page's side, and the buttons where `MobileSideRail` says.
+    private func layOutRail(_ frames: MobileSideRail.Frames) {
+        for surface in [blur, drawerEdge] as [UIView] {
+            surface.frame = bounds
+            surface.layer.cornerRadius = 0
+        }
+        let hairlineWidth = 1 / UIScreen.main.scale
+        hairline.frame = CGRect(x: frames.rail.minX < frames.page.minX ? bounds.width - hairlineWidth : 0, y: 0,
+                                width: hairlineWidth, height: bounds.height)
+        let origin = frame.origin
+        func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }
+        let tabs = local(frames.tabs), pill = local(frames.pill), menu = local(frames.menu)
+        let buttons = [tabsButton, menuButton, spacesButton, settingsButton]
+        let transforms = buttons.map(\.transform)
+        buttons.forEach { $0.transform = .identity }
+        tabsButton.frame = tabs.insetBy(dx: -6, dy: -6)
+        self.pill.bounds = CGRect(origin: .zero, size: pill.size)
+        self.pill.center = CGPoint(x: pill.midX, y: pill.midY)
+        menuButton.frame = menu
+        spacesButton.frame = tabs.insetBy(dx: 0.75, dy: 0.75)
+        settingsButton.frame = menu.insetBy(dx: 0.75, dy: 0.75)
+        zip(buttons, transforms).forEach { $0.transform = $1 }
+        menuRing.frame = menu.insetBy(dx: -4, dy: -4)
         menuRing.layer.cornerRadius = menuRing.bounds.width / 2
     }
 
@@ -530,7 +563,8 @@ final class BarButton: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
+        // A capsule either way: the rail's pill stands on its end (#1682).
+        layer.cornerRadius = min(bounds.width, bounds.height) / 2
         glyph.frame = bounds.offsetBy(dx: 0, dy: -glyphRise)
     }
 

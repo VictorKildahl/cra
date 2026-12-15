@@ -160,9 +160,26 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// along the home indicator is left on screen. Dragged, this is the page's bottom edge. It
     /// keeps to the display's pixel grid, so a step too small to show moves nothing.
     private func barTopEdge(progress: CGFloat) -> CGFloat {
-        MobileBottomBar.top(in: view.bounds.size, safeBottom: view.safeAreaInsets.bottom, progress: progress,
+        // With a rail no bar lies under the page: it has the screen down to its edge.
+        if sideRail != nil { return view.bounds.height }
+        return MobileBottomBar.top(in: view.bounds.size, safeBottom: view.safeAreaInsets.bottom, progress: progress,
                             scale: view.traitCollection.displayScale)
     }
+
+    /// The iPhone Duo's rail (`MobileSideRail`, #1682): Cra's controls beside the status column, which iOS reports as
+    /// a safe area down one side, and the page on the rest of the screen. None elsewhere: the bar is at the bottom.
+    var sideRail: MobileSideRail.Rail? {
+        MobileSideRail.rail(size: view.bounds.size, safeLeft: view.safeAreaInsets.left, safeRight: view.safeAreaInsets.right)
+    }
+
+    /// Where the rail and the page go, with a rail.
+    var sideRailFrames: MobileSideRail.Frames? {
+        sideRail.map { MobileSideRail.frames(in: view.bounds.size, rail: $0, safeBottom: view.safeAreaInsets.bottom) }
+    }
+
+    /// The edge what grows out of the bar rises from (the new tab drawer, the page menu, a toast or tip above it): the
+    /// bar's top, or with a rail the screen's bottom edge, where those come in as sheets of their own.
+    var barEdgeY: CGFloat { sideRail == nil ? bar.frame.minY : view.bounds.height }
 
     /// The page's view height: the shape a tab's picture is taken in, and what a card that opens
     /// becomes. With the page running under the bar it is the screen's edge, not the bar's top,
@@ -198,7 +215,9 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         let band = MobileStatusBand.height(safeTop: view.safeAreaInsets.top,
                                            incognito: incognito ?? shownPage?.isIncognito ?? false)
         let bottom = Self.pageRunsUnderBar && underBar ? view.bounds.height : barTopEdge(progress: barProgress)
-        return CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, bottom - band))
+        // With a rail the page keeps to its side of it.
+        let across = sideRailFrames?.page ?? view.bounds
+        return CGRect(x: across.minX, y: top, width: across.width, height: max(0, bottom - band))
     }
 
     /// Whether `page`'s view runs on under the bar now (`MobileBarCollapse.pageRunsUnder`): on
@@ -213,7 +232,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// the same pixel grid) to the screen's edge, so the page's visible bottom is exactly the
     /// bar's top. None when the view itself ends at the bar's top (`runsUnderBar`).
     private func barOverlap(_ page: WebPage) -> CGFloat {
-        guard runsUnderBar(page) else { return 0 }
+        guard runsUnderBar(page), sideRail == nil else { return 0 }
         return MobileBottomBar.covered(in: view.bounds.size, safeBottom: view.safeAreaInsets.bottom,
                                        progress: barCollapse.progress, scale: view.traitCollection.displayScale)
     }
@@ -301,7 +320,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// The tab's visible area: under the iOS status bar and above the app's bottom bar, open.
     var tabArea: CGRect {
         let top = view.safeAreaInsets.top
-        return CGRect(x: 0, y: top, width: view.bounds.width, height: max(0, barTopEdge(progress: 0) - top))
+        let across = sideRailFrames?.page ?? view.bounds
+        return CGRect(x: across.minX, y: top, width: across.width, height: max(0, barTopEdge(progress: 0) - top))
     }
 
     var tabArchivedBySwipe: UUID?
@@ -394,6 +414,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        // For UI tests and pictures on a simulator with no iPhone Duo runtime: `-CraFakeSideColumn 84` adds a right safe
+        // area as wide as the closed Duo's status column (`left:84` for the left side), so its rail shows (#1682).
+        if let column = LaunchOptions.value("CraFakeSideColumn") {
+            let left = column.hasPrefix("left:")
+            let width = CGFloat(Double(left ? String(column.dropFirst(5)) : column) ?? 0)
+            additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: left ? width : 0, bottom: 0, right: left ? 0 : width)
+        }
         view.addSubview(backdrop)
         view.addSubview(dotField)
         view.addSubview(logo)
@@ -784,7 +811,10 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // area's line, and the finger's drag decides where, not the page's scroll. The keyboard
         // covers the bar; it steps out of the way, and the page keeps its frame.
         let barY = keyboardHeight > safeBottom && !isSearching ? bounds.height : barTopEdge(progress: barCollapse.progress)
-        bar.frame = CGRect(x: 0, y: barY, width: bounds.width, height: MobileBottomBar.height + safeBottom)
+        // With a rail the bar is the rail: beside the page, the screen's height, and it stays for the keyboard.
+        let railFrames = sideRailFrames
+        bar.railFrames = railFrames
+        bar.frame = railFrames?.rail ?? CGRect(x: 0, y: barY, width: bounds.width, height: MobileBottomBar.height + safeBottom)
         placeLoadingLine()
         traceViewport()
         // Its controls fade out as it slides away, and are live only while it is all there.
@@ -802,15 +832,17 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// and is narrowed by a transform, so its own growth and fade carry on as the drawer rounds.
     private func placeLoadingLine() {
         let bounds = view.bounds
-        let barEdge = bar.frame.minY - bar.drawerRise
+        let barEdge = barEdgeY - (sideRail == nil ? bar.drawerRise : 0)
         // The address sheet draws its own surface over the bar, rounding in as it opens.
         let sheetShows = !sheet.isHidden && sheet.drawsSurface && sheet.frame.minY < barEdge
         let top = sheetShows ? sheet.frame.minY : barEdge
         let radius = sheetShows ? MobileSearchSheet.cornerRadius * min(1, max(0, sheet.openness))
             : MobileNewTabDrawer.cornerRadius(openness: bar.drawerOpenness)
-        let span = MobileLoadingBar.span(width: bounds.width, cornerRadius: radius)
+        // With a rail it runs along the page's bottom edge, beside the rail.
+        let across = sideRailFrames?.page ?? bounds
+        let span = MobileLoadingBar.span(width: across.width, cornerRadius: radius)
         loadingLine.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: LoadingLineView.height)
-        loadingLine.center = CGPoint(x: span.x + span.width / 2, y: top)
+        loadingLine.center = CGPoint(x: across.minX + span.x + span.width / 2, y: top)
         loadingLine.transform = CGAffineTransform(scaleX: max(0.001, span.width / max(1, bounds.width)), y: 1)
         // Only over a page with its bar.
         loadingLine.isHidden = shownPage == nil || switcher != nil || bar.mode == .tabs
@@ -840,7 +872,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         guard viewportTraceView.superview != nil, let page = shownPage, pageFollowsChrome,
               keyboardHeight <= view.safeAreaInsets.bottom else { return }
         if #available(iOS 26.0, *) {
-            viewportMismatch = max(viewportMismatch, abs(visibleBottom(of: page) - bar.frame.minY))
+            viewportMismatch = max(viewportMismatch, abs(visibleBottom(of: page) - barEdgeY))
             viewportTraceView.accessibilityValue = "changes \(viewportChanges) apart \(Int(viewportMismatch.rounded(.up)))"
                 + " range \(Int(page.webView.maximumViewportInset.bottom))"
         }
@@ -861,7 +893,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // the first frame aim for where the drawer opens with the keyboard.
         let keyboard = max(keyboardHeight, safeBottom)
         let expectedKeyboard = max(keyboardHeight, lastKeyboardHeight, safeBottom)
-        let closedTop = frames.bar.minY
+        // With a rail the search sheet rises from the screen's edge, as no bar lies under the page.
+        let closedTop = sideRail == nil ? frames.bar.minY : bounds.height
         let currentTop = isSearching
             ? MobileSearchSheet.openingTop(screenHeight: bounds.height, keyboardHeight: keyboard,
                                            safeTop: safeTop, heldAt: pulledSheetHold?.top)
@@ -943,7 +976,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         if emptyHome.barShowsTabRow { bar.mode = .tabs } else if switcher == nil { bar.mode = .page }
         // On the empty home the bar has no slab: its buttons float on the dots.
         bar.overBackdrop = emptyHome.barFloats
-        searchHint.place(centerX: bounds.midX, pillTop: frames.pill.minY + bar.frame.minY - frames.bar.minY)
+        searchHint.place(centerX: bounds.midX, pillTop: frames.pill.minY + barEdgeY - frames.bar.minY)
         // Pulled out of the pill (#623), the sheet's top follows the finger and its field grows
         // from the pill on the way up.
         let pulled = pull.map { MobileSwipe.searchPullProgress(dragUp: $0) }
@@ -951,14 +984,15 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         placeCoachMark()
 
         sheet.rowsInView = MobileSearchSheet.rowsInView(screenHeight: bounds.height, keyboardHeight: keyboard, safeTop: safeTop)
-        let top = isSearching ? currentTop : bar.frame.minY - max(0, pull ?? 0)
+        let top = isSearching ? currentTop : barEdgeY - max(0, pull ?? 0)
         sheet.frame = CGRect(x: 0, y: top, width: bounds.width, height: max(MobileSearchSheet.height(rows: sheet.rowsInView) + keyboard, bounds.height - top))
-        sheet.collapsedFieldFrame = bar.pillFrame
+        // With a rail the field grows out of the upright pill, wherever it stands beside the sheet.
+        sheet.collapsedFieldFrame = sideRail == nil ? bar.pillFrame : bar.convert(bar.pillFrame, to: sheet)
         sheet.openness = isSearching ? pulledSheetHold?.openness ?? 1 : pulled ?? 0
         // Grown out of the pill, the bar itself carries the drawer: its material and colour reach
         // the drawer's top edge, and its tabs, menu and plus ride that edge.
         // The page menu, grown out of the bar the same way, keeps where it has the bar.
-        bar.drawerRise = drawer.growsFromBar ? max(0, bar.frame.minY - sheet.frame.minY) : menuCarry?.rise ?? 0
+        bar.drawerRise = drawer.growsFromBar ? max(0, barEdgeY - sheet.frame.minY) : menuCarry?.rise ?? 0
         // Square at the bar, the sheet's radius only once the drawer is fully open.
         bar.drawerOpenness = drawer.growsFromBar ? drawerProgress : menuCarry?.openness ?? 0
         let fieldOpenness = drawer.fieldOpenness(isSearching: isSearching, pulled: pulled)
@@ -1261,7 +1295,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         // A search from + (or a launch that types) grows out of the bar; the page menu's address
         // editor takes the menu's place and keeps the sheet's own surface.
         if searching {
-            drawer.growsFromBar = !editingAddress && replacingTop == nil
+            // With a rail there is no bar under the page to grow out of: the sheet draws its own surface (#1682).
+            drawer.growsFromBar = !editingAddress && replacingTop == nil && sideRail == nil
             if !drawer.growsFromBar {
                 drawer.showsMaterial = false
                 applyDrawerChrome()
@@ -2391,7 +2426,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
             tap?()
         }, for: .touchUpInside)
         let width = min(view.bounds.width - 40, 320)
-        toast.frame = CGRect(x: (view.bounds.width - width) / 2, y: bar.frame.minY - 54, width: width, height: 42)
+        let across = sideRailFrames?.page ?? view.bounds
+        toast.frame = CGRect(x: across.midX - width / 2, y: barEdgeY - 54, width: width, height: 42)
         toast.alpha = 0
         view.addSubview(toast)
         UIView.animate(withDuration: 0.25) { toast.alpha = 1 }
@@ -2433,9 +2469,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
         }
         // It grows out of the bar as the new tab drawer does, the bar's material carrying it (asked for on 30 Nov
         // 2026; Arc Search's rises from the screen's edge over the bar).
-        host.growsFromBarTop = { [weak self] in self?.bar.frame.minY ?? 0 }
-        // Its address capsule grows out of the plus, which waits hidden under it, and folds back into it.
-        bar.pillVisibility = 0
+        // With a rail there is no bar under the page: a sheet of its own, rising from the screen's edge (#1682).
+        if sideRail == nil { host.growsFromBarTop = { [weak self] in self?.bar.frame.minY ?? 0 } }
+        // Its address capsule grows out of the plus, which waits hidden under it, and folds back into it. The rail's
+        // plus stays: the menu does not grow out of it.
+        if sideRail == nil { bar.pillVisibility = 0 }
         host.carry = { [weak self] top, openness, held in self?.carryMenu(top: top, openness: openness, held: held) }
         host.willDismiss = { [weak self] _ in self?.setBarDrawerColour(false) }
         host.onDismiss = { [weak self] in
@@ -2488,7 +2526,7 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     /// measured from the menu's top so it rides it; while a finger holds the menu it stays the capsule, and the bar's
     /// buttons stay away, until let go (asked for on 30 Nov 2026). Called inside the menu's own animations.
     private func carryMenu(top: CGFloat, openness: CGFloat, held: Bool) {
-        let carry = (rise: max(0, bar.frame.minY - top), openness: openness)
+        let carry = (rise: max(0, barEdgeY - top), openness: openness)
         menuCarry = carry
         bar.drawerRise = carry.rise
         bar.drawerOpenness = carry.openness
@@ -2854,7 +2892,8 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
 
     /// The site's Collapse Bottom Bar switch for `page`.
     private func collapsesBar(_ page: WebPage) -> Bool {
-        settings.value.options(for: page.webView.url?.host).collapseBottomBar
+        // A rail beside the page never goes away: it takes none of the page's height.
+        sideRail == nil && settings.value.options(for: page.webView.url?.host).collapseBottomBar
     }
 
     /// The page's top always has its bar, however the page got there (a tap on the status bar

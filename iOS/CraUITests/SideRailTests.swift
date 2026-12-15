@@ -1,0 +1,62 @@
+import XCTest
+
+/// The iPhone Duo's rail (#1682): where iOS reports the status column as a safe area down one side, Cra's controls
+/// stand in a rail beside it and the page is laid out on the rest, so the column's camera and clock no longer cover
+/// the page's top. Run on any iPhone: `-CraFakeSideColumn` adds the closed Duo's 84 pt column as a right safe area
+/// (the Duo's own runtime is a download of its own, docs/ios.md).
+final class SideRailTests: BrowserTestCase {
+    private static let column: CGFloat = 84
+
+    private static func page(_ title: String) -> String {
+        "data:text/html,<meta/name=viewport/content=width=device-width><title>\(title)</title>"
+            + "<body/style=margin:0><div/style=display:flex;justify-content:flex-end><button/style=font-size:20px>New</button></div>"
+            + "<h1>\(title)</h1><div/style=height:3000px></div>"
+    }
+
+    // promise: #1682
+    /// The page ends where the rail starts and runs the screen's whole height; the tabs button, the plus and the
+    /// menu stand one above the other in the rail, and the page's own right-hand button is clear of the column.
+    func testTheControlsStandInARailBesideTheColumn() {
+        launch(["-CraOpenURL", Self.page("Rail"), "-CraSearch", "NO", "-CraFakeSideColumn", "\(Int(Self.column))"])
+        waitForPage("Rail")
+        let window = app.windows.firstMatch.frame
+        let railLeft = window.maxX - Self.column
+        let web = app.webViews.firstMatch
+        XCTAssertEqual(web.frame.maxX, railLeft, accuracy: 0.5, "the page ends at the rail: \(web.frame)")
+        XCTAssertEqual(web.frame.maxY, window.maxY, accuracy: 0.5, "no bar under the page: \(web.frame)")
+        let tabs = app.buttons["bar-tabs"], plus = app.buttons["bar-search"], menu = app.buttons["bar-menu"]
+        for button in [tabs, plus, menu] {
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(button.frame.minX, railLeft - 0.5, "\(button.identifier) in the rail: \(button.frame)")
+            XCTAssertEqual(button.frame.midX, railLeft + Self.column / 2, accuracy: 0.5, "\(button.identifier) centred in it")
+        }
+        XCTAssertLessThan(tabs.frame.maxY, plus.frame.minY, "tabs above the plus")
+        XCTAssertLessThan(plus.frame.maxY, menu.frame.minY, "the plus above the menu")
+        XCTAssertGreaterThan(plus.frame.height, plus.frame.width, "the plus stands on its end")
+        let new = web.buttons["New"]
+        XCTAssertTrue(new.waitForExistence(timeout: 10))
+        XCTAssertLessThanOrEqual(new.frame.maxX, railLeft + 0.5, "the page's button is clear of the column: \(new.frame)")
+        keep("rail beside the column")
+
+        // The rail's buttons work: the plus opens search, the tabs button the tab row.
+        plus.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5), "the plus opens search")
+        keep("search from the rail")
+    }
+
+    // promise: #1682
+    /// Scrolling the page never takes the rail away: it costs the page none of its height.
+    func testScrollingKeepsTheRail() {
+        launch(["-CraOpenURL", Self.page("Scroll"), "-CraSearch", "NO", "-CraFakeSideColumn", "\(Int(Self.column))"])
+        waitForPage("Scroll")
+        let menu = app.buttons["bar-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let before = menu.frame
+        app.webViews.firstMatch.swipeUp()
+        sleep(1)
+        XCTAssertTrue(menu.isHittable, "the menu is still there after a scroll")
+        XCTAssertEqual(menu.frame.minY, before.minY, accuracy: 0.5, "the rail did not move: \(menu.frame) vs \(before)")
+        XCTAssertFalse(app.buttons["bar-reveal"].exists && app.buttons["bar-reveal"].isHittable, "no strip to bring a bar back")
+        keep("rail after scrolling")
+    }
+}
