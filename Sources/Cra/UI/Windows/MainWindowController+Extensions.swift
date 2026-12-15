@@ -733,6 +733,21 @@ extension MainWindowController {
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
         case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
         case "centre": CraLog.note("toolbar address centre: " + (bar?.debugAddressCentre ?? "none"))
+        // #1736: Arc's developer bar edited in place: a click at a character, typing, the keys going to the page, the ink.
+        case "blur":
+            // The panel over the bar goes as a click into the page closes it; the field gives up the keys.
+            if commandBar.isOpen { commandBar.close() }
+            CraLog.note("toolbar address blur: " + (bar?.debugAddressBlur() ?? "none") + ", shows " + (bar?.debugAddressShows ?? "none"))
+        case "ink": CraLog.note("toolbar address ink: " + (bar?.debugAddressInk() ?? "none"))
+        case let s where s.hasPrefix("clickat:"):
+            CraLog.note("toolbar address clickat: " + (bar?.debugAddressClick(atCharacter: Int(s.dropFirst(8)) ?? 0) ?? "none") + place)
+        case let s where s.hasPrefix("input:"):
+            let typed = bar?.debugAddressInput(String(s.dropFirst(6))) ?? "none"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self else { return }
+                let place = ", command bar " + (self.commandBar.isOpen ? "open, " + self.debugCommandPanelPlace + ", query \(self.commandBar.query)" : "closed")
+                CraLog.note("toolbar address input: " + typed + place)
+            }
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())

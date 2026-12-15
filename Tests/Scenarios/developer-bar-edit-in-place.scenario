@@ -1,0 +1,39 @@
+# promise: #1736
+# The Developer Mode bar's address edited in place, as Arc's (giladgd, #942 follow-up, captures of both): a click puts
+# the caret where it lands (Cra selected the whole address) and lists nothing; the first edit drops the suggestions
+# across the card in the panel ⌘L opens over the bar, with the text and the caret carried over (Cra never listed any).
+# A click into the page keeps the edit on the bar (Cra put the address back); switching to another tab and back shows
+# the address again. The text stays where it was drawn as the field takes it (Cra's moved up a point).
+budget rss=900 stalls50=20   # turning developer mode on stalls (a reload)
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=other
+wait 2
+cra://open?url=${PAGE}?n=start
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?toolbarAddressEdit=ink
+expect-log toolbar address ink: rest [0-9.]+-[0-9.]+ edit [0-9.]+-[0-9.]+ jump=0\.0$
+cra://debug?toolbarAddressEdit=clickat:7
+expect-log toolbar address clickat: editing http://127\.0\.0\.1:[0-9]+/page\.html\?n=start, caret 7, command bar closed$
+cra://debug?toolbarAddressEdit=input:x
+expect-log toolbar address input: handed to the panel, command bar open, panel developer w=[0-9]+ h=[0-9]+ at bar, query http://x127\.0\.0\.1:[0-9]+/page\.html\?n=start$
+cra://debug?toolbarAddressEdit=blur
+expect-log toolbar address blur: not editing, shows http://x127\.0\.0\.1:[0-9]+/page\.html\?n=start$
+# Back from another tab: the address again.
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?selectTab=n=start
+wait 1
+cra://debug?toolbarAddressEdit=shows
+expect-log toolbar address shows: http://127\.0\.0\.1:[0-9]+/page\.html\?n=start$
+# Escape after an edit puts the address back too.
+cra://debug?toolbarAddressEdit=clickat:7
+expect-log toolbar address clickat: editing http://127\.0\.0\.1:[0-9]+/page\.html\?n=start, caret 7, command bar closed$
+cra://debug?toolbarAddressEdit=escape:http://elsewhere.example/
+expect-log toolbar address escape: done
+cra://debug?toolbarAddressEdit=shows
+expect-log toolbar address shows: http://127\.0\.0\.1:[0-9]+/page\.html\?n=start$
+cra://action/toggleDeveloperMode
+wait 2
+reject-log fault:

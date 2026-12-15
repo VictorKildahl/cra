@@ -175,6 +175,11 @@ extension MainWindowController {
 
     func hideCommandPanel() {
         defer { homeBarClosed(escaped: commandBar.closingByEscape, typed: commandBar.query) }
+        // Over the developer bar: a click into the page leaves what was typed on the bar, as Arc's does (#1736).
+        if commandBarOverDeveloperBar, let bar = shell.focusedCard?.toolbarHost as? PaneToolbarView {
+            let ending: DeveloperAddressEdit.Ending = commandBar.closing == .pick ? .commit : commandBar.closingByEscape ? .cancel : .blur
+            bar.developerPanelClosed(ending, text: commandBar.query)
+        }
         sidebarUI.newTabPlaceholderActive = false
         if homePage.searching {
             homePage.endSearch()

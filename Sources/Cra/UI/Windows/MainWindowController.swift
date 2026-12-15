@@ -937,6 +937,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             default: break
             }
         }
+        sidebarActions.editDeveloperAddress = { [weak self] text, caret in
+            guard let self else { return }
+            self.openCommandBar(.editURL)
+            guard self.commandBar.isOpen, self.commandBarOverDeveloperBar else { return }
+            self.commandBar.typeIn(text, caret: caret)
+        }
         sidebarActions.editPaneURL = { [weak self] id in
             guard let self else { return }
             if self.selectedTabID != id { self.store.selectTab(id, window: windowID) }

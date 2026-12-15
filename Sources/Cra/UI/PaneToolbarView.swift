@@ -147,6 +147,12 @@ final class PaneToolbarView: NSView {
             // and Return goes where the sidebar's would; the developer bar loads in the tab (#42).
             if self.model.kind == .normal, let id = self.model.tabID { self.actions.commitTabAddress(id, typed) } else { self.actions.loadTyped(typed) }
         }
+        // Arc's developer bar: the first edit drops the suggestions across the card, in the panel ⌘L opens over it (#1736).
+        urlButton.onSuggest = { [weak self] text, caret in
+            guard let self else { return }
+            if let id = self.paneTabID { self.actions.focusPane(id) }
+            self.actions.editDeveloperAddress(text, caret)
+        }
         urlButton.onEditingChange = { [weak self] in
             self?.editVeil.isHidden = !$0
             self?.needsLayout = true
@@ -318,6 +324,13 @@ final class PaneToolbarView: NSView {
         return m
     }
 
+    /// The suggestions panel over the developer bar closed: Escape or a pick leaves the address, a click into the page
+    /// keeps what was typed on the bar (#1736).
+    func developerPanelClosed(_ ending: DeveloperAddressEdit.Ending, text: String) {
+        guard model.kind == .developer else { return }
+        urlButton.panelClosed(ending, text: text)
+    }
+
     /// Scenarios: a press on the address, as a click does, then the field's state.
     func debugAddressClick() -> String {
         guard !urlButton.isHidden else { return "hidden" }
@@ -343,6 +356,23 @@ final class PaneToolbarView: NSView {
     var debugAddressShows: String { urlButton.isHidden ? "hidden" : urlButton.shownText }
     /// Scenarios: replace the edited text, then Return (commit) or Escape.
     func debugAddressType(_ text: String, commit: Bool) -> Bool { urlButton.debugType(text, commit: commit) }
+    /// Scenarios (#1736): a click on the address's `n`th character, as the pointer's, then "editing <text>, caret <i>"
+    /// or "…, selected all".
+    func debugAddressClick(atCharacter n: Int) -> String {
+        guard !urlButton.isHidden else { return "hidden" }
+        layoutSubtreeIfNeeded()
+        return urlButton.debugClick(atCharacter: n)
+    }
+    /// Scenarios (#1736): `text` typed at the caret, as keys do.
+    func debugAddressInput(_ text: String) -> String { urlButton.debugInput(text) }
+    /// Scenarios (#1736): the keys go elsewhere, as a click into the page takes them.
+    func debugAddressBlur() -> String { urlButton.debugBlur() }
+    /// Scenarios (#1736): the address's ink rows drawn as read, then as the field edits it.
+    func debugAddressInk() -> String {
+        guard !urlButton.isHidden else { return "hidden" }
+        layoutSubtreeIfNeeded()
+        return urlButton.debugInk()
+    }
 
     /// The right-hand buttons as last laid out, in order.
     private var rightItems: [ToolbarComposition.Item] = []
@@ -655,7 +685,7 @@ final class PaneToolbarView: NSView {
             // Arc's developer URL has no hover fill (it edits in place on a click).
             let urlHover = m.kind == .developer ? NSColor.clear : m.urlHover
             urlButton.show(host: m.host, path: m.path, url: m.url, developer: m.kind == .developer,
-                           fg: m.fg, fgDim: m.fgDim, hover: urlHover, copyHover: m.hover)
+                           fg: m.fg, fgDim: m.fgDim, hover: urlHover, copyHover: m.hover, tabID: m.tabID)
             urlButton.selection = m.selection
         case .noTab, .emptyPane:
             urlButton.isHidden = true
@@ -1193,8 +1223,17 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     /// Developer mode's in-place address field: the text Return submits, and editing starting/ending.
     var onCommit: (String) -> Void = { _ in }
     var onEditingChange: (Bool) -> Void = { _ in }
+    /// Developer mode: the first edit hands the text and its caret to the suggestions panel over the bar (#1736).
+    var onSuggest: (String, Int) -> Void = { _, _ in }
     var selection = NSColor.selectedTextBackgroundColor
     private var field: NSTextField?
+    /// The tab the bar shows, and what an edit left on the bar when the keys went elsewhere (Arc, #1736).
+    private var tabID: UUID?
+    private(set) var draft: DeveloperAddressEdit.Draft?
+    /// The text the field started with: an edit that changes it opens the suggestions (#1736).
+    private var editStart = ""
+    /// Where the click that starts an edit landed: the caret goes there, as Arc's (#1736).
+    private var clickInWindow: NSPoint?
     /// The window's field editor is shared: its colours go back when the edit ends (FieldEditorTint).
     private let editorTint = FieldEditorTint()
     private var resignObserver: NSObjectProtocol?
@@ -1338,8 +1377,11 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
     var shownText: String { label.stringValue }
 
     func show(host: String, path: String, url: String, developer: Bool, fg: NSColor, fgDim: NSColor, hover: NSColor,
-              copyHover: NSColor) {
+              copyHover: NSColor, tabID: UUID? = nil) {
         self.developer = developer
+        self.tabID = tabID
+        // Another tab, or this one somewhere else: an edit left on the bar goes (#1736).
+        draft = developer ? DeveloperAddressEdit.kept(draft, tabID: tabID, url: url) : nil
         self.hover = hover
         self.copyHover = copyHover
         split = !developer
@@ -1357,8 +1399,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             developerGlyph = glyph.symbol
             icon.image = SidebarSymbols.image(developerGlyph, size: CGFloat(DeveloperBarAddress.glyphPointSize), weight: .semibold)
             icon.contentTintColor = glyph == .insecure ? NSColor(DeveloperBarAddress.insecureRed) : fgDim
-            // A Punycode host as people read it (#1148).
-            label.attributedStringValue = NSAttributedString(string: IDNDisplay.url(url), attributes: [.font: Self.developerFont, .foregroundColor: fg])
+            // A Punycode host as people read it (#1148); what an edit left on the bar instead (#1736).
+            label.attributedStringValue = NSAttributedString(string: draft?.text ?? IDNDisplay.url(url),
+                                                             attributes: [.font: Self.developerFont, .foregroundColor: fg])
         } else {
             icon.image = SidebarSymbols.image("link", size: 12, weight: .medium)
             icon.contentTintColor = fgDim
@@ -1385,7 +1428,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
             let textStart = lead + Self.textStart - Self.pillStart
             label.frame = NSRect(x: textStart - SidebarText.inset, y: (h - lh) / 2,
                                  width: max(0, bounds.width - textStart - Self.pillPad) + 2 * SidebarText.inset, height: lh)
-            field?.frame = label.frame
+            field?.frame = fieldFrame
             copyTip.frame = NSRect(x: 0, y: 0, width: lead, height: h)
             tip.frame = NSRect(x: lead, y: 0, width: max(0, bounds.width - lead), height: h)
             return
@@ -1402,12 +1445,87 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         let lh = label.intrinsicContentSize.height
         let lx = pad + iconW + gap
         label.frame = NSRect(x: lx - SidebarText.inset, y: (h - lh) / 2, width: max(0, bounds.width - lx - pad) + 2 * SidebarText.inset, height: lh)
-        field?.frame = label.frame
+        field?.frame = fieldFrame
     }
 
     var isEditing: Bool { field != nil }
     /// The text in the address field while it is edited in place.
     var editingText: String? { field?.stringValue }
+
+    /// Scenarios (#1736): a click on the `n`th character of what the bar shows, then the field's text and caret.
+    func debugClick(atCharacter n: Int) -> String {
+        guard window != nil, field == nil else { return "not clickable" }
+        let text = label.attributedStringValue
+        let prefix = text.attributedSubstring(from: NSRange(location: 0, length: min(max(0, n), text.length)))
+        let x = label.frame.minX + SidebarText.inset + prefix.size().width + 0.5
+        clickInWindow = convert(NSPoint(x: x, y: label.frame.midY), to: nil)
+        action()
+        clickInWindow = nil
+        return debugCaret
+    }
+
+    /// "editing <text>, caret <i>" (no selection), "editing <text>, selected all", or "not editing".
+    var debugCaret: String {
+        guard let f = field else { return "not editing" }
+        let r = f.currentEditor()?.selectedRange ?? NSRange(location: NSNotFound, length: 0)
+        let all = r.location == 0 && r.length == (f.stringValue as NSString).length
+        return "editing \(f.stringValue), " + (all ? "selected all" : r.length == 0 ? "caret \(r.location)" : "selected \(r.location)+\(r.length)")
+    }
+
+    /// Scenarios (#1736): typing `text` where the caret is.
+    func debugInput(_ text: String) -> String {
+        guard let editor = field?.currentEditor() as? NSTextView else { return "not editing" }
+        editor.insertText(text, replacementRange: editor.selectedRange())
+        return field.map { _ in debugCaret } ?? "handed to the panel"
+    }
+
+    /// Scenarios (#1736): the window gives up the keys, as when the page takes them.
+    func debugBlur() -> String {
+        guard let f = field else { return "not editing" }
+        f.window?.makeFirstResponder(nil)
+        if field != nil { endEditing(.blur) }
+        return "shows \(label.stringValue)"
+    }
+
+    /// Scenarios (#1736): the top and bottom rows of the address's ink, drawn as read and then as edited, caret after the
+    /// text: "rest <top>-<bottom> edit <top>-<bottom> jump=<edit top - rest top>", in points from the button's top, over
+    /// the text's first 40 pt.
+    func debugInk() -> String {
+        guard window != nil, field == nil else { return "not at rest" }
+        let rest = inkRows()
+        let start = clickInWindow
+        clickInWindow = nil
+        beginEditing()
+        clickInWindow = start
+        let editor = field?.currentEditor() as? NSTextView
+        let caret = editor?.insertionPointColor
+        editor?.insertionPointColor = .clear
+        editor?.setSelectedRange(NSRange(location: (editor?.string as NSString?)?.length ?? 0, length: 0))
+        displayIfNeeded()
+        let edit = inkRows()
+        if let caret { editor?.insertionPointColor = caret }
+        endEditing(.cancel)
+        func show(_ r: ClosedRange<CGFloat>?) -> String { r.map { String(format: "%.1f-%.1f", $0.lowerBound, $0.upperBound) } ?? "none" }
+        let jump = rest.flatMap { r in edit.map { $0.lowerBound - r.lowerBound } }
+        return "rest \(show(rest)) edit \(show(edit)) jump=" + (jump.map { String(format: "%.1f", $0) } ?? "none")
+    }
+
+    /// The address's ink as drawn into a cached display (it matches a window capture: rest 55-75 px, edited 51-71 px at
+    /// 2x before the fix).
+    private func inkRows() -> ClosedRange<CGFloat>? {
+        guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+        cacheDisplay(in: bounds, to: rep)
+        let scale = CGFloat(rep.pixelsHigh) / max(1, bounds.height)
+        let x0 = Int((label.frame.minX + SidebarText.inset + 2) * scale), x1 = min(rep.pixelsWide, x0 + Int(40 * scale))
+        var top: Int?, bottom: Int?
+        for y in 0..<rep.pixelsHigh {
+            var ink = false
+            for x in x0..<x1 where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 { ink = true; break }
+            if ink { top = top ?? y; bottom = y }
+        }
+        guard let top, let bottom else { return nil }
+        return CGFloat(top) / scale...CGFloat(bottom + 1) / scale
+    }
 
     /// Scenarios: the field's text replaced, then Return (commit) or Escape.
     func debugType(_ text: String, commit: Bool) -> Bool {
@@ -1417,10 +1535,17 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         return true
     }
 
-    /// The full URL becomes editable where it is drawn, all of it selected, in Arc's selection tint.
+    /// The full URL becomes editable where it is drawn, in Arc's selection tint: all of it selected, or in developer mode
+    /// from a click the caret where it landed (#1736).
     func beginEditing() {
         guard field == nil, let window else { return }
-        let f = NSTextField(string: IDNDisplay.url(url))  // edited as read: a Cyrillic host in Cyrillic (#1148)
+        let click = clickInWindow
+        clickInWindow = nil
+        let restInk = inkRows()
+        // Edited as read: a Cyrillic host in Cyrillic (#1148); in developer mode what an edit left on the bar (#1736).
+        let start = developer ? draft?.text ?? IDNDisplay.url(url) : IDNDisplay.url(url)
+        editStart = start
+        let f = NSTextField(string: start)
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
@@ -1428,8 +1553,9 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         f.textColor = ink
         f.cell?.isScrollable = true
         f.cell?.wraps = false
+        f.usesSingleLineMode = true
         f.delegate = self
-        f.frame = label.frame
+        f.frame = fieldFrame
         content.addSubview(f)
         field = f
         label.isHidden = true
@@ -1437,16 +1563,55 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         window.makeKey()
         window.makeFirstResponder(f)
         editorTint.apply(to: f, selection: [.backgroundColor: selection, .foregroundColor: ink], caret: ink)
-        f.currentEditor()?.selectAll(nil)
-        // A click into the page (its own window) ends the edit, like a click elsewhere on the bar.
+        alignInk(f, rest: restInk)
+        if developer, let click, let editor = f.currentEditor() as? NSTextView {
+            editor.setSelectedRange(NSRange(location: caretIndex(editor, at: click), length: 0))
+        } else {
+            f.currentEditor()?.selectAll(nil)
+        }
+        // A click into the page (its own window) ends the edit, like a click elsewhere on the bar; Arc's developer bar
+        // keeps what was typed (#1736).
         resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.endEditing(commit: false) }
+            MainActor.assumeIsolated { self?.endEditing(.blur) }
         }
         onEditingChange(true)
     }
 
+    /// The character a click at `point` (window coordinates) puts the caret before.
+    private func caretIndex(_ editor: NSTextView, at point: NSPoint) -> Int {
+        let length = (editor.string as NSString).length
+        return min(max(0, editor.characterIndexForInsertion(at: editor.convert(point, from: nil))), length)
+    }
+
+    /// Where the field goes: on the label, moved so its text's baseline is the label's. The field editor draws a line
+    /// higher in the field than the label draws it, so the text jumped up as editing began (#1736).
+    private var fieldFrame: NSRect { label.frame.offsetBy(dx: 0, dy: fieldDrop) }
+    private var fieldDrop: CGFloat = 0
+
+    /// Puts the edited text where it was read. The field editor draws it 2 pt higher in the same frame than the label
+    /// does (a window capture at 2x: rows 55-75 read, 51-71 edited) while its layout reports the label's baseline, so
+    /// the two are drawn and compared: `rest`, the label's ink taken before the field went in. The field sits in
+    /// `content`, which isn't flipped: a lower frame is a smaller y.
+    private func alignInk(_ f: NSTextField, rest: ClosedRange<CGFloat>?) {
+        fieldDrop = 0
+        f.frame = fieldFrame
+        guard let rest, let editor = f.currentEditor() as? NSTextView else { return }
+        let selected = editor.selectedRange(), caret = editor.insertionPointColor
+        editor.insertionPointColor = .clear
+        editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
+        if let edited = inkRows() {
+            fieldDrop = edited.lowerBound - rest.lowerBound
+            f.frame = fieldFrame
+        }
+        editor.insertionPointColor = caret
+        editor.setSelectedRange(selected)
+    }
+
     /// Return loads what was typed; anything else puts the URL back.
-    func endEditing(commit: Bool) {
+    func endEditing(commit: Bool) { endEditing(commit ? .commit : .cancel) }
+
+    /// Return loads what was typed; Escape puts the URL back; in developer mode a blur keeps the edit on the bar (#1736).
+    func endEditing(_ ending: DeveloperAddressEdit.Ending) {
         guard let f = field else { return }
         field = nil
         if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
@@ -1457,8 +1622,36 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         f.removeFromSuperview()
         label.isHidden = false
         tip.isHidden = false
+        if developer { keep(DeveloperAddressEdit.draft(after: ending, text: text, tabID: tabID, url: url, shownURL: IDNDisplay.url(url))) }
         onEditingChange(false)
-        if commit { onCommit(text) }
+        if ending == .commit { onCommit(text) }
+    }
+
+    /// What the bar shows after an edit: `draft`'s text, or the address.
+    private func keep(_ kept: DeveloperAddressEdit.Draft?) {
+        draft = kept
+        guard developer else { return }
+        let attributes = label.attributedStringValue.length > 0 ? label.attributedStringValue.attributes(at: 0, effectiveRange: nil) : [:]
+        label.attributedStringValue = NSAttributedString(string: kept?.text ?? IDNDisplay.url(url), attributes: attributes)
+        needsLayout = true
+    }
+
+    /// The suggestions panel over the bar closed (#1736): a pick or Escape leaves the address, anything else (a click into
+    /// the page) keeps what was typed on the bar, as Arc's.
+    func panelClosed(_ ending: DeveloperAddressEdit.Ending, text: String) {
+        guard developer else { return }
+        keep(DeveloperAddressEdit.draft(after: ending, text: text, tabID: tabID, url: url, shownURL: IDNDisplay.url(url)))
+    }
+
+    /// Developer mode: the first change to the text opens the suggestions across the card, the field's text and caret
+    /// going on in the panel over the bar (Arc, #1736). The bar shows the edit meanwhile, under the panel fading in.
+    func controlTextDidChange(_ obj: Notification) {
+        guard developer, let f = field, DeveloperAddressEdit.opensSuggestions(text: f.stringValue, startedWith: editStart) else { return }
+        let text = f.stringValue
+        let caret = f.currentEditor()?.selectedRange.location ?? (text as NSString).length
+        endEditing(.cancel)
+        keep(tabID.map { DeveloperAddressEdit.Draft(tabID: $0, url: url, text: text) })
+        onSuggest(text, caret)
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -1471,7 +1664,7 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         return true
     }
 
-    func controlTextDidEndEditing(_ obj: Notification) { endEditing(commit: false) }
+    func controlTextDidEndEditing(_ obj: Notification) { endEditing(.blur) }
 
     private func refreshFill() {
         layer?.backgroundColor = (!split && (region == .address || (!developer && region != .none)) ? hover : .clear).cgColor
@@ -1512,7 +1705,10 @@ final class ToolbarURLButton: NSView, NSTextFieldDelegate {
         guard !contextClick, press.finish() else { return }
         switch region(at: event) {
         case .copy: copyFromGlyph()
-        case .address: action()
+        case .address:
+            clickInWindow = event.locationInWindow
+            action()
+            clickInWindow = nil
         case .site: onSiteControls()
         case .none: break
         }

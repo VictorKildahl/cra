@@ -3583,6 +3583,10 @@
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerSpinsForIgnoreCache  3ffcba0c155a
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshMenuChevronTests.swift::menuOpensAtTheClick  fbbb034ea787
 #1733  Tests/Scenarios/refresh-button-arc.scenario  8043e0fc5aab
+#1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aBlurKeepsTheEditReturnAndEscapeDoNot  58bf6b09c485
+#1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::aTabSwitchOrALoadDropsTheEdit  031e20b7ee66
+#1736  Packages/CraCore/Tests/CraCoreTests/DeveloperAddressEditTests.swift::suggestionsOpenWithTheFirstEdit  37944ae1c77d
+#1736  Tests/Scenarios/developer-bar-edit-in-place.scenario  47f85362b05f
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
