@@ -84,6 +84,7 @@ final class SettingsNavigation {
     var shortcut: String?
     /// The first tab's Share Cra with a Friend sheet is up.
     var sharing = false
+    var quickActions = false
 
     // Search (Discussion #1089, not in Arc): the field takes the tabs' place and the results the pane's.
     var searching = false
@@ -137,6 +138,11 @@ final class SettingsWindowController: NSWindowController {
     }
 
     func show(_ place: SettingsPlace) { nav.show(place) }
+    func showQuickActions() {
+        nav.endSearch()
+        nav.show(SettingsPlace(.commandBar))
+        nav.quickActions = true
+    }
     /// Shortcuts with `action` chosen.
     func showShortcut(_ action: String) {
         nav.shortcut = action
@@ -215,7 +221,7 @@ final class SettingsWindow: NSWindow {
 
 /// The tabs over the pane of the chosen one.
 struct SettingsRoot: View {
-    let nav: SettingsNavigation
+    @Bindable var nav: SettingsNavigation
     let actions: SettingsActions
     let titleChanged: (SettingsTab) -> Void
     @Environment(SidebarStore.self) private var store
@@ -275,6 +281,7 @@ struct SettingsRoot: View {
             .padding(.trailing, 8)
         }
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(isPresented: $nav.quickActions) { QuickActionsView().environment(store) }
         .onChange(of: nav.tab) { _, tab in titleChanged(tab) }
         // A name chosen on the first tab's card renames that tab, and the window's title with it (Discussion #1585).
         .onChange(of: store.settings.memberName) { _, _ in titleChanged(nav.tab) }

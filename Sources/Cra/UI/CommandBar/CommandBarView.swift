@@ -963,7 +963,7 @@ final class CommandBarRowView: NSView {
         }
         let t = NSMutableAttributedString(string: spaceName == nil ? s.title : CommandBarSpaceRow.lead,
                                           attributes: [.font: NSFont.systemFont(ofSize: size, weight: .semibold), .foregroundColor: ink])
-        let detail = compact ? "" : Self.detail(s)
+        let detail = s.id == "quickAction" ? " — \(s.subtitle)" : compact ? "" : Self.detail(s)
         t.append(NSAttributedString(string: detail, attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: secondaryInk]))
         // These rows embed the Space name in a path or in the archive details. Keep its icon with
         // that text when the label truncates; the trailing "Restore" command has its own meaning.

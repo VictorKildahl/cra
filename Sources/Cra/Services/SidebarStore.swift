@@ -78,6 +78,10 @@ final class SidebarStore {
 
     private(set) var ranking = RankingData()
 
+    var quickActions = QuickActions() {
+        didSet { if quickActions != oldValue { quickActionsFile.save(quickActions.destinations) } }
+    }
+
     /// Bumped on every structural change; cheap way for AppKit code to observe.
     private(set) var revision = 0
 
@@ -167,6 +171,9 @@ final class SidebarStore {
 
     private let rankingFile = JSONStore<RankingData>("commandbar.json")
 
+    // settings.json syncs to other Macs. Aliases belong only to this one.
+    private let quickActionsFile = JSONStore<[String: String]>("quick-actions.json")
+
     /// Every date the store stamps or compares (AppComposition passes the app's clock).
     @ObservationIgnored let clock: Scheduler
 
@@ -203,6 +210,7 @@ final class SidebarStore {
         if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
         for h in historyFile.load(or: { [] }) { history[h.url] = h }
         ranking = rankingFile.load(or: { RankingData() })
+        quickActions = QuickActions(quickActionsFile.load(or: { [:] }))
         // A Blank Window's space without its window goes; repair drops what was in it.
         for sid in BlankWindow.orphans(spaces: Array(spaces.values), windows: prefs.windows) {
             spaces[sid] = nil
@@ -422,12 +430,13 @@ extension SidebarStore {
         settingsStore.saveNow(settings)
         historyFile.saveNow(Array(history.values))
         rankingFile.saveNow(ranking)
+        quickActionsFile.flush()
     }
 
     /// Writes every save still waiting out its delay now, as the delay would have: a test that reads the files next,
     /// as a relaunch would, waits for nothing.
     func flushSaves() {
-        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush] {
+        for file in [sidebarFile.flush, archiveFile.flush, prefsStore.flush, settingsStore.flush, historyFile.flush, rankingFile.flush, quickActionsFile.flush] {
             file()
         }
     }
