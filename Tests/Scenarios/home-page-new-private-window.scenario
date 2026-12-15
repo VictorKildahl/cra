@@ -1,0 +1,22 @@
+# With New tab opens ▸ Home Page, a new incognito window (⇧⌘N) or Blank Window (⌃⌘N) opens on the home page with its
+# search ready on the page's box, as ⌘N's New Tab does (Victor, 15 Dec 2026: "it starts on this screen. That should just be
+# the new tab screen"). The window asked for the bar before its card showed the page, so it got Arc's bar floating over
+# the page instead.
+budget rss=900 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage"}
+cra://debug?windowSize=1280x800
+wait 2
+cra://action/newIncognitoWindow
+wait 2
+cra://debug?commandPanelShown=incognito
+expect-log command panel shown incognito: visible=0 .*open=1 pageSearch=1
+cra://debug?homePage=incognito
+expect-log home page incognito: shown=1 on=none .*bar=1 onBox=1 inPage=1
+cra://dismiss
+wait 1
+cra://action/newBlankWindow
+wait 2
+cra://debug?commandPanelShown=blank
+expect-log command panel shown blank: visible=0 .*open=1 pageSearch=1
+cra://debug?homePage=blank
+expect-log home page blank: shown=1 on=none .*bar=1 onBox=1 inPage=1

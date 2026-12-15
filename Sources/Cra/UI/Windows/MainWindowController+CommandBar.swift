@@ -64,6 +64,9 @@ extension MainWindowController {
         // On the home page the bar opens on its box (CraCore HomePage), except from the sidebar's address, and except ⌘T from
         // a folder's + row: Arc's bar over it (the page's own box and keys still open its search).
         let arcBarOverPage = mode == .newTab && !homeSearchFromPage && newTab == .bar
+        // A window just shown (an incognito or Blank Window with Home Page) asks for the bar before its page is laid out:
+        // the box has no frame yet, and Arc's bar floated over the page (Victor, 15 Dec 2026). Lay it out first.
+        if homeShown, homePage.boxOnScreen == nil { window.contentView?.layoutSubtreeIfNeeded() }
         commandBarOnHome = homeShown && !fromSidebarAddress && !commandBarOverDeveloperBar && homePage.boxOnScreen != nil && !arcBarOverPage
         // One presentation at a time. The panel takes over from the page's own search when that is open: left open, the
         // panel's close went to it and the panel stayed on screen over the page that loaded (Victor, 11 Dec 2026; scenario
