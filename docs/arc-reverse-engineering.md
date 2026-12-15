@@ -6321,3 +6321,7 @@ the sample stays below the animated glyph so its glow doesn't enter the fill mea
   It travelled 164, 328 and 451 pt. Fitting the position to Core Animation curves, with input latency fitted
   separately, gave about 200 ms with ease-out on opening and 250 ms with the default curve on closing at every height.
 - Cra shares one duration and curve between the moving rows, the animated folder glyph and the optional folder card.
+- [M] Closing the 8- and 11-tab folders with the same emblems in Arc and Cra showed matching front-panel motion.
+  At 1x and 2x, Arc had already removed the folder's tabs on the first frames of the upward slide. Cra's old fade
+  still drew the tabs over the rows sliding up underneath. Cra now removes only the rows hidden by the folder closing
+  before that slide.

@@ -878,7 +878,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         let recolor = newColors != colors
         colors = newColors
         // Only rows near the screen have views, so only theirs are compared, decorated and placed (#618).
-        let oldRows = Dictionary(rows[nearRows.clamped(to: rows.indices)].map { row in
+        let previousRows = rows[nearRows.clamped(to: rows.indices)]
+        let oldRows = Dictionary(previousRows.map { row in
             (row.key, (frame: row.frame, folderExpanded: row.kind == .folder ? row.expanded : nil))
         }, uniquingKeysWith: { first, _ in first })
         rows = b.rows
@@ -903,10 +904,11 @@ final class SpaceListView: NSView, NSDraggingSource {
         let range = wantedRange()
         let near = rowIndices(near: range)
         nearRows = near
-        let folderExpanded = rows[near].first { row in
+        let toggledFolders = rows[near].filter { row in
             guard row.kind == .folder, let old = oldRows[row.key]?.folderExpanded else { return false }
             return row.expanded != old
-        }?.expanded
+        }
+        let folderExpanded = toggledFolders.first?.expanded
         let motion: SidebarRowMotion? = if wasSynced && window != nil && ui.spaceSwipe == 0
             && (folderExpanded == nil || !ReduceMotion.isOn) {
             SidebarListMetrics.motion(slide: hadGap || restRows != nil, folderExpanded: folderExpanded)
@@ -932,6 +934,19 @@ final class SpaceListView: NSView, NSDraggingSource {
             configure(view, content(of: row), folderMotion: motion)
             view.setKeyRing(keyRing != nil && Self.keyRingStop(row) == keyRing)
         }
+        // Arc hides the contents of a closing folder before the rows below it move.
+        let closingFolders = Set(toggledFolders.lazy.filter { !$0.expanded }.map(\.key))
+        var closingChildren = Set<RowKey>()
+        if !closingFolders.isEmpty {
+            var closingDepth: Int?
+            for row in previousRows {
+                if let closingDepth, row.depth > closingDepth {
+                    closingChildren.insert(row.key)
+                } else {
+                    closingDepth = closingFolders.contains(row.key) ? row.depth : nil
+                }
+            }
+        }
         var gone: [SidebarRowView] = []
         for (k, v) in views where !keep.contains(k) {
             if liftedKeys.contains(k) {
@@ -939,6 +954,10 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            if closingChildren.contains(k) {
+                retire(v)
+                continue
+            }
             v.isLeaving = true
             gone.append(v)
         }
@@ -1345,7 +1364,8 @@ final class SpaceListView: NSView, NSDraggingSource {
             return String(format: "%.0f/%.2f,%.2f,%.2f,%.2f", animation.duration * 1000,
                           first[0], first[1], second[0], second[1])
         }
-        return "rows=\(read(row.animation(forKey: "position"))) icon=\(read(folder.debugTurnAnimation))"
+        let leaving = list.document.subviews.lazy.compactMap { $0 as? SidebarRowView }.filter(\.isLeaving).count
+        return "rows=\(read(row.animation(forKey: "position"))) icon=\(read(folder.debugTurnAnimation)) leaving=\(leaving)"
     }
 
     /// cra://debug?groupRows=: each item row of the shown list as "<title> d<depth>", top to bottom, a Tidy Tabs header with
