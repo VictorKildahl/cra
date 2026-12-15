@@ -734,6 +734,27 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// The strip's page colour: the page's background as soon as it is reported, then its corner's reading.
     var stripColor = LittleStripColor()
+    /// What Cra puts on the page, as on a tab's (Arc styles and blocks Little Arc's page as a tab's); it goes with
+    /// the page into a tab.
+    let pageStyle = PageStyle()
+
+    /// What the page's settings say, for its PageStyle: a Peek's page takes the theme of the space its tab is in
+    /// (the window's if the tab is gone), a Little Window's the space "Open in" names.
+    var pageStyleSettings: PageStyle.Settings {
+        let store = app.store, incognito = isIncognito
+        let space = isPeek ? peekSourceTab.flatMap { store.spaceID(ofItem: $0) } ?? peekParent?.focusedSpaceID : state.targetSpaceID
+        return PageStyle.Settings(blockCookieBanners: store.settings.blockCookieBanners, removesAdblockWarnings: store.settings.removesAdblockWarnings,
+                                  keptLightCSS: { PageStyle.engineHandlesAdaptiveDark ? "" : store.settings.keptLightCSS(url: $0) },
+                                  cookieBannerCSS: { store.cookieBannerCSS },
+                                  themeCSS: {
+                                      incognito ? nil : store.themeDataCSS(space: space, systemDark: NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+                                  })
+    }
+
+    /// The lists, Dark websites' sites or a boost changed: the page as they now stand.
+    func refreshElementHiding() { if let browser { pageStyle.applyElementHiding(to: browser, settings: pageStyleSettings) } }
+    func refreshKeptLight() { if let browser { pageStyle.applyKeptLight(to: browser, settings: pageStyleSettings) } }
+    func reapplyBoost(host: String) { if let browser { pageStyle.reapplyBoost(to: browser, host: host) } }
 
     /// The page's own background as the engine last reported it ("" while a new page has none), for the bar's sample.
     var pageBackground = ""
@@ -957,7 +978,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         page.handToUser()
         browser = nil
         let fullscreen = pageFullscreen
-        destination.browsers.adopt(page, for: tab)
+        // The page arrives styled: the tab keeps what was put on it rather than running its boost's script again.
+        destination.browsers.adopt(page, for: tab, style: pageStyle)
         ExtensionActions.shared.watchVideoFrames(in: page)
         window?.close()
         // Chromium says only when the page's full screen changes, so a page that comes full screen is the new

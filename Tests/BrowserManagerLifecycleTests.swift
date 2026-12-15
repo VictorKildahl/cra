@@ -370,6 +370,7 @@ enum BrowserManagerLifecycleTests {
         await snapshotCase()
         loadingTabCase()
         themeDataCase()
+        adoptedStyleCase()
         keptLightCase()
         keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
@@ -2002,6 +2003,32 @@ enum BrowserManagerLifecycleTests {
         expect(rt.browser.boostTint == "0.7,0.125,0.27,0.5,0.108,0.838", "and the engine its colours, drawn around images (#602)")
         BrowserManager.boostFor = nil
         manager.closeAll()
+    }
+
+    // promise: #1739
+    /// A Little Window's page moved into a tab brings what was put on it (PageStyle): its boost's script doesn't run
+    /// again, and its theme data becomes the tab's space's, which takes back what the Little Window's space gave it.
+    @MainActor
+    private static func adoptedStyleCase() {
+        let store = SidebarStore()
+        let origin = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        BrowserManager.boostFor = { url, _ in url.contains("example.test") ? (css: "h1 { color: red }", js: "window.boosted = 1", tint: nil) : nil }
+        defer { BrowserManager.boostFor = nil; store.settings.shareThemeWithWebsites = true; manager.closeAll(); origin.closeAll() }
+        let id = store.createTab(url: "https://example.test/moved").id
+        let browser = origin.ensureRuntime(for: id)!.browser
+        _ = origin.release(id)
+        browser.navigate(to: "https://example.test/moved")
+        let style = PageStyle()
+        style.committed(browser, settings: PageStyle.Settings(blockCookieBanners: false, removesAdblockWarnings: false, keptLightCSS: { _ in "" },
+                                                              cookieBannerCSS: { nil }, themeCSS: { ":root { --arc-palette-title: #0A0D4BFF; }" }))
+        expect(browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1, "the Little Window's page ran its boost's script")
+        store.settings.shareThemeWithWebsites = false
+        let rt = manager.adopt(browser, for: id, style: style)
+        expect(rt.style === style, "the tab keeps the page's PageStyle")
+        expect(browser.scripts.filter { $0 == "window.boosted = 1" }.count == 1, "and doesn't run the boost's script again")
+        expect(browser.lastIsolatedParams.contains("__craArcTheme") && !browser.lastIsolatedParams.contains("--arc-palette-title"),
+               "the tab's space gives no theme data here, so what the Little Window's gave is taken back")
     }
 
     /// #869: a page opened from a link (a pop-up with no address yet, or Google's `/url?q=` hop)
