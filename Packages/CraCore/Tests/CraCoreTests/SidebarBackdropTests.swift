@@ -398,3 +398,21 @@ struct FloatingSidebarMaterialTests {
         }
     }
 }
+
+/// The opaque base under the floating sidebar's capture of the page.
+struct FloatingSidebarGroundBaseTests {
+    /// #1689: Arc's floating sidebar is faintly tinted by the page behind it. PR #1608's opaque base, kept under the
+    /// live capture for as long as the panel was out, hid that capture, so Cra's panel was flat grey over any page.
+    /// The base covers only the reveal, while the capture may not have drawn yet, and is gone once the panel is out.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1689"))
+    func theBaseCoversOnlyTheReveal() {
+        #expect(SidebarBackdrop.floatingGroundBase(live: true, settled: false) == 1)
+        #expect(SidebarBackdrop.floatingGroundBase(live: true, settled: true) == 0)
+        // The flat inactive look and a hidden ground draw no capture, so they have no base either way.
+        #expect(SidebarBackdrop.floatingGroundBase(live: false, settled: false) == 0)
+        #expect(SidebarBackdrop.floatingGroundBase(live: false, settled: true) == 0)
+        // It leaves within half a second of the slide ending, and doesn't snap.
+        #expect(SidebarBackdrop.floatingGroundBaseHold + SidebarBackdrop.floatingGroundBaseFade <= 0.5)
+        #expect(SidebarBackdrop.floatingGroundBaseFade > 0)
+    }
+}

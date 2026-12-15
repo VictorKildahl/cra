@@ -118,6 +118,11 @@ extension AppDelegate {
             CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
             return true
         }
+        // floatingSidebarBase=<label> (#1689): whether the opaque base is under the floating sidebar's capture.
+        if let label = dict["floatingSidebarBase"] {
+            CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
+            return true
+        }
         if let label = dict["floatingSidebarGround"] {
             CraLog.note("floating sidebar ground \(label): \(main.floatingSidebar?.spaceGroundReadout ?? "none")")
             return true

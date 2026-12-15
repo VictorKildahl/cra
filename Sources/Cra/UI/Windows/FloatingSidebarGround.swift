@@ -45,11 +45,8 @@ final class FloatingSidebarGround: NSView {
         CATransaction.setDisableActions(true)
         if let backdrop {
             let live = backdrop.source == .blur
-            // A reused panel can reach the screen before its behind-window capture
-            // produces a frame. Keep an opaque, dark base underneath that capture,
-            // not a cover above it: a live capture still draws unchanged. This
-            // calibrated ground is not used by the Translucent sidebar.
-            layer?.backgroundColor = live ? NSColor(white: 0.05, alpha: 1).cgColor : nil
+            layer?.removeAnimation(forKey: Self.baseKey)
+            layer?.backgroundColor = SidebarBackdrop.floatingGroundBase(live: live, settled: baseSettled) > 0 ? Self.base : nil
             if let capture, live != (capture.superlayer != nil) {
                 if live { layer?.insertSublayer(capture, at: 0) } else { capture.removeFromSuperlayer() }
             }
@@ -58,6 +55,60 @@ final class FloatingSidebarGround: NSView {
         } else {
             layer?.backgroundColor = nil
             capture?.removeFromSuperlayer()
+        }
+        CATransaction.commit()
+    }
+
+    /// PR #1608: a panel coming out can reach the screen before its behind-window capture has drawn, and the page's
+    /// text showed through it sharp. An opaque dark base under the capture (not a cover over it) hides that while the
+    /// panel comes out. Once it is out the base goes (#1689): left on, it hid the capture's blurred page, and the panel
+    /// was flat grey where Arc's is tinted by the page behind it. This calibrated ground isn't the Translucent sidebar's.
+    private static let base = NSColor(white: 0.05, alpha: 1).cgColor
+    private static let baseKey = "resolvingBase"
+    /// Whether the panel is out and the base has gone (SidebarBackdrop.floatingGroundBase).
+    private(set) var baseSettled = false
+    private var baseGeneration = 0
+
+    /// For cra.log and the readout: 1 while the base is under the capture.
+    var baseReadout: Int { layer?.backgroundColor == nil ? 0 : 1 }
+
+    /// The panel is coming out: the base goes back under a live capture, which may not have drawn yet.
+    func holdBase() {
+        baseGeneration &+= 1
+        baseSettled = false
+        guard let drawn else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.removeAnimation(forKey: Self.baseKey)
+        layer?.backgroundColor = SidebarBackdrop.floatingGroundBase(live: drawn.source == .blur, settled: false) > 0 ? Self.base : nil
+        CATransaction.commit()
+    }
+
+    /// The panel is out: the base fades once its capture has had `SidebarBackdrop.floatingGroundBaseHold` to draw.
+    func releaseBase() {
+        let generation = baseGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + SidebarBackdrop.floatingGroundBaseHold) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.baseGeneration == generation else { return }
+                self.settleBase(fade: SidebarBackdrop.floatingGroundBaseFade)
+            }
+        }
+    }
+
+    /// Takes the base away, over `fade` seconds (0: at once).
+    func settleBase(fade: Double) {
+        baseSettled = true
+        guard let layer, let from = layer.backgroundColor else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.backgroundColor = nil
+        if fade > 0 {
+            let animation = CABasicAnimation(keyPath: "backgroundColor")
+            animation.fromValue = from
+            animation.toValue = from.copy(alpha: 0)
+            animation.duration = fade
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(animation, forKey: Self.baseKey)
         }
         CATransaction.commit()
     }

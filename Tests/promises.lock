@@ -3525,6 +3525,9 @@
 #1678  Packages/CraCore/Tests/CraCoreTests/SettingsSearchTests.swift::britishSpellingsFindTheirSettings  ce6f3b99062f
 #1678  Tests/Scenarios/settings-search-british.scenario  514f6ba31231
 #1688  Packages/CraCore/Tests/CraCoreTests/WindowShadowTests.swift::aMaximizedWindowOnMacOS27HasNoBandUnderIt  90f4be195609
+#1689  Packages/CraCore/Tests/CraCoreTests/SidebarBackdropTests.swift::theBaseCoversOnlyTheReveal  6d50e33c5ccd
+#1689  Tests/FloatingSidebarTests.swift::groundBaseLeavesOnceOut  96c0d8a3a677
+#1689  Tests/Scenarios/floating-sidebar-page-tint.scenario  db3957c52e94
 #1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::aShadowOnAnotherSpaceWithItsWindowStays  653ae0ffe75f
 #1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::anAttachedShadowWindowGrowsTheOutline  51d1bc8b082e
 #1693  Packages/CraCore/Tests/CraCoreTests/WindowOutlineTests.swift::noShadowIsLeftWithoutItsWindow  2793fe40dc7e

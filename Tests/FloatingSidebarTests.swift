@@ -18,6 +18,7 @@ enum FloatingSidebarTests {
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
         groundIsOpaqueUnderItsCapture()
+        groundBaseLeavesOnceOut()
         opaqueCoverSurvivesPaletteChanges()
         nativeLightMaterialSurvivesSpaceSwipe()
         equivalentLightMaterialsDoNotNeedACover()
@@ -1278,6 +1279,34 @@ enum FloatingSidebarTests {
         }
         ground.draw(nil)
         expect(ground.layer?.backgroundColor == nil, "a hidden ground has no base")
+    }
+
+    /// GitHub #1689: Arc's floating sidebar is faintly tinted by the page behind it. Kept under the live capture once
+    /// the panel was out, #1608's base hid the capture, and Cra's panel was flat grey over any page. The base goes once
+    /// the panel is out, stays gone when the ground is drawn again (a theme change), and comes back at the next reveal.
+    // promise: #1689
+    @MainActor
+    static func groundBaseLeavesOnceOut() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        guard let live = SidebarBackdrop.floatingGround(solid: true, glass: false, active: true, reduceTransparency: false,
+                                                        lightMaterial: false, darkGradient: false, oneColour: true,
+                                                        macOSDark: true), live.source == .blur else {
+            expect(false, "an active macOS Dark ground draws the blur")
+            return
+        }
+        ground.holdBase()
+        ground.draw(live)
+        expect(ground.baseReadout == 1, "the base is under the capture while the panel comes out")
+        ground.settleBase(fade: 0)
+        expect(ground.baseReadout == 0 && ground.baseSettled, "the base is gone once the panel is out (\(ground.baseReadout))")
+        var darker = live
+        darker.dim = min(1, live.dim + 0.1)
+        ground.draw(darker)
+        expect(ground.baseReadout == 0, "drawn again while out, the ground keeps the capture uncovered")
+        ground.holdBase()
+        expect(ground.baseReadout == 1, "the next reveal puts the base back")
+        ground.draw(nil)
+        expect(ground.baseReadout == 0, "a hidden ground has no base")
     }
 
     /// GitHub #1491: a click in the floating sidebar of a window in the background brings that window into use, as
