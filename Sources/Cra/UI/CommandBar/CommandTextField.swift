@@ -84,6 +84,8 @@ final class CommandTextField {
             coord.lastTyped = controller.fieldText
             coord.suppressChange = false
             let selected = controller.fieldTextSelected
+            let caret = controller.fieldTextCaret
+            controller.fieldTextCaret = nil
             DispatchQueue.main.async {
                 // If typing already started, focusing the field again selects the whole query, including
                 // what was typed before the completion. The next key would replace it all (#1318).
@@ -91,7 +93,8 @@ final class CommandTextField {
                 field.window?.makeFirstResponder(field)
                 guard let editor = field.currentEditor() else { return }
                 coord.undo?.adopt(editor)
-                if selected { editor.selectAllShowingStart() } else { editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0) }
+                let end = (field.stringValue as NSString).length
+                if selected { editor.selectAllShowingStart() } else { editor.selectedRange = NSRange(location: min(caret ?? end, end), length: 0) }
             }
         }
         if coord.appliedPreview != controller.previewVersion {

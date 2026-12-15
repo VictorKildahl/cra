@@ -135,6 +135,7 @@ enum StoreTests {
             { folderPeek() },
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
+            { collapsedPinnedShowsWithoutTheHeader() },
             { foldersArePerWindow() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
@@ -4531,6 +4532,37 @@ enum StoreTests {
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
+    // promise: #1715
+    /// Pinned tabs collapsed under the space's header, then the header hidden (Settings ▸ Space header ▸ Never, or Arc's
+    /// Hide Space Header with one space): nothing on screen expanded them again. They show while the header is hidden,
+    /// come back collapsed with it, and Collapse Pinned Tabs does nothing it couldn't show.
+    @MainActor
+    private static func collapsedPinnedShowsWithoutTheHeader() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.focusedSpace
+        let folder = store.createFolder(named: "Talents", in: space.pinnedContainerID)
+        let pinned = store.createTab(url: "https://reddit.com/", pinned: true, select: false, parent: space.pinnedContainerID)
+        _ = store.createTab(url: "https://example.net/", select: true)
+        store.togglePinnedCollapsed(space.id)
+        let listed = { Set(store.listedPinnedItems(in: store.focusedSpace).map(\.id)) }
+        expect(store.isPinnedCollapsed(space.id) && listed().isEmpty, "collapsed under the header, nothing is listed")
+
+        store.settings.showSpaceHeader = false
+        expect(store.hidesSpaceHeader(space.id), "Never hides the header")
+        expect(!store.isPinnedCollapsed(space.id), "with no header, the pinned section isn't collapsed")
+        expect(listed() == [folder.id, pinned.id], "its folder and tab are back")
+        store.togglePinnedCollapsed(space.id)
+        expect(!store.isPinnedCollapsed(space.id) && listed() == [folder.id, pinned.id], "Collapse Pinned Tabs can't hide them now")
+
+        store.settings.showSpaceHeader = true
+        expect(store.isPinnedCollapsed(space.id) && listed().isEmpty, "the header back, they're collapsed as they were")
+
+        // Arc's single-space mode hides the header the same way.
+        store.settings.showSpaceHeaderOnSingleSpace = false
+        expect(store.spaceOrder.count == 1 && !store.isPinnedCollapsed(space.id), "one space with Hide Space Header shows them too")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
     /// A collapsed pinned section keeps the pinned tab you were last on in sight once you pick a
     /// favorite or a Today tab (Arc's peekedPinnedSidebarItemID; X DM 6 Nov 2026: Reddit vanished
     /// from under the space name as soon as YouTube was picked).
@@ -7095,6 +7127,7 @@ enum StoreTests {
         iCloudSync(first: a, firstClock: clockA)
         syncGoesOnWithoutAsking()
         syncWritesSoonAfterAChange()
+        syncDoesNotRewriteAfterItsOwnWrite()
         syncWaitsForTheFolderOffTheMainThread()
         syncLooksWithoutEncodingWhatDidNotChange()
         syncLooksUnderOneClaim()
@@ -7104,6 +7137,7 @@ enum StoreTests {
         syncKeepsAClosedTabClosed()
         syncKeepsAClosedTabClosedAfterTwoWritesThere()
         syncKeepsASettingChangedBeforeTheOtherMacWrote()
+        syncKeepsGlassWhenAnOlderMacOmitsIt()
         syncCarriesOutPinsFromThePhone()
         syncPutsTabsLeftOnThePhoneInToday()
     }
@@ -7262,6 +7296,52 @@ enum StoreTests {
         expect(b.settings.autoArchive(profileID: nil) == .never, "Never reaches the second Mac")
         expect(b.settings.warnBeforeQuitting, "which keeps its own change")
         syncA.disable(); syncB.disable()
+    }
+
+    // promise: #1723
+    /// A Cra from before Liquid Glass reads an enabled setting, then writes back a bundle without those keys.
+    @MainActor
+    private static func syncKeepsGlassWhenAnOlderMacOmitsIt() {
+        let pair = EaselMacs()
+        defer { pair.done() }
+        pair.a.settings.liquidGlassSidebarControls = true
+        pair.a.settings.sidebarGlassActiveOnly = true
+        pair.a.settings.sidebarGlassMonochromeTint = true
+        pair.a.settings.sidebarGlassOpacity = 35
+        pair.syncAToB()
+        expect(pair.b.settings.liquidGlassSidebarControls, "the common bundle has glass on")
+
+        pair.b.settings.warnBeforeQuitting.toggle()
+        pair.clockB.advance(by: 10)
+        pair.syncB.poll()
+        let url = pair.bundle.appendingPathComponent(SettingsSync.settingsName)
+        guard var manifest = pair.manifest, manifest.deviceID == "macbook",
+              let data = try? Data(contentsOf: url),
+              var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return expect(false, "the second Mac wrote the next bundle")
+        }
+        for key in ["liquidGlassSidebarControls", "sidebarGlassActiveOnly", "sidebarGlassMonochromeTint", "sidebarGlassOpacity"] {
+            fields.removeValue(forKey: key)
+        }
+        guard let older = try? JSONSerialization.data(withJSONObject: fields) else { return expect(false, "older settings encode") }
+        try? older.write(to: url)
+        manifest.files[SettingsSync.settingsName] = SettingsSyncService.hash(older)
+        pair.write(manifest)
+        pair.clockA.advance(by: 20)
+        pair.syncA.poll()
+        expect(pair.a.settings.warnBeforeQuitting == pair.b.settings.warnBeforeQuitting, "the other setting still syncs")
+        expect(pair.a.settings.usesMonochromeFavoriteGlass && pair.a.settings.sidebarGlassOpacity == 35,
+               "an older Mac omitting glass settings must not reset them")
+
+        // A Mac that knows about glass can still turn it off.
+        pair.clockB.advance(by: 20)
+        pair.syncB.poll()
+        pair.b.settings.liquidGlassSidebarControls = false
+        pair.clockB.advance(by: 10)
+        pair.syncB.poll()
+        pair.clockA.advance(by: 30)
+        pair.syncA.poll()
+        expect(!pair.a.settings.liquidGlassSidebarControls, "an explicit off still syncs")
     }
 
     /// A tab looked at on one Mac is in use: the other Mac's archive pass doesn't take it, also when that pass ran before
@@ -7498,6 +7578,41 @@ enum StoreTests {
         expect(soon != written, "the bundle is written 3 s after the last change (#598)")
         let sidebar = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
         expect(String(decoding: sidebar, as: UTF8.self).contains("Renamed here, twice"), "with the change in it")
+        sync.disable()
+    }
+
+    // promise: #1707
+    /// A page that keeps changing its title (a "come back" tab animation) in a saved tab: each of Cra's own writes made
+    /// the folder watcher look again a second later, and that look wrote again, since the title had changed by then.
+    /// The bundle was rewritten every 2 s and iCloud never finished uploading (#1707). A look after a folder change that
+    /// finds this Mac's own bundle writes nothing; the title goes up with the 30-second look.
+    @MainActor
+    private static func syncDoesNotRewriteAfterItsOwnWrite() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-own-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let tab = a.createTab(url: "https://example.com/blink", title: "Browsertab", pinned: true).id
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let manifest = bundle.appendingPathComponent(SettingsSync.manifestName)
+        let written = try? Data(contentsOf: manifest)
+
+        // The page swaps its title every second; every time, the folder watcher fires (iCloud uploading Cra's write).
+        for second in 0..<12 {
+            a.updateTab(tab, title: second.isMultiple(of: 2) ? "Inaktiver" : "Browsertab blinkt")
+            sync.folderChanged()
+            clock.advance(by: 1)
+        }
+        expect((try? Data(contentsOf: manifest)) == written, "a look at this Mac's own write writes nothing (#1707)")
+
+        // The 30-second look still sends the title up.
+        clock.advance(by: SettingsSyncService.pollInterval)
+        expect((try? Data(contentsOf: manifest)) != written, "the 30-second look writes what changed here")
+        let sidebar = (try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
+        expect(String(decoding: sidebar, as: UTF8.self).contains("Browsertab blinkt"), "with the page's last title in it")
         sync.disable()
     }
 

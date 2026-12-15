@@ -115,4 +115,29 @@ struct ToolbarSampleTests {
         #expect(!ToolbarSample.readsOnlyTheCanvas(reading: "#FFFFFF", canvas: "#000000", background: "#FFFFFF"))
         #expect(ToolbarSample.canvasRetries * Int(ToolbarSample.canvasRetryDelay * 1000) <= 1000)
     }
+
+    /// #1704: a white header over another body read as the canvas a light Mac shows before a page's first frame, so a
+    /// painted page waited a second of retries for its bar. A capture with anything besides the canvas in it is a
+    /// painted frame: its reading is the page's at once. Only a capture of nothing but the canvas is read again.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1704")) func aPaintedFrameIsThePagesColourAtOnce() {
+        func pixels(_ list: [(UInt8, UInt8, UInt8)]) -> [UInt8] { list.flatMap { [$0.0, $0.1, $0.2, 255] } }
+        let white = (UInt8(255), UInt8(255), UInt8(255)), text = (UInt8(32), UInt8(33), UInt8(34))
+        #expect(ToolbarSample.onlyCanvas(rgba: pixels([white, white, white, white]), canvas: "#FFFFFF"))
+        #expect(!ToolbarSample.onlyCanvas(rgba: pixels([white, white, text, white]), canvas: "#FFFFFF"))
+        #expect(!ToolbarSample.onlyCanvas(rgba: pixels([white]), canvas: "#000000"))
+        #expect(!ToolbarSample.onlyCanvas(rgba: [], canvas: "#FFFFFF"), "nothing captured is no blank frame")
+        #expect(!ToolbarSample.onlyCanvas(rgba: pixels([white]), canvas: ""), "no canvas known")
+        // The reporter's page: a white header over a #EAD3BE body, its frame painted.
+        #expect(!ToolbarSample.readsOnlyTheCanvas(reading: "#FFFFFF", canvas: "#FFFFFF", background: "#EAD3BE", painted: true))
+        #expect(ToolbarSample.readsOnlyTheCanvas(reading: "#FFFFFF", canvas: "#FFFFFF", background: "#EAD3BE", painted: false))
+    }
+
+    /// #1704: a page changing its own address without loading (history.replaceState, Wikipedia's Web_Browser →
+    /// Web_browser) threw away the reading under way and started over, retries and all. A reading holds while no other
+    /// document started and nothing is loading.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1704")) func aSameDocumentAddressChangeKeepsTheReading() {
+        #expect(ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 3, loading: false))
+        #expect(!ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 4, loading: false), "another page")
+        #expect(!ToolbarSample.readingHolds(navigationStartsWhenRead: 3, navigationStartsNow: 3, loading: true), "still loading")
+    }
 }

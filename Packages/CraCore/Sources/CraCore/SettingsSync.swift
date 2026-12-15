@@ -414,6 +414,16 @@ extension SettingsSync {
     /// How long after the last change here this Mac writes its bundle. The 30-second look stays, for
     /// the other Mac's bundles and as the fallback; a change made here no longer waits for it (#598).
     public static let writeSoonDelay: TimeInterval = 3
+
+    /// Whether a look writes what changed here since this Mac's last write (#1707). A look the folder watcher or
+    /// iCloud's metadata query asked for, which found this Mac's own bundle there, saw this Mac's own write (or iCloud
+    /// uploading it): writing again from it fed the watcher back, so a page that keeps changing its title rewrote the
+    /// whole bundle every 2 s and iCloud never finished uploading. What changed here goes up from the write soon after
+    /// a change, or from the 30-second look. A look that found another Mac's bundle writes, so a merge that kept a
+    /// change made here goes up with it.
+    public static func writesLocalChanges(afterFolderChange: Bool, folderHoldsOwnBundle: Bool) -> Bool {
+        !(afterFolderChange && folderHoldsOwnBundle)
+    }
 }
 
 extension SidebarDocument {

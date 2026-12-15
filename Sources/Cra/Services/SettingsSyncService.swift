@@ -124,6 +124,9 @@ final class SettingsSyncService {
 
     private var watcherDebounce: ScheduledWork?
 
+    /// A look asked for besides a folder change is waiting: it writes what changed here (#1707).
+    private var lookWritesHere = false
+
     /// A change here, written `SettingsSync.writeSoonDelay` after the last one (#598).
     private var writeSoon: ScheduledWork?
 
@@ -191,6 +194,9 @@ final class SettingsSyncService {
     /// How often sync claimed the bundle's top files from the file coordinator: each claim is a round trip to
     /// filecoordinationd, about a millisecond.
     private(set) var coordinatedReads = 0
+
+    /// Test hook (#1707): how often this Mac started writing its bundle.
+    private(set) var bundleWrites = 0
 
     /// The folder's sidebar and settings last decoded, by their hashes: the same bytes decode the same.
     private var lastDecoded: (sidebar: String, settings: String, document: SidebarDocument, appSettings: AppSettings)?
@@ -491,7 +497,10 @@ extension SettingsSyncService {
     /// writes, or a file gone with nothing on its way, are waited for a little, then this Mac writes
     /// a whole bundle again (#378), unless it hasn't synced here yet and the manifest is another
     /// Mac's; a newer Cra's bundle is never written over.
-    func poll(then done: (@MainActor () -> Void)? = nil) {
+    /// `afterFolderChange`: the folder watcher or iCloud's metadata query asked for it (#1707).
+    func poll(afterFolderChange: Bool = false, then done: (@MainActor () -> Void)? = nil) {
+        // Looks that join one wait for the folder: it writes what changed here unless all of them came from a folder change.
+        if !afterFolderChange { lookWritesHere = true }
         // A picture task running looks again when it is done: never a second one.
         guard let folder, pendingChoice == nil, picturesRunning == nil else { done?(); return }
         guard waitsForFolderOffMain else { pollNow(folder); done?(); return }
@@ -526,7 +535,10 @@ extension SettingsSyncService {
     }
 
     private func pollNow(_ folder: URL) {
+        let afterFolderChange = !lookWritesHere
+        lookWritesHere = false
         var gone = false
+        var ownBundle = false
         let found = look(at: folder)
         switch found {
         case .mixed, .hashing: break
@@ -560,6 +572,7 @@ extension SettingsSyncService {
             return
         case .bundle(let manifest, let bundle):
             awaitingDownload = false
+            ownBundle = isOwn(manifest)
             lookedAtBundle()
             // The bundle the other Mac's next one is merged against here stays in the history (#1199).
             if hasSynced, !isOwn(manifest), history.saw(manifest) { historyFile.save(history) }
@@ -588,7 +601,10 @@ extension SettingsSyncService {
             gone = true
             awaitingDownload = false
         }
-        if gone || localHashes() != state.lastWritten?.files || !localEasels().matches(state.lastWritten?.easels) { writeBundle() }
+        if gone { return writeBundle() }
+        // A look at this Mac's own write writes nothing more: what changed here goes up soon after, or at the next look (#1707).
+        guard SettingsSync.writesLocalChanges(afterFolderChange: afterFolderChange, folderHoldsOwnBundle: ownBundle) else { return }
+        if localHashes() != state.lastWritten?.files || !localEasels().matches(state.lastWritten?.easels) { writeBundle() }
     }
 
     /// `done` gets nil when exported, else why not.
@@ -675,6 +691,8 @@ extension SettingsSyncService {
         var keybindings: Data
         var easels: [UUID: Easel]? = nil
         var folder: URL? = nil
+        /// The original settings, before decoding filled in defaults for keys an older Cra never wrote.
+        var settingsData: Data? = nil
     }
 
     private enum Look {
@@ -933,6 +951,7 @@ extension SettingsSyncService {
     /// the easel JSONs, the three files and the manifest last.
     private func writeBundle() {
         guard let folder else { return }
+        bundleWrites += 1
         do {
             let made = try localFiles()
             let bundle = made.bundle
@@ -1188,7 +1207,7 @@ extension SettingsSyncService {
             switch manifest.easels.map({ decodedEasels($0, in: folder) }) {
             case .some(nil): break // An easel that doesn't decode leaves the bundle unread, as an unreadable sidebar does.
             case let easels: bundle = Bundle(document: document, settings: appSettings, keybindings: data[SettingsSync.keybindingsName] ?? Data("{}".utf8),
-                                             easels: easels ?? nil, folder: folder)
+                                             easels: easels ?? nil, folder: folder, settingsData: data[SettingsSync.settingsName])
             }
         }
         let state = SettingsSync.folderState(manifest: manifestState, files: states, readable: bundle != nil)
@@ -1273,7 +1292,7 @@ extension SettingsSyncService {
         let since = mixWait.since.map { "\(Int(clock.now.timeIntervalSince($0)))s" } ?? "-"
         return "folder=\(folderState.map { "\($0)" } ?? "-") awaiting=\(awaitingDownload) mixedFor=\(since) asking=\(pendingChoice?.device ?? "-") "
             + "lastWritten=\(state.lastWritten?.writtenAt.timeIntervalSince1970 ?? 0) error=\(error ?? "-") "
-            + "encodes=\(localEncodes) decodes=\(folderDecodes) easelReads=\(easelReads)"
+            + "encodes=\(localEncodes) decodes=\(folderDecodes) easelReads=\(easelReads) writes=\(bundleWrites)"
     }
 
     /// `merge`: what changed here since the bundle it was written from stays (SidebarMerge). Pictures this Mac lacks
@@ -1325,17 +1344,15 @@ extension SettingsSyncService {
                 base = base.removing(back)
             }
             document = SidebarMerge.merge(base: base, local: local.document, remote: bundle.document)
-            // A setting changed here since that bundle stays, as the sidebar's changes do; a history from an older Cra
-            // has no settings to merge against, and the bundle's replace this Mac's as before.
-            if let baseSettings = history.baseSettings(for: manifest) {
-                settings = SettingsMerge.merge(base: baseSettings, local: local.settings, remote: bundle.settings)
-            }
+            // With no settings in an older history, take every choice the remote file supplies.
+            let baseSettings = history.baseSettings(for: manifest) ?? local.settings
+            settings = SettingsMerge.merge(base: baseSettings, local: local.settings, remote: bundle.settings, remoteData: bundle.settingsData)
             CraLog.note("sync: \(manifest.device)'s bundle merged with what changed here since the one it was written from")
         } else if merge {
             // No bundle in common (#1199): put together with what is here, nothing deleted, not applied whole.
             let local = localBundle()
             document = SidebarMerge.mergeWithoutBase(local: local.document, remote: bundle.document)
-            settings = SettingsMerge.mergeWithoutBase(local: local.settings, remote: bundle.settings)
+            settings = SettingsMerge.mergeWithoutBase(local: local.settings, remote: bundle.settings, remoteData: bundle.settingsData)
             CraLog.note("sync: \(manifest.device)'s bundle has no bundle in common with this Mac; put together with this sidebar, nothing deleted")
         }
         store.replace(document: document)
@@ -1653,7 +1670,7 @@ extension SettingsSyncService {
         stopWatching()
         guard let folder else { return }
         poller = clock.every(Self.pollInterval) { [weak self] in self?.poll() }
-        watcher = Self.watch(folder) { [weak self] in MainActor.assumeIsolated { self?.lookSoon() } }
+        watcher = Self.watch(folder) { [weak self] in MainActor.assumeIsolated { self?.folderChanged() } }
         // Every easel save or removal renames in this folder: a change there goes up soon, as the sidebar's does (#598).
         try? FileManager.default.createDirectory(at: easelFolder, withIntermediateDirectories: true)
         easelWatcher = Self.watch(easelFolder) { [weak self] in MainActor.assumeIsolated { self?.changedHere() } }
@@ -1665,7 +1682,7 @@ extension SettingsSyncService {
             query.predicate = NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey)
             for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
                 queryObservers.append(NotificationCenter.default.addObserver(forName: name, object: query, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.lookSoon() }
+                    MainActor.assumeIsolated { self?.folderChanged() }
                 })
             }
             query.start()
@@ -1684,10 +1701,11 @@ extension SettingsSyncService {
         return source
     }
 
-    /// A provider writes a bundle file by file; one look after the last of them.
-    private func lookSoon() {
+    /// The folder changed (its watcher, or iCloud's metadata query). A provider writes a bundle file by file; one look
+    /// after the last of them. That look writes what changed here only if it finds another Mac's bundle (#1707).
+    func folderChanged() {
         watcherDebounce?.cancel()
-        watcherDebounce = clock.after(1) { [weak self] in self?.poll() }
+        watcherDebounce = clock.after(1) { [weak self] in self?.poll(afterFolderChange: true) }
     }
 
     private func stopWatching() {

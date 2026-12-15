@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Browsertab</title>
+<!-- A page that keeps changing its own title, as a "come back" tab animation does (#1707): it swaps between two
+     titles every second, whether or not it is in front. -->
+<p>Title blink</p>
+<script>
+  let n = 0;
+  setInterval(() => { document.title = ++n % 2 ? 'Inaktiver' : 'Browsertab'; }, 1000);
+</script>

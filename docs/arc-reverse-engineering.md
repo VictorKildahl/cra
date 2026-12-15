@@ -2551,6 +2551,16 @@ Arc's popup this time, so geometry is not measured.
   `onWindowWillMove:`; autosave name `.browserExtensionWindowAutosaveFrame`).
   [I] The popup is a separate window under the toolbar that the user can drag; once moved, its frame is remembered.
   Every popup takes this path, whatever opened it (toolbar click, keyboard command, `chrome.action.openPopup()`).
+- [O, Arc 1.177.0, 15 Dec 2026, live, GitHub #1703] Where a popup opened by the extension's keyboard command (Ahrefs'
+  "Activate the extension", ⌃⌘S, posted to Arc's pid) opens: its titled window's top left is 40 pt right and 10 pt down
+  of the browser window's top left, over the sidebar (or over the toolbar with the sidebar hidden). Measured in a Blank
+  Window 1280 × 1084 at x 43 and, after Window ▸ Centre, at x 224: the popup (720 × 540 with its title bar) was at x 83
+  and x 264, y 10 under the window's top, both times; the same with View ▸ Hide Sidebar. Arc writes the frame to
+  `NSWindow Frame Optional("company.thebrowser.Browser").browserExtensionWindowAutosaveFrame` when it quits even when
+  nobody moved it; the measurement ran with that key removed first and put back after. [U] A popup from a toolbar or
+  sidebar button: the toolbar's extension buttons have no AX names, so it wasn't pressed. Cra
+  (`ExtensionPopupCorner`): the shortcut and ⌘T's "Extension:" row open the popup at that corner; a button still hangs
+  it under the button. Scenario `extension-popup-corner`.
 - [O] Windows an extension creates: ArcCore `createPopupBrowser:withDelegate:` / `didCreateNewBrowser:`,
   `ChromiumBrowser.browserType: BrowserType {normal, popup, pictureInPicture}` and `OpenDisposition.popup`. Popup-type
   browsers stay popups; Arc's tabs live in normal Chrome windows.

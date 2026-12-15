@@ -25,6 +25,13 @@ final class HomePageView: NSView, HomeDesignHost {
     /// What the extras show (CraCore HomeExtra), and what a click on one asks for.
     var extrasData: () -> HomeExtrasData = { HomeExtrasData() }
     var onExtra: ((HomeExtraAction) -> Void)?
+    /// The space's background (#1684), for the corner button's Background menu.
+    var currentBackground: () -> HomeBackground? = { nil }
+
+    /// What's behind the page when its space has a background picture (#1684), under the design.
+    let background = HomeBackgroundView()
+    /// How the space's theme has the page drawn (syncHomePage); a background's look takes over while one is drawn.
+    private var themeLook: (light: Bool, ground: AskOnPageTone.RGB) = (true, (0.5, 0.5, 0.5))
 
     private(set) var view: HomeDesignView
     private(set) var search: HomeSearch?
@@ -46,6 +53,10 @@ final class HomePageView: NSView, HomeDesignHost {
     override var acceptsFirstResponder: Bool { true }
 
     private func install() {
+        background.frame = bounds
+        background.autoresizingMask = [.width, .height]
+        background.onLook = { [weak self] in self?.applyLook() }
+        addSubview(background)
         view.host = self
         view.light = light
         view.palette = palette
@@ -59,6 +70,26 @@ final class HomePageView: NSView, HomeDesignHost {
     override func layout() {
         super.layout()
         view.frame = bounds
+        background.frame = bounds
+    }
+
+    /// The theme's light and ground for the page (CraCore HomePage.drawsLight, .ground); drawn unless a background is.
+    func setThemeLook(light: Bool, ground: AskOnPageTone.RGB) {
+        themeLook = (light, ground)
+        applyLook()
+    }
+
+    /// The space's background (nil: none), drawn behind the page.
+    func showBackground(_ source: HomeBackgroundView.Source?) {
+        background.show(source)
+        applyLook()
+    }
+
+    /// A background drawn sets how the page reads on it (CraCore HomeBackground.look); otherwise the theme does.
+    private func applyLook() {
+        let look = background.look.map { (light: $0.light, ground: $0.ground) } ?? themeLook
+        if light != look.light { light = look.light }
+        if ground != look.ground { ground = look.ground }
     }
 
     /// The page came on screen; `first`: for the first time in this tab, so what plays in plays.
@@ -124,6 +155,7 @@ final class HomePageView: NSView, HomeDesignHost {
     func designHide(_ site: FrequentSites.Site) { onHide?(site) }
     func designExtras() -> HomeExtrasData { extrasData() }
     func designExtra(_ action: HomeExtraAction) { onExtra?(action) }
+    func designBackground() -> HomeBackground? { currentBackground() }
 
     /// The extras' content changed (Today's Tabs came back, a track paused): the design shows it again.
     func extrasChanged() { view.extrasChanged() }

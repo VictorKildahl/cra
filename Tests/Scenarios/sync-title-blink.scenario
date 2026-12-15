@@ -1,0 +1,19 @@
+# promise: #1707
+# With sync on, a page that keeps changing its title (a "come back" tab animation) made Cra rewrite its whole bundle
+# every 2 s: each of its own writes made the folder watcher look again a second later, and that look wrote again,
+# since the title had changed by then, so iCloud never finished uploading (mario-hab). A look after a folder change
+# that finds this Mac's own bundle writes nothing; the title goes up at the 30-second look. The decision is
+# SettingsSync.writesLocalChanges (SettingsSyncTests); this is the wiring, with the real folder watcher.
+budget rss=900
+seed sync.json {"location": {"iCloud": {}}, "devices": []}
+env CRA_SYNC_ICLOUD_DIR=${DATA}/icloud
+cra://debug?windowSize=1200x800
+cra://open?url=${ORIGIN}/title-blink.html
+expect-log "GET /title-blink\.html HTTP
+wait 4
+cra://debug?sync=loaded
+expect-log sync loaded: folder=
+wait 12
+cra://debug?sync=later
+# The bundle written at start-up only (2 here; 3 when the page's first title lands first). Without the fix: 11.
+expect-log sync later: folder=.* writes=[1-3]$

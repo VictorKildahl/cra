@@ -3437,6 +3437,16 @@ static NSView* FindRenderWidgetHostView(NSView* root) {
 
 - (BOOL)agentDownloadReady { return !_agentDownloadActive; }
 
+// A CEF agent page is windowless (CefWindowInfo::SetAsWindowless) and stays so: tab_handoff refuses on CEF builds
+// (MCPServer+Handoff), so this only keeps the header's promise for a page that would be handed over anyway.
+- (void)handToUser {
+    if (!_isAgent) return;
+    [self cancelAgentDownload];
+    if (_client) _client->FinishAgentPermission();
+    _isAgent = NO;
+    if (_browser && !_audioMuted) _browser->GetHost()->SetAudioMuted(false);
+}
+
 - (void)cancelAgentDownload {
     if (_isClosed) return;
     _agentDownloadCancelled = YES;

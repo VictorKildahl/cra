@@ -1,0 +1,16 @@
+# promise: #1742
+# The site controls button over the sidebar's address field draws Arc's glyph (giladgd's captures in #942): an 18 pt
+# squircle with two ring-knobbed sliders, CraCore SiteControlsGlyph (SiteControlsGlyphTests). Cra drew SF's
+# slider.horizontal.2.square at 15 pt, a rounded rectangle with small corners.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 240}
+cra://debug?windowSize=1200x760
+cra://open?url=${PAGE}?n=glyph
+expect-log GET /page.html\?n=glyph
+wait 2
+cra://debug?urlFieldHover=1
+expect-log url field: .*siteControls
+cra://debug?urlFieldEdit=sitecontrols
+expect-log url field site controls: cra\.siteControls 18x18$
+reject-log fault:

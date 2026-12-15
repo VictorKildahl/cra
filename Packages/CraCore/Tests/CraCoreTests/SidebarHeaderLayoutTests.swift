@@ -103,4 +103,18 @@ struct SidebarHeaderLayoutTests {
         #expect(dev.map(\.needsTab) == [true, true, true, false], "the page rows dim with no tab, as Reload does")
         #expect(SidebarMoreMenu.height(rows: dev.count) == 176)
     }
+
+    /// Arc's Developer Mode title row, from @giladgd's pixel-aligned captures (1 px = 1 pt, sidebar 262 pt): ← and → are
+    /// the toggle's 32 pt squares 2 pt apart, and ↻ ⌄ one split button, 19 + 14 pt, ending 6 pt from the edge.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1730"))
+    func developerRowIsArcs32ptSquaresAndASplitReload() {
+        let row = SidebarHeaderLayout.developerButtons(width: 262)
+        #expect(row.map(\.x) == [155, 189, 223, 242])
+        #expect(row.map(\.width) == [32, 32, 19, 14])
+        #expect(SidebarHeaderLayout.developerButtonHeight == 32)
+        #expect(row[0].x == 262 - 107, "← where toggleX(developer:) expects it")
+        #expect(row[2].x + row[2].width == row[3].x, "↻ and ⌄ touch")
+        #expect(row[3].x + row[3].width == 262 - SidebarHeaderLayout.edgeInset)
+        #expect(row[1].x - (row[0].x + row[0].width) == 2)
+    }
 }

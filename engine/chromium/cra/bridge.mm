@@ -3615,6 +3615,20 @@ static TabSharingInfoBarDelegate* ShareInsteadBar(content::WebContents* contents
   return _contents && _contents->IsAudioMuted();
 }
 
+- (void)handToUser {
+  if (!_isAgent) {
+    return;
+  }
+  // Whatever the agent was saving stops: what the page saves from now on goes to the user's Downloads.
+  [self cancelAgentDownload];
+  _isAgent = NO;
+  // The page renders as any tab's does: shown and hidden with Cra's container, not kept drawing off screen.
+  _agentCapture.RunAndReset();
+  if (_contents && !_audioMuted) {
+    SetTabAudioMuted(_contents, false, TabMutedReason::kAudioIndicator, std::string());
+  }
+}
+
 - (void)executeJavaScript:(NSString*)script {
   // Not yet: Cra's own world for its scripts. ExecuteJavaScript only runs on chrome:// pages; this one has
   // no such limit (Chrome's name for it says tests).

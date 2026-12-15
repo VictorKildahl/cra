@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "spaceOrder": [
+    "A0000000-0000-0000-0000-000000000001",
+    "A0000000-0000-0000-0000-000000000002",
+    "A0000000-0000-0000-0000-000000000003",
+    "A0000000-0000-0000-0000-000000000004",
+    "A0000000-0000-0000-0000-000000000005"
+  ],
+  "spaces": [
+    {
+      "id": "A0000000-0000-0000-0000-000000000001",
+      "title": "Sand",
+      "emoji": "🌱",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000011",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000012",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000013",
+      "createdAt": "2026-12-15T08:00:00Z",
+      "homeBackground": {
+        "kind": "sand"
+      }
+    },
+    {
+      "id": "A0000000-0000-0000-0000-000000000002",
+      "title": "Kept picture",
+      "emoji": "🌱",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000021",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000022",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000023",
+      "createdAt": "2026-12-15T08:00:00Z",
+      "homeBackground": {
+        "kind": "none",
+        "file": "B0000000-0000-0000-0000-000000001684.jpg"
+      }
+    },
+    {
+      "id": "A0000000-0000-0000-0000-000000000003",
+      "title": "Later Cra",
+      "emoji": "🌱",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000031",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000032",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000033",
+      "createdAt": "2026-12-15T08:00:00Z",
+      "homeBackground": {
+        "kind": "aurora",
+        "file": "B0000000-0000-0000-0000-000000001685.jpg"
+      }
+    },
+    {
+      "id": "A0000000-0000-0000-0000-000000000004",
+      "title": "Hand edited",
+      "emoji": "🌱",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000041",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000042",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000043",
+      "createdAt": "2026-12-15T08:00:00Z",
+      "homeBackground": 7
+    },
+    {
+      "id": "A0000000-0000-0000-0000-000000000005",
+      "title": "Before #1684",
+      "emoji": "🌱",
+      "theme": {
+        "colors": [
+          "#2861B3",
+          "#2861B3"
+        ],
+        "intensity": 1,
+        "noise": 0,
+        "appearance": "dark",
+        "accent": "#2861B3",
+        "solid": true
+      },
+      "favoritesContainerID": "C0000000-0000-0000-0000-000000000051",
+      "pinnedContainerID": "C0000000-0000-0000-0000-000000000052",
+      "todayContainerID": "C0000000-0000-0000-0000-000000000053",
+      "createdAt": "2026-12-15T08:00:00Z"
+    }
+  ],
+  "items": [
+    {
+      "id": "C0000000-0000-0000-0000-000000000011",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000012",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000013",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000021",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000002"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000022",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000002"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000023",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000002"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000031",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000003"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000032",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000003"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000033",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000003"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000041",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000004"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000042",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000004"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000043",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000004"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000051",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "favorites": {
+              "spaceID": "A0000000-0000-0000-0000-000000000005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000052",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "pinned": {
+              "spaceID": "A0000000-0000-0000-0000-000000000005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "C0000000-0000-0000-0000-000000000053",
+      "children": [],
+      "isUnread": false,
+      "createdAt": "2026-12-15T08:00:00Z",
+      "data": {
+        "container": {
+          "_0": {
+            "today": {
+              "spaceID": "A0000000-0000-0000-0000-000000000005"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

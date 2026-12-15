@@ -2698,7 +2698,10 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
             // A reading that failed reads nothing, and one that lands after the page moved on isn't its colour. Frame
             // loads don't read a page whose reading started, so it is read again: now if it has settled, else at its
             // load's end, or when it next comes on screen.
-            guard let hex, rt.navigationRevision == revision, !rt.browser.isLoading else {
+            // A page's own address change (history.replaceState) leaves its reading standing: only another document
+            // or a load does (ToolbarSample.readingHolds, #1704).
+            guard let hex, ToolbarSample.readingHolds(navigationStartsWhenRead: navigation, navigationStartsNow: rt.browser.navigationStarts,
+                                                      loading: rt.browser.isLoading) else {
                 guard rt.readNavigation == navigation else { return }
                 rt.readNavigation = nil
                 rt.toolbarSamplePending = true

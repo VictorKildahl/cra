@@ -54,6 +54,19 @@ struct SidebarColors: Equatable {
 enum SidebarSymbols {
     /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
     static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
+    /// Arc's squircle site controls glyph (CraCore SiteControlsGlyph, #1742), `size` points square.
+    static let siteControls = "cra.siteControls"
+    private static func siteControlsImage(size: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.addPath(SiteControlsGlyph.outline(side: Double(size)))
+            cg.setFillColor(NSColor.black.cgColor)
+            cg.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 
     /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
     static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
@@ -62,6 +75,7 @@ enum SidebarSymbols {
 
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
+        if name == siteControls { return siteControlsImage(size: size) }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
@@ -72,21 +86,38 @@ enum SidebarSymbols {
         name == "magnifyingglass" ? ArcGlassImage.image(size: size) : image(name, size: size, weight: .medium)
     }
 
-    /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
-    /// across and 73 % up the SF Symbol; the second chevron is drawn 27 % further back, its arms 16 % long.
+    /// The symbol for what a refresh button shows (RefreshButton.Glyph, #1733).
+    static func refresh(_ glyph: RefreshButton.Glyph) -> String {
+        switch glyph {
+        case .reload: "arrow.clockwise"
+        case .ignoreCacheReload: ignoreCacheReload
+        case .stop: "xmark"
+        }
+    }
+
+    /// Arc's double-headed ↻ (icon-browser-navigation-force-reload, #942, #1733): a circle open from its right to its top,
+    /// whose line runs on from the top into a head, and a second head on its own just ahead of that one, with no line
+    /// between them. Stroked from Arc's 20 pt vector, its points as offsets from the circle's centre (y up), and sized
+    /// and placed as arrow.clockwise is at `size`: the circle's centre sits 1/16 of the height below the image's middle
+    /// (NSImageView.pressTurn), its outer edge 0.47 × the point size out.
     private static func ignoreCacheReloadImage(size: CGFloat, weight: NSFont.Weight) -> NSImage? {
         guard let base = image("arrow.clockwise", size: size, weight: weight) else { return nil }
         let s = base.size
-        let out = NSImage(size: s, flipped: false) { r in
-            base.draw(in: r)
-            let w = s.width
-            let tip = NSPoint(x: w * (0.75 - 0.27), y: s.height * 0.73)
-            let arm = w * 0.16
+        // Arc's line is a touch thicker or thinner as the weight goes.
+        let g = DoubleArrowGlyph.self
+        let k = size * 0.47 / g.outerRadius
+        let line = g.lineWidth * k * (weight == .regular ? 0.9 : weight == .semibold ? 1.12 : weight == .bold ? 1.25 : 1)
+        let out = NSImage(size: s, flipped: false) { _ in
+            let c = NSPoint(x: s.width / 2, y: s.height / 2 - s.height / 16)
+            func at(_ p: DoubleArrowGlyph.Point) -> NSPoint { NSPoint(x: c.x + p.x * k, y: c.y + p.y * k) }
             let p = NSBezierPath()
-            p.move(to: NSPoint(x: tip.x - arm, y: tip.y + arm))
-            p.line(to: tip)
-            p.line(to: NSPoint(x: tip.x - arm, y: tip.y - arm))
-            p.lineWidth = w * 0.085
+            p.appendArc(withCenter: c, radius: g.circleRadius * k, startAngle: 0, endAngle: 90, clockwise: true)
+            for (i, stroke) in [g.tail, g.backLowerArm, g.frontHead].enumerated() {
+                for (j, point) in stroke.enumerated() where i > 0 || j > 0 {
+                    if j == 0 { p.move(to: at(point)) } else { p.line(to: at(point)) }
+                }
+            }
+            p.lineWidth = line
             p.lineCapStyle = .round
             p.lineJoinStyle = .round
             NSColor.black.setStroke()
@@ -220,6 +251,29 @@ extension NSImageView {
         CATransaction.commit()
     }
 
+    /// The double-headed ↻'s full turn when a load starts (clockwise) or ends (anticlockwise), on Arc's spring
+    /// (RefreshButton.spinTurns, #1733), about the arrow's circle as pressTurn turns it.
+    func spin(_ direction: RefreshButton.Spin) {
+        guard let layer, window != nil else { return }
+        let flipped = layer.contentsAreFlipped()
+        var c = Self.centre(of: layer)
+        c.y += (flipped ? 1 : -1) * (image?.size.height ?? 0) / 16
+        let sign: CGFloat = (direction == .clockwise) == flipped ? 1 : -1
+        func turned(_ turns: Double) -> CATransform3D {
+            var t = CATransform3DMakeTranslation(c.x, c.y, 0)
+            t = CATransform3DRotate(t, sign * CGFloat(turns) * 2 * .pi, 0, 0, 1)
+            return CATransform3DTranslate(t, -c.x, -c.y, 0)
+        }
+        let steps = 60
+        let d = RefreshButton.spinDuration
+        let anim = CAKeyframeAnimation(keyPath: "transform")
+        anim.values = (0...steps).map { NSValue(caTransform3D: turned(RefreshButton.spinTurns(at: d * Double($0) / Double(steps)) - 1)) }
+        anim.isAdditive = true
+        anim.duration = d
+        anim.calculationMode = .linear
+        layer.add(anim, forKey: "spin")
+    }
+
     /// The layer's centre relative to its anchor: AppKit keeps a view layer's anchor where it likes.
     private static func centre(of layer: CALayer) -> CGPoint {
         CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
@@ -347,6 +401,9 @@ final class SidebarGlyphButton: NSView {
         shownSymbol = symbol
         turnsOnPress = animated && symbol == "arrow.clockwise"
     }
+
+    /// The double-headed ↻'s turn at either end of a load (#1733).
+    func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }
 
     /// Arc's link → checkmark → link after a click on Copy Link (GitHub #361).
     func playCopyCheck(glyphSize: CGFloat) { glyph.playCopyCheck(glyphSize: glyphSize) }

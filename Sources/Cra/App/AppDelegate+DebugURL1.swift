@@ -241,6 +241,14 @@ extension AppDelegate {
             CraLog.note("home page menu \(path): \(main.homeShown ? main.homePage.debugPressMenu(path.components(separatedBy: "/")) : "not shown")")
             return true
         }
+        // homePageBackground=<label>: the space's home page background (#1684), saved and drawn. homePageBackgroundFile=<path>:
+        // Background ▸ Choose a Picture… with that file picked (Background ▸ <name> through homePageMenu=Background/<name>).
+        if let label = dict["homePageBackground"] { CraLog.note("home page background \(label): \(main.debugHomeBackground)"); return true }
+        if let path = dict["homePageBackgroundFile"] {
+            let ok = main.useHomeBackgroundPicture(URL(fileURLWithPath: path))
+            CraLog.note("home page background file: \(ok ? "copied" : "not a picture")")
+            return true
+        }
         if let label = dict["homePageLook"] {
             let s = main.homePage.debugSummary
             let look = ["greeting", "tip", "whatsNew", "defaultBar", "markWidth", "extrasOn", "tipText"].map { "\($0)=\(s[$0] ?? "-")" }

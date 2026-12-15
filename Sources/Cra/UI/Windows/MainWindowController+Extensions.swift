@@ -163,8 +163,10 @@ extension MainWindowController {
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
     /// `shownBefore`: the extension whose popup was open as the command bar came up and took its focus (#1654).
+    /// `withoutButton`: its keyboard shortcut or its command bar row ran it, so its popup opens at the window's top left,
+    /// as Arc's does (ExtensionPopupCorner, #1703).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
-                            triggerFrame: NSRect? = nil, shownBefore: String? = nil) {
+                            triggerFrame: NSRect? = nil, shownBefore: String? = nil, withoutButton: Bool = false) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
         // Its popup is open: running it again closes it, as Chrome's button does, however it was opened (#1654). A shared
         // extension's popup run in another profile gives way to this profile's instead (#1430).
@@ -192,8 +194,13 @@ extension MainWindowController {
         case .runAction:
             guard let browser, let anchor else { return }
             let inDefaultProfile = profileDirectoryName == "Default"
+            let corner = window.flatMap { window in
+                ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: !withoutButton, popover: ExtensionPopupWindow.style() == .popover)
+                    ? ExtensionPopupCorner.anchor(inWindow: window.frame) : nil
+            }
             Task {
-                if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: inDefaultProfile, profile: profile),
+                if await !ExtensionActions.shared.run(id, on: browser, anchor: corner ?? anchor, edge: corner != nil ? .topLeft : .topRight,
+                                                      inDefaultProfile: inDefaultProfile, profile: profile),
                    let e = available.first(where: { $0.id == id }) {
                     self.perform(ExtensionLaunch.fallback(e), anchor: anchor, triggerFrame: actualTrigger)
                 }
@@ -554,6 +561,11 @@ extension MainWindowController {
         CraLog.note("extension popup \(step) modal: \(NSApp.modalWindow.map { NSStringFromClass(type(of: $0)) } ?? "none")")
         CraLog.note("extension popup \(step) geometry: " + ExtensionPopupWindow.debugGeometry)
         if let tip = ExtensionPopupWindow.shownTip { CraLog.note("extension popup \(step) tip: \(debugButton(under: tip))") }
+        // #1703: which corner holds it, and its top left from the window's (Arc: 40 right, 10 down without a button).
+        if let window {
+            CraLog.note("extension popup \(step) corner: edge=\(ExtensionPopupWindow.shownEdge == .topLeft ? "topLeft" : "topRight") "
+                        + "x=\(Int((frame.minX - window.frame.minX).rounded())) y=\(Int((window.frame.maxY - frame.maxY).rounded()))")
+        }
         CraLog.note("extension popup \(step) frame: dx=\(Int((frame.maxX - anchor.x).rounded())) dy=\(Int((frame.maxY - anchor.y).rounded())) "
                     + "minX=\(Int(frame.minX - (window?.screen?.frame.minX ?? 0))) fullscreen=\(window?.styleMask.contains(.fullScreen) == true ? 1 : 0) "
                     + "titleBar=\(Int(frame.midX)),\(Int((NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY + 10))")
@@ -684,6 +696,16 @@ extension MainWindowController {
             CraLog.note("url field look: " + (sidebar?.debugURLFieldLook ?? "none"))
             return
         }
+        if step == "sitecontrols" {
+            // #1742: the site controls button's glyph and size, "cra.siteControls 18x18".
+            CraLog.note("url field site controls: " + (sidebar?.debugURLFieldSiteControls ?? "none"))
+            return
+        }
+        if step == "lock" {
+            // #1737: "lock=<middle x> mid=<from the address's middle> box=<w>x<h> red=1 textX=34 click=nothing", or "lock=- textX=12".
+            CraLog.note("url field lock: " + (sidebar?.debugURLFieldLock ?? "none"))
+            return
+        }
         if step == "state" {
             CraLog.note("url field state: " + (sidebar?.debugURLFieldState ?? "none") + ", command bar " + (commandBar.isOpen ? "open" : "closed")
                         + (commandBar.isOpen ? ", " + debugCommandPanelPlace : ""))
@@ -721,6 +743,21 @@ extension MainWindowController {
         case "state": CraLog.note("toolbar address state: " + (bar?.debugAddressState ?? "none") + place)
         case "shows": CraLog.note("toolbar address shows: " + (bar?.debugAddressShows ?? "none"))
         case "centre": CraLog.note("toolbar address centre: " + (bar?.debugAddressCentre ?? "none"))
+        // #1736: Arc's developer bar edited in place: a click at a character, typing, the keys going to the page, the ink.
+        case "blur":
+            // The panel over the bar goes as a click into the page closes it; the field gives up the keys.
+            if commandBar.isOpen { commandBar.close() }
+            CraLog.note("toolbar address blur: " + (bar?.debugAddressBlur() ?? "none") + ", shows " + (bar?.debugAddressShows ?? "none"))
+        case "ink": CraLog.note("toolbar address ink: " + (bar?.debugAddressInk() ?? "none"))
+        case let s where s.hasPrefix("clickat:"):
+            CraLog.note("toolbar address clickat: " + (bar?.debugAddressClick(atCharacter: Int(s.dropFirst(8)) ?? 0) ?? "none") + place)
+        case let s where s.hasPrefix("input:"):
+            let typed = bar?.debugAddressInput(String(s.dropFirst(6))) ?? "none"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                guard let self else { return }
+                let place = ", command bar " + (self.commandBar.isOpen ? "open, " + self.debugCommandPanelPlace + ", query \(self.commandBar.query)" : "closed")
+                CraLog.note("toolbar address input: " + typed + place)
+            }
         default:
             let commit = step.hasPrefix("type:")
             let text = String(step.drop(while: { $0 != ":" }).dropFirst())
