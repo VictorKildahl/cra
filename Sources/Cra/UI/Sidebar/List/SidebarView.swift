@@ -866,6 +866,7 @@ final class SidebarTopBarView: NSView {
                         history: BackForwardMenu.Direction? = nil, action: @escaping () -> Void) -> SidebarGlyphButton {
         let b = buttons[key] ?? {
             let b = SidebarGlyphButton(symbol: symbol, size: size, height: height, iconSize: iconSize, weight: weight, help: help, colors: colors, action: action)
+            b.fadesOnHover = true
             buttons[key] = b
             addSubview(b)
             return b
@@ -1242,9 +1243,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var textLeading: CGFloat = 12
     private let tip: ArcTooltipAnchorView
     private var accessories: [NSView] = []
+    private let accessoryStrip = SidebarAddressAccessoryStrip()
     /// What each of `accessories` is, in order.
     private(set) var shownItems: [ToolbarComposition.Item] = []
-    private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
+    private var hovering = false { didSet { if hovering != oldValue { refreshFill(hoverChanged: true) } } }
     private var colors = SidebarColors()
     private var hasTab = false
     private var url = ""
@@ -1277,7 +1279,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// Return in the field, with what was typed.
     var onCommit: (String) -> Void = { _ in }
     /// Scenarios (cra://debug?hover=SidebarURLPill): the pill as the pointer leaves it hovered (#293).
-    func debugHover() { hovering = true }
+    func debugHover(_ on: Bool = true) { hovering = on }
 
     /// Arc's menu on the sidebar's URL field (#942): Copy URL, Share, Capture…, Capture Full Page, then Show as Toolbar.
     /// (Arc's last row, Enable Shared Quotes, is a feature Cra doesn't have.)
@@ -1319,6 +1321,9 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         tip.autoresizingMask = [.width, .height]
         addSubview(tip)
         addSubview(translateLine)
+        accessoryStrip.wantsLayer = true
+        accessoryStrip.layer?.opacity = 0
+        addSubview(accessoryStrip)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1467,9 +1472,10 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         CATransaction.commit()
     }
 
-    private func refreshFill() {
+    private func refreshFill(hoverChanged: Bool = false) {
         let highlighted = hovering || field != nil
-        layer?.backgroundColor = (highlighted ? colors.pillHoverFill : colors.pillFill).cgColor
+        let fade: SidebarHoverFade? = hoverChanged && window != nil ? .field : nil
+        SidebarHoverFade.fill((highlighted ? colors.pillHoverFill : colors.pillFill).cgColor, on: layer, fade: fade)
         if let glassOpacity, !glassOnlyWhenEditing || field != nil {
             glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)
         } else {
@@ -1488,10 +1494,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// (while they leave the address room), Copy Link, then the Site Control Center's sliders,
     /// which show with no extension installed too (#226).
     private func refreshAccessories(animated: Bool) {
-        accessories.forEach { $0.removeFromSuperview() }
-        accessories = []
         shownItems = []
-        guard showAccessories, hasTab, field == nil, let m = model, let actions else { needsLayout = true; return }
+        guard showAccessories, hasTab, field == nil, let m = model, let actions else {
+            showAccessoryStrip(false, animated: animated)
+            return
+        }
+        removeAccessories()
         pinsInField = PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width)
         let icons = Dictionary(m.pinned.map { ($0.0, $0.2) }, uniquingKeysWith: { a, _ in a })
         let items = ToolbarComposition.urlFieldAccessories(pinnedExtensions: m.pinned.map(\.0), fieldWidth: bounds.width, reader: reader)
@@ -1536,16 +1544,48 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             shownItems.append(item)
         }
         for v in accessories {
-            addSubview(v)
-            if animated {
-                v.alphaValue = 0
-                NSAnimationContext.runAnimationGroup { ctx in
-                    ctx.duration = 0.15
-                    v.animator().alphaValue = 1
+            (v as? SidebarGlyphButton)?.fadesOnHover = true
+            accessoryStrip.addSubview(v)
+        }
+        showAccessoryStrip(true, animated: animated)
+    }
+
+    private func removeAccessories() {
+        accessories.forEach { $0.removeFromSuperview() }
+        accessories.removeAll()
+        needsLayout = true
+    }
+
+    private func showAccessoryStrip(_ on: Bool, animated: Bool) {
+        accessoryStrip.takesPointer = on
+        guard let layer = accessoryStrip.layer else {
+            if !on { removeAccessories() }
+            return
+        }
+        let target: Float = on ? 1 : 0
+        // A model refresh while it appears leaves the fade on the strip in place.
+        if layer.opacity == target && (on || animated) { return }
+        let shown = layer.presentation()?.opacity ?? layer.opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer.removeAnimation(forKey: SidebarHoverFade.key)
+        layer.opacity = target
+        if animated, window != nil, !ReduceMotion.isOn, shown != target {
+            if !on {
+                CATransaction.setCompletionBlock { [weak self, weak layer] in
+                    MainActor.assumeIsolated {
+                        // A return to the sidebar may have reversed the fade.
+                        if let layer, layer.opacity == 0, layer.animation(forKey: SidebarHoverFade.key) == nil {
+                            self?.removeAccessories()
+                        }
+                    }
                 }
             }
+            layer.add(SidebarHoverFade.field.animation("opacity", from: shown, to: target), forKey: SidebarHoverFade.key)
+        } else if !on {
+            removeAccessories()
         }
-        needsLayout = true
+        CATransaction.commit()
     }
 
     /// The accessories' hover fill is the sidebar's, not the toolbar's.
@@ -1555,6 +1595,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
             refreshAccessories(animated: false)
         }
         let h = bounds.height
+        accessoryStrip.frame = bounds
         // Arc 1.171 (4 Nov): one every 28 pt, the last centred 19 pt in from the end.
         var right = bounds.width - 5
         for v in accessories.reversed() {
@@ -1722,6 +1763,17 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     }
 }
 
+/// The accessories can still be fading out after the address stops offering their actions.
+private final class SidebarAddressAccessoryStrip: NSView {
+    var takesPointer = false
+    override var isFlipped: Bool { true }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard takesPointer, let hit = super.hitTest(point), hit !== self else { return nil }
+        return hit
+    }
+}
+
 /// The URL field's magnifier (#1400): Arc's short-handled magnifier (SidebarAddressField), stroked in the field's
 /// tertiary ink. A layer, not a view, so a click on it is a click on the field.
 private final class SidebarFieldGlass: CAShapeLayer {
@@ -1860,6 +1912,7 @@ final class SpaceDockView: NSView {
         plus = SidebarGlyphButton(symbol: "plus", size: 32, height: 32, iconSize: 14, help: "", colors: SidebarColors(), action: {})
         super.init(frame: .zero)
         Self.all.add(self)
+        plus.fadesOnHover = true
         plus.setMenuOpen(false)
         plus.action = { [weak self] in self?.toggleCreationMenu() }
         addSubview(library)
@@ -2009,7 +2062,7 @@ final class SpaceDockView: NSView {
 
     /// Scenarios (cra://debug?hover=SpaceCellView,n): that space hovered as if the pointer were on
     /// it, until the pointer moves (#252: a squeezed dot takes the wide cell and shows its icon).
-    func debugHover(_ cell: SpaceCellView) {
+    func debugHover(_ cell: SpaceCellView?) {
         hovered = cells.first { $0.value === cell }?.key
         // The readout the space-dots-hover scenario checks: what each cell draws, at what width.
         let ws = cellWidths
@@ -2022,7 +2075,8 @@ final class SpaceDockView: NSView {
     /// A squeezed dock hands its wide cell to the hovered space (#252): the cells slide over
     /// Arc's ~0.2 s while the icons trade places.
     private func hoverChanged() {
-        guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow), reorder == nil else { return refreshCells() }
+        guard reorder == nil, !creating else { return refreshCells() }
+        guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow) else { return refreshCells(animated: true) }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -2312,11 +2366,11 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     var agentLabel: String { agentTip == nil ? "" : "+agent" }
     private var selected = false
     private var colors = SidebarColors()
-    private var state: (Bool, Bool, Bool)?
     private var targeted = false { didSet { if targeted != oldValue { refreshFill() } } }
     private var lit = false
     private var swipeInk: CGFloat?
     private static let inkSettleKey = "inkSettle"
+    private static let inkFilterName = "spaceInk"
 
     init(spaceID: UUID, store: SidebarStore, ui: SidebarUIState) {
         self.spaceID = spaceID
@@ -2360,7 +2414,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         if mark != self.mark {
             self.mark = mark
             needsLayout = true
-            if animated {
+            if animated && squeezed {
                 let fade = CATransition()
                 fade.type = .fade
                 fade.duration = 0.2
@@ -2388,9 +2442,10 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         emojiHolder.isHidden = { if case .dot = mark { return true } else { return false } }()
         dot.isHidden = !emojiHolder.isHidden
         symbol.contentTintColor = colors.textPrimary
-        refreshInk()
+        let fade: SidebarHoverFade? = animated && !squeezed && window != nil && swipeInk == nil && !ReduceMotion.isOn ? .space : nil
+        refreshInk(fade: fade)
         // Arc fills a hovered cell only when the dock has room; a squeezed one shows the icon instead.
-        refreshFill(pressed || (hovered && !squeezed))
+        refreshFill(pressed || (hovered && !squeezed), fade: fade)
     }
 
     func setSwipeInk(_ ink: CGFloat?, settleVelocity: Double? = nil) {
@@ -2401,31 +2456,47 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         refreshInk(immediate: true, settle: delta == 0 ? nil : settleVelocity.map { (delta, $0) })
     }
 
-    private func refreshInk(immediate: Bool = false, settle: (delta: CGFloat, velocity: Double)? = nil) {
+    private func refreshInk(immediate: Bool = false, settle: (delta: CGFloat, velocity: Double)? = nil, fade: SidebarHoverFade? = nil) {
         let ink = swipeInk ?? (lit ? 1 : 0)
         let layer = emojiHolder.layer
         if emojiHolder.isHidden {
             layer?.removeAnimation(forKey: Self.inkSettleKey)
+            layer?.removeAnimation(forKey: SidebarHoverFade.key)
+            if immediate { dot.removeAnimation(forKey: SidebarHoverFade.key) }
             let dim = SpaceDock.dotAlpha(dark: colors.isDark, lit: false)
             let full = SpaceDock.dotAlpha(dark: colors.isDark, lit: true)
-            dot.backgroundColor = (colors.isDark ? NSColor.white : NSColor.black)
+            let fill = (colors.isDark ? NSColor.white : NSColor.black)
                 .withAlphaComponent(dim + (full - dim) * ink).cgColor
+            SidebarHoverFade.fill(fill, on: dot, fade: fade)
         } else {
             let opacity = 0.45 + 0.55 * ink
-            // The queued store refresh keeps a settle whose destination hasn't changed.
-            if !immediate, emojiHolder.alphaValue == opacity, layer?.animation(forKey: Self.inkSettleKey) != nil { return }
-            if immediate {
+            // A queued refresh with the same destination lets the hover or swipe finish.
+            if !immediate, emojiHolder.alphaValue == opacity,
+               layer?.animation(forKey: Self.inkSettleKey) != nil || layer?.animation(forKey: SidebarHoverFade.key) != nil { return }
+            let shown = fade == nil ? opacity : (layer?.presentation().map { CGFloat($0.opacity) } ?? emojiHolder.alphaValue)
+            let hoverFade = shown != opacity ? fade : nil
+            let disablesActions = immediate || hoverFade != nil
+            if disablesActions {
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
             }
             layer?.removeAnimation(forKey: Self.inkSettleKey)
+            layer?.removeAnimation(forKey: SidebarHoverFade.key)
             emojiHolder.alphaValue = opacity
-            let filter = ink == 1 && settle == nil ? nil
+            let filter = ink == 1 && settle == nil && hoverFade == nil ? nil
                 : CIFilter(name: "CIColorControls", parameters: [kCIInputSaturationKey: 0.2 + 0.8 * ink])
-            if settle != nil { filter?.name = Self.inkSettleKey }
+            filter?.name = Self.inkFilterName
             layer?.filters = filter.map { [$0] }
-            if let layer, let settle { settleInk(on: layer, by: settle.delta, velocity: settle.velocity) }
-            if immediate { CATransaction.commit() }
+            if let layer, let settle {
+                settleInk(on: layer, by: settle.delta, velocity: settle.velocity)
+            } else if let layer, let hoverFade {
+                let shownInk = min(1, max(0, (shown - 0.45) / 0.55))
+                let alpha = hoverFade.animation("opacity", from: shown, to: opacity)
+                let saturation = hoverFade.animation("filters.\(Self.inkFilterName).\(kCIInputSaturationKey)",
+                                                     from: 0.2 + 0.8 * shownInk, to: 0.2 + 0.8 * ink)
+                animateInk(alpha, saturation: saturation, on: layer, key: SidebarHoverFade.key)
+            }
+            if disablesActions { CATransaction.commit() }
         }
     }
 
@@ -2433,17 +2504,22 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         let opacity = SpacePagerView.settleSpring(from: 0.55 * delta, velocity: velocity)
         opacity.keyPath = "opacity"
         let saturation = SpacePagerView.settleSpring(from: 0.8 * delta, velocity: velocity)
-        saturation.keyPath = "filters.\(Self.inkSettleKey).\(kCIInputSaturationKey)"
+        saturation.keyPath = "filters.\(Self.inkFilterName).\(kCIInputSaturationKey)"
+        animateInk(opacity, saturation: saturation, on: layer, key: Self.inkSettleKey)
+    }
+
+    private func animateInk(_ opacity: CABasicAnimation, saturation: CABasicAnimation, on layer: CALayer, key: String) {
         let group = CAAnimationGroup()
         group.animations = [opacity, saturation]
         group.duration = opacity.duration
         CATransaction.setCompletionBlock { [weak layer] in
             MainActor.assumeIsolated {
-                // Drop the identity filter only if a new swipe hasn't taken over the layer.
-                if let layer, layer.animation(forKey: Self.inkSettleKey) == nil, layer.opacity == 1 { layer.filters = nil }
+                // Drop the identity filter once neither motion needs it.
+                if let layer, layer.animation(forKey: Self.inkSettleKey) == nil,
+                   layer.animation(forKey: SidebarHoverFade.key) == nil, layer.opacity == 1 { layer.filters = nil }
             }
         }
-        layer.add(group, forKey: Self.inkSettleKey)
+        layer.add(group, forKey: key)
     }
 
     var debugInk: String {
@@ -2480,10 +2556,10 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
     }
 
     /// Arc's hovered/pressed cell on a dark space: white at ~7.8%, 6 pt corners.
-    private func refreshFill(_ on: Bool? = nil) {
+    private func refreshFill(_ on: Bool? = nil, fade: SidebarHoverFade? = nil) {
         let fill = colors.isDark ? NSColor.white.withAlphaComponent(0.078) : NSColor.black.withAlphaComponent(0.05)
         let show = targeted || (on ?? (lit && !selected))
-        layer?.backgroundColor = (show ? fill : .clear).cgColor
+        SidebarHoverFade.fill((show ? fill : .clear).cgColor, on: layer, fade: fade)
     }
 
     override func layout() {
@@ -2598,7 +2674,7 @@ final class LibraryButtonView: NSView {
     /// Arc's ring in the bin's place while downloads run (#272, #1172).
     private let badge = DownloadProgressBadgeView()
     private var shownDownload: UInt32?
-    private var hovering = false { didSet { if hovering != oldValue { glyph.setHovered(hovering); refresh() } } }
+    private var hovering = false { didSet { if hovering != oldValue { glyph.setHovered(hovering); refresh(hoverChanged: true) } } }
     var colors = SidebarColors() { didSet { if colors != oldValue { glyph.dark = colors.isDark; refresh() } } }
     static let binOffset = CGSize(width: 9, height: -12)
     /// The download bin's frame, for Tidy Downloads' card to point at.
@@ -2697,8 +2773,9 @@ final class LibraryButtonView: NSView {
         CATransaction.commit()
     }
 
-    private func refresh() {
-        glyph.layer?.backgroundColor = (hovering ? colors.hoverFill : .clear).cgColor
+    private func refresh(hoverChanged: Bool = false) {
+        SidebarHoverFade.fill((hovering ? colors.hoverFill : .clear).cgColor, on: glyph.layer,
+                              fade: hoverChanged && window != nil ? .button : nil)
     }
 
     override func layout() {

@@ -2058,11 +2058,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var swipeTint: FavoriteSwipeTint?
     private static let swipeFillKey = "favorite swipe fill"
     private var hoveredCell: Int? { didSet { if hoveredCell != oldValue { ArcTooltipController.shared.mouseExited(self) } } }
-    private var hovering = false { didSet { if hovering != oldValue { refresh() } } }
+    private var hovering = false { didSet { if hovering != oldValue { refreshFill(hoverChanged: true) } } }
     private var press: NSEvent?
     private var pushedIn = false
     /// Scenarios (cra://debug?hover=FavoriteTileView,n): the tile as the pointer leaves it hovered (#293).
-    func debugHover() {
+    func debugHover(_ on: Bool = true) {
+        guard on else { pointerHoverChecked(false); return }
         hovering = true
         // Its Previews card comes as for the pointer (#376).
         if let url = previewURL, let store = grid?.store { FavoritePreviewCard.shared.hover(self, target: previewTarget(url, store: store)) }
@@ -2298,10 +2299,11 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     func setSwipeTint(_ tint: FavoriteSwipeTint?, settlingTo destination: SpacePalette?, velocity: Double?) {
         swipeTint = tint
         guard let layer, let model, model.tileColor == nil || usesMonochromeGlass, let palette else { return }
-        let previous = layer.backgroundColor
+        let previous = velocity.flatMap { _ in layer.presentation()?.backgroundColor ?? layer.backgroundColor }
         let fill = resolvedFill(model, palette: destination ?? palette).cgColor
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        layer.removeAnimation(forKey: SidebarHoverFade.key)
         layer.removeAnimation(forKey: Self.swipeFillKey)
         layer.backgroundColor = fill
         if let velocity, let previous, previous != fill {
@@ -2334,6 +2336,21 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         return a.blended(withFraction: CGFloat(tint.progress), of: b) ?? start
     }
 
+    private func refreshFill(hoverChanged: Bool = false) {
+        guard let m = model, let palette else { return }
+        let fade: SidebarHoverFade? = hoverChanged && window != nil ? .field : nil
+        if let hex = m.tileColor, !usesMonochromeGlass {
+            let ink = tileIsDark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)
+            SidebarHoverFade.fill(NSColor(hex: hex).cgColor, on: layer)
+            SidebarHoverFade.fill((m.selected || hovering ? ink : .clear).cgColor, on: shade, fade: fade)
+        } else {
+            // While paging, the swipe and its settle own the theme-derived fill.
+            let swiping = swipeTint != nil || layer?.animation(forKey: Self.swipeFillKey) != nil
+            SidebarHoverFade.fill(resolvedFill(m, palette: palette).cgColor, on: layer, fade: swiping ? nil : fade)
+            SidebarHoverFade.fill(NSColor.clear.cgColor, on: shade)
+        }
+    }
+
     private func refresh() {
         guard let m = model, let palette else { return }
         let dark = tileIsDark
@@ -2341,13 +2358,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let monochrome = usesMonochromeGlass
-        if let hex = m.tileColor, !monochrome {
-            layer?.backgroundColor = NSColor(hex: hex).cgColor
-            shade.backgroundColor = (m.selected || hovering ? (dark ? NSColor.white.withAlphaComponent(0.12) : NSColor.black.withAlphaComponent(0.07)) : .clear).cgColor
-        } else {
-            layer?.backgroundColor = resolvedFill(m, palette: palette).cgColor
-            shade.backgroundColor = NSColor.clear.cgColor
-        }
+        refreshFill()
         if m.logoOutline {
             let selectedCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
             rim.colors = FavoriteSelectionTint.colors(iconColors: selectedCell?.selectionColors, dark: dark)

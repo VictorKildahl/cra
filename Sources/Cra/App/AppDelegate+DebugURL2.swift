@@ -760,15 +760,31 @@ extension AppDelegate {
         }
         // hover=TabRowView,1: that sidebar row hovered as if the pointer were on it (snapshots of
         // hover-only controls, #243) until the pointer moves or the sidebar changes. The URL pill
-        // and favorite tiles take it too (#293), and the space dock's cells (#252).
+        // and favorite tiles take it too (#293), and the space dock's cells (#252). hoverOff leaves the view.
+        // hoverFade=<label> reports the actual layer animations queued for that hover.
         if let spec = dict["hover"] {
-            switch ViewSnapshot.find(spec, in: main.window) {
+            let view = ViewSnapshot.find(spec, in: main.window)
+            let on = dict["hoverOff"] != "1"
+            switch view {
             case let row as SidebarRowView: row.list?.debugHover(row)
-            case let pill as SidebarURLPill: pill.debugHover()
-            case let tile as FavoriteTileView: tile.debugHover()
-            case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(cell)
+            case let pill as SidebarURLPill: pill.debugHover(on)
+            case let tile as FavoriteTileView: tile.debugHover(on)
+            case let cell as SpaceCellView: (cell.superview as? SpaceDockView)?.debugHover(on ? cell : nil)
+            case let button as SidebarGlyphButton: button.pointerHoverChecked(on)
+            case let library as LibraryButtonView: library.pointerHoverChecked(on)
             case let header as SpaceHeaderView: header.debugHover()
             default: CraLog.note("hover: no visible \(spec)")
+            }
+            if let label = dict["hoverFade"] {
+                func fades(_ layer: CALayer) -> [String] {
+                    let current: [String] = layer.animation(forKey: SidebarHoverFade.key).map { animation in
+                        let property = animation is CAAnimationGroup ? "ink" : "fill"
+                        return ["\(property)=\(Int((animation.duration * 1000).rounded()))"]
+                    } ?? []
+                    return current + (layer.sublayers ?? []).flatMap(fades)
+                }
+                let result = view?.layer.map(fades)?.sorted().joined(separator: " ") ?? ""
+                CraLog.note("sidebar hover fade \(label): \(result.isEmpty ? "none" : result)")
             }
             return true
         }
