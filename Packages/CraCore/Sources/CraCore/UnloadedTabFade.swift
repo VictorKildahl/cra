@@ -8,6 +8,9 @@ import Foundation
 /// Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" (Cra's own, not in Arc; asked on X by @NandiyaLive, "it only
 /// fades pinned tabs", Victor 5 Dec 2026) does the same for the tabs in Today, on its own switch, so turning one on never
 /// changes the other's rows.
+///
+/// Favorites (Cra's own, not in Arc; asked in #1715, Victor 15 Dec 2026) fade the same way on a third switch: a favorite
+/// whose page isn't loaded draws its icon faded, and the open one never does.
 public enum UnloadedTabFade {
     /// The icon's and the title's opacity on a faded row.
     public static let opacity: Double = 0.5
@@ -31,5 +34,14 @@ public enum UnloadedTabFade {
     ///   - selected: the tab is open in its window.
     public static func opacity(fadePinned: Bool, fadeToday: Bool, pinned: Bool, awake: Bool, selected: Bool) -> Double {
         (pinned ? fadePinned : fadeToday) && !awake && !selected ? opacity : 1
+    }
+
+    /// How opaque a favorite's icon is (each pane's, for a split favorite).
+    /// - Parameters:
+    ///   - fadeFavorites: "Fade tabs that aren’t loaded" ▸ Favorites.
+    ///   - awake: a window holds a live page for the favorite (or this pane of it).
+    ///   - selected: the favorite is open in its window.
+    public static func favoriteOpacity(fadeFavorites: Bool, awake: Bool, selected: Bool) -> Double {
+        fadeFavorites && !awake && !selected ? opacity : 1
     }
 }

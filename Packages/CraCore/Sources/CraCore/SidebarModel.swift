@@ -1001,6 +1001,9 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ General ▸ "Fade Today tabs that aren’t loaded", Cra's own, not in Arc (asked on X, Victor 5 Dec 2026),
     /// off by default: the same fade for the tabs in Today (`UnloadedTabFade`). Off is Arc's: every tab looks the same.
     public var fadeUnloadedTodayTabs: Bool = false
+    /// Settings ▸ Tabs & Links ▸ "Fade tabs that aren’t loaded" ▸ Favorites, Cra's own, not in Arc (asked in #1715, Victor
+    /// 15 Dec 2026), off by default: a favorite with no live page draws its icon faded (`UnloadedTabFade`). Off is Arc's.
+    public var fadeUnloadedFavorites: Bool = false
     /// Settings ▸ General ▸ "Reset pinned tabs when Cra opens", Cra's own, not in Arc (Zen's; asked on X, Victor 5 Dec
     /// 2026), off by default: at launch every pinned tab and Favorite is back on its pinned page (`PinnedLaunchReset`).
     /// Off is Arc's: each stays on the page it was left on.
@@ -1570,6 +1573,7 @@ extension AppSettings {
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false
+        fadeUnloadedFavorites = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedFavorites) ?? false
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
         loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
         renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false

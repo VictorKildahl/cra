@@ -333,6 +333,7 @@ extension AppDelegate {
         }
         if let label = dict["rowTitle"], let part = dict["row"] { CraLog.note(main.rowTitleReadout(label, row: part)); return true }
         if let label = dict["fadedRows"] { CraLog.note(main.fadedRowsReadout(label)); return true }
+        if let label = dict["fadedFavorites"] { CraLog.note(main.fadedFavoritesReadout(label)); return true }
         // rowCloses=<label>: "row closes <label>: <address> minus "Close and Keep Pinned" | …", the button under the pointer
         // at each shown tab row's end (SidebarClose: minus keeps a pinned tab, xmark archives).
         if let label = dict["rowCloses"] { CraLog.note(main.rowClosesReadout(label)); return true }
@@ -636,6 +637,8 @@ extension AppDelegate {
         if let v = dict["tabSwitcherRingsAcrossSpaces"] { store.settings.tabSwitcherRingsAcrossSpaces = v == "on"; return true }
         // fadeUnloadedTodayTabs=on|off: Settings ▸ General ▸ "Fade Today tabs that aren’t loaded" switched.
         if let v = dict["fadeUnloadedTodayTabs"] { store.settings.fadeUnloadedTodayTabs = v == "on"; return true }
+        // fadeUnloadedFavorites=on|off: Settings ▸ Tabs & Links ▸ "Fade tabs that aren’t loaded" ▸ Favorites ticked (#1715).
+        if let v = dict["fadeUnloadedFavorites"] { store.settings.fadeUnloadedFavorites = v == "on"; return true }
         // loadPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Load pinned tabs when Cra opens" switched (#1283).
         if let v = dict["loadPinnedTabsOnLaunch"] { store.settings.loadPinnedTabsOnLaunch = v == "on"; return true }
         // resetPinnedTabsOnLaunch=on|off: Settings ▸ General ▸ "Reset pinned tabs when Cra opens" switched.

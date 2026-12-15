@@ -76,4 +76,30 @@ struct UnloadedTabFadeTests {
         #expect(UsageStats.reportedSettings.contains("fadeUnloadedPinnedTabs"))
         #expect(SettingsIndex.entries.contains { $0.title == "Fade tabs that aren’t loaded" && $0.page == .behavior })
     }
+
+    /// "Fade tabs that aren’t loaded" ▸ Favorites (asked in #1715, Victor 15 Dec 2026): a favorite with no live page that
+    /// isn't open draws its icon faded, on its own switch, as the tab rows do on theirs.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1715"))
+    func aFavoriteWithNoLivePageFadesOnItsOwnSwitch() throws {
+        let faded = UnloadedTabFade.opacity
+        #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: true, awake: false, selected: false) == faded,
+                "a favorite never loaded, or put to sleep, fades")
+        #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: true, awake: true, selected: false) == 1, "a loaded one doesn't")
+        #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: true, awake: false, selected: true) == 1,
+                "the open one doesn't, though its page is still on its way")
+        for awake in [false, true] {
+            for selected in [false, true] {
+                #expect(UnloadedTabFade.favoriteOpacity(fadeFavorites: false, awake: awake, selected: selected) == 1,
+                        "off, as in Arc, every favorite is drawn whole")
+            }
+        }
+        let older = try JSONDecoder().decode(AppSettings.self,
+                                             from: Data("{\"fadeUnloadedPinnedTabs\": true, \"fadeUnloadedTodayTabs\": true}".utf8))
+        #expect(!older.fadeUnloadedFavorites, "the tab switches someone turned on never fade their favorites")
+        #expect(!AppSettings().fadeUnloadedFavorites)
+        var on = AppSettings()
+        on.fadeUnloadedFavorites = true
+        #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).fadeUnloadedFavorites)
+        #expect(UsageStats.reportedSettings.contains("fadeUnloadedFavorites"))
+    }
 }

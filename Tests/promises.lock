@@ -3585,6 +3585,8 @@
 #1711  Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::theHostStripLeavesEveryResizeEdgeFree  9c086fb164d9
 #1711  Tests/Scenarios/page-host-resize-edges.scenario  05f758d970c8
 #1715  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::pinnedTabsShowWhileTheHeaderIsHidden  8e88ffa92d13
+#1715  Packages/CraCore/Tests/CraCoreTests/UnloadedTabFadeTests.swift::aFavoriteWithNoLivePageFadesOnItsOwnSwitch  2862dc0c975c
+#1715  Tests/Scenarios/fade-unloaded-favorites.scenario  508f7e6b2ad8
 #1715  Tests/Scenarios/pinned-collapsed-without-header.scenario  497965681b1b
 #1715  Tests/StoreTests.swift::collapsedPinnedShowsWithoutTheHeader  ea5cfd0a5e49
 #1716  Packages/CraCore/Tests/CraCoreTests/ContainerLinkTests.swift::aCommandLineCarriesTheLinkAsFirefoxsDoes  93f5fd6e191c

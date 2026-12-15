@@ -1,0 +1,52 @@
+# Settings ▸ Tabs & Links ▸ "Fade tabs that aren’t loaded" ▸ Favorites (Cra's own, not in Arc, off by default; asked in
+# #1715, Victor 15 Dec 2026): a favorite whose page was put to sleep draws its icon faded, the open one never does, the
+# tab rows stay whole while only the Favorites tick is on, and unticking it draws every favorite whole again. The
+# decision is UnloadedTabFade.favoriteOpacity (CraCore, UnloadedTabFadeTests); this is the wiring: the windows' live
+# pages, the tile, the switch.
+# promise: #1715
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "fadeUnloadedFavorites": true}
+
+cra://open?url=${PAGE}?n=fava
+expect-log n=fava HTTP
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=favb
+expect-log n=favb HTTP
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=today
+expect-log n=today HTTP
+wait 1
+
+# Loaded and in the background: drawn whole.
+cra://debug?fadedFavorites=awake
+expect-log faded favorites awake: \S+n=fava 0 \| \S+n=favb 0$
+
+# Put to sleep (one tab-sleeping pass with a one-second threshold): both favorites fade, the Today row doesn't (its own
+# switch is off).
+wait 2
+cra://debug?sleepTabs=1
+expect-log tab sleep (unloads|discards)
+wait 2
+cra://debug?fadedFavorites=slept
+expect-log faded favorites slept: \S+n=fava 1 \| \S+n=favb 1$
+cra://debug?fadedRows=slept
+expect-log faded rows slept: \S+n=today 0$
+
+# The tick off: every favorite whole, as in Arc.
+cra://debug?fadeUnloadedFavorites=off
+wait 1
+cra://debug?fadedFavorites=off
+expect-log faded favorites off: \S+n=fava 0 \| \S+n=favb 0$
+cra://debug?fadeUnloadedFavorites=on
+wait 1
+cra://debug?fadedFavorites=on
+expect-log faded favorites on: \S+n=fava 1 \| \S+n=favb 1$
+
+# Opened again: whole at once, while its page loads; the other stays faded.
+cra://debug?selectTab=n=favb
+wait 2
+cra://debug?fadedFavorites=opened
+expect-log faded favorites opened: \S+n=fava 1 \| \S+n=favb 0$

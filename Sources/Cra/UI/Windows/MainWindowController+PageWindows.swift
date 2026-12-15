@@ -752,6 +752,18 @@ extension MainWindowController {
         return "faded rows \(label): \(shown)"
     }
 
+    /// `cra://debug?fadedFavorites=<label>`: each shown favorite by its page's address, with 1 where its icon is drawn faded
+    /// ("Fade tabs that aren’t loaded" ▸ Favorites, UnloadedTabFade, #1715), sorted.
+    func fadedFavoritesReadout(_ label: String) -> String {
+        window?.contentView?.layoutSubtreeIfNeeded()
+        let tiles = (window?.contentView.map { Self.views(FavoriteTileView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let shown = tiles.compactMap { tile -> String? in
+            guard let url = store.item(tile.itemID)?.tab?.url else { return nil }
+            return "\(url) \(tile.drawsFaded ? 1 : 0)"
+        }.sorted().joined(separator: " | ")
+        return "faded favorites \(label): \(shown)"
+    }
+
     /// `cra://debug?rowCloses=<label>`: each shown tab row by its tab's address, with the button the pointer brings up at
     /// its end (TabRowView.closeReadout), sorted by address.
     func rowClosesReadout(_ label: String) -> String {

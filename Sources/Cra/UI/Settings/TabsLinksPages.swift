@@ -81,16 +81,21 @@ struct BehaviorPage: View {
                                   detail: "A tab you pick with ⌃Tab or ⌃⌥Tab from another Space gets a yellow-and-black ring, so you can see where you landed. It goes when you select another tab. Off, as in Arc, the tab only shows as selected.",
                                   isOn: $store.settings.tabSwitcherRingsAcrossSpaces)
                 SettingsCardDivider()
-                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026): Arc draws every tab alike (UnloadedTabFade).
+                // Not in Arc (asked on X, Victor 2 and 5 Dec 2026; Favorites #1715, 15 Dec): Arc draws every tab alike
+                // (UnloadedTabFade). A tick per kind, as Agents ▸ Profiles picks several.
                 SettingsPlainRow("Fade tabs that aren’t loaded",
-                                 detail: "A tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was freed from memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab looks the same.",
+                                 detail: "A Favorite or tab whose page isn’t open, because it hasn’t loaded since you opened Cra or was freed from memory, shows its icon and name faded. It loads when you open it. Off, as in Arc, every tab looks the same.",
                                  trailing: {
-                                     Picker("Fade tabs that aren’t loaded",
-                                            selection: Binding(get: { UnloadedTabFadeChoice(store.settings) },
-                                                               set: { store.settings = $0.applied(to: store.settings) })) {
-                                         ForEach(UnloadedTabFadeChoice.allCases, id: \.self) { Text($0.title).tag($0) }
+                                     let choice = UnloadedTabFadeChoice(store.settings)
+                                     Menu(choice.title) {
+                                         ForEach(UnloadedTabFadeChoice.Kind.allCases, id: \.self) { kind in
+                                             Toggle(kind.title, isOn: Binding(
+                                                get: { UnloadedTabFadeChoice(store.settings).kinds.contains(kind) },
+                                                set: { _ in store.settings = UnloadedTabFadeChoice(store.settings).toggling(kind).applied(to: store.settings) }))
+                                         }
                                      }
-                                     .labelsHidden().fixedSize()
+                                     .fixedSize()
+                                     .accessibilityLabel("Fade tabs that aren’t loaded")
                                  })
                 SettingsCardDivider()
                 // Not in Arc (Zen's; asked on X, Victor 5 Dec 2026): Arc keeps each pinned tab where it was (PinnedLaunchReset).

@@ -1170,6 +1170,10 @@ final class FavoritesGridView: NSView {
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
             let agentMark = MCPServer.shared.sidebarMark
+            // "Fade tabs that aren’t loaded" ▸ Favorites (#1715): which favorites have a live page. Read only with the
+            // tick on, so a tab loading or sleeping doesn't rebuild the grid when nothing on it fades.
+            let fadeFavorites = store.settings.fadeUnloadedFavorites
+            let awake = fadeFavorites ? ui.awakeTabIDs : []
             // A favorite split is one tile with a cell per pane (Arc: AppItem.childItems).
             for item in store.children(of: space.favoritesContainerID) where item.isTab || item.isSplit {
                 let panes = item.isSplit ? store.children(of: item.id).filter(\.isTab) : [item]
@@ -1180,6 +1184,7 @@ final class FavoritesGridView: NSView {
                 }) {
                     playing[item.id] = Playing(cell: cell, count: panes.count, vertical: item.split?.orientation == .vertical)
                 }
+                let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
                 let cells = panes.map { p in
                     let key = p.tab?.iconKey
                     let icon = favicons.image(forKey: key)
@@ -1193,9 +1198,11 @@ final class FavoritesGridView: NSView {
                     return FavoriteTileModel.Cell(id: p.id, title: p.displayTitle, icon: icon,
                                                   glyphDark: icon == nil ? nil : favicons.glyphIsDark(forKey: key),
                                                   selectionColors: logoOutline ? favicons.selectionColors(forKey: key) : nil,
-                                                  rimColor: favicons.mainColor(forKey: key))
+                                                  rimColor: favicons.mainColor(forKey: key),
+                                                  fade: UnloadedTabFade.favoriteOpacity(fadeFavorites: fadeFavorites,
+                                                                                        awake: awake.contains(p.id),
+                                                                                        selected: open != nil))
                 }
-                let open = panes.first { store.isSelected($0.id, inSpace: spaceID, window: ui.windowID) }?.id
                 let peek = panes.lazy.compactMap { self.ui.peekBadges[$0.id] }.first.map { badge -> FavoriteTileModel.Peek in
                     let icon = favicons.image(forKey: badge.iconKey)
                     return .init(icon: icon, flip: icon != nil && favicons.glyphIsDark(forKey: badge.iconKey) == self.ui.shownPalette(of: space).isDark)
@@ -1930,6 +1937,8 @@ struct FavoriteTileModel: Equatable {
         var selectionColors: [String]?
         /// The icon's main colour, for Arc's rim on the open favorite (#1048) and its fill on a dark space (#1396).
         var rimColor: String?
+        /// Below 1, the icon is drawn faded: its pane has no live page ("Fade tabs that aren’t loaded" ▸ Favorites, #1715).
+        var fade: Double = 1
     }
     var title: String
     var cells: [Cell]
@@ -2326,6 +2335,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
+    /// `cra://debug?fadedFavorites`: an icon on the tile is drawn faded (UnloadedTabFade, #1715).
+    var drawsFaded: Bool { favicons.contains { $0.shownOpacity < 1 } }
+
     func show(_ m: FavoriteTileModel, palette: SpacePalette) {
         model = m
         self.palette = palette
@@ -2484,7 +2496,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         syncAgentGlow(glows)
         var faviconColors = colors
         faviconColors.isDark = dark
-        for (f, c) in zip(favicons, m.cells) { f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors) }
+        for (f, c) in zip(favicons, m.cells) {
+            f.show(c.icon, flip: c.icon != nil && c.glyphDark == dark, colors: faviconColors, opacity: c.fade)
+        }
         unreadDot.isHidden = !(m.unread && !m.selected)
         unreadDot.backgroundColor = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.6).cgColor
         let ink = (m.tileColor == nil ? colors.textPrimary : (dark ? NSColor.white : NSColor.black)).withAlphaComponent(0.7)
