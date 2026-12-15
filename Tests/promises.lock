@@ -621,7 +621,7 @@
 #345   Tests/Scenarios/pinned-icon-double-click.scenario  e0383d787f7c
 #346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::aPickOverThePageTakesTheMainWindow  916c67b02ac1
 #346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::aWindowLeftOutOfCaptureIsStillTakenByScreenCaptureKitPickers  2b3881b5a948
-#346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow  cab0aae5d8e7
+#346   Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow  ef255566823e
 #346   Tests/Scenarios/screenshot-window-pick-whole-window.scenario  683a653465b3
 #346   Tests/Scenarios/screenshot-window-pick.scenario  bf271139d3c5
 #348   Packages/CraCore/Tests/CraCoreTests/DevToolsPlaceholderTests.swift::aHoleInTheMiddleKeepsItsMargins  e281cbd0aaee
@@ -3582,6 +3582,8 @@
 #1707  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::aLookAtThisMacsOwnWriteWritesNothing  57553fb458f4
 #1707  Tests/Scenarios/sync-title-blink.scenario  002c14112492
 #1707  Tests/StoreTests.swift::syncDoesNotRewriteAfterItsOwnWrite  7a1ac5625397
+#1711  Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::theHostStripLeavesEveryResizeEdgeFree  9c086fb164d9
+#1711  Tests/Scenarios/page-host-resize-edges.scenario  05f758d970c8
 #1715  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::pinnedTabsShowWhileTheHeaderIsHidden  8e88ffa92d13
 #1715  Tests/Scenarios/pinned-collapsed-without-header.scenario  497965681b1b
 #1715  Tests/StoreTests.swift::collapsedPinnedShowsWithoutTheHeader  ea5cfd0a5e49

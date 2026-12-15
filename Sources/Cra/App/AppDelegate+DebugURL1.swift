@@ -375,6 +375,9 @@ extension AppDelegate {
         if let label = dict["windowManagers"] {
             CraLog.note(WindowManagers.readout(label, main: main.window, little: littleWindows.compactMap(\.window))); return true
         }
+        // pageHostEdges=<label> (#1711): where the engine's never-seen page windows ride on Cra's windows, and whether
+        // they leave those windows' resize edges free (PageHostWindows.edgesReadout).
+        if let label = dict["pageHostEdges"] { CraLog.note(PageHostWindows.edgesReadout(label)); return true }
         if let g = dict["screenshotPick"]?.split(separator: ",").compactMap({ Double($0) }), g.count == 2 {
             let little = dict["target"] == "little"
             let window = little ? littleWindows.last?.window : main.window
