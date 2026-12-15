@@ -90,6 +90,7 @@ enum ExtensionPopupWindowTests {
         await takesItsBubbleBackFromChrome()
         try! fallbackPopupLifecycle()
         hangsUnderItsButtonUntilDragged()
+        hangsFromTheWindowCornerWithoutAButton()
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
         dragsItsTitleBarWithThePageItself()
         keepsADragWithARealMouse()
@@ -208,6 +209,53 @@ enum ExtensionPopupWindowTests {
         other.isReleasedWhenClosed = false
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
         expect(!frame.isVisible && page.parent == nil, "another of Cra's windows taking focus closes it")
+    }
+
+    /// #1703: a popup no button opened (its shortcut, its command bar row) hangs from its top left at the window's corner,
+    /// as Arc's does, and a page that widens grows to the right, away from the corner; under a button it still hangs from
+    /// its top right. A place the user dragged popups to counts for both.
+    // promise: #1703
+    @MainActor
+    private static func hangsFromTheWindowCornerWithoutAButton() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "extensionPopupWindowOffset")
+        defer { defaults.removeObject(forKey: "extensionPopupWindowOffset") }
+        // On screen: the frame is kept inside the visible screen.
+        guard let screen = NSScreen.main?.visibleFrame else { fatalError("No screen") }
+        let corner = NSPoint(x: screen.minX + 100, y: screen.maxY - 50)
+        func atCorner() -> (page: NSWindow, frame: ExtensionPopupWindow) {
+            let page = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 314, height: 214),
+                                styleMask: [.borderless], backing: .buffered, defer: false)
+            page.isReleasedWhenClosed = false
+            ExtensionPopupWindow.present(page, anchor: corner, edge: .topLeft)
+            guard let frame = page.parent as? ExtensionPopupWindow else { fatalError("Popup frame missing") }
+            page.orderFront(nil)
+            return (page, frame)
+        }
+
+        let (page, frame) = atCorner()
+        expect(ExtensionPopupWindow.shownEdge == .topLeft && ExtensionPopupWindow.shownAnchor == corner,
+               "the popup on screen says it hangs from the window's corner")
+        expect(frame.frame.minX == corner.x && frame.frame.maxY == corner.y, "its top left is on the window's corner")
+        let narrow = frame.frame.width
+        // Chrome widens the page once it has loaded (Bitwarden): the frame grows to the right, its left edge stays.
+        page.setFrame(NSRect(x: page.frame.minX, y: page.frame.minY, width: page.frame.width + 200, height: page.frame.height), display: false)
+        expect(frame.frame.minX == corner.x && frame.frame.width > narrow, "a wider page grows the frame to the right")
+        frame.performClose(nil)
+
+        let underButton = NSPoint(x: corner.x + 600, y: corner.y)
+        let (button, buttonFrame) = presentPopup(anchor: underButton)
+        expect(ExtensionPopupWindow.shownEdge == .topRight && buttonFrame.frame.maxX == underButton.x,
+               "under a button the popup's right edge stays on the button")
+        buttonFrame.performClose(nil)
+        _ = button
+
+        defaults.set("{107, -14}", forKey: "extensionPopupWindowOffset")
+        let (moved, movedFrame) = atCorner()
+        expect(movedFrame.frame.minX == corner.x + 107 && movedFrame.frame.maxY == corner.y - 14,
+               "a popup at the corner opens as far from it as the user last dragged one")
+        movedFrame.performClose(nil)
+        _ = moved
     }
 
     // promise: #634

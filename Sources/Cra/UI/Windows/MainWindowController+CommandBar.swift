@@ -337,7 +337,7 @@ extension MainWindowController {
             if let ext = ExtensionCommand.extensionID(commandID: id) {
                 store.recordCommandUse(id)
                 CraLog.note("command bar: extension \(ext) runs its action")
-                runExtensionAction(ext, shownBefore: popupUnderCommandBar)
+                runExtensionAction(ext, shownBefore: popupUnderCommandBar, withoutButton: true)
             } else {
                 app.perform(id)
             }

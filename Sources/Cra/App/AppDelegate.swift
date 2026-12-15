@@ -2204,7 +2204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return sent
         }
         CraLog.note("extension command \(binding.extensionID.prefix(8)): opens its popup")
-        main.runExtensionAction(binding.extensionID)
+        main.runExtensionAction(binding.extensionID, withoutButton: true)
         return true
     }
 

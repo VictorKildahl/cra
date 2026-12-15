@@ -163,8 +163,10 @@ extension MainWindowController {
     /// (screen x of the clicked button; nil = the extension's toolbar button or the card's right end),
     /// its top at `buttonBottomY` (nil = under the URL bar).
     /// `shownBefore`: the extension whose popup was open as the command bar came up and took its focus (#1654).
+    /// `withoutButton`: its keyboard shortcut or its command bar row ran it, so its popup opens at the window's top left,
+    /// as Arc's does (ExtensionPopupCorner, #1703).
     func runExtensionAction(_ id: String, buttonRightX: CGFloat? = nil, buttonBottomY: CGFloat? = nil,
-                            triggerFrame: NSRect? = nil, shownBefore: String? = nil) {
+                            triggerFrame: NSRect? = nil, shownBefore: String? = nil, withoutButton: Bool = false) {
         if let window, ExtensionPageWindow.closeIfShowing(id: id, owner: window) { return }
         // Its popup is open: running it again closes it, as Chrome's button does, however it was opened (#1654). A shared
         // extension's popup run in another profile gives way to this profile's instead (#1430).
@@ -192,8 +194,13 @@ extension MainWindowController {
         case .runAction:
             guard let browser, let anchor else { return }
             let inDefaultProfile = profileDirectoryName == "Default"
+            let corner = window.flatMap { window in
+                ExtensionPopupCorner.hangsFromWindowCorner(pressedButton: !withoutButton, popover: ExtensionPopupWindow.style() == .popover)
+                    ? ExtensionPopupCorner.anchor(inWindow: window.frame) : nil
+            }
             Task {
-                if await !ExtensionActions.shared.run(id, on: browser, anchor: anchor, inDefaultProfile: inDefaultProfile, profile: profile),
+                if await !ExtensionActions.shared.run(id, on: browser, anchor: corner ?? anchor, edge: corner != nil ? .topLeft : .topRight,
+                                                      inDefaultProfile: inDefaultProfile, profile: profile),
                    let e = available.first(where: { $0.id == id }) {
                     self.perform(ExtensionLaunch.fallback(e), anchor: anchor, triggerFrame: actualTrigger)
                 }
@@ -554,6 +561,11 @@ extension MainWindowController {
         CraLog.note("extension popup \(step) modal: \(NSApp.modalWindow.map { NSStringFromClass(type(of: $0)) } ?? "none")")
         CraLog.note("extension popup \(step) geometry: " + ExtensionPopupWindow.debugGeometry)
         if let tip = ExtensionPopupWindow.shownTip { CraLog.note("extension popup \(step) tip: \(debugButton(under: tip))") }
+        // #1703: which corner holds it, and its top left from the window's (Arc: 40 right, 10 down without a button).
+        if let window {
+            CraLog.note("extension popup \(step) corner: edge=\(ExtensionPopupWindow.shownEdge == .topLeft ? "topLeft" : "topRight") "
+                        + "x=\(Int((frame.minX - window.frame.minX).rounded())) y=\(Int((window.frame.maxY - frame.maxY).rounded()))")
+        }
         CraLog.note("extension popup \(step) frame: dx=\(Int((frame.maxX - anchor.x).rounded())) dy=\(Int((frame.maxY - anchor.y).rounded())) "
                     + "minX=\(Int(frame.minX - (window?.screen?.frame.minX ?? 0))) fullscreen=\(window?.styleMask.contains(.fullScreen) == true ? 1 : 0) "
                     + "titleBar=\(Int(frame.midX)),\(Int((NSScreen.screens.first?.frame.maxY ?? 0) - frame.maxY + 10))")
