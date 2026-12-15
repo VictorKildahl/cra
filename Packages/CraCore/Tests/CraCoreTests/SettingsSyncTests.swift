@@ -542,6 +542,18 @@ struct ICloudSyncUnavailableTests {
         #expect(line.contains("Sign in to iCloud"))
     }
 
+    /// A look after a folder change that finds this Mac's own bundle saw this Mac's own write: it doesn't write again,
+    /// or a page that keeps changing its title rewrites the bundle every 2 s (#1707). Every other look writes as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1707"))
+    func aLookAtThisMacsOwnWriteWritesNothing() {
+        #expect(!SettingsSync.writesLocalChanges(afterFolderChange: true, folderHoldsOwnBundle: true))
+        // Another Mac's bundle: a merge that kept a change made here goes up with it.
+        #expect(SettingsSync.writesLocalChanges(afterFolderChange: true, folderHoldsOwnBundle: false))
+        // The 30-second look and the write soon after a change.
+        #expect(SettingsSync.writesLocalChanges(afterFolderChange: false, folderHoldsOwnBundle: true))
+        #expect(SettingsSync.writesLocalChanges(afterFolderChange: false, folderHoldsOwnBundle: false))
+    }
+
     @Test func anIdentityWithoutTheContainerIsThisBuild() {
         #expect(ICloudSyncUnavailable.reason(hasIdentity: true) == "This build of Cra cannot use iCloud. The signed release can.")
     }

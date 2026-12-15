@@ -7058,6 +7058,7 @@ enum StoreTests {
         iCloudSync(first: a, firstClock: clockA)
         syncGoesOnWithoutAsking()
         syncWritesSoonAfterAChange()
+        syncDoesNotRewriteAfterItsOwnWrite()
         syncWaitsForTheFolderOffTheMainThread()
         syncLooksWithoutEncodingWhatDidNotChange()
         syncLooksUnderOneClaim()
@@ -7508,6 +7509,41 @@ enum StoreTests {
         expect(soon != written, "the bundle is written 3 s after the last change (#598)")
         let sidebar = (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.folderName).appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
         expect(String(decoding: sidebar, as: UTF8.self).contains("Renamed here, twice"), "with the change in it")
+        sync.disable()
+    }
+
+    // promise: #1707
+    /// A page that keeps changing its title (a "come back" tab animation) in a saved tab: each of Cra's own writes made
+    /// the folder watcher look again a second later, and that look wrote again, since the title had changed by then.
+    /// The bundle was rewritten every 2 s and iCloud never finished uploading (#1707). A look after a folder change that
+    /// finds this Mac's own bundle writes nothing; the title goes up with the 30-second look.
+    @MainActor
+    private static func syncDoesNotRewriteAfterItsOwnWrite() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-own-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let clock = ManualScheduler()
+        let a = SidebarStore(clock: clock)
+        let tab = a.createTab(url: "https://example.com/blink", title: "Browsertab", pinned: true).id
+        let sync = SettingsSyncService(store: a, clock: clock, device: "Studio", deviceID: "studio")
+        expect(sync.enable(folder: folder) == .synced, "sync is on, with this Mac's bundle written")
+        let bundle = folder.appendingPathComponent(SettingsSync.folderName)
+        let manifest = bundle.appendingPathComponent(SettingsSync.manifestName)
+        let written = try? Data(contentsOf: manifest)
+
+        // The page swaps its title every second; every time, the folder watcher fires (iCloud uploading Cra's write).
+        for second in 0..<12 {
+            a.updateTab(tab, title: second.isMultiple(of: 2) ? "Inaktiver" : "Browsertab blinkt")
+            sync.folderChanged()
+            clock.advance(by: 1)
+        }
+        expect((try? Data(contentsOf: manifest)) == written, "a look at this Mac's own write writes nothing (#1707)")
+
+        // The 30-second look still sends the title up.
+        clock.advance(by: SettingsSyncService.pollInterval)
+        expect((try? Data(contentsOf: manifest)) != written, "the 30-second look writes what changed here")
+        let sidebar = (try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.sidebarName))) ?? Data()
+        expect(String(decoding: sidebar, as: UTF8.self).contains("Browsertab blinkt"), "with the page's last title in it")
         sync.disable()
     }
 

@@ -3550,6 +3550,9 @@
 #1703  Tests/ExtensionPopupWindowTests.swift::hangsFromTheWindowCornerWithoutAButton  b6c1013fd024
 #1703  Tests/Scenarios/extension-popup-corner.scenario  8ebc08532309
 #1706  Tests/Scenarios/download-save-panel-no-flight.scenario  8b77fd00c773
+#1707  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::aLookAtThisMacsOwnWriteWritesNothing  57553fb458f4
+#1707  Tests/Scenarios/sync-title-blink.scenario  002c14112492
+#1707  Tests/StoreTests.swift::syncDoesNotRewriteAfterItsOwnWrite  7a1ac5625397
 #1715  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::pinnedTabsShowWhileTheHeaderIsHidden  8e88ffa92d13
 #1715  Tests/Scenarios/pinned-collapsed-without-header.scenario  497965681b1b
 #1715  Tests/StoreTests.swift::collapsedPinnedShowsWithoutTheHeader  ea5cfd0a5e49
