@@ -11,7 +11,7 @@ cra://debug?spaceGradient=cancel&backdropProgress=0&hold=1
 cra://debug?emptyCard=reversed
 expect-log empty card reversed: veil=0\.12 shadow=1
 cra://debug?spaceDockInk=reset-forward&dockProgress=0
-cra://debug?swipe=-19,12&releaseStall=120&dockRelease=forward
+cra://debug?swipe=-38,12&releaseStall=120&dockRelease=forward
 expect-log empty card veil settle forward: 0\.(09[4-9]|10[0-3]) to 0\.088
 wait 1
 cra://debug?emptyCard=arrived
@@ -20,14 +20,14 @@ cra://debug?spaceGradient=return&backdropProgress=-0.5&hold=1
 cra://debug?emptyCard=return
 expect-log empty card return: veil=0\.10 shadow=1
 cra://debug?spaceDockInk=reset-back&dockProgress=0
-cra://debug?swipe=19,12&releaseStall=120&dockRelease=back
+cra://debug?swipe=38,12&releaseStall=120&dockRelease=back
 expect-log empty card veil settle back: 0\.1[01][0-9] to 0\.120
 wait 1
 cra://debug?emptyCard=finished
 expect-log empty card finished: veil=0\.12 shadow=1
 
 # A keyboard Space switch interrupts the active release spring. It must not finish toward Work.
-cra://debug?swipe=-19,12&dockRelease=pre-interrupt&interruptVeil=-1
+cra://debug?swipe=-38,12&dockRelease=pre-interrupt&interruptVeil=-1
 expect-log empty card veil settle pre-interrupt: 0\.(09[4-9]|10[0-3]) to 0\.088$
 expect-log empty card veil interrupted: 0\.(09[4-9]|10[0-3]) to 0\.120$
 wait 1

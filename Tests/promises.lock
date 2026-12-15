@@ -3025,7 +3025,7 @@
 #1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::theReleaseRule  f2a77069b4f5
 #1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::towardNoSpaceNoTick  01cbdb4de8f4
 #1392  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::turnedAroundBeforeHalfTicksForTheOtherSide  28cd81ef7cae
-#1392  Tests/Scenarios/space-swipe-flick-tick.scenario  680030bd6b0b
+#1392  Tests/Scenarios/space-swipe-flick-tick.scenario  93960da304cb
 #1392  Tests/Scenarios/space-swipe-haptics-off.scenario  96d9de6fe4af
 #1392  Tests/Scenarios/space-swipe-haptics-on.scenario  1214c3486f0f
 #1393  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::aPickedIconStaysInTheDockAndOffTheApp  b2f2687e8292
@@ -3162,7 +3162,7 @@
 #1420  Tests/Scenarios/floating-open-crossfade-dark.scenario  923e1f2ced80
 #1420  Tests/Scenarios/floating-open-crossfade-empty.scenario  d0ebbcc4e045
 #1420  Tests/Scenarios/floating-sidebar-dark-shared-capture.scenario  5a4cfed17c70
-#1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  9538be992402
+#1420  Tests/Scenarios/floating-sidebar-empty-release.scenario  2fa26a3c4c66
 #1420  Tests/Scenarios/floating-sidebar-hide-during-swipe.scenario  b04cb140eb6a
 #1420  Tests/Scenarios/floating-sidebar-light-handoff.scenario  0f88864e8a5b
 #1420  Tests/Scenarios/floating-sidebar-shared-light.scenario  7ee8fd39f26b
@@ -3556,6 +3556,9 @@
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theDownloadIsTheUsersClickOnALinkToThePageItself  8ec8a889881b
 #1699  Packages/CraCore/Tests/CraCoreTests/PageExportFormatTests.swift::theProbeReadsTheDocumentsMIMEType  53ff5f26c2eb
 #1699  Tests/Scenarios/save-page-as-pdf.scenario  677525d096c5
+#1700  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aQuickFlickLeavesTheSlideToTheSettle  f420f67e1349
+#1700  Packages/CraCore/Tests/CraCoreTests/PageDetentHapticsTests.swift::aSlowDragGoesHalfAPointAPoint  7100a77f71e2
+#1700  Tests/Scenarios/space-swipe-flick-slides.scenario  dbcd69755001
 #1702  Tests/Scenarios/incognito-window-no-blank-tab.scenario  bd562a5a6950
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aDropIsKeptFromWherePopupWouldHaveOpened  71edf42e9a37
 #1703  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupCornerTests.swift::aShortcutsPopupOpensAtTheWindowsTopLeft  e730975c7ce1

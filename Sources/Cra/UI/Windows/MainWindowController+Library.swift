@@ -1105,6 +1105,8 @@ extension MainWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008 * Double(steps + 1) + Double(hold) / 1000) { [weak self] in
             // The lift comes when the fingers leave, after any hold, as a trackpad's ended event does.
             self?.swipeLiftTime = ProcessInfo.processInfo.systemUptime
+            // How far out the strip stood as the fingers left, in pages: what the settle has left to slide (#1700).
+            if let pages = self?.sidebarUI.spaceSwipe { CraLog.note("space swipe lifted \(String(format: "%.2f", Double(abs(pages)))) pages out") }
             self?.endSpaceSwipe()
             if let dockRelease, let self {
                 // Before the store observer's queued dock sync: the frame the render server can see during a stall.
@@ -1165,8 +1167,8 @@ extension MainWindowController {
         if swipeSpent || trackLibrarySwipe() { return }
         let index = CGFloat(swipeSpaces.index)
         let first = -index, last = CGFloat(swipeSpaces.count - 1) - index
-        // Content follows the fingers (natural scrolling: fingers left = next space).
-        var pages = max(-1, min(1, -swipeTravel / width))
+        // Content follows the fingers at Arc's pace, half a point a point (SpaceSwipeLanding.tracking, #1700).
+        var pages = max(-1, min(1, SpaceSwipeLanding.pages(travel: swipeTravel, width: width)))
         // Rubber band past either end, with the resistance curve AppKit scroll views use.
         func band(_ x: CGFloat) -> CGFloat { 1 - 1 / (x * 0.55 + 1) }
         if pages < first { pages = first - band(first - pages) * 0.5 }
@@ -1425,7 +1427,7 @@ extension MainWindowController {
         let span = (swipeSamples.last?.time ?? 0) - (swipeSamples.first?.time ?? 0)
         let moved = swipeSamples.reduce(0) { $0 + $1.dx }
         // Pages per second; a lone sample carries no timing, so treat it as a slow lift.
-        let velocity = span > 0.004 ? -moved / CGFloat(span) / width : 0
+        let velocity = SpaceSwipeLanding.velocity(moved: moved, span: span, width: width)
         let index = swipeSpaces.index
         let step = SpaceSwipeLanding.step(position: pages, velocity: velocity, pages: -index...max(-index, swipeSpaces.count - 1 - index))
         // The swipe ticked as it set off (#1392), so this one comes only when the lift lands elsewhere (a swipe given

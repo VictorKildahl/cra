@@ -92,6 +92,25 @@ public struct PageDetentHaptics: Sendable, Equatable {
 public enum SpaceSwipeLanding {
     public static let flickSpeed: CGFloat = 0.8
 
+    /// How far the strip goes for the fingers' travel (GitHub #1700): half a point a point of scroll, as Arc's space
+    /// swipe goes (0.49 measured, Arc 1.171) and its Library does (travel / 836 for a 417 pt Library). Cra went 1:1,
+    /// Dia's structure taken as its pace, so a quick flick's accelerated deltas carried the strip a whole page before
+    /// the fingers lifted and the slide was gone; at Arc's pace the flick takes it part of the way and the settle
+    /// slides it the rest.
+    public static let tracking: CGFloat = 0.5
+
+    /// The strip's position, in pages from the space the swipe began on, for `travel` points of scroll (natural
+    /// scrolling: fingers left, negative travel, go to the next space).
+    public static func pages(travel: CGFloat, width: CGFloat) -> CGFloat {
+        -travel * tracking / max(1, width)
+    }
+
+    /// The strip's speed in pages a second for `moved` points of scroll over `span` seconds, as `pages(travel:)`
+    /// counts them; a lone sample carries no timing, so it is a slow lift.
+    public static func velocity(moved: CGFloat, span: TimeInterval, width: CGFloat) -> CGFloat {
+        span > 0.004 ? pages(travel: moved, width: width) / CGFloat(span) : 0
+    }
+
     public static func step(position: CGFloat, velocity: CGFloat, pages: ClosedRange<Int>) -> Int {
         var step = 0
         if abs(velocity) > flickSpeed { step = velocity > 0 ? 1 : -1 } else if abs(position) > 0.5 { step = position > 0 ? 1 : -1 }

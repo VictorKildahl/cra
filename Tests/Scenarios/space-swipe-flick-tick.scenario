@@ -11,8 +11,8 @@ expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
 wait 1
 cra://debug?swipeTicks=start
 expect-log swipe ticks start: 0$
-# Six quick moves of 12 points, a fifth of a page in a few hundredths of a second, then the fingers lift.
-cra://debug?swipe=-12,6
+# Six quick moves of 24 points, a fifth of a page at Arc's half-point pace (#1700) in a few hundredths of a second, then the fingers lift.
+cra://debug?swipe=-24,6
 wait 2.5
 cra://debug?themeShown=flick
 expect-log Cra theme shown flick: space=Work
@@ -20,8 +20,8 @@ cra://debug?swipeTicks=flick
 expect-log swipe ticks flick: 1$
 cra://debug?swipeTicksLifted=flick
 expect-log swipe ticks lifted flick: 0$
-# A slow drag back (1.2 points every 8 ms) ticks once too, as it sets off, and not again at half or on the lift.
-cra://debug?swipe=1.2,150
+# A slow drag back (2.4 points every 8 ms) ticks once too, as it sets off, and not again at half or on the lift.
+cra://debug?swipe=2.4,150
 wait 2.5
 cra://debug?themeShown=drag
 expect-log Cra theme shown drag: space=Home

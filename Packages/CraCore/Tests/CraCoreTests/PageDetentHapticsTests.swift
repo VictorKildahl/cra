@@ -131,6 +131,31 @@ struct PageDetentHapticsTests {
         #expect(SpaceSwipeLanding.step(position: -0.7, velocity: 0, pages: 0...2) == 0)
     }
 
+    /// A quick flick is two to four trackpad events of large, accelerated deltas: 300 points in 40 ms over a 347 pt
+    /// sidebar. Followed 1:1 the strip stood on the next page before the lift and nothing was left to slide; at Arc's
+    /// half a point a point it is under half way, the flick still lands on the next space and the settle carries it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1700"))
+    func aQuickFlickLeavesTheSlideToTheSettle() {
+        #expect(SpaceSwipeLanding.tracking == 0.5)
+        let position = SpaceSwipeLanding.pages(travel: -300, width: 347)
+        #expect(abs(position - 0.432) < 0.001)
+        let velocity = SpaceSwipeLanding.velocity(moved: -300, span: 0.04, width: 347)
+        #expect(abs(velocity - 10.81) < 0.01)
+        #expect(SpaceSwipeLanding.step(position: position, velocity: velocity, pages: -1...1) == 1)
+        // Fingers right go back a space.
+        #expect(SpaceSwipeLanding.pages(travel: 300, width: 347) < 0)
+    }
+
+    /// A slow drag needs Arc's travel to pass half a page: twice the sidebar's width for a whole one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1700"))
+    func aSlowDragGoesHalfAPointAPoint() {
+        #expect(SpaceSwipeLanding.pages(travel: -347, width: 347) == 0.5)
+        #expect(SpaceSwipeLanding.step(position: SpaceSwipeLanding.pages(travel: -360, width: 347), velocity: 0, pages: -1...1) == 1)
+        #expect(SpaceSwipeLanding.step(position: SpaceSwipeLanding.pages(travel: -330, width: 347), velocity: 0, pages: -1...1) == 0)
+        // A lone sample has no timing: a slow lift.
+        #expect(SpaceSwipeLanding.velocity(moved: -300, span: 0, width: 347) == 0)
+    }
+
     @Test func aBrokenPositionIsSilent() {
         var haptics = PageDetentHaptics()
         #expect(haptics.track(position: .nan, pages: -1...1) == false)
