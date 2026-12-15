@@ -371,6 +371,7 @@ enum BrowserManagerLifecycleTests {
         loadingTabCase()
         themeDataCase()
         adoptedStyleCase()
+        pageStyleRefreshCase()
         keptLightCase()
         keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
@@ -2003,6 +2004,39 @@ enum BrowserManagerLifecycleTests {
         expect(rt.browser.boostTint == "0.7,0.125,0.27,0.5,0.108,0.838", "and the engine its colours, drawn around images (#602)")
         BrowserManager.boostFor = nil
         manager.closeAll()
+    }
+
+    // promise: #1739
+    /// What the filter lists hide follows them live (refreshElementHiding), and a boost's edits reach its site's pages
+    /// and no others (reapplyBoosts): PageStyle, which a Little Window's page shares with a tab's.
+    @MainActor
+    private static func pageStyleRefreshCase() {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { BlockLists.shared.styles = [:]; BlockLists.shared.procedurals = [:]; BrowserManager.boostFor = nil; manager.closeAll() }
+        let rt = manager.ensureRuntime(for: store.createTab(url: "https://hide.test/a").id)!
+        rt.browser.navigate(to: "https://hide.test/a")
+        let sheets = { rt.browser.isolatedParams.filter { $0.contains("__craListFilters") } }
+        let procedural = { rt.browser.isolatedParams.filter { $0.contains("cra-procedural:") } }
+        BlockLists.shared.styles["hide.test"] = ".promo-slot { display: none !important; }"
+        BlockLists.shared.procedurals["hide.test"] = ["div:has-text(Sponsored)"]
+        manager.browser(rt.browser, didChangeCommittedLoad: true)
+        expect(sheets().count == 1 && sheets()[0].contains("@layer cra-list-filters") && sheets()[0].contains(".promo-slot"),
+               "a committed page gets its site's hiding, in Cra's layer")
+        expect(procedural().count == 1 && procedural()[0].contains("Sponsored"), "and its procedural hiding")
+        BlockLists.shared.styles = [:]
+        BlockLists.shared.procedurals = [:]
+        manager.refreshElementHiding()
+        expect(sheets().count == 2 && !sheets()[1].contains(".promo-slot"), "lists that no longer hide anything there take the sheet back")
+        expect(procedural().count == 2 && !procedural()[1].contains("Sponsored"), "and the procedural hiding")
+        manager.refreshElementHiding()
+        expect(sheets().count == 2 && procedural().count == 2, "once taken back, a refresh runs nothing more")
+        BrowserManager.boostFor = { url, _ in url.contains("hide.test") ? (css: "html { filter: invert(1) }", js: "", tint: nil) : nil }
+        manager.reapplyBoosts(host: "other.test")
+        expect(!rt.browser.isolatedParams.contains { $0.contains("__craBoost") }, "another site's boost leaves the page alone")
+        manager.reapplyBoosts(host: "hide.test")
+        expect(rt.browser.isolatedParams.contains { $0.contains("__craBoost") && $0.contains("invert(1)") }, "its site's boost goes on the page")
+        expect(rt.browser.isolatedParams.contains { $0.contains("__craBoostCanvas") }, "and a filter asks whether the page needs the Canvas background")
     }
 
     // promise: #1739
