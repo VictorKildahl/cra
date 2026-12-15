@@ -2869,12 +2869,21 @@ extension SidebarStore {
     }
 
     /// Arc's spacesWithCollapsedPinnedSections: clicking the space name hides its pinned tabs.
+    /// Collapsed under the space's header, and the header showing (SpaceHeaderVisibility.pinnedCollapsed, #1715).
     func isPinnedCollapsed(_ spaceID: UUID) -> Bool {
         items.observe(spaceID)
-        return _prefs.collapsedPinnedSpaces.contains(spaceID)
+        return SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count)
+            .pinnedCollapsed(stored: _prefs.collapsedPinnedSpaces.contains(spaceID), standalone: isStandalone(space: spaceID))
+    }
+
+    /// Whether Collapse Pinned Tabs can act on the space: not while its header is hidden (#1715).
+    func canCollapsePinned(_ spaceID: UUID) -> Bool {
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).canCollapsePinned(standalone: isStandalone(space: spaceID))
     }
 
     func togglePinnedCollapsed(_ spaceID: UUID) {
+        // With the header hidden the pinned tabs show whatever is stored: a collapse now would only wait, unseen (#1715).
+        guard canCollapsePinned(spaceID) else { return }
         for w in droppedOpen.keys { droppedOpen[w]?[spaceID] = nil }
         guard prefs.collapsedPinnedSpaces.remove(spaceID) == nil else { return }
         prefs.collapsedPinnedSpaces.insert(spaceID)

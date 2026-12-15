@@ -132,6 +132,7 @@ enum StoreTests {
             { folderPeek() },
             { folderPeekAfterClosing() },
             { collapsedPinnedPeek() },
+            { collapsedPinnedShowsWithoutTheHeader() },
             { foldersArePerWindow() },
             { closeSuccessor() },
             { closeSuccessorWalksFurtherBack() },
@@ -4459,6 +4460,37 @@ enum StoreTests {
         store.selectTab(elsewhere.id)
         _ = store.resetPinnedTab(pdf.id)
         expect(store.peekedTabs(in: folder.id).isEmpty, "closing the tab (⌘W) takes it out")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: #1715
+    /// Pinned tabs collapsed under the space's header, then the header hidden (Settings ▸ Space header ▸ Never, or Arc's
+    /// Hide Space Header with one space): nothing on screen expanded them again. They show while the header is hidden,
+    /// come back collapsed with it, and Collapse Pinned Tabs does nothing it couldn't show.
+    @MainActor
+    private static func collapsedPinnedShowsWithoutTheHeader() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let space = store.focusedSpace
+        let folder = store.createFolder(named: "Talents", in: space.pinnedContainerID)
+        let pinned = store.createTab(url: "https://reddit.com/", pinned: true, select: false, parent: space.pinnedContainerID)
+        _ = store.createTab(url: "https://example.net/", select: true)
+        store.togglePinnedCollapsed(space.id)
+        let listed = { Set(store.listedPinnedItems(in: store.focusedSpace).map(\.id)) }
+        expect(store.isPinnedCollapsed(space.id) && listed().isEmpty, "collapsed under the header, nothing is listed")
+
+        store.settings.showSpaceHeader = false
+        expect(store.hidesSpaceHeader(space.id), "Never hides the header")
+        expect(!store.isPinnedCollapsed(space.id), "with no header, the pinned section isn't collapsed")
+        expect(listed() == [folder.id, pinned.id], "its folder and tab are back")
+        store.togglePinnedCollapsed(space.id)
+        expect(!store.isPinnedCollapsed(space.id) && listed() == [folder.id, pinned.id], "Collapse Pinned Tabs can't hide them now")
+
+        store.settings.showSpaceHeader = true
+        expect(store.isPinnedCollapsed(space.id) && listed().isEmpty, "the header back, they're collapsed as they were")
+
+        // Arc's single-space mode hides the header the same way.
+        store.settings.showSpaceHeaderOnSingleSpace = false
+        expect(store.spaceOrder.count == 1 && !store.isPinnedCollapsed(space.id), "one space with Hide Space Header shows them too")
         expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 

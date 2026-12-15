@@ -1,0 +1,39 @@
+# promise: #1715
+# Pinned tabs and folders collapsed under the space's header, then the header hidden (Settings ▸ Tabs ▸ Space header ▸
+# Never, or Arc's Hide Space Header with one space): the chevron that would expand them went with it, so the folder
+# Talents and the pinned tab stayed out of reach. Now they show while the header is hidden, and Collapse Pinned Tabs
+# can't hide them where nothing would bring them back; with the header back they're collapsed as they were. The rule is
+# SpaceHeaderVisibility.pinnedCollapsed (CraCore); this is the list, the setting and the menu action.
+budget rss=900 stalls50=15
+port 47200
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":["F0000000-0000-0000-0000-000000000001","E0000000-0000-0000-0000-000000000002"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":["E0000000-0000-0000-0000-000000000003"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"F0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000012","title":"Talents","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"folder":{}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"F0000000-0000-0000-0000-000000000001","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47200/page.html?n=talent","savedTitle":"Fixture talent","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000002","parentID":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47200/page.html?n=inbox","savedTitle":"Fixture inbox","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}},{"id":"E0000000-0000-0000-0000-000000000003","parentID":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47200/page.html?n=loose","savedTitle":"Fixture loose","timeLastActiveAt":"2026-11-06T09:00:00Z"}}}}]}
+wait 3
+cra://debug?selectTab=n=loose
+expect-log n=loose HTTP
+wait 1
+cra://debug?groupRows=start
+expect-log group rows start: Talents d0, Fixture inbox d0, Fixture loose d0$
+# Collapsed under the header (a click on its chevron): only Today's tab is listed.
+cra://debug?collapsePinned=1
+wait 1
+cra://debug?groupRows=collapsed
+expect-log group rows collapsed: Fixture loose d0$
+# Never: no header, and the folder and the pinned tab are back.
+cra://debug?showSpaceHeader=off
+wait 1
+cra://debug?spaceHeader=never
+expect-log space header never: header=hidden
+cra://debug?groupRows=never
+expect-log group rows never: Talents d0, Fixture inbox d0, Fixture loose d0$
+# View ▸ Collapse Pinned Tabs can't hide them now.
+cra://action/collapsePinned
+wait 1
+cra://debug?groupRows=menu
+expect-log group rows menu: Talents d0, Fixture inbox d0, Fixture loose d0$
+# The header back: collapsed as they were.
+cra://debug?showSpaceHeader=on
+wait 1
+cra://debug?groupRows=back
+expect-log group rows back: Fixture loose d0$
+reject-log fault:

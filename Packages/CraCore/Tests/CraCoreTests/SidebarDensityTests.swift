@@ -187,4 +187,19 @@ import Testing
         let both = SpaceHeaderVisibility(showSpaceHeader: false, showOnSingleSpace: false, spaceCount: 1)
         #expect(both.hidesHeader(standalone: false) && both.hidesSpaceIcons(standalone: false))
     }
+
+    /// The header's chevron is the only toggle on screen for a space's pinned tabs and folders (#1715): with the header
+    /// hidden they show, and come back collapsed with it. A Blank Window keeps its header, so it keeps its collapse.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1715")) func pinnedTabsShowWhileTheHeaderIsHidden() {
+        let shown = SpaceHeaderVisibility(AppSettings(), spaceCount: 3)
+        #expect(shown.pinnedCollapsed(stored: true, standalone: false))
+        #expect(!shown.pinnedCollapsed(stored: false, standalone: false))
+        for hidden in [SpaceHeaderVisibility(showSpaceHeader: false, showOnSingleSpace: true, spaceCount: 3),
+                       SpaceHeaderVisibility(showSpaceHeader: true, showOnSingleSpace: false, spaceCount: 1)] {
+            #expect(!hidden.pinnedCollapsed(stored: true, standalone: false), "no chevron, nothing hidden behind it")
+            #expect(hidden.pinnedCollapsed(stored: true, standalone: true), "a Blank Window shows its header")
+            #expect(!hidden.canCollapsePinned(standalone: false))
+        }
+        #expect(shown.canCollapsePinned(standalone: false))
+    }
 }
