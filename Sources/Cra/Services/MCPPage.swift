@@ -851,6 +851,32 @@ final class MCPPage {
         ))
     }
 
+    /// Clears armed mocks, disables network/console capture, and wipes retained logs before user handoff.
+    func clearAndPauseObservation() {
+        clearMocks()
+        if networkLog.isCapturing || !networkUsers.isEmpty {
+            networkUsers.removeAll()
+            networkLog.stopCapture()
+            if !browser.isClosed {
+                browser.sendDevToolsMethod("Network.disable", params: "{}") { _, _ in }
+            }
+        }
+        networkLog.clearAll()
+        if !browser.isClosed {
+            browser.sendDevToolsMethod("Runtime.discardConsoleEntries", params: "{}") { _, _ in }
+            browser.sendDevToolsMethod("Log.clear", params: "{}") { _, _ in }
+        }
+        if capturingConsole {
+            capturingConsole = false
+            releaseObjects(console.releaseAllLiveObjects())
+            if !browser.isClosed {
+                browser.sendDevToolsMethod("Runtime.disable", params: "{}") { _, _ in }
+                browser.sendDevToolsMethod("Log.disable", params: "{}") { _, _ in }
+            }
+        }
+        releaseObjects(console.clearAll())
+    }
+
     private func mock(_ arguments: [String: Any], cdp: MCPCDP, allowsScripts: Bool, owner: UUID?) async throws -> [String: Any] {
         guard !(browser is WebKitBrowser) else {
             throw MCPCDP.Failure(message: "Network mocking is only available in Cra's Chromium engine.")

@@ -18,6 +18,10 @@ extension LittleWindowController {
         commandBar.close()
         finder.close()
         archivePage()
+        if !promoted, let pendingHandoff = handoff {
+            handoff = nil
+            pendingHandoff.onCancel()
+        }
         if let b = browser {
             b.containerView.isHidden = true
             // Its DevTools close with the page, an undocked window of theirs too.
