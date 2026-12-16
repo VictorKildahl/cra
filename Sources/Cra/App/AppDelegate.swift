@@ -935,21 +935,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// The Dock icon clicked, or Cra opened again by a launcher (Raycast, Spotlight, `open -a`): macOS has put the
-    /// window used last in front as Cra came forward, a Little Window too, and it stays there. The browser window comes
-    /// back only when nothing of Cra's is on screen (ReopenWindow). Not AppKit's hasVisibleWindows: it counts panels and
-    /// Picture in Picture, which leave nothing to come back to.
+    /// The Dock icon clicked, or Cra opened again by a launcher (Raycast, Spotlight, `open -a`): the window with the
+    /// keyboard, a Little Window too, is ordered front, or the front one of Cra's windows when none has it (a Raycast
+    /// hotkey brought Cra forward with its window left behind, #1789). The browser window comes back only when nothing
+    /// of Cra's is on screen (ReopenWindow). Not AppKit's hasVisibleWindows: it counts panels and Picture in Picture,
+    /// which leave nothing to come back to.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         leaveMenuBarForWindow()
         if main?.raiseImport() == true { return true }
-        let windows = mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
-            + [settingsWindow].compactMap { $0 }
-        let onScreen = windows.contains { $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0 }
-        switch ReopenWindow.on(craWindowOnScreen: onScreen) {
-        case .leaveAsIs: CraLog.note("reopen: windows stay as macOS put them")
-        case .browserWindow: main?.showWindow(nil)
+        let windows = (mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
+            + [settingsWindow].compactMap { $0 }).filter { $0.isVisible && !$0.isMiniaturized && $0.alphaValue > 0 }
+        var key = NSApp.keyWindow
+        while let parent = key?.parent { key = parent }
+        let keyed = windows.first { $0 === key }
+        switch ReopenWindow.on(craWindowOnScreen: !windows.isEmpty, craWindowHasKeyboard: keyed != nil) {
+        case .keyWindow:
+            guard let keyed else { return true }
+            CraLog.note("reopen: \(reopenName(keyed)) has the keyboard and comes in front")
+            keyed.makeKeyAndOrderFront(nil)
+        case .frontWindow:
+            let front = NSApp.orderedWindows.first { w in windows.contains { $0 === w } } ?? windows[0]
+            CraLog.note("reopen: no window had the keyboard, \(reopenName(front)) comes forward (#1789)")
+            front.makeKeyAndOrderFront(nil)
+        case .browserWindow:
+            main?.showWindow(nil)
         }
         return true
+    }
+
+    /// main<n>, little<n> or settings, oldest first, as the littleOrder readout names them.
+    private func reopenName(_ w: NSWindow) -> String {
+        if let i = mainWindows.firstIndex(where: { $0.window === w }) { return "main\(i)" }
+        if let i = littleWindows.filter({ !$0.isPeek }).firstIndex(where: { $0.window === w }) { return "little\(i)" }
+        return "settings"
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
