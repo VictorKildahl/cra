@@ -417,13 +417,6 @@
 #252   Tests/StoreTests.swift::arcSpaceWithoutAnIconImportsAsADot  14c68aa6e846
 #253   Tests/Scenarios/app-shortcuts-page.scenario  b35db2b8b16f
 #253   Tests/Scenarios/app-shortcuts.scenario  f21d8bb94bb5
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::aCommittedPageThatKeepsLoadingNeverShowsIt  74904a1aff59
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::aNewNavigationWhileWaitingStartsAgain  6dcd1be80b22
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::closedStaysClosedForThatWaitOnly  14c8e339146c
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::goesWhenThePageAnswersFailsOrStops  1c7bbe784e08
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::namesTheSiteItWaitsFor  77131f187ae0
-#256   Packages/CraCore/Tests/CraCoreTests/SlowResponseNoticeTests.swift::showsAfterTenSecondsWithoutAResponse  652b2e9348ba
-#256   Tests/Scenarios/slow-first-response.scenario  ef5ecd1c5764
 #257   Tests/StoreTests.swift::openLinkInSplit  bcef5ef1fc98
 #258   Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::littleWindowRouteNamesItsSpace  ca310c9880ea
 #258   Packages/CraCore/Tests/CraCoreTests/LinkRoutingTests.swift::littleWindowSpaceFormat  a265f8c194b8
@@ -1165,8 +1158,8 @@
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barSitsInTheMarginAboveACardInItsInset  5c2a40bc258e
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::barStaysAtTheTopOverACardThatFillsTheWindow  ea16076c58d6
 #548   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorPlacementTests.swift::inkFollowsWhatIsUnderTheBar  c1270445b16c
-#548   Tests/Scenarios/loading-bar-edge-to-edge.scenario  1bf4423360e4
-#548   Tests/Scenarios/loading-bar-full-screen.scenario  9f4ff50f7b0b
+#548   Tests/Scenarios/loading-bar-edge-to-edge.scenario  ae398c783468
+#548   Tests/Scenarios/loading-bar-full-screen.scenario  5f161d65bdec
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::anAutoThemesNameFollowsMacOSButItsStripDoesnt  8f73c859196b
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::onlyTheSpaceNameTakesTheSpacesColour  efd6d2934c10
 #549   Packages/CraCore/Tests/CraCoreTests/LittleStripTonesTests.swift::theStripIsArcsGradientWhateverTheSpaceTheme  249428d34570
@@ -2136,6 +2129,8 @@
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theRailFlexesPastTheLibrary  532331991664
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentFadesUnderTheLibrary  2474c72e784a
 #942   Packages/CraCore/Tests/CraCoreTests/LibrarySwipeTests.swift::theSpacesContentShrinksUnderTheLibrary  b7fce83db26c
+#942   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorTests.swift::eachTabKeepsItsOwnClock  de013b83b907
+#942   Packages/CraCore/Tests/CraCoreTests/LoadingIndicatorTests.swift::thePillWidensIntoTheTrackThreeSecondsIntoALoadWhetherOrNotThePageAnswered  ec31ee9beb8e
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::fieldKeepsItsHeight  770a53e23bb6
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::lineSaysTranslatedOnceTranslated  a89223d4271a
 #942   Packages/CraCore/Tests/CraCoreTests/PageTranslationTests.swift::translatedPopoverOffersUseOriginal  2eb0581d9944
@@ -2150,6 +2145,7 @@
 #942   Tests/Scenarios/developer-glyph.scenario  7a98e2d43cfd
 #942   Tests/Scenarios/library-swipe-incognito.scenario  acf63de36fcd
 #942   Tests/Scenarios/library-swipe-recedes.scenario  5b91aed0d856
+#942   Tests/Scenarios/loading-bar-track-after-three-seconds.scenario  7bb0294b336f
 #942   Tests/Scenarios/sidebar-hover-field-buttons.scenario  d573414eb6b9
 #942   Tests/Scenarios/sidebar-split-hold.scenario  35baae9da1b8
 #942   Tests/Scenarios/sidebar-top-menus.scenario  8da86e6f6722
@@ -2576,7 +2572,7 @@
 #1152  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::theSlidersGoALittlePastArcs  48f6045bae5d
 #1152  Tests/Scenarios/tab-size-past-arc.scenario  34195e62c149
 #1155  Tests/BrowserManagerLifecycleTests.swift::mainDocumentLoadingCase  74ff2e9c848a
-#1155  Tests/Scenarios/loading-bar-late-frame.scenario  21574ee42df3
+#1155  Tests/Scenarios/loading-bar-late-frame.scenario  2c045e201dc4
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::aNarrowWindowKeepsThePopoverInside  a5aac0f67eb1
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::rowsGoByName  af7871d1c043
 #1157  Packages/CraCore/Tests/CraCoreTests/LittleExtensionsMenuTests.swift::thePopoverHangsUnderThePuzzle  905a2e3cee92

@@ -442,6 +442,17 @@ extension MainWindowController {
         if !toast.testClick() { CraLog.note("toast click: no toast to click") }
     }
 
+    /// cra://debug?stickyToast=<text>&toastAction=<title>: a toast that stays until its ✕, with one button that does
+    /// nothing, as Cra's toasts that wait for an answer are (toast-width-cap).
+    func showStickyToastForTest(_ text: String, action: String) {
+        guard let window else { return }
+        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
+        protectedVideoPromptUp = false
+        toast.show(text, action: ShinyToast.Action(title: action) {}, page: page, in: window, theme: focusedSpace.theme,
+                   onClose: {})
+        CraLog.note("sticky toast shown: \(text)")
+    }
+
     /// cra://debug?toastShown=<label>: whether a toast is up in this window.
     var toastIsShown: Bool { toast.isShown }
     var toastText: String { toast.text }
@@ -513,7 +524,6 @@ extension MainWindowController {
                 return
             }
             let page = self.shell.webContainer.convert(self.shell.webContainer.bounds, to: nil)
-            self.slowResponseToastTab = nil
             self.protectedVideoPromptUp = false
             self.toast.show("\(service) plays with Safari's engine",
                             action: ShinyToast.Action(title: "Why?") { [weak self] in self?.showSiteControlsFromTheirButton() },
@@ -527,7 +537,6 @@ extension MainWindowController {
                    accessory: ShinyToast.Action? = nil, onTap: (() -> Void)? = nil) {
         guard let window else { return }
         let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        slowResponseToastTab = nil
         protectedVideoPromptUp = false
         toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
     }

@@ -353,7 +353,6 @@ extension LittleWindowController {
     /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).
     func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil) {
         guard let window, let content = window.contentView else { return }
-        slowResponseShown = false
         toast.show(text, keyCap: keyCap, action: action, page: content.convert(content.bounds, to: nil), in: window,
                    colors: LittlePalette.toast)
     }

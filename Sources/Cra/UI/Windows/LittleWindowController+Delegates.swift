@@ -291,7 +291,7 @@ extension LittleWindowController {
                 self.state.themeColor = self.stripColor.hex
             }
         }
-        syncSlowResponse(browser)
+        syncAwaitsFirstResponse(browser)
     }
 
     func browser(_ browser: CraBrowser, didChangeCommittedLoad committed: Bool) {
@@ -307,49 +307,16 @@ extension LittleWindowController {
             pageStyle.committed(browser, settings: pageStyleSettings)
         }
         if committed { AppLinkPrompt.pageLoaded(browser) }
-        syncSlowResponse(browser)
+        syncAwaitsFirstResponse(browser)
     }
 
-    /// As in a browser window (MainWindowController.syncSlowResponse): ten seconds without the
-    /// page's first response puts it in the toast, with Stop Loading. `reporting`: the page whose
-    /// event this is; its first one comes while it is still being made, before `browser` is set.
-    private func syncSlowResponse(_ reporting: CraBrowser? = nil) {
+    /// Whether the page still waits for its first response (the address bar holds back its insecure mark until then).
+    /// `reporting`: the page whose event this is; its first one comes while it is still being made, before `browser`
+    /// is set.
+    private func syncAwaitsFirstResponse(_ reporting: CraBrowser? = nil) {
         let browser = reporting ?? self.browser
-        let clock = app.composition.clock
-        let now = clock.now
-        if let browser {
-            slowResponse.update(LoadingIndicator.Phase(isLoading: browser.isLoading, committed: browser.hasCommittedLoad),
-                                navigation: browser.navigationStarts, now: now)
-        } else {
-            slowResponse.update(.hidden, navigation: 0, now: now)
-        }
-        let waiting = slowResponse.waitingSince != nil
+        let waiting = browser.map { $0.isLoading && !$0.hasCommittedLoad } ?? false
         if state.awaitsFirstResponse != waiting { state.awaitsFirstResponse = waiting }
-        slowResponseCheck?.cancel()
-        slowResponseCheck = nil
-        if let due = slowResponse.showsAt, due > now {
-            slowResponseCheck = clock.after(due.timeIntervalSince(now)) { [weak self] in self?.syncSlowResponse() }
-        }
-        if slowResponse.isShown(at: now) {
-            guard !slowResponseShown, let window, let content = window.contentView, let browser else { return }
-            slowResponseShown = true
-            let host = browser.isIncognito ? "(incognito)" : CraLog.host(browser.navigatingURL ?? currentURL)
-            toast.show(SlowResponseNotice.message(for: browser.navigatingURL ?? currentURL),
-                       action: ShinyToast.Action(title: "Stop Loading") { [weak browser] in
-                           CraLog.note("Little Window: page \(host) stopped from the notice")
-                           browser?.stopLoading()
-                       },
-                       page: content.convert(content.bounds, to: nil), in: window, colors: LittlePalette.toast,
-                       onClose: { [weak self] in
-                           self?.slowResponse.close()
-                           self?.slowResponseShown = false
-                       })
-            CraLog.note("Little Window: page \(host) still waiting for a response: notice shown (navigation \(browser.navigationStarts))")
-        } else if slowResponseShown {
-            slowResponseShown = false
-            CraLog.note("Little Window: page no longer waiting: notice gone")
-            toast.dismiss()
-        }
     }
 
     func browser(_ browser: CraBrowser, didChangeProgress progress: Double) { state.progress = progress }

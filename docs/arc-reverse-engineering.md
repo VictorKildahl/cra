@@ -4141,12 +4141,9 @@ properties {URL:…}`) on a local server that answers after 40 s; window capture
   No status text, no notice; the frames at 13, 20 and 30 s are identical. The page appears when the answer comes.
 - [O static] Arc's StatusTextController (`StatusText = statusText(String) | explainedStatusText(String, String)`)
   never showed Chromium's "Waiting for $1" load state in this run.
-- Cra deviates on purpose (Victor asked for #256): ten seconds into the loading bar's waiting phase, Arc's toast
-  (ShinyToast, so it shows edge to edge, in fullscreen and in a Little Window too) says "Still waiting for <host> to
-  respond" with Stop Loading and ✕. It goes when the page commits, fails, is stopped or another tab comes to the
-  front; ✕ holds for that navigation. SlowResponseNotice (CraCore) decides; CraBrowser.navigatingURL and
-  navigationStarts (OnBeforeBrowse) give the host and restart the clock for a new navigation. Pinned by
-  SlowResponseNoticeTests and the `slow-first-response` scenario (`${STALL}` never answers).
+- Cra matches it again (16 Dec 2026). From #256 to 1.0, ten seconds into the waiting phase Cra's toast said "Still
+  waiting for <host> to respond" with Stop Loading. Victor dropped it once the loading bar followed Arc's clock (#942):
+  the pill widens into the sweeping track 3 s into any load, which says the same without words, as Arc does.
 - [?] Not measured: whether Arc ever times out on its own (Chromium's network stack has no response-header
   timeout; the request waits for the server or a reset).
 

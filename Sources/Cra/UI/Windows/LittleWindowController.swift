@@ -280,9 +280,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                                                  })
     /// The page's wait for its first response (GitHub #256), whether the toast shows it, and the
     /// check when it falls due.
-    var slowResponse = SlowResponseNotice()
-    var slowResponseShown = false
-    var slowResponseCheck: ScheduledWork?
     var target: LittleWindowTarget
     /// The link the window opened, or the address typed into its empty card, before redirects: what a
     /// profile change loads again while the page is still on that entry (CraCore LittleProfileChange).

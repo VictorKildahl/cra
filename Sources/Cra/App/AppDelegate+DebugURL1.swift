@@ -415,6 +415,8 @@ extension AppDelegate {
         }
         // clickToast=1: a click on the toast up now, through the event queue as the pointer's (#543).
         if dict["clickToast"] == "1" { main.clickToastForTest(); return true }
+        // stickyToast=<text>&toastAction=<title>: a toast that stays until its ✕, with that button (default OK).
+        if let text = dict["stickyToast"] { main.showStickyToastForTest(text, action: dict["toastAction"] ?? "OK"); return true }
         // toastButtons=<label>: the toast's buttons, "Edit the shortcut ↗" for the accessory under it (#1512), or "none".
         // toastPress=<title>: presses that button as a click would.
         if let label = dict["toastButtons"] {

@@ -1,5 +1,5 @@
 # A page that is showing while its next address hasn't answered yet (a link clicked on a slow
-# site: "Still waiting for … to respond") can still be captured, and the capture sent to an
+# site) can still be captured, and the capture sent to an
 # easel: the capture menu's New Easel opens the easel instead of never coming back.
 # ${STALL} accepts connections and never answers one.
 budget rss=800 stalls50=20
