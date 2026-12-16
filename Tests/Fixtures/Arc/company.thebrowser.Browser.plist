@@ -11,5 +11,15 @@
 		<key>other.example.com</key>
 		<string>Profile 9</string>
 	</dict>
+	<key>disableShiftClickToOpenLinksInModal</key>
+	<true/>
+	<key>modalEnabled</key>
+	<false/>
+	<key>optionCommandClickLittleArcEntryPointEnabled</key>
+	<true/>
+	<key>renameDownloadsEnabled</key>
+	<integer>1</integer>
+	<key>tidyTabsEnabled</key>
+	<true/>
 </dict>
 </plist>

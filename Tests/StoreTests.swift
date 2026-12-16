@@ -41,6 +41,8 @@ enum StoreTests {
         // beside the parts in `apart` (each test sets up its own store and clock; one process ran them all in ~10 s).
         let rest: [@MainActor () throws -> Void] = [
             { try arcImport() },
+            { try arcImportBringsArcsSwitches() },
+            { try arcSwitchesNeedTheSettingsTick() },
             { try arcKeepsAnyAddress() },
             { try importedTabsKeepTheirOwnIcons() },
             { try arcIconsBeyondTheSidebarCache() },
@@ -297,6 +299,55 @@ enum StoreTests {
         arcLinkRoutes(store: composition.store)
         arcProfiles(plan: plan, store: composition.store)
         arcSiteProfiles(plan: plan, store: composition.store)
+    }
+
+    // promise: #1726
+    /// Arc's switches come over with Settings ticked (#1726): Peek, Little Window and Max, from the fixture's
+    /// preferences rather than this Mac's Arc, and only the ones Arc stored as a Bool.
+    @MainActor
+    private static func arcImportBringsArcsSwitches() throws {
+        let plan = try ArcImporter.plan()
+        expect(plan.settings.habits.map { "\($0.name) \($0.isOn)" }
+               == ["peekLinksToOtherSites false", "peekOnShiftClick false", "littleWindowOnOptionCommandClick true", "tidyTabs true"],
+               "the switches Arc stored come from the fixture's preferences: disableShiftClickToOpenLinksInModal turned round, a number left out")
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings = arcSwitchesBeforeImport(store.settings)
+        let result = store.apply(plan, includeArchive: false, includeSettings: true)
+        let imported = store.settings
+        expect(!imported.peekLinksToOtherSites && !imported.peekOnShiftClick && imported.littleWindowOnOptionCommandClick && imported.tidyTabs,
+               "with Settings ticked, Cra's switches take Arc's values")
+        expect(result.habits == 3, "Tidy Tabs was on already, so three switches changed")
+        expect(imported.instantLinks && !imported.tidyDownloads, "a switch Arc never stored, or stored as a number, keeps Cra's value")
+        store.flushSaves()
+        let reloaded = AppComposition(clock: ManualScheduler()).store.settings
+        expect(ArcHabitsImport.all.allSatisfy { reloaded[keyPath: $0.setting] == imported[keyPath: $0.setting] }, "the switches are saved in settings.json")
+        let again = store.apply(plan, includeArchive: false, includeSettings: true)
+        expect(again.habits == 0 && ArcHabitsImport.all.allSatisfy { store.settings[keyPath: $0.setting] == imported[keyPath: $0.setting] },
+               "importing again changes no switch")
+    }
+
+    // promise: #1726
+    /// Without Settings ticked, the import leaves every switch as it was.
+    @MainActor
+    private static func arcSwitchesNeedTheSettingsTick() throws {
+        let store = AppComposition(clock: ManualScheduler()).store
+        store.settings = arcSwitchesBeforeImport(store.settings)
+        let before = store.settings
+        let result = store.apply(try ArcImporter.plan(), includeArchive: false, includeSettings: false)
+        expect(result.habits == 0 && store.settings == before, "without Settings ticked no switch changes")
+    }
+
+    /// Switches set the other way from the fixture's Arc (Tidy Tabs as it has it, Instant Links on, which it never
+    /// stored), so the import tests don't lean on Cra's defaults or on what an earlier test saved.
+    private static func arcSwitchesBeforeImport(_ settings: AppSettings) -> AppSettings {
+        var s = settings
+        s.peekLinksToOtherSites = true
+        s.peekOnShiftClick = true
+        s.littleWindowOnOptionCommandClick = false
+        s.tidyTabs = true
+        s.tidyDownloads = false
+        s.instantLinks = true
+        return s
     }
 
     // promise: #742

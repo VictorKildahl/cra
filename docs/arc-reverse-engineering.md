@@ -2285,6 +2285,21 @@ from the binary (static strings, metadata and its key table; nothing run), marke
   Prompts (`resetTranslateSettings`) and Export Data (a Markdown file of every Space and tab, "Arc Data Export.md").
 - [O] **Account**: the user's card, "Account" with the email, "Sync Sidebar", "Gift Arc to a Friend". Cra has no account; its sync is the
   first tab.
+- **What the Arc import reads of these** (GitHub #1726, 15 Dec 2026; the keys above and in the sections on Peek, Little Arc's ⌥⌘N, Tidy
+  Tabs, Tidy Tab Titles, 5-Second Previews and Ask on Page). With Settings ticked, CraCore `ArcHabitsImport` puts each switch on Cra's of
+  the same name, only those on the list in #1726: `modalEnabled` → peekLinksToOtherSites, `shiftClickModalEntryPointEnabled` →
+  peekOnShiftClick, `globalLittleBrowserHotkeyEnabled` → littleWindowShortcutEverywhere, `optionCommandClickLittleArcEntryPointEnabled` →
+  littleWindowOnOptionCommandClick, `tidyTabsEnabled` → tidyTabs, `renamePinnedTabsEnabled` → tidyTabTitles, `renameDownloadsEnabled` →
+  tidyDownloads, `hoverCardsEnabled` → fiveSecondPreviews, `askOnPageEnabled` → askOnPage, `instantLinksEnabled` → instantLinks. The names
+  were checked against a real Arc preferences file (names only): ten of the eleven keys read are in it, each a Bool;
+  `shiftClickModalEntryPointEnabled` isn't, and is the key the Shift-click runs used (Little Arc: Copy URL and Shift-click; Peek and the
+  copy toast's Share button). A key is in Arc's preferences only once its switch was set (`modalEnabled` and
+  `shiftClickModalEntryPointEnabled` were unset in Victor's defaults), so only a stored Bool comes over and Cra's own value stays
+  otherwise. `disableShiftClickToOpenLinksInModal` is Arc's other Shift-click Peek key, the opposite way round (going by its name, not
+  measured), read only where `shiftClickModalEntryPointEnabled` was never written (the measured key comes first). The rest of #1726's list
+  has no Arc key and keeps Cra's default: Peek in every tab (#12), Expand in the source tab (#380) and Notify Me are Cra's own, and no Arc
+  key is known for "Archive Little Arcs after:". Not read: the Previews section's keys, Max's other switches, `arcMaxAutoOptInEnabled`, and
+  Arc's own shortcuts (StorableKeyBindings.json), which Settings ▸ Shortcuts takes again by hand.
 - Cra's window is Arc's since GitHub #372; Tabs, Privacy, Extensions, Plugins and Performance, which Arc has no tab for, are Cra's own:
   Privacy and Extensions after Advanced, the rest inside General, Extensions and Advanced.
 

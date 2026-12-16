@@ -3666,6 +3666,13 @@
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::currentBundleCanResetToDefaultsAndClearOptionalValues  d0b58e8a30b9
 #1723  Packages/CraCore/Tests/CraCoreTests/SettingsMergeTests.swift::olderBundleCannotResetFieldsItNeverWrote  aaae1053a6e9
 #1723  Tests/StoreTests.swift::syncKeepsGlassWhenAnOlderMacOmitsIt  28f125ddc6cb
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::applyingAgainChangesNothing  3a6d6a9674b8
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::arcKeysAreTheKeysRead  4eb80528807a
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::eachValueSetsItsOwnSetting  e4bfb5da0c2a
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::everySwitchReadsItsArcKey  244eeb5378c5
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::onlyABoolArcStoredCounts  9ce09528bac8
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::otherNamesAreLeftAlone  82f16e5262c9
+#1726  Packages/CraCore/Tests/CraCoreTests/ArcHabitsImportTests.swift::theDisableShiftClickKeyIsTheOpposite  d176fcc70aa3
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::capFillsNewestFirst  2306339752b0
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::collisionsNewestWins  cf44e7d680b5
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::craPicksWin  da43d3522634
@@ -3676,8 +3683,10 @@
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::picksComeInOneOrder  ace757d43a24
 #1726  Packages/CraCore/Tests/CraCoreTests/ImportedCommandBarPicksTests.swift::picksReadFromArcFile  a51bab73bfc1
 #1726  Tests/StoreTests.swift::arcArchiveBeyondTheArchiveLimitIsListed  f1c7f274de37
+#1726  Tests/StoreTests.swift::arcImportBringsArcsSwitches  965ac37d099c
 #1726  Tests/StoreTests.swift::arcImportBringsCommandBarPicks  4f6846ed9909
 #1726  Tests/StoreTests.swift::arcImportWithoutRankingFile  6dbbdee4e79c
+#1726  Tests/StoreTests.swift::arcSwitchesNeedTheSettingsTick  eefd9931467e
 #1726  Tests/StoreTests.swift::secondArcImportAddsNoPicks  0942fb7158ce
 #1727  Tests/Scenarios/theme-editor-pad-press.scenario  be06d06ef154
 #1728  Packages/CraCore/Tests/CraCoreTests/PeekSwipeTests.swift::aLongSwipeKeepsFollowingWithGrowingResistance  bfc36a3ccb8f
