@@ -55,11 +55,30 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
     /// whichever is the default.
     public var isBuiltIn: Bool { prepopulateID > 0 }
 
-    /// Tab on its keyword scopes the bar to it, as Chromium's keyword mode does: an engine the
-    /// user added, edited or activated, or a built-in one; not the sites Chromium adds by itself
-    /// as you browse (inactive until activated, Arc 1.170) or the starter pack.
-    public var takesTab: Bool {
+    /// Tab on its keyword scopes the bar to it, as Chromium's keyword mode does, for a keyword Chromium uses
+    /// (`isUsableKeyword`). One whose address takes no search terms is a shortcut to that address instead
+    /// (`shortcut`) and takes no Tab, as in Chromium (KeywordProvider::GetSubstitutingTemplateURLForInput, #1785).
+    public var takesTab: Bool { isUsableKeyword && supportsReplacement }
+
+    /// Chromium uses it as a keyword: an engine the user added, edited or activated, or a built-in one; not the sites
+    /// Chromium adds by itself as you browse (inactive until activated, Arc 1.170) or the starter pack.
+    var isUsableKeyword: Bool {
         starterPackID == 0 && isActive != 2 && (isActive == 1 || !safeForAutoreplace || prepopulateID > 0)
+    }
+
+    /// Its address takes the typed words (TemplateURLRef::SupportsReplacement): it has `{searchTerms}`.
+    public var supportsReplacement: Bool { url.contains("{searchTerms}") }
+
+    /// The keyword `query` types out in full when its address takes no search terms ("ghcra" for
+    /// https://github.com/VictorKildahl/cra): Chromium's omnibox puts it above the default search (relevance 1500) and
+    /// Return opens the address (KeywordProvider::FillInUrlAndContents, "a shorthand for a URL"). Words after the keyword
+    /// make it no shortcut, and the default engine searches them, as there. Case and a leading `www.` don't count
+    /// (AutocompleteInput::CleanUserInputKeyword). #1785, from XQ-Gang on #1777.
+    public static func shortcut(for query: String, among keywords: [ChromiumSearchEngine]) -> ChromiumSearchEngine? {
+        var t = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if t.hasPrefix("www.") { t.removeFirst(4) }
+        guard !t.isEmpty, !t.contains(" ") else { return nil }
+        return keywords.first { $0.isUsableKeyword && !$0.supportsReplacement && $0.keyword.lowercased() == t }
     }
 
     // MARK: Templates
