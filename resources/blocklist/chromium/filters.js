@@ -131,8 +131,29 @@ function scopedHeaderRule(rule) {
         && !rule.condition.excludedTabIds;
 }
 
+// The same headers BrowserHeaders.swift refuses: the worker refuses them too, whatever the app sent.
+const FORBIDDEN_REQUEST_HEADERS = new Set([
+    'host', 'content-length', 'transfer-encoding', 'connection', 'keep-alive', 'upgrade', 'te',
+    'cookie', 'authorization', 'proxy-authorization', 'origin', 'referer',
+]);
+const FORBIDDEN_RESPONSE_HEADERS = new Set([
+    'transfer-encoding', 'connection', 'keep-alive', 'upgrade', 'set-cookie',
+    'content-security-policy', 'content-security-policy-report-only', 'access-control-expose-headers',
+    'x-frame-options', 'x-content-type-options', 'permissions-policy', 'strict-transport-security',
+    'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy',
+    'clear-site-data', 'location', 'refresh',
+]);
+
+function allowedHeaders(rule) {
+    const names = list => (Array.isArray(list) ? list : []).map(entry => String(entry && entry.header).toLowerCase());
+    return names(rule.action.requestHeaders).every(name => !FORBIDDEN_REQUEST_HEADERS.has(name) && !name.startsWith('sec-'))
+        && names(rule.action.responseHeaders).every(name =>
+            !FORBIDDEN_RESPONSE_HEADERS.has(name) && !name.startsWith('access-control-allow-'));
+}
+
 async function applyHeaderRules(headerRules, keepSentinel = false) {
     if (!headerRules.every(scopedHeaderRule)) throw new Error('Header rule without tab scope');
+    if (!headerRules.every(allowedHeaders)) throw new Error('Header rule changes a protected header');
     const dnr = chrome.declarativeNetRequest;
     const [session, dynamic] = await Promise.all([dnr.getSessionRules(), dnr.getDynamicRules()]);
     const existingHeaders = session.filter(rule => rule.id >= HEADER_RULE_ID_START);

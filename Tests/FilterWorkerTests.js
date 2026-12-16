@@ -263,3 +263,24 @@ test('a header rule without tab IDs is refused and changes nothing (PR #1721)', 
         assert.deepEqual(state.session, before, label);
     }
 });
+
+test('a header rule that changes a protected header is refused and changes nothing (PR #1721)', async () => {
+    const state = worker();
+    const rule = (side, header) => ({
+        id: 100000, priority: 100,
+        action: { type: 'modifyHeaders', [side]: [{ header, operation: 'set', value: 'x' }] },
+        condition: { tabIds: [42], resourceTypes: ['main_frame'] },
+    });
+    assert.deepEqual(await state.applyHeaders('hdr-ok', [rule('responseHeaders', 'X-Canary-Env')]), { headerApplied: 'hdr-ok' });
+    const before = structuredClone(state.session);
+    for (const [side, header] of [
+        ['responseHeaders', 'Access-Control-Expose-Headers'], ['responseHeaders', 'X-Content-Type-Options'],
+        ['responseHeaders', 'Permissions-Policy'], ['responseHeaders', 'Content-Security-Policy'],
+        ['responseHeaders', 'Access-Control-Allow-Origin'], ['responseHeaders', 'Set-Cookie'],
+        ['requestHeaders', 'Cookie'], ['requestHeaders', 'Origin'], ['requestHeaders', 'Sec-Fetch-Site'],
+    ]) {
+        const reply = await state.applyHeaders('hdr-' + header, [rule(side, header)]);
+        assert.equal(reply.headerFailed, 'hdr-' + header, header);
+        assert.deepEqual(state.session, before, header);
+    }
+});
