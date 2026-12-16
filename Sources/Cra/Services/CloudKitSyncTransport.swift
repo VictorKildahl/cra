@@ -1,16 +1,32 @@
 import CloudKit
 import Foundation
+import Security
 
 /// Settings ▸ Sync's records in the person's own iCloud private database (#1670, docs/sync-cloudkit.md): the zone
 /// `CloudSync.zoneName` in container `CloudSync.containerID`. No Cra server sees them, and the Chromium profile
 /// (logins, cookies, history) is never among them.
 ///
 /// Off unless `CRA_SYNC_CLOUDKIT=1` until the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md,
-/// "Apple portal"): CKContainer traps in a build signed without the CloudKit entitlement, so nothing makes one until
-/// `isEnabled` says so. The file compiles without the entitlement.
+/// "Apple portal"), and off in a build signed without the CloudKit entitlement for Cra's container whatever the variable
+/// says: CKContainer traps there, so nothing makes one until `isEnabled` says so. The file compiles without the
+/// entitlement.
 final class CloudKitSyncTransport: CloudSyncTransport {
-    /// Whether this build syncs through CloudKit: only when asked to, for now.
-    static var isEnabled: Bool { ProcessInfo.processInfo.environment["CRA_SYNC_CLOUDKIT"] == "1" }
+    /// Whether this build syncs through CloudKit: only when asked to, for now, and only when signed for it
+    /// (CloudSync.signedForCloudKit).
+    static var isEnabled: Bool {
+        ProcessInfo.processInfo.environment["CRA_SYNC_CLOUDKIT"] == "1"
+            && CloudSync.signedForCloudKit(containers: entitlement(CloudSync.containersEntitlement),
+                                           services: entitlement(CloudSync.servicesEntitlement))
+    }
+
+    /// An entitlement's value in this process's signature, as strings: a list, or one string. Empty when it isn't there.
+    static func entitlement(_ name: String) -> [String] {
+        guard let task = SecTaskCreateFromSelf(nil),
+              let value = SecTaskCopyValueForEntitlement(task, name as CFString, nil) else { return [] }
+        if let list = value as? [String] { return list }
+        if let one = value as? String { return [one] }
+        return []
+    }
 
     private let container: CKContainer
     private let database: CKDatabase

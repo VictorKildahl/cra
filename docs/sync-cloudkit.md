@@ -147,8 +147,9 @@ content.
 - `Sources/Cra/Services/CloudSyncTransport.swift`: the protocol and the in-memory server.
 - `Sources/Cra/Services/CloudSyncMirror.swift`: the rounds, the subscription and the copy to the Documents container.
 - `Sources/Cra/Services/CloudKitSyncTransport.swift`: the real transport. **Off** unless
-  `CRA_SYNC_CLOUDKIT=1`: `CKContainer` traps in a build signed without the CloudKit entitlement, so
-  nothing makes one until then. It compiles without the entitlement.
+  `CRA_SYNC_CLOUDKIT=1`, and off whatever that says in a build whose signature doesn't list `iCloud.dk.kildahl.cra`
+  in `icloud-container-identifiers` and `CloudKit` (or `*`) in `icloud-services` (`CloudSync.signedForCloudKit`):
+  `CKContainer` traps in such a build, so nothing makes one there. It compiles without the entitlement.
 - `Sources/Cra/Services/SettingsSyncService.swift`, `Sources/Cra/App/AppDelegate.swift`,
   `Sources/Cra/UI/Settings/SyncSection.swift`: the wiring above.
 - `scripts/test-cloud-sync.sh`: `Tests/CloudSyncMirrorTests.swift` (two Macs through the in-memory server, both

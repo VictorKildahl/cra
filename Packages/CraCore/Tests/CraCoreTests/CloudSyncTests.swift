@@ -98,6 +98,21 @@ struct CloudSyncTests {
 
     /// Push only wakes Cra for CloudKit, and only in a build signed with aps-environment: registering without it fails,
     /// and the 30-second poll does the job then.
+    /// GitHub #1670: CKContainer traps in a build signed without CloudKit for Cra's container, and CRA_SYNC_CLOUDKIT=1
+    /// alone made one. The transport is made only when the signature carries both entitlements.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func cloudKitOnlyWhenSignedForTheContainer() {
+        let container = [CloudSync.containerID]
+        #expect(CloudSync.signedForCloudKit(containers: container, services: ["CloudKit", "CloudDocuments"]))
+        #expect(CloudSync.signedForCloudKit(containers: container, services: ["*"]), "a profile's wildcard covers CloudKit")
+        #expect(!CloudSync.signedForCloudKit(containers: [], services: []), "an unsigned build or one signed without iCloud")
+        #expect(!CloudSync.signedForCloudKit(containers: container, services: ["CloudDocuments"]),
+                "iCloud Documents alone (a profile without CloudKit) is not enough")
+        #expect(!CloudSync.signedForCloudKit(containers: ["iCloud.dk.kildahl.other"], services: ["CloudKit"]),
+                "CloudKit for another container is not Cra's")
+        #expect(!CloudSync.signedForCloudKit(containers: container, services: ["cloudkit"]), "the service name is exact")
+    }
+
     @Test func pushOnlyWithCloudKitAndTheEntitlement() {
         #expect(CloudSync.registersForPush(.cloudKit, hasPushEntitlement: true))
         #expect(!CloudSync.registersForPush(.cloudKit, hasPushEntitlement: false))

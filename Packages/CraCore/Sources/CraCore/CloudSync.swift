@@ -235,6 +235,18 @@ public enum CloudSync {
                                      manifest: true)
     }
 
+    /// The entitlements CloudKit needs: the containers the process may use, and the iCloud services it may use.
+    public static let containersEntitlement = "com.apple.developer.icloud-container-identifiers"
+    public static let servicesEntitlement = "com.apple.developer.icloud-services"
+
+    /// Whether this process may make a CKContainer for Cra's container: signed with `containers` listing
+    /// `containerID` and `services` holding "CloudKit" (or "*", as a profile grants it). CKContainer traps in a process
+    /// signed without them, so without both nothing makes one, whatever CRA_SYNC_CLOUDKIT says. Each is the
+    /// entitlement's value, a list or one string, as the signature carries it; empty when it isn't there.
+    public static func signedForCloudKit(containers: [String], services: [String]) -> Bool {
+        containers.contains(containerID) && (services.contains("CloudKit") || services.contains("*"))
+    }
+
     /// Whether Cra registers for remote notifications: a silent push from the zone's subscription runs a round as soon as
     /// another Mac saves. Only with CloudKit, and only in a build signed with `aps-environment` (registering without it
     /// fails); otherwise the service's 30-second poll runs the rounds.

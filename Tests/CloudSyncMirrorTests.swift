@@ -18,6 +18,7 @@ enum CloudSyncMirrorTests {
         try await aDeletedEaselGoesAndConflictCopiesStay()
         try await theStateOutlivesTheMirror()
         try await aDamagedRecordIsNeverWritten()
+        aBuildWithoutTheEntitlementMakesNoContainer()
         print("CloudKit sync mirror: \(checks) checks passed")
     }
 
@@ -220,5 +221,16 @@ enum CloudSyncMirrorTests {
         server.corrupt(path: "settings.json")
         check(try await b.mirror.sync() == .waiting, "a record whose bytes don't match its hash leaves the bundle unfinished")
         check(!b.exists(SettingsSync.manifestName) && !b.exists("settings.json"), "and nothing is written into the mirror")
+    }
+
+    // promise: #1670
+    /// CKContainer traps in a process signed without CloudKit for Cra's container. CRA_SYNC_CLOUDKIT=1 alone made one, so
+    /// a build signed without the entitlement (a local build, a profile without CloudKit) crashed at launch. This harness
+    /// is signed without it: the transport stays off, however the variable is set.
+    private static func aBuildWithoutTheEntitlementMakesNoContainer() {
+        setenv("CRA_SYNC_CLOUDKIT", "1", 1)
+        defer { unsetenv("CRA_SYNC_CLOUDKIT") }
+        check(!CloudKitSyncTransport.isEnabled, "without the entitlement CloudKit stays off")
+        check(CloudKitSyncTransport() == nil, "and nothing makes a CKContainer")
     }
 }
