@@ -35,7 +35,7 @@ database, custom zone `CraSync`. A custom zone gives atomic saves and change tok
 
 | Record type | Record name | Fields |
 |---|---|---|
-| `BundleFile` | the bundle path, e.g. `sidebar.json`, `Easels/<id>.json`, `Easels/<id>/<picture>`; bytes CloudKit can't take in a name as `%XX`; past 255 bytes `hash/<sha256 of the path>` | `path` (encrypted string), `hash` (encrypted string: SHA-256 hex, as the manifest lists it), `payload` (asset) |
+| `BundleFile` | `file-<SHA-256 hex of the bundle path>`: a record's name is the one part CloudKit doesn't encrypt, so it says nothing of the file (an easel picture's name stays in `path`) | `path` (encrypted string), `hash` (encrypted string: SHA-256 hex, as the manifest lists it), `payload` (asset) |
 | `Manifest` | `manifest` | the same, for `manifest.json` |
 
 `path` and `hash` are in the record's `encryptedValues`: encrypted with a key only the person's devices hold, as

@@ -204,20 +204,12 @@ public enum CloudSync {
     /// What this Mac knows of the zone (CloudSyncState), beside the mirror.
     public static let stateFileName = "cloud-sync.json"
 
-    private static let maxNameLength = 255
-    private static let plain = Set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/")
-
-    /// The record a bundle path is saved as, the same on every Mac. CloudKit takes ASCII names of at most 255 bytes that
-    /// don't start with "_": the path, with any other byte as %XX, or, past 255, `hash/` and the hash of the path.
+    /// The record a bundle path is saved as, the same on every Mac: `file-` and the hash of the path (SHA-256 hex). A
+    /// record's name is the one part of it CloudKit doesn't encrypt, so it says nothing of the file it holds (an easel
+    /// picture's name stays in the encrypted `path` field), and it is always a name CloudKit takes: ASCII, well under
+    /// 255 bytes, never starting with "_" or equal to the manifest's.
     public static func recordName(path: String, hash: (Data) -> String) -> String {
-        var name = ""
-        for byte in path.utf8 {
-            let c = Character(Unicode.Scalar(byte))
-            if byte < 0x80, plain.contains(c) { name.append(c) } else { name += String(format: "%%%02X", byte) }
-        }
-        if name.hasPrefix("hash/") || name.hasPrefix("_") || name == manifestRecordName { name = "%" + name }
-        guard name.utf8.count > maxNameLength else { return name }
-        return "hash/" + String(hash(Data(path.utf8)).filter { $0.isASCII && plain.contains($0) }.prefix(maxNameLength - 5))
+        "file-" + hash(Data(path.utf8))
     }
 
     /// Whether a path is a bundle file that travels as a record: the three files and the easels' (SettingsSync.easelPath).

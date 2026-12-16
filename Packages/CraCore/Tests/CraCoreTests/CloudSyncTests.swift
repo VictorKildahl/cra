@@ -321,6 +321,17 @@ struct CloudSyncTests {
         }
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aRecordNameDoesntSayWhichFileItHolds() {
+        // A record's name is the one part of it CloudKit can't encrypt: an easel picture's file name stays out of it.
+        let picture = "Easels/\(Self.easelID.uuidString)/Bank statement.png"
+        for path in ["sidebar.json", "Easels/\(Self.easelID.uuidString).json", picture] {
+            let name = CloudSync.recordName(path: path, hash: Self.hash)
+            #expect(name == "file-" + Self.hash(Data(path.utf8)), "\(name)")
+            #expect(!name.contains("Bank") && !name.contains("sidebar") && !name.contains(Self.easelID.uuidString))
+        }
+    }
+
     @Test func aPathCloudKitCantNameGetsItsHash() {
         let long = "Easels/\(Self.easelID.uuidString)/" + String(repeating: "å", count: 200) + ".png"
         let name = CloudSync.recordName(path: long, hash: Self.hash)
