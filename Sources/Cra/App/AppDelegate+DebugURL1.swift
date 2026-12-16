@@ -373,6 +373,14 @@ extension AppDelegate {
             CraLog.note("clear container data: \(name)")
             return true
         }
+        // clearProfileData=<profile name>|Default: Settings ▸ Profiles ▸ Clear Browsing Data for it.
+        if let name = dict["clearProfileData"] {
+            let profile = store.profiles.first { $0.name == name }
+            guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            CraLog.note("clear profile data: \(name)")
+            return true
+        }
         // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
         if let label = dict["rowContainer"], let part = dict["row"] {
             CraLog.note(main.rowContainerReadout(label, row: part, move: dict["move"]))

@@ -3372,6 +3372,7 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::anUnpackedExtensionOfSomeProfilesLoadsInTheContainers  34bb336e7486
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::chromeKeepsAContainersExtensionsInstalledThere  d7449e5e9611
 #1535  Packages/CraCore/Tests/CraCoreTests/ContainerExtensionsTests.swift::theRecordReadsWhatItWrites  35d45c6caa67
+#1535  Packages/CraCore/Tests/CraCoreTests/ExtensionPagePlacementTests.swift::aContainersTabIsNeverReused  859fb69e4b2f
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aColourFromANewerCraReadsAsBlue  fc30136c1c21
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aContainersDataClearsWithoutRemovingIt  ccd19f891b6a
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::aTabAnExtensionOpensFromAContainerStaysInIt  f13d6599d736
@@ -3384,6 +3385,7 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::startersAreFirefoxsFour  3b7fa09019b6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theFileHoldsContainersOnlyOnceChanged  006990c2d2c6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
+#1535  Tests/Scenarios/tab-container-clear-data-profile.scenario  fcca9f8759b8
 #1535  Tests/Scenarios/tab-container-clear-data.scenario  d13a72116771
 #1535  Tests/Scenarios/tab-container-clear-site.scenario  1ba539bcdc08
 #1535  Tests/Scenarios/tab-container-extension-data.scenario  3edf223cba48
