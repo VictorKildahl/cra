@@ -64,8 +64,8 @@ public enum SurfaceLook: Equatable, Sendable {
         public var style: Style
         /// The space's colour at the sidebar glass's opacity, as the glass's tint.
         public var tint: ArcThemeData.Color
-        /// The glass view's opacity: the sidebar controls' Glass opacity slider (effectiveSidebarGlassOpacity), so one
-        /// slider covers both.
+        /// The glass view's opacity. 1 for a panel: below it the page under the panel shows through sharp, not
+        /// blurred, and the panel's rows sit on the page's own text and pictures.
         public var opacity: Double
         /// The appearance the glass is pinned to.
         public var dark: Bool
@@ -83,16 +83,18 @@ public enum SurfaceLook: Equatable, Sendable {
     ///
     /// - "Panels too" hangs on Translucent sidebar (SettingsGate.glassPanels): either off, every surface is `.arc`.
     /// - Reduce transparency: a flat fill for every surface (SidebarGlass.darkReduced, .lightReduced), as the sidebar's.
-    /// - Liquid Glass sidebar controls on, with an opacity over 0, where macOS has it: panels are Liquid Glass; the
-    ///   toolbar stays the window's backdrop.
+    /// - Liquid Glass sidebar controls on, with an opacity over 0, where macOS has it: panels are whole Liquid Glass;
+    ///   the toolbar stays the window's backdrop.
     /// - Otherwise Cra's backdrop, the sidebar's dim and lift for a dark or light glass.
     public static func resolve(_ surface: ChromeSurface, settings: AppSettings, theme: SpaceTheme?, dark: Bool,
                                reduceTransparency: Bool, liquidGlassAvailable: Bool) -> SurfaceLook {
         guard settings.translucentSidebar, settings.glassPanels else { return .arc }
         let tint = tint(theme)
-        if surface.isPanel, let opacity = settings.effectiveSidebarGlassOpacity(supported: liquidGlassAvailable,
-                                                                                 reduceTransparency: reduceTransparency) {
-            return .liquidGlass(LiquidGlass(style: .regular, tint: tint, opacity: opacity, dark: dark))
+        // The sidebar's Glass opacity slider says whether panels wear Liquid Glass (above 0 %), not how much: the
+        // glass blurs what is behind it only where the view is whole.
+        if surface.isPanel, settings.effectiveSidebarGlassOpacity(supported: liquidGlassAvailable,
+                                                                  reduceTransparency: reduceTransparency) != nil {
+            return .liquidGlass(LiquidGlass(style: .regular, tint: tint, opacity: 1, dark: dark))
         }
         // A panel captures what is behind it, the window included, so there is no full-screen case: something is
         // always behind it. The toolbar's ground is the window's, which ShellView already draws for full screen.

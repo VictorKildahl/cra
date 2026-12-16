@@ -47,7 +47,7 @@ struct SurfaceLookTests {
             #expect(look == .backdrop(.init(ground: c.dark ? SidebarGlass.darkReduced : SidebarGlass.lightReduced, tint: tint, dark: c.dark)))
             if case .backdrop(let b) = look { #expect(b.isFlat) }
         } else if c.available && c.surface.isPanel {
-            #expect(look == .liquidGlass(.init(style: .regular, tint: tint, opacity: 0.65, dark: c.dark)))
+            #expect(look == .liquidGlass(.init(style: .regular, tint: tint, opacity: 1, dark: c.dark)))
         } else {
             #expect(look == .backdrop(.init(ground: c.dark ? SidebarGlass.dark : SidebarGlass.light, tint: tint, dark: c.dark)))
             if case .backdrop(let b) = look { #expect(!b.isFlat && b.ground.source == .blur) }
@@ -85,8 +85,9 @@ struct SurfaceLookTests {
         }
     }
 
-    /// Liquid Glass follows the sidebar controls' switch and slider: off, or at 0 %, the panels are Cra's backdrop;
-    /// the opacity is the slider's.
+    /// Liquid Glass follows the sidebar controls' switch and slider: off, or at 0 %, the panels are Cra's backdrop.
+    /// Above 0 % the panel's glass is whole: a glass view below full opacity lets the page under it show through
+    /// sharp, so the bar's rows sat on the page's own text and pictures.
     @Test func liquidGlassFollowsTheSidebarControls() {
         func look(_ s: AppSettings) -> SurfaceLook {
             SurfaceLook.resolve(.commandBar, settings: s, theme: Self.gold, dark: true, reduceTransparency: false, liquidGlassAvailable: true)
@@ -94,7 +95,11 @@ struct SurfaceLookTests {
         guard case .backdrop = look(Self.settings(liquidGlass: false)) else { Issue.record("controls off: backdrop"); return }
         guard case .backdrop = look(Self.settings(liquidGlass: true, opacity: 0)) else { Issue.record("0 %: backdrop"); return }
         guard case .liquidGlass(let g) = look(Self.settings(liquidGlass: true, opacity: 40)) else { Issue.record("40 %: glass"); return }
-        #expect(g.opacity == 0.4)
+        #expect(g.opacity == 1)
+        for percent in [10.0, 40, 65, 100] {
+            guard case .liquidGlass(let g) = look(Self.settings(liquidGlass: true, opacity: percent)) else { Issue.record("\(percent) %: glass"); return }
+            #expect(g.opacity == 1, "\(percent) %")
+        }
         #expect(g.style == .regular)
     }
 
