@@ -3699,6 +3699,7 @@
 #1769  Tests/Scenarios/sidebar-site-controls-tip.scenario  5f2f6eb150ef
 #1769  Tests/Scenarios/site-controls-extension-menu.scenario  62241468e2a5
 #1769  Tests/Scenarios/site-controls-footer-fill.scenario  10e43e4de962
+#1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aFramesNoneClearsOnlyItsOwnLink  d33ac2b909a6
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLittleWindowSaysOnlyTheLittleWindowItOpens  0975ba3faa32
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aPeekSaysOnlyTheTabsItOpens  0ea45d907eec
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aTabPeeksItsNewTabsWhereItsLinksPeek  d4c899788519
@@ -3711,6 +3712,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Tests/LinkPreviewBubbleHarnessTests.swift::theCapsuleTakesTheSpaceColour  7d803ff712d3
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
+#1771  Tests/Scenarios/link-preview-frame.scenario  89dcd213d79a
 #1771  Tests/Scenarios/link-preview-little-window.scenario  2c09433c3170
 #1771  Tests/Scenarios/link-preview-peek.scenario  addf5643c7c9
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  b0b0b93df9cd

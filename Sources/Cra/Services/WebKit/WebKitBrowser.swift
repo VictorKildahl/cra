@@ -51,7 +51,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private(set) var isContentFullscreen = false
     private var inPictureInPicture = false
     private var pictureInPicturePlaying = false
-    private var hoverURL = ""
+    /// The link under the pointer, as the page's frames report it.
+    private var hover = FrameLinkHover()
     /// Page.getNavigationHistory's entry ids for this page's back-forward items (#416).
     private var historyIDs: [ObjectIdentifier: Int] = [:]
     private var historyItems: [Int: WKBackForwardListItem] = [:]
@@ -888,9 +889,7 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             pictureInPicturePlaying = on
             delegate?.browser?(self, didChangePictureInPicturePlayback: on)
         case "hover":
-            let url = m["url"] as? String ?? ""
-            guard url != hoverURL else { return }
-            hoverURL = url
+            guard let url = hover.report(m["url"] as? String ?? "", frame: m["f"] as? String ?? "") else { return }
             delegate?.browser(self, didChangeStatusMessage: url)
         case "colors":
             if let bg = m["bg"] as? String { delegate?.browser?(self, didReportBackgroundColor: bg) }
@@ -918,14 +917,19 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
       }, true);
       addEventListener('enterpictureinpicture', e => post({ t: 'pip', on: true, playing: !e.target.paused }), true);
       addEventListener('leavepictureinpicture', () => post({ t: 'pip', on: false }), true);
-      if (window.top === window) {
+      {
+        // Every frame reports the link under the pointer in it, as Chromium's frames do; `f` names the frame, whose ""
+        // clears only its own link (FrameLinkHover). Only the top frame did, so a link in a frame showed no preview (#1771).
+        const f = Math.random().toString(36).slice(2);
         let last = '';
+        const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f }); } };
         addEventListener('mouseover', e => {
           const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-          const url = a ? a.href : '';
-          if (url !== last) { last = url; post({ t: 'hover', url }); }
+          hover(a ? a.href : '');
         }, true);
-        document.addEventListener('mouseleave', () => { if (last) { last = ''; post({ t: 'hover', url: '' }); } });
+        // Out of this frame's page: into its parent's or another frame's, or out of the window.
+        addEventListener('mouseout', e => { if (!e.relatedTarget) hover(''); }, true);
+        document.addEventListener('mouseleave', () => hover(''));
       }
     })();
     """

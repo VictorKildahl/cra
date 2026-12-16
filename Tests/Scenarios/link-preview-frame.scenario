@@ -1,0 +1,38 @@
+# promise: #1771
+# A link inside a frame of the page shows the link preview, on both engines. Chromium reports any frame's link. A page on
+# Safari's engine (${WEBKIT}) reported only its top frame's (WebKitBrowser's page script), so a frame's link showed no
+# preview before #1771; now each frame reports its own, and the frame's leaving clears it. Safari's engine takes no
+# pointer from a scenario, so its page gets the events the pointer makes (link-hover-frame.html).
+budget rss=1200 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+
+# Chromium: the pointer on the frame's link, 270 px down the page.
+cra://open?url=${ORIGIN}/link-hover-frame.html
+expect-log GET /link-hover\.html
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":270}
+wait 1
+cra://debug?linkPreview=chromium-frame
+expect-log Cra link preview chromium-frame: shown=yes text=example\.com/hovered bright=-
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":20,"y":100}
+wait 1
+cra://debug?linkPreview=chromium-off
+expect-log Cra link preview chromium-off: shown=no
+
+# Safari's engine.
+cra://open?url=${WEBKIT}/link-hover-frame.html
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
+expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
+cra://debug?cdp=Runtime.evaluate&params={"expression":"enterFrameLink()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"entered"
+wait 1
+cra://debug?linkPreview=webkit-frame
+expect-log Cra link preview webkit-frame: shown=yes text=example\.com/hovered bright=-
+cra://debug?cdp=Runtime.evaluate&params={"expression":"leaveFrame()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"left"
+wait 1
+cra://debug?linkPreview=webkit-off
+expect-log Cra link preview webkit-off: shown=no
+reject-log fault:
