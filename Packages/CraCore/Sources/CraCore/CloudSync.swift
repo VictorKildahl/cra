@@ -468,7 +468,7 @@ public struct CloudSyncPause: Equatable, Sendable {
     }
 
     /// Whether a round may run at `now`.
-    public func allows(_ now: Date) -> Bool { until.map { now >= $0 } ?? true }
+    public func allows(_ now: Date) -> Bool { until.map { now.isAtOrAfter($0) } ?? true }
 
     /// A round went through: the next limit starts from the first wait again.
     public mutating func reset() {
