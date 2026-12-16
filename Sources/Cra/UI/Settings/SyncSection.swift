@@ -57,7 +57,10 @@ struct SyncSection: View {
                     .settingsSwitch().labelsHidden()
                     .disabled(!sync.cloudKitSwitch.canChange)
             }) {
-                if let note = sync.cloudKitSwitch.note { Text(note).foregroundStyle(.secondary) }
+                // Wraps like the detail above it: one line cut "The signed rele…" at the window's width.
+                if let note = sync.cloudKitSwitch.note {
+                    Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if case .folder(let path)? = sync.location {
                 SettingsCardDivider()
