@@ -277,3 +277,154 @@ test('interleaved queries reuse only identical pending requests', async () => {
     assert.equal((await tab.read({selector:'main'})).serial,3)
   }, client)
 })
+
+test('view, outline and section slicing strip default noise and support per-scope diffs', async () => {
+  const uid = 'e-12345678-1234-1234-1234-123456789abc-'
+  let snap = {
+    url: 'https://shop.test', document: 'doc1', truncated: false, frames: 0,
+    elements: [
+      ['heading', 'Billing', uid+'1', {level:2}],
+      ['button', 'Pay', uid+'2', {disabled:false}],
+      ['textbox', 'Card', uid+'3', {required:false, focused:true}],
+      ['heading', 'Danger', uid+'4', {level:2}],
+      ['button', 'Delete', uid+'5', {disabled:true}],
+    ]
+  }
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    const v1 = await tab.view()
+    assert.match(v1.view, /^## Billing @a1\nbutton @a2 Pay\ntextbox @a3 Card \[focused\]\n## Danger @a4\nbutton @a5 Delete \[disabled\]$/)
+    assert.equal('document' in v1, false)
+    assert.equal('frames' in v1, false)
+    const sec = await tab.view({section:'Billing'})
+    assert.match(sec.view, /Pay/)
+    assert.doesNotMatch(sec.view, /Delete/)
+    // Full view diff baseline was preserved despite section view call
+    assert.deepEqual(await tab.view(), {unchanged:true})
+    const out = await tab.outline()
+    assert.equal(out.controls, 3)
+    assert.equal(out.outline, '## Billing @a1 (2)\n## Danger @a4 (1)')
+    snap = {...snap, elements:[...snap.elements.slice(0,4), ['button', 'Delete', uid+'5', {disabled:false}]]}
+    assert.deepEqual(await tab.view(), {changed:['button @a5 Delete']})
+  }, fixture(async () => snap))
+})
+
+test('locate scores multi-word queries, scopes by section heading, and skips disabled decoys', async () => {
+  const uid = 'e-12345678-1234-1234-1234-123456789abc-'
+  const snap = {
+    url: 'https://shop.test', document: 'doc1',
+    elements: [
+      ['heading', 'Desk Lamp', uid+'1', {level:2}],
+      ['button', 'Add to Cart', uid+'2', {disabled:true}],
+      ['heading', 'Ceramic Mug', uid+'3', {level:2}],
+      ['button', 'Add to Cart', uid+'4'],
+      ['button', 'Express Overnight Shipping', uid+'5'],
+    ]
+  }
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    const mug = await tab.locate('add to cart', {near:'ceramic mug'})
+    assert.equal(mug.matches.length, 1)
+    assert.equal(mug.matches[0].ref, '@a4')
+    assert.equal(mug.matches[0].section, 'Ceramic Mug')
+    assert.equal((await tab.locate('add to cart', {near:'desk lamp'})).matches.length, 0)
+    assert.equal((await tab.locate('add to cart', {near:'desk lamp', enabled:false})).matches.length, 1)
+    const exp = await tab.locate('express shipping')
+    assert.equal(exp.matches[0].name, 'Express Overnight Shipping')
+  }, fixture(async () => snap))
+})
+
+test('same-document stale ref re-grounding recovers unique redraws and refuses navigation, ambiguity, and unknown outcomes', async () => {
+  const uid = 'e-12345678-1234-1234-1234-123456789abc-'
+  let mode = 'unique', clicked = []
+  const client = fixture(async (name, args) => {
+    if (name === 'page_snapshot') {
+      if (mode === 'initial') return {url:'https://app.test', document:'d1', elements:[['button','Confirm',uid+'1']]}
+      if (mode === 'unique') return {url:'https://app.test', document:'d1', elements:[['button','Confirm',uid+'2']]}
+      if (mode === 'ambiguous') return {url:'https://app.test', document:'d1', elements:[['button','Confirm',uid+'3'],['button','Confirm',uid+'4']]}
+      if (mode === 'navigated') return {url:'https://app.test', document:'d2', elements:[['button','Confirm',uid+'5']]}
+    }
+    if (name === 'page_click') {
+      if (args.ref === uid+'1') {
+        if (mode === 'unknown') throw Object.assign(Error('Stale or unknown element ref'), {outcome:{input:{status:'unknown'}}})
+        throw Error('Stale or unknown element ref')
+      }
+      clicked.push(args.ref)
+      return {ok:true}
+    }
+  })
+  const {meter} = await import('../scripts/cra-run.mjs')
+  const usage = meter(t => t.length)
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    mode = 'initial'
+    const ref = (await tab.locate('Confirm')).matches[0].ref
+    mode = 'unique'
+    await tab.click({ref})
+    assert.deepEqual(clicked, [uid+'2'])
+    assert.equal(usage.totals.regrounded, 1)
+    mode = 'ambiguous'
+    await assert.rejects(tab.click({ref}), /Stale or unknown element ref/)
+    mode = 'unknown'
+    await assert.rejects(tab.click({ref}), /Stale or unknown element ref/)
+    mode = 'navigated'
+    await assert.rejects(tab.click({ref}), /Stale or unknown element ref/)
+    // After seeing document d2, old d1 aliases are invalidated before dispatch
+    assert.throws(() => tab.click({ref}), /Invalid short ref/)
+  }, client, usage)
+})
+
+test('fillForm maps text, select and checkbox states into one batch and skips already-matching checkboxes', async () => {
+  const uid = 'e-12345678-1234-1234-1234-123456789abc-'
+  let sentSteps = null
+  const client = fixture(async (name, args) => {
+    if (name === 'page_snapshot') return {
+      url:'https://app.test', document:'d1',
+      elements: [
+        ['textbox', 'Email', uid+'1'],
+        ['combobox', 'Plan', uid+'2'],
+        ['checkbox', 'Updates', uid+'3', {checked:'true'}],
+        ['checkbox', 'Terms', uid+'4', {checked:'false'}],
+        ['button', 'Create Account', uid+'5'],
+      ]
+    }
+    if (name === 'page_batch') { sentSteps = args.steps; return {steps:args.steps.map(() => ({status:'succeeded'})), content:['ok']} }
+  }, ['page_batch.compact'])
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    const res = await tab.fillForm({Email:'a@b.com', Plan:'Pro', Updates:true, Terms:true}, {submit:'Create Account'})
+    assert.deepEqual(res.skipped, ['Updates'])
+    assert.equal(res.submitted, 'Create Account')
+    assert.deepEqual(sentSteps, [
+      {tool:'page_fill', arguments:{ref:uid+'1', text:'a@b.com'}},
+      {tool:'page_select', arguments:{ref:uid+'2', label:'Pro'}},
+      {tool:'page_click', arguments:{ref:uid+'4'}},
+      {tool:'page_click', arguments:{ref:uid+'5'}},
+    ])
+    await assert.rejects(tab.fillForm({Missing:'x'}), /Form control not found/)
+  }, client)
+})
+
+test('links, multi-word find, and table extract structured slices cleanly', async () => {
+  const client = fixture(async (name, {offset = 0}) => {
+    if (name === 'page_read') {
+      if (offset === 0) return {
+        url:'https://docs.test', document:'d1',
+        text:'Invoice\tClient\tStatus\nINV-1\tAcme\tOverdue\nINV-2\tGlobex\tPaid\nOrder 9 is ship',
+        nextOffset:78,
+        links:[{text:'Pricing', url:'https://docs.test/pricing'}, {text:'API Pricing Guide', url:'https://docs.test/pricing'}, {text:'Blog', url:'https://docs.test/blog'}]
+      }
+      return {url:'https://docs.test', document:'d1', text:'ped on May 15\nDone', nextOffset:null, links:[]}
+    }
+  })
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    const l = await tab.links('pricing')
+    assert.deepEqual(l.links, [['API Pricing Guide', 'https://docs.test/pricing']])
+    const f = await tab.find('shipped May 15', {allWords:true})
+    assert.deepEqual(f.matches, [[59, 'Order 9 is shipped on May 15']])
+    const t = await tab.table('acme overdue')
+    assert.deepEqual(t.headers, ['Invoice','Client','Status'])
+    assert.deepEqual(t.rows, [['INV-1','Acme','Overdue']])
+  }, client)
+})

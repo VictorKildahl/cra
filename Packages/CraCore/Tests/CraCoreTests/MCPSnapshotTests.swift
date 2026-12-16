@@ -402,4 +402,32 @@ struct MCPSnapshotTests {
         #expect(filter.contains(backendNodeID: 10, frameID: "child"))
         #expect(!filter.contains(backendNodeID: 11, frameID: "child"))
     }
+
+    @Test func queryMatchesAllWordsAcrossNameAndRole() {
+        #expect(MCPSnapshotQuery(nil).matches(name: "Submit", role: "button"))
+        #expect(MCPSnapshotQuery("   ").matches(name: "Submit", role: "button"))
+        let single = MCPSnapshotQuery("button")
+        #expect(single.matches(name: "Save", role: "button"))
+        #expect(!single.matches(name: "Save", role: "link"))
+        let multi = MCPSnapshotQuery("express shipping")
+        #expect(multi.matches(name: "Express Overnight Shipping", role: "button"))
+        #expect(!multi.matches(name: "Express Delivery", role: "button"))
+        let roleAndName = MCPSnapshotQuery("button cart")
+        #expect(roleAndName.matches(name: "Add to Cart", role: "button"))
+        #expect(!roleAndName.matches(name: "Add to Cart", role: "link"))
+    }
+
+    @Test func estimatedJSONBytesMatchesSerializedRowSize() throws {
+        let rows: [[String: Any]] = [
+            ["role": "button", "name": "Submit", "ref": "e-1234-1"],
+            ["role": "StaticText", "name": "Quote \"\\\n\t 标题 🦊\u{0001}"],
+            ["role": "checkbox", "name": "Agree", "ref": "e-1234-2", "checked": true, "disabled": false, "level": 2],
+            ["role": "Iframe", "name": "External", "frame": 1, "crossSite": "Content of another site"],
+        ]
+        for row in rows {
+            let actual = try JSONSerialization.data(withJSONObject: row, options: [.withoutEscapingSlashes]).count
+            let estimated = MCPSnapshotBudget.estimatedJSONBytes(of: row)
+            #expect(estimated == actual)
+        }
+    }
 }

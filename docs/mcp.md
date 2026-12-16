@@ -741,19 +741,29 @@ await state.p.close()
 ### Controlling output and measuring tokens
 
 For compact targets, use `tab.snapshot({shortRefs:true})`. It keeps every column and
-replaces native UUID refs with shorter aliases bound to that handle. Pass them directly
-as `ref`, `targetRef` or `rootRef` on the same handle, including in batch arguments.
+replaces native UUID refs with ultra-short tab-bound aliases (`@a1`, `@a2`…). Pass them
+directly as `ref`, `targetRef` or `rootRef` on the same handle, including in batch arguments.
 Use `tab.ref(alias)` to get the original ref for another client. Aliases expire with the
-handle. Modified or foreign aliases fail before dispatch. The browser still checks for
-stale targets. Selectors and typed text stay literal. Identical simultaneous snapshots
+handle or document. Modified or foreign aliases fail before dispatch. The browser still checks
+for stale targets. Selectors and typed text stay literal. Identical simultaneous snapshots
 share a browser request even when only one asks for aliases.
 
-Use `tab.find('delivery', {selector:'main', limit:3, radius:50})` for a literal phrase.
-It returns the URL, pairs of UTF-16 offsets and short excerpts, and a continuation offset.
-The continuation can overlap the final slice to catch split phrases.
-It searches up to three text pages by default. Use `pages` (1–10) or continue with `offset`.
-Two simultaneous searches of the same slice share one pending read. Later calls read it
-afresh. As with page_read, changing page content can shift offsets.
+For the lowest token footprint and highest targeting accuracy, prefer:
+
+- `tab.outline()`: compact section headings with control counts for orienting on large pages.
+- `tab.view({section})`: noise-free, section-aware ARIA lines with `@a1` refs and per-scope diffs (`{unchanged:true}` or changed/removed lines).
+- `tab.locate(query, {role, near, enabled})`: multi-word, section-aware control finder that skips disabled decoys by default.
+- `tab.fillForm(fields, {submit, near})`: maps labels to textboxes, selects and checkboxes in one compact batch, skipping checkboxes that already match.
+- `tab.links(query)` and `tab.table(query)`: filtered, deduplicated links and tab-delimited table rows without JavaScript evaluation.
+- Same-document stale-ref re-grounding: when a single-element action using a short alias fails before input with a stale ref on an unchanged document and URL, `cra-run` retries once only if a single unambiguous match for the same role, name and section exists (counted in `regrounded`).
+
+Use `tab.find('delivery', {selector:'main', limit:3, radius:50})` for a literal phrase, or
+`tab.find('shipped May 15', {allWords:true})` / `tab.find(['shipped','May 15'])` to match lines
+containing all terms across page boundaries. It returns the URL, pairs of UTF-16 offsets and
+short excerpts, and a continuation offset. The continuation can overlap the final slice to catch
+split phrases. It searches up to three text pages by default. Use `pages` (1–10) or continue
+with `offset`. Two simultaneous searches of the same slice share one pending read. Later calls
+read it afresh. As with page_read, changing page content can shift offsets.
 
 For optional local token counts, install the vocabulary once. The runner only loads it
 when asked. Token counting does not send text to a model.
