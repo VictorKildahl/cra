@@ -11,7 +11,7 @@ struct SettingsSwitchesTests {
         settingsSwitchesAreMacOSSwitches()
     }
 
-    // promise: #1772
+    // promise: #1772 #1788
     @MainActor static func settingsSwitchesAreMacOSSwitches() {
         var a = true, b = false, c = true
         let view = VStack {
