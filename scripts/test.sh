@@ -30,6 +30,7 @@ suite "Engine patches apply again" python3 Tests/test_apply_patches.py
 suite "Adaptive dark mode engine" python3 Tests/test_adaptive_dark_engine.py
 suite "Chromium filter worker and loader" Tests/test-filter-worker.sh
 suite "Filter list scriptlets (#845)" node --test Tests/ScriptletTests.js
+suite "Cra Run client" node --test Tests/CraRunTests.mjs
 suite "Engine security check" python3 Tests/test_engine_security.py
 suite "Web features map" python3 -I scripts/web-features.py
 suite "Settings search index (#1089)" python3 -I scripts/settings-index.py --check

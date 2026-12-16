@@ -1203,7 +1203,11 @@ extension MCPServer {
     private func closeAgentTab(_ id: UUID, owner: UUID) {
         guard let agent = agentTabs[id], agent.owner == owner else { return }
         transfers.removeValue(forKey: id)?.close()
-        MCPPage.removeBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
+        MCPPage.removeBlocker(for: agent.browser)
+        agent.browser.close()
+        agentTabs.removeValue(forKey: id)
+        pages.removeValue(forKey: id)?.detach()
+        pointerPositions.removeValue(forKey: id)
         detachTabForHeaders(id)
         working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
     }
@@ -1241,6 +1245,7 @@ extension MCPServer {
             guard canContinue() else { return MCPProtocol.content("Read cancelled.", failed: true) }
             var args = options
             args["tabId"] = id.uuidString
+            if let agent = agentNames[owner] { noteActivity(agent: agent, session: owner, tool: name, arguments: args) }
             return await withCheckedContinuation { reply in
                 perform(name, arguments: args, owner: owner, canContinue: canContinue) { reply.resume(returning: $0) }
             }
@@ -1722,7 +1727,7 @@ extension MCPServer {
     }
 
     /// page_batch says nothing itself: each of its steps does (batch()).
-    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "page_dialog", "page_batch", "tab_handoff"]
+    private static let quietTools: Set<String> = ["site_notes", "tab_show", "tab_move", "tab_update", "folder_create", "page_dialog", "page_batch", "tabs_read", "tab_handoff"]
 
     private func noteActivity(agent: String, session: UUID, tool: String, arguments: [String: Any]) {
         guard let app else { return }
