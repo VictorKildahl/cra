@@ -287,6 +287,8 @@ typealias AppSettings = SidebarStore.Settings
 enum BrowsingDataClear {
     enum Range { case allTime }
     static func historyRange(messageJSON: String, now: Date) -> Range? { nil }
+    struct WebKitClear {}
+    static func webKitClear(messageJSON: String, now: Date) -> WebKitClear? { nil }
 }
 enum TabSwitcherMetrics { static let thumbnail = NSSize(width: 320, height: 200) }
 enum HitchMonitor { static func mark(_ event: String) {} }
@@ -380,6 +382,7 @@ enum WebKitStores {
         added.append((cookies, profilePath, isIncognito))
         done()
     }
+    static func clear(_ clear: BrowsingDataClear.WebKitClear, profilePath: String?) {}
 }
 
 /// The engine Cra runs on (Sources/Cra/App/EngineFramework.swift): the Chromium engine here.

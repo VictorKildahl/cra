@@ -33,6 +33,53 @@ public enum BrowsingDataClear {
     /// `timePeriod` is browsing_data::TimePeriod.
     public static func historyRange(dataTypes: [String], timePeriod: Int, now: Date) -> Range? {
         guard dataTypes.contains(historyDataType) else { return nil }
+        return range(timePeriod: timePeriod, now: now)
+    }
+
+    /// What the dialog's Delete data takes from the same folder's WebKit store too (#1753): the sites that open in
+    /// Safari's engine (docs/protected-media.md) keep their cookies and storage there, one store per Chromium folder
+    /// (a profile's or a container's), so "Cookies and other site data" and "Cached images and files" empty both.
+    public enum WebKitKind: Hashable, Sendable {
+        /// Cookies, storage, databases, service workers, media keys: Chrome's SITE_DATA (and HOSTED_APPS_DATA).
+        case siteData
+        /// The disk and memory caches: Chrome's CACHE.
+        case cache
+    }
+
+    public struct WebKitClear: Equatable, Sendable {
+        public var kinds: Set<WebKitKind>
+        /// WebKit removes what changed at or after this date (`removeData(ofTypes:modifiedSince:)`).
+        public var since: Date
+        public init(kinds: Set<WebKitKind>, since: Date) {
+            self.kinds = kinds
+            self.since = since
+        }
+    }
+
+    /// The WebKit side of the dialog's Delete data, or nil when it deletes nothing WebKit keeps (history, downloads,
+    /// autofill, site settings) or "Older than 30 days": WebKit can only delete what changed since a date, and taking
+    /// newer data than the person picked would be worse than leaving the older.
+    public static func webKitClear(dataTypes: [String], timePeriod: Int, now: Date) -> WebKitClear? {
+        var kinds: Set<WebKitKind> = []
+        if dataTypes.contains("browser.clear_data.cookies") || dataTypes.contains("browser.clear_data.hosted_apps_data") {
+            kinds.insert(.siteData)
+        }
+        if dataTypes.contains("browser.clear_data.cache") { kinds.insert(.cache) }
+        guard !kinds.isEmpty else { return nil }
+        switch range(timePeriod: timePeriod, now: now) {
+        case .allTime?: return WebKitClear(kinds: kinds, since: .distantPast)
+        case .since(let d)?: return WebKitClear(kinds: kinds, since: d)
+        case .before?, nil: return nil
+        }
+    }
+
+    public static func webKitClear(messageJSON: String, now: Date) -> WebKitClear? {
+        guard let (types, period) = arguments(messageJSON) else { return nil }
+        return webKitClear(dataTypes: types, timePeriod: period, now: now)
+    }
+
+    /// browsing_data::TimePeriod as a range of dates.
+    static func range(timePeriod: Int, now: Date) -> Range? {
         let day: TimeInterval = 86400
         switch timePeriod {
         case 0: return .since(now.addingTimeInterval(-3600))  // LAST_HOUR
@@ -48,10 +95,16 @@ public enum BrowsingDataClear {
 
     /// The message's arguments after the callback id, as the page hands them over (JSON).
     public static func historyRange(messageJSON: String, now: Date) -> Range? {
+        guard let (types, period) = arguments(messageJSON) else { return nil }
+        return historyRange(dataTypes: types, timePeriod: period, now: now)
+    }
+
+    /// The data types and time period the page hands over.
+    static func arguments(_ messageJSON: String) -> ([String], Int)? {
         guard let data = messageJSON.data(using: .utf8),
               let args = try? JSONSerialization.jsonObject(with: data) as? [Any], args.count == 2,
               let types = args[0] as? [String], let period = args[1] as? Int else { return nil }
-        return historyRange(dataTypes: types, timePeriod: period, now: now)
+        return (types, period)
     }
 
     /// History and learned signals without `range`. Cra keeps a page's last visit only, so a

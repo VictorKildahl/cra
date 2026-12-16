@@ -1,0 +1,45 @@
+# promise: #1753
+# Settings ▸ Containers ▸ Clear Data… empties the container on both engines (#1753, @tonibiocic's tests on Cra 1.0,
+# Discussion #1749): a site that opens in Safari's engine (a DRM service) keeps its cookies in the container's own WebKit
+# store, and the dialog's Delete data with cookies ticked empties that too. The space's WebKit store keeps its own.
+budget rss=1000 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoPictureInPictureSites": {"localhost": false}}
+
+# The space's WebKit tab, signed in as "plain".
+cra://open?url=${WEBKIT}/page.html?n=plainwk
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; max-age=3600',document.cookie"}
+expect-log Cra cdp Runtime.evaluate .*"value":"who=plain"
+
+# Work's WebKit tab, signed in as "work".
+cra://open?url=${WEBKIT}/page.html?n=workwk
+expect-log loaded localhost \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=workwk&move=Work
+wait 3
+cra://debug?rowContainer=work&row=n=workwk
+expect-log row container work: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; max-age=3600',document.cookie"}
+expect-log Cra cdp Runtime.evaluate .*"value":"who=work"
+
+# Clear Data… for Work, and its Delete data with cookies ticked, all time, as the dialog's button sends it.
+cra://debug?clearContainerData=Work
+expect-log clear container data: Work$
+wait 4
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(chrome.send('clearBrowsingData',['cra-delete',['browser.clear_data.cookies'],4]),'deleted')"}
+expect-log "value":"deleted"
+expect-log webkit data cleared: Container \S+ site data$
+wait 2
+
+# Work's WebKit tab is signed out; the space's keeps its cookie.
+cra://debug?selectTab=n=workwk
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'work cookie after: ['+document.cookie+']'"}
+expect-log work cookie after: \[\]
+cra://debug?selectTab=n=plainwk
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'plain cookie after: ['+document.cookie+']'"}
+expect-log plain cookie after: \[who=plain\]
+reject-log fault:
