@@ -641,14 +641,15 @@ final class MCPInput {
           const n = this.node, start = performance.now();
           n.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
           return new Promise(done => {
-            let last = '', still = 0, moved = false, finished = false;
+            let last = '', still = 0, moved = false, finished = false, timer;
             const finish = (ok, stop) => {
               if (finished) return;
               finished = true;
+              clearTimeout(timer);
               if (stop) n.scrollIntoView({behavior: 'instant', block: 'center', inline: 'nearest'});
               done(ok);
             };
-            setTimeout(() => finish(false, true), limit);
+            timer = setTimeout(() => finish(false, true), limit);
             const tick = () => {
               if (finished) return;
               const r = n.getBoundingClientRect(), now = r.left + ',' + r.top, waited = performance.now() - start;
