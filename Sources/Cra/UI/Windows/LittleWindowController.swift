@@ -278,6 +278,20 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
                                                      guard let theme = self?.peekParent?.focusedSpace.theme.shown else { return "#DDDDDD" }
                                                      return theme.accent ?? theme.colors.first ?? "#DDDDDD"
                                                  })
+    /// The link under the pointer, over this window's page's bottom left as in a browser window, in the colour of the
+    /// space it opens into (a Peek: its window's), naming what a click does here (#1771).
+    private(set) lazy var linkPreview: LittleLinkPreview = {
+        let preview = LittleLinkPreview(window: { [weak self] in self?.window }, pageWindows: { [weak self] in self?.pageWindows ?? [] },
+                                        page: { [weak self] in self?.findPage?.rect })
+        let surface: LinkPreview.Surface = isPeek ? .peek : .littleWindow
+        preview.view.surface = { surface }
+        preview.view.themeColor = { [weak self] in
+            guard let self else { return nil }
+            return self.store.space(self.peekParent?.focusedSpaceID ?? self.state.targetSpaceID)?
+                .theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
+        }
+        return preview
+    }()
     /// The page's wait for its first response (GitHub #256), whether the toast shows it, and the
     /// check when it falls due.
     var target: LittleWindowTarget
@@ -530,6 +544,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         shell.onPageFrame = { [weak self] rect in
             self?.positionHostWindow(rect)
             self?.finder.refit()
+            self?.linkPreview.refit()
         }
         finder.pageChanged()
         if let w = b.hostWindow { attachHostWindow(w) }
