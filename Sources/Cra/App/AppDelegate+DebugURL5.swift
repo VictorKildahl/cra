@@ -362,6 +362,13 @@ extension AppDelegate {
             CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
             return true
         }
+        // settingsLabels=<label>: "settings labels <label>: Corners 1, Height 1, Text 1", how many lines each probed label on
+        // the open Settings page takes (SettingsLabelLines), by name.
+        if let label = dict["settingsLabels"] {
+            let lines = SettingsLabelLines.lines.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+            CraLog.note("settings labels \(label): " + (lines.isEmpty ? "none" : lines.joined(separator: ", ")))
+            return true
+        }
         // settingsSwitches=<label>: "settings switches <label>: <n> macOS switches, <m> on", the system's own switches on the
         // open Settings page (#1772); Cra drew its own before, so there were none.
         if let label = dict["settingsSwitches"] {
