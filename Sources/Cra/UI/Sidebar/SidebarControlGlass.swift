@@ -45,6 +45,8 @@ final class SidebarControlGlass {
             }
             if glass.superview !== host {
                 host.addSubview(glass, positioned: .below, relativeTo: nil)
+                // A glass kept from another host, or from before this one was resized, comes back at its old size.
+                glass.frame = host.bounds
             }
             let radius = cornerRadius ?? host.layer?.cornerRadius ?? 0
             if glass.cornerRadius != radius { glass.cornerRadius = radius }
@@ -57,7 +59,11 @@ final class SidebarControlGlass {
     }
 
     func fit(to frame: CGRect) {
-        if background?.frame != frame { background?.frame = frame }
+        guard let background, background.frame != frame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        background.frame = frame
+        CATransaction.commit()
     }
 
     func remove() {

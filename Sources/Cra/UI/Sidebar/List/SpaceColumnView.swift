@@ -793,6 +793,13 @@ final class FavoritesGridView: NSView {
         }
     }
 
+    /// `cra://debug?favoriteSlot=<n>|none`: the focused space's tiles open slot `n` as a tab dragged over them does, or
+    /// close it again, with the drag's slide.
+    static func debugOpenSlot(space: UUID, slot: Int?) {
+        guard let grid = all.allObjects.first(where: { $0.spaceID == space && $0.window?.isVisible == true }) else { return }
+        grid.drop = slot.map { Drop(id: UUID(), slot: $0) }
+    }
+
     /// `cra://debug?favoritesDropTarget=<label>` (#1095): what a tab dragged to the middle of the focused space's
     /// "Add to Favorites" strip is offered to, as AppKit picks it: the frontmost view there that takes sidebar items.
     static func debugDropTarget(space: UUID) -> String {
@@ -2785,6 +2792,19 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
     }
 
+    /// cra://debug?favoriteLayers=: the tile's size, then every view and layer in it wider than 20 pt whose frame isn't the
+    /// tile's own bounds, as "<class> x,y wxh" (a glass or a wash left at an old size shows here).
+    var debugOddFrames: String {
+        var odd: [String] = []
+        func note(_ name: String, _ f: CGRect) {
+            guard f.width > 20, f.integral != bounds.integral else { return }
+            odd.append(String(format: "%@ %.0f,%.0f %.0fx%.0f", name, f.minX, f.minY, f.width, f.height))
+        }
+        for v in subviews where !v.isHidden { note(String(describing: type(of: v)), v.frame) }
+        for l in layer?.sublayers ?? [] where !l.isHidden && l.delegate == nil { note(String(describing: type(of: l)), l.frame) }
+        return String(format: "%.0fx%.0f", bounds.width, bounds.height) + (odd.isEmpty ? " ok" : " " + odd.joined(separator: " | "))
+    }
+
     /// cra://debug?favoriteRims=: under Clear, the open tile's ring and wash, "ring=<icon|soft|none> wash=<alpha|none>".
     var debugClearSelection: String? {
         guard clearSheen != nil else { return nil }
@@ -2839,6 +2859,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         shadowArea.path = FavoriteTileShadow.area(tile: bounds, outline: outline)
         rim.frame = bounds
         rimMask.frame = bounds
+        // The glass takes the tile's size here, at once: carried along by autoresizing while the tiles slid aside for a
+        // drag, it could be left drawn at a size the tile had on the way.
+        glassBackground.fit(to: bounds)
         placeClearSelection()
         // At full glass leave one point around the outline for the native bezel.
         let inset = rimMask.lineWidth / 2 + (innerRim == nil ? 0 : glassStyle?.opacity ?? 0)

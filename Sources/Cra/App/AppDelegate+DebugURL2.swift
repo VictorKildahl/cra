@@ -938,6 +938,19 @@ extension AppDelegate {
             NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
             return true
         }
+        // favoriteSlot=<n>|none: the focused space's tiles open drop slot n, as a tab dragged over them does, or close it.
+        if let slot = dict["favoriteSlot"] {
+            let space = store.focusedSpaceID(window: main.windowID)
+            FavoritesGridView.debugOpenSlot(space: space, slot: Int(slot))
+            NSLog("Cra favorite slot %@", slot)
+            return true
+        }
+        // favoriteLayers=<label>: each favorite tile's size and any view or layer in it at another size, in grid order.
+        if let label = dict["favoriteLayers"] {
+            let tiles = visibleFavoriteTiles()
+            NSLog("Cra favorite layers %@: %@", label, tiles.enumerated().map { "tile\($0 + 1) \($1.debugOddFrames)" }.joined(separator: ", "))
+            return true
+        }
         // favoriteClear=<label>: under Glass style ▸ Clear, each open favorite tile's ring and wash, "tile1 ring=<icon|soft|none>
         // wash=<alpha|none>", in grid order (ClearGlass, TileIcon).
         if let label = dict["favoriteClear"] {
