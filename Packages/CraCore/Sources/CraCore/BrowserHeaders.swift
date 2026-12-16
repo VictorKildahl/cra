@@ -39,7 +39,8 @@ public enum BrowserHeaders {
     public static let forbiddenResponseHeaders: Set<String> = [
         "transfer-encoding", "connection", "keep-alive", "upgrade", "set-cookie",
         "content-security-policy", "content-security-policy-report-only",
-        "x-frame-options", "strict-transport-security",
+        "access-control-expose-headers",
+        "x-frame-options", "x-content-type-options", "permissions-policy", "strict-transport-security",
         "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy",
         "clear-site-data", "location", "refresh",
     ]

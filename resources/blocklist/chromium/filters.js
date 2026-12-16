@@ -121,7 +121,18 @@ async function applySnapshot(snapshot) {
     catch (error) { console.warn('Cra filter revision cache:', error.message); }
 }
 
+// An agent's header rule reaches only the tabs it names (PR #1721): one without tab IDs would change
+// every tab in the profile, so the worker refuses it whatever the app sent.
+function scopedHeaderRule(rule) {
+    const tabIds = rule && rule.condition && rule.condition.tabIds;
+    return Number.isInteger(rule && rule.id) && rule.id >= HEADER_RULE_ID_START
+        && rule.action && rule.action.type === 'modifyHeaders'
+        && Array.isArray(tabIds) && tabIds.length > 0 && tabIds.every(id => Number.isInteger(id) && id > 0)
+        && !rule.condition.excludedTabIds;
+}
+
 async function applyHeaderRules(headerRules, keepSentinel = false) {
+    if (!headerRules.every(scopedHeaderRule)) throw new Error('Header rule without tab scope');
     const dnr = chrome.declarativeNetRequest;
     const [session, dynamic] = await Promise.all([dnr.getSessionRules(), dnr.getDynamicRules()]);
     const existingHeaders = session.filter(rule => rule.id >= HEADER_RULE_ID_START);

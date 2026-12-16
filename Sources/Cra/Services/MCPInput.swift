@@ -641,14 +641,23 @@ final class MCPInput {
           const n = this.node, start = performance.now();
           n.scrollIntoView({behavior: 'smooth', block: 'center', inline: 'nearest'});
           return new Promise(done => {
-            let last = '', still = 0, moved = false;
-            setTimeout(() => done(false), limit);
+            let last = '', still = 0, moved = false, finished = false;
+            const finish = (ok, stop) => {
+              if (finished) return;
+              finished = true;
+              if (stop) n.scrollIntoView({behavior: 'instant', block: 'center', inline: 'nearest'});
+              done(ok);
+            };
+            setTimeout(() => finish(false, true), limit);
             const tick = () => {
+              if (finished) return;
               const r = n.getBoundingClientRect(), now = r.left + ',' + r.top, waited = performance.now() - start;
               if (last && now !== last) moved = true;
               still = now === last ? still + 1 : 0;
               last = now;
-              if (moved && still >= 3 || !moved && waited > 250 || waited > limit) return done(moved);
+              if (moved && still >= 3) return finish(true, false);
+              if (!moved && waited > 250) return finish(false, false);
+              if (waited > limit) return finish(moved, true);
               requestAnimationFrame(tick);
             };
             requestAnimationFrame(tick);

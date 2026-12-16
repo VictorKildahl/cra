@@ -386,6 +386,7 @@ extension AppDelegate {
         if let watched = dict["mcpWatched"] {
             MainWindowController.agentTabsWatchedUnseen = watched == "on"
             MainWindowController.agentTabsNeverWatched = watched == "never"
+            CraLog.note("mcp watched: \(watched)")
             return true
         }
         // agentWorking=<url part>|none: the tab whose address holds it counts as worked in by an agent, as an MCP call that

@@ -240,3 +240,26 @@ test('tab probe command replies with the extension tab id', async () => {
     state.triggerCommand('unrelated-command', { id: 88 });
     assert.deepEqual(state.replies, [{ tabProbe: 'cra-tab-probe:abc', tabId: 77 }]);
 });
+
+test('a header rule without tab IDs is refused and changes nothing (PR #1721)', async () => {
+    const state = worker();
+    const scoped = {
+        id: 100000, priority: 100,
+        action: { type: 'modifyHeaders', requestHeaders: [{ header: 'x-canary-env', operation: 'set', value: 'canary-1' }] },
+        condition: { tabIds: [42], resourceTypes: ['main_frame'] },
+    };
+    assert.deepEqual(await state.applyHeaders('hdr-ok', [scoped]), { headerApplied: 'hdr-ok' });
+    const before = structuredClone(state.session);
+    for (const [label, rule] of [
+        ['no tabIds', { ...scoped, id: 100001, condition: { resourceTypes: ['main_frame'] } }],
+        ['empty tabIds', { ...scoped, id: 100001, condition: { tabIds: [], resourceTypes: ['main_frame'] } }],
+        ['tab -1', { ...scoped, id: 100001, condition: { tabIds: [-1], resourceTypes: ['main_frame'] } }],
+        ['excludedTabIds', { ...scoped, id: 100001, condition: { tabIds: [42], excludedTabIds: [1], resourceTypes: ['main_frame'] } }],
+        ['ad-block id range', { ...scoped, id: 5 }],
+        ['not modifyHeaders', { ...scoped, id: 100001, action: { type: 'block' } }],
+    ]) {
+        const reply = await state.applyHeaders('hdr-' + label, [scoped, rule]);
+        assert.equal(reply.headerFailed, 'hdr-' + label, label);
+        assert.deepEqual(state.session, before, label);
+    }
+});
