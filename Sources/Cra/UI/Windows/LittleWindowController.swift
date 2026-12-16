@@ -252,6 +252,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var closeQuestion: PageCloseAsk?
     /// What ⇧⌘T offered before this close, given back when Cancel keeps the Peek.
     var closedPeekBefore: (url: String, tabID: UUID?, at: Date)?
+    /// The Peek closed because its link only downloaded (#1756): ⇧⌘T doesn't bring it back, which would download again.
+    var closedForDownload = false
     /// The page as the close began (Chromium's screenshot), for the card growing back after Cancel.
     var closingPicture: CGImage?
     var commandPanel: CommandBarPanel!
