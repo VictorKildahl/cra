@@ -1418,11 +1418,21 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// The field shows a Peek's page (#648): Copy Link is its only accessory.
     private var showsPeek = false
 
+    /// Arc's 12 pt continuous corner on the field; Settings ▸ Design ▸ Sidebar ▸ Corners scales it (CornerRoundness).
+    static let arcCorner: CGFloat = 12
+    private static let all = NSHashTable<SidebarURLPill>.weakObjects()
+
+    /// Corners changed in Settings: every field takes the new corner at its next layout.
+    static func densityChanged() {
+        for p in all.allObjects { p.needsLayout = true }
+    }
+
     override init(frame: NSRect) {
         tip = ArcTooltipAnchorView(frame: .zero)
         super.init(frame: frame)
+        Self.all.add(self)
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = Self.arcCorner
         layer?.cornerCurve = .continuous
         // Arc shows an address's start and fades it out before the buttons, no "…" (#1489, SidebarAddressField.fade).
         label.lineBreakMode = .byClipping
@@ -1710,6 +1720,13 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// The accessories' hover fill is the sidebar's, not the toolbar's.
     override func layout() {
         super.layout()
+        let corner = CraMetrics.roundness.radius(arc: Self.arcCorner, side: bounds.height)
+        if layer?.cornerRadius != corner {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.cornerRadius = corner
+            CATransaction.commit()
+        }
         if let m = model, showAccessories, PinnedExtensionGrid.fitsInURLField(count: m.pinned.count, fieldWidth: bounds.width) != pinsInField {
             refreshAccessories(animated: false)
         }

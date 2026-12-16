@@ -245,6 +245,8 @@ final class ShellView: NSView {
     var edgeToEdgeRoundedCorners = false { didSet { if edgeToEdgeRoundedCorners != oldValue { needsLayout = true } } }
     /// Settings ▸ General ▸ Pages ▸ Margin (Ideas #366): the room round the card, Arc's 10 pt by default (PageMargin).
     var pageMargin = PageMargin.arc { didSet { if pageMargin != oldValue { needsLayout = true } } }
+    /// Settings ▸ Design ▸ Sidebar ▸ Corners (CornerRoundness): the card's corner as a share of Arc's.
+    var cornerRoundness = CornerRoundness.arc { didSet { if cornerRoundness != oldValue { needsLayout = true } } }
     /// The card's inset from the window's edges as it stands: 0 where it fills the window.
     var cardInset: CGFloat { CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fillsWindow)) }
     /// The gap between split panes: Arc's 10 pt at Arc's margin, thinner with the margin (#1521).
@@ -1484,7 +1486,7 @@ final class ShellView: NSView {
         // window's at a narrow margin (PageMargin.cardRadius, #366); Arc's 6 pt at Arc's 10.
         let round = edgeToEdge ? windowRound
             : CGFloat(PageMargin.cardRadius(margin: pageMargin, windowRadius: windowFullscreen ? 0 : Double(windowRound),
-                                            base: Double(CraMetrics.contentCornerRadius)))
+                                            base: Double(CraMetrics.contentCornerRadius), roundness: cornerRoundness))
         return CGFloat(CardFill.cornerRadius(edgeToEdge: edgeToEdge, roundedCorners: edgeToEdgeRoundedCorners, fullScreen: windowFullscreen,
                                              sidebarShown: sidebarVisible, radius: Double(round)))
     }

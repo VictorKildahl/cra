@@ -1010,7 +1010,7 @@ class SidebarRowView: NSView {
                 SpaceListView.paintCard(fillLayer, dark: colors.isDark, color: boxColor)
                 // A card casts no row shadow (paintCard clears the fill's own), as before it moved to its layer (#831).
                 shadowLayer.shadowOpacity = 0
-                fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level)
+                fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level, roundness: CraMetrics.roundness)
             } else {
                 fillLayer.borderWidth = 0
                 fillLayer.cornerRadius = fillCorner

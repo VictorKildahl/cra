@@ -34,8 +34,11 @@ public enum SidebarFolderCards {
     }
 
     /// The corner radius of a card `level` cards deep: `pad` less per level, so the curves stay parallel, and never
-    /// under 4 pt.
-    public static func cornerRadius(level: Int) -> CGFloat { max(4, radius - CGFloat(level) * pad) }
+    /// under 4 pt. `roundness` (Settings ▸ Design ▸ Sidebar ▸ Corners) scales the outside card's corner and that floor;
+    /// the cards inside stay concentric with it.
+    public static func cornerRadius(level: Int, roundness: CornerRoundness = .arc) -> CGFloat {
+        max(roundness.radius(arc: 4), CornerRoundness.concentric(outer: roundness.radius(arc: radius), inset: CGFloat(level) * pad))
+    }
 
     public struct Plan: Equatable, Sendable {
         public var cards: [Card] = []

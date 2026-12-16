@@ -87,6 +87,7 @@ extension MainWindowController {
             FavoritesGridView.densityChanged()
             SpaceDockView.densityChanged()
             NowPlayingIslandCardView.densityChanged()
+            SidebarURLPill.densityChanged()
         }
         // Its extensions belong to the space's profile.
         if siteControlCenter.isShown, siteControlCenterSpaceID != space.id { siteControlCenter.close() }
@@ -122,6 +123,7 @@ extension MainWindowController {
         if shell.edgeToEdge != store.settings.edgeToEdgeContent { shell.edgeToEdge = store.settings.edgeToEdgeContent }
         shell.edgeToEdgeRoundedCorners = store.settings.edgeToEdgeRoundedCorners
         shell.pageMargin = store.settings.pageMargin
+        shell.cornerRoundness = store.settings.tabSize.roundness
         shell.sidePanelLook = ExtensionSidePanelLook(headerAbove: store.settings.sidePanelHeaderAbove)
         if shell.sidebarSide != store.settings.sidebarSide { moveSidebar(to: store.settings.sidebarSide) }
         // Before setPanes: a pane whose page is not live yet gets its bar colour now, not white.

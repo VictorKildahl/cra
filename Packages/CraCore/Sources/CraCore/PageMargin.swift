@@ -32,6 +32,24 @@ public enum PageMargin {
         max(base, windowRadius - clamped(margin))
     }
 
+    /// The card's corner under Settings ▸ Design ▸ Sidebar ▸ Corners (CornerRoundness, Ideas #1755): Arc's corner above
+    /// times the roundness, but never so square that the card's corner would stand out past the window's round one at a
+    /// narrow margin (`insideWindow`). At Arc's roundness it is `cardRadius` exactly.
+    public static func cardRadius(margin: Double, windowRadius: Double, base: Double, roundness: CornerRoundness) -> Double {
+        let arc = cardRadius(margin: margin, windowRadius: windowRadius, base: base)
+        if roundness.isArc { return arc }
+        return max(arc * Double(roundness.factor), insideWindow(margin: margin, windowRadius: windowRadius))
+    }
+
+    /// The least corner a card `margin` in from a window corner `windowRadius` round can have and still stay inside it.
+    /// The card's corner circle, centred `margin + r` in on both axes, reaches `(R − margin − r)·√2 + r` from the
+    /// window corner's centre; that has to be at most `R`. 0 where even a square corner fits (Arc's 10 pt margin in a
+    /// 16 pt window corner).
+    public static func insideWindow(margin: Double, windowRadius: Double) -> Double {
+        let r2 = 2.0.squareRoot()
+        return max(0, (r2 * (windowRadius - clamped(margin)) - windowRadius) / (r2 - 1)).rounded(.up)
+    }
+
     /// The strip under the window's top edge where a click is the title bar's (a double click zooms, a drag
     /// moves the window): the margin above the card and 4 pt of the card's top, 4 pt alone edge to edge.
     public static func titleStrip(margin: Double, edgeToEdge: Bool) -> Double {

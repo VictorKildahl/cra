@@ -2704,7 +2704,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         var parts: [SidebarRowView] = [row]
         // Views made for the picture alone: a tall folder's rows past the ones near the screen, which have none.
         var drawnOnly: [SidebarRowView] = []
-        var corner = header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
+        var corner = header ? SidebarFolderCards.cornerRadius(level: depth, roundness: CraMetrics.roundness) : CraMetrics.rowCorner
         var whole = false
         var cardRows = 1
         if header, let i = index, let card = cardLayers[row.key] {
@@ -2763,7 +2763,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     private func floatingRowImage(_ f: FloatingRow, width: CGFloat, depth: Int) -> NSImage? {
         guard let shot = f.shots.first(where: { abs($0.width - width) < 0.5 }) else { return nil }
         let height = SidebarDragGap.floatingHeight(row: f.rowHeight)
-        let corner = f.header ? SidebarFolderCards.cornerRadius(level: depth) : CraMetrics.rowCorner
+        let corner = f.header ? SidebarFolderCards.cornerRadius(level: depth, roundness: CraMetrics.roundness) : CraMetrics.rowCorner
         let stack = Self.floatingStack(f, width: shot.width)
         let whole = stack?.frame ?? CGRect(x: 0, y: 0, width: shot.width, height: height)
         // The stack's rects are y down from the row's top left; the image draws y up from its own bottom left.

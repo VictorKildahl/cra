@@ -986,6 +986,10 @@ enum CraMetrics {
     static var rowCorner: CGFloat { SidebarDensitySetting.current.rowCorner }
     /// A tab's fill, its hover regions and the rings round it: Arc 1.177's 12 pt continuous at 40 (TabSize.tabFillCorner).
     static var tabFillCorner: CGFloat { SidebarDensitySetting.current.tabFillCorner }
+    /// Settings ▸ Design ▸ Sidebar ▸ Corners (Cra's own, not in Arc): Cra's own corners as a share of Arc's.
+    static var roundness: CornerRoundness { SidebarDensitySetting.current.roundness }
+    /// A favorite tile's continuous corner: Arc 1.177's 12 pt, times the roundness (TabSize.tileCorner).
+    static var tileCorner: CGFloat { SidebarDensitySetting.current.tileCorner }
     /// A tab, folder, split or New Tab row's title: Arc's 14 pt, Settings ▸ Tabs ▸ Text size makes it smaller.
     static var titleSize: CGFloat { SidebarDensitySetting.current.textSize }
     static let favicon: CGFloat = 16

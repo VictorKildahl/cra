@@ -914,6 +914,8 @@ final class FavoritesGridView: NSView {
         for g in all.allObjects {
             if g.window != nil, g.window?.isVisible != true { g.stale = true } else if !g.syncQueued { g.syncQueued = true; g.sync() }
             g.needsLayout = true
+            // Corners (CornerRoundness) can change with no tile changing size, so every tile lays out again.
+            for t in g.tiles.values { t.needsLayout = true }
             g.onHeightChange(false)
         }
     }
@@ -2059,8 +2061,9 @@ final class FavoritePeekBadge: NSView {
 }
 
 enum FavoriteTileMetrics {
-    /// Arc 1.177 uses the same continuous corner on every tile, including the last row.
-    static let corner: CGFloat = 12
+    /// Arc 1.177 uses the same continuous corner on every tile, including the last row: 12 pt, times Settings ▸
+    /// Design ▸ Sidebar ▸ Corners (TabSize.tileCorner). The grid remakes its tiles when it changes (densityChanged).
+    static var corner: CGFloat { CraMetrics.tileCorner }
 
     static func outline(in rect: CGRect, inset: CGFloat = 0) -> CGPath {
         Path(roundedRect: rect.insetBy(dx: inset, dy: inset), cornerRadius: corner - inset, style: .continuous).cgPath
@@ -2588,6 +2591,9 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        let corner = FavoriteTileMetrics.corner
+        if layer?.cornerRadius != corner { layer?.cornerRadius = corner }
+        if shade.cornerRadius != corner { shade.cornerRadius = corner }
         keyRingLayer?.frame = bounds
         shade.frame = bounds
         let outline = FavoriteTileMetrics.outline(in: bounds)

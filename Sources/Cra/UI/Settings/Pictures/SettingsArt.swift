@@ -163,6 +163,8 @@ struct ArtTabRow: View {
     var height: CGFloat = 9
     /// The title's size against Arc's 14 pt (Settings ▸ Tabs ▸ Text size).
     var text: CGFloat = 1
+    /// The selected fill's corner (Settings ▸ Design ▸ Sidebar ▸ Corners); Arc's at 2.5.
+    var corner: CGFloat = 2.5
 
     var body: some View {
         HStack(spacing: 3) {
@@ -177,7 +179,7 @@ struct ArtTabRow: View {
         }
         .padding(.horizontal, 3)
         .frame(width: width, height: height, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(selected ? Color.white : Color.white.opacity(0.001)))
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(selected ? Color.white : Color.white.opacity(0.001)))
         .artLiftIf(selected)
     }
 }

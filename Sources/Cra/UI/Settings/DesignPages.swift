@@ -144,6 +144,14 @@ struct DesignSidebarPage: View {
                                        }
                                    })
                 SettingsCardDivider()
+                // Ideas #1755, not in Arc: every corner Cra draws as a share of Arc's (CornerRoundness).
+                SettingsFeatureRow("Corners",
+                                   detail: "How round tabs, favorites, folders, the address field and the page are, from square to round. At 100% every corner is Arc’s. The window’s own corners and menus stay as macOS draws them.",
+                                   picture: { SettingsArt.corners(store.settings.tabSize.roundness) },
+                                   trailing: { SettingsPointsSlider("Corners", value: $store.settings.cornerRoundness,
+                                                                    range: CornerRoundness.percentRange, clamp: CornerRoundness.clampedPercent,
+                                                                    unit: "%", step: CornerRoundness.percentStep) })
+                SettingsCardDivider()
                 // Not in Arc (Dia has it): a card beside a resting tab (TabHoverCard).
                 SettingsSwitchRow("Tab card on hover",
                                   detail: "Rest the pointer on a tab, and a card beside the sidebar shows its full name with buttons to pin it, add it to Favorites and open it in Split View, as in Dia. With Ask on Page on, a fourth asks about the page.",
