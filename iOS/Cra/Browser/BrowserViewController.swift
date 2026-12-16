@@ -167,9 +167,11 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     }
 
     /// The iPhone Duo's rail (`MobileSideRail`, #1682): Cra's controls beside the status column, which iOS reports as
-    /// a safe area down one side, and the page on the rest of the screen. None elsewhere: the bar is at the bottom.
+    /// a safe area down one side, and the page on the rest of the screen. None elsewhere, nor with App Settings ▸ Duo
+    /// Layout ▸ Bottom Bar (#1734): the bar is at the bottom.
     var sideRail: MobileSideRail.Rail? {
-        MobileSideRail.rail(size: view.bounds.size, safeLeft: view.safeAreaInsets.left, safeRight: view.safeAreaInsets.right)
+        MobileSideRail.rail(size: view.bounds.size, safeLeft: view.safeAreaInsets.left, safeRight: view.safeAreaInsets.right,
+                            layout: settings.value.duoLayout)
     }
 
     /// Where the rail and the page go, with a rail.
@@ -2314,8 +2316,13 @@ final class BrowserViewController: UIViewController, SearchSheetDelegate, WebPag
     func presentSettings(site host: String?, startingAtSite: Bool) {
         let model = SettingsModel(store: settings, host: host, canSummarize: BrowseForMe.isOffered)
         model.done = { [weak self] in self?.dismiss(animated: true) }
+        // Duo Layout shows only where the Duo's status column is (#1734).
+        model.offersDuoLayout = MobileSideRail.column(size: view.bounds.size, safeLeft: view.safeAreaInsets.left,
+                                                      safeRight: view.safeAreaInsets.right) != nil
         model.changed = { [weak self] in
             self?.view.setNeedsLayout()
+            // Duo Layout moves the time between the rail and the page's top (#1734).
+            self?.setNeedsStatusBarAppearanceUpdate()
             self?.applyDarkWebsites()
         }
         model.showArchive = { [weak self] in self?.showArchive() }

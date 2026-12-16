@@ -18,10 +18,11 @@ public enum MobileSideInsets {
 
     /// A page's side scroll insets. Its view spans the window, so a side inset is room to slide the
     /// page sideways: in a portrait-shaped window (the closed Duo's status column) there is none.
-    /// Landscape keeps the notch's sides. A window with a rail (`MobileSideRail`, the open Duo too) lays
-    /// the page out clear of the column already: none (#1682).
+    /// Landscape keeps the notch's sides. A window with the Duo's column (`MobileSideRail.column`, the open Duo too)
+    /// has none, whichever Duo Layout is picked: the rail lays the page out clear of the column (#1682), and with the
+    /// bottom bar the column over the page's side would let a light swipe slide it over by its width (#1734).
     public static func pageScroll(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> (left: CGFloat, right: CGFloat) {
-        guard MobileSideRail.rail(size: size, safeLeft: safeLeft, safeRight: safeRight) == nil else { return (0, 0) }
+        guard MobileSideRail.column(size: size, safeLeft: safeLeft, safeRight: safeRight) == nil else { return (0, 0) }
         return size.width > size.height ? (safeLeft, safeRight) : (0, 0)
     }
 }

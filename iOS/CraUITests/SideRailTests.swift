@@ -1,3 +1,4 @@
+import CraCore
 import XCTest
 
 /// The iPhone Duo's rail (#1682): where iOS reports the status column as a safe area down one side, Cra's controls
@@ -64,6 +65,73 @@ final class SideRailTests: BrowserTestCase {
         XCTAssertFalse(app.buttons["bar-reveal"].exists && app.buttons["bar-reveal"].isHittable, "no strip to bring a bar back")
         keep("rail after scrolling")
     }
+    /// App Settings, from the tab row, and the Duo Layout row in it.
+    private func openDuoLayout() -> XCUIElement {
+        app.buttons["bar-tabs"].tap()
+        XCTAssertTrue(app.buttons["bar-settings"].waitForExistence(timeout: 5))
+        app.buttons["bar-settings"].tap()
+        let row = app.buttons["setting-duo-layout"]
+        scrollUntilHittable(row)
+        return row
+    }
+
+    /// Picks `label` on the Duo Layout row, closes App Settings and goes back to the page.
+    private func pick(_ label: String, on row: XCUIElement, page: String) {
+        row.tap()
+        let option = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != 'setting-duo-layout'", label)).firstMatch
+        XCTAssertTrue(option.waitForExistence(timeout: 5), "\(label) in the menu")
+        option.tap()
+        expectation(for: NSPredicate(format: "label == %@", label), evaluatedWith: row)
+        waitForExpectations(timeout: 5)
+        keep("duo layout \(label)")
+        let done = app.buttons["Done"]
+        scrollUntilHittable(done, scrollingDown: true)
+        done.tap()
+        let card = app.buttons["tab-card-0"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        waitForPage(page)
+    }
+
+    // promise: #1734
+    /// App Settings ▸ Duo Layout, shown on the Duo: Side Column keeps the rail (#1682); Bottom Bar gives the page the
+    /// full width with the bar along the bottom, as on other iPhones, and is kept in settings.json; Side Column again
+    /// brings the rail back.
+    func testDuoLayoutPicksTheBottomBarOrTheSideColumn() throws {
+        let data = FileManager.default.temporaryDirectory.appendingPathComponent("cra-duo-layout-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: data) }
+        app.launchArguments = ["-CraDataDir", data.path, "-CraOpenURL", Self.page("Layout"), "-CraSearch", "NO"] + Self.columnArguments
+        app.launch()
+        waitForPage("Layout")
+        let window = app.windows.firstMatch.frame
+        let railLeft = window.maxX - Self.column
+        let web = app.webViews.firstMatch
+        XCTAssertEqual(web.frame.maxX, railLeft, accuracy: 0.5, "Side Column until picked: the page ends at the rail")
+
+        var row = openDuoLayout()
+        XCTAssertEqual(row.label, "Side Column")
+        pick("Bottom Bar", on: row, page: "Layout")
+        XCTAssertEqual(web.frame.maxX, window.maxX, accuracy: 0.5, "the page has the full width: \(web.frame)")
+        let tabs = app.buttons["bar-tabs"], plus = app.buttons["bar-search"], menu = app.buttons["bar-menu"]
+        for button in [tabs, plus, menu] {
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertGreaterThan(button.frame.minY, window.maxY - 120, "\(button.identifier) in the bar at the bottom: \(button.frame)")
+        }
+        XCTAssertLessThan(tabs.frame.maxX, plus.frame.minX, "tabs left of the plus")
+        XCTAssertLessThan(plus.frame.maxX, menu.frame.minX, "the plus left of the menu")
+        XCTAssertGreaterThan(plus.frame.width, plus.frame.height, "the plus lies along the bar")
+        keep("bottom bar on the duo")
+        let saved = try JSONDecoder().decode(MobileSettings.self, from: Data(contentsOf: data.appendingPathComponent("settings.json")))
+        XCTAssertEqual(saved.duoLayout, .bottomBar)
+
+        row = openDuoLayout()
+        XCTAssertEqual(row.label, "Bottom Bar")
+        pick("Side Column", on: row, page: "Layout")
+        XCTAssertEqual(web.frame.maxX, railLeft, accuracy: 0.5, "the rail is back: \(web.frame)")
+        XCTAssertEqual(menu.frame.midX, railLeft + Self.column / 2, accuracy: 0.5, "the menu in the rail")
+    }
+
     /// Not a promise: it skips off the Duo. The decision is locked by MobileSideRailTests.theStatusTextTakesTheRailsInk.
     /// On the Duo the column's clock and signal stand on the rail, not on the page's top: a page with a black header over
     /// a white body has a light rail beside it, so the time is dark, as the rail's buttons are. It was white for the

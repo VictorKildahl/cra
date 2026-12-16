@@ -41,8 +41,17 @@ public enum MobileSideRail {
     /// The gap between the rail's buttons.
     public static let buttonGap: CGFloat = 14
 
-    /// The window's rail, if it has one.
-    public static func rail(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> Rail? {
+    /// The window's rail, if it has one: where the Duo's column stands down one side (`column`) and the
+    /// layout is the side column. With App Settings ▸ Duo Layout ▸ Bottom Bar (#1734) there is none: the page
+    /// has the full width with the bar along the bottom, as on other iPhones, the column over its side.
+    public static func rail(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat,
+                            layout: MobileDuoLayout = .sideColumn) -> Rail? {
+        layout == .sideColumn ? column(size: size, safeLeft: safeLeft, safeRight: safeRight) : nil
+    }
+
+    /// Where the Duo's status column would take a rail, whichever layout is picked: what decides that the
+    /// Duo Layout setting is offered, and that a page gets no side scroll room from the column (#1734).
+    public static func column(size: CGSize, safeLeft: CGFloat, safeRight: CGFloat) -> Rail? {
         // One side only: an iPhone on its side has the Dynamic Island's band on both.
         guard min(safeLeft, safeRight) == 0, max(safeLeft, safeRight) >= minimumWidth else { return nil }
         // The closed Duo on its side keeps its bar (#1230).
@@ -87,5 +96,22 @@ public enum MobileSideRail {
     /// bar would over that page; with nothing read yet, the app's own background.
     public static func baseFill(underBar: String?, darkMode: Bool) -> String {
         underBar ?? (darkMode ? "#000000" : "#FFFFFF")
+    }
+}
+
+/// App Settings ▸ Duo Layout (#1734, not in Arc Search, which has no Duo): where Cra's buttons go on an iPhone Duo.
+/// The side column (#1682) stands beside the camera and status column, and pages are laid out clear of it; the bottom
+/// bar gives pages the full width, as on other iPhones, with the column over their side. Only a screen with the Duo's
+/// column offers it (`MobileSideRail.column`).
+public enum MobileDuoLayout: String, Codable, CaseIterable, Identifiable, Sendable {
+    case sideColumn, bottomBar
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .sideColumn: return "Side Column"
+        case .bottomBar: return "Bottom Bar"
+        }
     }
 }

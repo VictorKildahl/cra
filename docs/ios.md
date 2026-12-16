@@ -136,6 +136,11 @@ its side keeps the bottom bar (#1230). The column's clock and signal stand on th
 GitHub's. On a simulator without the Duo runtime, `-CraFakeSideColumn 84` adds the column as a right safe area
 (`left:84` for the left), which `SideRailTests` uses; its clock test needs the Duo itself.
 
+App Settings ▸ Duo Layout (#1734, `MobileDuoLayout`, shown only where `MobileSideRail.column` finds the Duo's column)
+picks between that Side Column (the default) and Bottom Bar: no rail, the page the full width with the bar along the
+bottom as on other iPhones, the column over the page's side. Either way a page gets no side scroll room from the
+column (`MobileSideInsets.pageScroll`), so it can't slide over by its width.
+
 On the closed screen, the search field and the tab switcher’s cards stay left of the status column; the rule applies only to a portrait-shaped window with a side inset, so iPhones keep their layout.
 
 The icon grid's width cap (54074522) already fixed the open-screen icon-step overflow; the onboarding fit rule fixes the demo steps.
