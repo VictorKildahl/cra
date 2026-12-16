@@ -132,6 +132,9 @@ content.
 - **Rounds** run on the service's 30-second poll, after a look that left an unsent bundle in the mirror
   (`hasUnsentBundle`), after Use That Sidebar or Replace It, and on a push. One at a time; a look waits for the round.
   A round that downloaded is looked at right away (merged, applied or asked about); what that look writes goes up next.
+- **Rate limits** (`CloudSyncPause`, CraCore): `requestRateLimited`, `serviceUnavailable` and `zoneBusy` come with
+  `retryAfterSeconds`. No round runs until then, whatever asks for one (poll, push, write), and one runs when the wait is
+  over. Without a retry-after the wait starts at 30 s and doubles; never more than an hour.
 - **Push** (`CloudSync.registersForPush`): only with CloudKit and only in a build signed with `aps-environment`. Then
   `NSApp.registerForRemoteNotifications()`, and `application(_:didReceiveRemoteNotification:)` runs a round. Without it
   the poll does the job. The zone's subscription is made after the first round, once (`cloud-sync.json` `subscribed`),

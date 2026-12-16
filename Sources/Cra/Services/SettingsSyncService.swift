@@ -139,6 +139,11 @@ final class SettingsSyncService {
     /// "Sync with iCloud" was turned on and waits for its first round before looking at the mirror.
     @ObservationIgnored private var enablingCloud = false
 
+    /// CloudKit asked Cra to slow down: no round until `cloudPause.until`, then one (`cloudResume`).
+    @ObservationIgnored private(set) var cloudPause = CloudSyncPause()
+
+    @ObservationIgnored private var cloudResume: ScheduledWork?
+
     @ObservationIgnored private var cloudAccountObserver: NSObjectProtocol?
 
     /// Whether macOS gives Cra an iCloud Drive identity, which a profile that turns iCloud Drive off takes away (#1670).
@@ -1899,12 +1904,29 @@ extension SettingsSyncService {
     func cloudRound() async {
         guard let cloud, location == .iCloud, cloudRoute.folder == .mirror else { return }
         if cloudRunning { cloudAgain = true; return }
+        // CloudKit asked Cra to slow down: the poll's, a push's or a write's round waits; one runs when the wait is over.
+        guard cloudPause.allows(clock.now) else { return }
         cloudRunning = true
         var downloaded = false
         do {
             let outcome = try await cloud.sync()
             downloaded = outcome == .downloaded
             cloudOutcome = "\(outcome)"
+            cloudPause.reset()
+        } catch CloudSyncTransportError.rateLimited(let retryAfter) {
+            let wait = cloudPause.limited(retryAfter: retryAfter, at: clock.now)
+            cloudOutcome = "rate limited for \(Int(wait))s"
+            CraLog.note("sync: CloudKit asked to wait \(Int(wait)) s")
+            cloudResume?.cancel()
+            cloudResume = clock.after(wait) { [weak self] in self?.scheduleCloudRound() }
+            cloudRunning = false
+            cloudAgain = false
+            // A look asked for meanwhile still looks at the mirror; turning on waits for the round after the wait.
+            if pollAfterCloud, !enablingCloud, location == .iCloud {
+                pollAfterCloud = false
+                poll()
+            }
+            return
         } catch {
             cloudOutcome = "failed: \(error)"
             CraLog.note("sync: CloudKit round failed: \(error)")

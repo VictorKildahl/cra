@@ -316,6 +316,46 @@ public enum CloudSync {
     }
 }
 
+/// How long CloudKit rounds wait after CloudKit asked Cra to slow down (requestRateLimited, serviceUnavailable, zoneBusy).
+/// Until then no round runs, whether the poll, a push or a write asks for one: each would be refused again and keep the
+/// limit going. CloudKit says how long (`retryAfterSeconds`); when it doesn't, the wait doubles with each limit in a row.
+public struct CloudSyncPause: Equatable, Sendable {
+    /// No round before this. Nil: rounds run.
+    public private(set) var until: Date?
+    /// Limits in a row without a round that went through.
+    public private(set) var strikes = 0
+
+    /// The first wait when CloudKit gives none: one poll.
+    public static let firstWait: TimeInterval = 30
+    /// The longest wait, whatever CloudKit says: a retry-after of hours (or a wrong one) doesn't stop sync for longer.
+    public static let longestWait: TimeInterval = 60 * 60
+
+    public init() {}
+
+    /// CloudKit refused a request and asked for `retryAfter` seconds (nil: it didn't say). Returns how long rounds wait.
+    @discardableResult
+    public mutating func limited(retryAfter: TimeInterval?, at now: Date) -> TimeInterval {
+        strikes += 1
+        let wait: TimeInterval
+        if let retryAfter, retryAfter.isFinite {
+            wait = min(max(retryAfter, 1), Self.longestWait)
+        } else {
+            wait = min(Self.firstWait * pow(2, Double(min(strikes - 1, 16))), Self.longestWait)
+        }
+        until = now.addingTimeInterval(wait)
+        return wait
+    }
+
+    /// Whether a round may run at `now`.
+    public func allows(_ now: Date) -> Bool { until.map { now >= $0 } ?? true }
+
+    /// A round went through: the next limit starts from the first wait again.
+    public mutating func reset() {
+        until = nil
+        strikes = 0
+    }
+}
+
 /// What this Mac knows of the zone, kept in `CloudSync.stateFileName` beside the mirror: the change token of the last
 /// fetch, every record it has seen with its tag, and the manifest it last uploaded or downloaded.
 public struct CloudSyncState: Codable, Equatable, Sendable {

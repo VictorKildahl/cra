@@ -151,19 +151,29 @@ final class CloudKitSyncTransport: CloudSyncTransport {
         do { try await body() } catch { throw Self.map(error) }
     }
 
+    /// The codes that ask Cra to slow down, with a retry-after.
+    private static let slowDown: Set<CKError.Code> = [.requestRateLimited, .serviceUnavailable, .zoneBusy]
+
     private static func map(_ error: Error) -> Error {
         guard let error = error as? CKError else { return error }
         switch error.code {
         case .serverRecordChanged, .unknownItem: return CloudSyncTransportError.changedOnServer
         case .partialFailure:
-            let codes = (error.partialErrorsByItemID ?? [:]).values.compactMap { ($0 as? CKError)?.code }
+            let errors = (error.partialErrorsByItemID ?? [:]).values.compactMap { $0 as? CKError }
+            let codes = errors.map(\.code)
             if codes.contains(.serverRecordChanged) || codes.contains(.unknownItem) { return CloudSyncTransportError.changedOnServer }
             if codes.contains(.zoneNotFound) || codes.contains(.userDeletedZone) { return CloudSyncTransportError.zoneGone }
+            let limited = errors.filter { slowDown.contains($0.code) }
+            if !limited.isEmpty {
+                let after = (limited.compactMap(\.retryAfterSeconds) + [error.retryAfterSeconds].compactMap { $0 }).max()
+                return CloudSyncTransportError.rateLimited(retryAfter: after)
+            }
             return CloudSyncTransportError.notAvailable
         case .changeTokenExpired: return CloudSyncTransportError.tokenExpired
         case .zoneNotFound, .userDeletedZone: return CloudSyncTransportError.zoneGone
-        case .notAuthenticated, .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited,
-             .zoneBusy, .accountTemporarilyUnavailable, .quotaExceeded:
+        case .requestRateLimited, .serviceUnavailable, .zoneBusy:
+            return CloudSyncTransportError.rateLimited(retryAfter: error.retryAfterSeconds)
+        case .notAuthenticated, .networkUnavailable, .networkFailure, .accountTemporarilyUnavailable, .quotaExceeded:
             return CloudSyncTransportError.notAvailable
         default: return error
         }

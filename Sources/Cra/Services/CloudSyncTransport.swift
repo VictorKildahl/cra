@@ -30,6 +30,9 @@ enum CloudSyncTransportError: Error, Equatable {
     case zoneGone
     /// No iCloud account, or CloudKit can't be reached: try again later.
     case notAvailable
+    /// CloudKit asked Cra to slow down (requestRateLimited, serviceUnavailable, zoneBusy), for `retryAfter` seconds when
+    /// it said: no round until then (CloudSyncPause).
+    case rateLimited(retryAfter: TimeInterval?)
 }
 
 protocol CloudSyncTransport: AnyObject {
@@ -72,6 +75,8 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
         var staleNextFetch = false
         fileprivate var beforeLastSave = 0
         private(set) var saves = 0
+        /// Every fetch and save asked of the server, refused or not.
+        private(set) var requests = 0
         private let lock = NSLock()
 
         init() {}
@@ -83,6 +88,7 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
 
         fileprivate func take<T>(_ body: (Server) throws -> T) throws -> T {
             try lock.withLock {
+                requests += 1
                 if let error = nextError { nextError = nil; throw error }
                 return try body(self)
             }

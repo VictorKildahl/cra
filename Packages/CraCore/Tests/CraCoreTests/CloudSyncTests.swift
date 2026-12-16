@@ -113,6 +113,34 @@ struct CloudSyncTests {
         #expect(!CloudSync.signedForCloudKit(containers: container, services: ["cloudkit"]), "the service name is exact")
     }
 
+    /// GitHub #1670: requestRateLimited, serviceUnavailable and zoneBusy come with how long to wait. Rounds kept running
+    /// on the 30-second poll, on pushes and after writes, each refused again. They wait as long as CloudKit asks.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aRateLimitHoldsRoundsForAsLongAsCloudKitAsks() {
+        var pause = CloudSyncPause()
+        #expect(pause.allows(Self.when), "no limit: rounds run")
+        #expect(pause.limited(retryAfter: 120, at: Self.when) == 120)
+        #expect(!pause.allows(Self.when.addingTimeInterval(30)), "the poll's next round waits")
+        #expect(!pause.allows(Self.when.addingTimeInterval(119.9)))
+        #expect(pause.allows(Self.when.addingTimeInterval(120)), "and runs once the wait is over")
+        pause.reset()
+        #expect(pause.until == nil && pause.strikes == 0 && pause.allows(Self.when))
+    }
+
+    @Test func aRateLimitWithoutARetryAfterDoublesTheWait() {
+        var pause = CloudSyncPause()
+        #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait)
+        #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait * 2)
+        #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait * 4)
+        for _ in 0..<40 { pause.limited(retryAfter: nil, at: Self.when) }
+        #expect(pause.until == Self.when.addingTimeInterval(CloudSyncPause.longestWait), "never longer than an hour")
+        pause.reset()
+        #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait, "a round that went through starts over")
+        #expect(pause.limited(retryAfter: 86_400, at: Self.when) == CloudSyncPause.longestWait, "a day's retry-after waits an hour")
+        #expect(pause.limited(retryAfter: 0, at: Self.when) == 1, "a zero retry-after still waits a second")
+        #expect(pause.limited(retryAfter: .nan, at: Self.when) > 0, "a broken one waits as if none was given")
+    }
+
     @Test func pushOnlyWithCloudKitAndTheEntitlement() {
         #expect(CloudSync.registersForPush(.cloudKit, hasPushEntitlement: true))
         #expect(!CloudSync.registersForPush(.cloudKit, hasPushEntitlement: false))

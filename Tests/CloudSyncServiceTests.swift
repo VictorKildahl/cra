@@ -17,6 +17,7 @@ enum CloudSyncServiceTests {
         await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
         await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
         await theIPhonesPinsReachAMacOnCloudKit(data)
+        await aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -287,5 +288,48 @@ enum CloudSyncServiceTests {
 
         a.sync.disable()
         b.sync.disable()
+    }
+
+    private static func zoneHolds(_ text: String, _ server: InMemoryCloudSyncTransport.Server) -> Bool {
+        server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains(text) } == true
+    }
+
+    // promise: #1670
+    /// CloudKit's requestRateLimited, serviceUnavailable and zoneBusy say how long to wait. They were taken for "not
+    /// available", and the 30-second poll, pushes and writes kept sending rounds, each refused again. Now no round runs
+    /// until the wait is over, and one runs then, so what changed meanwhile goes up.
+    private static func aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let a = Mac("Limited", server: server, data: data, drive: false, push: true, clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_300_000)))
+        _ = a.store.createSpace(title: "Limited Space", emoji: "🚦")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        expect(zoneHolds("Limited Space", server), "sync is on and the bundle is in the zone")
+
+        server.nextError = .rateLimited(retryAfter: 120)
+        _ = a.store.createSpace(title: "Waiting Space", emoji: "⏳")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        let requests = server.requests
+        expect(!zoneHolds("Waiting Space", server) && a.sync.readout().contains("rate limited for 120s"),
+               "CloudKit refused the round and asked for two minutes")
+        a.sync.remoteNotification()
+        await a.settle()
+        for _ in 0..<3 {
+            a.clock.advance(by: SettingsSyncService.pollInterval)
+            await a.settle()
+        }
+        _ = a.store.createSpace(title: "Another Waiting Space", emoji: "⌛")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(server.requests == requests, "no push, poll or write sends anything to CloudKit before the wait is over")
+        a.clock.advance(by: 120)
+        await a.settle()
+        expect(zoneHolds("Waiting Space", server) && zoneHolds("Another Waiting Space", server),
+               "after it, a round sends what changed meanwhile")
+        expect(a.sync.cloudPause.until == nil, "a round that went through ends the wait")
+        a.sync.disable()
     }
 }
