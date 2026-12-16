@@ -3532,9 +3532,10 @@
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aRateLimitHoldsRoundsForAsLongAsCloudKitAsks  017bcd083089
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aRecordNameDoesntSayWhichFileItHolds  c538a3d91fb2
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aStoppedSyncSaysWhy  cac2db12b5c1
-#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aTestZoneIsReadFromTheEnvironmentAndOnlyAPlainNameCounts  fe10d7e7cfd6
-#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aTestZoneNeverReachesTheDocumentsContainer  655ff5589f4e
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aTestZoneIsReadFromTheEnvironmentAndOnlyAPlainNameCounts  64a8c1963af8
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aTestZoneNeverReachesTheDocumentsContainer  0378b1c547ca
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::anAccountCheckWithNoAnswerIsAskedAgain  3bf5fdcb104a
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::anInvalidTestZoneNeverFallsBackToCraSync  deaf7c0afa1d
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::anOlderCrasBundleInTheDocumentsContainerIsTakenIntoTheMirror  1a01289d86a1
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitKeepsTheBundleInTheMirrorAndCopiesItForTheIPhoneWhenItCan  0a1fe9b6e424
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitOnlyWhenSignedForTheContainer  a4f46e1401a6
@@ -3551,8 +3552,9 @@
 #1670  Tests/CloudSyncMirrorTests.swift::aRecordsPathAndHashAreEncrypted  c4119a66badf
 #1670  Tests/CloudSyncMirrorTests.swift::twoMacsRoundTrip  b37569a0376c
 #1670  Tests/CloudSyncServiceTests.swift::aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver  f727d99bad9c
-#1670  Tests/CloudSyncServiceTests.swift::aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted  6fe17d245939
+#1670  Tests/CloudSyncServiceTests.swift::aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted  1922377ff294
 #1670  Tests/CloudSyncServiceTests.swift::anAccountCheckThatNeverAnswersGivesUpAndAsksAgain  10689f81404b
+#1670  Tests/CloudSyncServiceTests.swift::anInvalidTestZoneSyncsNothing  2da191b45987
 #1670  Tests/CloudSyncServiceTests.swift::anOlderCraOnTheDocumentsContainerKeepsSyncing  994196d063d6
 #1670  Tests/CloudSyncServiceTests.swift::syncedMeansEveryChangeIsInICloud  7be9ca3f37ef
 #1670  Tests/CloudSyncServiceTests.swift::theDetailsSheetSaysWhatTheRoundsDid  6d534ffbfbf3

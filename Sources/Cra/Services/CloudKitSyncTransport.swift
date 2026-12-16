@@ -33,8 +33,9 @@ final class CloudKitSyncTransport: CloudSyncTransport {
     let zone: CloudSyncZone
     private let zoneID: CKRecordZone.ID
 
-    /// Nil unless `isEnabled`. `zone`: CraSync, or the test zone the environment names.
-    init?(zone: CloudSyncZone = CloudSyncZone.from(environment: ProcessInfo.processInfo.environment)) {
+    /// Nil unless `isEnabled`. `zone`: CraSync, or the test zone the environment names (none for an invalid one: the
+    /// app makes no transport then).
+    init?(zone: CloudSyncZone = .standard) {
         guard Self.isEnabled else { return nil }
         container = CKContainer(identifier: CloudSync.containerID)
         database = container.privateCloudDatabase

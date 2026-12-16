@@ -51,11 +51,13 @@ public enum CloudSyncAvailability: Equatable, Sendable {
     /// iCloud Drive identity (`ubiquityIdentityToken`), which a profile that turns iCloud Drive off takes away (#1670).
     /// With CloudKit the Documents container is never used instead, so two Macs never sync through different stores.
     ///
-    /// `testZone`: this copy names a test zone (CloudSyncZone, `CRA_SYNC_CLOUDKIT_ZONE`). It syncs only through CloudKit:
-    /// without it the switch stays off rather than reach the Documents container a released Cra syncs through.
-    public static func choose(cloudKit: Bool, account: Account, hasDriveIdentity: Bool, testZone: Bool = false) -> CloudSyncAvailability {
+    /// `zone`: what `CRA_SYNC_CLOUDKIT_ZONE` says (CloudSyncZone.Setting). A test zone syncs only through CloudKit, and a
+    /// value that isn't a test zone's name syncs nowhere: the switch stays off with a line that says why, rather than reach
+    /// the zone or the Documents container a released Cra syncs through.
+    public static func choose(cloudKit: Bool, account: Account, hasDriveIdentity: Bool,
+                              zone: CloudSyncZone.Setting = .standard) -> CloudSyncAvailability {
+        if let line = zone.blocks(cloudKit: cloudKit) { return .unavailable(line) }
         guard cloudKit else {
-            if testZone { return .unavailable(CloudSyncZone.withoutCloudKit) }
             return hasDriveIdentity ? .documents : .unavailable(ICloudSyncUnavailable.reason(hasIdentity: false))
         }
         switch account {
@@ -111,8 +113,41 @@ public struct CloudSyncRoute: Equatable, Sendable {
 
 /// The zone a copy of Cra syncs through: `CloudSync.zoneName`, or a test zone named by `CRA_SYNC_CLOUDKIT_ZONE`, so two
 /// test copies on the person's own Mac and Apple ID sync with each other and never touch the zone a released Cra uses.
-/// The subscription is the test zone's own too. Read once, at launch.
+/// The subscription is the test zone's own too. Read once, at launch (`from(environment:)`).
 public struct CloudSyncZone: Equatable, Sendable {
+    /// What `CRA_SYNC_CLOUDKIT_ZONE` says.
+    public enum Setting: Equatable, Sendable {
+        /// Not set: CraSync.
+        case standard
+        /// A test zone.
+        case test(CloudSyncZone)
+        /// Set, but not a name a test zone takes (`CraSync` itself included): this copy doesn't sync at all, rather than
+        /// fall back to CraSync, the zone a released Cra on the same Apple ID uses.
+        case invalid(String)
+
+        /// The zone to sync through; nil when the setting is invalid.
+        public var zone: CloudSyncZone? {
+            switch self {
+            case .standard: return .standard
+            case .test(let zone): return zone
+            case .invalid: return nil
+            }
+        }
+
+        /// `zone=` in `cra://debug?sync=`: the zone's name, or `invalid`.
+        public var readout: String { zone?.name ?? "invalid" }
+
+        /// Why "Sync with iCloud" can't turn on, or nil: an invalid setting never syncs, and a test zone only through
+        /// CloudKit (`cloudKit`), never the Documents container.
+        public func blocks(cloudKit: Bool) -> String? {
+            switch self {
+            case .standard: return nil
+            case .test: return cloudKit ? nil : CloudSyncZone.withoutCloudKit
+            case .invalid(let value): return CloudSyncZone.invalidLine(value)
+            }
+        }
+    }
+
     /// The environment variable that names a test zone.
     public static let environmentKey = "CRA_SYNC_CLOUDKIT_ZONE"
     /// The zone every released Cra syncs through.
@@ -120,13 +155,18 @@ public struct CloudSyncZone: Equatable, Sendable {
     /// The line under the switch when a copy names a test zone but doesn't sync through CloudKit.
     public static let withoutCloudKit = "This copy names a test zone (\(environmentKey)), which syncs only through CloudKit, and CloudKit is off in it."
 
+    /// The line under the switch, and the launch log's, when `CRA_SYNC_CLOUDKIT_ZONE` is set to something that isn't a test
+    /// zone's name.
+    public static func invalidLine(_ value: String) -> String {
+        "\(environmentKey)=\"\(value)\" isn't a test zone's name (1 to 64 of A-Z, a-z, 0-9, _ and -, not CraSync), so this copy doesn't sync."
+    }
+
     public let name: String
 
     private init(name: String) { self.name = name }
 
     /// A test zone, or nil when `value` doesn't name one: 1 to 64 of A-Z, a-z, 0-9, "_" and "-", not starting with "_"
-    /// (CloudKit's own zones do, as `_defaultZone`), and not `CloudSync.zoneName` in any case. Anything else is ignored,
-    /// and the copy uses the standard zone.
+    /// (CloudKit's own zones do, as `_defaultZone`), and not `CloudSync.zoneName` in any case.
     public static func test(_ value: String?) -> CloudSyncZone? {
         guard let value, (1...64).contains(value.utf8.count), !value.hasPrefix("_"),
               value.utf8.allSatisfy({ isNameByte($0) }),
@@ -134,9 +174,11 @@ public struct CloudSyncZone: Equatable, Sendable {
         return CloudSyncZone(name: value)
     }
 
-    /// The zone a copy launched with `environment` uses.
-    public static func from(environment: [String: String]) -> CloudSyncZone {
-        test(environment[environmentKey]) ?? .standard
+    /// What a copy launched with `environment` does: CraSync when the variable isn't set, a test zone when it names one,
+    /// and `invalid` for anything else, which never falls back to CraSync.
+    public static func from(environment: [String: String]) -> Setting {
+        guard let value = environment[environmentKey] else { return .standard }
+        return test(value).map(Setting.test) ?? .invalid(value)
     }
 
     /// Whether this is a test zone: never copied to the Documents container (CloudSyncRoute), and the one zone

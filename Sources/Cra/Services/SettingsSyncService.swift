@@ -171,10 +171,11 @@ final class SettingsSyncService {
         ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] != nil || FileManager.default.ubiquityIdentityToken != nil
     }
 
-    /// Whether this copy was launched with a test zone (CRA_SYNC_CLOUDKIT_ZONE, CloudSyncZone). Without CloudKit such a copy
-    /// can't turn "Sync with iCloud" on: the Documents container is where a released Cra on the same Apple ID syncs.
-    @ObservationIgnored var namesTestZone: () -> Bool = {
-        CloudSyncZone.from(environment: ProcessInfo.processInfo.environment).isTest
+    /// What CRA_SYNC_CLOUDKIT_ZONE says (CloudSyncZone.Setting). A test zone without CloudKit, or a value that isn't a test
+    /// zone's name, can't turn "Sync with iCloud" on: never the Documents container or the zone a released Cra on the same
+    /// Apple ID syncs through.
+    @ObservationIgnored var zoneSetting: () -> CloudSyncZone.Setting = {
+        CloudSyncZone.from(environment: ProcessInfo.processInfo.environment)
     }
 
     /// Whether this build is signed with `aps-environment`, so registering for remote notifications can work.
@@ -395,8 +396,8 @@ extension SettingsSyncService {
             Task { @MainActor [weak self] in await self?.refreshCloudAccount() }
             return
         }
-        // A test copy without CloudKit (CloudSyncAvailability.choose, testZone): never the Documents container.
-        if namesTestZone() { iCloudGone(CloudSyncZone.withoutCloudKit); return }
+        // A test copy without CloudKit, or an invalid test zone: never the Documents container.
+        if let line = zoneSetting().blocks(cloudKit: false) { iCloudGone(line); return }
         guard ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] == nil else { resumeICloud(); return }
         guard FileManager.default.ubiquityIdentityToken != nil else { iCloudGone(); return }
         Task.detached(priority: .utility) {
@@ -475,7 +476,7 @@ extension SettingsSyncService {
             scheduleCloudRound()
             return .downloading
         }
-        if namesTestZone() { return .failed(CloudSyncZone.withoutCloudKit) }
+        if let line = zoneSetting().blocks(cloudKit: false) { return .failed(line) }
         guard let container = iCloudContainer else { return .failed("iCloud is not available on this Mac.") }
         return enable(.iCloud, at: Self.bundleFolder(inContainer: container))
     }
@@ -1410,7 +1411,8 @@ extension SettingsSyncService {
         return "folder=\(folderState.map { "\($0)" } ?? "-") awaiting=\(awaitingDownload) mixedFor=\(since) asking=\(pendingChoice?.device ?? "-") "
             + "lastWritten=\(state.lastWritten?.writtenAt.timeIntervalSince1970 ?? 0) error=\(error ?? "-") "
             + "encodes=\(localEncodes) decodes=\(folderDecodes) easelReads=\(easelReads) writes=\(bundleWrites)"
-            + (cloud == nil ? "" : " zone=\(cloud?.zone.name ?? "-") cloudKit=\(cloudAvailability.map { "\($0)" } ?? "-") round=\(cloudOutcome ?? "-") copiesToDocuments=\(cloudRoute.copiesToDocuments) "
+            + (cloud == nil && zoneSetting() == .standard ? "" : " zone=\(cloudZoneSetting.readout)")
+            + (cloud == nil ? "" : " cloudKit=\(cloudAvailability.map { "\($0)" } ?? "-") round=\(cloudOutcome ?? "-") copiesToDocuments=\(cloudRoute.copiesToDocuments) "
                                 + "progress=\(cloudProgress.map { "\($0)" } ?? "-") \(cloudDetails.readout)")
     }
 
@@ -1902,11 +1904,12 @@ extension SettingsSyncService {
         accountRetry = account.asksAgain ? clock.after(Self.pollInterval) { [weak self] in
             Task { @MainActor [weak self] in await self?.refreshCloudAccount() }
         } : nil
-        let drive = hasDriveIdentity(), testZone = cloud.zone.isTest
-        let availability = CloudSyncAvailability.choose(cloudKit: true, account: account, hasDriveIdentity: drive, testZone: testZone)
+        let drive = hasDriveIdentity(), zone = cloudZoneSetting
+        // An invalid test zone: the switch stays off, so no round runs and nothing reaches CloudKit.
+        let availability = CloudSyncAvailability.choose(cloudKit: true, account: account, hasDriveIdentity: drive, zone: zone)
         cloudAvailability = availability
         // A test zone never copies to or takes from the Documents container, whatever iCloud Drive is.
-        cloudRoute = CloudSyncRoute.choose(availability, hasDriveIdentity: drive, testZone: testZone)
+        cloudRoute = CloudSyncRoute.choose(availability, hasDriveIdentity: drive, testZone: zone.zone?.isTest == true)
         iCloudAvailable = availability == .cloudKit
         if cloudRoute.copiesToDocuments, iCloudContainer == nil {
             if let dir = ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] {
@@ -1991,10 +1994,19 @@ extension SettingsSyncService {
         scheduleCloudRound()
     }
 
+    /// The zone this copy syncs through: the transport's, unless CRA_SYNC_CLOUDKIT_ZONE is invalid (then none).
+    private var cloudZoneSetting: CloudSyncZone.Setting {
+        let setting = zoneSetting()
+        if case .invalid = setting { return setting }
+        guard let zone = cloud?.zone else { return setting }
+        return zone.isTest ? .test(zone) : .standard
+    }
+
     /// `cra://debug?sync=deleteTestZone`: a test copy (CRA_SYNC_CLOUDKIT_ZONE) is done, and its zone goes from iCloud and
     /// from cloud-sync.json. Never CraSync. With "Sync with iCloud" still on, the next round makes the zone again: turn it
     /// off first. Returns the line the debug URL logs.
     func deleteTestZone() async -> String {
+        if case .invalid = zoneSetting() { return "refused: zone=invalid" }
         guard let cloud else { return "refused: no CloudKit in this copy" }
         let zone = cloud.zone
         guard zone.isTest else { return "refused: zone=\(zone.name) is not a test zone" }

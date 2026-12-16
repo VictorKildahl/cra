@@ -23,6 +23,7 @@ enum CloudSyncServiceTests {
         await syncedMeansEveryChangeIsInICloud(data)
         await theDetailsSheetSaysWhatTheRoundsDid(data)
         await aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted(data)
+        await anInvalidTestZoneSyncsNothing(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -320,12 +321,60 @@ enum CloudSyncServiceTests {
         _ = lostStore.createSpace(title: "Lost Space", emoji: "❓")
         let lost = SettingsSyncService(store: lostStore, clock: lostClock, device: "No CloudKit", deviceID: "nocloudkit",
                                        easels: data.appendingPathComponent("No CloudKit/Easels", isDirectory: true))
-        lost.namesTestZone = { true }
+        lost.zoneSetting = { .test(zone) }
         expect(lost.enableICloud() == .failed(CloudSyncZone.withoutCloudKit) && lost.location == nil,
                "a test copy without CloudKit can't turn Sync with iCloud on")
         lostClock.advance(by: SettingsSync.writeSoonDelay + 1)
         expect((try? Data(contentsOf: manifestURL)) == realManifest && (try? Data(contentsOf: sidebarURL)) == realSidebar,
                "and wrote nothing into the Documents container")
+    }
+
+    // promise: #1670
+    /// A CRA_SYNC_CLOUDKIT_ZONE that isn't a test zone's name ("CraSync Test") must not fall back to CraSync, the zone
+    /// Victor's released Cra syncs through, nor to the Documents container: such a copy can't turn "Sync with iCloud" on,
+    /// sends nothing to CloudKit and writes nothing into the Documents folder, and its readout says `zone=invalid`.
+    private static func anInvalidTestZoneSyncsNothing(_ data: URL) async {
+        let start = Date(timeIntervalSince1970: 1_800_600_000)
+        let container = data.appendingPathComponent("container-invalid-zone", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents", isDirectory: true)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let invalid = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: "CraSync Test"])
+        let line = CloudSyncZone.invalidLine("CraSync Test")
+
+        // With CloudKit, iCloud Drive on, the account there: the switch stays off.
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = Mac("Typo", server: server, data: data, drive: true, push: true, clock: ManualScheduler(now: start))
+        a.sync.zoneSetting = { invalid }
+        _ = a.store.createSpace(title: "Typo Space", emoji: "⌨️")
+        await a.sync.refreshCloudAccount()
+        expect(a.sync.cloudAvailability == .unavailable(line) && !a.sync.iCloudAvailable, "an invalid test zone can't turn sync on: \(line)")
+        expect(a.sync.readout().contains(" zone=invalid "), "the readout says zone=invalid")
+        expect(a.sync.enableICloud() == .failed(line) && a.sync.location == nil, "turning it on fails with the line")
+        a.sync.remoteNotification()
+        a.sync.scheduleCloudRound()
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(server.requests == 0 && server.paths.isEmpty && server.subscriptions == 0 && server.saves == 0,
+               "nothing was sent to CloudKit, CraSync or any other zone")
+        expect(await a.sync.deleteTestZone() == "refused: zone=invalid", "and no zone is deleted")
+        expect(!FileManager.default.fileExists(atPath: documents.path), "nothing was written into the Documents folder")
+        a.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+
+        // Without CloudKit: not the Documents container either.
+        let clock = ManualScheduler(now: start)
+        let store = SidebarStore(clock: clock)
+        _ = store.createSpace(title: "Typo Documents Space", emoji: "📄")
+        let b = SettingsSyncService(store: store, clock: clock, device: "Typo Documents", deviceID: "typodocuments",
+                                    easels: data.appendingPathComponent("Typo Documents/Easels", isDirectory: true))
+        b.zoneSetting = { invalid }
+        expect(b.enableICloud() == .failed(line) && b.location == nil, "without CloudKit it can't turn on either")
+        expect(b.readout().contains(" zone=invalid"), "and its readout says zone=invalid")
+        clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(!FileManager.default.fileExists(atPath: documents.path), "nothing was written into the Documents folder")
     }
 
     // promise: #1670

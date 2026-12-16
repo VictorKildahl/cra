@@ -103,19 +103,41 @@ struct CloudSyncTests {
     /// CraSync itself, so a typo can't make a test copy delete or write the real zone as a "test" one.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
     func aTestZoneIsReadFromTheEnvironmentAndOnlyAPlainNameCounts() {
-        let test = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: "CraSyncTest"])
+        let test = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: "CraSyncTest"]).zone!
         #expect(test.name == "CraSyncTest" && test.isTest)
         #expect(test.subscriptionID == "cra-sync-changes-CraSyncTest", "the test zone's subscription is its own")
         #expect(CloudSyncZone.from(environment: [:]) == .standard)
+        #expect(CloudSyncZone.Setting.standard.zone == .standard && CloudSyncZone.Setting.standard.readout == "CraSync")
         #expect(CloudSyncZone.standard.name == CloudSync.zoneName && !CloudSyncZone.standard.isTest)
         #expect(CloudSyncZone.standard.subscriptionID == CloudSync.subscriptionID)
         #expect(CloudSyncZone.test("a-b_C9")?.name == "a-b_C9")
         #expect(CloudSyncZone.test(String(repeating: "z", count: 64)) != nil)
         for ignored in ["", "CraSync", "crasync", "CRASYNC", "Cra Sync", "Cra/Sync", "_defaultZone", "Crå", "zone.test",
                         String(repeating: "z", count: 65), "CraSyncTest\n"] {
-            #expect(CloudSyncZone.test(ignored) == nil, "\(ignored) is ignored")
-            #expect(CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: ignored]) == .standard)
+            #expect(CloudSyncZone.test(ignored) == nil, "\(ignored) is no test zone")
         }
+    }
+
+    /// GitHub #1670: a CRA_SYNC_CLOUDKIT_ZONE that isn't a test zone's name ("CraSync Test", CraSync itself in any case)
+    /// doesn't fall back to CraSync, the zone Victor's released Cra syncs through: that copy doesn't sync at all. The
+    /// switch's line says why, the readout says `zone=invalid`, and there is no zone to sync through.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func anInvalidTestZoneNeverFallsBackToCraSync() {
+        for value in ["", "CraSync", "crasync", "CRASYNC", "CraSync Test", "Cra/Sync", "_defaultZone", "Crå", "zone.test",
+                      String(repeating: "z", count: 65), "CraSyncTest\n"] {
+            let setting = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: value])
+            #expect(setting == .invalid(value), "\(value) is invalid, not CraSync")
+            #expect(setting.zone == nil && setting.readout == "invalid")
+            for cloudKit in [true, false] {
+                #expect(setting.blocks(cloudKit: cloudKit) == CloudSyncZone.invalidLine(value))
+                for drive in [true, false] {
+                    #expect(CloudSyncAvailability.choose(cloudKit: cloudKit, account: .available, hasDriveIdentity: drive, zone: setting)
+                            == .unavailable(CloudSyncZone.invalidLine(value)), "sync can't turn on, through CloudKit or the Documents container")
+                }
+            }
+        }
+        #expect(CloudSyncZone.invalidLine("CraSync Test").contains("CRA_SYNC_CLOUDKIT_ZONE=\"CraSync Test\""), "the line names what was set")
+        #expect(CloudSyncZone.Setting.standard.blocks(cloudKit: false) == nil && CloudSyncZone.Setting.standard.blocks(cloudKit: true) == nil)
     }
 
     /// GitHub #1670: a copy on a test zone never copies its bundle to, or takes one from, the iCloud Documents container,
@@ -126,8 +148,9 @@ struct CloudSyncTests {
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: false, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true, testZone: true).phonePinsFolders == [.mirror])
-        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .available, hasDriveIdentity: true, testZone: true) == .cloudKit)
-        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true, testZone: true)
+        let test = CloudSyncZone.Setting.test(CloudSyncZone.test("CraSyncTest")!)
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .available, hasDriveIdentity: true, zone: test) == .cloudKit)
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true, zone: test)
                 == .unavailable(CloudSyncZone.withoutCloudKit))
         #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true) == .documents)
     }

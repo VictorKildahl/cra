@@ -164,7 +164,7 @@ content.
   **Copy Report** copies those lines as plain text (no file's contents, no path on the Mac). **Fetch Everything Again**
   drops the change token and the record index (`CloudSyncState.refetch`, keeping `synced`), so the next round reads the
   whole zone again: for a download that never became whole.
-- **`cra://debug?sync=`** adds `zone=` (the zone this copy uses, CraSync or a test zone), `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
+- **`cra://debug?sync=`** adds `zone=` (the zone this copy uses: CraSync, a test zone, or `invalid`; also without CloudKit when `CRA_SYNC_CLOUDKIT_ZONE` is set), `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
   `progress=`, and the Details fields as one word each (`lastAttempt= lastSuccess=` in seconds since 1970, `lastRound=
   sent= received= waiting= lastError= account= push=`).
 
@@ -196,9 +196,11 @@ Two copies of Cra on Victor's own Mac and Apple ID can sync with each other thro
 sync, which his released Cra keeps in the zone `CraSync` and the Documents container.
 
 - **`CRA_SYNC_CLOUDKIT_ZONE=<name>`** (`CloudSyncZone`, CraCore) names another zone, with its own subscription
-  (`cra-sync-changes-<name>`). Only 1 to 64 of `A-Z a-z 0-9 _ -`, not starting with `_`, and never `CraSync` in any case:
-  anything else is ignored and the copy uses `CraSync` (the launch log says `ignored`), so check `zone=` before turning
-  sync on.
+  (`cra-sync-changes-<name>`). Only 1 to 64 of `A-Z a-z 0-9 _ -`, not starting with `_`, and never `CraSync` in any case.
+  Anything else (`CraSync Test`, `CraSync`, an empty value) is **invalid**, never a fall back to `CraSync`: that copy
+  makes no CloudKit transport, "Sync with iCloud" can't turn on (`CloudSyncZone.invalidLine` says why, under the switch
+  and in the launch log's `sync: zone=invalid` line), and `cra://debug?sync=` says `zone=invalid`
+  (`CloudSyncZone.Setting`, CraCore).
 - **A test zone never touches the Documents container.** With it, `copiesToDocuments` is false whatever iCloud Drive is
   (`CloudSyncRoute.choose(_:hasDriveIdentity:testZone:)`): nothing is copied there and nothing is taken from there, so a
   test bundle never reaches the folder the released Cra syncs from. A copy that names a test zone but has CloudKit off
@@ -207,7 +209,7 @@ sync, which his released Cra keeps in the zone `CraSync` and the Documents conta
 - **`cra://debug?sync=deleteTestZone`** deletes the test zone and its subscription through the transport
   (`CloudSyncTransport.deleteZone()`) and forgets it in `cloud-sync.json` (`CloudSyncState.forgetDeletedTestZone`). It
   logs `sync deleteTestZone: deleted zone=<name> syncOn=<bool>`, or `refused: zone=CraSync is not a test zone` on a copy
-  without the switch: it never deletes `CraSync`.
+  without the switch (`refused: zone=invalid` with an invalid one): it never deletes `CraSync`.
 
 Steps:
 
