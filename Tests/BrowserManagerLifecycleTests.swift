@@ -372,6 +372,7 @@ enum BrowserManagerLifecycleTests {
         themeDataCase()
         adoptedStyleCase()
         pageStyleRefreshCase()
+        await canvasFallbackAfterBoostOffCase()
         keptLightCase()
         keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
@@ -2042,6 +2043,40 @@ enum BrowserManagerLifecycleTests {
         manager.reapplyBoosts(host: "hide.test")
         expect(rt.browser.isolatedParams.contains { $0.contains("__craBoost") && $0.contains("invert(1)") }, "its site's boost goes on the page")
         expect(rt.browser.isolatedParams.contains { $0.contains("__craBoostCanvas") }, "and a filter asks whether the page needs the Canvas background")
+    }
+
+    // promise: #1741
+    /// A filtered boost switched off while its Canvas probe waits for the page to load: the probe's "yes" is kept
+    /// for the page, but no Canvas background goes on a page that no longer has the boost. The boost back on uses
+    /// the kept answer without asking again.
+    @MainActor
+    private static func canvasFallbackAfterBoostOffCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { BrowserManager.boostFor = nil; manager.closeAll() }
+        let rt = manager.ensureRuntime(for: store.createTab(url: "https://canvas.test/a").id)!
+        rt.browser.navigate(to: "https://canvas.test/a")
+        manager.browser(rt.browser, didChangeCommittedLoad: true)
+        let filtered: (String, Bool) -> (css: String, js: String, tint: String?)? = { url, _ in
+            url.contains("canvas.test") ? (css: "html { filter: invert(1) }", js: "", tint: nil) : nil
+        }
+        let isProbe = { (params: String) in params.contains("__craBoostCanvas") && params.contains("awaitPromise") }
+        let probes = { rt.browser.isolatedParams.filter(isProbe).count }
+        let canvas = { rt.browser.isolatedParams.filter { $0.contains("background-color: Canvas") }.count }
+        BrowserManager.boostFor = filtered
+        manager.reapplyBoosts(host: "canvas.test")
+        guard let probe = rt.browser.replies.lastIndex(where: { $0.method == isolatedProbe && isProbe($0.params) }) else {
+            return expect(false, "a filtered boost asks whether the page needs the Canvas background")
+        }
+        let answer = rt.browser.replies.remove(at: probe).completion
+        BrowserManager.boostFor = nil
+        manager.reapplyBoosts(host: "canvas.test")
+        answer(#"{"result":{"value":"yes"}}"#, nil)
+        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+        expect(canvas() == 0, "the probe answered after the boost went off adds no Canvas background")
+        BrowserManager.boostFor = filtered
+        manager.reapplyBoosts(host: "canvas.test")
+        expect(canvas() == 1 && probes() == 1, "the boost back on gets the Canvas background from the kept answer, without a second probe")
     }
 
     // promise: #1739

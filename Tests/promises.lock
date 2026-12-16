@@ -3669,6 +3669,7 @@
 #1740  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theScriptRunsOnItsSite  344000da6520
 #1740  Packages/CraCore/Tests/CraCoreTests/BoostTests.swift::theScriptStaysOffAnotherSite  4c331af05b48
 #1740  Tests/Scenarios/boost-script-next-site.scenario  1d543876b333
+#1741  Tests/BrowserManagerLifecycleTests.swift::canvasFallbackAfterBoostOffCase  72a3feaf2e2d
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::itScales  64c251e11dcb
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theGlyphIsASixteenPointSquare  98e67e1f7a43
 #1742  Packages/CraCore/Tests/CraCoreTests/SiteControlsGlyphTests.swift::theOutlineIsASquircle  f3348332e426

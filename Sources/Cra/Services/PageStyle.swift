@@ -37,6 +37,8 @@ final class PageStyle {
     private var canvasNeedsFallback: Bool?
     /// Whether the fallback stylesheet is currently on this page.
     private var canvasFallbackOn = false
+    /// Whether the page's boost still has a filter: a probe answered after it went off adds nothing (#1741).
+    private var canvasWanted = false
     /// Counts the page's documents, so a probe answered after the next page committed is dropped.
     private var document = 0
     /// The stylesheet last adopted for this page's Boost, so live edits with unchanged CSS don't repaint.
@@ -50,6 +52,7 @@ final class PageStyle {
         canvasNeedsFallback = nil
         document += 1
         canvasFallbackOn = false
+        canvasWanted = false
         boostCSS = ""
         hasProceduralHiding = false
         keptLight = false
@@ -164,6 +167,7 @@ final class PageStyle {
     /// and is left alone (#846).
     private func applyCanvasFallback(_ needed: Bool, in browser: CraBrowser) {
         guard !(browser is NativePage), PageEngines.engine(of: browser) == .chromium else { return }
+        canvasWanted = needed
         guard needed else {
             if canvasFallbackOn {
                 Self.adopt("", as: "__craBoostCanvas", in: browser)
@@ -198,7 +202,8 @@ final class PageStyle {
                       let answer = BrowserManager.stringResult(result) else { return }
                 let needs = answer == "yes"
                 self.canvasNeedsFallback = needs
-                if needs {
+                // The answer is kept for the page, but the boost may have gone off or lost its filter meanwhile (#1741).
+                if needs, self.canvasWanted, !self.canvasFallbackOn {
                     Self.adopt("html { background-color: Canvas !important; }", as: "__craBoostCanvas", in: browser)
                     self.canvasFallbackOn = true
                 }
