@@ -740,6 +740,8 @@ final class SidebarTopBarView: NSView {
     private let actions: SidebarActions
     private var colors = SidebarColors()
     private var compact = false
+    /// ← → ↻ in the title row: the toolbar hidden and no split, whose panes have them in their bars (#1796).
+    private var navRow = false
     /// Toolbar hidden and the sidebar under 214 pt: ← → ••• with no toggle (#287).
     private var narrow = false
     /// The sidebar is under 212 pt, whatever the header carries.
@@ -956,6 +958,8 @@ final class SidebarTopBarView: NSView {
         // Arc's developer title row, ← → ↻⌄, whether or not the toolbar is shown (#1544): the ⌄ is how a Developer
         // Mode site's refresh menu opens.
         devNav = tab?.tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false
+        let splitShown = tab.map { store.paneTabIDs(for: $0.id).count > 1 } ?? false
+        navRow = SidebarHeaderLayout.titleRowButtons(toolbarShown: !compact, splitShown: splitShown, developerMode: devNav) == .navigation
         let active = ui.appActive
         // A Peek in front takes the address row while the address is in the sidebar, as in Arc (#648).
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
@@ -977,7 +981,7 @@ final class SidebarTopBarView: NSView {
         // a Developer Mode page) the toggle goes and ← → ••• take its place, Reload and Toggle
         // Sidebar under the •••; with only the toggle, the toggle shrinks to 28 pt.
         narrowWidth = SidebarHeaderLayout.isNarrow(width: Double(bounds.width))
-        narrow = (compact || devNav) && narrowWidth
+        narrow = (navRow || devNav) && narrowWidth
         if !narrow, let p = morePanel {
             morePanel = nil
             p.onClose = nil
@@ -1001,7 +1005,7 @@ final class SidebarTopBarView: NSView {
             shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
-        } else if compact {
+        } else if navRow {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
@@ -1092,7 +1096,7 @@ final class SidebarTopBarView: NSView {
         // With no traffic lights in fullscreen, the toggle occupies their spot.
         let afterLights: CGFloat = fullscreen ? 13 : 79
         // Leave 2 pt before the navigation buttons when they are also in the header.
-        let x = (compact || devNav) && !narrow
+        let x = (navRow || devNav) && !narrow
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
@@ -1123,7 +1127,7 @@ final class SidebarTopBarView: NSView {
         }
         if compact {
             // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
-            if !narrow, !devNav {
+            if navRow, !narrow {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                     b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
                     b.glyphDrop = 0

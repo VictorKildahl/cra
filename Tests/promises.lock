@@ -3774,6 +3774,8 @@
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
 #1789  Tests/Scenarios/reopen-brings-window-forward.scenario  5776d9df5927
+#1796  Packages/CraCore/Tests/CraCoreTests/SidebarHeaderLayoutTests.swift::aSplitLeavesTheTitleRowToTheToggle  948e35a83bc7
+#1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
 #1800  Tests/Scenarios/drop-text-search.scenario  32a2cf64dbab
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
