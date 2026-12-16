@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Geometry of Arc 1.172.2's Settings window, measured on 11 and 12 Nov 2026 from its window captures and
@@ -595,6 +596,36 @@ extension View {
     /// Records the row for `SettingsRowLayout`: where it starts on the page and whether it has a picture.
     func settingsRowLayout(_ title: String?, pictured: Bool) -> some View {
         modifier(SettingsRowLayoutProbe(title: title, pictured: pictured))
+    }
+}
+
+/// How many lines each probed label takes, for `cra://debug?settingsLabels`: a short name squeezed onto two lines by
+/// the control beside it (Tab size's "Corners" came out as "Corner" over "s").
+@MainActor
+enum SettingsLabelLines {
+    private(set) static var lines: [String: Int] = [:]
+    static func set(_ name: String, _ count: Int) { lines[name] = count }
+    static func remove(_ name: String) { lines[name] = nil }
+}
+
+private struct SettingsLabelLinesProbe: ViewModifier {
+    let name: String
+    let fontSize: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                let line = NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: fontSize))
+                SettingsLabelLines.set(name, max(1, Int((height / line).rounded())))
+            }
+            .onDisappear { SettingsLabelLines.remove(name) }
+    }
+}
+
+extension View {
+    /// Records how many lines this label takes, set in the system font at `fontSize`, for `SettingsLabelLines`.
+    func settingsLabelLines(_ name: String, fontSize: CGFloat) -> some View {
+        modifier(SettingsLabelLinesProbe(name: name, fontSize: fontSize))
     }
 }
 
