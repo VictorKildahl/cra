@@ -3749,6 +3749,16 @@
 #1744  iOS/CraUITests/BrowserTests.swift::testTheMenusTypeIsArcSearchs  73a17c882b88
 #1746  Packages/CraCore/Tests/CraCoreTests/AppIconBundleTests.swift::notificationsShowCrasOwnIcon  859d6b580bc3
 #1746  Tests/Scenarios/app-icon-signature.scenario  aafcd593a237
+#1747  Packages/CraCore/Tests/CraCoreTests/DownloadBinTests.swift::theBadgeGoesWithNoCheck  f0adac7cd158
+#1747  Packages/CraCore/Tests/CraCoreTests/DownloadRowTests.swift::aCancelledRowNamesItsSiteAsArcs  60119da81d79
+#1747  Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::aRunningRowShowsArcsBadgeAndCancelCross  0103449735eb
+#1747  Packages/CraCore/Tests/CraCoreTests/DownloadsTrayHoverTests.swift::theListIsArcsFourAtTheListAreasBottomOverTheCardsAndBanner  a06e1f5e9250
+#1747  Packages/CraCore/Tests/CraCoreTests/SidebarJumpButtonTests.swift::theJumpButtonIsArcsDisc  cb9b4ba2463b
+#1747  Tests/Scenarios/download-badge-no-check.scenario  6c0cdde14124
+#1747  Tests/Scenarios/download-cancelled-site.scenario  068b12722a88
+#1747  Tests/Scenarios/downloads-tray-covers-banner.scenario  5667738f1e73
+#1747  Tests/Scenarios/downloads-tray-running-row.scenario  20664efc7ad3
+#1747  Tests/Scenarios/sidebar-jump-button-arc.scenario  12513f4b2c50
 #1751  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288
 #1751  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1752  Tests/Scenarios/tab-container-split-little.scenario  4e55a1052288

@@ -52,6 +52,8 @@ public enum DownloadList {
         public var moved: Date
         /// From an incognito window: listed only in incognito windows (#899).
         public var incognito = false
+        /// The host of the download's address: a cancelled row names its site, as Arc's does (#1747).
+        public var host: String?
 
         public init(id: UInt32, name: String, path: String, started: Date, received: Int64, total: Int64, percent: Int, updated: Date) {
             self.id = id

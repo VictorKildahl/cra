@@ -177,12 +177,22 @@ extension AppDelegate {
             CraLog.note("downloads list \(label): \(rows.joined(separator: " | "))")
             return true
         }
+        // downloadBadge=<label> (#1747): the Library button's badge through a download that runs and finishes with a file,
+        // and whether it marks the finish with a check (Arc's doesn't).
+        if let label = dict["downloadBadge"] {
+            CraLog.note("download badge \(label): \((main.sidebarUI.libraryAnchor as? LibraryButtonView)?.debugFinishBadge() ?? "no button")")
+            return true
+        }
         if let label = dict["downloadsTray"] {
             let trayView = main.sidebarUI.downloadsTray as? DownloadsTrayView
             let tray = trayView?.hoverReadout ?? "none"
             // &row=hover|press|release|leave (#896): the first row after that pointer event, and its fill.
             let row = dict["row"].map { " " + (trayView?.debugFirstRow($0) ?? "row=none") } ?? ""
-            CraLog.note("downloads tray \(label): open=\(main.sidebarUI.downloadsListOpen) \(tray)\(row)")
+                + (dict["running"].map { " " + (trayView?.debugLiveRow($0) ?? "live row=none") } ?? "")
+                + (dict["drag"].map { " " + (trayView?.debugDragImage(to: $0) ?? "drag=none") } ?? "")
+            // &cover=1 (#1747): where the list ends, and whether the player and the banner show under it.
+            let cover = dict["cover"] == "1" ? "; " + ((main.shell.sidebarHost as? SidebarView)?.debugTrayCover ?? "no sidebar") : ""
+            CraLog.note("downloads tray \(label): open=\(main.sidebarUI.downloadsListOpen) \(tray)\(row)\(cover)")
             return true
         }
         if let label = dict["downloadState"] {
@@ -196,14 +206,16 @@ extension AppDelegate {
                 }
                 return true
             }
-            let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date()) }
+            let rows = DownloadHistory.shared.live.map { DownloadRow.subtitle($0.row, now: Date(), host: $0.host) }
+            // &hosts=1 (#1747): where each listed download came from, as the bridge reported its address.
+            let hosts = DownloadHistory.shared.live.map { $0.host ?? "none" }
             let progress = DownloadHistory.shared.progress().map { String(format: "%.3f", $0) } ?? "none"
             // finished: downloads reported finished in this launch, across windows (an old one from the
             // profile's history must not be one).
             let finished = mainWindows.reduce(0) { $0 + $1.finishedDownloadCount }
             // bin: the file over the Library button, and what its edge takes (#491).
             let bin = (main.sidebarUI.libraryAnchor as? LibraryButtonView)?.binReadout ?? "none"
-            CraLog.note("download state \(label): running=\(DownloadHistory.shared.hasRunningDownloads) progress=\(progress) rows=\(rows) bin=\(bin) finished=\(finished)")
+            CraLog.note("download state \(label): running=\(DownloadHistory.shared.hasRunningDownloads) progress=\(progress) rows=\(rows) bin=\(bin) finished=\(finished)\(dict["hosts"] == "1" ? " hosts=\(hosts)" : "")")
             return true
         }
         // What the guards a running download holds would do now: ⌘Q's question, the automatic update
@@ -564,6 +576,14 @@ extension AppDelegate {
             return true
         }
         if dict["jumpPill"] != nil { SpaceListView.jumpToSelected(for: main.sidebarUI, space: store.focusedSpaceID); return true }
+        // jumpButton=<label>[&jumpHover=1][&jumpPress=1][&jumpClick=1] (#1747): Arc's disc back to the open tab, its scale
+        // and tip. (A bare hover= is DebugURL2's own command.)
+        if let label = dict["jumpButton"] {
+            let r = SpaceListView.debugJumpButton(for: main.sidebarUI, space: store.focusedSpaceID, hover: dict["jumpHover"] == "1",
+                                                  press: dict["jumpPress"] == "1", click: dict["jumpClick"] == "1")
+            CraLog.note("jump button \(label): \(r)")
+            return true
+        }
         // The open folder preview: the pointer resting on a row, the list scrolled under it, and
         // "Cra folderPreview <label>: lit=<rows> top=<pt>", the rows with the pointer's highlight and how far
         // the list is scrolled (#544).

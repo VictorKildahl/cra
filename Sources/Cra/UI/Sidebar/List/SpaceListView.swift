@@ -208,6 +208,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         weak var over: SpaceListView?
     }
     private let jumpPill = SidebarJumpPill()
+    /// The jump button's click is scrolling the open tab in (#1747).
+    private var jumpScrolling = false
     private var syncQueued = false
     private var synced = false
     private var laidOutWidth: CGFloat = -1
@@ -1597,7 +1599,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         refreshHover()
     }
 
-    // MARK: Jump to the open tab (Dia)
+    // MARK: Jump to the open tab (Arc's disc, #1747)
 
     /// The selected tab's row (a split row when the tab is in one) and the item IDs whose
     /// favicons stand for it. A tab in a closed folder has no row: the folder stands in for it.
@@ -1616,24 +1618,22 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
-    /// Dia's TabOverflowGeometryTracker: the pill shows while the selected row is wholly
-    /// past an edge of the visible list, at that edge.
+    /// The button shows while the selected row is wholly past an edge of the visible list, at that edge, and not
+    /// while its own click scrolls the tab in (Arc's disc goes at once).
     private func updateJumpPill(animated: Bool) {
         let visible = scrollView.contentView.bounds
         var edge: SidebarJumpPill.Edge?
         var tabs: [UUID] = []
-        if let (row, ids) = selectedRow(), visible.height > 0 {
+        if !jumpScrolling, let (row, ids) = selectedRow(), visible.height > 0 {
             let f = placed(row)
             if f.maxY <= visible.minY { edge = .top } else if f.minY >= visible.maxY { edge = .bottom }
             tabs = ids
         }
-        let icons = tabs.map { id -> (image: NSImage?, flip: Bool, key: String?) in
-            let key = store.item(id)?.tab?.iconKey
-            return (favicons.image(forKey: key), favicons.glyphIsDark(forKey: key) == true, key)
-        }
-        jumpPill.show(edge: edge, icons: icons, animated: animated && window != nil)
+        // Its tip is the open tab's title (a split's first tab's).
+        let title = tabs.first.flatMap { store.item($0).map(\.displayTitle) }
+        jumpPill.show(edge: edge, title: title, animated: animated && window != nil)
         guard let edge else { return }
-        let size = SidebarJumpPill.size(icons: min(3, icons.count))
+        let size = SidebarJumpPill.size
         let y = edge == .top ? SidebarJumpPill.inset : bounds.height - SidebarJumpPill.inset - size.height
         let frame = NSRect(x: ((bounds.width - size.width) / 2).rounded(), y: y, width: size.width, height: size.height)
         if jumpPill.frame != frame { jumpPill.frame = frame }
@@ -1678,6 +1678,17 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     static func jumpToSelected(for ui: SidebarUIState, space: UUID) {
         for l in all.allObjects where l.ui === ui && l.spaceID == space { l.scrollToSelected() }
+    }
+
+    /// Scenarios (cra://debug?jumpButton=…, #1747): the jump button under the pointer's states, or clicked.
+    static func debugJumpButton(for ui: SidebarUIState, space: UUID, hover: Bool, press: Bool, click: Bool) -> String {
+        guard let l = all.allObjects.first(where: { $0.ui === ui && $0.spaceID == space }) else { return "no list" }
+        if click {
+            guard !l.jumpPill.isHidden else { return "nothing to click" }
+            l.jumpPill.click()
+            return "clicked " + l.jumpPill.debugReadout(hover: false, press: false)
+        }
+        return l.jumpPill.debugReadout(hover: hover, press: press)
     }
 
     /// Scenarios (cra://debug?rowPoint=<id>, #743): where a real pointer goes to rest on the middle of the
@@ -2189,20 +2200,28 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// Scrolls the selected tab to the middle of the list (as far as the list allows).
     private func scrollToSelected() {
         guard let (row, _) = selectedRow() else { return }
-        scrollTo(row)
+        // Arc's jump scrolls in 0.2 s (#1747), with the button gone until the scroll ends.
+        jumpScrolling = true
+        scrollTo(row, duration: SidebarJumpButton.scrollDuration) { [weak self] in
+            self?.jumpScrolling = false
+            self?.updateJumpPill(animated: true)
+        }
     }
 
-    private func scrollTo(_ row: Row) {
+    private func scrollTo(_ row: Row, duration: TimeInterval = 0.45, done: (() -> Void)? = nil) {
         let clip = scrollView.contentView
         let visible = clip.bounds
         let f = placed(row)
         let y = min(max(0, f.midY - visible.height / 2), max(0, document.frame.height - visible.height))
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.45
+            ctx.duration = duration
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
             clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
         } completionHandler: { [weak self] in
-            MainActor.assumeIsolated { self?.scrollView.reflectScrolledClipView(clip) }
+            MainActor.assumeIsolated {
+                self?.scrollView.reflectScrolledClipView(clip)
+                done?()
+            }
         }
     }
 
