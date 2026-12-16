@@ -1,7 +1,7 @@
 import CraCore
 import Testing
 
-/// The link preview says what a click with the held keys does where the link is: a tab, a pinned tab whose links peek, a
+/// The link preview says what a click with the held keys does where the link is: a tab, a tab whose links peek, a
 /// Peek or a Little Window (#1771). A Peek and a Little Window showed no preview, and the words were a tab's everywhere.
 struct LinkPreviewSurfaceTests {
     static let shift = KeyChord.Modifiers.shift.rawValue
@@ -41,14 +41,15 @@ struct LinkPreviewSurfaceTests {
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
-    /// A pinned tab whose links peek: a new tab asked for in front is a Peek there (PeekTrigger.popUpPeeks), so ⇧⌘ and
-    /// ⌥⇧⌘ say "in Peek", where they said "in a new tab and focus it".
+    /// A tab whose links peek (a pinned tab or a favorite, or every tab with "Peek in every tab"): a new tab asked for in
+    /// front is a Peek there (PeekTrigger.popUpPeeks), so ⇧⌘ and ⌥⇧⌘ say "in Peek", where they said "in a new tab and
+    /// focus it".
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
-    func aPinnedTabSaysPeekForATabInFront() {
-        Self.expectTable(.pinnedTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
-                                 "⇧⌘": "in Peek", "⌥⌘": "in Split View", "⌥⇧⌘": "in Peek"])
-        Self.expectTable(.pinnedTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
-                                 "⇧⌘": "in Peek", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Peek"],
+    func aTabWhoseLinksPeekSaysPeekForATabInFront() {
+        Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in Peek",
+                                  "⇧⌘": "in Peek", "⌥⌘": "in Split View", "⌥⇧⌘": "in Peek"])
+        Self.expectTable(.peekingTab, ["⇧": "in Peek", "⌥": "in Split View", "⌘": "in a new tab", "⌥⇧": "in a new tab",
+                                  "⇧⌘": "in Peek", "⌥⌘": "in a Little Window", "⌥⇧⌘": "in Peek"],
                     littleWindowSwitch: true, groupSwitch: true)
     }
 
@@ -71,23 +72,23 @@ struct LinkPreviewSurfaceTests {
 
     /// A mail or script link opens in none of them, on any surface.
     @Test func noSurfaceNamesAClickOnALinkThatIsNotAWebAddress() {
-        for surface in [LinkPreview.Surface.tab, .pinnedTab, .peek, .littleWindow] {
+        for surface in [LinkPreview.Surface.tab, .peekingTab, .peek, .littleWindow] {
             #expect(LinkPreview.click("mailto:someone@example.com", modifiers: Self.command, surface: surface, peekOnShiftClick: true) == nil)
             #expect(LinkPreview.text("javascript:void(0)", modifiers: Self.shift | Self.command, surface: surface,
                                      peekOnShiftClick: true).string == "javascript:void(0)")
         }
     }
 
-    /// A tab is `.pinnedTab` where Settings ▸ Links peeks its links to other sites and Chromium makes its new tabs.
+    /// A tab is `.peekingTab` where Settings ▸ Links peeks its links to other sites and Chromium makes its new tabs.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
     func aTabPeeksItsNewTabsWhereItsLinksPeek() {
         var s = AppSettings()
-        #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .pinnedTab)
+        #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .peekingTab)
         #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .tab)
         // A WebKit page opens a tab in front itself (WebKitBrowser's ⌘ branch).
         #expect(LinkPreview.surface(pinned: true, webKit: true, settings: s) == .tab)
         s.peekInEveryTab = true
-        #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .pinnedTab)
+        #expect(LinkPreview.surface(pinned: false, webKit: false, settings: s) == .peekingTab)
         s.peekLinksToOtherSites = false
         #expect(LinkPreview.surface(pinned: true, webKit: false, settings: s) == .tab)
     }

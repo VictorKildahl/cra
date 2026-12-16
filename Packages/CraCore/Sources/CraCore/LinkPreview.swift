@@ -15,18 +15,19 @@ public enum LinkPreview {
     public enum Surface: Equatable, Sendable {
         /// A tab of a browser window, each pane of a split too.
         case tab
-        /// A tab whose links to other sites open in a Peek (`surface(pinned:webKit:settings:)`).
-        case pinnedTab
+        /// A tab whose links to other sites open in a Peek: a pinned tab or a favorite, or every tab with "Peek in every
+        /// tab" (`surface(pinned:webKit:settings:)`).
+        case peekingTab
         case peek
         case littleWindow
     }
 
-    /// A tab's surface: `.pinnedTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
+    /// A tab's surface: `.peekingTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
     /// every tab with "Peek in every tab", PeekTrigger.opens) and Chromium makes its new tabs, so one asked for in front
     /// peeks too (PeekPage.engineMakes, PeekTrigger.popUpPeeks), a ⇧⌘-clicked link's included. A WebKit page opens that
     /// tab itself.
     public static func surface(pinned: Bool, webKit: Bool, settings: AppSettings) -> Surface {
-        settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) && !webKit ? .pinnedTab : .tab
+        settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) && !webKit ? .peekingTab : .tab
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -89,17 +90,17 @@ public enum LinkPreview {
         if held.contains(.control) { return nil }
         let shiftPeeks: Click? = peekOnShiftClick ? .peek : nil
         switch (surface, Keys(held)) {
-        // A tab. A plain click loads in it; on a pinned tab a link to another site peeks (PeekTrigger.opens), which the
-        // preview doesn't name: Arc's on a pinned tab isn't measured.
-        case (.tab, .none), (.pinnedTab, .none): return nil
-        case (.tab, .shift), (.pinnedTab, .shift): return shiftPeeks                       // PeekTrigger.opens
-        case (.tab, .option), (.pinnedTab, .option): return .splitView                     // LinkSplitClick, #298
-        case (.tab, .command), (.pinnedTab, .command): return .newTab                      // behind
-        case (.tab, .shiftCommand), (.tab, .optionShiftCommand): return .newTab            // in front
-        case (.pinnedTab, .shiftCommand), (.pinnedTab, .optionShiftCommand): return .peek  // PeekTrigger.popUpPeeks
-        case (.tab, .optionCommand), (.pinnedTab, .optionCommand):                         // LittleWindowTrigger
+        // A tab. A plain click loads in it; on a tab whose links peek a link to another site peeks (PeekTrigger.opens),
+        // which the preview doesn't name: Arc's on a pinned tab isn't measured.
+        case (.tab, .none), (.peekingTab, .none): return nil
+        case (.tab, .shift), (.peekingTab, .shift): return shiftPeeks                       // PeekTrigger.opens
+        case (.tab, .option), (.peekingTab, .option): return .splitView                     // LinkSplitClick, #298
+        case (.tab, .command), (.peekingTab, .command): return .newTab                      // behind
+        case (.tab, .shiftCommand), (.tab, .optionShiftCommand): return .newTab             // in front
+        case (.peekingTab, .shiftCommand), (.peekingTab, .optionShiftCommand): return .peek // PeekTrigger.popUpPeeks
+        case (.tab, .optionCommand), (.peekingTab, .optionCommand):                         // LittleWindowTrigger
             return optionCommandOpensLittleWindow ? .littleWindow : .splitView
-        case (.tab, .optionShift), (.pinnedTab, .optionShift):                             // GroupLinkClick, else ⇧
+        case (.tab, .optionShift), (.peekingTab, .optionShift):                             // GroupLinkClick, else ⇧
             return optionShiftOpensTab ? .newTab : shiftPeeks
         // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
         case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
