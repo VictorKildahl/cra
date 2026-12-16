@@ -1,7 +1,7 @@
 # Victor 9 Dec 2026: the find bar's ✕ was hard to hit, its click only on the 11 pt glyph. Arc 1.176.1's takes clicks
 # and hover in a 26 pt square around the glyph, 3 pt in from the bar's edge (a click 10 pt from its centre closed the
 # bar, 13 pt didn't), with a faint rounded fill behind the glyph while the pointer is in it. ▼ and ▲ get squares
-# beside it, so a click a little left of the ✕ is the ✕'s and further left the ▼'s. The clicks are hit-tested by
+# beside it, so a click a little left of the ✕ is the ✕'s and further left the ↓'s. The clicks are hit-tested by
 # AppKit in the bar as a real click is (findBarHit).
 budget rss=700 stalls50=20
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true}
@@ -11,7 +11,7 @@ wait 1
 cra://debug?key=f,3,1048576&page=1
 wait 1
 cra://debug?findBar=opened
-expect-log findBar opened: visible=1 .*size=300x38 close=26x26 inset=3 hover=0 focused=1
+expect-log findBar opened: visible=1 .*size=300x32 close=26x26 inset=3 hover=0 focused=1
 # Up to 12 pt from the glyph's centre either way is the ✕.
 cra://debug?findBarHit=right&dx=12&dy=0
 expect-log findBarHit right: close$
@@ -23,12 +23,15 @@ cra://debug?findBarHit=above&dx=0&dy=-12
 expect-log findBarHit above: close$
 cra://debug?findBarHit=corner&dx=10&dy=10
 expect-log findBarHit corner: close$
-# Past the square: the bar's edge on the right, ▼ on the left, ▲ beyond it.
+# Past the square: the bar's edge on the right. ↓ and ↑ show once the words are found (#1812), 6 pt left of the
+# ✕'s square: ↓ centred 32 pt from the ✕, ↑ 26 pt further.
 cra://debug?findBarHit=edge&dx=14&dy=0
 expect-log findBarHit edge: bar$
-cra://debug?findBarHit=down&dx=-20&dy=0
+cra://debug?findQuery=page
+wait 1
+cra://debug?findBarHit=down&dx=-32&dy=0
 expect-log findBarHit down: next$
-cra://debug?findBarHit=up&dx=-46&dy=0
+cra://debug?findBarHit=up&dx=-58&dy=0
 expect-log findBarHit up: previous$
 # The pointer on the ✕: the fill shows; gone when it leaves.
 cra://debug?findBarHover=close

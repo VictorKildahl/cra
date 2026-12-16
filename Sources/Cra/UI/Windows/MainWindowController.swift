@@ -1987,6 +1987,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         return "findBarHit \(label): \(bar.hit(dx: dx, dy: dy, press: press))"
     }
 
+    /// For `cra://debug?findBarParts=<label>`: FindBarView.partsReadout.
+    func debugFindBarParts(_ label: String) -> String {
+        guard overlay.findVisible, let bar = shell.findHost as? FindBarView else { return "findBarParts \(label): no bar" }
+        return "findBarParts \(label): \(bar.partsReadout)"
+    }
+
     /// For `cra://debug?findBarHover=<previous|next|close|none>`: the pointer over that button, as its tracking area says.
     func debugFindBarHover(_ name: String) {
         (shell.findHost as? FindBarView)?.debugHover(["previous", "next", "close"].firstIndex(of: name))
