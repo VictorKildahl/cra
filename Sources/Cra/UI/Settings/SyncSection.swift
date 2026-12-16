@@ -97,6 +97,8 @@ struct SyncSection: View {
         if let error = sync.error { return error }
         if sync.awaitingDownload { return "Waiting for iCloud to download your other Mac’s sidebar…" }
         if sync.pendingChoice != nil { return "Waiting for your choice" }
+        // CloudKit: "Synced" only once every change here is in iCloud (CloudSyncProgress).
+        if sync.location == .iCloud, let line = sync.cloudProgress?.line { return line }
         guard let date = sync.lastSync else { return "Not synced yet" }
         return "Synced " + Self.relative.localizedString(for: date, relativeTo: Date())
     }

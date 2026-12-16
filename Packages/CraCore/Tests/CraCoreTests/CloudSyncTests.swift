@@ -198,6 +198,23 @@ struct CloudSyncTests {
         #expect(CloudSyncFailure.tooMuchAtOnce.line?.contains("can't send it") == true, "and the line under the switch says so")
     }
 
+    /// GitHub #1670: with CloudKit, Settings ▸ Sync said "Synced" when the service wrote its bundle into the mirror, on
+    /// this Mac, before anything reached iCloud. It's "Synced" only when the mirror, the zone and what this Mac last
+    /// moved agree; until then it says what's on the way.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func syncedOnlyWhenEveryChangeIsInICloud() {
+        #expect(CloudSyncProgress.of(mirror: "m2", zone: "m1", synced: "m1") == .sending, "written here, not sent yet")
+        #expect(CloudSyncProgress.of(mirror: "m1", zone: nil, synced: nil) == .sending, "the first Mac, before its first upload")
+        #expect(CloudSyncProgress.of(mirror: "m1", zone: "m2", synced: "m1") == .receiving, "another Mac's bundle not taken yet")
+        #expect(CloudSyncProgress.of(mirror: "m1", zone: "m2", synced: nil) == .receiving)
+        #expect(CloudSyncProgress.of(mirror: "m2", zone: "m2", synced: "m2") == .upToDate)
+        #expect(CloudSyncProgress.of(mirror: "m2", zone: "m2", synced: "m1") == .upToDate, "both sides hold the same bundle")
+        #expect(CloudSyncProgress.of(mirror: nil, zone: nil, synced: nil) == .empty)
+        #expect(CloudSyncProgress.sending.line == "Sending to iCloud…")
+        #expect(CloudSyncProgress.receiving.line == "Getting changes from iCloud…")
+        #expect(CloudSyncProgress.upToDate.line == nil, "in step, the line says when")
+    }
+
     @Test func aRateLimitWithoutARetryAfterDoublesTheWait() {
         var pause = CloudSyncPause()
         #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait)
@@ -381,6 +398,7 @@ struct CloudSyncTests {
         state.apply(changed: [CloudSyncRecord(kind: .file, path: "sidebar.json", hash: "h1", hashing: Self.hash)],
                     tags: ["sidebar.json": "t"], deleted: [], token: Data([9]))
         state.synced = "m"
+        state.upToDateAt = Self.when
         let data = try JSONEncoder().encode(state)
         #expect(try JSONDecoder().decode(CloudSyncState.self, from: data) == state)
         // A newer Cra's file: unknown keys are ignored, nothing is lost that this one uses.

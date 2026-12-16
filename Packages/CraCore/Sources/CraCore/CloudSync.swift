@@ -404,6 +404,39 @@ public enum CloudSyncFailure: Equatable, Sendable {
     }
 }
 
+/// Where this Mac's bundle stands against iCloud, with CloudKit. Settings ▸ Sync says "Synced <time>" only for a round
+/// that left nothing to send and nothing to get: with CloudKit the service's folder is the mirror on this Mac, and a
+/// bundle written there hasn't reached iCloud yet.
+public enum CloudSyncProgress: Equatable, Sendable {
+    /// Every change here is in iCloud, and iCloud holds nothing newer.
+    case upToDate
+    /// The mirror holds a bundle the zone hasn't had (a round uploads it).
+    case sending
+    /// The zone holds a bundle this Mac hasn't taken (a round downloads it).
+    case receiving
+    /// No bundle on either side yet.
+    case empty
+
+    /// From manifest hashes: the mirror's, the zone's and the one this Mac last moved (CloudSyncState.synced), as
+    /// CloudSync.nextStep reads them.
+    public static func of(mirror: String?, zone: String?, synced: String?) -> CloudSyncProgress {
+        switch CloudSync.nextStep(local: mirror, remote: zone, synced: synced) {
+        case .download: return .receiving
+        case .upload: return .sending
+        case .idle: return mirror == nil && zone == nil ? .empty : .upToDate
+        }
+    }
+
+    /// The status line in its place, or nil where the line says when it last synced.
+    public var line: String? {
+        switch self {
+        case .sending: return "Sending to iCloud…"
+        case .receiving: return "Getting changes from iCloud…"
+        case .upToDate, .empty: return nil
+        }
+    }
+}
+
 /// How long CloudKit rounds wait after CloudKit asked Cra to slow down (requestRateLimited, serviceUnavailable, zoneBusy).
 /// Until then no round runs, whether the poll, a push or a write asks for one: each would be refused again and keep the
 /// limit going. CloudKit says how long (`retryAfterSeconds`); when it doesn't, the wait doubles with each limit in a row.
@@ -465,6 +498,8 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public var subscribed = false
     /// The hash of the Documents container's manifest this Mac last copied there or took from there (CloudSync.documentsStep).
     public var documentsSynced: String?
+    /// When a round last left this Mac and iCloud in step (CloudSyncProgress.upToDate): Settings ▸ Sync's "Synced".
+    public var upToDateAt: Date?
 
     public init() { records = [:] }
 
@@ -475,6 +510,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         synced = try c.decodeIfPresent(String.self, forKey: .synced)
         subscribed = try c.decodeIfPresent(Bool.self, forKey: .subscribed) ?? false
         documentsSynced = try c.decodeIfPresent(String.self, forKey: .documentsSynced)
+        upToDateAt = try c.decodeIfPresent(Date.self, forKey: .upToDateAt)
     }
 
     /// The zone's bundle files, by path.

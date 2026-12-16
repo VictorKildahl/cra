@@ -141,6 +141,17 @@ final class CloudSyncMirror {
         return done == .take
     }
 
+    /// Where the mirror stands against the zone, as this Mac last saw the zone.
+    var progress: CloudSyncProgress {
+        CloudSyncProgress.of(mirror: readMirror().manifest.map(Self.hash), zone: state.remoteManifest, synced: state.synced)
+    }
+
+    /// A round left this Mac and the zone in step at `date`: kept for Settings ▸ Sync's "Synced", across launches.
+    func noteUpToDate(_ date: Date) {
+        state.upToDateAt = date
+        try? saveState()
+    }
+
     /// Whether the mirror holds a bundle the zone hasn't had from this Mac: a round would upload it.
     var hasUnsentBundle: Bool {
         guard let manifest = try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)) else { return false }

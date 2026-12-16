@@ -20,6 +20,7 @@ enum CloudSyncServiceTests {
         await aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(data)
         await whySyncStoppedIsSaidUnderTheSwitch(data)
         await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
+        await syncedMeansEveryChangeIsInICloud(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -466,6 +467,50 @@ enum CloudSyncServiceTests {
         a.clock.advance(by: SettingsSyncService.pollInterval * 3)
         await turns { false }
         expect(transport.asked == 2, "the poll's check was a new one, and with the account there nothing asks again by itself")
+        a.sync.disable()
+    }
+
+    // promise: #1670
+    /// With CloudKit, Settings ▸ Sync said "Synced" the moment the service wrote its bundle into the mirror, a folder on
+    /// this Mac, whether or not it ever reached iCloud. "Synced" is now the end of a round that left nothing to send, and
+    /// until then the line says "Sending to iCloud…".
+    private static func syncedMeansEveryChangeIsInICloud(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let a = Mac("Honest", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_600_000)))
+        _ = a.store.createSpace(title: "Honest Space", emoji: "🧾")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        expect(a.sync.lastSync == nil, "turning on: not synced yet")
+        await a.settle()
+        expect(a.sync.lastSync == a.clock.now && a.sync.cloudProgress == .upToDate && zoneHolds("Honest Space", server),
+               "synced once the first bundle is in iCloud")
+        a.clock.advance(by: 60)
+        await a.settle()
+        let first = a.sync.lastSync
+        expect(first == a.clock.now, "a round that finds this Mac and iCloud in step is a sync too")
+
+        // A change, written into the mirror, and a round that can't reach iCloud.
+        server.nextError = .notAvailable
+        _ = a.store.createSpace(title: "Unsent Space", emoji: "📮")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(!zoneHolds("Unsent Space", server), "the change didn't reach iCloud")
+        expect(a.sync.lastSync == first, "so the line doesn't say it synced when the mirror was written")
+        expect(a.sync.cloudProgress == .sending && a.sync.cloudProgress?.line == "Sending to iCloud…", "it says it's on the way")
+
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(zoneHolds("Unsent Space", server) && a.sync.cloudProgress == .upToDate, "the next round sends it")
+        expect(a.sync.lastSync == a.clock.now, "and synced is when it reached iCloud")
+
+        // A relaunch keeps when it last synced with iCloud, not when the mirror was last written.
+        a.store.flushSaves()
+        let again = SettingsSyncService(store: a.store, clock: a.clock, device: "Honest", deviceID: "honest",
+                                        easels: data.appendingPathComponent("Honest/Easels", isDirectory: true))
+        again.useCloudKit(CloudSyncMirror(folder: data.appendingPathComponent("Honest/\(CloudSync.mirrorFolderName)", isDirectory: true),
+                                          transport: InMemoryCloudSyncTransport(server: server)))
+        expect(again.lastSync == a.sync.lastSync && again.cloudProgress == .upToDate, "after a relaunch too")
         a.sync.disable()
     }
 }

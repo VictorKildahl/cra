@@ -155,7 +155,9 @@ content.
   the poll does the job. The zone's subscription is made after the first round, once (`cloud-sync.json` `subscribed`),
   and again after the zone was deleted.
 - **Settings ▸ Sync:** the same switch. Its line comes from `CloudSyncAvailability.switchDetail`: with CloudKit it says
-  iCloud Drive can be on or off, without an account it says what to do.
+  iCloud Drive can be on or off, without an account it says what to do. The status says "Synced <time>" only for a round
+  that left nothing to send or get (`CloudSyncProgress`, its time kept as `upToDateAt` in `cloud-sync.json`); while the
+  mirror holds a bundle the zone hasn't had it says "Sending to iCloud…", and "Getting changes from iCloud…" the other way.
 - **`cra://debug?sync=`** adds `cloudKit=`, `round=` (what the last round did, or why it failed) and `copiesToDocuments=`.
 
 ## On the branch

@@ -128,6 +128,10 @@ final class SettingsSyncService {
     /// What the last round did, or why it failed (the `cra://debug?sync=` readout).
     private(set) var cloudOutcome: String?
 
+    /// With CloudKit, where the mirror stands against iCloud: Settings ▸ Sync's line says "Sending to iCloud…" rather
+    /// than "Synced" while a bundle waits to go up (CloudSyncProgress). Nil without CloudKit.
+    private(set) var cloudProgress: CloudSyncProgress?
+
     @ObservationIgnored private var cloudRunning = false
 
     /// A round asked for while one ran: one more after it.
@@ -452,6 +456,8 @@ extension SettingsSyncService {
             pendingChoice = nil
             awaitingDownload = true
             enablingCloud = true
+            lastSync = nil
+            cloudProgress = nil
             scheduleCloudRound()
             return .downloading
         }
@@ -1071,7 +1077,7 @@ extension SettingsSyncService {
             let manifest = try write(made.files, easels: easels, pictures: pictures, to: folder, parentIDs: history.ids, easelParentIDs: history.easelIDs)
             state.lastWritten = manifest
             writtenShape = shape(of: bundle, easels: easels)
-            lastSync = manifest.writtenAt
+            folderSynced(manifest.writtenAt)
             error = nil
             stateFile.save(state)
             if let id = manifest.id {
@@ -1477,7 +1483,7 @@ extension SettingsSyncService {
         writtenShape = same && localEasels().matches(manifest.easels) ? currentShape() : nil
         if manifest.deviceID != deviceID, !state.devices.contains(manifest.device) { state.devices.append(manifest.device) }
         otherDevices = state.devices
-        lastSync = manifest.writtenAt
+        folderSynced(manifest.writtenAt)
         error = nil
         stateFile.save(state)
         return !easels.onCanvas
@@ -1856,7 +1862,12 @@ extension SettingsSyncService {
     /// This build syncs through CloudKit: "Sync with iCloud" keeps its bundle in `mirror`'s folder. Before `start()`.
     func useCloudKit(_ mirror: CloudSyncMirror) {
         cloud = mirror
-        if case .iCloud? = location { folder = nil }
+        if case .iCloud? = location {
+            folder = nil
+            // "Synced" is when a round last left this Mac and iCloud in step, not when the mirror was written.
+            lastSync = mirror.state.upToDateAt
+            cloudProgress = mirror.progress
+        }
         if let name = mirror.accountChanged {
             cloudAccountObserver = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.resolveICloud() }
@@ -1895,6 +1906,28 @@ extension SettingsSyncService {
         if enablingCloud { scheduleCloudRound(); return }
         resumeICloud()
         scheduleCloudRound()
+    }
+
+    /// A bundle was written into the folder or applied from it. Without CloudKit that is the sync (iCloud Drive or the
+    /// provider moves the folder); with it the folder is the mirror on this Mac, so the line says what's on the way, and
+    /// "Synced" waits for a round that leaves nothing to send (`cloudRoundEnded`).
+    private func folderSynced(_ date: Date) {
+        if let cloud, location == .iCloud {
+            cloudProgress = cloud.progress
+        } else {
+            lastSync = date
+        }
+    }
+
+    /// After a round: where the mirror stands, and "Synced" now when the round went through and left this Mac and iCloud
+    /// in step.
+    private func cloudRoundEnded(_ cloud: CloudSyncMirror, wentThrough: Bool) {
+        let progress = cloud.progress
+        cloudProgress = progress
+        if wentThrough, progress == .upToDate {
+            lastSync = clock.now
+            cloud.noteUpToDate(clock.now)
+        }
     }
 
     /// CloudKit's account, or `couldNotDetermine` when it hasn't answered `Account.deadline` seconds after this asked
@@ -1948,10 +1981,11 @@ extension SettingsSyncService {
         // A write meanwhile cleared the line under the switch: it still says why nothing goes up.
         guard cloudPause.allows(clock.now) else { showCloudFailure(cloudFailureLine); return }
         cloudRunning = true
-        var downloaded = false
+        var downloaded = false, wentThrough = false
         do {
             let outcome = try await cloud.sync()
             downloaded = outcome == .downloaded
+            wentThrough = true
             cloudOutcome = "\(outcome)"
             cloudPause.reset()
             showCloudFailure(nil)
@@ -1969,6 +2003,7 @@ extension SettingsSyncService {
                 pollAfterCloud = false
                 poll()
             }
+            cloudRoundEnded(cloud, wentThrough: false)
             return
         } catch {
             cloudOutcome = "failed: \(error)"
@@ -1989,6 +2024,8 @@ extension SettingsSyncService {
             pollAfterCloud = false
             poll()
         }
+        // After the look: what it wrote is on its way, not synced.
+        cloudRoundEnded(cloud, wentThrough: wentThrough)
         if cloudAgain {
             cloudAgain = false
             await cloudRound()
