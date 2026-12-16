@@ -127,7 +127,9 @@ content.
   round looks again.
 - **The service** (`SettingsSyncService`, the CloudKit extension at its end): `useCloudKit(_:)` before `start()`;
   `refreshCloudAccount()` at launch and on `CKAccountChanged` asks CloudKit about the account and turns the switch on
-  or off by `CloudSyncAvailability`. Turning the switch on runs a round first, so another Mac's bundle is in the mirror
+  or off by `CloudSyncAvailability`. `accountStatus()` can hang: no answer within 10 s (`Account.deadline`, on the
+  service's clock) counts as `couldNotDetermine`, and that or `temporarilyUnavailable` asks again a poll later
+  (`Account.asksAgain`), waiting on the check still out rather than asking a second time. Turning the switch on runs a round first, so another Mac's bundle is in the mirror
   before the service looks, and the question about it comes as with the Documents container.
 - **Rounds** run on the service's 30-second poll, after a look that left an unsent bundle in the mirror
   (`hasUnsentBundle`), after Use That Sidebar or Replace It, and on a push. One at a time; a look waits for the round.

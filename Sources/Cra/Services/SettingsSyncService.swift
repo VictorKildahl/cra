@@ -148,6 +148,12 @@ final class SettingsSyncService {
     /// through.
     @ObservationIgnored private var cloudFailureLine: String?
 
+    /// CloudKit's account check still out: every refresh waits on this one, so a hung check isn't asked again and again.
+    @ObservationIgnored private var accountCheck: Task<CloudSyncAvailability.Account, Never>?
+
+    /// The next refresh, a poll from now, after an account check that couldn't say (Account.asksAgain).
+    @ObservationIgnored private var accountRetry: ScheduledWork?
+
     @ObservationIgnored private var cloudAccountObserver: NSObjectProtocol?
 
     /// Whether macOS gives Cra an iCloud Drive identity, which a profile that turns iCloud Drive off takes away (#1670).
@@ -1862,7 +1868,12 @@ extension SettingsSyncService {
     /// Sync that was on resumes in the mirror; with no account it waits, with a line that says why.
     func refreshCloudAccount() async {
         guard let cloud else { return }
-        let account = await cloud.account()
+        let account = await askAccount(cloud)
+        // iCloud couldn't say (or didn't answer in time): ask again on the next poll, as the switch's line promises.
+        accountRetry?.cancel()
+        accountRetry = account.asksAgain ? clock.after(Self.pollInterval) { [weak self] in
+            Task { @MainActor [weak self] in await self?.refreshCloudAccount() }
+        } : nil
         let drive = hasDriveIdentity()
         let availability = CloudSyncAvailability.choose(cloudKit: true, account: account, hasDriveIdentity: drive)
         cloudAvailability = availability
@@ -1884,6 +1895,31 @@ extension SettingsSyncService {
         if enablingCloud { scheduleCloudRound(); return }
         resumeICloud()
         scheduleCloudRound()
+    }
+
+    /// CloudKit's account, or `couldNotDetermine` when it hasn't answered `Account.deadline` seconds after this asked
+    /// (on the service's clock). A check still out from before is waited on again rather than asked twice.
+    private func askAccount(_ cloud: CloudSyncMirror) async -> CloudSyncAvailability.Account {
+        let check = accountCheck ?? Task { @MainActor in await cloud.account() }
+        accountCheck = check
+        final class Once { var done = false }
+        let once = Once()
+        return await withCheckedContinuation { (answer: CheckedContinuation<CloudSyncAvailability.Account, Never>) in
+            let deadline = clock.after(CloudSyncAvailability.Account.deadline) {
+                guard !once.done else { return }
+                once.done = true
+                CraLog.note("sync: CloudKit didn't say within \(Int(CloudSyncAvailability.Account.deadline)) s whether the iCloud account is there")
+                answer.resume(returning: .couldNotDetermine)
+            }
+            Task { @MainActor [weak self] in
+                let account = await check.value
+                if self?.accountCheck == check { self?.accountCheck = nil }
+                guard !once.done else { return }
+                once.done = true
+                deadline.cancel()
+                answer.resume(returning: account)
+            }
+        }
     }
 
     /// CloudKit: a bundle this Mac just wrote into the mirror goes up now rather than at the next poll.

@@ -37,6 +37,20 @@ struct CloudSyncTests {
         #expect(choice.reason == nil, "the switch turns on, with no line under it")
     }
 
+    /// GitHub #1670: CloudKit's account check can hang. Cra waits 10 s for it; no answer counts as "couldn't say", which
+    /// says why under the switch and asks again on the next poll, as an iCloud that can't be reached does.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func anAccountCheckWithNoAnswerIsAskedAgain() {
+        #expect(CloudSyncAvailability.Account.deadline == 10)
+        #expect(CloudSyncAvailability.Account.couldNotDetermine.asksAgain, "no answer in time: ask on the next poll")
+        #expect(CloudSyncAvailability.Account.temporarilyUnavailable.asksAgain)
+        #expect(!CloudSyncAvailability.Account.available.asksAgain)
+        #expect(!CloudSyncAvailability.Account.noAccount.asksAgain && !CloudSyncAvailability.Account.restricted.asksAgain,
+                "signing in or lifting a restriction changes the account, and CloudKit says so")
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .couldNotDetermine, hasDriveIdentity: false).reason?
+            .contains("tries again by itself") == true, "the line says it isn't stuck")
+    }
+
     @Test func aBuildWithoutCloudKitKeepsTheDocumentsContainer() {
         #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true) == .documents)
         #expect(CloudSyncAvailability.choose(cloudKit: false, account: .couldNotDetermine, hasDriveIdentity: false)

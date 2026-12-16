@@ -19,6 +19,14 @@ public enum CloudSyncAvailability: Equatable, Sendable {
     /// CloudKit's account status, as CKAccountStatus gives it.
     public enum Account: Equatable, Sendable {
         case available, noAccount, restricted, temporarilyUnavailable, couldNotDetermine
+
+        /// How long Cra waits for CloudKit's answer about the account: `accountStatus()` can hang (no network, a stuck
+        /// daemon), and the switch would stay as it was with no line. No answer by then counts as `couldNotDetermine`.
+        public static let deadline: TimeInterval = 10
+
+        /// Whether to ask again on the next poll by itself: iCloud couldn't say this time. Without an account, or with a
+        /// restricted one, CloudKit says when that changes (CKAccountChanged), and nothing asks until then.
+        public var asksAgain: Bool { self == .temporarilyUnavailable || self == .couldNotDetermine }
     }
 
     public var reason: String? {

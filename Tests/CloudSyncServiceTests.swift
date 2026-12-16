@@ -19,6 +19,7 @@ enum CloudSyncServiceTests {
         await theIPhonesPinsReachAMacOnCloudKit(data)
         await aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(data)
         await whySyncStoppedIsSaidUnderTheSwitch(data)
+        await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -39,7 +40,8 @@ enum CloudSyncServiceTests {
         var rounds: [@MainActor () async -> Void] = []
         var pushes = 0
 
-        init(_ name: String, server: InMemoryCloudSyncTransport.Server, data: URL, drive: Bool, push: Bool, clock: ManualScheduler) {
+        init(_ name: String, server: InMemoryCloudSyncTransport.Server, data: URL, drive: Bool, push: Bool, clock: ManualScheduler,
+             transport: CloudSyncTransport? = nil) {
             self.clock = clock
             store = SidebarStore(clock: clock)
             let home = data.appendingPathComponent(name, isDirectory: true)
@@ -50,7 +52,7 @@ enum CloudSyncServiceTests {
             sync.registerForPush = { [unowned self] in pushes += 1 }
             sync.startCloudRound = { [unowned self] round in rounds.append(round) }
             sync.useCloudKit(CloudSyncMirror(folder: home.appendingPathComponent(CloudSync.mirrorFolderName, isDirectory: true),
-                                             transport: InMemoryCloudSyncTransport(server: server)))
+                                             transport: transport ?? InMemoryCloudSyncTransport(server: server)))
         }
 
         /// Runs the rounds asked for, and the ones they ask for, until none is left.
@@ -378,6 +380,92 @@ enum CloudSyncServiceTests {
         a.clock.advance(by: SettingsSyncService.pollInterval)
         await a.settle()
         expect(a.sync.error == nil, "the network coming and going is no red line")
+        a.sync.disable()
+    }
+
+    /// The zone in memory, with an account check that doesn't answer until the test says so, as
+    /// `CKContainer.accountStatus()` can hang.
+    private final class SilentAccountTransport: CloudSyncTransport {
+        let zone: InMemoryCloudSyncTransport
+        private(set) var asked = 0
+        private var waiting: [CheckedContinuation<CloudSyncAvailability.Account, Never>] = []
+        private var answer: CloudSyncAvailability.Account?
+
+        init(server: InMemoryCloudSyncTransport.Server) { zone = InMemoryCloudSyncTransport(server: server) }
+
+        @MainActor func answers(_ account: CloudSyncAvailability.Account) {
+            answer = account
+            waiting.forEach { $0.resume(returning: account) }
+            waiting = []
+        }
+
+        @MainActor func account() async -> CloudSyncAvailability.Account {
+            asked += 1
+            if let answer { return answer }
+            return await withCheckedContinuation { waiting.append($0) }
+        }
+
+        func fetchChanges(since token: Data?) async throws -> CloudSyncChanges { try await zone.fetchChanges(since: token) }
+        func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String] {
+            try await zone.save(records, tags: tags, delete: delete)
+        }
+        func subscribe() async throws { try await zone.subscribe() }
+        var accountChanged: Notification.Name? { nil }
+    }
+
+    /// Lets the main actor's tasks run until `done` says so (or a thousand turns pass).
+    private static func turns(until done: () -> Bool) async {
+        for _ in 0..<1000 where !done() { await Task.yield() }
+    }
+
+    // promise: #1670
+    /// `CKContainer.accountStatus()` can hang. Cra waited on it for ever: the switch stayed as it was, with no line and no
+    /// sync, until the account changed. Now no answer within 10 s counts as "couldn't say": the line says so, and the
+    /// next poll asks again (waiting on the same check, not piling up new ones). Once iCloud answers, sync runs.
+    private static func anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let transport = SilentAccountTransport(server: server)
+        let a = Mac("Silent", server: server, data: data, drive: false, push: false,
+                    clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_500_000)), transport: transport)
+        _ = a.store.createSpace(title: "Silent Space", emoji: "🤫")
+        var refreshed = false
+        Task { @MainActor in
+            await a.sync.refreshCloudAccount()
+            refreshed = true
+        }
+        await turns { transport.asked > 0 }
+        expect(transport.asked == 1 && !refreshed, "CloudKit is asked about the account, and doesn't answer")
+        a.clock.advance(by: CloudSyncAvailability.Account.deadline - 1)
+        await turns { refreshed }
+        expect(!refreshed, "Cra waits for it for 10 s")
+        a.clock.advance(by: 1)
+        await turns { refreshed }
+        expect(refreshed, "then gives up on it")
+        expect(a.sync.cloudAvailability == .unavailable("iCloud can't be reached right now. Cra tries again by itself.")
+               && !a.sync.iCloudAvailable, "as an account CloudKit couldn't say anything about, with the line that says so")
+
+        // The next poll asks again: the check still out is waited on, not asked a second time.
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await turns { false }
+        a.clock.advance(by: CloudSyncAvailability.Account.deadline)
+        await turns { false }
+        expect(transport.asked == 1, "a check still out isn't asked again on top of itself")
+        expect(a.sync.cloudAvailability == .unavailable("iCloud can't be reached right now. Cra tries again by itself."),
+               "and still no answer")
+
+        // iCloud answers: the next poll's check turns the switch on, and sync runs.
+        transport.answers(.available)
+        await turns { false }
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await turns { a.sync.cloudAvailability == .cloudKit }
+        expect(a.sync.cloudAvailability == .cloudKit && a.sync.iCloudAvailable, "once CloudKit answers, the switch can turn on")
+        expect(a.sync.enableICloud() == .downloading, "and does")
+        await a.settle()
+        expect(zoneHolds("Silent Space", server), "the bundle goes up")
+        a.clock.advance(by: SettingsSyncService.pollInterval * 3)
+        await turns { false }
+        expect(transport.asked == 2, "the poll's check was a new one, and with the account there nothing asks again by itself")
         a.sync.disable()
     }
 }
