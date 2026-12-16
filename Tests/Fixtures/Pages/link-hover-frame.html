@@ -4,10 +4,20 @@
 <style>
   body { font: 15px -apple-system, sans-serif; margin: 0; }
   iframe { position: absolute; left: 0; top: 200px; width: 400px; height: 160px; border: 0; }
+  #top { position: absolute; left: 500px; top: 40px; width: 300px; height: 60px; line-height: 60px; display: block; background: #efe; }
 </style>
 <p>The frame below holds link-hover.html, its link 240 to 300 px down the page.</p>
+<a id="top" href="https://example.com/top">A link in the top document</a>
 <iframe id="frame" src="link-hover.html"></iframe>
 <script>
+  // What the point of the page hits, into the frame: "under IFRAME > A#link" on the frame's link.
+  function under(x, y) {
+    const name = e => e ? e.tagName + (e.id ? '#' + e.id : '') : 'none';
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || hit.tagName !== 'IFRAME') return 'under ' + name(hit);
+    const box = hit.getBoundingClientRect();
+    return 'under IFRAME > ' + name(hit.contentDocument.elementFromPoint(x - box.left, y - box.top));
+  }
   // The frame's own script fires the events the pointer makes coming onto its link, as a page can: they are not the
   // pointer's (isTrusted is false), so they must not reach the link preview.
   function fakeFrameLinkHover() {

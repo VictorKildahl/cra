@@ -53,6 +53,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var pictureInPicturePlaying = false
     /// The link under the pointer, as the page's frames report it.
     private var hover = FrameLinkHover()
+    /// Only a scripted Cra (scenarios, CRA_COMMAND_FILE) logs each frame's report: link-preview-frame reads where a
+    /// pointer's link stopped, in no frame's script, in its report, or after it (#1771).
+    private static let logsHover = ProcessInfo.processInfo.environment["CRA_COMMAND_FILE"] != nil
     /// Whether the link under the pointer is in a frame below the top one, where a ⇧-click loads in that frame
     /// (decidePolicyFor's main-frame check, LinkPreview.Surface.webKitFrame).
     var linkInFrame: Bool { hover.inFrame }
@@ -894,8 +897,12 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             pictureInPicturePlaying = on
             delegate?.browser?(self, didChangePictureInPicturePlayback: on)
         case "hover":
-            guard let url = hover.report(m["url"] as? String ?? "", frame: m["f"] as? String ?? "", top: m["top"] as? Bool == true)
-            else { return }
+            let link = m["url"] as? String ?? "", frame = m["f"] as? String ?? "", top = m["top"] as? Bool == true
+            let url = hover.report(link, frame: frame, top: top)
+            if Self.logsHover {
+                CraLog.note("webkit hover \(top ? "top" : "frame") \(frame): \(link.isEmpty ? "none" : link) → \(url == nil ? "kept" : "sent")")
+            }
+            guard let url else { return }
             delegate?.browser(self, didChangeStatusMessage: url)
         case "colors":
             if let bg = m["bg"] as? String { delegate?.browser?(self, didReportBackgroundColor: bg) }

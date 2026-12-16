@@ -33,6 +33,16 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAge
 expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
 cra://debug?activate=1
 wait 1
+# Where a move stops when the frame's link shows nothing: the point hits that link (else the fixture's layout), a link
+# of the top document shows (else no move reaches the page; "to=" names who took it), and cra.log's "webkit hover"
+# lines say what each frame's script reported and whether it went on to the preview.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"under(120,270)"}
+expect-log Cra cdp Runtime.evaluate .*"value":"under IFRAME > A#link"
+cra://debug?pagePointer=webkit-top&x=650&y=70
+expect-log page pointer webkit-top: moved to 650,70 key=1 first=[01] to=WK
+wait 1
+cra://debug?linkPreview=webkit-top
+expect-log Cra link preview webkit-top: shown=yes text=example\.com/top bright=-
 cra://debug?pagePointer=webkit-on&x=120&y=270
 expect-log page pointer webkit-on: moved to 120,270 key=1
 wait 1
