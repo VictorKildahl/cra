@@ -75,7 +75,7 @@ struct AgentsPane: View {
             }
             Spacer(minLength: 8)
             Toggle("Allow local agents to control Cra", isOn: Binding(get: { server.enabled }, set: { server.setEnabled($0) }))
-                .toggleStyle(.arcSwitch).labelsHidden().scaleEffect(1.35).padding(.trailing, 6)
+                .toggleStyle(.switch).labelsHidden().padding(.trailing, 6)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous)

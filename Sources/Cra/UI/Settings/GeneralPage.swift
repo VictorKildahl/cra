@@ -161,7 +161,7 @@ private struct PictureChoiceTile<Picture: View>: View {
                 // 2026: a line on the picture's edge didn't show which was picked).
                 .padding(Self.ringGap + Self.ringWidth)
                 .overlay(RoundedRectangle(cornerRadius: 8 + Self.ringGap + Self.ringWidth, style: .continuous)
-                    .strokeBorder(Color.settingsBlue, lineWidth: Self.ringWidth)
+                    .strokeBorder(Color.settingsAccent, lineWidth: Self.ringWidth)
                     .opacity(selected ? 1 : 0))
             Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular))
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)

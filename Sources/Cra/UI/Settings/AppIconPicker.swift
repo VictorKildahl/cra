@@ -86,7 +86,7 @@ struct IconPane: View {
         }
         return VStack(spacing: 2) {
             IconArt(image: icons.dockLook(for: current), canvas: previewCanvas)
-            Text("CURRENT ICON").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.settingsBlue)
+            Text("CURRENT ICON").font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.settingsAccent)
             Text(name).font(.system(size: 14, weight: .semibold))
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
         }
@@ -222,7 +222,7 @@ private struct PickableIconArt: View {
         IconArt(image: image, canvas: tileCanvas)
             .overlay {
                 RoundedRectangle(cornerRadius: tile * 14.3 / 64 + 4, style: .continuous)
-                    .strokeBorder(Color.settingsBlue, lineWidth: 2.5)
+                    .strokeBorder(Color.settingsAccent, lineWidth: 2.5)
                     .frame(width: tile + 9, height: tile + 9)
                     .opacity(selected ? 1 : 0)
             }
@@ -243,7 +243,7 @@ private struct IconTile: View {
                 PickableIconArt(image: image, selected: selected)
                 Text(name)
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.settingsBlue : Color.primary)
+                    .foregroundStyle(selected ? Color.settingsAccent : Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
                     // "Fluted Glass" is a tile wide: a gap keeps it off its neighbour's name.
@@ -279,7 +279,7 @@ private struct IconRow<Trailing: View>: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(name).font(.system(size: 14, weight: .semibold))
                         if selected {
-                            Text("CURRENT ICON").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsBlue)
+                            Text("CURRENT ICON").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsAccent)
                         }
                     }
                     .padding(.leading, 8)

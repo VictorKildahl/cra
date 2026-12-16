@@ -3687,6 +3687,8 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aSitesRootReadsWithoutItsSlash  0d5656d01fd1
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandShiftSaysTheNewTabComesToTheFront  fd0d3c0a42b1
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
+#1772  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
+#1772  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1774  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::aWindowOnAnotherSpaceWaitsUntilItIsBack  9c8e1d490354
 #1774  Tests/Scenarios/fullscreen-shared-tab-stays-on-space.scenario  be04fb3b6fdd
 #1775  Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::aCommandTheTextStartsGoesAboveThePages  0b593e9f3fcd

@@ -118,7 +118,7 @@ struct ExtensionsPane: View {
                 if ExtensionStore.canShareData {
                     Toggle("Turn \(e.name) on or off in every profile it is shared with",
                            isOn: Binding(get: { extensions.shares.isOn(e.extensionID) }, set: { extensions.setSharedOn(e, $0) }))
-                        .labelsHidden().toggleStyle(.arcSwitch)
+                        .labelsHidden().settingsSwitch()
                         .help("On or off in every profile it is shared with")
                 }
                 profilesMenu(e)
