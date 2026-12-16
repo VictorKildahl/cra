@@ -30,3 +30,16 @@ cra://debug?cornerRoundness=100
 wait 1
 cra://debug?corners=back
 expect-log corners back: row=10 tile=12 pill=12 page=[0-9]+$
+
+# Victor, 16 Dec 2026: Corners is Tab size's third slider, beside Height and Text, not a row of its own. The page shows
+# Tab size with its picture and no Corners row, and its rows still line up.
+cra://action/settings
+wait 1
+cra://debug?settingsPane=design/sidebar
+wait 1
+cra://debug?settingsRows=corners&find=Tab size|Corners|Tab card on hover
+expect-log settings rows corners: Tab size=shown, Corners=hidden, Tab card on hover=shown$
+cra://debug?settingsPictures=corners&find=Tab size
+expect-log settings pictures corners: Tab size=picture$
+cra://debug?settingsLayout=corners
+expect-log settings layout corners: ok
