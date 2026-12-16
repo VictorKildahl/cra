@@ -633,6 +633,7 @@ final class MCPPage {
             if let error = value["error"] as? String { throw MCPCDP.Failure(message: error) }
             value["url"] = String((after["url"] as? String ?? browser.currentURL).prefix(4000))
             value["title"] = String(browser.currentTitle.prefix(500))
+            if offset > 0 || value["nextOffset"] is Int { value["document"] = after["loaderId"] as? String }
             return try MCPCDP.content(value)
         case "page_navigate":
             guard let url = arguments["url"] as? String, MCPProtocol.navigable(url) else { throw MCPCDP.Failure(message: "Only HTTP and HTTPS URLs are accepted.") }

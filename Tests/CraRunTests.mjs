@@ -170,3 +170,110 @@ test('failed reads are never reused on a later turn', async () => {
     assert.equal((await tab.read()).text, 'ready')
   }, client)
 })
+
+test('deltas preserve ordering, metadata, caller isolation and complete fallbacks', async () => {
+  const a = ['button','A','a',{focused:false,checked:false}], b = ['link','B','b'], c = ['button','C','c']
+  let snap = {document:'one',url:'same',elements:[a,b]}
+  await withCra(async ({attach}) => {
+    const t = attach('a')
+    const first = await t.snapshot()
+    first.elements[0][1] = 'edited'
+    snap.elements = [[...a.slice(0,3), {checked:false,focused:false}], b]
+    assert.deepEqual(await t.snapshot(), {changed:[],removed:[]})
+    snap.elements = [b,a]
+    assert.deepEqual(await t.snapshot(), snap)
+    snap.elements = [b,c,a]
+    assert.deepEqual(await t.snapshot(), snap)
+    snap.elements = [b,a]
+    assert.deepEqual(await t.snapshot(), {changed:[],removed:['c']})
+    snap.elements = [b,a,c]
+    assert.deepEqual(await t.snapshot(), {changed:[c],removed:[]})
+    snap.document = 'two'
+    assert.deepEqual(await t.snapshot(), snap)
+    snap.notes = 'changed'
+    assert.deepEqual(await t.snapshot(), snap)
+    snap.truncated = true
+    assert.deepEqual(await t.snapshot(), snap)
+    assert.deepEqual(await t.snapshot(), snap)
+    snap.truncated = false
+    assert.deepEqual(await t.snapshot(), snap)
+    for (const elements of [[a,a],[a,b],[a,['text','x',null]],[a,b]]) {
+      snap.elements = elements
+      assert.deepEqual(await t.snapshot(), snap)
+    }
+    snap.elements = Array.from({length:100}, (_,i) => ['button','name','ref'+i])
+    await t.snapshot()
+    snap.elements = []
+    assert.deepEqual(await t.snapshot(), snap)
+  }, fixture(async () => snap))
+})
+
+test('short refs round trip only for their own handle and only in target fields', async () => {
+  let requests = []
+  const raw = 'e-12345678-1234-1234-1234-123456789abc-42'
+  const client = fixture(async (name, args) => {
+    requests.push(args)
+    if (name === 'page_snapshot') return {elements:[['button','Go',raw]],rootRef:raw}
+    return {}
+  }, ['page_batch.compact'])
+  await withCra(async ({attach}) => {
+    const t = attach('x'), other = attach('y')
+    const [short, full] = await Promise.all([t.snapshot({shortRefs:true}),t.snapshot()])
+    assert.equal(requests.length, 1)
+    assert.equal(full.elements[0][2],raw)
+    const ref = short.elements[0][2]
+    assert.match(ref,/^@/)
+    assert.equal(short.rootRef,ref)
+    assert.equal(t.ref(ref),raw)
+    await other.snapshot({shortRefs:true})
+    assert.throws(() => other.click({ref}), /Invalid short ref/)
+    assert.throws(() => t.click({ref:ref+'1'}), /Invalid short ref/)
+    await assert.rejects(t.batch([{tool:'page_click',arguments:{ref}},{tool:'page_click',arguments:{ref:'@bad'}}]), /Invalid short ref/)
+    assert.equal(requests.length,2)
+    await t.fill({ref},ref)
+    assert.deepEqual(requests.at(-1),{tabId:'x',ref:raw,text:ref})
+    await t.batch([{tool:'page_drag',arguments:{selector:ref,targetRef:ref}}])
+    assert.deepEqual(requests.at(-1).steps[0].arguments,{selector:ref,targetRef:raw})
+    await t.snapshot({rootRef:ref})
+    assert.equal(requests.at(-1).rootRef,raw)
+    await t.click({ref})
+    assert.equal(requests.at(-1).ref,raw)
+  },client)
+})
+
+test('search continuation retains split phrases and context without duplicate matches', async () => {
+  const text = 'ABCDxxABCDyyABCD'
+  const client = fixture(async (_, {offset}) => ({
+    url:'same', text:text.slice(offset,offset+8), nextOffset:offset+8 < text.length ? offset+8 : null
+  }))
+  await withCra(async ({attach}) => {
+    const t = attach('a')
+    const first = await t.find('abcd',{pages:1,radius:0})
+    assert.deepEqual(first.matches,[[0,'ABCD']])
+    const rest = await t.find('abcd',{offset:first.nextOffset,radius:0})
+    assert.deepEqual(rest.matches,[[6,'ABCD'],[12,'ABCD']])
+    assert.equal(rest.nextOffset,null)
+    const context = await t.find('xx',{radius:4})
+    assert.deepEqual(context.matches,[[4,'ABCDxxABCD']])
+  },client)
+})
+
+test('search rejects changed documents at the same address when supplied', async () => {
+  const client = fixture(async (_, {offset}) => ({url:'same',document:String(offset),text:'abcd',nextOffset:offset+4}))
+  await withCra(async ({attach}) => {
+    await assert.rejects(attach('a').find('da'), /Page changed/)
+  }, client)
+})
+
+test('interleaved queries reuse only identical pending requests', async () => {
+  let calls = 0
+  const client = fixture(async (_, {selector}) => ({text:selector, serial:++calls}))
+  await withCra(async ({attach}) => {
+    const tab = attach('a')
+    const [a,b,c] = await Promise.all(['main','aside','main'].map(selector => tab.read({selector})))
+    assert.deepEqual(a,c)
+    assert.notEqual(a.serial,b.serial)
+    assert.equal(calls,2)
+    assert.equal((await tab.read({selector:'main'})).serial,3)
+  }, client)
+})

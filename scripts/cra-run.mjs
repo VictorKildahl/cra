@@ -5,7 +5,8 @@ import {createInterface} from 'node:readline'
 import {homedir} from 'node:os'
 import {readFileSync, realpathSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {randomBytes} from 'node:crypto'
+import {isDeepStrictEqual} from 'node:util'
+import {createHmac, randomBytes} from 'node:crypto'
 import {createRequire} from 'node:module'
 
 // Only load the vocabulary when metering is requested. Page text can contain special-token
@@ -112,6 +113,62 @@ async function all(tasks) {
   return results.map(r => r.value)
 }
 
+// A delta describes updates in place, removals and tail appends. Anything else
+// (including a new document at the same URL) needs a complete ordered snapshot.
+function snapshotDelta(previous, current, usage) {
+  const {elements:before, ...oldMeta} = previous
+  const {elements:after, ...meta} = current
+  if (meta.truncated || !isDeepStrictEqual(oldMeta, meta)) return current
+  const rows = new Map(before.map((row, i) => [row[2], i]))
+  if (rows.size !== before.length || before.some(row => !row[2])) return current
+  const changed = [], seen = new Set()
+  let last = -1
+  for (const row of after) {
+    const ref = row[2]
+    if (!ref || seen.has(ref)) return current
+    seen.add(ref)
+    const index = rows.get(ref)
+    if (index !== undefined && index < last) return current
+    last = index ?? before.length
+    if (index === undefined || !isDeepStrictEqual(before[index], row)) changed.push(row)
+    rows.delete(ref)
+  }
+  const delta = {changed, removed:[...rows.keys()]}
+  if (!changed.length && !rows.size && after.length) return delta
+  const size = usage?.count ?? Buffer.byteLength
+  return size(serialized(delta)) < size(serialized(current)) ? delta : current
+}
+
+// Bind each alias to this handle and the exact native ref. Keep only one prefix,
+// never an ever-growing alias table or a position in the latest snapshot.
+function referenceCodec() {
+  const key = randomBytes(32)
+  let prefix
+  function shorten(ref) {
+    if (typeof ref !== 'string') return ref
+    const match = /^(e-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}-)([1-9]\d*)$/.exec(ref)
+    if (!match) return ref
+    prefix ??= match[1]
+    if (prefix !== match[1]) return ref
+    const tag = createHmac('sha256', key).update(ref).digest('base64url').slice(0, 8)
+    return '@' + tag + '.' + match[2]
+  }
+  function expand(value) {
+    if (typeof value !== 'string' || !value.startsWith('@')) return value
+    const ref = prefix + value.slice(value.lastIndexOf('.') + 1)
+    if (!prefix || shorten(ref) !== value) throw Error('Invalid short ref for this tab. Take a new snapshot.')
+    return ref
+  }
+  function args(input) {
+    const output = {...input}
+    for (const field of ['ref','targetRef','rootRef']) {
+      if (Object.hasOwn(output, field)) output[field] = expand(output[field])
+    }
+    return output
+  }
+  return {shorten, expand, args}
+}
+
 export async function withCra(work, client, usage) {
   client ??= connect(usage)
   const owned = new Set(), handles = new Map()
@@ -127,28 +184,35 @@ export async function withCra(work, client, usage) {
     function attach(id) {
       if (typeof id !== 'string' || !id) throw new Error('Expected a tab ID')
       if (handles.has(id)) return handles.get(id)
-      let previous, reading
+      const refs = referenceCodec()
+      const reads = new Map()
+      let previous
       const page = (name, args = {}) => {
         if (!name.startsWith('page_') || 'tabId' in args) throw new Error('Use this handle only for its own page')
+        args = refs.args(args)
+        if (name === 'page_batch' && Array.isArray(args.steps)) {
+          args.steps = args.steps.map(step => step.arguments ? {...step, arguments:refs.args(step.arguments)} : step)
+        }
         // Several simultaneous find() calls can inspect the same slice. Share only
         // the pending request, never a completed value or a request across an action.
-        if (name !== 'page_read') {
-          reading = undefined
+        if (name !== 'page_read' && name !== 'page_snapshot') {
+          reads.clear()
           return call(name, {...args, tabId:id})
         }
-        const key = JSON.stringify(args)
-        if (reading?.key === key) {
+        const key = JSON.stringify([name,args])
+        const shared = reads.get(key)
+        if (shared) {
           if (usage) usage.totals.sharedReads++
-          return reading.pending.then(value => structuredClone(value))
+          return shared.then(value => structuredClone(value))
         }
         const pending = call(name, {...args, tabId:id}).finally(() => {
-          if (reading?.pending === pending) reading = undefined
+          if (reads.get(key) === pending) reads.delete(key)
         })
-        reading = {key, pending}
+        reads.set(key, pending)
         return pending.then(value => structuredClone(value))
       }
       const handle = Object.freeze({
-        id, page, close: () => close(id),
+        id, page, ref:refs.expand, close: () => close(id),
         read: (options = {}) => page('page_read', options),
         wait: (options = {}) => page('page_wait', options),
         // Search locally, with bounded pagination. Never emit unrelated navigation or link lists.
@@ -161,28 +225,42 @@ export async function withCra(work, client, usage) {
           if (features.has('page_read.links')) args.links = false
           const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
           const matches = []
-          let url, tail = ''
+          const origin = offset
+          let url, document, text = '', end = 0
           for (let i = 0; i < pages; i++) {
             const row = await page('page_read', {...args, offset})
-            if (i && row.url !== url) throw Error('Page changed during search. Read again from the start.')
+            if (i && (row.url !== url || row.document !== document)) throw Error('Page changed during search. Read again from the start.')
             url = row.url
-            const text = tail + row.text
-            const start = offset - tail.length
+            document = row.document
+            if (row.nextOffset != null && row.nextOffset <= offset) throw Error('Page read made no progress')
+            // Revisit only the suffix that could contain a split phrase. Never rescan
+            // an accepted match, even when the literal overlaps itself.
+            pattern.lastIndex = Math.max(end, text.length - query.length + 1)
+            text += row.text
             for (const match of text.matchAll(pattern)) {
-              const end = match.index + match[0].length
-              if (end <= tail.length) continue
-              let left = Math.max(0, match.index-radius), right = Math.min(text.length, end+radius)
-              if (left && /[\uDC00-\uDFFF]/.test(text[left])) left--
-              if (right < text.length && /[\uD800-\uDBFF]/.test(text[right-1])) right++
-              matches.push([start + match.index, text.slice(left, right).trim()])
-              if (matches.length === limit) return {url, matches, nextOffset:end < text.length ? start + end : row.nextOffset}
+              end = match.index + match[0].length
+              matches.push(match.index)
+              if (matches.length === limit) break
             }
-            if (row.nextOffset == null) return {url, matches, nextOffset:null}
-            if (row.nextOffset <= offset) throw Error('Page read made no progress')
-            tail = text.slice(-Math.max(query.length, radius))
             offset = row.nextOffset
+            if (matches.length === limit) {
+              if (end < text.length) offset = origin + end
+              break
+            }
+            if (offset == null) break
           }
-          return {url, matches, nextOffset:offset}
+          if (offset != null && matches.length < limit) {
+            // A caller resuming at a page budget boundary must still find a split phrase.
+            const resume = Math.max(end, text.length - query.length + 1)
+            if (resume > 0) offset = origin + resume
+          }
+          const excerpts = matches.map(index => {
+            let left = Math.max(0, index-radius), right = Math.min(text.length, index+query.length+radius)
+            if (left && /[\uDC00-\uDFFF]/.test(text[left])) left--
+            if (right < text.length && /[\uD800-\uDBFF]/.test(text[right-1])) right++
+            return [origin + index, text.slice(left, right).trim()]
+          })
+          return {url, matches:excerpts, nextOffset:offset}
         },
         async batch(steps) {
           if (features.has('page_batch.compact')) return page('page_batch', {steps, compact:true})
@@ -205,18 +283,19 @@ export async function withCra(work, client, usage) {
         click: target => page('page_click', target),
         fill: (target, text) => page('page_fill', {...target, text}),
         press: key => page('page_press', {key}),
-        async snapshot({diff = true, ...opts} = {}) {
+        async snapshot({diff = true, shortRefs = false, ...opts} = {}) {
           const options = {interactive:true, ...opts, compact:true}
-          const result = await page('page_snapshot', options)
-          const scope = JSON.stringify([result.url, options])
+          const scope = JSON.stringify([shortRefs, options])
           const old = previous
-          previous = {scope, result}
-          if (!diff || !old || old.scope !== scope || old.result.truncated || result.truncated) return result
-          const before = new Map(old.result.elements.map(row => [row[2], JSON.stringify(row)]))
-          if (before.size !== old.result.elements.length || before.has(null) || result.elements.some(row => !row[2])) return result
-          const changed = result.elements.filter(row => before.get(row[2]) !== JSON.stringify(row))
-          for (const row of result.elements) before.delete(row[2])
-          return {changed, removed:[...before.keys()]}
+          const result = await page('page_snapshot', options)
+          if (shortRefs) {
+            for (const row of result.elements) {
+              if (row[2]) row[2] = refs.shorten(row[2])
+            }
+            if (result.rootRef) result.rootRef = refs.shorten(result.rootRef)
+          }
+          previous = {scope, result:structuredClone(result)}
+          return diff && old?.scope === scope ? snapshotDelta(old.result, result, usage) : result
         }
       })
       handles.set(id, handle)
