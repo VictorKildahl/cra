@@ -47,6 +47,27 @@ struct FavoritesSharingTests {
         #expect(SettingsSearch.results(for: "favorites spaces").first?.title == "Share Favorites across Spaces")
     }
 
+    /// #1821: with Favorites per space (the default), an Arc import gives each of five spaces its own Gmail and
+    /// Calendar tab, so five pages each play the site's own notification sound. Share Favorites across Spaces makes
+    /// them one tab each, as in Arc: one page, one sound.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1821"))
+    func copiesInEverySpaceBecomeOneTabWhenShared() {
+        let sp = Self.ids(5), c = Self.ids(5), mail = Self.ids(5), calendar = Self.ids(5), list = UUID()
+        let spaces = (0..<5).map { i in
+            S(spaceID: sp[i], profileID: nil, containerID: c[i],
+              items: [E(id: mail[i], key: "tab https://mail.google.com"), E(id: calendar[i], key: "tab https://calendar.google.com")])
+        }
+        let plan = FavoritesSharing.share(spaces, lists: [], newID: { list })
+        #expect(Set(plan.containers.values) == [list], "every space shows the one list")
+        #expect(plan.moves == [.init(item: mail[0], container: list), .init(item: calendar[0], container: list)],
+                "two tabs, so two pages")
+        for i in 1..<5 {
+            #expect(plan.duplicates[mail[i]] == mail[0])
+            #expect(plan.duplicates[calendar[i]] == calendar[0])
+        }
+        #expect(plan.duplicates.count == 8)
+    }
+
     /// Arc keeps a profile's list while no space uses it; turning sharing on again starts from it.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/154"))
     func aProfilesListIsReused() {

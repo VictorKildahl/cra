@@ -3780,6 +3780,8 @@
 #1796  Tests/Scenarios/split-sidebar-no-nav.scenario  8709415db43d
 #1800  Packages/CraCore/Tests/CraCoreTests/SidebarLinkDropTests.swift::droppedTextSearchIsTitledBeforeItLoads  02b4b2e29292
 #1800  Tests/Scenarios/drop-text-search.scenario  32a2cf64dbab
+#1821  Packages/CraCore/Tests/CraCoreTests/FavoritesSharingTests.swift::copiesInEverySpaceBecomeOneTabWhenShared  755ff14e4fab
+#1821  Tests/Scenarios/favorites-shared-one-page.scenario  82ade8e543e4
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
