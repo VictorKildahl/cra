@@ -284,13 +284,15 @@ final class ExtensionActions {
         }
         let before = snapshotsAtCreation.removeValue(forKey: target) ?? WindowSnapshot()
         guard let url = URL(string: address), url.scheme == "chrome-extension",
-              let id = url.host, url.fragment == nil, info["type"] as? String != "service_worker" else { return }
+              let id = url.host, info["type"] as? String != "service_worker" else { return }
         guard let entry = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) else {
             // For scenarios: a page of an extension Cra hasn't listed yet can't be told to be its popup.
             if url.path.hasSuffix(".html"), !seenPopupTargets.contains(target) { CraLog.note("extension popup \(id): not listed yet") }
             return
         }
-        guard let popup = entry.popupPath, url.path == "/" + popup.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+        // A fragment counts: Bitwarden's popup is "popup/index.html#/" once it has set it (#1710). Its later route changes
+        // are the same target, placed once.
+        guard let popup = entry.popupPath, ExtensionPopupPage.isPopup(address: address, extensionID: id, popupPath: popup),
               seenPopupTargets.insert(target).inserted else { return }
         if popupPageTargets.count > 64 { popupPageTargets.removeAll() }
         popupPageTargets.insert(target)

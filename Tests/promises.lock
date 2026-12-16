@@ -3596,6 +3596,9 @@
 #1707  Packages/CraCore/Tests/CraCoreTests/SettingsSyncTests.swift::aLookAtThisMacsOwnWriteWritesNothing  57553fb458f4
 #1707  Tests/Scenarios/sync-title-blink.scenario  002c14112492
 #1707  Tests/StoreTests.swift::syncDoesNotRewriteAfterItsOwnWrite  7a1ac5625397
+#1710  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupPageTests.swift::aManifestPopupWithAQueryOrFragmentCountsByItsPath  185fd618466c
+#1710  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupPageTests.swift::aPopupAddressWithAFragmentIsThePopup  a19d0cceb98e
+#1710  Tests/Scenarios/extension-popup-route.scenario  df66c8930d95
 #1711  Packages/CraCore/Tests/CraCoreTests/ScreenshotPickTests.swift::theHostStripLeavesEveryResizeEdgeFree  9c086fb164d9
 #1711  Tests/Scenarios/page-host-resize-edges.scenario  05f758d970c8
 #1715  Packages/CraCore/Tests/CraCoreTests/SidebarDensityTests.swift::pinnedTabsShowWhileTheHeaderIsHidden  8e88ffa92d13

@@ -3,7 +3,7 @@
   "name": "Cra Slow Popup Fixture",
   "version": "1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAong7agENfxagaARI66WW5OHY6k/k3aUPGpYBOx9Dg2eOpAMtFvGVIlUwUwfLhHLgOYrOl2vjhK9Jttp1mBleacz2g2JWrTEFyeZSHD4RbPbPCtDu/vTyKILl0to0ow8r7TGj5gBCIiWZGWbzYGlEszP0shCyc877koQf1Y8nlyWYl/i5R8uMSumglny66qXAGmP2USKX8VZQ2NeXmf+vlqmHmSryCdEdxdp6ileIamlhFoAitnFvY0xdPWWVdJR7L1M1K38PpI+K8pIE38fyjd9zpeRO+HuFiFfZAsGpj+x42x36Co7OEwRbUVVgfeMwkZFVflRerxYflL0Q6/j4eQIDAQAB",
-  "description": "Made up for scripts/scenario.sh: an ordinary toolbar popup whose page takes 5 s to load, as Detailed SEO's does (Victor, 13 Dec 2026). Chrome shows a popup only once its page has loaded. Its content script tells the worker the fixture server's origin, and the worker points the popup at popup.html?slow=<origin>, whose image the server answers 5 s late. It asks the server for page.html?n=slow-<step> on the way.",
+  "description": "Made up for scripts/scenario.sh: an ordinary toolbar popup whose page takes 5 s to load, as Detailed SEO's does (Victor, 13 Dec 2026). Chrome shows a popup only once its page has loaded. Its content script tells the worker the fixture server's origin, and the worker points the popup at popup.html?slow=<origin>, whose image the server answers 5 s late. A page opened with ?popupRoute=<route> makes the popup's address end in #<route>, as Bitwarden's does (#1710). It asks the server for page.html?n=slow-<step> on the way.",
   "host_permissions": ["http://127.0.0.1/*"],
   "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["origin.js"] }],
   "action": { "default_popup": "popup.html", "default_title": "Cra Slow Popup Fixture" },

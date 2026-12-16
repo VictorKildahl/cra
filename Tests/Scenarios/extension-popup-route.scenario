@@ -1,0 +1,23 @@
+# promise: #1710
+# An extension's popup whose address has a #fragment, opened from its button, keeps Cra's window, title bar and lights
+# when its page takes longer than 3 s to load (#1710, Chandraprakash-Darji: Bitwarden's popup "opens not as window").
+# Bitwarden sets its popup to "popup/index.html#/" (chrome.action.setPopup). Cra skipped every popup address with a
+# fragment, so it never counted the popup's page as loading and stopped looking for its window 3 s after the click: a
+# slower open came up bare where Chrome put it. The fixture's popup address ends in #/ and its page loads 5 s.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/SlowPopupExtension
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=front%26popupRoute=/
+expect-log GET /page\.html\?n=slow-armed-route
+cra://debug?activate=1
+wait 1
+cra://debug?extensionAction=${SLOW_POPUP_EXTENSION_ID}
+expect-log GET /page\.html\?n=slow-popup-image
+expect-log extension popup shown
+cra://dismiss
+wait 1
+reject-log extension popup not shown
+reject-log fault:
