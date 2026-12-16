@@ -1,0 +1,16 @@
+# promise: #942
+# Arc's loading bar pulses its pill for the first 3 s of a load and then widens into the sweeping track, whether or
+# not the page answered (giladgd's recordings of Arc on #942: reloads that answer at once only ever pulse the pill).
+# Cra widened it as soon as the page answered, so a quick load flashed the track. This page answers at once and
+# keeps loading (its image takes 60 s). Readout: the bar's phase, waiting (the pill) or loading (the track).
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${ORIGIN}/loading-light.html
+wait 1.5
+cra://debug?pageState=answered
+expect-log page state answered: committed=1 loading=1$
+cra://debug?windowState=pill
+expect-log window state pill: main0 .* shown=1 phase=waiting
+wait 3
+cra://debug?windowState=track
+expect-log window state track: main0 .* shown=1 phase=loading

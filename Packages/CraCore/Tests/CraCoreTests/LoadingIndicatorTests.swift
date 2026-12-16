@@ -1,3 +1,4 @@
+import Foundation
 import CraCore
 import Testing
 
@@ -44,5 +45,42 @@ struct LoadingIndicatorTests {
         #expect(LoadingIndicator.animates(isKey: true, isMain: false, powerSaving: true))
         #expect(!LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: true))
         #expect(LoadingIndicator.animates(isKey: false, isMain: false, powerSaving: false))
+    }
+
+    /// giladgd's recordings of Arc on #942: GitHub reloads that answer at once only ever pulse the pill, and a page
+    /// that takes 15 s widens it into the sweeping track about 3 s into the load. Cra widened it as soon as the page
+    /// answered, so a quick load flashed the track Arc never shows.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func thePillWidensIntoTheTrackThreeSecondsIntoALoadWhetherOrNotThePageAnswered() {
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        var clock = LoadingIndicator.Clock()
+        var u = clock.update(isLoading: true, now: start)
+        #expect(u.phase == .waiting)
+        #expect(u.recheck == LoadingIndicator.trackDelay)
+        u = clock.update(isLoading: true, now: start.addingTimeInterval(2.9))
+        #expect(u.phase == .waiting)
+        #expect(abs((u.recheck ?? 0) - 0.1) < 1e-9)
+        u = clock.update(isLoading: true, now: start.addingTimeInterval(3))
+        #expect(u.phase == .loading)
+        #expect(u.recheck == nil)
+        u = clock.update(isLoading: false, now: start.addingTimeInterval(4))
+        #expect(u.phase == .hidden)
+        #expect(u.recheck == nil)
+        // A new load starts the clock again.
+        u = clock.update(isLoading: true, now: start.addingTimeInterval(5))
+        #expect(u.phase == .waiting)
+        u = clock.update(isLoading: false, now: start.addingTimeInterval(5.8))
+        #expect(u.phase == .hidden)
+    }
+
+    /// A tab the window comes to mid-load shows the bar as far along as that tab's own load.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/942"))
+    func eachTabKeepsItsOwnClock() {
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        var a = LoadingIndicator.Clock(), b = LoadingIndicator.Clock()
+        _ = a.update(isLoading: true, now: now)
+        _ = b.update(isLoading: true, now: now.addingTimeInterval(4))
+        #expect(a.update(isLoading: true, now: now.addingTimeInterval(4.5)).phase == .loading)
+        #expect(b.update(isLoading: true, now: now.addingTimeInterval(4.5)).phase == .waiting)
     }
 }

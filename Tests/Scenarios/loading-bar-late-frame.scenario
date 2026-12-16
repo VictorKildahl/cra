@@ -12,8 +12,9 @@ cra://debug?devRefresh=late-frame
 expect-log dev refresh late-frame: .* glyph=arrow.clockwise$
 
 # The next top-level navigation in that tab should show its own loading state.
+# Its pill widens into the track 3 s into the load, as Arc's does (#942).
 cra://navigate?url=${ORIGIN}/loading-light.html
-wait 2
+wait 4
 cra://debug?windowState=slow-document
 expect-log window state slow-document: main0 .* shown=1 phase=loading
 cra://debug?devRefresh=slow-document

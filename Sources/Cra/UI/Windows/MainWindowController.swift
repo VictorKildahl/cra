@@ -129,15 +129,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// The window that took the keys from the bar and closed it (#429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
     let toast = ShinyToast()
-    /// Each live tab's wait for its first response (GitHub #256), the tab whose notice the toast
-    /// shows (nil once another toast took its place), and the check when the next one is due.
-    var slowResponses: [UUID: SlowResponseNotice] = [:]
-    var slowResponseToastTab: UUID?
     /// The page whose protected-video prompt this window last showed (its tab and page key), and
     /// whether the toast still shows it (false once another toast took its place or it was answered).
     private var protectedVideoPrompt: (tab: UUID, key: String)?
     var protectedVideoPromptUp = false
-    var slowResponseCheck: ScheduledWork?
+    /// Each live tab's load clock for the loading bar (LoadingIndicator.Clock, #942) and the check when the shown pill
+    /// is due to widen.
+    var loadingClocks: [UUID: LoadingIndicator.Clock] = [:]
+    var loadingBarCheck: ScheduledWork?
     /// releaseHiddenFrames, HiddenFrameRelease.afterPageChange after the last page change.
     var frameReleaseAfterChange: ScheduledWork?
     var commandObserving = false
@@ -1115,7 +1114,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         let answer = { [weak self] (choice: ProtectedVideoPrompt.Choice?) in
             ShinyToast.Action(title: choice?.rawValue ?? "", run: { self?.answerProtectedVideo(wanted.tab, choice) }, answers: true)
         }
-        slowResponseToastTab = nil
         toast.show(ProtectedVideoPrompt.text, action: prompt.choices.first.map(answer),
                    second: prompt.choices.count > 1 ? answer(prompt.choices[1]) : nil,
                    page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window, theme: focusedSpace.theme,

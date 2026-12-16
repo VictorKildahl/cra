@@ -9,8 +9,9 @@ seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true,
 # Light websites, whatever the Mac's appearance: under dark ones a page never shown gets a black bar while it loads
 # (#1024), and the light page's bar below would be light ink on it (failed on a dark Mac from 0.1.61).
 cra://action/appearanceLight
+# The pill pulses for the first 3 s of a load, then widens into the track whether or not the page answered (#942).
 cra://open?url=${STALL}
-wait 3
+wait 1.5
 cra://debug?windowState=edge-waiting
 expect-log window state edge-waiting: main0 .* card=[0-9]+,0,0,0 r0 fills=1 .* loading=0,0,132x10 ink=[a-z]+ shown=1 phase=waiting
 

@@ -1,9 +1,13 @@
+import Foundation
+
 /// Arc's loading indicator, a bar at the top middle of the window chrome, in the margin above the
 /// page card, or over the card's top where it fills the window (LoadingIndicatorPlacement, #548).
 /// Measured from a screen recording of Arc 1.171, 2 Nov 2026 (60 fps, 1.4 px per pt):
 /// - Waiting: the request is out and no response has committed. A 48 pt pill fades in over 0.7 s,
 ///   out over 0.65 s and stays off for 0.25 s, at 75 % white.
-/// - Loading: the page committed. The pill widens to a 130 pt track at 18 % white, and a 76 %
+/// - Loading: the load has run `trackDelay` (3 s), whether or not the page answered (giladgd's recordings of Arc on
+///   #942, 15 Dec 2026: reloads that answer at once only ever pulse the pill; a page that takes 15 s widens it about
+///   3 s in). The pill widens to a 130 pt track at 18 % white, and a 76 %
 ///   white segment sweeps it every 1.12 s: its head runs left to right in 0.37 s, then its tail
 ///   does, then the track stays empty for the rest of the cycle. Both edges move at a steady speed.
 /// - Done: the whole track lights up, then it shrinks toward the middle and fades in 0.3 s.
@@ -65,4 +69,34 @@ public enum LoadingIndicator {
     public static let finishDuration: Double = 0.3
     /// The width the finished track shrinks to as it fades.
     public static let finishWidth: Double = 75
+
+    /// How long a load runs before the pill widens into the sweeping track, as Arc's does (#942).
+    public static let trackDelay: TimeInterval = 3
+
+    /// The bar's phase for a page that has been loading for `loadingFor` seconds (nil when it isn't loading).
+    public static func shownPhase(loadingFor: TimeInterval?) -> Phase {
+        guard let loadingFor else { return .hidden }
+        return loadingFor >= trackDelay ? .loading : .waiting
+    }
+
+    /// One tab's load across updates: when it started. Each tab keeps its own, so a tab the window comes to mid-load
+    /// shows the bar as far along as its load is.
+    public struct Clock: Equatable, Sendable {
+        private var since: Date?
+
+        public init() {}
+
+        public struct Update: Equatable, Sendable {
+            public let phase: Phase
+            /// Update again after this many seconds: the pill widens then.
+            public let recheck: TimeInterval?
+        }
+
+        public mutating func update(isLoading: Bool, now: Date) -> Update {
+            if !isLoading { since = nil } else if since == nil { since = now }
+            let loadingFor = since.map { now.timeIntervalSince($0) }
+            let recheck = loadingFor.flatMap { $0 < LoadingIndicator.trackDelay ? LoadingIndicator.trackDelay - $0 : nil }
+            return Update(phase: LoadingIndicator.shownPhase(loadingFor: loadingFor), recheck: recheck)
+        }
+    }
 }

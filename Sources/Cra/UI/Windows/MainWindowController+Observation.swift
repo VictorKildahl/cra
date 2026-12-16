@@ -774,70 +774,35 @@ extension MainWindowController {
         if sidebarUI.canGoForward != (b?.canGoForward ?? false) { sidebarUI.canGoForward = b?.canGoForward ?? false }
         let loading = b?.showsPageLoading ?? false
         if sidebarUI.isLoading != loading { sidebarUI.isLoading = loading }
-        shell.setLoading(LoadingIndicator.Phase(isLoading: loading, committed: b?.hasCommittedLoad ?? false),
-                         tab: browsers.visibleTabID)
+        syncLoadingBar()
         let themeColor = browsers.visibleRuntime?.themeColor ?? ""
         if sidebarUI.pageThemeColor != themeColor { sidebarUI.pageThemeColor = themeColor }
         // A colour read while the page is up (its load ended, a reload) reaches the sidebar too.
         if syncPageTint() { refreshSpaceAppearance(for: focusedSpace) }
         for (id, rt) in browsers.runtimes where sidebarUI.progress[id] != rt.progress { sidebarUI.progress[id] = rt.progress }
         syncNavStates(browsers.visibleTabIDs)
-        syncSlowResponse()
     }
 
-    /// The front tab still waiting for its first response after ten seconds says so in the toast,
-    /// with Stop Loading (SlowResponseNotice, GitHub #256). Runs on every page event and when the
-    /// front tab's notice falls due.
-    private func syncSlowResponse() {
+    /// The bar pulses its pill until a load has run LoadingIndicator.trackDelay, then widens into the sweeping track,
+    /// whether or not the page answered, as Arc's does (#942). Each tab keeps its own clock, so the window shows a tab it
+    /// comes to as far along as that tab's load; a check is due when the shown pill is to widen.
+    func syncLoadingBar() {
         let now = app.composition.clock.now
-        var next: [UUID: SlowResponseNotice] = [:]
+        var next: [UUID: LoadingIndicator.Clock] = [:]
+        var shown: LoadingIndicator.Clock.Update?
         for (id, rt) in browsers.runtimes {
-            var n = slowResponses[id] ?? SlowResponseNotice()
-            n.update(LoadingIndicator.Phase(isLoading: rt.browser.isLoading, committed: rt.browser.hasCommittedLoad),
-                     navigation: rt.browser.navigationStarts, now: now)
-            next[id] = n
+            var c = loadingClocks[id] ?? LoadingIndicator.Clock()
+            let u = c.update(isLoading: rt.browser.showsPageLoading, now: now)
+            next[id] = c
+            if id == browsers.visibleTabID { shown = u }
         }
-        slowResponses = next
-        let id = browsers.visibleTabID
-        let notice = id.flatMap { next[$0] }
-        slowResponseCheck?.cancel()
-        slowResponseCheck = nil
-        if let due = notice?.showsAt, due > now {
-            slowResponseCheck = app.composition.clock.after(due.timeIntervalSince(now)) { [weak self] in self?.syncSlowResponse() }
+        loadingClocks = next
+        loadingBarCheck?.cancel()
+        loadingBarCheck = nil
+        if let due = shown?.recheck {
+            loadingBarCheck = app.composition.clock.after(due) { [weak self] in self?.syncLoadingBar() }
         }
-        if let id, notice?.isShown(at: now) == true {
-            if slowResponseToastTab != id { showSlowResponse(id) }
-        } else if let shown = slowResponseToastTab {
-            slowResponseToastTab = nil
-            CraLog.note("page \(slowResponseLogHost(shown)) no longer waiting: notice gone (navigation \(browsers.runtime(for: shown)?.browser.navigationStarts ?? 0))")
-            toast.dismiss()
-        }
-    }
-
-    private func showSlowResponse(_ id: UUID) {
-        guard let window, let browser = browsers.runtime(for: id)?.browser else { return }
-        let url = browser.navigatingURL ?? store.item(id)?.tab?.url ?? ""
-        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        protectedVideoPromptUp = false
-        toast.show(SlowResponseNotice.message(for: url),
-                   action: ShinyToast.Action(title: "Stop Loading") { [weak self] in
-                       CraLog.note("page \(self?.slowResponseLogHost(id) ?? "") stopped from the notice")
-                       self?.browsers.runtime(for: id)?.browser.stopLoading()
-                   },
-                   page: page, in: window, theme: focusedSpace.theme,
-                   onClose: { [weak self] in
-                       // ✕: the page goes on waiting, without the notice.
-                       self?.slowResponses[id]?.close()
-                       if self?.slowResponseToastTab == id { self?.slowResponseToastTab = nil }
-                   })
-        slowResponseToastTab = id
-        CraLog.note("page \(slowResponseLogHost(id)) still waiting for a response: notice shown (navigation \(browser.navigationStarts))")
-    }
-
-    /// The host for log lines, as CraLog writes pages.
-    private func slowResponseLogHost(_ id: UUID) -> String {
-        guard let browser = browsers.runtime(for: id)?.browser else { return "?" }
-        return browser.isIncognito ? "(incognito)" : CraLog.host(browser.navigatingURL ?? store.item(id)?.tab?.url ?? "")
+        shell.setLoading(shown?.phase ?? .hidden, tab: browsers.visibleTabID)
     }
 
     /// Each pane's toolbar state, for the panes whose page is live in this window.
