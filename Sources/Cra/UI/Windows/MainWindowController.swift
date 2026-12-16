@@ -1099,6 +1099,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     // MARK: Protected videos on mixed sites (docs/protected-media.md)
 
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) { syncProtectedVideoPrompt() }
+    func browserManagerDidLoadFormPage(_ browser: CraBrowser) { app.watchVerificationFields(in: browser) }
 
     /// Chromium's extension install prompt for a page of this window (#998): Cra's sheet over it.
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,

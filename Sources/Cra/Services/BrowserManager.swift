@@ -201,6 +201,7 @@ protocol BrowserManagerDelegate: AnyObject {
     func browserManager(findState state: AskOnPage.FindState)
     /// The page `tabID` loaded after its load ended the find bar's search there (FindAfterLoad): the bar may search it again.
     func browserManager(findPageLoaded tabID: UUID)
+    func browserManagerDidLoadFormPage(_ browser: CraBrowser)
     func browserManager(findAction action: CraFindAction)
     func browserManager(download: CraDownloadInfo)
     func browserManager(fullscreen: Bool, tabID: UUID)
@@ -264,6 +265,7 @@ protocol BrowserManagerDelegate: AnyObject {
 
 extension BrowserManagerDelegate {
     func browserManager(findPageLoaded tabID: UUID) {}
+    func browserManagerDidLoadFormPage(_ browser: CraBrowser) {}
     func browserManagerProtectedVideoPromptChanged(_ tabID: UUID) {}
     func browserManagerAsksExtensionInstall(_ prompt: [String: Any], icon: NSImage?, acceptDelay: TimeInterval,
                                             answer: @escaping (Bool) -> Void) -> (() -> Void)? { nil }
@@ -2425,6 +2427,7 @@ final class BrowserManager: NSObject, @preconcurrency CraBrowserDelegate, WebKit
         }
         watchProtectedVideo(id, browser)
         watchWidevineFailure(id, browser)
+        delegate?.browserManagerDidLoadFormPage(browser)
         askTitleAfterLoad(id, browser)
         guard !browser.isIncognito else { return }
         if let c = store.container(ofItem: id) {

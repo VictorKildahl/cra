@@ -9,6 +9,11 @@ import UniformTypeIdentifiers
 /// They are AppKit's, drawn as in Apple's apps: in colour while the window is in use, grey while it isn't (Victor, 7 Dec
 /// 2026, GitHub #1321; Arc mutes them to grey discs until hovered). See WindowLights.
 final class CraWindow: NSWindow {
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        AutoFillHeuristics.configure(object)
+        return super.fieldEditor(createFlag, for: object)
+    }
+
     /// While Cra comes forward for a press on Picture in Picture's window (#741), a browser window takes neither the
     /// keyboard nor main, nor do Settings and Little Windows (#1411): the window's overlay has the keyboard, and Cra's
     /// windows stay behind the app in use (PictureInPictureChrome.pressed).

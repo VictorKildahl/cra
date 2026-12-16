@@ -1,11 +1,13 @@
 import AppKit
+import JavaScriptCore
 
-/// No AutoFill panel flashes over Cra's text fields. On macOS 26 a plain NSTextField that becomes first responder is
-/// offered one-time codes: AppKit asks SafariPlatformSupport to show its panel at the caret, which orders in an empty
-/// rounded window and takes it away a frame later (a box over the command bar in the 1.0 launch video's takes).
-/// `AutoFillHeuristics.turnOff` at launch keeps AppKit from asking. AppKit reads the switch once, so each case runs
-/// in a process of its own: a real field in a window that is never shown, focused three times, and the panel's
-/// requests counted where AppKit makes them, SPSafariPlatformSupport's displayOTPAutoFill.
+private final class BrowserWindow: NSWindow {
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        AutoFillHeuristics.configure(object)
+        return super.fieldEditor(createFlag, for: object)
+    }
+}
+
 @main
 enum AutoFillHeuristicsTests {
     private static var checks = 0
@@ -14,21 +16,68 @@ enum AutoFillHeuristicsTests {
     @MainActor
     static func main() {
         let arguments = CommandLine.arguments
-        if let i = arguments.firstIndex(of: "--focus") { return focusAndCount(asCra: arguments.dropFirst(i + 1).first == "cra") }
-        noPanelOverAFieldOnceTurnedOff()
-        print("No AutoFill panel over fields: \(checks) checks passed")
+        if let i = arguments.firstIndex(of: "--focus") { return focusAndCount(kind: arguments[i + 1]) }
+        onlyCodeFieldsAskForSuggestions()
+        onlyTheOriginalFieldCanBeFilled()
+        print("Verification code AutoFill: \(checks) checks passed")
     }
 
     @MainActor
-    private static func noPanelOverAFieldOnceTurnedOff() {
+    private static func onlyCodeFieldsAskForSuggestions() {
         // As macOS ships: each focus asks for the panel. Where this macOS doesn't, there is nothing to keep away.
         guard let shipped = run(["--focus", "macos"]) else {
             return print("This macOS offers plain fields no one-time codes: nothing to check")
         }
         check(shipped == 3, "as macOS ships, each focus asks for the panel (\(shipped) of 3)")
-        // Cra, with the heuristics off from launch: no focus does.
+        check(run(["--focus", "code"]) == 3, "an explicit verification field still requests suggestions")
         let cra = run(["--focus", "cra"]) ?? 0
-        check(cra == 0, "with Cra's AutoFill heuristics off, no focus asks for the panel (\(cra))")
+        check(cra == 0, "in a browser text field, no focus asks for the panel (\(cra))")
+    }
+
+    private static func onlyTheOriginalFieldCanBeFilled() {
+        let js = JSContext()!
+        js.exceptionHandler = { _, error in fatalError(error?.toString() ?? "script failed") }
+        js.evaluateScript("""
+        const window = this, top = window, location = {protocol: 'https:', href: 'https://example.org/'};
+        let events = [], listener, offered;
+        function addEventListener(_, callback) { listener = callback; }
+        function removeEventListener() { listener = null; }
+        class Event { constructor(type) { this.type = type; } }
+        class HTMLInputElement {
+          constructor() { this.type = 'text'; this.value = ''; this.autocomplete = 'one-time-code'; }
+          getClientRects() { return [{}]; }
+          checkVisibility() { return !this.hidden; }
+          matches() { return this.disabled; }
+          dispatchEvent(e) { events.push(e.type); }
+        }
+        const input = new HTMLInputElement(), document = {activeElement: input, hasFocus: () => true};
+        """)
+        let token = UUID()
+        func prepare() -> Bool { js.evaluateScript(VerificationField.prepare(token)).toString() == "https://example.org/" }
+        func fill() -> Bool { js.evaluateScript(VerificationField.fill(token, code: "012345")).toString() == "filled" }
+        js.evaluateScript("input.autocomplete = 'username'")
+        js.evaluateScript(VerificationField.observe(initial: true) + ".then(v => offered = v)")
+        check(!prepare(), "ordinary fields stay out")
+        js.evaluateScript("input.autocomplete = 'one-time-code'; listener()")
+        check(js.evaluateScript("offered === location.href && !listener").toBool(), "focus offers AutoFill once")
+        for condition in ["document.hidden = true", "input.readOnly = true", "input.disabled = true",
+                          "input.hidden = true", "input.value = '1'", "location.protocol = 'http:'", "input.type = 'password'"] {
+            js.evaluateScript(condition)
+            check(!prepare(), "ineligible field: \(condition)")
+            js.evaluateScript("document.hidden = input.hidden = input.readOnly = input.disabled = false; input.value = ''; input.type = 'text'; location.protocol = 'https:'")
+        }
+        check(prepare(), "eligible empty input")
+        js.evaluateScript("document.activeElement = new HTMLInputElement()")
+        check(!fill(), "a replacement field cannot take a code")
+        js.evaluateScript("document.activeElement = input")
+        check(prepare(), "the original field can ask again")
+        js.evaluateScript("location.href += 'another'")
+        check(!fill(), "a new address cannot take a code")
+        js.evaluateScript("location.href = 'https://example.org/'")
+        check(prepare() && fill(), "the confirmed input receives the code")
+        check(js.evaluateScript("input.value === '012345' && events.join() === 'input,change'").toBool(), "leading zero and form events")
+        js.evaluateScript("input.value = ''")
+        check(!fill(), "a request can be used only once")
     }
 
     /// This test in a process of its own; the panel requests it counted, nil when it couldn't count them.
@@ -47,12 +96,11 @@ enum AutoFillHeuristicsTests {
 
     /// Prints how many of three focuses asked for the panel, or "none" when there was nothing to count.
     @MainActor
-    private static func focusAndCount(asCra: Bool) {
-        if asCra { AutoFillHeuristics.turnOff() }
+    private static func focusAndCount(kind: String) {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
-        let field = NSTextField(string: "")
+        let window = (kind == "macos" ? NSWindow.self : BrowserWindow.self).init(contentRect: NSRect(x: 0, y: 0, width: 400, height: 60), styleMask: [.titled], backing: .buffered, defer: true)
+        let field = kind == "code" ? AutoFillHeuristics.codeField() : NSTextField(string: "")
         field.frame = NSRect(x: 10, y: 18, width: 380, height: 24)
         window.contentView?.addSubview(field)
         func focus() {
@@ -64,7 +112,7 @@ enum AutoFillHeuristicsTests {
         // AppKit loads SafariPlatformSupport on the first focus that asks about codes.
         focus()
         let counting = countPanelRequests()
-        guard counting || asCra else { return print("none") }
+        guard counting || kind == "cra" else { return print("none") }
         panelRequests = 0
         for _ in 0..<3 { focus() }
         print(panelRequests)

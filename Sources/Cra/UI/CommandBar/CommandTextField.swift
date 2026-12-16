@@ -43,6 +43,7 @@ final class CommandTextField {
 
     private static func makeField(controller: CommandBarController, coordinator: Coordinator) -> NSTextField {
         let field = NSTextField(string: controller.fieldText)
+        field.contentType = .URL
         field.isBordered = false
         field.isBezeled = false
         field.drawsBackground = false
