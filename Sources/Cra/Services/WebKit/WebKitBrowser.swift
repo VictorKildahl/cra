@@ -485,6 +485,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         appRedirects.pageLoaded()
         setCommitted(true)
+        // The new page took every frame's link with it, whether or not their scripts' pagehide got here.
+        if let url = hover.pageCommitted() { delegate?.browser(self, didChangeStatusMessage: url) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -938,6 +940,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         // Out of this frame's page: into its parent's or another frame's, or out of the window.
         addEventListener('mouseout', e => { if (e.isTrusted && !e.relatedTarget) hover(''); }, true);
         document.addEventListener('mouseleave', e => { if (e.isTrusted) hover(''); });
+        // The frame's page goes (a link clicked in it loads in the frame): no mouseout says its link went with it, and
+        // the next page's script starts with none.
+        addEventListener('pagehide', e => { if (e.isTrusted) hover(''); }, true);
       }
     })();
     """

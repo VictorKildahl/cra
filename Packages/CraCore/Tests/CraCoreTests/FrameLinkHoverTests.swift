@@ -40,4 +40,27 @@ struct FrameLinkHoverTests {
         #expect(hover.report("", frame: "inner", top: false) == "")
         #expect(!hover.inFrame)
     }
+
+    /// A link clicked in a frame loads there: the frame's page clears its link as it goes (pagehide), and the frame's next
+    /// page, under a new name, shows the same link again when the pointer is on it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aFramesPageThatGoesClearsItsLink() {
+        var hover = FrameLinkHover()
+        #expect(hover.report("https://a.example/", frame: "old", top: false) == "https://a.example/")
+        #expect(hover.report("", frame: "old", top: false) == "")
+        #expect(hover.report("https://a.example/", frame: "new", top: false) == "https://a.example/")
+    }
+
+    /// A new page in the top frame clears every frame's link, and a frame of the old page that says "" late changes
+    /// nothing.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aNewPageClearsEveryFramesLink() {
+        var hover = FrameLinkHover()
+        #expect(hover.pageCommitted() == nil)
+        #expect(hover.report("https://a.example/", frame: "inner", top: false) == "https://a.example/")
+        #expect(hover.pageCommitted() == "")
+        #expect(hover.link == "" && !hover.inFrame)
+        #expect(hover.report("", frame: "inner", top: false) == nil)
+        #expect(hover.report("https://b.example/", frame: "top", top: true) == "https://b.example/")
+    }
 }

@@ -24,4 +24,13 @@ public struct FrameLinkHover: Equatable, Sendable {
         self.link = link
         return link
     }
+
+    /// The page's top frame committed a new page, which took every frame's link with it: "" when one was shown, else nil.
+    /// Each frame's script also clears its own at pagehide, but nobody has seen WebKit deliver a frame's message then, and
+    /// a frame's own new page can't: it reports under a new name. WebKit tells Cra when the top frame commits, not another.
+    public mutating func pageCommitted() -> String? {
+        guard !link.isEmpty else { return nil }
+        self = FrameLinkHover()
+        return ""
+    }
 }

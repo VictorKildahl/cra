@@ -3700,7 +3700,9 @@
 #1769  Tests/Scenarios/site-controls-extension-menu.scenario  62241468e2a5
 #1769  Tests/Scenarios/site-controls-footer-fill.scenario  10e43e4de962
 #1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aFramesNoneClearsOnlyItsOwnLink  08cc4ff6d7e2
+#1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aFramesPageThatGoesClearsItsLink  9441159d6f21
 #1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aLinkInAFrameSaysItIsNotInTheTopFrame  e1bb96ec1062
+#1771  Packages/CraCore/Tests/CraCoreTests/FrameLinkHoverTests.swift::aNewPageClearsEveryFramesLink  fe9604d8b617
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aFrameOfAWebKitPageIsItsOwnSurface  44a41ab02a4d
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLinkInAFrameOnWebKitSaysOnlyWhatLeavesTheFrame  4eddc9dd0014
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewSurfaceTests.swift::aLittleWindowSaysOnlyTheLittleWindowItOpens  0975ba3faa32
@@ -3715,7 +3717,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Tests/LinkPreviewBubbleHarnessTests.swift::theCapsuleTakesTheSpaceColour  7d803ff712d3
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
-#1771  Tests/Scenarios/link-preview-frame.scenario  9c08cfc821be
+#1771  Tests/Scenarios/link-preview-frame.scenario  92f494460134
 #1771  Tests/Scenarios/link-preview-little-window.scenario  2c09433c3170
 #1771  Tests/Scenarios/link-preview-peek.scenario  addf5643c7c9
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  b0b0b93df9cd

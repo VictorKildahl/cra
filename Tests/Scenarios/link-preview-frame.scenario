@@ -1,11 +1,11 @@
 # promise: #1771
 # A link inside a frame of the page shows the link preview, on both engines. Chromium reports any frame's link. A page on
 # Safari's engine (${WEBKIT}) reported only its top frame's (WebKitBrowser's page script), so a frame's link showed no
-# preview before #1771; now each frame reports its own, and the frame's leaving clears it. Held keys name what WebKit
-# does with a click in a frame: ⇧ loads there, so it names nothing (LinkPreview.Surface.webKitFrame). The script takes
-# the pointer's own events only: a mouseover the frame's script fires on its link leaves the preview as it is. WebKit
-# takes the pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the page's web view
-# as AppKit hands them over (pagePointer), not through a page script.
+# preview before #1771; now each frame reports its own, and the frame's leaving or its page going clears it. Held keys
+# name what WebKit does with a click in a frame: ⇧ loads there, so it names nothing (LinkPreview.Surface.webKitFrame).
+# The script takes the pointer's own events only: a mouseover the frame's script fires on its link leaves the preview as
+# it is. WebKit takes the pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the
+# page's web view as AppKit hands them over (pagePointer), not through a page script.
 requires screen
 # Cra has to come to the front to have a key window; a WebKit page only takes the pointer in one.
 env CRA_TEST_BACKGROUND=0
@@ -61,4 +61,17 @@ expect-log Cra cdp Runtime.evaluate .*"value":"faked"
 wait 1
 cra://debug?linkPreview=webkit-fake
 expect-log Cra link preview webkit-fake: shown=no
+
+# The pointer back on the frame's link, then the frame loads another page, as a click on the link does: the old page's
+# link goes with it, where it stayed until the pointer found another link.
+cra://debug?pagePointer=webkit-again&x=120&y=270
+wait 1
+cra://debug?linkPreview=webkit-again
+expect-log Cra link preview webkit-again: shown=yes text=example\.com/hovered bright=-
+cra://debug?cdp=Runtime.evaluate&params={"expression":"frameLoadsAnotherPage()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"loading"
+expect-log GET /page\.html\?n=frame
+wait 1
+cra://debug?linkPreview=webkit-frame-left
+expect-log Cra link preview webkit-frame-left: shown=no
 reject-log fault:
