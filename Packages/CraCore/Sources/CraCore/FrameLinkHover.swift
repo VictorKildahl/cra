@@ -6,15 +6,21 @@
 public struct FrameLinkHover: Equatable, Sendable {
     /// The link shown, "" for none.
     public private(set) var link = ""
+    /// Whether that link is in a frame below the top one, where WebKitBrowser loads a click that asks for no tab, split
+    /// or Little Window (LinkPreview.Surface.webKitFrame).
+    public private(set) var inFrame = false
     private var frame = ""
 
     public init() {}
 
-    /// `frame` reported `link` ("" for none): the link to show when that changes, else nil.
-    public mutating func report(_ link: String, frame: String) -> String? {
+    /// `frame` reported `link` ("" for none); `top`: it is the page's top frame. The link to show when it changes or
+    /// moves between the top frame and another, else nil.
+    public mutating func report(_ link: String, frame: String, top: Bool) -> String? {
         if link.isEmpty, frame != self.frame { return nil }
         self.frame = link.isEmpty ? "" : frame
-        guard link != self.link else { return nil }
+        let wasInFrame = inFrame
+        inFrame = !link.isEmpty && !top
+        guard link != self.link || inFrame != wasInFrame else { return nil }
         self.link = link
         return link
     }

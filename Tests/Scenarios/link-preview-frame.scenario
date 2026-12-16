@@ -1,10 +1,11 @@
 # promise: #1771
 # A link inside a frame of the page shows the link preview, on both engines. Chromium reports any frame's link. A page on
 # Safari's engine (${WEBKIT}) reported only its top frame's (WebKitBrowser's page script), so a frame's link showed no
-# preview before #1771; now each frame reports its own, and the frame's leaving clears it. The script takes the pointer's
-# own events only: a mouseover the frame's script fires on its link leaves the preview as it is. WebKit takes the
-# pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the page's web view as
-# AppKit hands them over (pagePointer), not through a page script.
+# preview before #1771; now each frame reports its own, and the frame's leaving clears it. Held keys name what WebKit
+# does with a click in a frame: ⇧ loads there, so it names nothing (LinkPreview.Surface.webKitFrame). The script takes
+# the pointer's own events only: a mouseover the frame's script fires on its link leaves the preview as it is. WebKit
+# takes the pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the page's web view
+# as AppKit hands them over (pagePointer), not through a page script.
 requires screen
 # Cra has to come to the front to have a key window; a WebKit page only takes the pointer in one.
 env CRA_TEST_BACKGROUND=0
@@ -37,6 +38,18 @@ expect-log page pointer webkit-on: moved to 120,270 key=1
 wait 1
 cra://debug?linkPreview=webkit-frame
 expect-log Cra link preview webkit-frame: shown=yes text=example\.com/hovered bright=-
+# ⇧ (1<<17): WebKit loads a Shift-click on a frame's link in the frame, so the preview names nothing, where it said "in
+# Peek"; ⌘ (1<<20) is a tab behind, as from the tab.
+cra://debug?linkPreviewKeys=131072
+wait 0.5
+cra://debug?linkPreview=webkit-frame-shift
+expect-log Cra link preview webkit-frame-shift: shown=yes text=example\.com/hovered bright=-
+cra://debug?linkPreviewKeys=1048576
+wait 0.5
+cra://debug?linkPreview=webkit-frame-command
+expect-log Cra link preview webkit-frame-command: shown=yes text=Open https://example\.com/hovered in a new tab bright=https://example\.com/hovered
+cra://debug?linkPreviewKeys=0
+wait 0.5
 cra://debug?pagePointer=webkit-off&x=20&y=100
 wait 1
 cra://debug?linkPreview=webkit-off

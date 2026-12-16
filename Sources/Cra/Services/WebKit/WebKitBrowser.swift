@@ -53,6 +53,9 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
     private var pictureInPicturePlaying = false
     /// The link under the pointer, as the page's frames report it.
     private var hover = FrameLinkHover()
+    /// Whether the link under the pointer is in a frame below the top one, where a ⇧-click loads in that frame
+    /// (decidePolicyFor's main-frame check, LinkPreview.Surface.webKitFrame).
+    var linkInFrame: Bool { hover.inFrame }
     /// Page.getNavigationHistory's entry ids for this page's back-forward items (#416).
     private var historyIDs: [ObjectIdentifier: Int] = [:]
     private var historyItems: [Int: WKBackForwardListItem] = [:]
@@ -889,7 +892,8 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
             pictureInPicturePlaying = on
             delegate?.browser?(self, didChangePictureInPicturePlayback: on)
         case "hover":
-            guard let url = hover.report(m["url"] as? String ?? "", frame: m["f"] as? String ?? "") else { return }
+            guard let url = hover.report(m["url"] as? String ?? "", frame: m["f"] as? String ?? "", top: m["top"] as? Bool == true)
+            else { return }
             delegate?.browser(self, didChangeStatusMessage: url)
         case "colors":
             if let bg = m["bg"] as? String { delegate?.browser?(self, didReportBackgroundColor: bg) }
@@ -919,10 +923,11 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
       addEventListener('leavepictureinpicture', () => post({ t: 'pip', on: false }), true);
       {
         // Every frame reports the link under the pointer in it, as Chromium's frames do; `f` names the frame, whose ""
-        // clears only its own link (FrameLinkHover). Only the top frame did, so a link in a frame showed no preview (#1771).
-        const f = Math.random().toString(36).slice(2);
+        // clears only its own link (FrameLinkHover), and `top` says whether it is the top one, where a ⇧-click peeks.
+        // Only the top frame did, so a link in a frame showed no preview (#1771).
+        const f = Math.random().toString(36).slice(2), top = window === window.top;
         let last = '';
-        const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f }); } };
+        const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f, top }); } };
         // The pointer's own events only (isTrusted): a page's script, a frame from another site's too, can fire a
         // mouseover on any link of its own, which would take the preview from the link the pointer is on.
         addEventListener('mouseover', e => {
