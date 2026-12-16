@@ -1572,8 +1572,9 @@ try:
               for h in ("Cookie", "Host", "Origin", "Referer", "Sec-Fetch-Site", "sec-ch-ua"))
           and all("blocked" in failure(client.tool("browser_headers", action="set", domains=["*"], responseHeaders={h: "bad"}))
                   for h in ("Set-Cookie", "Content-Security-Policy", "Content-Security-Policy-Report-Only",
-                            "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "X-Frame-Options",
-                            "Strict-Transport-Security", "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy",
+                            "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Expose-Headers",
+                            "X-Frame-Options", "X-Content-Type-Options", "Permissions-Policy", "Strict-Transport-Security",
+                            "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy",
                             "Cross-Origin-Resource-Policy", "Clear-Site-Data", "Location", "Refresh")))
     hdr_set = value(client.tool(
         "browser_headers",
@@ -1602,7 +1603,8 @@ try:
           hdr_detail)
     other_client = Client("preapproved-agent")
     try:
-        other_tab = value(other_client.tool("tab_open", url=url + "/index.html?hdr=other", windowless=True))["tabId"]
+        # A sidebar tab in the same profile, as the user's own tabs are, not a windowless page.
+        other_tab = value(other_client.tool("tab_open", url=url + "/index.html?hdr=other"))["tabId"]
         value(other_client.tool("page_wait", tabId=other_tab, url=url + "/index.html?hdr=other"))
         other_echo = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other').then(r => r.json())"))["result"]["value"]
         other_resp = value(other_client.tool("page_evaluate", tabId=other_tab, expression="fetch('/api/headers-echo?step=other2').then(r => r.headers.get('x-origin-resp'))"))["result"]["value"]
@@ -1615,6 +1617,24 @@ try:
     rules_file = profile / "NetworkFilters/rules.json"
     check("browser_headers rules are never written to NetworkFilters/rules.json",
           not rules_file.exists() or ("x-canary-env" not in rules_file.read_text() and "headerRules" not in rules_file.read_text()))
+    # The header bridge talks only to Cra's own native hosts (children of the Cra process). Another
+    # process of the same user, like this test, is dropped as it connects, before it can answer a
+    # tab probe or be sent the sentinel (PR #1721).
+    bridge_paths = [p for p in (Path(tempfile.gettempdir()) / f"cra-hdr-{process.pid}.sock",
+                                *profile.rglob(f"hdr-{process.pid}.sock")) if p.exists()]
+    check("the header bridge socket is there while rules are active", bool(bridge_paths), str(tempfile.gettempdir()))
+    stranger = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    stranger.settimeout(5)
+    try:
+        stranger.connect(str(bridge_paths[0]))
+        stranger_read = stranger.recv(4)
+    except socket.timeout:
+        stranger_read = "kept open"
+    except ConnectionResetError:
+        stranger_read = b""
+    finally:
+        stranger.close()
+    check("the header bridge drops a same-user process that Cra didn't start", stranger_read == b"", repr(stranger_read))
     bad_err = failure(client.tool("browser_headers", action="set", id="bad-filter", domains=["*"], urlFilter="||*", requestHeaders={"X-Bad": "1"}))
     hdr_list = value(client.tool("browser_headers", action="list"))
     check("browser_headers rolls back a rejected DNR rule and preserves existing rules",
@@ -2054,8 +2074,13 @@ try:
     # steps in a shown tab had the whole pill, so a step out of sight shrinks it). The copy may be on screen by now
     # (activate=true above brings it forward), and an agent's tab the user watches keeps the whole pill (#1161), so
     # nobody watches here.
-    command("cra://debug?mcpWatched=never")
-    time.sleep(.5)
+    def set_watched(mode):
+        marker = "mcp watched: " + mode
+        before = (folder / "browser.log").read_text(errors="replace").count(marker)
+        command("cra://debug?mcpWatched=" + mode)
+        eventually(lambda: (folder / "browser.log").read_text(errors="replace").count(marker) > before)
+
+    set_watched("never")
     out_of_sight = value(client.tool("tab_open", url=url + "/agent.html?out-of-sight"))["tabId"]
     value(client.tool("page_click", tabId=out_of_sight, selector="#bottom"))
     looks = [l for l in (folder / "browser.log").read_text(errors="replace").splitlines() if "mcp pill look:" in l]
@@ -2066,14 +2091,15 @@ try:
     # by a smooth scroll the user can follow (not a jump), and a wheel scroll is paced under the
     # cursor. This copy is behind other apps, so the shown tab is counted as watched.
     value(client.tool("tab_show", tabId=tab))
-    command("cra://debug?mcpWatched=on")
+    set_watched("on")
     js(tab, "scrollTo(0, 0); window.scrolls = []; addEventListener('scroll', () => window.scrolls.push(Math.round(scrollY))); 1")
+    watched_log_start = len((folder / "browser.log").read_text(errors="replace"))
     value(client.tool("page_click", tabId=tab, selector="#bottom"))
-    log = (folder / "browser.log").read_text(errors="replace")
+    watched_log = (folder / "browser.log").read_text(errors="replace")[watched_log_start:]
     check("a watched click below the fold still clicks", "bottom clicked" in events(tab)[-1:])
-    check("the cursor shows over the watched tab", "mcp cursor: shown over the watched tab" in log)
+    check("the cursor shows over the watched tab", "mcp cursor: shown over the watched tab" in watched_log)
     check("a watched page scrolls to a target out of view, with the cursor on it",
-          "mcp cursor: the page scrolls to the target" in log and "mcp cursor: scrolling" in log)
+          "mcp cursor: the page scrolls to the target" in watched_log and "mcp cursor: scrolling" in watched_log)
     scrolls = js(tab, "window.scrolls")
     check("the watched scroll is smooth, not one jump", len(set(scrolls)) >= 4, scrolls)
     js(tab, "window.scrolls = []; 1")
@@ -2085,8 +2111,7 @@ try:
     pill_log = lambda: (folder / "browser.log").read_text(errors="replace")
     check("the tab the user looks at gets the whole pill", "mcp pill look: full" in pill_log())
     # A step in a tab out of sight: back to the face; a click on the face opens the whole pill.
-    command("cra://debug?mcpWatched=never")
-    time.sleep(.5)
+    set_watched("never")
     faces = pill_log().count("mcp pill look: face")
     out_of_sight = value(client.tool("tab_open", url=url + "/agent.html?out-of-sight-again"))["tabId"]
     value(client.tool("page_click", tabId=out_of_sight, selector="#bottom"))
@@ -2095,7 +2120,7 @@ try:
     command("cra://debug?mcpPill=open")
     check("a click on the face opens the whole pill",
           eventually(lambda: "mcp pill: opened from the face" in pill_log() and pill_log().count("mcp pill look: full") > fulls))
-    command("cra://debug?mcpWatched=off")
+    set_watched("off")
     # The ×: the pill stays away while this agent works on, and ⌘. still takes over.
     command("cra://debug?mcpPill=close")
     check("the × puts the pill away", eventually(lambda: "mcp pill: closed until the session ends" in pill_log()))

@@ -177,7 +177,7 @@ extension ChromiumFilterLists {
     static func pushHeaderRules(
         byClient: [Int: [BrowserHeaders.DNRModifyHeadersRule]],
         keepSentinel: Bool,
-        timeout: TimeInterval = 2.0
+        timeout: TimeInterval = 5.0
     ) async -> HeaderApplyOutcome {
         let revision = UUID().uuidString
         let encoder = JSONEncoder()
@@ -298,6 +298,21 @@ extension ChromiumFilterLists {
         }
     }
 
+    /// The process at the other end of a connected Unix socket.
+    static func peerPID(_ fd: Int32) -> pid_t? {
+        var pid: pid_t = 0
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &length) == 0, pid > 0 else { return nil }
+        return pid
+    }
+
+    static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return pid_t(info.pbi_ppid)
+    }
+
     private static func acceptPendingClients() {
         while listenFD >= 0 {
             let clientFD = Darwin.accept(listenFD, nil, nil)
@@ -307,7 +322,10 @@ extension ChromiumFilterLists {
             }
             var euid: uid_t = 0
             var egid: gid_t = 0
-            guard getpeereid(clientFD, &euid, &egid) == 0, euid == getuid() else {
+            // Same user is not enough: any process of the user could connect. Only Cra's own native
+            // hosts, which Chromium starts as children of this process, may take part.
+            guard getpeereid(clientFD, &euid, &egid) == 0, euid == getuid(),
+                  let peer = peerPID(clientFD), parentPID(of: peer) == getpid() else {
                 close(clientFD)
                 continue
             }
@@ -493,7 +511,9 @@ extension ChromiumFilterLists {
                         Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
                     }
                 }
-                guard connected == 0 else {
+                // Whoever owns the path could have replaced Cra's socket with its own. Rules are
+                // taken only from the process that started this host: the Cra that runs Chromium.
+                guard connected == 0, ChromiumFilterLists.peerPID(fd) == getppid() else {
                     close(fd)
                     usleep(150_000)
                     continue

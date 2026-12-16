@@ -47,7 +47,8 @@ struct BrowserHeadersTests {
             "Transfer-Encoding", "Connection", "Set-Cookie",
             "Content-Security-Policy", "Content-Security-Policy-Report-Only",
             "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Headers",
-            "X-Frame-Options", "Strict-Transport-Security",
+            "Access-Control-Expose-Headers", "X-Frame-Options", "X-Content-Type-Options", "Permissions-Policy",
+            "Strict-Transport-Security",
             "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy",
             "Clear-Site-Data", "Location", "Refresh",
         ] {

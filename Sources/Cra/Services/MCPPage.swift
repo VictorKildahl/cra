@@ -1836,14 +1836,14 @@ final class MCPPage {
         let visible = (!owners.isEmpty && url != nil)
             ? BrowserHeadersService.shared.visibleHeaders(forURL: url!, owners: owners)
             : .empty
-        if networkLog.isCapturing {
-            networkLog.recordEvent(
-                method: method,
-                params: object,
-                extraVisibleRequestHeaders: visible.request,
-                extraVisibleResponseHeaders: visible.response
-            )
-        }
+        // Recorded while capturing and while an action watches the network: a click's change
+        // report reads its form posts from here (mcp_agent "a click reports its form post").
+        networkLog.recordEvent(
+            method: method,
+            params: object,
+            extraVisibleRequestHeaders: visible.request,
+            extraVisibleResponseHeaders: visible.response
+        )
         if !owners.isEmpty, BrowserHeadersService.shared.hasRules(forAny: owners), let url {
             if method == "Network.requestWillBeSentExtraInfo",
                let headers = object["headers"] as? [String: Any] {
