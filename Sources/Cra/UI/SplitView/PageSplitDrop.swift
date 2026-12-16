@@ -244,7 +244,7 @@ final class PageSplitDrop: PageDropTarget {
     /// to `text`) let go at a point of the panes, `x` and `y` as fractions from their top left.
     /// It goes through the live proposal, the drop region's layout and the drop itself, and logs
     /// each: the proposal, the region's share and side, then the split the window shows.
-    func test(_ text: String, link: Bool, name: String?, x: Double, y: Double) {
+    func test(_ text: String, link: Bool, name: String?, x: Double, y: Double, hover: Bool = false) {
         guard let owner, let shell = owner.shell else { return }
         let store = owner.store
         let payload: Payload
@@ -283,6 +283,21 @@ final class PageSplitDrop: PageDropTarget {
                                                                     lines: shell.shownStackLines)
         guard let proposal else { CraLog.note("dropSplit: none"); return }
         if let label = Self.label(proposal, store: store, shell: shell) { CraLog.note("dropSplit: label \(label)") }
+        if hover {
+            // As a drag over the page shows it, through the live path: the room slides open, and slides shut as the
+            // drag leaves. Halfway (0.1 s) the room is part open, as in Arc's recording (#1828).
+            show(proposal)
+            CraLog.note(String(format: "dropSplit: hover open slid=%.2f", shell.lastDropSlotMotion))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                let model = shell.dropRegion.frame.width, shown = shell.dropRegion.layer?.presentation()?.bounds.width ?? model
+                CraLog.note(String(format: "dropSplit: hover halfway %.2f", model > 0 ? shown / model : 1))
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+                self?.clear(nil)
+                CraLog.note(String(format: "dropSplit: hover closed slid=%.2f", shell.lastDropSlotMotion))
+            }
+            return
+        }
         shell.dropRegion.label = Self.label(proposal, store: store, shell: shell)
         switch proposal {
         case .insert(let insert):

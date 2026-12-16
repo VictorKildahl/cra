@@ -1003,6 +1003,9 @@ final class ShellView: NSView {
 
     /// Shows the empty pane a dropped tab or link would become (nil takes it away), with the
     /// others making room as in Arc: the same move a pane being added makes.
+    /// `cra://debug?dropSlot`: how long the last change of the drop room slid for (0: it jumped), #1828.
+    private(set) var lastDropSlotMotion: TimeInterval = 0
+
     func setDropPreview(_ preview: SplitDropProposal.Target?, animated: Bool = true) {
         let preview = preview?.opensRegion == true ? preview : nil
         guard preview != dropPreview else { return }
@@ -1021,20 +1024,23 @@ final class ShellView: NSView {
                                           : NSRect(x: f.minX, y: f.midY, width: f.width, height: 0)
             dropRegion.alphaValue = 0
         }
-        guard animated, SplitPaneLayout.Constants.transitionDuration > 0, window != nil else {
+        let duration = SplitPaneLayout.Constants.dropSlotDuration, timing = SplitPaneLayout.Constants.dropSlotTiming
+        guard animated, duration > 0, window != nil else {
+            lastDropSlotMotion = 0
             if preview == nil { dropRegion.removeFromSuperview() }
             needsLayout = true
             return
         }
+        lastDropSlotMotion = duration
         for c in paneCards {
             guard let f = target.frames[c.tabID] else { continue }
             c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)))
         }
         animatingPanes = true
-        onAnimatePaneFrames?(paneWebFrames(target), SplitPaneLayout.Constants.transitionDuration, SplitPaneLayout.Constants.transitionTiming)
+        onAnimatePaneFrames?(paneWebFrames(target), duration, timing)
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = SplitPaneLayout.Constants.transitionDuration
-            ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
+            ctx.duration = duration
+            ctx.timingFunction = timing
             ctx.allowsImplicitAnimation = true
             for c in paneCards { if let f = target.frames[c.tabID] { c.animator().frame = f } }
             if let f = target.frames[Self.dropRegionID] {
