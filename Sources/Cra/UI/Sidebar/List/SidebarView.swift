@@ -1092,8 +1092,10 @@ final class SidebarTopBarView: NSView {
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
         (chevron as? DevMenuChevron)?.hoverFill = colors.hoverFill
-        pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly
-        pill.glassOpacity = compact ? SidebarControlGlass.opacity(in: store.settings) : nil
+        let clearGlass = SidebarControlGlass.isClear(in: store.settings)
+        pill.clearGlass = clearGlass
+        pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly && !clearGlass
+        pill.glassOpacity = compact ? (clearGlass ? CGFloat(ClearGlass.controlStrength) : SidebarControlGlass.opacity(in: store.settings)) : nil
         pill.isHidden = !compact
         if !compact { pill.endEditing(commit: false) }
         if compact, let peek {
@@ -1422,6 +1424,8 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private let glassBackground = SidebarControlGlass()
     var glassOnlyWhenEditing = false
     var glassOpacity: CGFloat? { didSet { if glassOpacity != oldValue { refreshFill() } } }
+    /// Glass style ▸ Clear (ClearGlass): the field is the glass alone, lit while hovered or edited, with no fill under it.
+    var clearGlass = false { didSet { if clearGlass != oldValue { refreshFill() } } }
     /// The magnifier before "Search..." while there's no page (#1400).
     private let glass = SidebarFieldGlass()
     /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (#1737).
@@ -1679,6 +1683,12 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private func refreshFill(hoverChanged: Bool = false) {
         let highlighted = hovering || field != nil
         let fade: SidebarHoverFade? = hoverChanged && window != nil ? .field : nil
+        if clearGlass, let glassOpacity {
+            SidebarHoverFade.fill(NSColor.clear.cgColor, on: layer)
+            let tint = ClearGlass.controlTint(highlighted ? .lit : .rest, dark: colors.isDark)
+            glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark, tint: NSColor(tint))
+            return
+        }
         SidebarHoverFade.fill((highlighted ? colors.pillHoverFill : colors.pillFill).cgColor, on: layer, fade: fade)
         if let glassOpacity, !glassOnlyWhenEditing || field != nil {
             glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)

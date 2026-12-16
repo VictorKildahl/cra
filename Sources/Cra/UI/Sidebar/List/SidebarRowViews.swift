@@ -18,8 +18,16 @@ struct SidebarColors: Equatable {
     var pillFill = NSColor.clear
     var pillHoverFill = NSColor.clear
     var countBadgeFill = NSColor.clear
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow: the open row's fill, hairline and glow; nil for Arc's row.
+    var selectedTab: SelectedTabLook?
 
     init() {}
+
+    init(_ p: SpacePalette, glow: SelectedTabGlow) {
+        self.init(p)
+        selectedTab = SelectedTabLook.look(glow, dark: p.isDark)
+        if let selectedTab { selectedFill = NSColor(selectedTab.fill) }
+    }
 
     init(_ p: SpacePalette) {
         isDark = p.isDark
@@ -49,6 +57,13 @@ struct SidebarColors: Equatable {
     }
     /// A one-colour favicon or GitHub's mark on the sidebar.
     var monoGlyph: NSColor { isDark ? NSColor.white.withAlphaComponent(0.92) : NSColor.black.withAlphaComponent(0.85) }
+}
+
+extension NSColor {
+    /// A CraCore colour, in sRGB.
+    convenience init(_ c: ArcThemeData.Color) {
+        self.init(srgbRed: c.rgb.r, green: c.rgb.g, blue: c.rgb.b, alpha: c.alpha)
+    }
 }
 
 enum SidebarSymbols {
@@ -994,6 +1009,10 @@ class SidebarRowView: NSView {
     /// fill: the fill is translucent white, and a shadow under it showed through as grey (#831).
     private let shadowLayer = CALayer()
     private let shadowMask = CAShapeLayer()
+    /// Selected tab glow's hairline round the open row's fill: a vertical gradient, shown through a stroke of the fill's
+    /// outline half a hairline inside its edge.
+    private let hairlineLayer = CAGradientLayer()
+    private let hairlineMask = CAShapeLayer()
     static let fillInset: CGFloat = 2
     /// Arc starts a nested row's fill after its indent, so the gutter by a folder's tabs stays
     /// empty (GitHub #139). The fill, shadow, drop badge and focus ring all follow it.
@@ -1024,6 +1043,13 @@ class SidebarRowView: NSView {
         shadowLayer.actions = ["position": NSNull(), "bounds": NSNull(), "shadowOpacity": NSNull(), "shadowPath": NSNull(),
                                "shadowOffset": NSNull(), "shadowColor": NSNull(), "shadowRadius": NSNull()]
         shadowMask.actions = ["position": NSNull(), "bounds": NSNull(), "path": NSNull()]
+        hairlineLayer.actions = ["position": NSNull(), "bounds": NSNull(), "colors": NSNull(), "hidden": NSNull()]
+        hairlineMask.actions = ["position": NSNull(), "bounds": NSNull(), "path": NSNull(), "lineWidth": NSNull()]
+        hairlineMask.fillColor = nil
+        hairlineMask.strokeColor = NSColor.black.cgColor
+        hairlineLayer.mask = hairlineMask
+        hairlineLayer.isHidden = true
+        fillLayer.addSublayer(hairlineLayer)
         shadowMask.fillRule = .evenOdd
         shadowLayer.mask = shadowMask
         fillLayer.addSublayer(shadowLayer)
@@ -1213,6 +1239,24 @@ class SidebarRowView: NSView {
     /// among the others until a click. It falls only outside the fill: cast by the fill itself, it fell under the whole
     /// translucent white too, and the open row came out grey (joodaloop, 6 Dec 2026).
     func setLifted(_ selected: Bool) {
+        // Selected tab glow: the open row's hairline and a glow round it, over a dark space as well as a light one, in
+        // place of Arc's lift.
+        if let look = colors.selectedTab, decor.combine == nil {
+            let lit = selected && look.glowRadius > 0
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shadowLayer.shadowOpacity = lit ? Float(look.glow.alpha) : 0
+            hairlineLayer.isHidden = !selected
+            if selected {
+                shadowLayer.shadowColor = NSColor(ArcThemeData.Color(look.glow.rgb, 1)).cgColor
+                shadowLayer.shadowRadius = look.glowRadius
+                hairlineLayer.colors = [NSColor(look.hairlineTop).cgColor, NSColor(look.hairlineBottom).cgColor]
+            }
+            CATransaction.commit()
+            if selected { placeShadow() }
+            return
+        }
+        hairlineLayer.isHidden = true
         let lifted = selected && !colors.isDark && decor.combine == nil
         shadowLayer.shadowOpacity = lifted ? Float(SidebarRowShadow.layerOpacity) : 0
         if lifted {
@@ -1233,10 +1277,24 @@ class SidebarRowView: NSView {
         l.frame = fill.bounds
         let shape = Path(roundedRect: l.bounds, cornerRadius: fill.cornerRadius, style: .continuous).cgPath
         l.shadowPath = shape
-        l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: isFlipped))
+        let look = colors.selectedTab
+        let drop = look?.glowDrop ?? SidebarRowShadow.layerDrop
+        l.shadowOffset = CGSize(width: 0, height: isFlipped ? drop : -drop)
+        if look != nil {
+            let w = SelectedTabLook.hairlineWidth
+            hairlineLayer.frame = fill.bounds
+            hairlineMask.frame = fill.bounds
+            hairlineMask.lineWidth = w
+            hairlineMask.path = Path(roundedRect: fill.bounds.insetBy(dx: w / 2, dy: w / 2),
+                                     cornerRadius: max(0, fill.cornerRadius - w / 2), style: .continuous).cgPath
+            // Top to bottom whichever way the layer is flipped.
+            hairlineLayer.startPoint = CGPoint(x: 0.5, y: isFlipped ? 0 : 1)
+            hairlineLayer.endPoint = CGPoint(x: 0.5, y: isFlipped ? 1 : 0)
+        }
         // Everything around the fill, out as far as the shadow shows, and not the fill itself (even-odd).
+        let reach = max(SidebarRowShadow.reach, look?.reach ?? 0)
         let outside = CGMutablePath()
-        outside.addRect(l.bounds.insetBy(dx: -SidebarRowShadow.reach - 1, dy: -SidebarRowShadow.reach - 1))
+        outside.addRect(l.bounds.insetBy(dx: -reach - 1, dy: -reach - 1))
         outside.addPath(shape)
         shadowMask.frame = l.bounds
         shadowMask.path = outside

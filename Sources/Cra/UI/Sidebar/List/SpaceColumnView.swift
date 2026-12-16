@@ -1196,7 +1196,10 @@ final class FavoritesGridView: NSView {
             let activeOnly = store.settings.sidebarGlassActiveOnly
             let monochromeTint = store.settings.usesMonochromeFavoriteGlass
             let newTabSelected = activeOnly && ui.newTabPlaceholderActive && store.focusedSpaceID(window: ui.windowID) == spaceID
-            let glassOpacity = newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
+            // Glass style ▸ Clear: every tile wears the clear glass at half strength, the open one lit (ClearGlass).
+            let clearGlass = SidebarControlGlass.isClear(in: store.settings)
+            let glassOpacity = clearGlass ? CGFloat(ClearGlass.controlStrength)
+                : newTabSelected ? nil : SidebarControlGlass.opacity(in: store.settings)
             let logoOutline = store.settings.favoriteLogoOutline
             let soundPlaying = ui.soundPlayingTabIDs
             let agents = ui.agentTabIDs
@@ -1242,8 +1245,9 @@ final class FavoritesGridView: NSView {
                 models.append((item.id, FavoriteTileModel(title: title, cells: cells, vertical: item.split?.orientation == .vertical,
                                                           tileColor: item.tab?.tileColor, selected: open != nil, openCell: open,
                                                           unread: panes.contains(where: \.isUnread), focus: ui.keyboardFocusID == item.id,
-                                                          glassOpacity: activeOnly && open == nil ? nil : glassOpacity,
-                                                          monochromeGlass: monochromeTint && open != nil && glassOpacity != nil,
+                                                          glassOpacity: activeOnly && open == nil && !clearGlass ? nil : glassOpacity,
+                                                          monochromeGlass: !clearGlass && monochromeTint && open != nil && glassOpacity != nil,
+                                                          clearGlass: clearGlass,
                                                           logoOutline: logoOutline, peek: peek,
                                                           agent: MCPAgentPresence.tileShowsFace(panes: panes.map(\.id), working: agents),
                                                           agentMark: agentMark, keyRing: ui.keyRing == .item(item.id),
@@ -1982,6 +1986,9 @@ struct FavoriteTileModel: Equatable {
     var focus: Bool
     var glassOpacity: CGFloat?
     var monochromeGlass = false
+    /// Glass style ▸ Clear (ClearGlass): no fill or Arc rim; the glass, lit as the pointer and the selection light it,
+    /// and a ring, a wash of the icon's colour and a sheen on the open tile.
+    var clearGlass = false
     /// Settings ▸ Tabs "Outline the open favorite in its logo’s colors" (off: Arc's rim in the icon's main colour, #1048).
     var logoOutline = false
     /// A Peek open or waiting on one of the favorite's panes: the peeked page's favicon, worn as
@@ -2246,7 +2253,13 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     var swipeTint: FavoriteSwipeTint?
     private static let swipeFillKey = "favorite swipe fill"
     private var hoveredCell: Int? { didSet { if hoveredCell != oldValue { ArcTooltipController.shared.mouseExited(self) } } }
-    private var hovering = false { didSet { if hovering != oldValue { refreshFill(hoverChanged: true) } } }
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            refreshFill(hoverChanged: true)
+            if model?.clearGlass == true { refreshGlass() }
+        }
+    }
     private var press: NSEvent?
     private var pushedIn = false
     /// Scenarios (cra://debug?hover=FavoriteTileView,n): the tile as the pointer leaves it hovered (#293).
@@ -2464,6 +2477,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         var dark: Bool
         var tint: String?
         var customColor: Bool
+        /// Clear glass: the state the pointer and the selection put the tile in.
+        var clearState: ClearGlass.State? = nil
     }
     private var glassStyle: GlassStyle?
 
@@ -2473,6 +2488,15 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
                 glassBackground.remove()
                 glassStyle = nil
             }
+            return
+        }
+        if m.clearGlass {
+            let state: ClearGlass.State = m.selected ? .active : hovering ? .lit : .rest
+            let style = GlassStyle(opacity: opacity, dark: tileIsDark, tint: nil, customColor: false, clearState: state)
+            guard style != glassStyle else { return }
+            glassStyle = style
+            glassBackground.show(in: self, opacity: opacity, dark: style.dark,
+                                 tint: NSColor(ClearGlass.controlTint(state, dark: style.dark)))
             return
         }
         let tint = m.monochromeGlass ? nil : (m.tileColor ?? m.openCell.flatMap { id in m.cells.first { $0.id == id }?.rimColor })
@@ -2516,6 +2540,10 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
 
     private func resolvedFill(_ model: FavoriteTileModel, palette: SpacePalette) -> NSColor {
         func fill(_ palette: SpacePalette) -> NSColor {
+            // Clear glass: no fill under the glass; a hovered tile that isn't open takes a wash over it.
+            if model.clearGlass, glassStyle != nil {
+                return model.selected || !hovering ? .clear : NSColor(ClearGlass.tileHover(dark: palette.isDark))
+            }
             if usesMonochromeGlass { return NSColor(palette.selectedFill) }
             guard model.selected else { return NSColor(hovering ? palette.pillHoverFill : palette.pillFill) }
             // Arc's selected fill is white on a light Space and leans to the icon's color on a dark one (#1396).
@@ -2573,13 +2601,26 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.colors = dia + [dia[0]]
             rim.opacity = 0.9
         }
+        let clear = m.clearGlass && glassStyle != nil
+        if clear && !agentRim {
+            // Clear glass: a solid ring on the open tile's edge, over its glass, in the icon's colour.
+            let cell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+            let ring = NSColor(ClearGlass.ring(mainColor: cell?.rimColor)).cgColor
+            rim.colors = [ring, ring]
+            rim.opacity = 1
+        }
         rim.isHidden = (!m.selected || monochrome) && !agentRim
-        let glassOpacity = m.selected && !agentRim && !monochrome ? glassStyle?.opacity : nil
+        let glassOpacity = m.selected && !agentRim && !monochrome && !clear ? glassStyle?.opacity : nil
         // The glass sits at -0.5. Keep the colored outline beneath it and the agent mark above it.
         rim.zPosition = glassOpacity == nil ? 5 : -0.75
         updateInnerRim(glassOpacity: glassOpacity)
-        // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped.
-        let shadow = FavoriteTileShadow.arc(selected: m.selected)
+        updateClearSelection(clear && m.selected ? (m.cells.first { $0.id == m.openCell } ?? m.cells.first)?.rimColor : nil,
+                             on: clear && m.selected, dark: dark)
+        // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped; under clear glass the
+        // glass's own tight shadow under every tile.
+        let shadow: FavoriteTileShadow? = clear
+            ? ClearGlass.controlShadows(dark: dark).first.map { FavoriteTileShadow(opacity: $0.alpha, radius: $0.radius, offsetDown: $0.drop) }
+            : FavoriteTileShadow.arc(selected: m.selected)
         shadowCaster.isHidden = shadow == nil
         shadowCaster.shadowOpacity = Float(shadow?.opacity ?? 0)
         shadowCaster.shadowRadius = shadow?.radius ?? 0
@@ -2651,6 +2692,60 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
 
     /// Crossfade from the normal rim beneath the glass to the 52% accent at full glass.
     /// Account for the backing still showing through so the two strokes don't add a bright band.
+    private var clearWash: CAGradientLayer?
+    private var clearSheen: CAGradientLayer?
+
+    /// Clear glass's open tile: a wash of the icon's colour reaching past the tile under its glass, and a sheen over it.
+    private func updateClearSelection(_ mainColor: String?, on: Bool, dark: Bool) {
+        guard on else {
+            clearWash?.removeFromSuperlayer(); clearWash = nil
+            clearSheen?.removeFromSuperlayer(); clearSheen = nil
+            return
+        }
+        if let wash = ClearGlass.washColour(mainColor: mainColor) {
+            let layer = clearWash ?? {
+                let l = CAGradientLayer()
+                l.type = .radial
+                l.startPoint = CGPoint(x: 0.5, y: 0.5)
+                l.endPoint = CGPoint(x: 1, y: 1)
+                l.zPosition = -1
+                self.layer?.addSublayer(l)
+                clearWash = l
+                return l
+            }()
+            let c = NSColor(wash)
+            layer.colors = [c.cgColor, c.withAlphaComponent(0).cgColor]
+            layer.opacity = Float(ClearGlass.washOpacity(dark: dark))
+        } else {
+            clearWash?.removeFromSuperlayer(); clearWash = nil
+        }
+        let sheen = clearSheen ?? {
+            let l = CAGradientLayer()
+            l.cornerCurve = .continuous
+            l.zPosition = 1
+            self.layer?.addSublayer(l)
+            clearSheen = l
+            return l
+        }()
+        sheen.colors = [NSColor.white.withAlphaComponent(ClearGlass.sheenTop(dark: dark)).cgColor, NSColor.white.withAlphaComponent(0).cgColor]
+        sheen.locations = [0, NSNumber(value: ClearGlass.sheenEnd)]
+        placeClearSelection()
+    }
+
+    private func placeClearSelection() {
+        let b = bounds
+        let out = CGFloat(ClearGlass.washOutset)
+        clearWash?.frame = b.insetBy(dx: -b.width * out, dy: -b.height * out)
+        if let sheen = clearSheen {
+            sheen.frame = b
+            sheen.cornerRadius = FavoriteTileMetrics.corner
+            // Top to bottom whichever way the layer is flipped.
+            let flipped = layer?.contentsAreFlipped() ?? true
+            sheen.startPoint = CGPoint(x: 0.5, y: flipped ? 0 : 1)
+            sheen.endPoint = CGPoint(x: 0.5, y: flipped ? 1 : 0)
+        }
+    }
+
     private func updateInnerRim(glassOpacity: CGFloat?) {
         guard let glassOpacity else {
             innerRim?.removeFromSuperlayer()
@@ -2696,6 +2791,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         shadowArea.path = FavoriteTileShadow.area(tile: bounds, outline: outline)
         rim.frame = bounds
         rimMask.frame = bounds
+        placeClearSelection()
         // At full glass leave one point around the outline for the native bezel.
         let inset = rimMask.lineWidth / 2 + (innerRim == nil ? 0 : glassStyle?.opacity ?? 0)
         rimMask.path = FavoriteTileMetrics.outline(in: bounds, inset: inset)

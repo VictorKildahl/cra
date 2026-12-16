@@ -15,6 +15,16 @@ final class SidebarControlGlass {
         return opacity.map { CGFloat($0) }
     }
 
+    /// Glass style ▸ Clear (ClearGlass) is on and drawable.
+    static func isClear(in settings: AppSettings) -> Bool {
+        settings.clearGlass(supported: isSupported, reduceTransparency: ReduceTransparency.shared.isOn)
+    }
+
+    /// The open tab row's glass: none under Clear glass, where the rows stay rows (Selected tab glow lights them).
+    static func rowOpacity(in settings: AppSettings) -> CGFloat? {
+        isClear(in: settings) ? nil : opacity(in: settings)
+    }
+
     private(set) var background: NSView?
 
     func show(in host: NSView, opacity: CGFloat, dark: Bool, tint: NSColor? = nil, cornerRadius: CGFloat? = nil) {

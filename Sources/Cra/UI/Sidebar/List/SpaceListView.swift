@@ -117,7 +117,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     func returnSelectionGlass(_ glass: SidebarControlGlass) {
         glass.background?.removeFromSuperview()
-        if preparesControlGlass, SidebarControlGlass.opacity(in: store.settings) != nil {
+        if preparesControlGlass, SidebarControlGlass.rowOpacity(in: store.settings) != nil {
             spareSelectionGlass = glass
         }
     }
@@ -501,6 +501,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         var gap: GapPlan?
         /// ⌃Space's ringed stop (SidebarKeyRing, #1387).
         var keyRing: SidebarKeyRing.Stop? = nil
+        /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow, read in the build so a change rebuilds the list.
+        var glow: SelectedTabGlow = .off
     }
 
     /// Dia's gap for a drag over the list on cards (SidebarDragGap): the rows it lifts out, where the gap opens, and how
@@ -665,7 +667,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
         }
 
-        let glassOpacity = SidebarControlGlass.opacity(in: store.settings)
+        let glassOpacity = SidebarControlGlass.rowOpacity(in: store.settings)
         if glassOpacity == nil { spareSelectionGlass = nil }
 
         // The models, built only for the rows that get a view (#618): the same models the build made for every row.
@@ -797,7 +799,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         return Built(rows: out, pinnedCount: pinnedCount, palette: palette,
                      highlightPinned: section == .pinned && !pinnedItems.isEmpty, highlightToday: section == .today,
                      line: gapping ? nil : drop?.line, folderCards: store.settings.folderCards, model: model,
-                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing)
+                     gap: gapping ? drop.flatMap { gapPlan($0, rows: out, starts: starts) } : nil, keyRing: keyRing,
+                     glow: store.settings.selectedTabGlow)
     }
 
     /// Where Dia's gap opens for `drop`: at the place the drop's target names, else where the lifted rows were. nil when
@@ -881,7 +884,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let wasSynced = synced
         palette = b.palette
         (scrollView.verticalScroller as? SidebarScroller)?.isDarkTheme = b.palette.isDark
-        let newColors = SidebarColors(b.palette)
+        let newColors = SidebarColors(b.palette, glow: b.glow)
         let recolor = newColors != colors
         colors = newColors
         // Only rows near the screen have views, so only theirs are compared, decorated and placed (#618).

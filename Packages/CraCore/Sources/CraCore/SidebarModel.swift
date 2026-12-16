@@ -1070,6 +1070,15 @@ public struct AppSettings: Codable, Equatable {
     public var translucentSidebar: Bool = false
     /// Native Liquid Glass behind the sidebar’s Favorites and address field.
     public var liquidGlassSidebarControls: Bool = false
+    /// Settings ▸ Design ▸ Sidebar ▸ Glass style (not in Arc): Tinted, the glass as it shipped, or Clear (ClearGlass).
+    public var glassStyle: GlassStyle = .tinted
+    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row lit with a hairline and a glow
+    /// (SelectedTabLook). Off, Arc's row, by default.
+    public var selectedTabGlow: SelectedTabGlow = .off
+    /// Clear glass is on and macOS can draw it: the sidebar's controls wear it, and the tab rows wear none.
+    public func clearGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
+        supported && liquidGlassSidebarControls && glassStyle == .clear && !reduceTransparency
+    }
     /// Limit the material to the selected sidebar item and the address field during in-place editing.
     public var sidebarGlassActiveOnly: Bool = false
     /// Use the selected tab's neutral fill for a Favorite wearing active-only glass.
@@ -1603,6 +1612,8 @@ extension AppSettings {
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
         liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
+        glassStyle = (try? c.decodeIfPresent(GlassStyle.self, forKey: .glassStyle)) ?? .tinted
+        selectedTabGlow = (try? c.decodeIfPresent(SelectedTabGlow.self, forKey: .selectedTabGlow)) ?? .off
         sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
         sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
