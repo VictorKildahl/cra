@@ -258,6 +258,15 @@ public enum CloudSync {
                                    manifest: true)
     }
 
+    /// How many records the next round would send: the upload plan's saves and deletes and the manifest, when the mirror
+    /// holds a whole bundle the zone hasn't had; else none. `remoteManifest`: the hash of the zone's manifest.
+    public static func waitingRecords(local: CloudSyncSide, remote: CloudSyncSide, remoteManifest: String?, synced: String?,
+                                      hash: (Data) -> String) -> Int {
+        guard nextStep(local: local.manifest.map(hash), remote: remoteManifest, synced: synced) == .upload,
+              let plan = uploadPlan(local: local, remote: remote, hash: hash) else { return 0 }
+        return plan.save.count + plan.delete.count + 1
+    }
+
     /// The most saves and deletes CloudKit takes in one request.
     public static let maxItemsPerSave = 400
 
@@ -386,6 +395,8 @@ public enum CloudSyncFailure: Equatable, Sendable {
     case tooMuchAtOnce
     /// The network, a blip, anything a later round gets past by itself: no line.
     case transient
+    /// Reading or writing the mirror on this Mac failed (the log has the file): no line, the next round tries again.
+    case onThisMac
 
     /// The line under the switch, or nil for a failure that passes by itself.
     public var line: String? {
@@ -398,8 +409,99 @@ public enum CloudSyncFailure: Equatable, Sendable {
             return "iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself."
         case .tooMuchAtOnce:
             return "So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it."
-        case .transient:
+        case .transient, .onThisMac:
             return nil
+        }
+    }
+
+    /// What Settings ▸ Sync ▸ Details… says of it: the line, or a plain sentence for one that has none.
+    public var detail: String {
+        switch self {
+        case .transient: return "iCloud couldn't be reached. The next round tries again."
+        case .onThisMac: return "Cra couldn't read or write its copy of the bundle on this Mac. The next round tries again."
+        default: return line ?? ""
+        }
+    }
+}
+
+/// Settings ▸ Sync ▸ Details…, with CloudKit: what the rounds did, for the person and for a report they send. The same
+/// fields are in `cra://debug?sync=` (`readout`). Nothing in it is a file's contents or a path on this Mac.
+public struct CloudSyncDetails: Equatable, Sendable {
+    /// What the last round did.
+    public enum Round: String, Equatable, Sendable {
+        case downloaded, uploaded, idle, waiting, failed, rateLimited
+    }
+
+    /// When the last round started.
+    public var lastAttempt: Date?
+    /// When a round last went through (whatever it did).
+    public var lastSuccess: Date?
+    public var lastRound: Round?
+    /// Records the last round saved or deleted in iCloud, and fetched from it.
+    public var sent = 0
+    public var received = 0
+    /// Records the next round would send (CloudSync.waitingRecords).
+    public var waiting = 0
+    /// Why the last round failed; nil once one goes through.
+    public var lastFailure: CloudSyncFailure?
+    /// What CloudKit last said of the iCloud account.
+    public var account: CloudSyncAvailability.Account?
+    /// Registered for CloudKit's pushes; without, the 30-second poll runs the rounds.
+    public var push = false
+
+    public init() {}
+
+    public struct Row: Equatable, Sendable {
+        public var label: String
+        public var value: String
+    }
+
+    /// The sheet's rows, dates written by `date`.
+    public func rows(date: (Date) -> String) -> [Row] {
+        [Row(label: "Last attempt", value: lastAttempt.map(date) ?? "Never"),
+         Row(label: "Last success", value: lastSuccess.map(date) ?? "Never"),
+         Row(label: "Last round", value: lastRound.map(Self.describe) ?? "None yet"),
+         Row(label: "Sent in the last round", value: Self.records(sent)),
+         Row(label: "Received in the last round", value: Self.records(received)),
+         Row(label: "Waiting to send", value: Self.records(waiting)),
+         Row(label: "Last error", value: lastFailure?.detail ?? "None"),
+         Row(label: "iCloud account", value: account.map(Self.describe) ?? "Not checked yet"),
+         Row(label: "Push", value: push ? "On: changes from other Macs arrive right away" : "Off: Cra checks every 30 seconds")]
+    }
+
+    /// Copy Report: the rows as plain text, one per line.
+    public func report(date: (Date) -> String) -> String {
+        (["Cra: Sync with iCloud (CloudKit)"] + rows(date: date).map { "\($0.label): \($0.value)" }).joined(separator: "\n") + "\n"
+    }
+
+    /// The same fields for `cra://debug?sync=`: one word each, dates as seconds since 1970.
+    public var readout: String {
+        func time(_ d: Date?) -> String { d.map { String(Int($0.timeIntervalSince1970)) } ?? "-" }
+        return "lastAttempt=\(time(lastAttempt)) lastSuccess=\(time(lastSuccess)) lastRound=\(lastRound?.rawValue ?? "-") "
+            + "sent=\(sent) received=\(received) waiting=\(waiting) lastError=\(lastFailure.map { "\($0)" } ?? "-") "
+            + "account=\(account.map { "\($0)" } ?? "-") push=\(push)"
+    }
+
+    private static func records(_ n: Int) -> String { n == 1 ? "1 record" : "\(n) records" }
+
+    private static func describe(_ round: Round) -> String {
+        switch round {
+        case .downloaded: return "Got another Mac's changes from iCloud"
+        case .uploaded: return "Sent this Mac's changes to iCloud"
+        case .idle: return "Nothing to send or get"
+        case .waiting: return "Waited for a bundle still being written or fetched"
+        case .failed: return "Failed"
+        case .rateLimited: return "iCloud asked Cra to wait"
+        }
+    }
+
+    private static func describe(_ account: CloudSyncAvailability.Account) -> String {
+        switch account {
+        case .available: return "Signed in"
+        case .noAccount: return "Not signed in"
+        case .restricted: return "Restricted"
+        case .temporarilyUnavailable: return "Temporarily unavailable"
+        case .couldNotDetermine: return "iCloud couldn't say"
         }
     }
 }
@@ -532,6 +634,14 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         for name in deleted { records[name] = nil }
         for record in changed { records[record.name] = Entry(path: record.path, hash: record.hash, tag: tags[record.name]) }
         if let token { changeToken = token }
+    }
+
+    /// Settings ▸ Sync ▸ Details… ▸ Fetch Everything Again: the next fetch reads every record in the zone again, for a
+    /// download that never became whole. What this Mac last moved (`synced`), the subscription and the Documents copy
+    /// stay: nothing is sent again that the zone already has.
+    public mutating func refetch() {
+        changeToken = nil
+        records = [:]
     }
 
     /// Forget the zone: its change token expired, or the zone was deleted. The next fetch reads every record again.

@@ -21,6 +21,7 @@ enum CloudSyncServiceTests {
         await whySyncStoppedIsSaidUnderTheSwitch(data)
         await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
         await syncedMeansEveryChangeIsInICloud(data)
+        await theDetailsSheetSaysWhatTheRoundsDid(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -511,6 +512,61 @@ enum CloudSyncServiceTests {
         again.useCloudKit(CloudSyncMirror(folder: data.appendingPathComponent("Honest/\(CloudSync.mirrorFolderName)", isDirectory: true),
                                           transport: InMemoryCloudSyncTransport(server: server)))
         expect(again.lastSync == a.sync.lastSync && again.cloudProgress == .upToDate, "after a relaunch too")
+        a.sync.disable()
+    }
+
+    // promise: #1670
+    /// Settings ▸ Sync ▸ Details…, with CloudKit: the last attempt and success, what the last round did, records sent,
+    /// received and waiting, the last error in plain words, the account and push, the same in `cra://debug?sync=`; Copy
+    /// Report holds no file's contents and no path on this Mac; Fetch Everything Again reads the whole zone again.
+    private static func theDetailsSheetSaysWhatTheRoundsDid(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let a = Mac("Detailed", server: server, data: data, drive: false, push: true, clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_700_000)))
+        _ = a.store.createSpace(title: "Detailed Space", emoji: "🔎")
+        await a.sync.refreshCloudAccount()
+        expect(a.sync.cloudDetails.account == .available && a.sync.cloudDetails.push && a.sync.cloudDetails.lastAttempt == nil,
+               "before a round: the account and push, no attempt yet")
+        _ = a.sync.enableICloud()
+        await a.settle()
+        var d = a.sync.cloudDetails
+        expect(d.lastRound == .uploaded && d.sent == server.paths.count && d.sent >= 4 && d.waiting == 0 && d.lastFailure == nil,
+               "the first round sent every record of the bundle, and nothing waits")
+        expect(d.lastAttempt == a.clock.now && d.lastSuccess == a.clock.now, "attempted and went through now")
+        expect(a.sync.readout().contains("lastRound=uploaded sent=\(d.sent) received=0 waiting=0 lastError=- account=available push=true"),
+               "cra://debug?sync= reports the same")
+
+        // A change that can't go up: it waits, and the last error says why.
+        let success = a.clock.now
+        a.clock.advance(by: 5)
+        server.nextError = .quotaExceeded
+        _ = a.store.createSpace(title: "Waiting Detail Space", emoji: "⏱️")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        d = a.sync.cloudDetails
+        expect(d.lastRound == .failed && d.lastFailure == .storageFull && d.lastSuccess == success && d.lastAttempt == a.clock.now,
+               "a failed round: when it was tried, when one last went through, and why it failed")
+        expect(d.waiting == 2, "the changed sidebar and the manifest wait to go")
+        let report = d.report(date: { "\($0.timeIntervalSince1970)" })
+        expect(report.contains("Last error: Your iCloud storage is full") && report.contains("Waiting to send: 2 records"),
+               "Copy Report says it in plain words")
+        expect(!report.contains("/") && !report.contains("Detailed Space") && !report.contains(data.path),
+               "with no file's contents and no path on this Mac")
+
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        d = a.sync.cloudDetails
+        expect(zoneHolds("Waiting Detail Space", server) && d.waiting == 0 && d.lastFailure == nil,
+               "the next round sends the two, and the error goes: \(d)")
+
+        // Fetch Everything Again: the next round reads the whole zone, and nothing goes up again.
+        let saves = server.saves
+        a.sync.fetchEverythingAgain()
+        await a.settle()
+        d = a.sync.cloudDetails
+        expect(d.received == server.paths.count && d.lastRound == .idle && server.saves == saves,
+               "every record is fetched again, and the bundle is in step without sending anything")
+        expect(a.sync.lastSync == a.clock.now && a.sync.cloudProgress == .upToDate, "and it says so")
         a.sync.disable()
     }
 }

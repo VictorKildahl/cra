@@ -10,9 +10,11 @@ struct SyncSection: View {
     @Environment(SettingsSyncService.self) private var sync
     @State private var importing: (URL, SyncBundleSummary)?
     @State private var notice: String?
+    @State private var showsDetails = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
+            .sheet(isPresented: $showsDetails) { CloudSyncDetailsSheet { showsDetails = false }.environment(sync) }
             .alert("Use the sidebar from your other Mac?", isPresented: Binding(get: { sync.pendingChoice != nil }, set: { _ in })) {
                 Button("Use That Sidebar") { sync.useRemote() }
                 Button("Replace It with This Mac’s") { sync.useLocal() }
@@ -71,6 +73,10 @@ struct SyncSection: View {
                 } trailing: {
                     if !sync.otherDevices.isEmpty {
                         Text("Also on " + sync.otherDevices.joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                    // CloudKit: what the rounds did, Copy Report and Fetch Everything Again (#1670).
+                    if sync.cloud != nil, sync.location == .iCloud {
+                        Button("Details…") { showsDetails = true }
                     }
                 }
             }

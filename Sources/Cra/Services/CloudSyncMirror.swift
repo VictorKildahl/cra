@@ -21,6 +21,9 @@ final class CloudSyncMirror {
     private let stateURL: URL
     private let transport: CloudSyncTransport
     private(set) var state: CloudSyncState
+    /// Records the last round saved or deleted in the zone, and fetched from it (Settings ▸ Sync ▸ Details…).
+    private(set) var lastSent = 0
+    private(set) var lastReceived = 0
 
     /// `folder`: `<data folder>/CloudSync`.
     init(folder: URL, transport: CloudSyncTransport) {
@@ -37,6 +40,8 @@ final class CloudSyncMirror {
     /// the round downloads instead; the service merges, writes, and the next round uploads that.
     @discardableResult
     func sync() async throws -> Outcome {
+        lastSent = 0
+        lastReceived = 0
         try await pull()
         let local = readMirror()
         switch CloudSync.nextStep(local: local.manifest.map(Self.hash), remote: state.remoteManifest, synced: state.synced) {
@@ -152,6 +157,21 @@ final class CloudSyncMirror {
         try? saveState()
     }
 
+    /// Records the next round would send (CloudSync.waitingRecords).
+    var waitingRecords: Int {
+        let remote = CloudSyncSide(manifest: nil, files: state.remoteFiles)
+        return CloudSync.waitingRecords(local: readMirror(), remote: remote, remoteManifest: state.remoteManifest, synced: state.synced,
+                                        hash: Self.hash)
+    }
+
+    /// Settings ▸ Sync ▸ Details… ▸ Fetch Everything Again: the next round reads every record in the zone again
+    /// (CloudSyncState.refetch), for a download that never became whole. Not while a round runs (the service waits).
+    func fetchEverythingAgain() {
+        state.refetch()
+        try? FileManager.default.removeItem(at: remote)
+        try? saveState()
+    }
+
     /// Whether the mirror holds a bundle the zone hasn't had from this Mac: a round would upload it.
     var hasUnsentBundle: Bool {
         guard let manifest = try? Data(contentsOf: bundle.appendingPathComponent(SettingsSync.manifestName)) else { return false }
@@ -182,6 +202,7 @@ final class CloudSyncMirror {
             }
             for name in changes.deleted { try? FileManager.default.removeItem(at: remoteURL(name)) }
             state.apply(changed: kept, tags: changes.tags, deleted: changes.deleted, token: changes.token)
+            lastReceived += changes.changed.count
             more = changes.moreComing
         }
         try saveState()
@@ -241,6 +262,7 @@ final class CloudSyncMirror {
             // Saved on their own: if the round stops after, they're records no manifest lists, deleted by a later upload.
             let sending = chunk.compactMap { byName[$0] }
             let saved = try await transport.save(sending, tags: [:], delete: [], atomically: false)
+            lastSent += sending.count
             for p in sending { try write(p.data, to: remoteURL(p.record.name)) }
             state.apply(changed: sending.map(\.record), tags: saved, deleted: [], token: nil)
             try saveState()
@@ -248,6 +270,7 @@ final class CloudSyncMirror {
         let sending = batches.save.compactMap { byName[$0] }
         let tags = Dictionary(uniqueKeysWithValues: sending.compactMap { p in state.tag(for: p.record.name).map { (p.record.name, $0) } })
         let saved = try await transport.save(sending, tags: tags, delete: batches.delete, atomically: true)
+        lastSent += sending.count + batches.delete.count
         for p in sending { try write(p.data, to: remoteURL(p.record.name)) }
         for name in batches.delete { try? FileManager.default.removeItem(at: remoteURL(name)) }
         state.apply(changed: sending.map(\.record), tags: saved, deleted: batches.delete, token: nil)
@@ -262,6 +285,7 @@ final class CloudSyncMirror {
             } catch {
                 break
             }
+            lastSent += chunk.count
             for name in chunk { try? FileManager.default.removeItem(at: remoteURL(name)) }
             state.apply(changed: [], deleted: chunk, token: nil)
             try saveState()

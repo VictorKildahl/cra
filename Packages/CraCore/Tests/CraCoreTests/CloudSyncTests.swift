@@ -215,6 +215,68 @@ struct CloudSyncTests {
         #expect(CloudSyncProgress.upToDate.line == nil, "in step, the line says when")
     }
 
+    /// GitHub #1670: Settings ▸ Sync ▸ Details…, with CloudKit: what the rounds did, in words for the sheet and its Copy
+    /// Report, and as one-word fields for `cra://debug?sync=`.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func theDetailsSayWhatTheRoundsDid() {
+        var details = CloudSyncDetails()
+        let date: (Date) -> String = { "t\(Int($0.timeIntervalSince1970))" }
+        #expect(details.rows(date: date).map(\.value)
+                == ["Never", "Never", "None yet", "0 records", "0 records", "0 records", "None", "Not checked yet",
+                    "Off: Cra checks every 30 seconds"], "before any round")
+        details.lastAttempt = Self.when.addingTimeInterval(30)
+        details.lastSuccess = Self.when
+        details.lastRound = .failed
+        details.sent = 1
+        details.received = 12
+        details.waiting = 3
+        details.lastFailure = .storageFull
+        details.account = .available
+        details.push = true
+        let rows = details.rows(date: date)
+        #expect(rows.map(\.label) == ["Last attempt", "Last success", "Last round", "Sent in the last round",
+                                      "Received in the last round", "Waiting to send", "Last error", "iCloud account", "Push"])
+        #expect(rows.map(\.value) == ["t1800000030", "t1800000000", "Failed", "1 record", "12 records", "3 records",
+                                      CloudSyncFailure.storageFull.line!, "Signed in", "On: changes from other Macs arrive right away"])
+        let report = details.report(date: date)
+        #expect(report.hasPrefix("Cra: Sync with iCloud (CloudKit)\nLast attempt: t1800000030\n") && report.hasSuffix("\n"))
+        #expect(report.split(separator: "\n").count == rows.count + 1, "one line a row, under a title")
+        #expect(details.readout == "lastAttempt=1800000030 lastSuccess=1800000000 lastRound=failed sent=1 received=12 waiting=3 "
+                + "lastError=storageFull account=available push=true")
+        #expect(CloudSyncDetails().readout.hasPrefix("lastAttempt=- lastSuccess=- lastRound=- sent=0"), "before any round")
+        #expect(CloudSyncFailure.transient.detail.contains("couldn't be reached") && CloudSyncFailure.onThisMac.line == nil,
+                "a failure with no line under the switch still says something here")
+    }
+
+    @Test func waitingRecordsCountsWhatTheNextUploadSends() throws {
+        let sidebar = Data("s".utf8), settings = Data("t".utf8), keys = Data("k".utf8)
+        let m = try Self.encoded(Self.manifest(files: ["sidebar.json": sidebar, "settings.json": settings, "keybindings.json": keys]))
+        let local = CloudSyncSide(manifest: m, files: ["sidebar.json": Self.hash(sidebar), "settings.json": Self.hash(settings),
+                                                       "keybindings.json": Self.hash(keys)])
+        #expect(CloudSync.waitingRecords(local: local, remote: CloudSyncSide(), remoteManifest: nil, synced: nil, hash: Self.hash) == 4,
+                "a first upload: three files and the manifest")
+        let remote = CloudSyncSide(files: ["sidebar.json": "old", "settings.json": Self.hash(settings), "keybindings.json": Self.hash(keys),
+                                           "Easels/gone.json": "x"])
+        #expect(CloudSync.waitingRecords(local: local, remote: remote, remoteManifest: "z", synced: "z", hash: Self.hash) == 3,
+                "one changed, one deleted, and the manifest")
+        #expect(CloudSync.waitingRecords(local: local, remote: remote, remoteManifest: Self.hash(m), synced: Self.hash(m), hash: Self.hash) == 0,
+                "in step: nothing")
+        #expect(CloudSync.waitingRecords(local: local, remote: remote, remoteManifest: "newer", synced: "z", hash: Self.hash) == 0,
+                "the zone moved on: the next round downloads first")
+    }
+
+    @Test func fetchEverythingAgainKeepsWhatThisMacMoved() {
+        var state = CloudSyncState()
+        state.apply(changed: [CloudSyncRecord(kind: .file, path: "sidebar.json", hash: "h", hashing: Self.hash)], tags: [:], deleted: [],
+                    token: Data([1]))
+        state.synced = "m"
+        state.subscribed = true
+        state.documentsSynced = "d"
+        state.refetch()
+        #expect(state.changeToken == nil && state.records.isEmpty, "every record is fetched again")
+        #expect(state.synced == "m" && state.subscribed && state.documentsSynced == "d", "nothing already sent goes again")
+    }
+
     @Test func aRateLimitWithoutARetryAfterDoublesTheWait() {
         var pause = CloudSyncPause()
         #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait)

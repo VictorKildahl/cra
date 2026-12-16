@@ -132,6 +132,12 @@ final class SettingsSyncService {
     /// than "Synced" while a bundle waits to go up (CloudSyncProgress). Nil without CloudKit.
     private(set) var cloudProgress: CloudSyncProgress?
 
+    /// Settings ▸ Sync ▸ Details…, with CloudKit: what the rounds did (CloudSyncDetails), also in `cra://debug?sync=`.
+    private(set) var cloudDetails = CloudSyncDetails()
+
+    /// Fetch Everything Again was asked for while a round ran: done before the next.
+    @ObservationIgnored private var refetchAfterRound = false
+
     @ObservationIgnored private var cloudRunning = false
 
     /// A round asked for while one ran: one more after it.
@@ -1395,7 +1401,8 @@ extension SettingsSyncService {
         return "folder=\(folderState.map { "\($0)" } ?? "-") awaiting=\(awaitingDownload) mixedFor=\(since) asking=\(pendingChoice?.device ?? "-") "
             + "lastWritten=\(state.lastWritten?.writtenAt.timeIntervalSince1970 ?? 0) error=\(error ?? "-") "
             + "encodes=\(localEncodes) decodes=\(folderDecodes) easelReads=\(easelReads) writes=\(bundleWrites)"
-            + (cloud == nil ? "" : " cloudKit=\(cloudAvailability.map { "\($0)" } ?? "-") round=\(cloudOutcome ?? "-") copiesToDocuments=\(cloudRoute.copiesToDocuments)")
+            + (cloud == nil ? "" : " cloudKit=\(cloudAvailability.map { "\($0)" } ?? "-") round=\(cloudOutcome ?? "-") copiesToDocuments=\(cloudRoute.copiesToDocuments) "
+                                + "progress=\(cloudProgress.map { "\($0)" } ?? "-") \(cloudDetails.readout)")
     }
 
     /// `merge`: what changed here since the bundle it was written from stays (SidebarMerge). Pictures this Mac lacks
@@ -1880,6 +1887,7 @@ extension SettingsSyncService {
     func refreshCloudAccount() async {
         guard let cloud else { return }
         let account = await askAccount(cloud)
+        cloudDetails.account = account
         // iCloud couldn't say (or didn't answer in time): ask again on the next poll, as the switch's line promises.
         accountRetry?.cancel()
         accountRetry = account.asksAgain ? clock.after(Self.pollInterval) { [weak self] in
@@ -1899,6 +1907,7 @@ extension SettingsSyncService {
         }
         if !registeredForPush, CloudSync.registersForPush(availability, hasPushEntitlement: hasPushEntitlement()) {
             registeredForPush = true
+            cloudDetails.push = true
             registerForPush()
         }
         guard iCloudAvailable else { iCloudGone(availability.reason ?? ""); return }
@@ -1914,6 +1923,7 @@ extension SettingsSyncService {
     private func folderSynced(_ date: Date) {
         if let cloud, location == .iCloud {
             cloudProgress = cloud.progress
+            cloudDetails.waiting = cloud.waitingRecords
         } else {
             lastSync = date
         }
@@ -1924,6 +1934,9 @@ extension SettingsSyncService {
     private func cloudRoundEnded(_ cloud: CloudSyncMirror, wentThrough: Bool) {
         let progress = cloud.progress
         cloudProgress = progress
+        cloudDetails.sent = cloud.lastSent
+        cloudDetails.received = cloud.lastReceived
+        cloudDetails.waiting = cloud.waitingRecords
         if wentThrough, progress == .upToDate {
             lastSync = clock.now
             cloud.noteUpToDate(clock.now)
@@ -1960,6 +1973,14 @@ extension SettingsSyncService {
         if let cloud, location == .iCloud, cloud.hasUnsentBundle { scheduleCloudRound() }
     }
 
+    /// Settings ▸ Sync ▸ Details… ▸ Fetch Everything Again: the next round reads every record in the zone again, for a
+    /// download that never became whole. A round running finishes first.
+    func fetchEverythingAgain() {
+        guard let cloud, location == .iCloud else { return }
+        if cloudRunning { refetchAfterRound = true } else { cloud.fetchEverythingAgain() }
+        scheduleCloudRound()
+    }
+
     /// A silent push from the zone's subscription: another Mac saved.
     func remoteNotification() {
         guard cloud != nil, location == .iCloud else { return }
@@ -1981,6 +2002,11 @@ extension SettingsSyncService {
         // A write meanwhile cleared the line under the switch: it still says why nothing goes up.
         guard cloudPause.allows(clock.now) else { showCloudFailure(cloudFailureLine); return }
         cloudRunning = true
+        if refetchAfterRound {
+            refetchAfterRound = false
+            cloud.fetchEverythingAgain()
+        }
+        cloudDetails.lastAttempt = clock.now
         var downloaded = false, wentThrough = false
         do {
             let outcome = try await cloud.sync()
@@ -1989,9 +2015,19 @@ extension SettingsSyncService {
             cloudOutcome = "\(outcome)"
             cloudPause.reset()
             showCloudFailure(nil)
+            cloudDetails.lastSuccess = clock.now
+            cloudDetails.lastRound = switch outcome {
+            case .downloaded: .downloaded
+            case .uploaded: .uploaded
+            case .idle: .idle
+            case .waiting: .waiting
+            }
+            cloudDetails.lastFailure = nil
         } catch CloudSyncTransportError.rateLimited(let retryAfter) {
             let wait = cloudPause.limited(retryAfter: retryAfter, at: clock.now)
             cloudOutcome = "rate limited for \(Int(wait))s"
+            cloudDetails.lastRound = .rateLimited
+            cloudDetails.lastFailure = .rateLimited
             showCloudFailure(CloudSyncFailure.rateLimited.line)
             CraLog.note("sync: CloudKit asked to wait \(Int(wait)) s")
             cloudResume?.cancel()
@@ -2007,6 +2043,8 @@ extension SettingsSyncService {
             return
         } catch {
             cloudOutcome = "failed: \(error)"
+            cloudDetails.lastRound = .failed
+            cloudDetails.lastFailure = (error as? CloudSyncTransportError)?.failure ?? .onThisMac
             // Storage full or an account CloudKit doesn't take: said under the switch. A blip leaves the line as it is.
             if let line = (error as? CloudSyncTransportError)?.failure.line { showCloudFailure(line) }
             CraLog.note("sync: CloudKit round failed: \(error)")

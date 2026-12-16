@@ -158,7 +158,15 @@ content.
   iCloud Drive can be on or off, without an account it says what to do. The status says "Synced <time>" only for a round
   that left nothing to send or get (`CloudSyncProgress`, its time kept as `upToDateAt` in `cloud-sync.json`); while the
   mirror holds a bundle the zone hasn't had it says "Sending to iCloud…", and "Getting changes from iCloud…" the other way.
-- **`cra://debug?sync=`** adds `cloudKit=`, `round=` (what the last round did, or why it failed) and `copiesToDocuments=`.
+- **Settings ▸ Sync ▸ Details…** (with CloudKit only, `CloudSyncDetailsSheet`, model `CloudSyncDetails` in CraCore): last
+  attempt, last success, what the last round did, records sent and received in it, records waiting to send
+  (`CloudSync.waitingRecords`), the last error in plain words (`CloudSyncFailure.detail`), the iCloud account and push.
+  **Copy Report** copies those lines as plain text (no file's contents, no path on the Mac). **Fetch Everything Again**
+  drops the change token and the record index (`CloudSyncState.refetch`, keeping `synced`), so the next round reads the
+  whole zone again: for a download that never became whole.
+- **`cra://debug?sync=`** adds `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
+  `progress=`, and the Details fields as one word each (`lastAttempt= lastSuccess=` in seconds since 1970, `lastRound=
+  sent= received= waiting= lastError= account= push=`).
 
 ## On the branch
 
