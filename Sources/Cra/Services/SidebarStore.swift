@@ -2217,6 +2217,11 @@ extension SidebarStore {
         for m in plan.moves { reparent(m.item, to: m.container) }
         // A window that had a dropped duplicate open shows the kept one (a split's panes in order).
         var replaced: [UUID: UUID] = [:]
+        // A copy's own name, icon or tile colour stays with the kept favorite (#1830), the first Space's first.
+        for dup in plan.duplicateOrder {
+            guard let kept = plan.duplicates[dup], let k = items[kept], let d = items[dup] else { continue }
+            items[kept] = FavoritesSharing.merged(kept: k, dropped: d)
+        }
         for (dup, kept) in plan.duplicates {
             replaced[dup] = kept
             let keptPanes = items[kept]?.children ?? []
