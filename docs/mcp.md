@@ -204,6 +204,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
+| `tabs_read` | Read up to eight URLs or existing tabs concurrently, with one excerpt per target |
 | `page_read` | Visible text in pages of up to 20,000 UTF-16 units, and up to 50 links; optional `selector` scopes to one renderable HTML container; with `ref`, only text added since first touching a field |
 | `page_snapshot` | Accessibility tree with stable refs, including same-site iframes and open shadow roots; `rootRef` or `selector`, `viewport`, `interactive` and `query` narrow it, `maxElements` caps elements per page (1–600), and `offset`/`nextOffset` paginate matching elements |
 | `page_screenshot` | Screenshot of any tab, hidden ones included: viewport JPEG (at most 1280 px, with its size for x/y) by default, or `fullPage`, `ref`/`selector`, `format` (`jpeg`/`png`), and opt-in `nativeResolution=true` (unscaled backing pixels, PNG by default, bounded by 16,384 px / 16 MP and the inline payload limit); nothing is written to disk |
@@ -279,6 +280,18 @@ can't be seen, so the result says to check with a screenshot.
 Editable values and their accessibility children are left out of snapshots, and point
 descriptions never include a field's value. Labels and other page text can still hold
 personal data. Everything a page returns is marked untrusted.
+
+For a comparison, use one `tabs_read` request. Pass either `urls` or distinct `tabIds`. Up to four
+reads run at once. Each text block is a JSON object in input order, with either a page excerpt
+or an `error`. The whole call fails if every target failed. URLs use temporary windowless pages in
+the normal agent profile and wait for loading. They close even on failure. When Show what agents
+do is on, use `tab_open` and pass IDs instead. Existing tabs stay open and are read as they are.
+
+    cra tabs_read '{"urls":["https://example.com/a","https://example.com/b"],"selector":"main","maxChars":800}'
+
+`tabs_read` omits links and defaults to 2,000 UTF-16 units per page (maximum 4,000). Pass
+`offset` to continue. For a single `page_read`, `links=false` skips collecting anchors and
+`maxChars` limits the text before it leaves the renderer. Both options exclude field readback.
 
 `page_read` with `selector` (mutually exclusive with `ref`, 1–2,048 UTF-8 bytes) scopes reading
 to one uniquely matched, renderable HTML container inside the main document's `<body>`, returning
@@ -444,6 +457,9 @@ tabs, windowless `page_download` transfers and `changes=false` do not set it. `c
 - `page_batch` runs up to 50 page tool calls on one tab in order, each checked and run as if
   alone; the first failure stops the rest, which are reported as not run. A step that names
   another tab is refused, not run on the batch's tab.
+  With `compact=true`, successful intermediate steps normally have no content and skip the
+  before/after change report. Set `changes=true` on a step to keep its report. The final result,
+  failures, blockers and structured outcomes remain. End with a wait or read to verify the effect.
   `structuredContent.steps` indexes the original `content` in request order. Each entry gives
   the one-based `step`, `tool`, `status`, zero-based `contentStart` and `contentCount`. A
   screenshot and its description occupy two items. A skipped step points to its “not run”

@@ -877,6 +877,17 @@ extension MCPServer {
             completion((try? MCPCDP.content(sidebarTabs(owner: owner, app: app, includeOpeners: true))) ?? MCPProtocol.content("Could not list tabs", failed: true))
             return
         }
+        if name == "tabs_read" {
+            let urls = arguments["urls"] as? [String]
+            let targets = urls ?? arguments["tabIds"] as? [String] ?? []
+            Task { @MainActor in
+                let result = await MCPParallelRead.run(targets, canContinue: canContinue) { target in
+                    await self.readTarget(target, temporary: urls != nil, arguments: arguments, owner: owner, app: app, canContinue: canContinue)
+                }
+                completion(result)
+            }
+            return
+        }
         if name == "tabs_search" { searchTabs(arguments, owner: owner, app: app, completion: completion); return }
         if name == "tab_open" { openTab(arguments, owner: owner, app: app, canContinue: canContinue, completion: completion); return }
         if name == "site_notes" { notes(arguments, owner: owner, completion: completion); return }
@@ -914,10 +925,7 @@ extension MCPServer {
         }
         if let agent = agentTabs[id], agent.owner == owner, name == "tab_show" || name == "tab_close" {
             if name == "tab_show" { completion(MCPProtocol.content("This is a windowless agent tab. Use page_screenshot to inspect it or open its URL in a normal tab.", failed: true)); return }
-            transfers.removeValue(forKey: id)?.close()
-            MCPPage.removeBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
-            detachTabForHeaders(id)
-            working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
+            closeAgentTab(id, owner: owner)
             completion(try! MCPCDP.content(["status": "closed"])); return
         }
         if name == "tab_show" || name == "tab_close" {
@@ -1190,6 +1198,61 @@ extension MCPServer {
             try? await Task.sleep(for: .milliseconds(50))
         }
         return condition() && whileActive()
+    }
+
+    private func closeAgentTab(_ id: UUID, owner: UUID) {
+        guard let agent = agentTabs[id], agent.owner == owner else { return }
+        transfers.removeValue(forKey: id)?.close()
+        MCPPage.removeBlocker(for: agent.browser); agent.browser.close(); agentTabs.removeValue(forKey: id); pages.removeValue(forKey: id)?.detach(); pointerPositions.removeValue(forKey: id)
+        detachTabForHeaders(id)
+        working.removeValue(forKey: id); cards.removeValue(forKey: id); showWorking()
+    }
+
+    /// Borrowed IDs never enter the cleanup path. Temporary pages use the normal profile,
+    /// quota and CDP permission checks, including while a read is in flight.
+    private func readTarget(_ target: String, temporary: Bool, arguments: [String: Any], owner: UUID,
+                            app: AppDelegate, canContinue: @escaping () -> Bool) async -> [String: Any] {
+        let id: UUID
+        if temporary {
+            guard !showsWork else {
+                return MCPProtocol.content("Show what agents do is on. Use tab_open and pass tabIds to tabs_read.", failed: true)
+            }
+            let opened: [String: Any] = await withCheckedContinuation { reply in
+                openTab(["url": target, "windowless": true], owner: owner, app: app, canContinue: canContinue) { reply.resume(returning: $0) }
+            }
+            guard let object = try? JSONSerialization.jsonObject(with: Data(Self.text(opened).utf8)) as? [String: Any],
+                  let raw = object["tabId"] as? String, let created = UUID(uuidString: raw), agentTabs[created]?.owner == owner else {
+                return opened
+            }
+            id = created
+        } else {
+            guard let existing = UUID(uuidString: target) else { return MCPProtocol.content(MCPProtocol.unknownTab, failed: true) }
+            id = existing
+        }
+        defer { if temporary { closeAgentTab(id, owner: owner) } }
+        if temporary {
+            guard let browser = agentTabs[id]?.browser,
+                  await waitUntil({ browser.isCreated && MCPProtocol.navigable(browser.currentURL) },
+                                  whileActive: { canContinue() && !browser.isClosed && !self.showsWork }) else {
+                return MCPProtocol.content("The temporary page did not start or the request stopped.", failed: true)
+            }
+        }
+        func call(_ name: String, _ options: [String: Any]) async -> [String: Any] {
+            guard canContinue() else { return MCPProtocol.content("Read cancelled.", failed: true) }
+            var args = options
+            args["tabId"] = id.uuidString
+            return await withCheckedContinuation { reply in
+                perform(name, arguments: args, owner: owner, canContinue: canContinue) { reply.resume(returning: $0) }
+            }
+        }
+        if temporary {
+            let ready = await call("page_wait", [:])
+            if ready["isError"] as? Bool == true { return ready }
+        }
+        var read: [String: Any] = ["maxChars": arguments["maxChars"] as? Int ?? 2000, "links": false]
+        read["selector"] = arguments["selector"]
+        read["offset"] = arguments["offset"]
+        return await call("page_read", read)
     }
 
     private func searchTabs(_ arguments: [String: Any], owner: UUID, app: AppDelegate, completion: @escaping ([String: Any]) -> Void) {
@@ -2055,7 +2118,7 @@ extension MCPServer {
     private func batch(_ id: UUID, _ arguments: [String: Any], owner: UUID, canContinue: @escaping () -> Bool, completion: @escaping ([String: Any]) -> Void) {
         let steps = arguments["steps"] as? [[String: Any]] ?? []
         Task { @MainActor in
-            let result = await MCPBatch.run(steps, on: id, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
+            let result = await MCPBatch.run(steps, on: id, compact: arguments["compact"] as? Bool == true, disabledTools: { self.settings.disabledTools }, canContinue: canContinue) { tool, stepArguments in
                 if let agent = self.agentNames[owner] { self.noteActivity(agent: agent, session: owner, tool: tool, arguments: stepArguments) }
                 return await withCheckedContinuation { continuation in
                     self.perform(tool, arguments: stepArguments, owner: owner, canContinue: canContinue) { continuation.resume(returning: $0) }

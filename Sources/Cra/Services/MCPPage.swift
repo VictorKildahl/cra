@@ -549,10 +549,11 @@ final class MCPPage {
             (() => {
               const cut = (s,n) => { let end=Math.min(s.length,n); if (end<s.length && /[\\uD800-\\uDBFF]/.test(s[end-1])) end--; return s.slice(0,end); };
               const selArg = \(selectorLiteral);
+              const includeLinks = \(arguments["links"] as? Bool != false);
               let text = '', links = [];
               if (selArg === null) {
                 text = document.body?.innerText || '';
-                links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
+                if (includeLinks) links = Array.from(document.querySelectorAll('a[href]')).filter(a=>a instanceof HTMLAnchorElement).slice(0,50).map(a=>({text:cut(a.innerText,150),url:cut(a.href,1000)}));
               } else {
                 const selector = selArg[0];
                 let matches;
@@ -610,8 +611,8 @@ final class MCPPage {
                   if (links.length >= 50 || !(a instanceof HTMLAnchorElement) || !a.hasAttribute('href') || !isRenderedVisible(a)) return;
                   links.push({text:cut(a.innerText,150),url:cut(a.href,1000)});
                 };
-                addLink(root);
-                for (const a of root.querySelectorAll('a[href]')) {
+                if (includeLinks) addLink(root);
+                if (includeLinks) for (const a of root.querySelectorAll('a[href]')) {
                   if (links.length >= 50) break;
                   addLink(a);
                 }
@@ -619,11 +620,11 @@ final class MCPPage {
               let offset = \(offset);
               if (offset > 0 && /[\\uDC00-\\uDFFF]/.test(text[offset]) && /[\\uD800-\\uDBFF]/.test(text[offset-1])) offset++;
 
-              let end = Math.min(text.length, offset + 20000);
+              let end = Math.min(text.length, offset + \(arguments["maxChars"] as? Int ?? 20000));
               if (end < text.length && /[\\uD800-\\uDBFF]/.test(text[end-1])) end--;
               return {title:cut(document.title,500),url:location.href,text:text.slice(offset,end),
                 nextOffset:end<text.length?end:null,
-                links,
+                ...(includeLinks ? {links} : {}),
                 contentTrust:'untrusted'};
             })()
             """) as? [String: Any] ?? [:]
