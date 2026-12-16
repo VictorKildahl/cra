@@ -470,6 +470,11 @@ extension AppDelegate {
         }
         // pasteAndGo=<text>: ⌥⌘V with that text in place of the clipboard, which a test copy shares with the Mac (#610).
         if let text = dict["pasteAndGo"] { pasteAndGo(clipboard: text, in: main); return true }
+        // pasteboard=<label>: "pasteboard <label>: <text>", what the CRA_TEST_PASTEBOARD board holds (#1758).
+        if let label = dict["pasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            CraLog.note("pasteboard \(label): \(Self.pasteboard.string(forType: .string) ?? "nothing")")
+            return true
+        }
         // setPasteboard=<text>: what ⌥⌘V reads next, on the CRA_TEST_PASTEBOARD board only (#610).
         if let text = dict["setPasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
             Self.pasteboard.clearContents()

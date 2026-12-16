@@ -3692,6 +3692,8 @@
 #1752  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1753  Packages/CraCore/Tests/CraCoreTests/BrowsingDataClearTests.swift::webKitClearFollowsTheDialog  53642b5ca8ee
 #1753  Tests/Scenarios/tab-container-clear-data-webkit.scenario  2c6cd83395ba
+#1758  Packages/CraCore/Tests/CraCoreTests/CopyURLTests.swift::theCommandBarsSelectedPageIsWhatCopies  912cf81152c5
+#1758  Tests/Scenarios/copy-url-command-bar.scenario  f0ddbefea61b
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
 #1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
 #1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b

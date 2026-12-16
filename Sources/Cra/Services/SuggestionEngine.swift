@@ -48,6 +48,14 @@ struct Suggestion: Identifiable, Equatable {
         if case .switchToTab(let id) = kind { return id }
         return nil
     }
+    /// A row that opens a page (a tab, an archived tab, history, an address, a top site), not a search or a command:
+    /// what ⇧⌘C copies with the bar open (CraCore CopyURL, #1758).
+    var isPage: Bool {
+        switch kind {
+        case .switchToTab, .archived, .history, .navigate, .topDomain: return true
+        default: return false
+        }
+    }
 }
 
 struct SuggestionResult {
