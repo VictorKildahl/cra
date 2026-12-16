@@ -251,6 +251,7 @@ public enum BrowserHeaders {
         guard raw.count <= maxDomainsPerRule else {
             return .failure(Failure(message: "At most \(maxDomainsPerRule) domains are allowed per rule."))
         }
+        var hasWildcard = false
         var out: [String] = []
         var seen = Set<String>()
         for token in raw {
@@ -258,13 +259,12 @@ public enum BrowserHeaders {
                 return .failure(Failure(message: "Invalid domain \"\(token)\"."))
             }
             if norm.isEmpty {
-                return .success([])
-            }
-            if seen.insert(norm).inserted {
+                hasWildcard = true
+            } else if seen.insert(norm).inserted {
                 out.append(norm)
             }
         }
-        return .success(out)
+        return .success(hasWildcard ? [] : out)
     }
 
     /// Validates an HTTP header name against RFC 7230 token characters.

@@ -32,15 +32,19 @@ extension ChromiumFilterLists {
     private final class PendingPush {
         let revision: String
         let keepSentinel: Bool
+        let requiredClients: Set<Int>
         var awaitingClients: Set<Int>
         var appliedCount = 0
+        var disconnectedRequiredClient: Bool
         var timeoutItem: DispatchWorkItem?
         private var continuation: CheckedContinuation<HeaderApplyOutcome, Never>?
 
-        init(revision: String, keepSentinel: Bool, awaitingClients: Set<Int>, continuation: CheckedContinuation<HeaderApplyOutcome, Never>) {
+        init(revision: String, keepSentinel: Bool, requiredClients: Set<Int>, awaitingClients: Set<Int>, disconnectedRequiredClient: Bool, continuation: CheckedContinuation<HeaderApplyOutcome, Never>) {
             self.revision = revision
             self.keepSentinel = keepSentinel
+            self.requiredClients = requiredClients
             self.awaitingClients = awaitingClients
+            self.disconnectedRequiredClient = disconnectedRequiredClient
             self.continuation = continuation
         }
 
@@ -209,12 +213,14 @@ extension ChromiumFilterLists {
                     }
                 }
                 for id in failedClientIDs { disconnectClient(id) }
+                let requiredTargets = Set(targets.filter { byClient[$0]?.isEmpty == false })
+                let missedRequired = byClient.contains { cid, rules in !rules.isEmpty && !targets.contains(cid) }
                 if targets.isEmpty {
-                    cont.resume(returning: !keepSentinel ? .applied : .timedOut)
+                    cont.resume(returning: (!keepSentinel && !missedRequired) ? .applied : .timedOut)
                     return
                 }
 
-                let push = PendingPush(revision: revision, keepSentinel: keepSentinel, awaitingClients: targets, continuation: cont)
+                let push = PendingPush(revision: revision, keepSentinel: keepSentinel, requiredClients: requiredTargets, awaitingClients: targets, disconnectedRequiredClient: missedRequired, continuation: cont)
                 let timer = DispatchWorkItem {
                     if pendingPush === push {
                         pendingPush = nil
@@ -232,7 +238,9 @@ extension ChromiumFilterLists {
     /// for `browser` without touching the page DOM or focus. Re-probes automatically if that profile's worker restarted.
     @MainActor
     static func probeTabTarget(for browser: CraBrowser, timeout: TimeInterval = 2.0) async -> TabTarget? {
-        guard !browser.isClosed else { return nil }
+        guard !browser.isClosed,
+              !(browser is WebKitBrowser),
+              browser.responds(to: #selector(CraBrowser.runExtensionCommand(_:extension:))) else { return nil }
         let key = ObjectIdentifier(browser)
         if let cached = tabIDCache[key], cached.browser === browser, isClientConnected(cached.clientID) {
             return TabTarget(tabID: cached.tabID, clientID: cached.clientID)
@@ -369,9 +377,17 @@ extension ChromiumFilterLists {
         guard let client = clients.removeValue(forKey: id) else { return }
         client.source?.cancel()
         if let push = pendingPush, push.awaitingClients.remove(id) != nil {
-            if push.awaitingClients.isEmpty && (push.appliedCount > 0 || !push.keepSentinel) {
-                pendingPush = nil
-                push.finish(.applied)
+            if push.requiredClients.contains(id) {
+                push.disconnectedRequiredClient = true
+            }
+            if push.awaitingClients.isEmpty {
+                if push.disconnectedRequiredClient {
+                    pendingPush = nil
+                    push.finish(.timedOut)
+                } else if push.appliedCount > 0 || !push.keepSentinel {
+                    pendingPush = nil
+                    push.finish(.applied)
+                }
             }
         }
     }
@@ -395,7 +411,7 @@ extension ChromiumFilterLists {
             push.appliedCount += 1
             if push.awaitingClients.isEmpty {
                 pendingPush = nil
-                push.finish(.applied)
+                push.finish(push.disconnectedRequiredClient ? .timedOut : .applied)
             }
             return
         }

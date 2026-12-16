@@ -25,6 +25,7 @@ final class BrowserHeadersService {
     @ObservationIgnored private var serialBusy = false
     @ObservationIgnored private var serialWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var globalMutationEpoch: UInt64 = 0
+    @ObservationIgnored private var hasPushedRules = false
     @ObservationIgnored private var ownerMutationEpoch: [UUID: UInt64] = [:]
     @ObservationIgnored var onRulesChanged: ((Bool) -> Void)?
     @ObservationIgnored var attachedBrowsersProvider: ((UUID) -> [CraBrowser])?
@@ -59,6 +60,7 @@ extension BrowserHeadersService {
     /// Session rules are dropped automatically by Chromium on restart, so nothing is written to disk.
     func clearOnQuit() {
         globalMutationEpoch &+= 1
+        hasPushedRules = false
         store.clearAll()
         conflicts.removeAll()
         bannerDismissed = false
@@ -326,9 +328,9 @@ extension BrowserHeadersService {
                 let compiled = compileByClient(store: next, byClient: targets.byClient)
 
                 var outcome: ChromiumFilterLists.HeaderApplyOutcome = .applied
-                if ChromiumFilterLists.available && (compiled.totalRules > 0 || !store.isEmpty) {
+                if ChromiumFilterLists.available && (compiled.totalRules > 0 || hasPushedRules) {
                     outcome = await pushCompiled(byClient: compiled.byClient, keepActive: compiled.totalRules > 0)
-                } else if ChromiumFilterLists.available && store.isEmpty {
+                } else if ChromiumFilterLists.available && !hasPushedRules {
                     ChromiumFilterLists.setHeaderRulesExpected(false)
                 }
 
@@ -341,7 +343,7 @@ extension BrowserHeadersService {
 
                 switch outcome {
                 case .failed(let detail):
-                    if store.isEmpty {
+                    if !hasPushedRules {
                         ChromiumFilterLists.setHeaderRulesExpected(false)
                     }
                     // Roll back: store is untouched and Chromium's atomic updateSessionRules preserved prior rules.
@@ -452,7 +454,7 @@ extension BrowserHeadersService {
         var ownerTabs: [UUID: Set<Int>] = [:]
         for owner in owners {
             let browsers = provider(owner)
-            for browser in browsers where !browser.isClosed && !browser.isIncognito {
+            for browser in browsers where !browser.isClosed && !browser.isIncognito && !(browser is WebKitBrowser) {
                 if let target = await ChromiumFilterLists.probeTabTarget(for: browser), target.tabID > 0 {
                     byClientSets[target.clientID, default: [:]][owner, default: []].insert(target.tabID)
                     ownerTabs[owner, default: []].insert(target.tabID)
@@ -507,12 +509,19 @@ extension BrowserHeadersService {
         }
         switch outcome {
         case .applied, .superseded:
+            hasPushedRules = keepActive && totalCount > 0
             lastPublishError = nil
             CraLog.note("browser_headers session DNR applied: \(totalCount) rule(s) across \(byClient.count) profile(s)")
         case .failed(let detail):
+            if !keepActive {
+                hasPushedRules = false
+            } else if !hasPushedRules {
+                ChromiumFilterLists.setHeaderRulesExpected(false)
+            }
             lastPublishError = detail ?? "Chromium rejected header rules"
             CraLog.fault("browser_headers session DNR failed: \(lastPublishError ?? "")")
         case .timedOut:
+            hasPushedRules = keepActive && totalCount > 0
             lastPublishError = nil
             CraLog.note("browser_headers session DNR timed out (\(totalCount) rule(s))")
         }
