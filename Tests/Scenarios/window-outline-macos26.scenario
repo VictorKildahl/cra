@@ -1,0 +1,31 @@
+# Mission Control's blue outline hugs a see-through Cra window on macOS 26 too (#1693). The shadow Cra draws there
+# (#1068) was in a window attached to the browser window, and Mission Control outlines a window with the windows attached
+# to it, so the outline ran 38-74 pt outside. The shadow's window now stays right under the window without being
+# attached to it (attached only while the user drags), for either size, and still goes and comes back with the window.
+# promise: #1693
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"accent": "#FFFFFF", "appearance": "dark", "colors": ["#FFFFFF", "#FFFFFF"], "intensity": 0.82, "key": ["#FFFFFF"], "noise": 0.6, "solid": true, "vibrant": false}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=outline26
+expect-log loaded 127\.0\.0\.1
+cra://debug?windowSize=1400x900
+wait 2
+cra://debug?drawnShadow=large
+expect-log drawn shadow large: system=false drawn=(active|inactive) visible=true below=true frame=-?\d+,-?\d+,\d+x\d+ window=
+cra://debug?windowOutline=large
+expect-log window outline large: hugs=true left=0 right=0 top=0 bottom=0$
+cra://debug?windowSize=1000x700
+wait 1
+cra://debug?drawnShadowFits=small
+expect-log drawn shadow fits small: true
+cra://debug?windowOutline=small
+expect-log window outline small: hugs=true left=0 right=0 top=0 bottom=0$
+cra://debug?powerSaving=1
+wait 1
+cra://debug?powerSaving=0
+wait 1
+cra://debug?drawnShadow=back
+expect-log drawn shadow back: system=false drawn=(active|inactive) visible=true below=true frame=-?\d+,-?\d+,\d+x\d+ window=
+cra://debug?windowOutline=back
+expect-log window outline back: hugs=true left=0 right=0 top=0 bottom=0$
+reject-log fault:

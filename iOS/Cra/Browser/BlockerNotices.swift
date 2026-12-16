@@ -273,7 +273,7 @@ extension BrowserViewController {
         let bounds = view.bounds
         if let tip = blockTip {
             let width = min(bounds.width - 2 * MobileBlockerNotices.tipInset, 400)
-            let bottom = bar.frame.minY + MobileBlockerNotices.tipOverlap
+            let bottom = barEdgeY + (sideRail == nil ? MobileBlockerNotices.tipOverlap : -view.safeAreaInsets.bottom)
             tip.bounds = CGRect(x: 0, y: 0, width: width, height: BlockTipView.height)
             tip.center = CGPoint(x: bounds.midX, y: bottom - BlockTipView.height / 2)
         }

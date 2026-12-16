@@ -731,8 +731,11 @@ extension AppDelegate {
         }
         // rowLook=<id>&label=<label> (#831): "row look <label>: fill=<selected|hover|clear|box|other> lifted=<0|1>
         // panel=<floating|docked>", what that item's sidebar row draws now, or "none" where no row shows it.
+        // corner=1 also reports the fill layer's corner in points.
         if let r = dict["rowLook"] {
-            let look = UUID(uuidString: r).flatMap { SpaceListView.debugRowLook($0, ui: main.sidebarUI) }
+            let look = UUID(uuidString: r).flatMap {
+                SpaceListView.debugRowLook($0, ui: main.sidebarUI, includeFillCorner: dict["corner"] == "1")
+            }
             CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
             return true
         }
@@ -940,6 +943,20 @@ extension AppDelegate {
                 CraLog.note("dev extensions \(label):\(did) symbol=\(bar?.debugExtensionsSymbol ?? "no bar") "
                     + "popover=\(main?.developerExtensions.debugReadout ?? "-") barPins=\(pins.isEmpty ? "none" : pins)")
             }
+            return true
+        }
+        // developerBar=<label>: the focused pane's developer bar: its glyph, the hover it shows with the pointer on it, the
+        // URL's font size and its tooltip (#1731).
+        if let label = dict["developerBar"] {
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            CraLog.note("developer bar \(label): \(bar?.debugDeveloperBar() ?? "no bar")")
+            return true
+        }
+        // devHeader=<label>: a Developer Mode site's title row in the sidebar, ← → ↻ ⌄ as x,width,height from the sidebar's
+        // left edge, and whether the ⌄ shows its hover fill (#1730).
+        if let label = dict["devHeader"] {
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            CraLog.note("dev header \(label): \(sidebar?.debugDevHeader ?? "no sidebar")")
             return true
         }
         if let label = dict["developerGlyph"] {

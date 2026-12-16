@@ -31,6 +31,10 @@ public struct ToolbarComposition: Equatable, Sendable {
     /// and too bold, and 17 pt heavy much too bold (Victor's eye on 9 Dec 2026, #1400). The sidebar's header draws its
     /// ← → ↻ the same, and the toggle takes their weight (#1597); the site's lock stays regular.
     public static let navigationGlyphPointSize: Double = 15.5
+    /// ↻ (and the double-headed ↻) is drawn a little smaller than ← →: at 15.5 pt arrow.clockwise's ring is 7.35 pt out
+    /// from its centre where Arc's icon-browser-navigation-reload's is 6.977, and giladgd's side-by-side screenshots on
+    /// #942 show Cra's ↻ about a pixel wider (#1733). 14.75 pt brings the ring to Arc's. ✕ keeps the arrows' size.
+    public static let reloadGlyphPointSize: Double = 14.75
     /// A narrow sidebar's ← → ••• shrink with their 28 pt boxes, as Arc's do: on Victor's capture of both (9 Dec 2026,
     /// #1400) Arc's ← is 57 px wide beside the toggle and 50 px in the narrowest sidebar, 0.88 of it.
     public static let narrowNavigationGlyphPointSize: Double = 13.5

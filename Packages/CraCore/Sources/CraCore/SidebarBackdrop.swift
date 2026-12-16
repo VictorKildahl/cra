@@ -171,6 +171,19 @@ public struct SidebarBackdrop: Equatable, Sendable {
     /// The width of that line, in points.
     public static let floatingEdgeWidth: Double = 1
 
+    /// The opaque dark base under the floating sidebar's live capture of the page (PR #1608): a panel coming out can
+    /// reach the screen before its capture has drawn, and the page's text showed through it sharp. Only while it comes
+    /// out (`settled` false): kept on once out, it hid the capture's blurred page for good, so the panel was flat grey
+    /// over any page where Arc's is tinted by it (#1689: 1E1E1D over a red page where the capture alone reads 33201E).
+    public static func floatingGroundBase(live: Bool, settled: Bool) -> Double {
+        live && !settled ? 1 : 0
+    }
+
+    /// How long the base stays once the panel has slid out, and how long it takes to fade (#1689). On macOS 26 the
+    /// capture has drawn by the reveal's first frame; the hold leaves room for a slower capture.
+    public static let floatingGroundBaseHold: Double = 0.2
+    public static let floatingGroundBaseFade: Double = 0.3
+
     /// The floating sidebar has a solid base unless the user enables glass and macOS allows it.
     /// In glass mode the tinted floor limits bleed-through if the material briefly loses its capture.
     public static func floatingCover(dark: Bool, glass: Bool, reduced: Bool, lift: Double) -> (white: Double, alpha: Double) {

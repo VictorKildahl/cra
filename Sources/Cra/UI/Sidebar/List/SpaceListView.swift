@@ -407,7 +407,7 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func contentInsetChanged() {
         layoutRows()
-        placeViews(animated: false, fresh: [], gone: [])
+        placeViews(motion: nil, fresh: [], gone: [])
         materialize()
         needsLayout = true
     }
@@ -416,10 +416,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard rowsWidth != laidOutWidth else { return fitDocumentHeight() }
         laidOutWidth = rowsWidth
         layoutRows()
-        placeViews(animated: false, fresh: [], gone: [])
+        placeViews(motion: nil, fresh: [], gone: [])
         materialize()
         // The cards take the rows' new width too, or they keep the last apply's frames (#971).
-        updateFolderCards(animated: false, recolor: false)
+        updateFolderCards(motion: nil, recolor: false)
     }
 
     /// The list got taller or shorter without a new width (the window resized, the list laid out before the sidebar
@@ -955,7 +955,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         let recolor = newColors != colors
         colors = newColors
         // Only rows near the screen have views, so only theirs are compared, decorated and placed (#618).
-        let oldFrames = Dictionary(rows[nearRows.clamped(to: rows.indices)].map { ($0.key, $0.frame) }, uniquingKeysWith: { a, _ in a })
+        let previousRows = rows[nearRows.clamped(to: rows.indices)]
+        let oldRows = Dictionary(previousRows.map { row in
+            (row.key, (frame: row.frame, folderExpanded: row.kind == .folder ? row.expanded : nil))
+        }, uniquingKeysWith: { first, _ in first })
         rows = b.rows
         model = b.model
         pinnedCount = b.pinnedCount
@@ -978,6 +981,17 @@ final class SpaceListView: NSView, NSDraggingSource {
         let range = wantedRange()
         let near = rowIndices(near: range)
         nearRows = near
+        let toggledFolders = rows[near].filter { row in
+            guard row.kind == .folder, let old = oldRows[row.key]?.folderExpanded else { return false }
+            return row.expanded != old
+        }
+        let folderExpanded = toggledFolders.first?.expanded
+        let motion: SidebarRowMotion? = if wasSynced && window != nil && ui.spaceSwipe == 0
+            && (folderExpanded == nil || !ReduceMotion.isOn) {
+            SidebarListMetrics.motion(slide: hadGap || restRows != nil, folderExpanded: folderExpanded)
+        } else {
+            nil
+        }
         for row in rows[near] where Self.inRange(placed(row), range) {
             keep.insert(row.key)
             var view = views[row.key]
@@ -994,8 +1008,21 @@ final class SpaceListView: NSView, NSDraggingSource {
             }
             guard let view else { continue }
             if recolor { view.setColors(colors) }
-            configure(view, content(of: row))
+            configure(view, content(of: row), folderMotion: motion)
             view.setKeyRing(keyRing != nil && Self.keyRingStop(row) == keyRing)
+        }
+        // Arc hides the contents of a closing folder before the rows below it move.
+        let closingFolders = Set(toggledFolders.lazy.filter { !$0.expanded }.map(\.key))
+        var closingChildren = Set<RowKey>()
+        if !closingFolders.isEmpty {
+            var closingDepth: Int?
+            for row in previousRows {
+                if let closingDepth, row.depth > closingDepth {
+                    closingChildren.insert(row.key)
+                } else {
+                    closingDepth = closingFolders.contains(row.key) ? row.depth : nil
+                }
+            }
         }
         var gone: [SidebarRowView] = []
         for (k, v) in views where !keep.contains(k) {
@@ -1004,15 +1031,18 @@ final class SpaceListView: NSView, NSDraggingSource {
                 continue
             }
             views[k] = nil
+            if closingChildren.contains(k) {
+                retire(v)
+                continue
+            }
             v.isLeaving = true
             gone.append(v)
         }
-        let moved = rows[near].contains { row in oldFrames[row.key].map { $0 != row.frame } ?? false }
-        let animate = synced && window != nil && ui.spaceSwipe == 0 && (!fresh.isEmpty || !gone.isEmpty || moved)
+        let moved = rows[near].contains { row in oldRows[row.key].map { $0.frame != row.frame } ?? false }
+        let layoutMotion = !fresh.isEmpty || !gone.isEmpty || moved ? motion : nil
         for row in rows[near] { views[row.key]?.applyDecor(row.decor, animated: synced) }
-        let slide = hadGap || restRows != nil
-        placeViews(animated: animate, fresh: fresh, gone: gone, landed: landed, slide: slide)
-        updateFolderCards(animated: animate, recolor: recolor, landed: landed, slide: slide)
+        placeViews(motion: layoutMotion, fresh: fresh, gone: gone, landed: landed)
+        updateFolderCards(motion: layoutMotion, recolor: recolor, landed: landed)
         materializedAt = scrollView.contentView.bounds.minY
         updateDropChrome()
         synced = true
@@ -1066,10 +1096,10 @@ final class SpaceListView: NSView, NSDraggingSource {
         }
     }
 
-    private func configure(_ v: SidebarRowView, _ c: Content) {
+    private func configure(_ v: SidebarRowView, _ c: Content, folderMotion: SidebarRowMotion? = nil) {
         switch c {
         case .tab(let m): (v as? TabRowView)?.apply(m)
-        case .folder(let m): (v as? FolderRowView)?.apply(m)
+        case .folder(let m): (v as? FolderRowView)?.apply(m, motion: folderMotion)
         case .split(let m): (v as? SplitRowView)?.apply(m)
         case .liveStatus(let m): (v as? LiveStatusRowView)?.apply(m)
         case .instantLinks(let m): (v as? InstantLinksRowView)?.apply(m)
@@ -1323,16 +1353,15 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func placed(_ row: Row) -> NSRect { row.frame.offsetBy(dx: 0, dy: row.decor.nudge) }
 
-    /// `landed`: rows a drag lifted out, back in the list; they show at once, with no slide or fade. `slide`: Dia's gap
-    /// moved, opened or closed, and the rows take Dia's slide.
-    private func placeViews(animated: Bool, fresh: [SidebarRowView], gone: [SidebarRowView], landed: Set<RowKey> = [], slide: Bool = false) {
+    /// A row a drag lifted out shows at once when it lands back in the list.
+    private func placeViews(motion: SidebarRowMotion?, fresh: [SidebarRowView], gone: [SidebarRowView], landed: Set<RowKey> = []) {
         let near = nearRows.clamped(to: rows.indices)
         for row in rows[near] where landed.contains(row.key) {
             guard let v = views[row.key] else { continue }
             v.frame = placed(row)
             v.alphaValue = 1
         }
-        guard animated else {
+        guard let motion else {
             for row in rows[near] { views[row.key]?.frame = placed(row) }
             gone.forEach { $0.removeFromSuperview() }
             return
@@ -1345,7 +1374,6 @@ final class SpaceListView: NSView, NSDraggingSource {
             v.alphaValue = 0
         }
         NSAnimationContext.runAnimationGroup { ctx in
-            let motion = SidebarListMetrics.motion(slide: slide)
             ctx.duration = motion.duration
             ctx.timingFunction = motion.timing
             ctx.allowsImplicitAnimation = true
@@ -1363,7 +1391,7 @@ final class SpaceListView: NSView, NSDraggingSource {
     /// The cards behind open folders (GitHub #971, Settings ▸ Tabs ▸ "Open folders on cards"): Dia's tab group card, a
     /// faint fill with a hairline edge and no shadow, a folder open inside one on a card of its own. They move with the
     /// rows, and a card comes and goes with its folder opening and closing.
-    private func updateFolderCards(animated: Bool, recolor: Bool, landed: Set<RowKey> = [], slide: Bool = false) {
+    private func updateFolderCards(motion: SidebarRowMotion?, recolor: Bool, landed: Set<RowKey> = []) {
         let area = NSRect(x: CraMetrics.rowInset, y: 0, width: max(0, rowsWidth - 2 * CraMetrics.rowInset), height: 0)
         let frames = rows.map(\.frame)
         var wanted: [RowKey: (CGRect, SidebarFolderCards.Card)] = [:]
@@ -1371,10 +1399,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             wanted[rows[card.first].key] = (SidebarFolderCards.frame(of: card, rows: frames, area: area, indent: CraMetrics.indent), card)
         }
         CATransaction.begin()
-        if animated {
+        if let motion {
             // The rows' own move, curve and all: on ease-in-out a card set off slower than its folder's row, which eases
             // out, and trailed it whenever the list shifted (#1477).
-            let motion = SidebarListMetrics.motion(slide: slide)
             CATransaction.setAnimationDuration(motion.duration)
             CATransaction.setAnimationTimingFunction(motion.timing)
         } else {
@@ -1384,9 +1411,9 @@ final class SpaceListView: NSView, NSDraggingSource {
             cardLayers[key] = nil
             cardColors[key] = nil
             // A lifted folder's card goes with it at once: the drag carries the box.
-            if animated && !liftedKeys.contains(key) {
+            if let motion, !liftedKeys.contains(key) {
                 layer.opacity = 0
-                DispatchQueue.main.asyncAfter(deadline: .now() + SidebarListMetrics.duration) { layer.removeFromSuperlayer() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + motion.duration) { layer.removeFromSuperlayer() }
             } else {
                 layer.removeFromSuperlayer()
             }
@@ -1406,7 +1433,7 @@ final class SpaceListView: NSView, NSDraggingSource {
                 CATransaction.setDisableActions(true)
                 // A card opens from its folder's row and grows with the rows dropping in under it; a dropped folder's
                 // is there at once, with its rows.
-                let opens = animated && !landed.contains(key)
+                let opens = motion != nil && !landed.contains(key)
                 let header = rows[card.first].frame.insetBy(dx: -SidebarFolderCards.pad, dy: -SidebarFolderCards.pad)
                 layer.frame = opens ? NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: header.height) : frame
                 layer.opacity = opens ? 0 : 1
@@ -1463,6 +1490,28 @@ final class SpaceListView: NSView, NSDraggingSource {
             worst = max(worst ?? 0, lag)
         }
         return worst
+    }
+
+    /// Toggle a folder through the store and read the queued layer animations before they finish.
+    static func debugFolderMotion(_ folderID: UUID, rowID: UUID, ui: SidebarUIState) -> String? {
+        guard let list = all.allObjects.first(where: {
+            $0.ui === ui && $0.window?.isVisible == true && !$0.isHiddenOrHasHiddenAncestor && $0.views[.item(folderID)] != nil
+        }), let folder = list.views[.item(folderID)] as? FolderRowView else { return nil }
+        let wasOpen = list.store.isExpanded(folderID, window: ui.windowID)
+        list.store.setExpanded(folderID, !wasOpen, window: ui.windowID)
+        list.sync()
+        guard let row = list.views[.item(rowID)]?.layer else { return nil }
+        func read(_ animation: CAAnimation?) -> String {
+            guard let animation else { return "none" }
+            let curve = animation.timingFunction ?? CAMediaTimingFunction(name: .default)
+            var first = [Float](repeating: 0, count: 2), second = first
+            curve.getControlPoint(at: 1, values: &first)
+            curve.getControlPoint(at: 2, values: &second)
+            return String(format: "%.0f/%.2f,%.2f,%.2f,%.2f", animation.duration * 1000,
+                          first[0], first[1], second[0], second[1])
+        }
+        let leaving = list.document.subviews.lazy.compactMap { $0 as? SidebarRowView }.filter(\.isLeaving).count
+        return "rows=\(read(row.animation(forKey: "position"))) icon=\(read(folder.debugTurnAnimation)) leaving=\(leaving)"
     }
 
     /// cra://debug?groupRows=: each item row of the shown list as "<title> d<depth>", top to bottom, a Tidy Tabs header with
@@ -1888,10 +1937,11 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     /// cra://debug?rowLook=<id> (#831): how that item's row draws now (SidebarRowView.debugDrawnLook), nil when no list
     /// of the window shows it.
-    static func debugRowLook(_ itemID: UUID, ui: SidebarUIState) -> String? {
+    static func debugRowLook(_ itemID: UUID, ui: SidebarUIState, includeFillCorner: Bool) -> String? {
         for l in all.allObjects where l.ui === ui {
             guard let row = l.views[.item(itemID)], let w = row.window, w.isVisible, !row.isHiddenOrHasHiddenAncestor else { continue }
-            return row.debugDrawnLook
+            let look = row.debugDrawnLook
+            return includeFillCorner ? "\(look) corner=\(row.debugDrawnFillCorner)" : look
         }
         return nil
     }
@@ -3337,10 +3387,14 @@ enum SidebarListMetrics {
     static let gapSlide: TimeInterval = 0.125
     static let gapTiming = CAMediaTimingFunction(name: .easeOut)
 
-    /// How the rows move, and the folder cards with them (#971): one duration and one curve, so a card moves as part of
-    /// its folder, as Dia's do, and never trails it (#1477). `slide`: Dia's drag gap.
-    static func motion(slide: Bool) -> (duration: TimeInterval, timing: CAMediaTimingFunction) {
-        slide ? (gapSlide, gapTiming) : (duration, timing)
+    /// Arc 1.177 opens folders in 0.2 s with ease-out and closes them with Core Animation's default 0.25 s curve.
+    /// The list, glyph and card share the chosen motion. A drag gap uses Dia's slide.
+    static func motion(slide: Bool, folderExpanded: Bool?) -> SidebarRowMotion {
+        if slide { return SidebarRowMotion(duration: gapSlide, timing: gapTiming) }
+        if let folderExpanded {
+            return folderExpanded ? SidebarRowMotion(duration: 0.2, timing: gapTiming) : .standard
+        }
+        return SidebarRowMotion(duration: duration, timing: timing)
     }
 }
 

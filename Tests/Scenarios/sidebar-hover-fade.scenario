@@ -1,0 +1,41 @@
+# The fill fades on both edges of a hover. Space icons brighten on the same curve as their fill.
+# Before the fix each fill jumped to its destination without an animation.
+budget rss=650 stalls50=10
+seed settings.json {"hasSeenImportPrompt":true,"toolbarDefaultMigrated":true,"autoArchiveEnabled":false,"showToolbar":false}
+seed windows.json {"sidebarWidth":298}
+env CRA_TEST_IGNORE_POINTER=1
+cra://debug?windowSize=1280x800
+cra://debug?reduceMotion=off
+cra://import?source=arc&archive=0&settings=0
+wait 2
+cra://action/space2
+wait 1
+cra://debug?hover=SidebarURLPill&hoverFade=address-in
+expect-log sidebar hover fade address-in: fill=150$
+cra://debug?hover=SidebarURLPill&hoverOff=1&hoverFade=address-out
+expect-log sidebar hover fade address-out: fill=150$
+cra://debug?hover=FavoriteTileView,0&hoverFade=favorite-in
+expect-log sidebar hover fade favorite-in: fill=150$
+cra://debug?hover=FavoriteTileView,0&hoverOff=1&hoverFade=favorite-out
+expect-log sidebar hover fade favorite-out: fill=150$
+
+cra://debug?hover=SidebarGlyphButton,0&hoverFade=sidebar-in
+expect-log sidebar hover fade sidebar-in: fill=150$
+cra://debug?hover=SidebarGlyphButton,0&hoverOff=1&hoverFade=sidebar-out
+expect-log sidebar hover fade sidebar-out: fill=150$
+cra://debug?hover=LibraryButtonView&hoverFade=library-in
+expect-log sidebar hover fade library-in: fill=150$
+cra://debug?hover=LibraryButtonView&hoverOff=1&hoverFade=library-out
+expect-log sidebar hover fade library-out: fill=150$
+
+# The first Space is inactive. Arc's dock fades slower than its other hovers: 250 ms (PR #1694). The imported space uses an icon rather than a dot.
+cra://debug?hover=SpaceCellView,0&hoverFade=space-in
+expect-log sidebar hover fade space-in: fill=250 ink=250$
+cra://debug?hover=SpaceCellView,0&hoverOff=1&hoverFade=space-out
+expect-log sidebar hover fade space-out: fill=250 ink=250$
+
+cra://debug?reduceMotion=on
+cra://debug?hover=SidebarURLPill&hoverFade=reduced-address
+expect-log sidebar hover fade reduced-address: none$
+cra://debug?hover=SpaceCellView,0&hoverFade=reduced-space
+expect-log sidebar hover fade reduced-space: none$

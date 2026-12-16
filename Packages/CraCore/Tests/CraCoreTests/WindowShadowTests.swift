@@ -84,6 +84,18 @@ struct WindowShadowKindTests {
         #expect(WindowShadow.drawsShadow(macOSMajor: 26))
     }
 
+    /// #1688: a maximized window on macOS 27 showed a see-through band between its bottom edge and the shadow, wider
+    /// with Translucent sidebar on. That band was the drawn shadow's window (#1672). With the sidebar translucent or not,
+    /// a see-through window there casts the system's shadow, so no window of Cra's own stands under it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1688"))
+    func aMaximizedWindowOnMacOS27HasNoBandUnderIt() {
+        for seeThrough in [true, false] {
+            #expect(WindowShadow.kind(seeThrough: seeThrough, powerSaving: false, fullScreen: false, macOSMajor: 27) == .system)
+            #expect(WindowShadow.kind(seeThrough: seeThrough, powerSaving: false, fullScreen: false, liveResize: true,
+                                      macOSMajor: 27) == .system)
+        }
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))
     func fullScreenDrawsNone() {
         // macOS draws no shadow round a full-screen window; the system's is left to it.
@@ -121,6 +133,20 @@ struct DrawnShadowLookTests {
         #expect(frame.minY == look.frame(around: window).minY)
         // It never cuts into the window itself.
         #expect(look.frame(around: window.offsetBy(dx: 0, dy: 20), under: 1084).maxY == window.maxY + 20)
+    }
+
+    /// #1696: with a Cra window a little under the menu bar, the menu bar turned more opaque, with a faint bar along its
+    /// bottom, while Cra was the active app (0.1.71). The active window's shadow reaches 38 pt above it and the inactive
+    /// one's 26 pt; both now stop at the menu bar's bottom, whichever app is in front.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1696"))
+    func neitherLookReachesIntoTheMenuBar() {
+        // A window 14 pt under a menu bar that ends at 1084.
+        let window = CGRect(x: 100, y: 170, width: 1400, height: 900)
+        for look in [DrawnShadowLook.active, .inactive] {
+            #expect(look.frame(around: window).maxY > 1084)
+            #expect(look.frame(around: window, under: 1084).maxY == 1084)
+            #expect(look.frame(around: window, under: 1084).minY == look.frame(around: window).minY)
+        }
     }
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/1068"))

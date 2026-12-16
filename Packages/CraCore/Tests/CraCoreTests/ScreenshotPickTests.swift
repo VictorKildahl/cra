@@ -81,12 +81,12 @@ struct ScreenshotPickScreenCaptureKitTests {
 
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/346"))
     func withTheHostAStripOnTheTopEdgeEveryPickerTakesTheMainWindow() {
-        // Screen coordinates from the top left, as the window list gives them: the strip is the
-        // window's top row (AppKit's maxY).
+        // Screen coordinates from the top left, as the window list gives them: the strip lies near the
+        // window's top left, clear of its resize edges (#1711).
         let appKitMain = CGRect(x: 100, y: 1117 - 850, width: 1200, height: 800)
         let host = PageHostStrip.frame(over: appKitMain)
         let topLeftHost = CGRect(x: host.minX, y: 1117 - host.maxY, width: host.width, height: host.height)
-        #expect(topLeftHost == CGRect(x: 100, y: 50, width: 1200, height: 1))
+        #expect(topLeftHost == CGRect(x: 108, y: 58, width: 1184, height: 1))
         let windows = [
             ScreenshotPick.Window(number: 3, frame: ScreenshotPickTests.strip),
             ScreenshotPick.Window(number: 2, frame: topLeftHost, alpha: 0, shared: false),
@@ -98,10 +98,35 @@ struct ScreenshotPickScreenCaptureKitTests {
         }
     }
 
-    @Test func theHostStripKeepsTheWindowsTopLeftAndWidth() {
-        #expect(PageHostStrip.frame(over: CGRect(x: 0, y: 33, width: 1728, height: 1084)) == CGRect(x: 0, y: 1116, width: 1728, height: 1))
-        #expect(PageHostStrip.frame(over: CGRect(x: -1920, y: 0, width: 800, height: 600)) == CGRect(x: -1920, y: 599, width: 800, height: 1))
+    @Test func theHostStripLiesNearTheWindowsTopLeft() {
+        #expect(PageHostStrip.frame(over: CGRect(x: 0, y: 33, width: 1728, height: 1084)) == CGRect(x: 8, y: 1108, width: 1712, height: 1))
+        #expect(PageHostStrip.frame(over: CGRect(x: -1920, y: 0, width: 800, height: 600)) == CGRect(x: -1912, y: 591, width: 784, height: 1))
         #expect(PageHostStrip.frame(over: .zero) == .zero)
+        // Too small to hold it clear of the edges: the top row, as before.
+        #expect(PageHostStrip.frame(over: CGRect(x: 10, y: 10, width: 12, height: 40)) == CGRect(x: 10, y: 49, width: 12, height: 1))
+    }
+
+    /// GitHub #1711 (ikoshura, 1.0.0 on macOS 27.3): no resize cursor over the window's top edge, only a press in the
+    /// right spot resized. The page host strip lay on the top row, and a window over an edge takes that edge's resize
+    /// band from the window server whether or not it takes the mouse. The strip stays clear of the top, left and right
+    /// bands: 3 pt inside each edge, and the 3 pt around the strip that it takes.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1711"))
+    func theHostStripLeavesEveryResizeEdgeFree() {
+        for window in [CGRect(x: 100, y: 50, width: 1200, height: 800), CGRect(x: -1920, y: 0, width: 640, height: 420),
+                       CGRect(x: 0, y: 33, width: 1728, height: 1084)] {
+            let strip = PageHostStrip.frame(over: window)
+            #expect(strip.height == PageHostStrip.height)
+            #expect(PageHostStrip.leavesResizeEdgesFree(strip, in: window))
+        }
+        // What 1.0 did: the window's top row takes the top edge.
+        let window = CGRect(x: 100, y: 50, width: 1200, height: 800)
+        #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 100, y: 849, width: 1200, height: 1), in: window))
+        // 8 pt down but the window's whole width: its ends take the left and right edges on that row.
+        #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 100, y: 841, width: 1200, height: 1), in: window))
+        // Within the band and what the strip takes around itself (6 pt), or outside the window.
+        #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 108, y: 844, width: 1184, height: 1), in: window))
+        #expect(!PageHostStrip.leavesResizeEdgesFree(CGRect(x: 108, y: 851, width: 1184, height: 1), in: window))
+        #expect(PageHostStrip.leavesResizeEdgesFree(CGRect(x: 106, y: 843, width: 1188, height: 1), in: window))
     }
 
     @Test func pickersStillSkipOtherLevels() {

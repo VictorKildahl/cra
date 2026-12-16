@@ -7,7 +7,7 @@ import WebKit
 /// WebKit compiles into the data folder's Blocklists/WebKit store once per change and keeps across launches. Each
 /// list's name is its rules' digest, so an unchanged selection compiles nothing. A page takes the lists before it
 /// loads a site, and leaves them off on a site whose Ad Blocking is paused. The filter lists' scriptlets and hiding
-/// reach WebKit pages the way they reach Chromium's (FilterPageScripts, BrowserManager.applyElementHiding).
+/// reach WebKit pages the way they reach Chromium's (FilterPageScripts, PageStyle.applyElementHiding).
 @MainActor
 final class WebKitContentBlocking {
     static let shared = WebKitContentBlocking()

@@ -1,11 +1,13 @@
 # A video in its own full screen: the title bar macOS slides down with the lights, while the pointer is at the top of
-# the screen, has macOS's own solid fill. It was see-through, the video showing behind the lights, with "Full-screen
-# videos in their own Space" on or off (EzraNz, 0.1.71, macOS 27.3). The window's own full screen keeps the bar clear
-# over the sidebar, as before, and the bar gets its fill only once the window is in full screen, not during the zoom.
-# The decision is FullScreenTitleBarTests. barFill says whether the bar has its fill, the middle pixel of the bar's own
-# window and what the screen shows there; `click screen-top move` rests the real pointer at the top so macOS slides
-# the bar down. On macOS 26 the bar is opaque either way; the see-through bar was seen on macOS 27. The video's
-# own Space has the same check in fullscreen-video-own-space.
+# the screen, is solid. It was see-through, the video showing behind the lights, with "Full-screen videos in their own
+# Space" on or off (EzraNz, 0.1.71, macOS 27.3), and still was in 1.0, which asked macOS for its own solid fill. So
+# Cra lays an opaque backing of its own right on macOS's fill, behind the lights, with the material macOS 26 draws
+# there, so the bar looks as before on macOS 26. The window's own full screen keeps the bar clear over the sidebar, as
+# before, and the bar gets its fill and backing only once the window is in full screen, not during the zoom.
+# The decision is FullScreenTitleBarTests. barFill says whether the bar has its fill, whether the backing is there,
+# opaque, filling the bar, right on macOS's fill ("backing=opaque"), the middle pixel of the bar's own window and what
+# the screen shows there; `click screen-top move` rests the real pointer at the top so macOS slides the bar down. The
+# video's own Space has the same check in fullscreen-video-own-space.
 # promise: #1651
 requires screen
 # Cra has to come to the front to have a key window; a page only takes focus in a key window.
@@ -27,33 +29,33 @@ expect-log "value":"red"
 cra://debug?fullscreen=1
 wait 3
 cra://debug?windowState=user
-expect-log window state user: main0 fullscreen=1 .* barFill=clear
+expect-log window state user: main0 fullscreen=1 .* barFill=clear_backing=none
 # With the pointer resting at the top the bar slides down over the page.
 click screen-top move
 wait 2
 cra://debug?windowState=userTop
-expect-log window state userTop: main0 fullscreen=1 .* bar=shown,_pointer_at_the_top barFill=clear_pixel=
+expect-log window state userTop: main0 fullscreen=1 .* bar=shown,_pointer_at_the_top barFill=clear_backing=none_pixel=
 click pane 1
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.requestFullscreen().then(()=>'entered in full')","awaitPromise":true,"userGesture":true}
 expect-log "value":"entered in full"
 wait 2
 cra://debug?windowState=inFull
-expect-log window state inFull: main0 fullscreen=1 .* barFill=solid
+expect-log window state inFull: main0 fullscreen=1 .* barFill=solid_backing=opaque
 # The pointer away and back at the top (macOS slides the bar down on a move there): the bar over the video is opaque.
 click pane 1
 wait 1
 click screen-top move
 wait 2
 cra://debug?windowState=inFullTop
-expect-log window state inFullTop: main0 fullscreen=1 .* bar=shown,_pointer_at_the_top barFill=solid_pixel=[0-9A-F]{6}FF_shown=
+expect-log window state inFullTop: main0 fullscreen=1 .* bar=shown,_pointer_at_the_top barFill=solid_backing=opaque_pixel=[0-9A-F]{6}FF_shown=
 click pane 1
 wait 1
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left in full')","awaitPromise":true}
 expect-log "value":"left in full"
 wait 2
 cra://debug?windowState=back
-expect-log window state back: main0 fullscreen=1 .* barFill=clear
+expect-log window state back: main0 fullscreen=1 .* barFill=clear_backing=none
 cra://debug?fullscreen=0
 wait 3
 
@@ -62,7 +64,7 @@ cra://debug?cdp=Runtime.evaluate&params={"expression":"document.documentElement.
 expect-log "value":"entered plain"
 wait 3
 cra://debug?windowState=page
-expect-log window state page: main0 fullscreen=1 .* barFill=solid
+expect-log window state page: main0 fullscreen=1 .* barFill=solid_backing=opaque
 cra://debug?cdp=Runtime.evaluate&params={"expression":"document.exitFullscreen().then(()=>'left plain')","awaitPromise":true}
 expect-log "value":"left plain"
 wait 3
@@ -70,4 +72,4 @@ cra://debug?windowState=plain
 expect-log window state plain: main0 fullscreen=0 .* barFill=- 
 # Nowhere does the page's red show through the bar that slid down.
 # Only while the bar is down: a slid-away bar's middle is over the page on a notched screen, so its sample is the page.
-reject-log bar=shown,_pointer_at_the_top barFill=[a-z]+_pixel=[0-9A-F]{8}_shown=(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]
+reject-log bar=shown,_pointer_at_the_top barFill=[a-z]+_backing=[a-z]+_pixel=[0-9A-F]{8}_shown=(F[0-9A-F]|E[0-9A-F])[0-4][0-9A-F][0-4][0-9A-F]

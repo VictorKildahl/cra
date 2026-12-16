@@ -15,7 +15,8 @@ public struct TabContainer: Identifiable, Codable, Equatable, Sendable {
         self.color = color
     }
 
-    /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles.
+    /// Chromium's folder for it, under AppPaths.chromiumCache beside Default and the profiles: one for every space, so
+    /// its logins are the same in each, whatever the space's profile (Victor, 15 Dec 2026).
     public var directoryName: String { "Container \(id.uuidString)" }
 
     /// The containers Cra starts with, as Firefox and Ardia do: on by default (Victor, 14 Dec 2026). Their ids are fixed,
@@ -63,6 +64,11 @@ public enum ChromiumProfileFolder {
 
     /// Whether `name` is a folder Cra deletes once its profile or container is deleted (never Default).
     public static func removable(_ name: String) -> Bool { name.hasPrefix("Profile ") || name.hasPrefix("Container ") }
+
+    /// Whether `name` is a tab container's folder (TabContainer.directoryName), not a profile's.
+    public static func isContainer(_ name: String) -> Bool {
+        name.hasPrefix("Container ") && UUID(uuidString: String(name.dropFirst("Container ".count))) != nil
+    }
 }
 
 /// Which container a tab's pages load in (#1535).
@@ -78,6 +84,23 @@ public enum TabContainerRule {
     /// opener's container, so its sign-in comes along. A new tab from nothing (⌘T, the command bar) has none.
     public static func inherited(from opener: UUID?, in containers: [TabContainer]) -> UUID? {
         container(of: opener, in: containers)?.id
+    }
+
+    /// The container a tab an extension opens (chrome.tabs.create: 1Password's open-and-fill, a popup's link) goes in:
+    /// the one of the tab in use, when the extension runs in that tab's profile. Its toolbar button shows on a container's
+    /// tab, but the extension runs in the space's profile, so Chrome makes the page there; put in a tab of its own outside
+    /// the container, a site's sign-in page came up signed in as the space's account (Victor 15 Dec 2026, Reddit through
+    /// 1Password). An extension loaded in every profile also runs in the container's own folder; a tab it opens from there
+    /// went to the space's profile as well, as no space has that folder. `extensionProfile`: the Chromium profile folder the
+    /// extension runs in, nil off the record.
+    /// `inUse`: the window's selected tab, its container and its profile folder.
+    public static func forExtensionTab(extensionProfile: String?, inUse: (container: UUID?, profile: String)?,
+                                       in containers: [TabContainer]) -> UUID? {
+        guard let extensionProfile else { return nil }
+        // An extension that runs in the container itself (one loaded in every profile, as an unpacked one is): its folder.
+        if let own = containers.first(where: { $0.directoryName == extensionProfile }) { return own.id }
+        guard let inUse, inUse.profile == extensionProfile else { return nil }
+        return container(of: inUse.container, in: containers)?.id
     }
 
     /// The containers there are: the person's own list once they changed it (empty included), Firefox's four before.

@@ -63,12 +63,32 @@ extension MainWindowController {
         guard (notification.object as? NSWindow) === window else { return }
         if commandBar.isOpen { positionCommandPanel() }
         floatingSidebar?.reposition()
+        // The drawn shadow isn't attached to the window (#1693): it follows. During a drag it is, and AppKit moves it.
+        drawnShadow?.fit()
         saveFrame()
         // Moved while not key: AeroSpace parks the window of a workspace it leaves, or puts it back, with no change of key
         // when Cra wasn't the window in use there.
         if let window, !window.isKeyWindow {
             if browsers.windowCovered { comeHomeIfBackInSight() } else { startCoverageRecheck() }
         }
+    }
+
+    /// The user starts dragging the window (also a drag Cra starts with performDrag): its drawn shadow is attached for the
+    /// drag, so it moves in the same frame (#1693).
+    func windowWillMove(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        drawnShadow?.dragBegan()
+    }
+
+    /// The drawn shadow isn't attached to the window, so it doesn't go to the Dock with it by itself (#1693).
+    func windowWillMiniaturize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        drawnShadow?.windowWillMinimize()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        refreshShadow()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
@@ -81,6 +101,8 @@ extension MainWindowController {
         // use, and an automatic Picture in Picture's video stays out.
         if !PictureInPictureChrome.shared.isInFrontForWindow { browsers.windowVisibilityChanged(covered: false) }
         reclaimPages()
+        // Cra's first window: its home page's search opens once the window is in use.
+        startHomeSearch()
     }
 
     func windowDidBecomeMain(_ notification: Notification) {
@@ -134,6 +156,37 @@ extension MainWindowController {
             return
         }
         commandBarLostTheKeys()
+    }
+
+    private static let usesCustomEntry = FullScreenEntry.needsCustomTransition(
+        macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+
+    // A retry, a restored window and a page going full screen keep AppKit's transition.
+    private var opensBarDuringEntry: Bool { Self.usesCustomEntry && afterFullScreen != nil }
+
+    // Once the bar opens, its callback is gone but the Space can still be sliding in.
+    var acceptsEarlyTyping: Bool { Self.usesCustomEntry && fullScreenEntry.entering && fullScreenTransitioning }
+
+    func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? {
+        guard opensBarDuringEntry, window === self.window, !window.isVisible else { return nil }
+        return [window]
+    }
+
+    func window(_ window: NSWindow, startCustomAnimationToEnterFullScreenOn screen: NSScreen, withDuration duration: TimeInterval) {
+        if !FullScreenEntry.fills(window: window.frame, screen: screen.frame, topInset: screen.safeAreaInsets.top) {
+            window.setFrame(newWindowFrame(on: screen), display: true)
+        }
+    }
+
+    // AppKit leaves the strip around a camera housing out of full screen. Match the window we came from
+    // so the new one doesn't shrink by the height of that strip when the slide ends.
+    private func newWindowFrame(on screen: NSScreen) -> NSRect {
+        for controller in app.mainWindows where controller !== self {
+            guard let source = controller.window, source.screen == screen, source.styleMask.contains(.fullScreen),
+                  FullScreenEntry.fills(window: source.frame, screen: screen.frame, topInset: screen.safeAreaInsets.top) else { continue }
+            return source.frame
+        }
+        return screen.frame
     }
 
     // The sidebar header's toggle moves into the traffic lights' place while they are gone (Arc).
@@ -257,22 +310,25 @@ extension MainWindowController {
     }
 
     /// What the title bar that slides down in full screen draws behind the lights: "solid" (macOS's own fill), "clear"
-    /// (what is under it shows through, #1651), or "-" out of full screen; then the middle pixel of the bar's own
-    /// window, "RRGGBBAA" (AA 00 where it draws nothing).
+    /// (what is under it shows through, #1651), or "-" out of full screen; whether Cra's own opaque backing is behind
+    /// the lights, over macOS's fill (FullScreenTitleBarBacking.readout); then the middle pixel of the bar's own window,
+    /// "RRGGBBAA" (AA 00 where it draws nothing).
     static func fullScreenTitleBarFill(_ window: NSWindow) -> String {
         guard window.styleMask.contains(.fullScreen) else { return "-" }
         guard let bar = window.standardWindowButton(.closeButton)?.window, bar !== window else { return "none" }
-        return (window.titlebarAppearsTransparent ? "clear" : "solid") + " pixel=" + (WindowColourProbe.ownPixel(bar) ?? "-")
+        return (window.titlebarAppearsTransparent ? "clear" : "solid") + " backing=" + FullScreenTitleBarBacking.readout(window)
+            + " pixel=" + (WindowColourProbe.ownPixel(bar) ?? "-")
             + " shown=" + (bar.isVisible ? WindowColourProbe.shownPixel(middleOf: bar) ?? "-" : "-")
     }
 
     /// The bar that slides down in full screen: solid over a page in its own full screen, clear over Cra's own top (#1651).
     func updateTitleBarFill() {
         guard let window else { return }
-        let transparent = FullScreenTitleBar.transparent(
-            windowFullScreen: window.styleMask.contains(.fullScreen) && !fullScreenTransitioning,
-            pageFullscreen: shell.contentFullscreen)
+        let windowFullScreen = window.styleMask.contains(.fullScreen) && !fullScreenTransitioning
+        let transparent = FullScreenTitleBar.transparent(windowFullScreen: windowFullScreen, pageFullscreen: shell.contentFullscreen)
         if window.titlebarAppearsTransparent != transparent { window.titlebarAppearsTransparent = transparent }
+        FullScreenTitleBarBacking.update(window, backed: FullScreenTitleBar.backed(
+            windowFullScreen: windowFullScreen, pageFullscreen: shell.contentFullscreen))
     }
 
     private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
@@ -284,6 +340,8 @@ extension MainWindowController {
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
+        // Seen again, or gone from the Space in front (moved in Mission Control): the drawn shadow follows (#1693).
+        drawnShadow?.place()
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()
@@ -678,6 +736,24 @@ extension MainWindowController {
         holdSidebarOpenIfEmpty()
     }
 
+    /// Shows the window according to `presentation` so `CRA_TEST_BACKGROUND=1` test copies order
+    /// straight behind other apps without flashing in front, while keeping the same visibility and
+    /// empty-sidebar hooks as `showWindow(_:)`.
+    func showWindow(_ presentation: TestScreen.WindowPresentation) {
+        switch presentation {
+        case .front:
+            showWindow(nil)
+        case .back:
+            app.browserWindowWillShow(self)
+            window?.orderBack(nil)
+            holdSidebarOpenIfEmpty()
+        case .above(let windowNumber):
+            app.browserWindowWillShow(self)
+            window?.order(.above, relativeTo: windowNumber)
+            holdSidebarOpenIfEmpty()
+        }
+    }
+
     /// GitHub #483: a window with no tab holds its hidden sidebar open (SidebarPresentation.heldOpen),
     /// whatever made it so: the sidebar button, the last tab closing, a space with nothing selected or a
     /// relaunch. It waits for the window to be on screen and for a space swipe to land; a tab ends it,
@@ -785,7 +861,7 @@ extension MainWindowController {
     /// A new window from one in full screen (#528), or one quit in full screen (#426, #1467), goes there before it is shown, so it comes up in its full-screen Space
     /// at once, as in Safari and Chrome. Shown windowed first, on macOS 27.2.1 it got a Space of its own that the entry
     /// half a second later left behind ("Fullscreen" in Mission Control), with a two-step animation (GitHub #1318). `then`
-    /// runs once it is there (⌘N's command bar). An entry AppKit fails is tried again with the window shown (#1289).
+    /// opens ⌘N's command bar as soon as the window shows. An entry AppKit fails is tried again with the window shown (#1289).
     func showInFullScreen(then: (() -> Void)? = nil) {
         guard !isTornDown, let window, !window.isVisible, asksBeforeShowing(window) else {
             if store.window(windowID).fullScreen, let window, !window.styleMask.contains(.fullScreen), !fullScreenEntry.entering {
@@ -810,7 +886,20 @@ extension MainWindowController {
         }
         restoringFullScreen = true
         window.toggleFullScreen(nil)
+        // With a custom transition AppKit leaves the window's style and frame to us. Set them after the toggle
+        // has saved the windowed frame for exit, before showing the window or positioning its command panel.
+        if opensBarDuringEntry, fullScreenTransitioning, let screen = window.screen {
+            window.styleMask.insert(.fullScreen)
+            window.setFrame(newWindowFrame(on: screen), display: true)
+        }
         showWindow(nil)
+        // The panel is the field editor's window. Waiting for didEnter lost the keys typed during the slide.
+        // Keep the entry in progress so the floating sidebar still waits and a failed entry can retry (#1289).
+        if opensBarDuringEntry, window.styleMask.contains(.fullScreen) {
+            let openBar = afterFullScreen
+            afterFullScreen = nil
+            openBar?()
+        }
         CraLog.note("full screen: window shown \(window.styleMask.contains(.fullScreen) ? "in full screen" : "windowed")")
     }
 

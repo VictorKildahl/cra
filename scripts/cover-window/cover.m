@@ -25,10 +25,20 @@ static NSDictionary* LargestWindow(pid_t pid) {
   NSArray* list = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID));
   NSDictionary* best = nil;
   double bestArea = 0;
+  CGRect inFront = CGRectNull;
   for (NSDictionary* w in list) {
     if ([w[(id)kCGWindowOwnerPID] intValue] != pid || [w[(id)kCGWindowLayer] intValue] != 0) continue;
     CGRect r;
     if (!CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)w[(id)kCGWindowBounds], &r)) continue;
+    // The drawn shadow (#1068) is a larger window right behind the browser window, round it, and on its own since
+    // #1693: the cover goes over the browser window, not between it and its shadow.
+    // Its sides reach out alike (CG's y grows down, so the bottom is maxY); a Little Window in front sits anywhere.
+    double left = CGRectGetMinX(inFront) - CGRectGetMinX(r), right = CGRectGetMaxX(r) - CGRectGetMaxX(inFront);
+    double bottom = CGRectGetMaxY(r) - CGRectGetMaxY(inFront);
+    BOOL shadow = !CGRectIsNull(inFront) && CGRectContainsRect(r, inFront) && fabs(left - right) <= 1
+        && left >= 20 && left <= 100 && bottom >= 20 && bottom <= 100;
+    inFront = r;
+    if (shadow) continue;
     if (r.size.width * r.size.height > bestArea) { bestArea = r.size.width * r.size.height; best = w; }
   }
   return best;

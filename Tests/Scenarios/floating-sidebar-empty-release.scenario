@@ -16,7 +16,7 @@ wait 1
 cra://debug?floatingSidebarTintCoverage=held
 expect-log floating sidebar tint coverage held: 0\.382$
 cra://debug?floatingSidebarColour=held
-cra://debug?swipe=22,26&holdSwipe=450&releaseStall=170&dockRelease=empty-handoff
+cra://debug?swipe=44,26&holdSwipe=450&releaseStall=170&dockRelease=empty-handoff
 expect-log floating tint during release-stall empty-handoff: 0\.382$
 wait 1
 cra://debug?currentSpace=final

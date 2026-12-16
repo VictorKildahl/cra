@@ -417,6 +417,8 @@ public struct Space: Identifiable, Codable, Equatable {
     /// GitHub #306, not in Arc (one engine per profile there): the Chromium keyword of the engine
     /// the command bar searches in this space; nil searches the profile's default.
     public var searchEngine: String? = nil
+    /// #1684, not in Arc: the picture behind the space's home page (HomeBackground); nil draws none, as before.
+    public var homeBackground: HomeBackground? = nil
 
     public init(id: UUID, title: String, emoji: String, theme: SpaceTheme, favoritesContainerID: UUID, pinnedContainerID: UUID,
                 todayContainerID: UUID, createdAt: Date, profileID: UUID? = nil, symbol: String? = nil, standaloneWindowID: UUID? = nil,
@@ -999,6 +1001,9 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ General ▸ "Fade Today tabs that aren’t loaded", Cra's own, not in Arc (asked on X, Victor 5 Dec 2026),
     /// off by default: the same fade for the tabs in Today (`UnloadedTabFade`). Off is Arc's: every tab looks the same.
     public var fadeUnloadedTodayTabs: Bool = false
+    /// Settings ▸ Tabs & Links ▸ "Fade tabs that aren’t loaded" ▸ Favorites, Cra's own, not in Arc (asked in #1715, Victor
+    /// 15 Dec 2026), off by default: a favorite with no live page draws its icon faded (`UnloadedTabFade`). Off is Arc's.
+    public var fadeUnloadedFavorites: Bool = false
     /// Settings ▸ General ▸ "Reset pinned tabs when Cra opens", Cra's own, not in Arc (Zen's; asked on X, Victor 5 Dec
     /// 2026), off by default: at launch every pinned tab and Favorite is back on its pinned page (`PinnedLaunchReset`).
     /// Off is Arc's: each stays on the page it was left on.
@@ -1575,6 +1580,7 @@ extension AppSettings {
         reopenClosedTabKeepsSelection = try c.decodeIfPresent(Bool.self, forKey: .reopenClosedTabKeepsSelection) ?? false
         fadeUnloadedPinnedTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedPinnedTabs) ?? false
         fadeUnloadedTodayTabs = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedTodayTabs) ?? false
+        fadeUnloadedFavorites = try c.decodeIfPresent(Bool.self, forKey: .fadeUnloadedFavorites) ?? false
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
         loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
         renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
@@ -1718,6 +1724,8 @@ extension Space {
         iconImage = try c.decodeIfPresent(Data.self, forKey: .iconImage).flatMap { $0.count <= Space.maxIconImageBytes ? $0 : nil }
         standaloneWindowID = try c.decodeIfPresent(UUID.self, forKey: .standaloneWindowID)
         searchEngine = try c.decodeIfPresent(String.self, forKey: .searchEngine)
+        // Not one Cra wrote (a hand edit): no picture, and the rest of the sidebar loads.
+        homeBackground = (try? c.decodeIfPresent(HomeBackground.self, forKey: .homeBackground)) ?? nil
         // Edit Space… → Save in 0.1.31 and older wrote 🌱 beside a space's symbol, and the sidebar
         // drew both stacked (#205). The symbol was the space's icon, so the emoji beside it goes.
         if symbol?.isEmpty == false { emoji = "" }

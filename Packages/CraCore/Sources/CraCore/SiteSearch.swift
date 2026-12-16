@@ -46,7 +46,7 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
         // Google's own template asks for an answer behind an XSSI guard (`xssi=t`) and a session
         // only the omnibox has; its plain endpoint is the one Cra always used.
         let template = suggestURL.hasPrefix("{google:baseSuggestURL}") ? Self.googleSuggest : suggestURL
-        return template.isEmpty ? nil : URL(string: Self.expand(template, query: query))
+        return template.isEmpty ? nil : SerializedURL.parse(Self.expand(template, query: query))
     }
 
     private static let googleSuggest = "https://www.google.com/complete/search?client=chrome&ie=utf-8&oe=utf-8&q={searchTerms}"

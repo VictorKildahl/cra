@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>White header</title>
+<style>body { margin: 0; background: #EAD3BE; font: 16px -apple-system; } header { background: #FFFFFF; height: 60px; padding: 18px 24px; box-sizing: border-box; }
+main { padding: 24px; }</style></head>
+<body><header>A white header</header><main><p>The page under it is #EAD3BE, as in GitHub issue #1704.</p></main>
+<script>
+// ?replace: keeps changing its own address without loading, every 50 ms for 3 s after load (history.replaceState).
+if (location.search.includes('replace')) addEventListener('load', () => {
+  let n = 0; const t = setInterval(() => { history.replaceState(null, '', location.pathname + '?replace=' + (++n)); if (n >= 60) clearInterval(t); }, 50);
+});
+</script></body></html>

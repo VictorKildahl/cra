@@ -550,6 +550,8 @@ protocol HomeDesignHost: AnyObject {
     /// What the extras (CraCore HomeExtra) show, gathered now.
     func designExtras() -> HomeExtrasData
     func designExtra(_ action: HomeExtraAction)
+    /// The space's background (#1684), for the corner button's Background menu.
+    func designBackground() -> HomeBackground?
 }
 
 /// The home page's drawing (RiseHomeView). The page owns the search and the sites; the design lays them out, draws them

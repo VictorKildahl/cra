@@ -37,13 +37,13 @@ expect-log video space: full screen
 wait 2
 # The video alone is full screen, in its window; the browser window is not, and its tab shows the card.
 cra://debug?videoSpace=entered
-expect-log video space entered: main0 spaces=1 standIns=1 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=1 page=1 barFill=solid
+expect-log video space entered: main0 spaces=1 standIns=1 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=1 page=1 barFill=solid_backing=opaque
 expect-log video space entered: key=video
 # The pointer resting at the top of the video's Space: the bar that slides down is drawn solid, not see-through (#1651).
 click screen-top move
 wait 2
 cra://debug?videoSpace=top
-expect-log video space top: main0 spaces=1 .* barFill=solid_pixel=[0-9A-F]{6}FF_shown=
+expect-log video space top: main0 spaces=1 .* barFill=solid_backing=opaque_pixel=[0-9A-F]{6}FF_shown=
 cra://debug?windowState=entered
 expect-log window state entered: main0 fullscreen=0 visible=1
 

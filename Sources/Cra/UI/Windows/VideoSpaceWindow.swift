@@ -105,6 +105,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
 
     private func updateTitleBarFill(windowFullScreen: Bool) {
         window.titlebarAppearsTransparent = FullScreenTitleBar.transparent(windowFullScreen: windowFullScreen, pageFullscreen: true)
+        FullScreenTitleBarBacking.update(window, backed: FullScreenTitleBar.backed(windowFullScreen: windowFullScreen, pageFullscreen: true))
     }
 
     func windowDidEnterFullScreen(_ notification: Notification) {

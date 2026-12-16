@@ -1,0 +1,21 @@
+# promise: #1730
+# Arc's title-row boxes stand 1 pt above the traffic lights while their glyphs stay on them (giladgd's pixel-aligned
+# captures of Arc and Cra, #942: lights y 18..31, the toggle's and Developer Mode's ← → ⌄ hover boxes y 8..39, the
+# glyphs y 18..31; Cra's boxes were y 9..40). Victor, 15 Dec: the toggle goes 1 pt up, as Arc's. The glyphs keep the
+# lights' centre (#876). Outside Developer Mode only the toggle's box is measured, so ← → ↻ keep theirs.
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1100x520
+cra://open?url=${PAGE}?n=boxes
+wait 3
+cra://debug?titleRow=plain
+expect-log title row plain: main0 glyphs=\+0\.0,\+0\.0,\+0\.0,\+0\.0$
+expect-log title row plain boxes: main0 boxes=\+1\.0,\+0\.0,\+0\.0,\+0\.0$
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?titleRow=dev
+expect-log title row dev: main0 glyphs=\+0\.0,\+0\.0,\+0\.0,\+0\.0$
+expect-log title row dev boxes: main0 boxes=\+1\.0,\+1\.0,\+1\.0,\+1\.0$
+cra://action/toggleDeveloperMode
+wait 2
+reject-log fault:

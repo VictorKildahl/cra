@@ -1,0 +1,32 @@
+# promise: #1704
+# Sidebar follows the page takes the page's colour soon after its load ends, as the toolbar does (#629). From a dark page,
+# a page with a white header over a #EAD3BE body (the reporter's case) kept the dark bar for over a second: on a light
+# Mac a white reading looked like the canvas a page shows before its first frame and was read again for a second
+# (ToolbarSample.readsOnlyTheCanvas), and a page changing its own address without loading (history.replaceState, as
+# Wikipedia does after a redirect) threw the reading away and started it over. Now a painted frame is the page's colour
+# at once, and an address change in the same document keeps the reading.
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "sidebarFollowsPage": true}
+cra://action/appearanceLight
+wait 1
+cra://open?url=${ORIGIN}/toolbar-dark.html
+wait 4
+cra://debug?toolbarColor=dark
+expect-log toolbar colour dark: bar=0D1117$
+# The same tab goes on to the white header: its bar is white half a second after the load ends.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href=location.origin+'/toolbar-white-header.html';'went'"}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 0.5
+cra://debug?toolbarColor=white
+expect-log toolbar colour white: bar=FFFFFF$
+# Back on the dark page, then the white header that keeps calling history.replaceState for 3 s after its load.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href=location.origin+'/toolbar-dark.html';'back'"}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?toolbarColor=dark-again
+expect-log toolbar colour dark-again: bar=0D1117$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"location.href=location.origin+'/toolbar-white-header.html?replace';'went'"}
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 0.5
+cra://debug?toolbarColor=replacing
+expect-log toolbar colour replacing: bar=FFFFFF$
+reject-log fault:

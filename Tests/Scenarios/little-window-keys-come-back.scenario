@@ -1,0 +1,54 @@
+# promise: #1698
+# Text selected in a Little Window's page is still the page's to copy with ⌘C after Cra went behind another app and came
+# back (a click on its Dock icon, AppKit giving the keyboard back to the window that had it) and after the window was
+# resized by its edge: the page's own view keeps the keys (littleKeys "to page"), the page keeps its focus and its
+# selection, and ⌘C reaches it. The page takes ⌘C itself here (its keydown cancelled) so the run never writes to the
+# Mac's clipboard; the menu's Copy goes to the same view (GitHub #1698).
+requires screen
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "defaultLinkDestination": {"littleWindow": {}}}
+pace 0.5
+
+cra://open?url=${PAGE}?n=main
+wait 2
+cra://debug?activate=1
+wait 1
+cover
+cra://debug?externalURL=${PAGE}?n=little
+wait 2
+cra://debug?littleFrame=300,200,700,500
+wait 1
+cra://debug?clickAt=200,200&target=little
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"window.copies=0;addEventListener('keydown',e=>{if(e.metaKey)if(e.key==='c'){e.preventDefault();copies++}},true);getSelection().selectAllChildren(document.body);'listening'","returnByValue":true}
+cra://debug?littleKeys=clicked
+expect-log little keys clicked: to page key=1 width=700$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'clicked copies='+copies+' focus='+document.hasFocus()+' selected='+(getSelection().toString().length>100)","returnByValue":true}
+expect-log "value":"clicked copies=1 focus=true selected=true"
+
+# Another app comes forward, then Cra comes back.
+cra://debug?yieldTo=${COVER}
+wait 1.5
+cra://debug?littleKeys=away
+expect-log little keys away: to page key=0
+app front
+wait 1.5
+cra://debug?littleKeys=back
+expect-log little keys back: to page key=1 width=700$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'back copies='+copies+' focus='+document.hasFocus()+' selected='+(getSelection().toString().length>100)","returnByValue":true}
+expect-log "value":"back copies=2 focus=true selected=true"
+
+# Resized by its edge.
+drag little-edge -100
+wait 1.5
+cra://debug?littleKeys=resized
+expect-log little keys resized: to page key=1 width=6\d\d$
+cra://debug?key=c,8,1048576&target=key
+wait 1
+cra://debug?target=little&cdp=Runtime.evaluate&params={"expression":"'resized copies='+copies+' focus='+document.hasFocus()+' selected='+(getSelection().toString().length>100)","returnByValue":true}
+expect-log "value":"resized copies=3 focus=true selected=true"
+reject-log fault:

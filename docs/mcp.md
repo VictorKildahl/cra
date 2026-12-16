@@ -200,7 +200,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | --- | --- |
 | `tabs_list` | Your tabs in sidebar order, plus this connection's windowless pages |
 | `tabs_search` | Search open tabs by title and URL; optionally filter by space, folder and section |
-| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`, `captureNetwork`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`), set its colour scheme (`colorScheme`) and open in an empty profile (`clean`) |
+| `tab_open` | Open an HTTP(S) page in the background, optionally beside a tab in Split View (`space`, `splitWith`, `select`, `activate`, `windowless`, `handoffCapable`, `captureNetwork`); a windowless page can be sized (`width`, `height`, `deviceScaleFactor`, `mobile`), set its colour scheme (`colorScheme`), open in an empty profile (`clean`), or opt into `handoffCapable=true` |
 | `page_viewport` | Change a windowless page's size or colour scheme (`colorScheme`), or `reset=true` back to 1280×800 and the browser's appearance |
 | `tab_show` | Select a tab in its window; `activate=true` also brings Cra forward |
 | `tab_close` | Close a today tab or this connection's own split pane |
@@ -227,6 +227,7 @@ extension's frame inside a page (a password manager's menu) are refused too.
 | `page_download`, `download_status`, `download_cancel` | Signed-in downloads in a windowless tab |
 | `page_evaluate` | JavaScript, only with **Let agents run JavaScript in pages** on (off by default) |
 | `page_mock` | Mock or fail matching HTTP(S) requests on a loopback tab without hitting the network, only with **Let agents run JavaScript in pages** on (off by default) |
+| `tab_handoff` | Hand a `handoffCapable` windowless page to the user in a non-focus-stealing Little Window (`start`), poll read-only state (`status`), consume explicit user return once (`resume`), or cancel and destroy it (`cancel`); requires a persistent MCP connection |
 
 Arguments are checked before anything happens, and a refused call says why (`page_click needs
 a target: ref, selector or x/y.`).
@@ -541,6 +542,15 @@ Chromium keeps a loaded profile's files open until it quits, so the folders (`Ag
 in the data folder's `Chromium` folder) are removed at the next launch, before Chromium starts
 (`MCPCleanProfile`, `ProfileCleanup`).
 
+### Human handoff
+
+A `windowless=true` tab opened with `handoffCapable=true` (and without `clean=true`) can be handed to the user and returned to the same background document without reloading (`tab_handoff`):
+
+- `tab_handoff` requires a persistent MCP connection and refuses short-lived `_meta.craSession` CLI sessions. It needs Cra's Chromium engine: a `CRA_ENGINE=cef` build draws a windowless page off screen for good and refuses `start`.
+- `start` adopts the live background browser into a prepared Little Window without auto-popping or stealing focus (`shownToUser: false`, `needsUserOpen: true`), pins a card in the sidebar bottom tray (**Open Handoff Window** / **Take Over (`⌘.`)**), clears active mocks, pauses and wipes network and console buffers, and blocks all page tools until the page returns to `.background`.
+- Opening the window shows a non-dismissible risk banner (**Controlled by … earlier — not isolated for sensitive passwords**) with **Return to Agent** (`returned_by_user`, consumed once by the original connection via `resume`), `⌘O` (**Open in Personal**, promoting the live tab to Today where it survives disconnect: from then on it is an ordinary tab, not muted, its downloads, permission prompts and app links the user's, as any tab's), and terminal close (`×`/`Esc`/`⌘W`, destroying the page without archiving to Library).
+- `cancel`, `⌘.`, profile revocation, and caller disconnect immediately tear down unpromoted handoff windows and pages.
+
 ### Files
 
 `page_upload` takes 1–8 absolute paths of regular files (not symlinks), copies them into private
@@ -790,6 +800,7 @@ python3 Tests/mcp_agent.py --app build/Cra.app         # hidden tabs, editors, f
 python3 Tests/mcp_profiles.py --app build/Cra.app      # Profiles agents can access: tabs, spaces, history, notes, revoking, Claude in Chrome
 python3 Tests/mcp_cli.py --app build/Cra.app           # cra: approval past the shell, kept sessions, --session, the agent on the pill, exit statuses
 python3 Tests/mcp_windowless.py --app build/Cra.app    # windowless sizes and colour scheme (page_viewport), clean profiles, a Cra the bridge opens and that quits
+python3 Tests/mcp_handoff.py --app build/Cra.app       # same-document tab_handoff, Little Window adoption, Return/Promote/Cancel/Take Over/disconnect cleanup
 ```
 
 `mcp_extended.py --with-pip` also checks Document Picture in Picture, which floats a window over

@@ -1,9 +1,12 @@
 # promise: #754
+# promise: #1727
 # Arc's theme pad (1.174.2, measured offline 25 Nov 2026): a press near the centre gives the full
 # colour, one further out a paler one, white-ish at the 178 pt rim. Cra's pad had it the other way
 # round (white at the centre, full at 153 pt), so dragging a colour outward deepened it.
 # The second press keeps the pad's brightness rather than re-reading it from the first press's
 # saved hex, so the byte moved from #E6C9CA to #E5C9C9 (#1196, Victor's call 4 Dec 2026).
+# The pad shows no colour wheel, as Arc's doesn't (a dotted pad, docs/arc-reverse-engineering.md): where a press lands
+# sets the colour, which the knobs and the space show (#1727, macOS 15).
 budget rss=700 stalls50=10
 cra://debug?windowSize=1280x900
 wait 1

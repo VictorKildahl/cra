@@ -1,0 +1,33 @@
+# promise: #1535
+# A tab container has the profiles' extensions, signed in and set up as there (Macstein23, Discord 15 Dec 2026:
+# "is there a way to get containers to still use the spaces extensions? I am an avid 1Password user"). A container is
+# one folder for every space (Victor: its logins are shared across spaces), and an extension there uses a profile's
+# chrome.storage: a value its options page keeps in Default is there in a Work tab, and one written in Work lands in
+# Default's data. Before, a container was a profile of its own, so the extension in it started empty, signed out.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+extension ${FIXTURES}/Extension
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+# Default keeps a value, as 1Password keeps its account.
+cra://open?url=chrome-extension://${EXTENSION_ID}/options.html?n=default
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.storage.local.set({account:'signed-in'}).then(()=>'default-set:ok')","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*default-set:ok
+# The same page in Work: it reloads in Work's folder and reads Default's value.
+cra://open?url=chrome-extension://${EXTENSION_ID}/options.html?n=boxed
+wait 3
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 4
+cra://debug?rowContainer=boxed&row=n=boxed
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.storage.local.get('account').then(v=>'work-get:'+v.account)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*work-get:signed-in
+# A change in Work is Default's.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.storage.local.set({account:'from-work'}).then(()=>'work-set:ok')","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*work-set:ok
+cra://open?url=chrome-extension://${EXTENSION_ID}/options.html?n=back
+wait 3
+cra://debug?cdp=Runtime.evaluate&params={"expression":"chrome.storage.local.get('account').then(v=>'default-get:'+v.account)","awaitPromise":true}
+expect-log Cra cdp Runtime.evaluate .*default-get:from-work
+reject-log fault:

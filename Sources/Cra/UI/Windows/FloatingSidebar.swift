@@ -568,6 +568,9 @@ final class FloatingSidebarController {
         slider.frame = slideFrame(shown: true)
         CATransaction.commit()
         placeShadow()
+        // Out at once, so the base only covers the capture's first frame (#1608, #1689).
+        ground.holdBase()
+        ground.releaseBase()
     }
 
     /// One look at the pointer while the sidebar is in. Arriving in the strip stages the sidebar (in its
@@ -1325,6 +1328,9 @@ final class FloatingSidebarController {
         return "\(WindowColourProbe.colour(at: at) ?? "none") ground=\(ground)"
     }
 
+    /// Whether the ground's opaque base is under its capture now, and whether the panel has settled (#1689).
+    var groundBaseReadout: String { "base=\(ground.baseReadout) settled=\(ground.baseSettled ? 1 : 0)" }
+
     var spaceGroundReadout: String {
         groundSwipe != nil || shadeSwipe != nil || groundSettle != nil ? "mixing" : "resting"
     }
@@ -1388,12 +1394,15 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
+        // The ground's capture may not have drawn yet: its base covers the page until the panel is out (#1608, #1689).
+        ground.holdBase()
         // Staged with it already; back from a hide in flight it is set here.
         setRevealRoom(ceil(FloatingSidebarGeometry.revealOvershoot(sidebarWidth: shell.sidebarWidth)) + 2)
         let generation = transitionGeneration
         slide(shown: true, entering: tucked) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
+            self.ground.releaseBase()
             // Its buttons slid in under a resting pointer (#1546).
             PointerHover.sweep(window: self.window)
             then?()

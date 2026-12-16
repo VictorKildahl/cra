@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "dataByProfile": {
+    "Default": {
+      "queriesToSelectedArchetype": {
+        "gh": {"selectedAt": 815184000, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/repos", "title": "Repositories"}}}},
+        "inbox": {"selectedAt": 815184180, "archetype": {"type": "tab", "associatedValues": {"associatedValue0": {"tabID": "A1B2C3D4-0000-4000-8000-000000000001", "url": "https://mail.example.test/inbox", "title": "Inbox"}}}}
+      }
+    },
+    "Profile 2": {
+      "queriesToSelectedArchetype": {
+        "weather": {"selectedAt": 815184240, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumSearchWhatYouTyped", "url": "https://search.example.test/?q=weather", "title": "weather"}}}},
+        "shared": {"selectedAt": 815184900, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/shared-new", "title": "Shared"}}}}
+      }
+    }
+  }
+}

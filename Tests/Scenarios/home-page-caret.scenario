@@ -1,0 +1,48 @@
+# The home page's search shows its caret (Victor, 15 Dec 2026: "I can't see the clicking line"). A window's field editor
+# is shared by its text fields: a tab renamed in the sidebar, or the sidebar's address edited in place, coloured its caret
+# in the sidebar's ink and never put it back, so on a light space the page's search drew a dark caret on its dark bar.
+# Each edit now puts the editor's colours back however it ends (FieldEditorTint), here with the tab closed mid-edit.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "searchSuggestions": false, "newTabOpens": "homePage", "editAddressInPlace": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": false, "vibrant": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?homePageType=w
+wait 1
+cra://debug?homePageCaret=fresh
+expect-log home page caret fresh: caret=system$
+cra://debug?homePageEscape=1
+cra://debug?homePageEscape=1
+wait 1
+# A tab renamed, closed while its name is edited.
+cra://open?url=${PAGE}?n=rename
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/renameTab
+wait 1
+cra://debug?renameSelection=caret
+expect-log rename selection caret: ink at 20 %
+cra://action/closeTab
+wait 2
+cra://debug?homePageType=w
+wait 1
+cra://debug?homePageCaret=renamed
+expect-log home page caret renamed: caret=system$
+cra://debug?homePageEscape=1
+cra://debug?homePageEscape=1
+wait 1
+# The sidebar's address edited in place, then Escape.
+cra://open?url=${PAGE}?n=address
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?urlFieldEdit=click
+expect-log url field click: editing .*n=address
+cra://debug?urlFieldEdit=escape:x
+expect-log url field escape: done
+wait 1
+cra://action/closeTab
+wait 2
+cra://debug?homePageType=w
+wait 1
+cra://debug?homePageCaret=address
+expect-log home page caret address: caret=system$

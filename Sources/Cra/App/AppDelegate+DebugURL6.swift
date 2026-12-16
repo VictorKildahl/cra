@@ -14,6 +14,24 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        // refreshButton=<label>[&menuClick=<x>,<y>|none][&height=1]: the sidebar header's ↻ and the toolbar's, the turns the
+        // double-headed ↻ has made so far, and where Developer Mode's ⌄ would open its menu for a press at that point of
+        // it (its own coordinates, as AppKit gives them) or for one from Accessibility, and the header ↻'s height (#1733).
+        if let label = dict["refreshButton"] {
+            let sidebar = main.shell.sidebarHost as? SidebarView
+            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView
+            let spins = sidebar?.debugRefreshSpins ?? []
+            var menu = ""
+            if let click = dict["menuClick"] {
+                let xy = click.split(separator: ",").compactMap { Double($0) }
+                let p = sidebar?.debugChevronMenuPoint(click: xy.count == 2 ? NSPoint(x: xy[0], y: xy[1]) : nil)
+                menu = " menuAt=" + (p.map { "\(Int($0.x)),\(Int($0.y))" } ?? "no chevron")
+            }
+            CraLog.note("refresh button \(label): sidebar=\(sidebar?.debugReloadGlyph ?? "-") toolbar=\(bar?.debugReloadSymbol ?? "-") "
+                + "spins=\(spins.isEmpty ? "none" : spins.joined(separator: ","))" + menu
+                + (dict["height"] != nil ? " height=\(String(format: "%.1f", sidebar?.debugReloadHeight ?? 0))" : ""))
+            return true
+        }
         if let id = dict["extensionToolbarClick"], let w = main.window,
            let bar = main.shell.focusedCard?.toolbarHost as? PaneToolbarView,
            let frame = bar.extensionButtonFrameOnScreen(id) {
@@ -116,6 +134,11 @@ extension AppDelegate {
         // floatingSidebarColour=<label> (#1304): the floating sidebar's colour as composited, and the ground under it.
         if let label = dict["floatingSidebarColour"] {
             CraLog.note("floating sidebar colour \(label): \(main.floatingSidebar?.colourReadout ?? "no controller") active=\(main.shell.windowActive ? 1 : 0)")
+            return true
+        }
+        // floatingSidebarBase=<label> (#1689): whether the opaque base is under the floating sidebar's capture.
+        if let label = dict["floatingSidebarBase"] {
+            CraLog.note("floating sidebar base \(label): \(main.floatingSidebar?.groundBaseReadout ?? "no controller")")
             return true
         }
         if let label = dict["floatingSidebarGround"] {
@@ -463,6 +486,14 @@ extension AppDelegate {
         if let v = dict["collapsePinned"] {
             let sid = store.focusedSpaceID
             if store.isPinnedCollapsed(sid) != (v == "1") { store.togglePinnedCollapsed(sid) }
+            return true
+        }
+        if let id = dict["pinBadge"] {
+            FavoritesGridView.debugPinBadge(id, text: dict["text"] ?? "", ui: main.sidebarUI, space: store.focusedSpaceID)
+            return true
+        }
+        if let id = dict["readPinBadge"] {
+            FavoritesGridView.debugPinBadge(id, text: nil, ui: main.sidebarUI, space: store.focusedSpaceID)
             return true
         }
         // favoritesGrids=<label> (#1077): how many Favorites grids live and how often they have synced.

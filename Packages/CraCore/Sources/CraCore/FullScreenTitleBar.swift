@@ -10,4 +10,12 @@ public enum FullScreenTitleBar {
     public static func transparent(windowFullScreen: Bool, pageFullscreen: Bool) -> Bool {
         !(windowFullScreen && pageFullscreen)
     }
+
+    /// Whether Cra puts an opaque view of its own in the bar, behind the lights, on macOS's fill. That fill alone isn't
+    /// enough: on macOS 27 the bar is see-through, so the video still showed behind the lights with
+    /// `titlebarAppearsTransparent` off (#1651, Cra 1.0). The same moments as the fill, for the same reason: never
+    /// during the zoom.
+    public static func backed(windowFullScreen: Bool, pageFullscreen: Bool) -> Bool {
+        !transparent(windowFullScreen: windowFullScreen, pageFullscreen: pageFullscreen)
+    }
 }

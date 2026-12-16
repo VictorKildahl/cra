@@ -34,6 +34,31 @@ struct BrowsingDataClearTests {
         #expect(BrowsingDataClear.historyRange(messageJSON: #"[[],"x"]"#, now: now) == nil)
     }
 
+    /// What the dialog's Delete data takes from the same folder's WebKit store, for the sites that open in Safari's engine
+    /// (#1753, @tonibiocic's tests on 1.0, Discussion #1749): Clear Data… on a container left their cookies.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1753"))
+    func webKitClearFollowsTheDialog() {
+        let cookies = "browser.clear_data.cookies", cache = "browser.clear_data.cache"
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [cookies], timePeriod: 4, now: now)
+                == .init(kinds: [.siteData], since: .distantPast))
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [cache, history], timePeriod: 0, now: now)
+                == .init(kinds: [.cache], since: now.addingTimeInterval(-3600)))
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [cookies, cache, "browser.clear_data.hosted_apps_data"], timePeriod: 6, now: now)
+                == .init(kinds: [.siteData, .cache], since: now.addingTimeInterval(-900)))
+        // Site data of installed web apps is site data in WebKit too.
+        #expect(BrowsingDataClear.webKitClear(dataTypes: ["browser.clear_data.hosted_apps_data"], timePeriod: 4, now: now)?.kinds == [.siteData])
+        // Nothing WebKit keeps: history, downloads, autofill, site settings.
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [history, "browser.clear_data.download_history", "browser.clear_data.form_data",
+                                                          "browser.clear_data.site_settings"], timePeriod: 4, now: now) == nil)
+        // WebKit deletes what changed since a date, never only what's older: "Older than 30 days" leaves it, rather than take
+        // the newer data the person meant to keep.
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [cookies], timePeriod: 5, now: now) == nil)
+        #expect(BrowsingDataClear.webKitClear(dataTypes: [cookies], timePeriod: 99, now: now) == nil)
+        #expect(BrowsingDataClear.webKitClear(messageJSON: #"[["browser.clear_data.cookies"],2]"#, now: now)
+                == .init(kinds: [.siteData], since: now.addingTimeInterval(-604_800)))
+        #expect(BrowsingDataClear.webKitClear(messageJSON: "null", now: now) == nil)
+    }
+
     @Test func lastHourDropsWhatWasVisitedInIt() {
         let old = HistoryEntry(url: "https://old.example/", title: "Old", lastVisit: now.addingTimeInterval(-7200), visitCount: 3)
         let new = HistoryEntry(url: "https://new.example/", title: "New", lastVisit: now.addingTimeInterval(-60), visitCount: 1)

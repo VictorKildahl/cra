@@ -1,0 +1,48 @@
+# promise: #1733
+# Arc's ↻ while a page loads (giladgd, #1733): in Developer Mode it never turns into ✕; with Refresh (Ignore Cache) the
+# double-headed ↻ stays and turns once clockwise as the load starts and once anticlockwise as it ends; the ⌄ opens its
+# menu at the press. Out of Developer Mode a slow load still shows ✕ in the toolbar.
+budget rss=700 stalls50=10   # turning developer mode on stalls (a reload)
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://open?url=${PAGE}?n=refresh
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+
+# Developer Mode: a load the server holds for 4 s keeps ↻.
+cra://navigate?url=${PAGE}?delay=4
+wait 2
+cra://debug?refreshButton=developer
+expect-log refresh button developer: sidebar=arrow.clockwise .* spins=none
+wait 4
+
+# Refresh (Ignore Cache): the double-headed ↻ stays through the load and turns at each end of it.
+cra://debug?devRefresh=ignore&pick=hardReload
+expect-log dev refresh ignore: .* glyph=double-headed$
+cra://navigate?url=${PAGE}?delay=4
+wait 2
+cra://debug?refreshButton=ignoring
+expect-log refresh button ignoring: sidebar=double-headed .* spins=clockwise$
+wait 4
+cra://debug?refreshButton=ignored
+expect-log refresh button ignored: sidebar=double-headed .* spins=clockwise,anticlockwise$
+
+# The ⌄ (32 pt tall, y up) opens its menu at the press: 5 pt in and 10 pt down from its top for a press at (5, 22); 4 pt
+# under it for a press from Accessibility.
+cra://debug?refreshButton=press&menuClick=5,22
+expect-log refresh button press: .* menuAt=5,22$
+cra://debug?refreshButton=accessibility&menuClick=none
+expect-log refresh button accessibility: .* menuAt=0,-4$
+
+# Out of Developer Mode with the toolbar: Reload again, and a slow load shows ✕ (after its first half second).
+cra://debug?devRefresh=back&pick=reload
+expect-log dev refresh back: .* glyph=arrow.clockwise$
+cra://action/toggleDeveloperMode
+wait 2
+cra://action/toggleToolbar
+wait 2
+cra://navigate?url=${PAGE}?delay=4
+wait 2
+cra://debug?refreshButton=toolbar
+expect-log refresh button toolbar: .* toolbar=xmark spins=clockwise,anticlockwise$
+wait 4

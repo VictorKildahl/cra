@@ -666,6 +666,8 @@ extension BrowserViewController {
         case .forward: page.webView.goForward()
         case .archiveTab:
             let id = page.tabID
+            // With Open To ▸ Spaces, a tab opened from the Mac's Spaces goes back to its Space (Reddit, u/VonkOne 14 Dec 2026).
+            let space = opensTo == .spaces ? spaceTabs.space(of: id) : nil
             tabArchivedBySwipePicture = pageSwipeStartPicture
             page.webView.removeFromSuperview()
             page.delegate = nil
@@ -673,6 +675,7 @@ extension BrowserViewController {
             store.archive(id, showingLeft: true)
             tabArchivedBySwipe = id
             showUnderCards(stage)
+            if let space { DispatchQueue.main.async { [weak self] in self?.presentSpaces(selecting: space) } }
         case .reopenTab:
             if let id = tabArchivedBySwipe {
                 store.restore(id)

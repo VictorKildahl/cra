@@ -33,6 +33,13 @@ public struct FullScreenEntry {
 
     public init() {}
 
+    /// From macOS 27, AppKit grows a windowed snapshot into the new Space and drops typing during
+    /// the slide (#1318). Earlier systems can present the new window and deliver its keys unaided.
+    public static func needsCustomTransition(macOSMajor: Int) -> Bool {
+        let firstScalingNewWindows = 27
+        return macOSMajor >= firstScalingNewWindows
+    }
+
     public enum Answer: Equatable, Sendable {
         /// Toggle full screen now.
         case toggle

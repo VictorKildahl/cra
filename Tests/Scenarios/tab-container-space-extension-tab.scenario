@@ -1,0 +1,35 @@
+# promise: #1535
+# A tab an extension of the space's profile opens while a container's tab is in use goes in that container (Victor
+# 15 Dec 2026). 1Password, installed in Default only, showed its button on a Reddit sign-in page in a container; the login
+# item it opened came up as a tab of the space's own, signed in as the space's Reddit account. The fixture loads in
+# Default only (extension-profiles.json), as a Web Store install does; the space's page, left behind, reloads into the
+# fixture's trigger while the Work tab is in use, and the tab the fixture's worker opens (chrome.tabs.create in that
+# window) is in Work, without the space's cookie.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed extension-profiles.json {"TabsCreateExtension": ["Default"]}
+cra://debug?installExtension=${FIXTURES}/TabsCreateExtension
+relaunch
+cra://open?url=${PAGE}?n=plain
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=plain; path=/';'plain cookie: ['+document.cookie+']'"}
+expect-log plain cookie: \[who=plain\]
+cra://debug?cdp=Runtime.evaluate&params={"expression":"setTimeout(()=>{location.search='?n=open-tab-window'},9000);'trigger set'"}
+expect-log trigger set
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?rowContainer=boxed&row=n=boxed
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+expect-log GET /page\.html\?n=opened-open-tab-window
+expect-log extension tab from a container's tab: opens in the container
+wait 3
+cra://debug?rowContainer=opened&row=n=opened-open-tab-window
+expect-log row container opened: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'opened at '+location.search+' cookie: ['+document.cookie+']'"}
+expect-log opened at \?n=.* cookie: \[\]
+cra://debug?removeExtension=${TABS_CREATE_EXTENSION_ID}
+wait 1
+reject-log fault:

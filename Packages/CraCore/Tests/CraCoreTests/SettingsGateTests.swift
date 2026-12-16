@@ -99,14 +99,31 @@ struct SettingsGateTests {
     }
 
     @Test func unloadedTabFadeChoice() {
-        #expect(UnloadedTabFadeChoice(AppSettings()) == .off)
-        for choice in UnloadedTabFadeChoice.allCases {
-            #expect(UnloadedTabFadeChoice(choice.applied(to: AppSettings())) == choice)
+        #expect(UnloadedTabFadeChoice(AppSettings()).kinds.isEmpty)
+        #expect(UnloadedTabFadeChoice(AppSettings()).title == "Off")
+        var all = AppSettings()
+        all.fadeUnloadedFavorites = true
+        all.fadeUnloadedPinnedTabs = true
+        all.fadeUnloadedTodayTabs = true
+        #expect(UnloadedTabFadeChoice(all).kinds == Set(UnloadedTabFadeChoice.Kind.allCases))
+        #expect(UnloadedTabFadeChoice(all).title == "Favorites, Pinned and Today")
+        // Every set of ticks is kept as it is.
+        for mask in 0..<8 {
+            let kinds = Set(UnloadedTabFadeChoice.Kind.allCases.enumerated().filter { mask & (1 << $0.offset) != 0 }.map(\.element))
+            #expect(UnloadedTabFadeChoice(UnloadedTabFadeChoice(kinds).applied(to: AppSettings())).kinds == kinds)
         }
-        let both = UnloadedTabFadeChoice.pinnedAndToday.applied(to: AppSettings())
-        #expect(both.fadeUnloadedPinnedTabs && both.fadeUnloadedTodayTabs)
-        let today = UnloadedTabFadeChoice.today.applied(to: both)
-        #expect(!today.fadeUnloadedPinnedTabs && today.fadeUnloadedTodayTabs)
+        // The two-switch menu's names stay as they were.
+        #expect(UnloadedTabFadeChoice([.pinned]).title == "Pinned tabs")
+        #expect(UnloadedTabFadeChoice([.today]).title == "Today tabs")
+        #expect(UnloadedTabFadeChoice([.pinned, .today]).title == "Pinned and Today")
+        #expect(UnloadedTabFadeChoice([.favorites]).title == "Favorites")
+        #expect(UnloadedTabFadeChoice([.favorites, .today]).title == "Favorites and Today")
+        // A tick turns only its own switch.
+        let both = UnloadedTabFadeChoice([.pinned, .today]).applied(to: AppSettings())
+        let plus = UnloadedTabFadeChoice(both).toggling(.favorites).applied(to: both)
+        #expect(plus.fadeUnloadedFavorites && plus.fadeUnloadedPinnedTabs && plus.fadeUnloadedTodayTabs)
+        let today = UnloadedTabFadeChoice(plus).toggling(.pinned).toggling(.favorites).applied(to: plus)
+        #expect(!today.fadeUnloadedFavorites && !today.fadeUnloadedPinnedTabs && today.fadeUnloadedTodayTabs)
     }
 
     @Test func pageEdges() {

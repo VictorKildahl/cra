@@ -103,4 +103,31 @@ struct SidebarHeaderLayoutTests {
         #expect(dev.map(\.needsTab) == [true, true, true, false], "the page rows dim with no tab, as Reload does")
         #expect(SidebarMoreMenu.height(rows: dev.count) == 176)
     }
+
+    /// Arc's Developer Mode title row, from @giladgd's pixel-aligned captures (1 px = 1 pt, sidebar 262 pt): ← and → are
+    /// the toggle's 32 pt squares 2 pt apart, and ↻ ⌄ one split button, 19 + 14 pt, ending 6 pt from the edge.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1730"))
+    func developerRowIsArcs32ptSquaresAndASplitReload() {
+        let row = SidebarHeaderLayout.developerButtons(width: 262)
+        #expect(row.map(\.x) == [155, 189, 223, 242])
+        #expect(row.map(\.width) == [32, 32, 19, 14])
+        #expect(SidebarHeaderLayout.developerButtonHeight == 32)
+        #expect(row[0].x == 262 - 107, "← where toggleX(developer:) expects it")
+        #expect(row[2].x + row[2].width == row[3].x, "↻ and ⌄ touch")
+        #expect(row[3].x + row[3].width == 262 - SidebarHeaderLayout.edgeInset)
+        #expect(row[1].x - (row[0].x + row[0].width) == 2)
+    }
+
+    /// Arc's title-row boxes sit 1 pt above the traffic lights' centre while their glyphs stay on it: in @giladgd's
+    /// pixel-aligned captures (#942, 1 px = 1 pt) the lights fill y 18..31 and every hover box in Developer Mode's row
+    /// (the toggle, ← → and ⌄) fills y 8..39, its glyph y 18..31. Cra's boxes were centred on the lights (y 9..40).
+    /// Victor, 15 Dec: the toggle goes 1 pt up, as Arc's.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1730"))
+    func titleRowBoxesSitAPointAboveTheLightsWithTheGlyphOnThem() {
+        let lightsTop = 18.0, lightsBottom = 32.0, centre = (lightsTop + lightsBottom) / 2
+        let box = SidebarHeaderLayout.titleRowBox(centre: centre, height: 32)
+        #expect(box.y == 8 && box.y + 32 == 40, "Arc's box: y 8..39")
+        #expect(box.y + 16 + SidebarHeaderLayout.titleRowBoxRaise == centre, "the glyph, dropped by the raise, is on the lights' centre")
+        #expect(SidebarHeaderLayout.titleRowBoxRaise == 1)
+    }
 }

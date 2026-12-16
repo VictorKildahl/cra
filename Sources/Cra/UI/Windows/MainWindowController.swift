@@ -120,6 +120,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var afterHomeTabBar: (() -> Void)?
     /// Set from openHomeTab until its New Tab's bar opens, the turn after: only then does what's asked of the bar wait.
     var homeTabBarPending = false
+    /// The home page just came in (Cra's first window, a window whose last tab closed): its search opens on the box, caret
+    /// blinking, once the window is the one in use (startHomeSearch).
+    var homeSearchWaits = false
     /// The home page's extras as last gathered: the space and choices they were for (they gather again on a change).
     var homeExtrasKey = ""
     var commandBarClosingClick = DismissingClick()
@@ -242,6 +245,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup, let id = self.browsers.visibleTabID else { return false }
             return GroupLinkClick.groupSlot(of: id, atTop: self.app.store.settings.newTabsAtTop, item: { self.app.store.item($0) }) != nil
         }
+        shell.isIncognito = isIncognito
         shell.sidebarWidth = CGFloat(store.prefs.sidebarWidth)
         shell.sidebarVisible = sidebarVisible
         shell.showToolbar = store.settings.showsBar(above: selectedTabID.flatMap { store.item($0)?.tab?.url })
@@ -344,6 +348,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
         commandPanel = CommandBarPanel()
         commandHost = CommandBarView(controller: commandBar, favicons: app.favicons)
+        // An Incognito window's bar is dark on a light Mac or under View ▸ Appearance ▸ Light, as Arc's (#1702); a normal
+        // window's keeps no appearance of its own and follows the app (#187).
+        commandPanel.appearance = IncognitoLook.commandBarDark(incognito: isIncognito).flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) }
         commandPanel.contentView = commandHost
         commandPanel.delegate = self
         tabSwitcherPanel.contentView = TabSwitcherView(switcher: tabSwitcher, favicons: app.favicons)
@@ -486,6 +493,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             self.refreshShadow()
         }
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
+        // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
+        // as it is no longer attached to it (#1693).
+        (window as? CraWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
         NotificationCenter.default.addObserver(forName: DownloadHistory.hidRow, object: nil, queue: .main) { [weak self] note in
             guard let row = note.object as? DownloadHistory.Listed else { return }
             MainActor.assumeIsolated { self?.takeBinIfHidden(row) }
@@ -931,6 +941,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             default: break
             }
         }
+        sidebarActions.editDeveloperAddress = { [weak self] text, caret in
+            guard let self else { return }
+            self.openCommandBar(.editURL)
+            guard self.commandBar.isOpen, self.commandBarOverDeveloperBar else { return }
+            self.commandBar.typeIn(text, caret: caret)
+        }
         sidebarActions.editPaneURL = { [weak self] id in
             guard let self else { return }
             if self.selectedTabID != id { self.store.selectTab(id, window: windowID) }
@@ -1370,8 +1386,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard let tabID, let rt = browsers.runtime(for: tabID), browsers.visibleTabIDs.contains(tabID) else { return }
         let space = store.spaceID(ofItem: tabID) ?? focusedSpaceID
         guard !store.isIncognito(space: space) else { previews.stop(windowID: windowID); return }
-        let page = URL(string: rt.browser.currentURL)
-        guard let url = URL(string: link), LinkSummaryPolicy.canPreview(link: url, page: page) else {
+        let pageAddress = rt.browser.currentURL
+        let page = SerializedURL.parse(pageAddress)
+        guard let url = SerializedURL.parse(link), LinkSummaryPolicy.canPreview(link: url, page: page) else {
             previews.pointerLeftLink(windowID: windowID, tabID: tabID)
             return
         }
@@ -1385,7 +1402,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                   self.store.settings.fiveSecondPreviews, LinkSummaryService.shared.isAvailable,
                   self.selectedTabID == focused, self.focusedSpaceID == focusedSpace,
                   self.browsers.runtime(for: tabID) === rt, self.browsers.visibleTabIDs.contains(tabID),
-                  rt.navigationRevision == revision, rt.browser.currentURL == page?.absoluteString,
+                  rt.navigationRevision == revision, rt.browser.currentURL == pageAddress,
                   !self.store.isIncognito(space: self.store.spaceID(ofItem: tabID) ?? self.focusedSpaceID) else { return false }
             return LinkSummaryService.request(link: url, profilePath: self.store.profilePath(item: tabID),
                                               httpsOnly: self.store.settings.httpsOnly,
@@ -1414,7 +1431,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                     let value = PeekSource.value(result)
                     DispatchQueue.main.async {
                         guard isCurrent(), let frame = rt?.pageScreenFrame, let value, let href = value["href"] as? String,
-                              let foundURL = URL(string: href) else { done(nil); return }
+                              let foundURL = SerializedURL.parse(href) else { done(nil); return }
                         let rect = PeekLayout.fraction(fromScript: value).flatMap { PeekLayout.source(fraction: $0, in: frame) }
                         done(.init(rect: rect, arcLink: value["arc"] as? Bool ?? false, link: foundURL))
                     }
@@ -1472,20 +1489,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                 referrer: t.referrerID.flatMap { store.item($0)?.tab })
         }
         let known = DownloadHistory.shared.live.first { $0.id == download.identifier }
-        if download.state == .inProgress, known == nil || (known?.path.isEmpty == true && !download.fullPath.isEmpty) {
+        let inserted = windowDownloads.insert(download.identifier).inserted
+        if download.state == .inProgress, inserted || (known?.path.isEmpty != false && !download.fullPath.isEmpty) {
             // Each step once, for a diagnostics report (#491). Ids and sizes only, never the file.
-            CraLog.note("Download \(download.identifier) \(known == nil ? "started" : "got its file name"): "
+            CraLog.note("Download \(download.identifier) \(inserted ? "started" : "got its file name"): "
                 + "\(download.fullPath.isEmpty ? "no file name yet" : "has its file name"), \(download.receivedBytes) of \(download.totalBytes) bytes")
         } else if download.state == .cancelled || download.state == .interrupted, known?.running == true {
             CraLog.note("Download \(download.identifier) \(download.state == .cancelled ? "cancelled" : "failed"): \(download.receivedBytes) of \(download.totalBytes) bytes")
         }
-        let inserted = windowDownloads.insert(download.identifier).inserted
         if inserted { ChromeDownloadAnimation.suppress() }
-        // A download asking where to save flies once the panel has given it a place, never on Cancel (#1645).
+        // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
+        // (#1645). Chrome's own list doesn't show a download without one either.
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
             profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
-        if DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty),
-           flownDownloads.insert(download.identifier).inserted {
+        let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
+        if placed, flownDownloads.insert(download.identifier).inserted {
             showDownloadInSidebar(download, name: name)
         }
         if !isIncognito, let sourceTab, let sourceBrowser, !sourceBrowser.isIncognito, !sourceBrowser.isAgent, !sourceBrowser.isClosed {
@@ -1503,10 +1521,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             }
         }
         // Progress and failures show in the downloads list, as in Arc (it has no download toast).
-        DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
-                                      total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
-                                      cancelled: download.state == .cancelled, failed: download.state == .interrupted,
-                                      paused: download.paused, incognito: isIncognito)
+        if placed {
+            DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
+                                          total: download.totalBytes, percent: download.percent, complete: download.state == .complete,
+                                          cancelled: download.state == .cancelled, failed: download.state == .interrupted,
+                                          paused: download.paused, incognito: isIncognito)
+        }
         updateRecentDownload(download)
         if download.state == .cancelled || download.state == .interrupted || (download.state == .complete && download.fullPath.isEmpty) {
             TidyDownloadsService.shared.cancel(download.identifier, window: windowID)

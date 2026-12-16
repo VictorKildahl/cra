@@ -68,6 +68,14 @@ why=$(CRA_FLAGS='x=1&backdrop=material' layer_backdrop_reason "$work/layer.scena
 ! CRA_FLAGS='backdrop=layer' layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run on the layer backdrop' >&2; exit 1; }
 ! CRA_FLAGS= layer_backdrop_reason "$work/layer.scenario" > /dev/null || { echo 'Expected it to run with no flags' >&2; exit 1; }
 ! CRA_FLAGS='backdrop=material' layer_backdrop_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on the material backdrop' >&2; exit 1; }
+# "requires macos <major> <why>": skipped on an older macOS, run on that one and later (#1318: what only macOS 27 does).
+printf 'requires macos 27 types while the new window slides in, which only macOS 27 lets the bar take\ncra://open\n' > "$work/macos.scenario"
+why=$(CRA_SCENARIO_MACOS=26 older_macos_reason "$work/macos.scenario") || { echo 'Expected a reason on macOS 26' >&2; exit 1; }
+[ "$why" = "needs macOS 27: types while the new window slides in, which only macOS 27 lets the bar take" ] || { echo "Wrong reason: $why" >&2; exit 1; }
+! CRA_SCENARIO_MACOS=27 older_macos_reason "$work/macos.scenario" > /dev/null || { echo 'Expected it to run on macOS 27' >&2; exit 1; }
+! CRA_SCENARIO_MACOS=28 older_macos_reason "$work/macos.scenario" > /dev/null || { echo 'Expected it to run on macOS 28' >&2; exit 1; }
+! CRA_SCENARIO_MACOS=26 older_macos_reason "$work/screen.scenario" > /dev/null || { echo 'Expected other scenarios to run on macOS 26' >&2; exit 1; }
+older_macos_reason "$work/screen.scenario" > /dev/null && { echo 'Expected this Mac to run scenarios without the line' >&2; exit 1; }
 # Lanes (scenario.sh all, CRA_LANES): what may run beside other scenarios.
 printf 'cra://open\n' > "$work/plain.scenario"
 printf 'requires alone counts helpers reaped, slower beside two other Cras\ncra://open\n' > "$work/alone.scenario"

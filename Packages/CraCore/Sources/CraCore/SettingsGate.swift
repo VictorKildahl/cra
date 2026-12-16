@@ -141,33 +141,57 @@ public enum SpaceHeaderChoice: String, CaseIterable, Sendable {
     }
 }
 
-/// Settings ▸ Tabs & Links ▸ Behavior ▸ "Fade tabs that aren’t loaded": one menu over the two switches it used to be
-/// (`fadeUnloadedPinnedTabs`, `fadeUnloadedTodayTabs`).
-public enum UnloadedTabFadeChoice: String, CaseIterable, Sendable {
-    case off, pinned, today, pinnedAndToday
+/// Settings ▸ Tabs & Links ▸ Behavior ▸ "Fade tabs that aren’t loaded": one menu over three switches, each ticked on its
+/// own (`fadeUnloadedFavorites`, `fadeUnloadedPinnedTabs`, `fadeUnloadedTodayTabs`), named together on the menu's button.
+public struct UnloadedTabFadeChoice: Equatable, Sendable {
+    public enum Kind: String, CaseIterable, Sendable {
+        case favorites, pinned, today
 
-    public var title: String {
-        switch self {
-        case .off: "Off"
-        case .pinned: "Pinned tabs"
-        case .today: "Today tabs"
-        case .pinnedAndToday: "Pinned and Today"
+        /// The menu's item.
+        public var title: String {
+            switch self {
+            case .favorites: "Favorites"
+            case .pinned: "Pinned tabs"
+            case .today: "Today tabs"
+            }
         }
     }
 
+    public var kinds: Set<Kind>
+
+    public init(_ kinds: Set<Kind>) { self.kinds = kinds }
+
     public init(_ settings: AppSettings) {
-        switch (settings.fadeUnloadedPinnedTabs, settings.fadeUnloadedTodayTabs) {
-        case (false, false): self = .off
-        case (true, false): self = .pinned
-        case (false, true): self = .today
-        case (true, true): self = .pinnedAndToday
+        var k = Set<Kind>()
+        if settings.fadeUnloadedFavorites { k.insert(.favorites) }
+        if settings.fadeUnloadedPinnedTabs { k.insert(.pinned) }
+        if settings.fadeUnloadedTodayTabs { k.insert(.today) }
+        kinds = k
+    }
+
+    /// The menu's button: what fades, or Off.
+    public var title: String {
+        switch kinds.count {
+        case 0: return "Off"
+        case 1: return kinds.first!.title
+        case 2:
+            let names = Kind.allCases.filter(kinds.contains).map { $0 == .favorites ? "Favorites" : $0 == .pinned ? "Pinned" : "Today" }
+            return "\(names[0]) and \(names[1])"
+        default: return "Favorites, Pinned and Today"
         }
+    }
+
+    public func toggling(_ kind: Kind) -> UnloadedTabFadeChoice {
+        var k = kinds
+        if k.contains(kind) { k.remove(kind) } else { k.insert(kind) }
+        return UnloadedTabFadeChoice(k)
     }
 
     public func applied(to settings: AppSettings) -> AppSettings {
         var s = settings
-        s.fadeUnloadedPinnedTabs = self == .pinned || self == .pinnedAndToday
-        s.fadeUnloadedTodayTabs = self == .today || self == .pinnedAndToday
+        s.fadeUnloadedFavorites = kinds.contains(.favorites)
+        s.fadeUnloadedPinnedTabs = kinds.contains(.pinned)
+        s.fadeUnloadedTodayTabs = kinds.contains(.today)
         return s
     }
 }

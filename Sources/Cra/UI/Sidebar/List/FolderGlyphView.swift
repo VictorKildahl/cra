@@ -1,5 +1,12 @@
 import AppKit
 
+struct SidebarRowMotion {
+    let duration: TimeInterval
+    let timing: CAMediaTimingFunction
+
+    static let standard = SidebarRowMotion(duration: 0.25, timing: CAMediaTimingFunction(name: .default))
+}
+
 /// An image printed on the folder's front panel, independent of its source or folder type.
 struct FolderEmblem: Equatable {
     enum Coloring { case template, original }
@@ -20,8 +27,8 @@ struct FolderEmblem: Equatable {
 /// Arc's folder glyph (FolderIconView, read from Arc 1.171's binary): a back panel with the tab
 /// and a front panel, both hinged at the bottom-left corner. Opening turns them toward you in
 /// perspective, the front tipping forward and the back leaning away, each shaded darker as it
-/// turns, with Core Animation's implicit 0.25 s transition. An optional emblem turns with the front, or stands alone in
-/// the glyph's 16 pt square in place of the folder (`FolderEmblem.replacesFolder`).
+/// turns. The list supplies the duration and curve so the glyph and rows move together. An optional emblem turns
+/// with the front, or stands alone in the glyph's 16 pt square in place of the folder (`FolderEmblem.replacesFolder`).
 final class FolderGlyphView: NSView {
     /// Arc fixes the glyph at 16 × 16 pt.
     static let side: CGFloat = 16
@@ -29,6 +36,7 @@ final class FolderGlyphView: NSView {
     private let back = CAShapeLayer()
     private let backShade = CAGradientLayer()
     private let backShadeMask = CAShapeLayer()
+    private let frontHolder = CALayer()
     private let front = CALayer()
     private let frontPanel = CAShapeLayer()
     private let frontShade = CAGradientLayer()
@@ -80,13 +88,15 @@ final class FolderGlyphView: NSView {
         backHolder.addSublayer(back)
         backHolder.mask = frontHole
         icon.addSublayer(backHolder)
-        // Under the panels, which Replace Folder hides: the front panel stays the icon's last layer.
+        // Under the panels, which Replace Folder hides.
         icon.insertSublayer(alone, at: 0)
-        icon.addSublayer(front)
+        // Composite the tilted front on a flat layer above the masked back so the back cannot cover its stroke.
+        frontHolder.addSublayer(front)
+        icon.addSublayer(frontHolder)
         layer?.addSublayer(icon)
         layer?.addSublayer(dots)
         for l in [mark, markMask, alone, aloneMask] { l.contentsGravity = .resizeAspect }
-        apply(animated: false)
+        apply(motion: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -97,6 +107,8 @@ final class FolderGlyphView: NSView {
     /// cra://debug?groupHeaders=: Arc's three dots show.
     var showsDots: Bool { !dots.isHidden }
 
+    var debugTurnAnimation: CAAnimation? { front.animation(forKey: "transform") }
+
     /// cra://debug?folderGlyphs=: "folder" with nothing on its front, "inside" with an emblem printed on the front, or
     /// "replaced" for an emblem alone in the folder's place, read from the layers as drawn.
     var debugEmblem: String {
@@ -106,7 +118,7 @@ final class FolderGlyphView: NSView {
     }
 
     func show(expanded: Bool, peeked: Bool = false, emblem: FolderEmblem? = nil, tint: NSColor,
-              fillColor: NSColor, backColor: NSColor? = nil, animated: Bool = false) {
+              fillColor: NSColor, backColor: NSColor? = nil, motion: SidebarRowMotion? = nil) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         back.fillColor = (backColor ?? fillColor).cgColor
@@ -125,14 +137,18 @@ final class FolderGlyphView: NSView {
         needsLayout = true
         guard expanded != self.expanded else { return }
         self.expanded = expanded
-        apply(animated: animated)
+        apply(motion: motion)
     }
 
     /// Arc's per-state transforms: perspective m34 −0.00291, 3 pt to the right, 32° about the
     /// vertical axis, then the back 28° and the front −30° about the horizontal one.
-    private func apply(animated: Bool) {
+    private func apply(motion: SidebarRowMotion?) {
         CATransaction.begin()
-        CATransaction.setDisableActions(!animated)
+        CATransaction.setDisableActions(motion == nil)
+        if let motion {
+            CATransaction.setAnimationDuration(motion.duration)
+            CATransaction.setAnimationTimingFunction(motion.timing)
+        }
         let open = expanded
         var t = CATransform3DIdentity
         t.m34 = -0.0029129464
@@ -158,7 +174,7 @@ final class FolderGlyphView: NSView {
         let w = Self.side, h = Self.side
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for imageLayer in [icon, backHolder, back, backShade, backShadeMask, front, frontPanel,
+        for imageLayer in [icon, backHolder, back, backShade, backShadeMask, frontHolder, front, frontPanel,
                            frontShade, frontShadeMask, frontHole, mark, markMask, alone, aloneMask, dots] {
             imageLayer.contentsScale = scale
         }
@@ -189,6 +205,7 @@ final class FolderGlyphView: NSView {
         backShade.frame = back.bounds
         backShadeMask.frame = back.bounds
         backShadeMask.path = path
+        frontHolder.frame = icon.bounds
         let frontFrame = CGRect(x: 0, y: tabH, width: w, height: h - tabH)
         front.bounds = CGRect(origin: .zero, size: frontFrame.size)
         front.position = CGPoint(x: frontFrame.minX, y: frontFrame.maxY)

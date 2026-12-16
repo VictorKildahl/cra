@@ -1,0 +1,47 @@
+# promise: #1703
+# An extension's popup opened without a button, by its keyboard shortcut or by ⌘T's "Extension: <name>" row, opens in its
+# frame at the window's top left, 40 pt right and 10 pt down of it, as Arc 1.177's does (measured live, 15 Dec 2026). Cra
+# hung it under the toolbar's right end, where Chrome puts it (Cleedek in #1654, mareszhar in #1582). A popup from its
+# button still hangs under the button. The decision is ExtensionPopupCorner (ExtensionPopupCornerTests).
+requires alone popups need their pages loaded in time (the 30 s watch), as extension-popup-toggle
+budget rss=900 stalls50=30
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "searchSuggestions": false}
+cra://debug?installExtension=${FIXTURES}/CommandsExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=corner
+wait 3
+
+# Its shortcut: at the window's corner.
+cra://debug?key=Y,16,655360
+expect-log extension command [a-p]{8}: opens its popup
+wait 2
+cra://debug?extensionPopup=shortcut
+expect-log extension popup shortcut: shown
+expect-log extension popup shortcut corner: edge=topLeft x=40 y=10
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=shortcut-closed
+expect-log extension popup shortcut-closed: closed
+
+# Its button: under the button, the frame's right edge on it.
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+expect-log "GET /page\.html\?n=commands-popup-opened HTTP
+wait 2
+cra://debug?extensionPopup=button
+expect-log extension popup button: shown
+expect-log extension popup button corner: edge=topRight
+cra://debug?extensionAction=${COMMANDS_EXTENSION_ID}
+wait 1
+cra://debug?extensionPopup=button-closed
+expect-log extension popup button-closed: closed
+
+# ⌘T's row: at the window's corner, as from the shortcut.
+cra://commandbar?mode=edit&query=cra%20comm
+wait 1
+cra://debug?commandBarPick=Extension:%20Cra%20Commands%20Fixture
+wait 2
+cra://debug?extensionPopup=bar
+expect-log extension popup bar: shown
+expect-log extension popup bar corner: edge=topLeft x=40 y=10

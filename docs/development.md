@@ -444,8 +444,11 @@ the one you are using: `left`, `right`, `main` (the menu bar's) or a display's n
 Settings ▸ Displays shows it (part of it is enough when only one display matches). Export it in
 `~/.zshenv` and every launcher that runs the binary directly passes it on (`scenario.sh`,
 `smoke-launch.sh`, `dev.sh`), so test copies started by agents stay on
-one screen. Saved window frames keep their place relative to their display; `clip.sh` ignores it.
-Unset, or naming no connected display, windows open as usual.
+one screen. Without a second display, `scripts/virtual-display.sh -- <command>` runs any test
+command (`scenario.sh`, `Tests/smoke-launch.sh`, `Tests/mcp_*.py`) on an on-demand 2x
+`"Cra Test Display"` and tears the display down when the command exits (`scripts/virtual-display.sh stop`
+ends a standalone one). Saved window frames keep their place relative to their display; `clip.sh`
+ignores it. Unset, or naming no connected display, windows open as usual.
 
 Tidy Tabs needs Apple Intelligence. `CRA_TIDY_FAKE_MODEL=1` stands in a model that groups by
 site (after a 1.6 s pause), so a test instance on any Mac shows the button, the squiggle and the

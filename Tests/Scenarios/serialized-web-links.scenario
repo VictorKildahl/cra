@@ -1,0 +1,12 @@
+# The two links carry filter[]=red%20blue and an escaped ampersand. Chromium keeps the brackets.
+# Handoff and WebKit escape those brackets, leaving the space and ampersand escaped once.
+budget rss=900 stalls50=40
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?filter%5B%5D=red%2520blue%26sku=A%2526B
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?handoff=filtered
+expect-log handoff filtered: http://127\.0\.0\.1:[0-9]+/page\.html\?filter%5B%5D=red%20blue&sku=A%26B$
+cra://open?url=${WEBKIT}/page.html?filter%5B%5D=red%2520blue%26sku=C%2526D
+expect-log loaded localhost \(HTTP 200\)
+expect-log GET /page\.html\?filter%5B%5D=red%20blue&sku=C%26D HTTP

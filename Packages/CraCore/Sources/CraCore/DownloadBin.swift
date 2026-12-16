@@ -19,13 +19,23 @@ public enum DownloadBin {
     public static let disc = RGB(0xE5 / 255.0, 0xE9 / 255.0, 0xFC / 255.0)
     public static let trackOpacity: CGFloat = 0.3
 
+    /// Where hovering the Library button opens the downloads list, in the button's coordinates (#1718): the button, and
+    /// the bin hanging over its corner once the bin has a file, as a click there opens the Library (#491). Without a file
+    /// the bin's part over the next button leaves that button alone. One rectangle, for the button's tracking area.
+    public static func hoverArea(button: CGRect, bin: CGRect?, binHasFile: Bool) -> CGRect {
+        guard binHasFile, let bin, !bin.isEmpty else { return button }
+        return button.union(bin)
+    }
+
     /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
     public static func showsFile(running: Bool) -> Bool { !running }
 
-    /// Arc's download animation and the bin, for a download that has just started. With "Ask Where to Save Each File"
-    /// they wait for the save panel's answer: a download with no file name yet is still asking (Chromium reports it
-    /// before the panel opens), and one cancelled there never gets a name. Cra threw the file at the Library button
-    /// while the panel was open and left it after Cancel (#1645). A profile that doesn't ask has nothing to wait for.
+    /// Arc's download animation, the bin and the download's row in the downloads list, for a download that has just
+    /// started. With "Ask Where to Save Each File" they wait for the save panel's answer: a download with no file name
+    /// yet is still asking (Chromium reports it before the panel opens), and one cancelled there never gets a name.
+    /// Cra threw the file at the Library button while the panel was open and left it after Cancel (#1645), and kept a
+    /// "Cancelled" row for it, where Arc and Chrome's own list show nothing. A profile that doesn't ask has nothing to
+    /// wait for.
     public static func flies(asksWhereToSave: Bool, hasFileName: Bool) -> Bool { hasFileName || !asksWhereToSave }
 
     /// Hide from Arc on a row takes the bin away with it when the row is the bin's download: the running or

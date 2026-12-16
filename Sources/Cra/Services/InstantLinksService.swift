@@ -257,7 +257,7 @@ extension InstantLinksService {
     /// whatever the count. When the engine isn't Google (Arc reads Google's only) or the space is
     /// incognito, the engine's own results page opens, one per search whatever the count.
     private static func links(for search: InstantLinks.Search, engine: ChromiumSearchEngine, profilePath: String?, incognito: Bool) async -> [URL] {
-        let enginePage = URL(string: engine.searchURL(search.query))
+        let enginePage = SerializedURL.parse(engine.searchURL(search.query))
         if let template = searchTemplate {
             let encoded = search.query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? search.query
             let url = template.replacingOccurrences(of: "{searchTerms}", with: encoded)

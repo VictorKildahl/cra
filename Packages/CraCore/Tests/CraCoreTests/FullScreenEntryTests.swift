@@ -3,6 +3,13 @@ import Foundation
 import Testing
 
 struct FullScreenEntryTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1318"))
+    func newWindowTransition() {
+        #expect(!FullScreenEntry.needsCustomTransition(macOSMajor: 26))
+        #expect(FullScreenEntry.needsCustomTransition(macOSMajor: 27))
+        #expect(FullScreenEntry.needsCustomTransition(macOSMajor: 28))
+    }
+
     /// ⌘N from a window in full screen asks the new window to go there, and the window asks again as it shows. On
     /// macOS 27 AppKit's style doesn't say full screen yet at the second ask, which toggled it back mid-move: a
     /// window-sized window in a black Space with no buttons, and no command bar.

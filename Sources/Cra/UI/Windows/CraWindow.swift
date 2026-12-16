@@ -16,6 +16,15 @@ final class CraWindow: NSWindow {
     override var canBecomeKey: Bool { !Self.stayBehindWhileComingForward && super.canBecomeKey }
     override var canBecomeMain: Bool { !Self.stayBehindWhileComingForward && super.canBecomeMain }
 
+    /// After every ordering of the window: orderFront, orderOut, makeKeyAndOrderFront and the rest all come through
+    /// order(_:relativeTo:). The drawn shadow, which isn't attached to the window, follows it from here (#1693).
+    var onOrdered: (() -> Void)?
+
+    override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
+        super.order(place, relativeTo: otherWin)
+        onOrdered?()
+    }
+
     /// Esc that nothing in the window used comes here: AppKit sends cancelOperation: up from the first responder, and
     /// a rename, an Easel canvas or the Library's own views take it before the window (a field with no use for it
     /// passes it on, and keeps it: LibraryEscape). With the Spaces page's search field hidden the window itself has

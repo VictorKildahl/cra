@@ -313,6 +313,18 @@ struct AppSettingsList: View {
             }
             .settingsRow()
             Section {
+                // Reddit (u/VonkOne, 14 Dec 2026), not in Arc Search: open on the Mac's Spaces, with New Tab in each, and
+                // send the tabs left here to the Mac's Today.
+                ValueRow(label: SettingLabel(title: "Open To", symbol: "square.stack.fill", color: .teal,
+                                             subtitle: "Search, or your Mac's Spaces with New Tab in each"),
+                         selection: Binding(get: { model.settings.opensTo }, set: { choice in model.update { $0.pickOpenTo(choice) } }),
+                         options: MobileOpenTo.allCases, title: \.label)
+                    .accessibilityIdentifier("setting-open-to")
+                Toggle(isOn: model.binding(\.sendsTabsToMac)) {
+                    SettingLabel(title: "Send Tabs to Your Mac", symbol: "macbook.and.iphone", color: .indigo,
+                                 subtitle: "Tabs you leave go to Today on your Mac")
+                }
+                .accessibilityIdentifier("setting-send-tabs")
                 Toggle(isOn: model.binding(\.opensKeyboardOnLaunch)) {
                     SettingLabel(title: "Auto-Open Keyboard", symbol: "keyboard.fill", color: .yellow)
                 }

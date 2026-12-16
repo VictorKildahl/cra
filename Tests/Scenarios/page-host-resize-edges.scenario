@@ -1,0 +1,32 @@
+# promise: #1711
+# The window's top edge shows the resize cursor on hover, as its other edges do (GitHub #1711, ikoshura, 1.0.0 on
+# macOS 27.3: the pointer stayed an arrow there, and only a press in exactly the right spot resized). Each profile's
+# pages are held by one never-seen window of Chrome's that rides on the Cra window in use, shrunk to a 1 pt strip
+# (PageHostStrip, #346). On the window's top row it took the top edge's resize band from the window server, though it
+# takes no clicks. It now lies 8 pt inside the top, left and right edges, also after the window is resized and when a
+# second window takes it. The cursor itself is the window server's: measured with the real pointer on this Mac
+# (macOS 26.7), resize from 4 pt above the edge to 2 pt inside, as on the bottom edge.
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?mainFrame=0,0,1000,700
+cra://open?url=${PAGE}?n=first
+expect-log loaded 127\.0\.0\.1
+wait 1
+cra://debug?pageHostEdges=first
+expect-log page host edges first: top=8 left=8 right=8 free=1$
+
+# Resized, the strip follows the window and stays clear of its edges.
+cra://debug?mainFrame=40,30,820,560
+wait 1
+cra://debug?pageHostEdges=resized
+expect-log page host edges resized: top=8 left=8 right=8 free=1$
+
+# A second window's page takes the strip; it rides on that window clear of its edges.
+cra://action/newWindow
+wait 2
+cra://open?url=${PAGE}?n=second
+wait 3
+cra://debug?pageHostEdges=second
+expect-log page host edges second: top=8 left=8 right=8 free=1$
+reject-log fault:

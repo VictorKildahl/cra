@@ -1,0 +1,23 @@
+# promise: #1581
+# A three-colour space is drawn as Arc draws one: its first two colours blend along the 45° axis and the third is an
+# overlay over the whole window from the top down, clear at the top and strongest at the bottom (offline Arc 1.177,
+# SpaceGradient.overlayOpacity). Cra spread all three along the diagonal, so the third sat in the bottom right corner and
+# the second at the other two, which read as two colours swapped (Tracey, Arc Discord). The gradient keeps nine samples
+# of two colours; the overlay fades out halfway through a swipe to a two-colour space and is gone there.
+budget rss=700 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001", "A0000000-0000-0000-0000-000000000002"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#F5A3C7", "#8EE07A", "#4FD1C5"], "key": ["#F5A3C7", "#8EE07A", "#4FD1C5"], "wheel": "analogous", "accent": "#F5A3C7", "appearance": "light", "intensity": 0.8, "noise": 0, "vibrant": true}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-06T08:00:00Z"}, {"id": "A0000000-0000-0000-0000-000000000002", "title": "Work", "emoji": "\ud83d\udcbc", "theme": {"colors": ["#F5A3C7", "#8EE07A"], "key": ["#F5A3C7", "#8EE07A"], "wheel": "analogous", "accent": "#F5A3C7", "appearance": "light", "intensity": 0.8, "noise": 0, "vibrant": true}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000021", "pinnedContainerID": "C0000000-0000-0000-0000-000000000022", "todayContainerID": "C0000000-0000-0000-0000-000000000023", "createdAt": "2026-11-06T08:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000021", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000022", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}, {"id": "C0000000-0000-0000-0000-000000000023", "children": [], "isUnread": false, "createdAt": "2026-11-06T08:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?windowSize=1280x800
+wait 2
+cra://debug?spaceGradient=three
+expect-log space gradient three: size 1280x800 .* colours 9 grain .* overlay \d+/\d+/\d+ down top 0\.00 bottom 0\.[3-9]\d$
+cra://debug?spaceGradient=half&backdropProgress=0.5&hold=1
+cra://debug?spaceGradient=halfway
+expect-log space gradient halfway: .* overlay \d+/\d+/\d+ down top 0\.00 bottom 0\.[1-4]\d$
+cra://debug?spaceGradient=two&backdropProgress=1&hold=1
+cra://debug?spaceGradient=onTwo
+expect-log space gradient onTwo: .* overlay none$
+cra://debug?spaceGradient=back&backdropProgress=0&hold=1
+cra://debug?spaceGradient=backOnThree
+expect-log space gradient backOnThree: .* overlay \d+/\d+/\d+ down top 0\.00 bottom 0\.[3-9]\d$
+reject-log fault:

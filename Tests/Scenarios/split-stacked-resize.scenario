@@ -1,0 +1,27 @@
+# promise: #1668
+# On a 2x display, a window a point shorter gave each of two stacked pages half a point of height. After each
+# round trip the page drew a point higher in both panes, while the views that take its clicks stayed in place,
+# until a blank strip filled the bottom of each pane. Scenario by JYDAG.
+home
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://debug?windowSize=1200x850
+cra://open?url=${PAGE}?n=upper
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/addSplitView
+cra://navigate?url=${PAGE}?n=lower
+wait 2
+cra://debug?splitLayout=rows
+expect-log splitLayout: rows
+wait 1
+cra://debug?windowSize=1200x849
+cra://debug?windowSize=1200x850
+cra://debug?windowSize=1200x849
+cra://debug?windowSize=1200x850
+wait 1
+cra://debug?pageDrawn=upper&tab=n=upper
+expect-log page drawn upper: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+
+cra://debug?pageDrawn=lower&tab=n=lower
+expect-log page drawn lower: inCard=1 drawn=1 view=0,0 [0-9]+x[0-9]+ host=0,0 [0-9]+x[0-9]+

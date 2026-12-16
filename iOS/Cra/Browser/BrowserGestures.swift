@@ -50,7 +50,9 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
         case Name.bar:
             // Sideways for the tab beside, upwards for the new tab drawer (from the bar's left
             // end, the previous tab: `MobileSwipe.barDrag`).
-            return !isSearching && switcher == nil && shownPage != nil && (abs(velocity.x) > abs(velocity.y) || velocity.y < 0)
+            // The rail (#1682) is for its buttons only: its drags would grow what has no bar to grow from.
+            return !isSearching && switcher == nil && shownPage != nil && sideRail == nil
+                && (abs(velocity.x) > abs(velocity.y) || velocity.y < 0)
         case Name.page:
             guard !isSearching, switcher == nil, menuHost == nil, let page = shownPage else { return false }
             let mode = settings.value.options(for: page.webView.url?.host).swipeToNavigate
@@ -661,7 +663,7 @@ extension BrowserViewController: UIGestureRecognizerDelegate {
         switch pan.state {
         case .began:
             sheetDragTrace = (0, 0)
-            let start = max(0, bar.frame.minY - sheet.frame.minY)
+            let start = max(0, barEdgeY - sheet.frame.minY)
             sheetDragStartPull = start
             // The field stays open, full size, while the drawer is dragged down; it only shrinks
             // into the pill once the finger lets go and the close starts.

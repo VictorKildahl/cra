@@ -128,6 +128,11 @@ public struct MobileSettings: Codable, Equatable {
     public var archiveAfter: MobileArchiveAfter = .oneDay
     /// Arc Search comes up ready to type.
     public var opensKeyboardOnLaunch = true
+    /// App Settings ▸ Open To (Reddit, u/VonkOne 14 Dec 2026, not in Arc Search): the search sheet, or the Mac's Spaces.
+    public var opensTo: MobileOpenTo = .search
+    /// App Settings ▸ Send Tabs to Your Mac (u/VonkOne, not in Arc Search): tabs left on the phone go to Today on the Mac
+    /// (`MobileMacToday`). Off until switched on, or until Open To ▸ Spaces is picked (`pickOpenTo`).
+    public var sendsTabsToMac = false
     public var openAppLinksIn: MobileAppLinks = .nativeApp
     /// Global Site Settings.
     public var siteDefaults = MobileSiteOptions()
@@ -188,7 +193,7 @@ public struct MobileSettings: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case searchEngine, archiveAfter, opensKeyboardOnLaunch, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence, darkWebsites, dismissedRecentTabs
+        case searchEngine, archiveAfter, opensKeyboardOnLaunch, opensTo, sendsTabsToMac, openAppLinksIn, siteDefaults, siteOverrides, hasSeenOnboarding, searchesWithBrowseForMe, answerLanguage, customSearchURL, searchesWithCustom, hasSearched, hasSeenBlockTip, hasDismissedSyncCard, hasSeenSharePrompt, customBlocklists, appleIntelligence, darkWebsites, dismissedRecentTabs
     }
 
     public init(from decoder: Decoder) throws {
@@ -196,6 +201,8 @@ public struct MobileSettings: Codable, Equatable {
         searchEngine = (try? c.decodeIfPresent(MobileSearchEngine.self, forKey: .searchEngine)) ?? .google
         archiveAfter = (try? c.decodeIfPresent(MobileArchiveAfter.self, forKey: .archiveAfter)) ?? .oneDay
         opensKeyboardOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .opensKeyboardOnLaunch) ?? true
+        opensTo = (try? c.decodeIfPresent(MobileOpenTo.self, forKey: .opensTo)) ?? .search
+        sendsTabsToMac = (try? c.decodeIfPresent(Bool.self, forKey: .sendsTabsToMac)) ?? false
         openAppLinksIn = (try? c.decodeIfPresent(MobileAppLinks.self, forKey: .openAppLinksIn)) ?? .nativeApp
         siteDefaults = try c.decodeIfPresent(MobileSiteOptions.self, forKey: .siteDefaults) ?? MobileSiteOptions()
         siteOverrides = try c.decodeIfPresent([String: MobileSiteOverride].self, forKey: .siteOverrides) ?? [:]

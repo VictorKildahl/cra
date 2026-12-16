@@ -26,7 +26,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/cra.jpg" alt="Cra with favorites, a space with pinned tabs and folders, and a split view in the sidebar" width="760">
+  <a href="https://youtu.be/6S7i6Ilytaw"><img src="docs/screenshots/cra-1-0-video.jpg" alt="This is Cra 1.0, a one-minute video of Cra" width="760"></a><br>
+  <sub><a href="https://youtu.be/6S7i6Ilytaw">Watch the Cra 1.0 video</a></sub>
 </p>
 
 Arc ends on 22 December 2026. Cra keeps the parts of it worth keeping: spaces, pinned tabs
@@ -72,6 +73,7 @@ layer built in, so sites and Chrome extensions work as they do in Chrome.
 | Air Traffic Control | ✅ |
 | Live folders | ✅ |
 | Profiles | ✅ |
+| iCloud Passwords and passkeys | ✅ The iCloud Passwords extension fills your saved passwords, and passkeys from iCloud Keychain, 1Password or another passkey app sign you in with Touch ID |
 | Private windows | ✅ |
 | Arc's keyboard shortcuts | ✅ |
 | Import from Arc | ✅ |
@@ -134,6 +136,20 @@ you'll use most:
 
 Pages get the first chance at shortcuts Cra doesn't reserve, like in Chrome, so ⌘F in
 Google Docs works. The [full list](https://crabrowser.app/shortcuts) is on the site.
+
+## How Cra is built and tested
+
+Cra is open source and built in the open, with contributors sending everything from small fixes to whole
+features. One rule keeps that pace from breaking things.
+
+- **Every bug fix ships with a test that fails without it.** Once a fix is released, its test is locked in
+  [Tests/promises.lock](Tests/promises.lock), and no release goes out while one of them fails.
+- **Unit and UI tests and end-to-end scenarios**, each scenario driving the real app, run on every change.
+- **Before each release**, the release gate tries everything a page can ask the browser for, like uploads, print,
+  dialogs, permission prompts and choosers. See [docs/web-features.md](docs/web-features.md).
+- **Crash reports are opt-in** and go straight into the fix queue. Each fix is locked under a crash ID, like an issue.
+
+The rules are in [docs/testing.md](docs/testing.md).
 
 ## Privacy and security
 

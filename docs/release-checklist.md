@@ -97,6 +97,11 @@ built release app with a test profile. Note anything that fails in the release's
   shadow is a soft dark fade, as under the other apps' windows, never a light box with hard edges. On 27 the window keeps
   the system's shadow (WindowShadow.drawsShadow); the `window-shadow-macos27` scenario checks which shadow it picks with
   the macOS 27 way forced, this is how it looks. Ask the reporter.
+- **#1693 (macOS 26 and 27):** a Cra window with a see-through theme and another app's window, then Mission Control: hovered,
+  the blue outline hugs the Cra window as it does the other one, and no separate shadow thumbnail shows. Then drag the
+  window (the shadow moves with it, no trail), swipe to another desktop and back (the shadow goes and comes with the
+  window), minimize and bring it back. The outline is the Dock's, so `window-outline-macos26` and `window-outline-macos27`
+  check what it is drawn round (no attached window reaches outside).
 - **#1238 (macOS 27 only):** with a window in macOS full screen, ⇧⌘N, then close the new window with the close
   button in the title bar macOS slides down (and once with ⇧⌘W): it leaves full screen, closes, and Mission Control
   shows no black "Fullscreen" Space left behind. macOS 26's own close takes the Space, so FullScreenWindowCloseTests
@@ -483,8 +488,8 @@ built release app with a test profile. Note anything that fails in the release's
   the popover.
 - **#9:** for a pinned extension, Monochrome, Symbol, Choose Image… and Original Icon each work
   and survive a restart.
-- **#89:** in developer mode the ⌄ chevron lists Refresh ⌘R, Force Refresh ⇧⌘R, Clear Cookies
-  and Refresh, Clear Cache and Refresh, View Source ⌥⌘U and Developer Tools ⌥⌘I. Tab row
+- **#89, #1733:** in developer mode the ⌄ chevron lists Reload ⌘R, Refresh (Ignore Cache) ⇧⌘R, Clear
+  Cookies and Refresh (Arc's rows), then View Source ⌥⌘U and Developer Tools ⌥⌘I. Tab row
   context menus show their shortcuts.
   A right-click or ⌃-click on the toolbar's ↻ shows the same menu, outside developer mode too
   (#517); a plain click still reloads. In a split, a right-click on the other pane's ↻ focuses that

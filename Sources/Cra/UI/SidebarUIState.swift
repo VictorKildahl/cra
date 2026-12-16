@@ -450,6 +450,9 @@ final class SidebarActions {
     /// first, so the action and the Site Control Center describe its page (GitHub #178).
     var paneRunExtension: (UUID, String) -> Void = { _, _ in }
     var paneExtensionsMenu: (UUID) -> Void = { _ in }
+    /// The developer bar's address edited in place changed: the suggestions panel over the bar takes the text, its caret
+    /// where it was (Arc, #1736).
+    var editDeveloperAddress: (String, Int) -> Void = { _, _ in }
     /// The developer bar's address field: a typed URL or search, in the selected tab.
     var loadTyped: (String) -> Void = { _ in }
     /// The sidebar URL field edited in place (#344): Return with what was typed, in the selected

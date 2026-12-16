@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "dataByProfile": [
+    {"default": true},
+    {
+      "queriesToSelectedArchetype": {
+        "gh": {"selectedAt": 815184000, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/repos", "title": "Repositories"}}}},
+        "  GitHub ": {"selectedAt": 815184060, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumNavigateWhatYouTyped", "url": "https://example.test/github", "title": "GitHub"}}}},
+        "td": {"selectedAt": 815184120, "archetype": {"type": "topDomain", "associatedValues": {"associatedValue0": {"url": "https://top.example.test/", "title": "Top"}}}},
+        "inbox": {"selectedAt": 815184180, "archetype": {"type": "tab", "associatedValues": {"associatedValue0": {"tabID": "A1B2C3D4-0000-4000-8000-000000000001", "url": "https://mail.example.test/inbox", "title": "Inbox"}}}},
+        "weather": {"selectedAt": 815184240, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumSearchWhatYouTyped", "url": "https://search.example.test/?q=weather", "title": "weather"}}}},
+        "recipes": {"selectedAt": 815184300, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumSearchSuggestion", "url": "https://search.example.test/?q=recipes", "title": "recipes"}}}},
+        "flights": {"selectedAt": 815184360, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumSearchHistory", "url": "https://search.example.test/?q=flights", "title": "flights"}}}},
+        "lyrics": {"selectedAt": 815184420, "archetype": {"type": "searchWhatYouTyped", "associatedValues": {"search": "lyrics"}}},
+        "notes": {"selectedAt": 815184480, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "file:///Users/example/notes.html", "title": "Notes"}}}},
+        "flags": {"selectedAt": 815184540, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumNavigateWhatYouTyped", "url": "chrome://flags/", "title": "Flags"}}}},
+        "sp": {"selectedAt": 815184550, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/a b", "title": "Spaced"}}}},
+        "nodate": {"archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/undated", "title": "Undated"}}}},
+        "shared": {"selectedAt": 815184600, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/shared-old", "title": "Shared"}}}},
+        "broken": {"selectedAt": 815184660, "archetype": "tab"},
+        "settings": {"selectedAt": 815184720, "archetype": {"type": "typeTravel", "associatedValues": {}}},
+        "   ": {"selectedAt": 815184780, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/blank", "title": "Blank"}}}}
+      },
+      "recentlySwitchedToTabs": ["A1B2C3D4-0000-4000-8000-000000000001", {"maxSize": 10, "elements": [815184180]}],
+      "typeTravelUsage": []
+    },
+    {"custom": {"_0": {"directoryBasename": "Profile 2", "machineID": "fixture-machine"}}},
+    {
+      "queriesToSelectedArchetype": [
+        "shared", {"selectedAt": 815184900, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/shared-new", "title": "Shared"}}}},
+        7, {"selectedAt": 815184930, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "https://example.test/seven", "title": "Seven"}}}},
+        "wk", {"selectedAt": 815184960, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumNavigateSuggestion", "associatedValues": {"url": "https://work.example.test/", "title": "Work"}}}}},
+        "or", {"selectedAt": 815185020, "archetype": {"type": "chromiumArchetype", "associatedValues": {"associatedValue0": {"type": "chromiumHistory", "url": "", "originalURL": "https://example.test/original", "title": "Original"}}}},
+        "dangling"
+      ]
+    }
+  ]
+}

@@ -169,6 +169,14 @@ extension AppDelegate {
             CraLog.note("little puzzle point: \(Int(p.x)) \(Int(top - p.y))")
             return true
         }
+        // littleEdge=point (#1698): the middle of the newest Little Window's right edge, 1 pt inside, where a press
+        // resizes it, the same way: "little edge point: <x> <y>", for scenario.sh's `drag little-edge`.
+        if dict["littleEdge"] != nil {
+            guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let top = NSScreen.screens.first?.frame.maxY
+            else { CraLog.note("little edge point: none"); return true }
+            CraLog.note("little edge point: \(Int(w.frame.maxX) - 1) \(Int(top - w.frame.midY))")
+            return true
+        }
         if dict["littleClose"] != nil {
             guard let w = littleWindows.last(where: { !$0.isPeek })?.window, let button = w.standardWindowButton(.closeButton),
                   let top = NSScreen.screens.first?.frame.maxY else { CraLog.note("little close point: none"); return true }
@@ -395,6 +403,18 @@ extension AppDelegate {
         // a Little Window is used on another desktop); a test copy can't switch Spaces.
         if let off = dict["mainOtherSpace"] {
             main.debugOffActiveSpace = off == "1"
+            return true
+        }
+        // littleKeys=<label> (#1698): what in the newest Little Window takes typed keys (⌘C) once it is key, whether or
+        // not Cra is in front: "page" when it is the page's own view, else its class; whether the window is key, and its
+        // width (a resize by its edge).
+        if let label = dict["littleKeys"] {
+            guard let little = littleWindows.last(where: { !$0.isPeek }), let w = little.window else {
+                CraLog.note("little keys \(label): no little window"); return true
+            }
+            let render = little.browser.flatMap { EmbeddedPages.renderView(in: $0.containerView) }
+            let to = w.firstResponder.map { $0 === render ? "page" : NSStringFromClass(type(of: $0)) } ?? "nothing"
+            CraLog.note("little keys \(label): to \(to) key=\(w.isKeyWindow ? 1 : 0) width=\(Int(w.frame.width))")
             return true
         }
         if let label = dict["littleFocus"] {
@@ -625,6 +645,15 @@ extension AppDelegate {
             CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
             return true
         }
+        // littleContainer=<label> (#1751): "little container <label>: <container or none> folder=<the Chromium folder its
+        // page loads in>" for the newest Little Window, as rowContainer reads a tab's.
+        if let label = dict["littleContainer"] {
+            guard let w = littleWindows.last else { CraLog.note("little container \(label): no window"); return true }
+            let folder = w.browser.map { $0.profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default" } ?? "unloaded"
+            let named = store.tabContainers.first { $0.directoryName == folder }.map { "container " + $0.name } ?? folder
+            CraLog.note("little container \(label): \(store.container(w.state.containerID)?.name ?? "none") folder=\(named)")
+            return true
+        }
         if let label = dict["littleShown"] {
             var space = "-", profile = "-", shown = ""
             if let w = littleWindows.last {
@@ -655,17 +684,21 @@ extension AppDelegate {
         // their alpha; "-" when a window has none. Then a "window lights" line: with the sidebar out over the page, its own
         // buttons, in its row or taken by AppKit, and where the window's are from it (#1205).
         // titleRow=<label>: how far each shown sidebar glyph in the traffic lights' row sits above (+) or below (−) the
-        // lights' centre, in points, left to right (#876; Arc's toggle, ← → ↻ share the lights' centre).
+        // lights' centre, in points, left to right (#876; Arc's toggle, ← → ↻ share the lights' centre). Then a
+        // "title row <label> boxes" line: the same for each button's box, which on Arc's stands 1 pt above (#1730).
         if let label = dict["titleRow"] {
             for (i, m) in mainWindows.enumerated() {
                 guard let w = m.window, let close = w.standardWindowButton(.closeButton), let content = w.contentView else { continue }
                 let lights = close.convert(close.bounds, to: nil).midY
-                func glyphs(_ v: NSView) -> [NSView] {
-                    (v is SidebarGlyphButton && !v.isHiddenOrHasHiddenAncestor ? [v] : []) + v.subviews.flatMap(glyphs)
+                func buttons(_ v: NSView) -> [SidebarGlyphButton] {
+                    ((v as? SidebarGlyphButton).flatMap { $0.isHiddenOrHasHiddenAncestor ? nil : [$0] } ?? []) + v.subviews.flatMap(buttons)
                 }
-                let row = glyphs(content).map { $0.convert($0.bounds, to: nil) }.filter { abs($0.midY - lights) < 12 }
-                    .sorted { $0.minX < $1.minX }.map { String(format: "%+.1f", $0.midY - lights) }
-                CraLog.note("title row \(label): main\(i) glyphs=\(row.joined(separator: ","))")
+                let row = buttons(content).filter { abs($0.convert($0.bounds, to: nil).midY - lights) < 12 }
+                    .sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+                let glyphs = row.map { String(format: "%+.1f", $0.convert($0.glyphFrame, to: nil).midY - lights) }
+                let boxes = row.map { String(format: "%+.1f", $0.convert($0.bounds, to: nil).midY - lights) }
+                CraLog.note("title row \(label): main\(i) glyphs=\(glyphs.joined(separator: ","))")
+                CraLog.note("title row \(label) boxes: main\(i) boxes=\(boxes.joined(separator: ","))")
             }
         }
         // listHeight=<label>: the shown space's list in the main window, its document's height against the list's and

@@ -173,11 +173,15 @@ final class ShellView: NSView {
     var cardGround: (appearance: String, lightness: Double) = ("auto", 0.5) {
         didSet { for c in paneCards { c.ground = cardGround } }
     }
+    /// An Incognito window: its card with no tab stays dark whatever View ▸ Appearance says (CraCore IncognitoLook, #1702).
+    var isIncognito = false {
+        didSet { for c in paneCards { c.incognito = isIncognito } }
+    }
     func followEmptyCard(from: SpaceTheme, to: SpaceTheme, progress: Double, tracking: Bool, settling: Bool, velocity: Double) {
         guard let card = paneCards.first(where: { $0.tabID == Self.noTabID }) else { return }
         if tracking {
-            let a = PaneCardView.noTabVeil(for: from.emptyCardGround)
-            let b = PaneCardView.noTabVeil(for: to.emptyCardGround)
+            let a = PaneCardView.noTabVeil(for: from.emptyCardGround, incognito: isIncognito)
+            let b = PaneCardView.noTabVeil(for: to.emptyCardGround, incognito: isIncognito)
             card.trackNoTabVeil(a + (b - a) * CGFloat(progress))
         } else if settling {
             card.settleNoTabVeil(to: from.emptyCardGround, velocity: velocity)
@@ -793,6 +797,7 @@ final class ShellView: NSView {
                 let card = PaneCardView(tabID: id, toolbar: makeToolbar?(id == ShellView.noTabID ? nil : id) ?? NSView())
                 card.isDark = isDarkTheme
                 card.ground = cardGround
+                card.incognito = isIncognito
                 card.pageColor = pageColors[id]
                 card.toolbarColor = toolbarColors[id]
                 card.reader = readers[id]
@@ -1350,6 +1355,12 @@ final class ShellView: NSView {
     func toolbarItemsReadout(_ label: String) -> String {
         layoutSubtreeIfNeeded()
         return "toolbar items \(label): " + ((paneCards.first?.toolbarHost as? PaneToolbarView)?.debugRightItems ?? "no bar")
+    }
+
+    /// Scenarios (#1742): the first pane's site controls button, "toolbar site controls <label>: cra.siteControls 18x18".
+    func toolbarSiteControlsReadout(_ label: String) -> String {
+        layoutSubtreeIfNeeded()
+        return "toolbar site controls \(label): " + ((paneCards.first?.toolbarHost as? PaneToolbarView)?.debugSiteControlsGlyph ?? "no bar")
     }
 
     func toolbarHoverReadout(_ label: String) -> String {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import CraCore
@@ -36,5 +37,17 @@ struct FavoriteTileShadowTests {
         }
         // Far enough out for the whole blur (2 pt radius, 1 pt down).
         #expect(area.contains(CGPoint(x: 76, y: 47 + 10), using: .evenOdd))
+    }
+
+    /// Arc 1.177's tile is a continuous 12 pt outline (PR #1690): the shadow is cut by whatever outline the tile draws,
+    /// so the fill, rim and shadow meet on the same curve.
+    @Test func theShadowFollowsTheTilesOwnOutline() {
+        let tile = CGRect(x: 0, y: 0, width: 152, height: 47)
+        let outline = CGPath(ellipseIn: tile, transform: nil)
+        let area = FavoriteTileShadow.area(tile: tile, outline: outline)
+        #expect(!area.contains(CGPoint(x: 76, y: 23.5), using: .evenOdd), "under the tile")
+        // Inside the rectangle but outside this outline: the shadow shows there, as it would past a rounder corner.
+        #expect(area.contains(CGPoint(x: 4, y: 4), using: .evenOdd), "past the outline's corner")
+        #expect(area.contains(CGPoint(x: 76, y: 47 + 10), using: .evenOdd), "the whole blur below")
     }
 }

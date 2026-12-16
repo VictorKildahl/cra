@@ -10,7 +10,7 @@ xcrun swiftc -swift-version 5 -emit-module -emit-library -module-name CraCEF \
 xcrun swiftc -swift-version 5 -parse-as-library ${CRA_TEST_SWIFTC_FLAGS:-} \
   "${CRACORE[@]}" \
   -I "$TEST_DIR" -L "$TEST_DIR" -lCraCEF -Xlinker -rpath -Xlinker @executable_path \
-  Sources/Cra/Services/Import/ExtensionImporter.swift Sources/Cra/Services/ExtensionStore.swift \
+  Sources/Cra/Services/Import/ExtensionImporter.swift Sources/Cra/Services/ExtensionStore.swift Sources/Cra/Services/ExtensionStore+Containers.swift \
   Tests/ExtensionStoreSupport/AppServices.swift Tests/ExtensionStoreMigrationTests.swift \
   -o "$TEST_DIR/extension-migration-tests"
 CRA_DATA_DIR="$TEST_DIR/data" "$TEST_DIR/extension-migration-tests"

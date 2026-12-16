@@ -54,6 +54,19 @@ struct SidebarColors: Equatable {
 enum SidebarSymbols {
     /// Arc's ↻ for a site that refreshes ignoring the cache (#942): the arrow with a second head behind its own.
     static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
+    /// Arc's squircle site controls glyph (CraCore SiteControlsGlyph, #1742), `size` points square.
+    static let siteControls = "cra.siteControls"
+    private static func siteControlsImage(size: CGFloat) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.addPath(SiteControlsGlyph.outline(side: Double(size)))
+            cg.setFillColor(NSColor.black.cgColor)
+            cg.fillPath()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
 
     /// A space's icon glyph: Arc's Ionicons planet, pizza or skull for their SF Symbol stand-ins (#944), else `image`.
     static func spaceImage(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
@@ -62,6 +75,7 @@ enum SidebarSymbols {
 
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
+        if name == siteControls { return siteControlsImage(size: size) }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
@@ -72,21 +86,38 @@ enum SidebarSymbols {
         name == "magnifyingglass" ? ArcGlassImage.image(size: size) : image(name, size: size, weight: .medium)
     }
 
-    /// arrow.clockwise with a second chevron behind its head, as Arc's double-headed ↻ (#942). The head's tip sits 75 %
-    /// across and 73 % up the SF Symbol; the second chevron is drawn 27 % further back, its arms 16 % long.
+    /// The symbol for what a refresh button shows (RefreshButton.Glyph, #1733).
+    static func refresh(_ glyph: RefreshButton.Glyph) -> String {
+        switch glyph {
+        case .reload: "arrow.clockwise"
+        case .ignoreCacheReload: ignoreCacheReload
+        case .stop: "xmark"
+        }
+    }
+
+    /// Arc's double-headed ↻ (icon-browser-navigation-force-reload, #942, #1733): a circle open from its right to its top,
+    /// whose line runs on from the top into a head, and a second head on its own just ahead of that one, with no line
+    /// between them. Stroked from Arc's 20 pt vector, its points as offsets from the circle's centre (y up), and sized
+    /// and placed as arrow.clockwise is at `size`: the circle's centre sits 1/16 of the height below the image's middle
+    /// (NSImageView.pressTurn), its outer edge 0.47 × the point size out.
     private static func ignoreCacheReloadImage(size: CGFloat, weight: NSFont.Weight) -> NSImage? {
         guard let base = image("arrow.clockwise", size: size, weight: weight) else { return nil }
         let s = base.size
-        let out = NSImage(size: s, flipped: false) { r in
-            base.draw(in: r)
-            let w = s.width
-            let tip = NSPoint(x: w * (0.75 - 0.27), y: s.height * 0.73)
-            let arm = w * 0.16
+        // Arc's line is a touch thicker or thinner as the weight goes.
+        let g = DoubleArrowGlyph.self
+        let k = size * 0.47 / g.outerRadius
+        let line = g.lineWidth * k * (weight == .regular ? 0.9 : weight == .semibold ? 1.12 : weight == .bold ? 1.25 : 1)
+        let out = NSImage(size: s, flipped: false) { _ in
+            let c = NSPoint(x: s.width / 2, y: s.height / 2 - s.height / 16)
+            func at(_ p: DoubleArrowGlyph.Point) -> NSPoint { NSPoint(x: c.x + p.x * k, y: c.y + p.y * k) }
             let p = NSBezierPath()
-            p.move(to: NSPoint(x: tip.x - arm, y: tip.y + arm))
-            p.line(to: tip)
-            p.line(to: NSPoint(x: tip.x - arm, y: tip.y - arm))
-            p.lineWidth = w * 0.085
+            p.appendArc(withCenter: c, radius: g.circleRadius * k, startAngle: 0, endAngle: 90, clockwise: true)
+            for (i, stroke) in [g.tail, g.backLowerArm, g.frontHead].enumerated() {
+                for (j, point) in stroke.enumerated() where i > 0 || j > 0 {
+                    if j == 0 { p.move(to: at(point)) } else { p.line(to: at(point)) }
+                }
+            }
+            p.lineWidth = line
             p.lineCapStyle = .round
             p.lineJoinStyle = .round
             NSColor.black.setStroke()
@@ -220,6 +251,29 @@ extension NSImageView {
         CATransaction.commit()
     }
 
+    /// The double-headed ↻'s full turn when a load starts (clockwise) or ends (anticlockwise), on Arc's spring
+    /// (RefreshButton.spinTurns, #1733), about the arrow's circle as pressTurn turns it.
+    func spin(_ direction: RefreshButton.Spin) {
+        guard let layer, window != nil else { return }
+        let flipped = layer.contentsAreFlipped()
+        var c = Self.centre(of: layer)
+        c.y += (flipped ? 1 : -1) * (image?.size.height ?? 0) / 16
+        let sign: CGFloat = (direction == .clockwise) == flipped ? 1 : -1
+        func turned(_ turns: Double) -> CATransform3D {
+            var t = CATransform3DMakeTranslation(c.x, c.y, 0)
+            t = CATransform3DRotate(t, sign * CGFloat(turns) * 2 * .pi, 0, 0, 1)
+            return CATransform3DTranslate(t, -c.x, -c.y, 0)
+        }
+        let steps = 60
+        let d = RefreshButton.spinDuration
+        let anim = CAKeyframeAnimation(keyPath: "transform")
+        anim.values = (0...steps).map { NSValue(caTransform3D: turned(RefreshButton.spinTurns(at: d * Double($0) / Double(steps)) - 1)) }
+        anim.isAdditive = true
+        anim.duration = d
+        anim.calculationMode = .linear
+        layer.add(anim, forKey: "spin")
+    }
+
     /// The layer's centre relative to its anchor: AppKit keeps a view layer's anchor where it likes.
     private static func centre(of layer: CALayer) -> CGPoint {
         CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
@@ -270,7 +324,9 @@ final class SidebarGlyphButton: NSView {
     /// Filled in place of `mark` while ⌥ turns a split pane's ✕ into Arc's separate button (#1539).
     private var separateMark: CAShapeLayer?
     private var tip: ArcTooltipAnchorView?
-    private var hovering = false { didSet { refresh() } }
+    private var hovering = false { didSet { if hovering != oldValue { refresh(hoverChanged: true) } } }
+    /// Header, address and dock controls fade their hover fill. Rows share this button for their accessories.
+    var fadesOnHover = false
     var colors: SidebarColors { didSet { if colors != oldValue { refresh() } } }
 
     /// Header buttons follow the app's active state (nil: the plain sidebar tone).
@@ -346,6 +402,11 @@ final class SidebarGlyphButton: NSView {
         turnsOnPress = animated && symbol == "arrow.clockwise"
     }
 
+    /// The double-headed ↻'s turn at either end of a load (#1733).
+    func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }
+    /// cra://debug?refreshButton=: the drawn glyph's height in points (#1733).
+    var debugGlyphHeight: CGFloat { glyph.image?.size.height ?? 0 }
+
     /// Arc's link → checkmark → link after a click on Copy Link (GitHub #361).
     func playCopyCheck(glyphSize: CGFloat) { glyph.playCopyCheck(glyphSize: glyphSize) }
 
@@ -415,7 +476,7 @@ final class SidebarGlyphButton: NSView {
 
     /// Arc 1.170 draws these glyphs at roughly 26% black while the app is in the background; with
     /// the app active its header glyphs darken to ~59% black, disabled ones stay at ~24%.
-    private func refresh() {
+    private func refresh(hoverChanged: Bool = false) {
         let tint: NSColor
         if colors.isDark {
             // Arc's row ✕ is a touch brighter than its other glyphs (white 0.6 over the hover fill, 1x).
@@ -429,13 +490,33 @@ final class SidebarGlyphButton: NSView {
         plusMark?.strokeColor = (self.tint ?? tint).cgColor
         mark?.strokeColor = (self.tint ?? tint).cgColor
         separateMark?.fillColor = (self.tint ?? tint).cgColor
-        layer?.backgroundColor = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
+        let fill = ((hovering || highlighted) && enabled ? colors.hoverFill : .clear).cgColor
+        if fadesOnHover {
+            let animate = hoverChanged && enabled && window != nil && !isHiddenOrHasHiddenAncestor
+            SidebarHoverFade.fill(fill, on: layer, fade: animate ? .button : nil)
+        } else {
+            layer?.backgroundColor = fill
+        }
     }
+
+    /// How far the glyph sits below the box's centre: Arc's title-row boxes stand 1 pt above the traffic lights, their
+    /// glyphs on them (#1730).
+    var glyphDrop: CGFloat = 0 {
+        didSet {
+            guard glyphDrop != oldValue else { return }
+            glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
+            needsLayout = true
+        }
+    }
+
+    /// The glyph's frame in this button, for the title row's readout (#876 measures glyphs, #1730 boxes).
+    var glyphFrame: NSRect { glyph.frame }
 
     override func layout() {
         super.layout()
+        glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
-        let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: nil)
+        let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)
         let centre = convert(CGPoint(x: mid.x.rounded(), y: mid.y.rounded()), from: nil)
         if let plusMark {
             // Turned about its own centre, so the layer sits on the glyph, not on the button.
@@ -771,18 +852,14 @@ class SidebarRowView: NSView {
 
     /// Arc's selection while a row's name is edited (#944): the row's ink at 20 % over the row, as the URL field's,
     /// not the system's accent colour. The window's field editor is shared, so its colours go back when the edit ends.
-    private var savedRenameSelection: [NSAttributedString.Key: Any]?
+    private let renameTint = FieldEditorTint()
 
     func themeRenameEditor(_ field: NSTextField) {
-        guard let editor = field.currentEditor() as? NSTextView else { return }
-        if savedRenameSelection == nil { savedRenameSelection = editor.selectedTextAttributes }
-        editor.selectedTextAttributes = Self.renameSelection(ink: colors.textPrimary)
-        editor.insertionPointColor = colors.textPrimary
+        renameTint.apply(to: field, selection: Self.renameSelection(ink: colors.textPrimary), caret: colors.textPrimary)
     }
 
     func restoreRenameEditor(_ field: NSTextField) {
-        if let editor = field.currentEditor() as? NSTextView, let saved = savedRenameSelection { editor.selectedTextAttributes = saved }
-        savedRenameSelection = nil
+        renameTint.restore()
     }
 
     /// The selection's colours for a row whose text is `ink`.
@@ -810,6 +887,7 @@ class SidebarRowView: NSView {
     /// Arc starts a nested row's fill after its indent, so the gutter by a folder's tabs stays
     /// empty (GitHub #139). The fill, shadow, drop badge and focus ring all follow it.
     var fillLeading: CGFloat { 0 }
+    var fillCorner: CGFloat { CraMetrics.rowCorner }
     var fillRect: CGRect {
         CGRect(x: fillLeading, y: Self.fillInset, width: max(0, bounds.width - fillLeading), height: max(0, bounds.height - 2 * Self.fillInset))
     }
@@ -825,10 +903,10 @@ class SidebarRowView: NSView {
         // The open row's shadow spills past the row (#831): clipped, it showed only in the 2 pt between the row's edge
         // and its fill, cut flat, and the row read as inset. What the row draws inside rounds its own corners.
         clipsToBounds = false
-        fillLayer.cornerRadius = CraMetrics.rowCorner
+        fillLayer.cornerRadius = fillCorner
         fillLayer.cornerCurve = .continuous
         // Changes show at once, as the view's own layer background did.
-        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(),
+        fillLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "cornerRadius": NSNull(),
                              "shadowOpacity": NSNull(), "shadowPath": NSNull(), "shadowOffset": NSNull(),
                              "shadowColor": NSNull(), "shadowRadius": NSNull()]
         layer?.insertSublayer(fillLayer, at: 0)
@@ -914,7 +992,7 @@ class SidebarRowView: NSView {
             keyRingLayer = nil
             return
         }
-        let r = FocusRingLayer(ink: colors.textPrimary)
+        let r = FocusRingLayer(ink: colors.textPrimary, radius: fillCorner)
         r.frame = fillRect
         r.zPosition = 11
         layer?.addSublayer(r)
@@ -935,7 +1013,7 @@ class SidebarRowView: NSView {
                 fillLayer.cornerRadius = SidebarFolderCards.cornerRadius(level: level)
             } else {
                 fillLayer.borderWidth = 0
-                fillLayer.cornerRadius = CraMetrics.rowCorner
+                fillLayer.cornerRadius = fillCorner
             }
             CATransaction.commit()
             boxed = level != nil
@@ -972,6 +1050,8 @@ class SidebarRowView: NSView {
         let lifted = shadowLayer.shadowOpacity > 0
         return "fill=\(f) lifted=\(lifted ? 1 : 0) panel=\(window is FloatingSidebarPanel ? "floating" : "docked")"
     }
+
+    var debugDrawnFillCorner: CGFloat { fillLayer.cornerRadius }
 
     /// cra://debug?rowShadow (#831): the shadow the row casts now, "opacity=<o> radius=<r> drop=<points below the row,
     /// negative above>", or "none".
@@ -1012,7 +1092,7 @@ class SidebarRowView: NSView {
         selectionGlass = glass
         // The ordinary selection fill sits underneath the glass, with regional hover and text above it.
         fillLayer.zPosition = -1
-        glass.show(in: self, opacity: opacity, dark: colors.isDark)
+        glass.show(in: self, opacity: opacity, dark: colors.isDark, cornerRadius: fillCorner)
         glass.fit(to: fillRect)
     }
 
@@ -1040,7 +1120,7 @@ class SidebarRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         l.frame = fill.bounds
-        let shape = CGPath(roundedRect: l.bounds, cornerWidth: fill.cornerRadius, cornerHeight: fill.cornerRadius, transform: nil)
+        let shape = Path(roundedRect: l.bounds, cornerRadius: fill.cornerRadius, style: .continuous).cgPath
         l.shadowPath = shape
         l.shadowOffset = CGSize(width: 0, height: SidebarRowShadow.layerOffsetHeight(contentsFlipped: isFlipped))
         // Everything around the fill, out as far as the shadow shows, and not the fill itself (even-odd).
@@ -1055,6 +1135,7 @@ class SidebarRowView: NSView {
     override func layout() {
         super.layout()
         fillLayer.frame = fillFrame
+        if !boxed { fillLayer.cornerRadius = fillCorner }
         selectionGlass?.fit(to: fillRect)
         if shadowLayer.shadowOpacity > 0 { placeShadow() }
         if let keyRingLayer {
@@ -1373,13 +1454,15 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
 
     override var pressRow: SidebarRowPress.Row { .tab }
 
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
+
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
         addSubview(favicon)
         addSubview(slash)
         addSubview(titleLabel)
         addSubview(subtitleLabel)
-        regionLayer.cornerRadius = CraMetrics.rowCorner
+        regionLayer.cornerRadius = fillCorner
         regionLayer.cornerCurve = .continuous
         regionLayer.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull(), "hidden": NSNull()]
         layer?.insertSublayer(regionLayer, at: 1)
@@ -1442,7 +1525,7 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
                 let r = CALayer()
                 r.borderWidth = TabSharing.ringWidth
                 r.borderColor = NSColor.systemYellow.cgColor
-                r.cornerRadius = CraMetrics.rowCorner
+                r.cornerRadius = fillCorner
                 r.cornerCurve = .continuous
                 r.actions = ["bounds": NSNull(), "position": NSNull()]
                 r.frame = fillRect
@@ -1987,8 +2070,8 @@ final class TabRowView: SidebarRowView, ArcTooltipTarget, NSTextFieldDelegate {
         }
         var x = CGFloat(lead.iconX)
         favicon.frame = NSRect(x: x, y: (h - CraMetrics.favicon) / 2, width: CraMetrics.favicon, height: CraMetrics.favicon)
-        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: CraMetrics.rowCorner) }
-        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: CraMetrics.rowCorner) }
+        if let glow = agentGlow, !glow.isHidden { glow.place(around: fillRect, radius: fillCorner) }
+        if let tint = agentTint, !tint.isHidden { tint.place(over: fillRect, radius: fillCorner) }
         if m.navigatedAway {
             // Arc: 4 pt, the slash, then the name 5 pt on (2 pt later than without it).
             x += CraMetrics.favicon + 4
@@ -2229,6 +2312,8 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
     private var semibold = false
     private var chevron: GroupChevronView?
 
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
+
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
         super.init(key: key, list: list, colors: colors)
         addSubview(glyph)
@@ -2251,7 +2336,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func apply(_ m: FolderRowModel) {
+    func apply(_ m: FolderRowModel, motion: SidebarRowMotion? = nil) {
         guard m != model else { return }
         // The same folder opening or closing turns its glyph; a row taking another folder doesn't.
         let toggled = model.map { $0.id == m.id && $0.expanded != m.expanded } ?? false
@@ -2265,7 +2350,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
                 pick.image.map { FolderEmblem(image: $0, coloring: pick.coloring, replacesFolder: m.replacesFolder) }
             }
         glyph.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, emblem: emblem,
-                   tint: m.tint, fillColor: m.fill, backColor: m.back, animated: toggled && window != nil)
+                   tint: m.tint, fillColor: m.fill, backColor: m.back, motion: toggled ? motion : nil)
         showIcon(m)
         titleLabel.stringValue = m.title
         let tone = m.color.titleColor(dark: colors.isDark)
@@ -2306,6 +2391,7 @@ final class FolderRowView: SidebarRowView, NSTextFieldDelegate {
 
     override var fillLeading: CGFloat { CGFloat(model?.depth ?? 0) * CraMetrics.indent }
     var iconRect: NSRect { favicon?.frame ?? glyph.frame }
+    var debugTurnAnimation: CAAnimation? { glyph.debugTurnAnimation }
     override func baseFill() -> NSColor { isHovered ? colors.hoverFill : .clear }
     override var previewFolderID: UUID? {
         guard let m = model, !m.expanded, !m.editing, m.tabCount > 0 else { return nil }
@@ -2641,6 +2727,7 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     }()
     private var shownButtons: SidebarClose.SplitButtons?
 
+    override var fillCorner: CGFloat { CraMetrics.tabFillCorner }
     override var pressRow: SidebarRowPress.Row { .split }
 
     override init(key: SpaceListView.RowKey, list: SpaceListView, colors: SidebarColors) {
@@ -4174,7 +4261,7 @@ final class GroupHeaderRowView: SidebarRowView {
         }
         let g = glyph ?? FolderGlyphView(frame: NSRect(x: 0, y: 0, width: CraMetrics.favicon, height: 20))
         g.show(expanded: m.expanded, peeked: m.peeked && header.peekDots, tint: m.tint, fillColor: m.fill, backColor: m.back,
-               animated: animated)
+               motion: animated ? .standard : nil)
         if g.superview !== self { addSubview(g) }
         glyph = g
     }

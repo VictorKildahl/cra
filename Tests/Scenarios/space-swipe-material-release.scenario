@@ -13,14 +13,14 @@ cra://debug?spaceGradient=reduced&backdropState=1&release=1
 expect-log space backdrop source reduced: flat$
 expect-log space backdrop reduced: dim 1\.000 lift
 cra://debug?reduceTransparency=off
-cra://debug?swipe=-22,10
+cra://debug?swipe=-44,10
 expect-log space material settle: 0\.732 to 0\.804$
 wait 1
 cra://debug?currentSpace=imported
 expect-log current space imported: Imported profile=
 cra://debug?spaceGradient=small-back&backdropProgress=-0.02
 expect-log space backdrop small-back: dim 0\.800 lift 0\.284$
-cra://debug?swipe=22,10
+cra://debug?swipe=44,10
 expect-log space material settle: 0\.657 to 0\.585$
 wait 1
 cra://debug?currentSpace=pad

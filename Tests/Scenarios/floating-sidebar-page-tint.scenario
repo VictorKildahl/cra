@@ -1,0 +1,30 @@
+# promise: #1689
+# Arc's floating sidebar is faintly tinted by the page behind it: its ground is a blurred capture of that page under a
+# dark dim. Cra's kept PR #1608's opaque base under that capture for as long as the panel was out, so the panel was flat
+# grey over any page (1E1E1D over a red one, where the capture alone reads 33201E). The base now covers only the reveal,
+# while the capture may not have drawn, and is gone once the panel is out, each time it comes out.
+requires layer-backdrop the base sits under the CABackdropLayer capture; the material path has none
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Grey","emoji":"🌙","theme":{"colors":["#1A1A1A","#1A1A1A"],"intensity":1,"noise":0,"appearance":"dark","accent":"#1A1A1A","solid":true,"key":["#1A1A1A"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-27T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Dusk","emoji":"🌙","theme":{"colors":["#666789","#7F6589"],"intensity":0.8,"noise":0,"appearance":"dark","accent":"#666789","vibrant":true,"key":["#666789","#7F6589"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-27T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-27T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://debug?reduceTransparency=off
+cra://debug?systemAppearance=dark
+cra://open?url=${PAGE}?bg=ff0000
+expect-log GET \S*\?bg=ff0000
+wait 2
+cra://action/toggleSidebar
+wait 1
+cra://debug?floatingSidebar=hold
+wait 2
+cra://debug?floatingSidebarColour=first
+expect-log floating sidebar colour first: \S+ ground=blur 35 active=1$
+cra://debug?floatingSidebarBase=first
+expect-log floating sidebar base first: base=0 settled=1$
+cra://debug?floatingSidebar=0
+wait 1
+cra://debug?floatingSidebar=hold
+wait 2
+cra://debug?floatingSidebarBase=again
+expect-log floating sidebar base again: base=0 settled=1$
+cra://debug?floatingSidebar=0
+wait 1

@@ -39,8 +39,10 @@ final class ExtensionPopupWindow: NSWindow {
     private static var closingClick: TimeInterval?
 
     private weak var bubble: NSWindow?
-    /// The top-right point (screen) the popup hangs from: right edge of its button, under the bar.
+    /// The point (screen) the popup hangs from: its top right under its button, or its top left at the window's corner
+    /// when no button opened it (`edge`, ExtensionPopupCorner, #1703).
     private var anchor = NSPoint.zero
+    private var edge = ExtensionPopupCorner.Edge.topRight
     /// The extension whose popup this is, when Cra knows it (#1654).
     private var extensionID: String?
     /// The profile its action ran in, when Cra ran it: a shared extension has a popup per profile (#1430).
@@ -121,13 +123,15 @@ final class ExtensionPopupWindow: NSWindow {
         }
     }
 
-    /// Wraps Chrome's popup `bubble`; `anchor` is the top-right point (screen) it hangs from
-    /// (its right edge stays there as Chrome resizes the page), moved by the user's last drag.
-    static func present(_ bubble: NSWindow, anchor: NSPoint, extensionID: String? = nil, profile: String? = nil) {
+    /// Wraps Chrome's popup `bubble`; `anchor` is the point (screen) it hangs from, its top right (`edge`; that edge stays
+    /// there as Chrome resizes the page) or its top left at the window's corner, moved by the user's last drag.
+    static func present(_ bubble: NSWindow, anchor: NSPoint, edge: ExtensionPopupCorner.Edge = .topRight, extensionID: String? = nil,
+                        profile: String? = nil) {
         current?.dismiss(closingBubble: false)
         let w = ExtensionPopupWindow(style: style())
         w.bubble = bubble
         w.anchor = anchor
+        w.edge = edge
         w.extensionID = extensionID
         w.profile = profile
         let defaults = UserDefaults.standard
@@ -336,8 +340,9 @@ final class ExtensionPopupWindow: NSWindow {
         let page = pageRectInBubble ?? NSRect(x: inset, y: inset, width: bubble.frame.width - 2 * inset, height: bubble.frame.height - 2 * inset)
         let border = ExtensionPopupFrame.border
         let size = NSSize(width: page.width + 2 * border, height: page.height + border + titleHeight)
-        // Right edge on the anchor whatever width the page reports (Bitwarden grows after it loads).
-        var topLeft = NSPoint(x: anchor.x - size.width + offset.x, y: anchor.y + offset.y)
+        // Right edge on a button's anchor whatever width the page reports (Bitwarden grows after it loads); left edge on
+        // the window's corner.
+        var topLeft = ExtensionPopupCorner.topLeft(anchor: anchor, edge: edge, width: size.width, offset: offset)
         if let screen = (Self.screen(at: anchor) ?? bubble.screen ?? NSScreen.main)?.visibleFrame {
             topLeft.x = min(max(topLeft.x, screen.minX + 4), screen.maxX - size.width - 4)
             topLeft.y = min(max(topLeft.y, screen.minY + size.height + 4), screen.maxY)
@@ -476,7 +481,7 @@ final class ExtensionPopupWindow: NSWindow {
         let moved = NSPoint(x: frame.minX, y: frame.maxY)
         // A click on the title bar that barely moved it is not a new place.
         guard hypot(moved.x - dragStart.x, moved.y - dragStart.y) > 4 else { return }
-        offset = NSPoint(x: moved.x - (anchor.x - frame.width), y: moved.y - anchor.y)
+        offset = ExtensionPopupCorner.offset(dropped: moved, anchor: anchor, edge: edge, width: frame.width)
         Self.savedOffset = offset
     }
 
@@ -563,6 +568,8 @@ final class ExtensionPopupWindow: NSWindow {
     static var shownTip: NSPoint? { current?.popoverTip }
     /// The point (screen) the popup on screen hangs from, nil while none is.
     static var shownAnchor: NSPoint? { current.map { $0.anchor } }
+    /// Which corner of the popup on screen holds its anchor (#1703).
+    static var shownEdge: ExtensionPopupCorner.Edge? { current.map { $0.edge } }
     /// The extension whose popup is on screen, nil while none is or Cra doesn't know whose it is (#1654).
     static var shownExtensionID: String? { current?.bubble != nil ? current?.extensionID : nil }
     /// The profile the popup on screen was run in, nil while none is or Cra didn't run it (its shortcut, openPopup) (#1430).

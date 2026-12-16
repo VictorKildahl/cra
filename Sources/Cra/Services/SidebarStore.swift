@@ -704,11 +704,14 @@ extension SidebarStore {
     /// space's theme in the scheme pages see (View ▸ Appearance, else the Mac's); nil when off or
     /// incognito.
     /// Arc's "Block Cookie Banners": the stylesheet a tab's pages get, nil while it's off.
-    func cookieBannerCSS(item id: UUID) -> String? { settings.blockCookieBanners ? CookieBanners.css : nil }
+    func cookieBannerCSS(item id: UUID) -> String? { cookieBannerCSS }
+    var cookieBannerCSS: String? { settings.blockCookieBanners ? CookieBanners.css : nil }
 
-    func themeDataCSS(item id: UUID, systemDark: Bool) -> String? {
-        guard settings.shareThemeWithWebsites, !isIncognito(item: id),
-              let theme = spaceID(ofItem: id).flatMap({ spaces[$0]?.theme }) else { return nil }
+    func themeDataCSS(item id: UUID, systemDark: Bool) -> String? { themeDataCSS(space: spaceID(ofItem: id), systemDark: systemDark) }
+
+    /// The space's palette for its pages (Arc's "Allow websites to get your theme data"), nil when they get none.
+    func themeDataCSS(space id: UUID?, systemDark: Bool) -> String? {
+        guard settings.shareThemeWithWebsites, !isIncognito(space: id), let theme = id.flatMap({ spaces[$0]?.theme }) else { return nil }
         let dark = settings.websiteAppearance == .dark || (settings.websiteAppearance == .automatic && systemDark)
         return ":root { " + ArcThemeData.declarations(palette: ArcThemeData.palette(theme: theme, dark: dark), gradient: theme.colors) + " }"
     }
@@ -967,6 +970,9 @@ extension SidebarStore {
             // `container`: a page that comes with its live browser (a Peek's) stays in the container it loaded in.
             if !leavesIncognito {
                 t.containerID = TabContainerRule.inherited(from: container ?? referrer.flatMap { items[$0]?.tab?.containerID }, in: tabContainers)
+                // A starter in use has a folder now, as Move to Container keeps it: a tab opened straight into one
+                // (an `ext+container:` link, #1716, or Clear Data…) lists its folder with the others.
+                if t.containerID != nil { tabContainersChanged = true }
             }
             // A background tab joins ⌃Tab's recent tabs when opened, as in Arc.
             if !select { t.timeLastActiveAt = clock.now }
@@ -1368,8 +1374,13 @@ extension SidebarStore {
         touch()
     }
 
-    func appendArchived(_ entry: ArchivedItem) {
-        archive.append(entry)
+    func appendArchived(_ entry: ArchivedItem) { appendArchived(contentsOf: [entry]) }
+
+    /// An import's archive goes in at once and is sorted once: sorted after each entry, an import of 10,000 of Arc's held
+    /// the main thread for over 30 s in the store harness (#1726). With none, the archive (and archive.json) stays as it was.
+    func appendArchived(contentsOf entries: [ArchivedItem]) {
+        guard !entries.isEmpty else { return }
+        archive.append(contentsOf: entries)
         archive.sort { $0.archivedAt > $1.archivedAt }
     }
 
@@ -1878,14 +1889,14 @@ extension SidebarStore {
     /// window as it is: the split shows when the user next picks it.
     @discardableResult
     func addEmptyPane(nextTo tabID: UUID, placement: NewPanePlacement = .afterAnchor, url: String = "", title: String = "",
-                      window: UUID? = nil, select: Bool = true) -> SidebarItem? {
+                      window: UUID? = nil, select: Bool = true, container: UUID? = nil) -> SidebarItem? {
         guard let anchor = items[tabID], anchor.isTab else { return nil }
         let split: SidebarItem
         if let s = splitContaining(tabID) { split = s } else if let s = createSplit(with: [tabID]) { split = s } else { return nil }
         guard let anchorPane = paneID(for: tabID, in: items[split.id] ?? split),
               let idx = items[split.id]?.children.firstIndex(of: anchorPane) else { return nil }
         var tab = SidebarItem.tab(url, title: title, parent: split.id)
-        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; return t }())
+        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; t.containerID = container; return t }())
         items[tab.id] = tab
         var sp = items[split.id]!
         sp.children.insert(tab.id, at: placement.index(anchor: idx, count: sp.children.count))
@@ -1899,11 +1910,15 @@ extension SidebarStore {
     /// Arc (`NewPanePlacement.openLink`, #1112); an agent's tab beside a tab passes `.afterAnchor`.
     /// Nil when the split already has its most panes, Arc's four or Cra's eight (`splitPaneLimit`; the
     /// window says "Cannot Add New Pane").
+    /// The pane is in the clicked tab's container, as a ⌘-clicked link's tab is (#1751, #1752): with none, an ⌥-click's
+    /// page loaded in the space's profile, and a middle click's, which keeps its opener's folder, sat on a row showing none.
+    /// An agent's page beside a tab (MCP tab_open's splitWith, `byPage` false) is no link of the tab's: it has none.
     @discardableResult
     func openLinkInSplit(_ url: String, from tabID: UUID, window: UUID? = nil, select: Bool = true,
-                         placement: NewPanePlacement = .openLink) -> SidebarItem? {
+                         placement: NewPanePlacement = .openLink, byPage: Bool = true) -> SidebarItem? {
         guard items[tabID]?.isTab == true, paneTabIDs(for: tabID).count < splitPaneLimit else { return nil }
-        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select)
+        let container = byPage ? TabContainerRule.inherited(from: items[tabID]?.tab?.containerID, in: tabContainers) : nil
+        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select, container: container)
     }
 
     /// Add an existing tab as a pane of a split (Arc: onDropSidebarItem). A
@@ -2869,12 +2884,21 @@ extension SidebarStore {
     }
 
     /// Arc's spacesWithCollapsedPinnedSections: clicking the space name hides its pinned tabs.
+    /// Collapsed under the space's header, and the header showing (SpaceHeaderVisibility.pinnedCollapsed, #1715).
     func isPinnedCollapsed(_ spaceID: UUID) -> Bool {
         items.observe(spaceID)
-        return _prefs.collapsedPinnedSpaces.contains(spaceID)
+        return SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count)
+            .pinnedCollapsed(stored: _prefs.collapsedPinnedSpaces.contains(spaceID), standalone: isStandalone(space: spaceID))
+    }
+
+    /// Whether Collapse Pinned Tabs can act on the space: not while its header is hidden (#1715).
+    func canCollapsePinned(_ spaceID: UUID) -> Bool {
+        SpaceHeaderVisibility(settings, spaceCount: spaceOrder.count).canCollapsePinned(standalone: isStandalone(space: spaceID))
     }
 
     func togglePinnedCollapsed(_ spaceID: UUID) {
+        // With the header hidden the pinned tabs show whatever is stored: a collapse now would only wait, unseen (#1715).
+        guard canCollapsePinned(spaceID) else { return }
         for w in droppedOpen.keys { droppedOpen[w]?[spaceID] = nil }
         guard prefs.collapsedPinnedSpaces.remove(spaceID) == nil else { return }
         prefs.collapsedPinnedSpaces.insert(spaceID)
@@ -3970,6 +3994,13 @@ extension SidebarStore {
         return spaces[id] ?? space
     }
 
+    /// The picture behind the space's home page (#1684); nil for none. Only that field: a theme being previewed stays a preview.
+    func setHomeBackground(_ background: HomeBackground?, forSpace id: UUID) {
+        guard spaces[id] != nil, spaces[id]?.homeBackground != background else { return }
+        spaces[id]?.homeBackground = background
+        touch()
+    }
+
     func updateSpace(_ space: Space) {
         guard let previous = spaces[space.id] else { return }
         defer {
@@ -4327,10 +4358,22 @@ extension SidebarStore {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty, !window().isIncognito else { return }
         ranking.queriesToSelected[q] = url
-        if ranking.queriesToSelected.count > 500 {
+        if ranking.queriesToSelected.count > ImportedCommandBarPicks.cap {
             if let k = ranking.queriesToSelected.keys.first { ranking.queriesToSelected[k] = nil }
         }
         rankingFile.save(ranking)
+    }
+
+    /// Picks an Arc import brought (ImportedCommandBarPicks, #1726), where Cra's own leave room, saved as the bar's own
+    /// are. How many came: none when Cra had a pick for every text already, and then nothing is saved.
+    func adoptCommandBarPicks(_ picks: [ImportedCommandBarPicks.Pick]) -> Int {
+        guard !picks.isEmpty else { return 0 }
+        let merged = ImportedCommandBarPicks.merging(picks, into: ranking)
+        guard merged != ranking else { return 0 }
+        let added = merged.queriesToSelected.count - ranking.queriesToSelected.count
+        ranking = merged
+        rankingFile.save(ranking)
+        return added
     }
 
     /// Chrome's Delete browsing data deleted history: the command bar forgets it too, and the

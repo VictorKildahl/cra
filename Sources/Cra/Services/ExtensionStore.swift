@@ -25,7 +25,13 @@ final class ExtensionStore {
     private(set) var shares = ExtensionStore.loadShared()
 
     /// Shared extensions asked of the store in a profile this session ("<profile>/<id>"), each once.
-    @ObservationIgnored private var sharedAsked: Set<String> = []
+    @ObservationIgnored var sharedAsked: Set<String> = []
+
+    /// What Cra installed in each tab container's folder because its profile has it (container-extensions.json).
+    @ObservationIgnored var containerRecord = ExtensionStore.loadContainerRecord()
+
+    /// Set while a container folder is brought in line, so the settings change it makes doesn't start another.
+    @ObservationIgnored var reconcilingContainers = false
 
     private(set) var entries: [Entry] = []
 
@@ -142,7 +148,7 @@ extension ExtensionStore {
         let names = ((try? fm.contentsOfDirectory(atPath: directory.path)) ?? []).sorted()
             .filter { fm.fileExists(atPath: directory.appendingPathComponent($0).appendingPathComponent("manifest.json").path) }
         return (names.map { loadFolder(directory.appendingPathComponent($0, isDirectory: true)).path },
-                loadProfiles().commandLineValue(forFolders: names))
+                loadProfiles().commandLineValue(forFolders: names, containers: containerFoldersForLoadList()))
     }
 
     /// The folder Chromium loads for Extensions/<name>: an extension an app ships is a link to its folder in the app
@@ -464,12 +470,16 @@ extension ExtensionStore {
     }
 
     /// Chrome keeps each profile's shared extensions installed, and chrome://extensions says Cra manages them.
+    /// A tab container's folder keeps the profiles' Web Store extensions too, and they use a profile's data there
+    /// (ContainerExtensions).
     func pushManagedExtensions() {
         guard Self.canShare else { return }
-        CraCEFRuntime.setManagedExtensionIDs(shares.managedIDs(allProfiles: Self.profileFolders))
+        let folders = Self.profileFolders
+        CraCEFRuntime.setManagedExtensionIDs(ContainerExtensions.managedIDs(base: shares.managedIDs(allProfiles: folders),
+                                                                            wanted: containerWanted.has, folders: folders))
         // Shares that use one profile's data (discussion #595's follow-up): the engine routes their chrome.storage.
         if Self.canShareData {
-            CraCEFRuntime.setSharedExtensionStorage(shares.storageHomes(allProfiles: Self.profileFolders)
+            CraCEFRuntime.setSharedExtensionStorage(containerStorageHomes(folders: folders)
                 .mapValues { ["home": $0.home, "profiles": $0.profiles] as [String: Any] })
         }
     }
@@ -481,7 +491,7 @@ extension ExtensionStore {
     }
 
     /// The extensions a profile's extensions.settings holds, of any install location.
-    nonisolated private static func installedIDs(_ settings: [String: Any]) -> Set<String> {
+    nonisolated static func installedIDs(_ settings: [String: Any]) -> Set<String> {
         Set(settings.compactMap { id, value in (value as? [String: Any])?["location"] != nil ? id : nil })
     }
 
@@ -522,7 +532,7 @@ extension ExtensionStore {
     }
 
     @discardableResult
-    private func uninstallShared(_ id: String, profile: String, using browser: CraBrowser?) -> Bool {
+    func uninstallShared(_ id: String, profile: String, using browser: CraBrowser?) -> Bool {
         // The policy has let go of it there already (saveShared): Chrome would refuse otherwise.
         pushManagedExtensions()
         var removed = false
@@ -535,7 +545,7 @@ extension ExtensionStore {
         return removed
     }
 
-    private func installShared(_ id: String, profile: String, using browser: CraBrowser?) {
+    func installShared(_ id: String, profile: String, using browser: CraBrowser?) {
         // The manifest of an install another profile has: the store's version may not ask for more than it.
         guard let folder = entries.first(where: { $0.extensionID == id })?.url,
               let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
@@ -784,6 +794,8 @@ extension ExtensionStore {
         pinned.removeAll { id in !entries.contains { $0.extensionID == id } }
         noteProxyControllers(settings: settings)
         settleShared(live: live)
+        // A change in a profile's extensions reaches the containers' folders that are open.
+        reconcileLoadedContainers()
     }
 
     private func noteProxyControllers(settings: [String: [String: Any]]) {
@@ -831,7 +843,7 @@ extension ExtensionStore {
 
     /// A loaded profile's extensions.settings from Chromium's memory; nil before it loads or
     /// once it has shut down.
-    private static func liveExtensionSettings(inProfile name: String) -> [String: Any]? {
+    static func liveExtensionSettings(inProfile name: String) -> [String: Any]? {
         let dir = AppPaths.chromiumCache.appendingPathComponent(name, isDirectory: true)
         guard let json = CraCEFRuntime.extensionSettings(forProfile: name == "Default" ? nil : dir.path) else { return nil }
         return try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]

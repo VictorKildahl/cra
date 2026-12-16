@@ -1,0 +1,26 @@
+# promise: #1731
+# The Developer Mode bar's address is Arc's (giladgd, #942 follow-up, pixel-aligned captures): a 14 pt glyph (Cra drew
+# 11 pt), the URL in 11 pt monospaced (Cra 12 pt), no tooltip repeating the URL, and the glyph, a button that opens the
+# Site Control Center, lights up under the pointer in a 28 pt box (Cra's fill took the URL's hover, which is clear on
+# this bar, so it never showed). Over http a site off this Mac gets Arc's red crossed-out lock; this Mac's own addresses
+# keep the "i". ${WATCHED} is the fixture server under a public-looking name.
+budget rss=900 stalls50=20   # turning developer mode on stalls (a reload)
+arg --host-resolver-rules=MAP watch.example 127.0.0.1
+cra://debug?windowSize=1280x800
+cra://open?url=${WATCHED}/page.html?n=offmac
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?developerBar=offmac
+expect-log developer bar offmac: glyph=lock.slash.fill pt=18 red=1 hover=site fill=0.08 box=28x28 font=11 tip=""$
+cra://action/toggleDeveloperMode
+wait 2
+cra://open?url=${PAGE}?n=onmac
+wait 3
+cra://action/toggleDeveloperMode
+wait 2
+cra://debug?developerBar=onmac
+expect-log developer bar onmac: glyph=info pt=16 red=0 hover=site fill=0.08 box=28x28 font=11 tip=""$
+cra://action/toggleDeveloperMode
+wait 2
+reject-log fault:

@@ -701,13 +701,7 @@ final class MCPInput {
           const disabled = n => {
             return n.matches(':disabled') || n.closest('[inert],button:disabled,[aria-disabled="true"]');
           };
-          const visible = n => {
-            for (let a = n; a; a = a.parentElement || (a.getRootNode() instanceof ShadowRoot ? a.getRootNode().host : null)) {
-              const style = getComputedStyle(a);
-              if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
-            }
-            return true;
-          };
+          \(MCPTargetVisibility.script)
           const hitPoint = n => {
             const rects = Array.from(n.getClientRects()).map(r => ({left:Math.max(0,r.left),top:Math.max(0,r.top),right:Math.min(innerWidth,r.right),bottom:Math.min(innerHeight,r.bottom)}));
             const r = rects.filter(r => r.right > r.left && r.bottom > r.top).sort((a,b) => (b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top))[0];

@@ -1,0 +1,40 @@
+# promise: #1716
+# ext+container: links (#1716): another app, a script or `Cra 'ext+container:…'` asks for a page in a named tab container,
+# in the Firefox extension's format ("Open external links in a container"). Cra asks first, as that extension asks about a
+# link it can't check; on Open the page loads in a new tab in that container, made first when there is none by that name,
+# in the colour the link asks for. name=work finds the starters' Work. Cancel opens nothing and makes no container; a
+# page that isn't http or https is refused.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+# A container nobody has yet, its page last and unescaped as in the extension's README; icon is ignored.
+cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dwork-admin%26color%3Dpurple%26icon%3Dfingerprint%26url%3D${PAGE}%3Fn%3Dadmin
+expect-log container link from another app offers 127\.0\.0\.1 in new container$
+cra://debug?answerDialog=Open
+expect-log container link: opened 127\.0\.0\.1 in work-admin \(purple\), 5 containers$
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?rowContainer=admin&row=n=admin
+expect-log row container admin: work-admin bar=#AF51F5 folder=container work-admin$
+# Its cookies are its own: none from the space's profile, and what it sets stays in work-admin.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'admin cookie: ['+document.cookie+']'"}
+expect-log admin cookie: \[\]
+# A name Cra has in another case: Cra's Work, no new container. The page escaped, as tools send it.
+cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dwork%26url%3D${PAGE}%253Fn%253Dwork
+expect-log container link from another app offers 127\.0\.0\.1 in existing container$
+cra://debug?answerDialog=Open
+expect-log container link: opened 127\.0\.0\.1 in Work \(orange\), 5 containers$
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?rowContainer=work&row=n=work
+expect-log row container work: Work bar=#FF9F00 folder=container Work$
+# Cancel: no tab, no container.
+cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dnever%26url%3D${PAGE}%3Fn%3Dnever
+expect-log container link from another app offers 127\.0\.0\.1 in new container$
+cra://debug?answerDialog=Cancel
+expect-log container link: cancelled, 5 containers$
+# Only http and https pages: a javascript: one is refused, and says so.
+cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dwork%26url%3Djavascript%253Aalert(1)
+expect-log container link from another app refused: no name, or not an http or https page$
+cra://debug?answerDialog=OK
+reject-log fault:
+reject-log opened 127\.0\.0\.1 in never

@@ -296,7 +296,9 @@ final class NowPlayingTrayView: NSView {
         let shown = withObservationTracking { () -> [(NowPlaying.Entry, NowPlayingCardModel)] in
             // Agent cards join the stack (Discussion #1123): a tab an agent works in, while its page isn't on screen.
             let onScreen = ui.nowPlaying.onScreen
-            let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen, enabled: MCPServer.shared.agentCard)
+            let stack = MCPAgentPresence.cardStack(media: [], agents: ui.agentCards, onScreen: onScreen,
+                                                 enabled: MCPServer.shared.agentCard,
+                                                 alwaysShow: MCPServer.shared.waitingHandoffTabs)
             agents = stack.compactMap { item in
                 guard case .agent(let tab) = item else { return nil }
                 return ui.agentCards.first { $0.tab == tab }
@@ -370,10 +372,19 @@ final class NowPlayingTrayView: NSView {
     private func makeAgentCard(_ key: UUID, tab: UUID) -> AgentCardView {
         let card = AgentCardView(tab: tab, colors: colors, windowless: MCPServer.shared.isWindowless(tab)) { [weak self] card in
             guard let self else { return }
-            switch MCPAgentPresence.cardClick(windowless: MCPServer.shared.isWindowless(tab)) {
+            switch MCPAgentPresence.cardClick(windowless: MCPServer.shared.isWindowless(tab),
+                                              waitingHandoff: MCPServer.shared.isWaitingHandoff(tab)) {
             case .openPage:
                 CraLog.note("agent card: opens its page")
                 self.store.selectTab(tab, window: self.ui.windowID)
+            case .openHandoffWindow:
+                let menu = self.handoffCardMenu(card)
+                CraLog.note("agent card menu: " + menu.items.filter { !$0.isSeparatorItem }.map {
+                    $0.isEnabled && $0.action != nil ? $0.title : "'\($0.title)'"
+                }.joined(separator: " | "))
+                if self.debugClicking { return }
+                let top = card.isFlipped ? -4 - menu.size.height : card.bounds.maxY + 4 + menu.size.height
+                menu.popUp(positioning: nil, at: NSPoint(x: 0, y: top), in: card)
             case .offerTakeOver:
                 let menu = self.takeOverMenu(card)
                 CraLog.note("agent card menu: " + menu.items.filter { !$0.isSeparatorItem }.map {
@@ -447,6 +458,26 @@ final class NowPlayingTrayView: NSView {
     }
 
     /// The menu a windowless page's card offers: the agent's words (the card may cut them), then Take Over, as on its pill.
+    private func handoffCardMenu(_ card: AgentCardView) -> NSMenu {
+        let menu = NSMenu()
+        let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
+        words.isEnabled = false
+        menu.addItem(words)
+        menu.addItem(.separator())
+        let openItem = NSMenuItem(title: "Open Handoff Window", action: #selector(AgentCardHandoffOpen.openHandoff(_:)), keyEquivalent: "")
+        let openTarget = AgentCardHandoffOpen(tab: card.tab)
+        openItem.target = openTarget
+        openItem.representedObject = openTarget
+        menu.addItem(openItem)
+        let take = NSMenuItem(title: AgentPill.takeOverTitle, action: #selector(AgentCardTakeOver.takeOver(_:)), keyEquivalent: ".")
+        take.keyEquivalentModifierMask = .command
+        let target = AgentCardTakeOver(tab: card.tab)
+        take.target = target
+        take.representedObject = target
+        menu.addItem(take)
+        return menu
+    }
+
     private func takeOverMenu(_ card: AgentCardView) -> NSMenu {
         let menu = NSMenu()
         let words = NSMenuItem(title: card.text, action: nil, keyEquivalent: "")
@@ -942,6 +973,13 @@ final class NowPlayingGhostRow: NSView {
             addSubview(iv)
         }
     }
+}
+
+@MainActor
+final class AgentCardHandoffOpen: NSObject {
+    let tab: UUID
+    init(tab: UUID) { self.tab = tab }
+    @objc func openHandoff(_ sender: Any?) { MCPServer.shared.openHandoffWindow(tab: tab) }
 }
 
 /// Take Over in a windowless page's card menu (Discussion #1123).

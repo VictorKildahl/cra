@@ -1,0 +1,58 @@
+# promise: #1751 #1752
+# A container's tab keeps its container for the links it opens beside it and over it, as Cra 1.0's notes promise
+# (#1535): an ⌥-click's split pane, a middle click's pane in that split, and an ⌥⌘-click's Little Window. The ⌥-click
+# pane and the Little Window loaded in the space's profile, signed in to another account (#1751); the middle click's
+# pane kept Work's cookies on a row that showed no container (#1752). Toni Biočić's tests on Cra 1.0 (Discussion
+# #1749). The clicks go through the app's event queue with their keys, as in link-option-click-split,
+# split-middle-click-pane and option-command-click-little-window.
+budget rss=1200 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "splitMiddleClickAddsPane": true, "littleWindowOnOptionCommandClick": true}
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=box
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?rowContainer=moved&row=n=box&move=Work
+wait 3
+cra://debug?rowContainer=box&row=n=box
+expect-log row container box: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+cra://debug?deactivate=behind
+expect-log deactivated behind: active=0
+
+# ⌥-click: a split pane beside the tab, in Work, with Work's sign-in.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=opt',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed opt'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed opt"
+cra://debug?clickAt=760,400&mods=524288
+expect-log n=opt HTTP
+wait 2
+cra://debug?split=option
+expect-log split option: panes=\S+n=box \| \S+n=opt selected=\S+n=opt
+cra://debug?rowContainer=opt&row=n=opt
+expect-log row container opt: Work bar=split folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'opt cookie: ['+document.cookie+']'"}
+expect-log opt cookie: \[who=work\]
+
+# A middle click in that pane: a third pane, in Work, and its row says so.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=mid',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed mid'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed mid"
+cra://debug?clickAt=1100,400&button=middle
+expect-log n=mid HTTP
+wait 2
+cra://debug?split=middle
+expect-log split middle: panes=\S+n=box \| \S+n=opt \| \S+n=mid selected=\S+n=mid
+cra://debug?rowContainer=mid&row=n=mid
+expect-log row container mid: Work bar=split folder=container Work$
+
+# ⌥⌘-click in that pane: a Little Window, in Work.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=little',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed little'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed little"
+cra://debug?clickAt=1100,400&mods=1572864
+expect-log n=little HTTP
+wait 2
+cra://debug?littleContainer=little
+expect-log little container little: Work folder=container Work$
+reject-log fault:

@@ -18,6 +18,7 @@ enum FloatingSidebarTests {
         groundFollowsTheWindow()
         groundKeepsItsBlurWhileTheGroupResolves()
         groundIsOpaqueUnderItsCapture()
+        groundBaseLeavesOnceOut()
         opaqueCoverSurvivesPaletteChanges()
         nativeLightMaterialSurvivesSpaceSwipe()
         equivalentLightMaterialsDoNotNeedACover()
@@ -26,6 +27,7 @@ enum FloatingSidebarTests {
         mixedGroundFinishesAndCancels()
         hiddenSidebarForgetsTheSwipe()
         tintHandoffAndColourProbe()
+        fullScreenTitleBarBacking()
         ReduceTransparency.shared.force(nil)
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -1280,6 +1282,34 @@ enum FloatingSidebarTests {
         expect(ground.layer?.backgroundColor == nil, "a hidden ground has no base")
     }
 
+    /// GitHub #1689: Arc's floating sidebar is faintly tinted by the page behind it. Kept under the live capture once
+    /// the panel was out, #1608's base hid the capture, and Cra's panel was flat grey over any page. The base goes once
+    /// the panel is out, stays gone when the ground is drawn again (a theme change), and comes back at the next reveal.
+    // promise: #1689
+    @MainActor
+    static func groundBaseLeavesOnceOut() {
+        let ground = FloatingSidebarGround(frame: NSRect(x: 0, y: 0, width: 300, height: 800))
+        guard let live = SidebarBackdrop.floatingGround(solid: true, glass: false, active: true, reduceTransparency: false,
+                                                        lightMaterial: false, darkGradient: false, oneColour: true,
+                                                        macOSDark: true), live.source == .blur else {
+            expect(false, "an active macOS Dark ground draws the blur")
+            return
+        }
+        ground.holdBase()
+        ground.draw(live)
+        expect(ground.baseReadout == 1, "the base is under the capture while the panel comes out")
+        ground.settleBase(fade: 0)
+        expect(ground.baseReadout == 0 && ground.baseSettled, "the base is gone once the panel is out (\(ground.baseReadout))")
+        var darker = live
+        darker.dim = min(1, live.dim + 0.1)
+        ground.draw(darker)
+        expect(ground.baseReadout == 0, "drawn again while out, the ground keeps the capture uncovered")
+        ground.holdBase()
+        expect(ground.baseReadout == 1, "the next reveal puts the base back")
+        ground.draw(nil)
+        expect(ground.baseReadout == 0, "a hidden ground has no base")
+    }
+
     /// GitHub #1491: a click in the floating sidebar of a window in the background brings that window into use, as
     /// in Arc; the panel doesn't activate the app, and clicks there left it unfocused. Right-clicks too (a context
     /// menu), not the traffic lights, not once Cra is in use.
@@ -1702,6 +1732,53 @@ extension FloatingSidebarTests {
         let shown = WindowColourProbe.shownPixel(middleOf: probe)
         expect(shown == nil || shown?.count == 6, "the screen's pixel there is RRGGBB (got \(shown ?? "nil"))")
         probe.orderOut(nil)
+    }
+
+    // promise: #1651
+    @MainActor
+    private static func fullScreenTitleBarBacking() {
+        // #1651 on macOS 27: Cra's own opaque backing in the bar behind the lights, right on macOS's fill (the bar's
+        // bottom view), in the fill's colour for the bar's appearance; gone again when the bar is clear.
+        let titled = NSWindow(contentRect: NSRect(x: -6000, y: -6000, width: 400, height: 200),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        titled.isReleasedWhenClosed = false
+        titled.appearance = NSAppearance(named: .darkAqua)
+        expect(FullScreenTitleBarBacking.readout(titled) == "none", "no backing before it's asked for")
+        FullScreenTitleBarBacking.update(titled, backed: true)
+        let backing = FullScreenTitleBarBacking.backing(in: titled)
+        let bar = titled.standardWindowButton(.closeButton)?.superview
+        expect(FullScreenTitleBarBacking.readout(titled) == "opaque", "the backing is opaque, fills the bar, on macOS's fill")
+        if let backing, let bar, let index = bar.subviews.firstIndex(of: backing) {
+            let fill = bar.subviews.first { !($0 === backing) }
+            expect(fill.map { !($0 is NSControl) } ?? true, "macOS's fill is the bar's bottom view, not a control")
+            expect(index == (fill.flatMap { bar.subviews.firstIndex(of: $0) }.map { $0 + 1 } ?? 0), "right on macOS's fill")
+            expect(bar.subviews[(index + 1)...].contains { $0 === titled.standardWindowButton(.closeButton) },
+                   "the lights stay over the backing")
+            expect(backing.hitTest(NSPoint(x: 5, y: 5)) == nil, "a click on the bar goes past the backing")
+            expect(backing.mouseDownCanMoveWindow, "the bar still drags the window")
+            expect(backing.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }
+                    .map { $0.redComponent < 0.3 && $0.alphaComponent == 1 } == true, "dark bar: macOS's dark fill, opaque")
+            titled.appearance = NSAppearance(named: .aqua)
+            expect(backing.layer?.backgroundColor.flatMap { NSColor(cgColor: $0)?.usingColorSpace(.sRGB) }
+                    .map { $0.redComponent > 0.9 && $0.alphaComponent == 1 } == true, "light bar: the colour follows the appearance")
+        } else {
+            expect(false, "the backing is in the bar's view, with the lights")
+        }
+        FullScreenTitleBarBacking.update(titled, backed: true)
+        expect(FullScreenTitleBarBacking.backing(in: titled) === backing, "asked again: the same backing, not a second one")
+        expect(bar?.subviews.filter { $0.identifier == FullScreenTitleBarBacking.identifier }.count == 1, "one backing")
+        if let backing, let bar, let fill = bar.subviews.first(where: { !($0 === backing) }) {
+            // Something of macOS's moved over it (the bar rebuilt): it goes back onto the fill.
+            bar.addSubview(backing, positioned: .above, relativeTo: bar.subviews.last)
+            expect(FullScreenTitleBarBacking.readout(titled) == "clear", "a backing off the fill reads so")
+            FullScreenTitleBarBacking.update(titled, backed: true)
+            expect(bar.subviews.firstIndex(where: { $0 === FullScreenTitleBarBacking.backing(in: titled) })
+                   == bar.subviews.firstIndex(of: fill).map { $0 + 1 }, "put back right on macOS's fill")
+        }
+        FullScreenTitleBarBacking.update(titled, backed: false)
+        expect(FullScreenTitleBarBacking.readout(titled) == "none", "a clear bar has no backing")
+        titled.close()
     }
 }
 

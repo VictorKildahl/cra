@@ -41,7 +41,7 @@
 	<key>OSAScriptingDefinition</key>
 	<string>Cra.sdef</string>
 	<key>NSPrincipalClass</key>
-	<string>CraApplication</string>
+	<string>CraBrowserApplication</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
@@ -99,6 +99,16 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>cra</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>Tab container link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ext+container</string>
 			</array>
 		</dict>
 		<dict>

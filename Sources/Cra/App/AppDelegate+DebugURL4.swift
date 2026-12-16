@@ -188,6 +188,13 @@ extension AppDelegate {
             CraLog.note("folder icon set \(pick): \(item?.folderIconPick?.pickerID ?? "none") replaces=\(item?.folderIconReplaces == true ? 1 : 0)")
             return true
         }
+        // folderMotion=<folder UUID>&row=<row UUID> toggles the folder and reads the two animations just queued.
+        if let folder = dict["folderMotion"].flatMap(UUID.init(uuidString:)),
+           let row = dict["row"].flatMap(UUID.init(uuidString:)) {
+            let motion = SpaceListView.debugFolderMotion(folder, rowID: row, ui: main.sidebarUI)
+            CraLog.note("folder motion \(dict["label"] ?? folder.uuidString): \(motion ?? "none")")
+            return true
+        }
         // folderGlyphs=<label>: "folder glyphs <label>: Food=replaced:emoji:🍕, Code=inside:folder:code, Notes=folder, …",
         // each folder header with a view in the shown list and its glyph as drawn (FolderRowView.debugGlyph).
         if let label = dict["folderGlyphs"] {
@@ -248,6 +255,15 @@ extension AppDelegate {
         if let label = dict["commandBarKeys"] {
             // level=<n>: the panel's window level, floating (3) while Cra is in front, normal (0) while it waits for Cra.
             CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0) level=\(main.commandPanel.level.rawValue)")
+            return true
+        }
+        // commandBarLook=<label>: whether the front window's bar is open and draws dark, and its tint over the material
+        // ("#RRGGBB at <alpha>"): an Incognito window's bar is dark whatever View ▸ Appearance says (#1702).
+        if let label = dict["commandBarLook"] {
+            let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees.
+            let pixel = WindowColourProbe.ownPixel(main.commandPanel) ?? "-"
+            CraLog.note("command bar look \(label): open=\(main.commandBar.isOpen ? 1 : 0) dark=\(dark ? 1 : 0) panel=\(main.commandHost.debugPanel) pixel=\(pixel)")
             return true
         }
         // Insert through the live AppKit editor and read it before a queued view update can hide a gap.
@@ -540,6 +556,17 @@ extension AppDelegate {
         if let v = dict["shadowMacOS"].flatMap(Int.init) {
             DrawnWindowShadow.macOSMajorOverride = v > 0 ? v : nil
             main.refreshShadow()
+            return true
+        }
+        // windowOutline=<label>: "window outline <label>: hugs=true|false left=… right=… top=… bottom=…", how far Mission
+        // Control's outline reaches past the front window for the windows attached to it (WindowOutline, #1693).
+        if let label = dict["windowOutline"], let w = main.window {
+            func attached(to w: NSWindow) -> [NSWindow] {
+                (w.childWindows ?? []).filter(\.isVisible).flatMap { [$0] + attached(to: $0) }
+            }
+            let o = WindowOutline(window: w.frame, attached: attached(to: w).map(\.frame))
+            CraLog.note("window outline \(label): hugs=\(o.hugs)"
+                        + String(format: " left=%.0f right=%.0f top=%.0f bottom=%.0f", o.left, o.right, o.top, o.bottom))
             return true
         }
         // drawnShadowFits=<label>: "drawn shadow fits <label>: true|false shadow=… window=…", whether the drawn shadow's

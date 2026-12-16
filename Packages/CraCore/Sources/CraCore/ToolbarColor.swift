@@ -55,10 +55,34 @@ public enum ToolbarSample {
     /// websites read black and kept a black bar until a reload. A reading of exactly the canvas is taken again
     /// while the page's own background (root/body, reported by the engine; nil or "" before it has one) says it
     /// isn't the canvas colour; a page whose background is that colour keeps the reading at once.
-    public static func readsOnlyTheCanvas(reading: String, canvas: String, background: String?) -> Bool {
-        guard reading.caseInsensitiveCompare(canvas) == .orderedSame else { return false }
+    ///
+    /// `painted`: the capture held something besides the canvas (`onlyCanvas` false), so the page's first frame had come
+    /// and its reading is the page's own at once (#1704: a white header over a #EAD3BE body on a light Mac waited a
+    /// second of readings for its bar).
+    public static func readsOnlyTheCanvas(reading: String, canvas: String, background: String?, painted: Bool = false) -> Bool {
+        guard !painted, reading.caseInsensitiveCompare(canvas) == .orderedSame else { return false }
         guard let background, !background.isEmpty else { return true }
         return background.caseInsensitiveCompare(canvas) != .orderedSame
+    }
+
+    /// Whether a capture (8-bit sRGB pixels, a scaled-down copy of the whole viewport) holds nothing but `canvas`
+    /// ("#RRGGBB"), as a page's view does before its first frame (#1704). Nothing captured, or no canvas known, isn't.
+    public static func onlyCanvas(rgba: [UInt8], canvas: String) -> Bool {
+        guard rgba.count >= 4, canvas.count == 7, canvas.first == "#", let v = UInt32(canvas.dropFirst(), radix: 16) else { return false }
+        let r = UInt8(v >> 16 & 0xFF), g = UInt8(v >> 8 & 0xFF), b = UInt8(v & 0xFF)
+        var i = 0
+        while i + 3 < rgba.count {
+            if rgba[i] != r || rgba[i + 1] != g || rgba[i + 2] != b { return false }
+            i += 4
+        }
+        return true
+    }
+
+    /// Whether a reading that has just come back is still the page's (#1704): no other document has started since it
+    /// began (`navigationStarts`, which a page's own address change through history.replaceState or pushState doesn't
+    /// count) and nothing is loading. Wikipedia's redirect fix-up threw a reading away and started it over.
+    public static func readingHolds(navigationStartsWhenRead: Int, navigationStartsNow: Int, loading: Bool) -> Bool {
+        navigationStartsWhenRead == navigationStartsNow && !loading
     }
 
     /// How many more readings, and how far apart (seconds), before the canvas colour is taken as the page's: a page
