@@ -1,0 +1,36 @@
+# Interface size (Ideas #1754, not in Arc; no Settings row until the toolbar and command bar follow): the sidebar's rows,
+# corners, favorite tiles and titles are Arc's times the size, rounded once to whole points, at once while Cra runs and
+# after a relaunch. Tab height stays in Arc's points under it. 100 % is Arc's.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=one
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+wait 2
+cra://debug?sidebarRowMetrics=arc
+expect-log sidebar rows arc: row=40 pitch=41 corner=10 tile=[0-9]+x47 text=14$
+cra://debug?interfaceSize=1.25
+wait 1
+cra://debug?sidebarRowMetrics=larger
+expect-log sidebar rows larger: row=50 pitch=51 corner=13 tile=[0-9]+x59 text=18$
+cra://debug?tabHeight=32
+wait 1
+cra://debug?sidebarRowMetrics=larger-compact
+expect-log sidebar rows larger-compact: row=40 pitch=41 corner=10 tile=[0-9]+x45 text=18$
+relaunch
+wait 3
+cra://debug?sidebarRowMetrics=relaunched
+expect-log sidebar rows relaunched: row=40 pitch=41 corner=10 tile=[0-9]+x45 text=18$
+cra://debug?tabHeight=40
+cra://debug?interfaceSize=0.85
+wait 1
+cra://debug?sidebarRowMetrics=smaller
+expect-log sidebar rows smaller: row=34 pitch=35 corner=9 tile=[0-9]+x40 text=12$
+cra://debug?interfaceSize=1
+wait 1
+cra://debug?sidebarRowMetrics=back
+expect-log sidebar rows back: row=40 pitch=41 corner=10 tile=[0-9]+x47 text=14$
