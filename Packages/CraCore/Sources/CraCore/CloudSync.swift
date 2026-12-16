@@ -447,9 +447,15 @@ public enum CloudSync {
     /// A bundle there that isn't this Mac's last copy, nor the mirror's, was written by someone else. When the zone holds
     /// it, another Mac on CloudKit copied it, and it comes through the zone. Otherwise an older Cra wrote it: it's taken,
     /// once whole. Only a container whose bundle this Mac has seen is written over, so nothing there is lost unseen.
+    ///
+    /// `documentsOwn`: this Mac wrote the container's bundle (its manifest's `deviceID`, `writtenBy`): before it synced
+    /// through CloudKit, on the Documents container itself (#1670: Sync through CloudKit turned on while Sync with iCloud
+    /// ran there). Not an older Cra's to take: taken, the service found its own old bundle in the mirror, wrote nothing
+    /// over it, and the next round sent it up over the newer one. It's seen, and written over once the mirror is looked at.
     public static func documentsStep(mirror: String?, documents: String?, documentsWhole: Bool, documentsSynced: String?,
-                                     zone: String?, synced: String?, mirrorUnlooked: Bool) -> DocumentsStep {
+                                     zone: String?, synced: String?, mirrorUnlooked: Bool, documentsOwn: Bool = false) -> DocumentsStep {
         if let documents, documents != documentsSynced, documents != mirror {
+            if documentsOwn { return mirror != nil && !mirrorUnlooked ? .copy : .wait }
             if documents == zone { return zone == synced && mirror != nil ? .copy : .wait }
             return documentsWhole && !mirrorUnlooked ? .take : .wait
         }
@@ -465,6 +471,12 @@ public enum CloudSync {
         case .idle: return documents != nil && documents == mirror ? documents : previous
         case .wait: return previous
         }
+    }
+
+    /// The Mac that wrote a manifest (SyncManifest.deviceID), or nil for one that doesn't decode.
+    public static func writtenBy(_ manifest: Data) -> String? {
+        struct Writer: Decodable { var deviceID: String }
+        return (try? JSONDecoder().decode(Writer.self, from: manifest))?.deviceID
     }
 
     /// Every path a manifest lists, sorted: the files a container bundle still being downloaded asks iCloud for.

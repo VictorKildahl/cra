@@ -619,6 +619,26 @@ struct CloudSyncTests {
                                         zone: "Z", synced: "Z", mirrorUnlooked: false) == .copy)
     }
 
+    /// GitHub #1670: Sync through CloudKit turned on while Sync with iCloud ran on the Documents container left this Mac's
+    /// own last bundle there, which no copy had marked seen. The next round took it into the mirror as an older Cra's, the
+    /// service found its own write there and wrote nothing over it, and the round after sent that old bundle up to the
+    /// zone over the newer one. A bundle this Mac wrote is seen: written over once the mirror is looked at, never taken.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func thisMacsOwnBundleInTheDocumentsContainerIsNeverTaken() {
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "A", documentsWhole: true, documentsSynced: nil,
+                                        zone: "L", synced: "L", mirrorUnlooked: false, documentsOwn: true) == .copy)
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "A", documentsWhole: true, documentsSynced: nil,
+                                        zone: "L", synced: "L", mirrorUnlooked: false) == .take, "another Mac's would be")
+        // The round that just fetched the zone's bundle (the question about it still to come): left alone until then.
+        #expect(CloudSync.documentsStep(mirror: "Z", documents: "A", documentsWhole: true, documentsSynced: nil,
+                                        zone: "Z", synced: "Z", mirrorUnlooked: true, documentsOwn: true) == .wait)
+        #expect(CloudSync.documentsStep(mirror: nil, documents: "A", documentsWhole: true, documentsSynced: nil,
+                                        zone: nil, synced: nil, mirrorUnlooked: false, documentsOwn: true) == .wait)
+        let m = Self.manifest(files: ["sidebar.json": Data("s".utf8)])
+        #expect(CloudSync.writtenBy(try! Self.encoded(m)) == "dev-a")
+        #expect(CloudSync.writtenBy(Data("not json".utf8)) == nil)
+    }
+
     @Test func theDocumentsDownloadsAskForEveryListedFile() throws {
         let m = Self.manifest(files: ["sidebar.json": Data("s".utf8), "settings.json": Data("t".utf8)],
                               easels: ["Easels/\(Self.easelID.uuidString).json": Data("e".utf8)])

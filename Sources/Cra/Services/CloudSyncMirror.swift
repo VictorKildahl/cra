@@ -136,16 +136,18 @@ final class CloudSyncMirror {
 
     /// After a round: the subscription, once, and the Documents container kept in step for its readers (CloudSyncRoute,
     /// CloudSync.documentsStep): this Mac's bundle copied there, or an older Cra's taken from there. `downloaded`: this
-    /// round downloaded into the mirror. True when it took a bundle: the service looks at the mirror next.
+    /// round downloaded into the mirror. `deviceID`: this Mac's, so a bundle it wrote there itself is never taken as an
+    /// older Cra's. True when it took a bundle: the service looks at the mirror next.
     @discardableResult
-    func afterRound(documents folder: URL?, downloaded: Bool) async -> Bool {
+    func afterRound(documents folder: URL?, downloaded: Bool, deviceID: String? = nil) async -> Bool {
         await subscribeOnce()
         guard let folder else { return false }
         let local = readMirror(), there = Self.read(folder)
         let mirror = local.manifest.map(Self.hash), documents = there.manifest.map(Self.hash)
+        let own = deviceID != nil && there.manifest.flatMap(CloudSync.writtenBy) == deviceID
         let step = CloudSync.documentsStep(mirror: mirror, documents: documents, documentsWhole: CloudSync.wholeBundle(there) != nil,
                                            documentsSynced: state.documentsSynced, zone: state.remoteManifest, synced: state.synced,
-                                           mirrorUnlooked: downloaded)
+                                           mirrorUnlooked: downloaded, documentsOwn: own)
         var done = step
         switch step {
         case .take: if (try? takeBundle(from: folder)) != true { done = .wait }
