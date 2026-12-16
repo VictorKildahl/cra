@@ -448,7 +448,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// are read off the main thread; the switch and the lists follow the settings live, no restart.
     private func startContentBlocking() {
         observeContentBlocking()
-        BrowserHeadersService.shared.resetOnLaunch()
         observeChanges(of: { [store] in store.settings.customBlocklists }) { [composition] in
             BlockLists.shared.set(addresses: $0, clock: composition.clock)
         }

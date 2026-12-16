@@ -32,6 +32,9 @@ extension MCPServer {
             do {
                 let hid = try handoffs.resume(tabID: id, owner: owner, handoffID: requestedID)
                 pages[id]?.clearAndPauseObservation()
+                if BrowserHeadersService.shared.hasActiveRules {
+                    Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
+                }
                 let reply: [String: Any] = [
                     "tabId": id.uuidString,
                     "handoffId": hid.uuidString,
@@ -77,6 +80,9 @@ extension MCPServer {
             completion(MCPProtocol.content(error.localizedDescription, failed: true)); return
         }
         pages[id]?.clearAndPauseObservation()
+        if BrowserHeadersService.shared.hasActiveRules {
+            Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
+        }
         let agentName = agentNames[owner] ?? "Agent"
         let space = app.store.spaceOrder.first { app.store.profilePath(space: $0) == agent.browser.profilePath }
         let session = AgentHandoffSession(
@@ -118,6 +124,9 @@ extension MCPServer {
         clearHandoffCard(id)
         if let current = agentTabs[id], current.browser === browser {
             try? handoffs.userReturn(tabID: id)
+            if BrowserHeadersService.shared.hasActiveRules {
+                Task { @MainActor in _ = await BrowserHeadersService.shared.syncSessionRules() }
+            }
         }
     }
 
@@ -135,6 +144,7 @@ extension MCPServer {
         if let tab = agentTabs.removeValue(forKey: id) { MCPPage.removeBlocker(for: tab.browser) }
         pages.removeValue(forKey: id)?.detach()
         pointerPositions.removeValue(forKey: id)
+        detachTabForHeaders(id)
         showWorking()
     }
 
@@ -163,6 +173,7 @@ extension MCPServer {
         }
         pages.removeValue(forKey: id)?.detach()
         pointerPositions.removeValue(forKey: id)
+        detachTabForHeaders(id)
         showWorking()
     }
 

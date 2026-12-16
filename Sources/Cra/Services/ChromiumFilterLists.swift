@@ -24,6 +24,7 @@ enum ChromiumFilterLists {
         try fm.createDirectory(at: hosts, withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: manifest).write(to: hosts.appendingPathComponent(host + ".json"), options: .atomic)
         setenv("CRA_NETWORK_FILTER_DIR", dir.path, 1)
+        startHeaderBridge()
         available = true
         return source.path
     }
@@ -66,18 +67,17 @@ enum ChromiumFilterLists {
         let revision: String
         let rules: [DesktopNetworkRules.Rule]
         let siteExceptions: [DesktopNetworkRules.Rule]
-        let headerRules: [BrowserHeaders.DNRModifyHeadersRule]
     }
 
-    private static let stateLock = NSLock()
-    private static var latestBlockRules: [DesktopNetworkRules.Rule] = []
-    private static var latestSiteExceptions: [DesktopNetworkRules.Rule] = []
-    private static var latestHeaderRules: [BrowserHeaders.DNRModifyHeadersRule] = []
-    private static let maxDynamicDNRRules = 30_000
+    /// Serializes snapshot writes so `rules.json` and `revision.json` can never interleave across threads.
+    private static let snapshotQueue = DispatchQueue(label: "dk.kildahl.cra.filter-snapshot-writer")
+    private static let demandLock = NSLock()
+    private static var blockRulesExpected = false
+    private static var headerRulesExpected = false
 
     enum HeaderApplyOutcome: Sendable {
         case applied
-        case failed
+        case failed(String?)
         case superseded
         case timedOut
     }
@@ -85,81 +85,40 @@ enum ChromiumFilterLists {
     /// Publish the notification last, so readers always have a complete replacement.
     @discardableResult
     static func publish(_ rules: [DesktopNetworkRules.Rule], siteExceptions: [DesktopNetworkRules.Rule] = []) throws -> String {
-        stateLock.lock()
-        latestBlockRules = rules
-        latestSiteExceptions = siteExceptions
-        let headerRules = latestHeaderRules
-        stateLock.unlock()
-        return try writeSnapshot(blockRules: rules, siteExceptions: siteExceptions, headerRules: headerRules).revision
-    }
-
-    /// Publishes runtime `browser_headers` DNR rules while preserving the active ad-block snapshot.
-    @discardableResult
-    static func publishHeaderRules(_ headerRules: [BrowserHeaders.DNRModifyHeadersRule]) throws -> (revision: String, expectsApplied: Bool) {
-        stateLock.lock()
-        latestHeaderRules = headerRules
-        let blockRules = latestBlockRules
-        let siteExceptions = latestSiteExceptions
-        stateLock.unlock()
-        return try writeSnapshot(blockRules: blockRules, siteExceptions: siteExceptions, headerRules: headerRules)
-    }
-
-    static var hasHeaderRules: Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return !latestHeaderRules.isEmpty
-    }
-
-    /// Waits for the bundled Chromium DNR helper to confirm `revision` in `applied` or `failed`.
-    static func waitForApplied(revision: String, timeout: TimeInterval = 1.5) async -> HeaderApplyOutcome {
-        let dir = directory
-        let deadline = ProcessInfo.processInfo.systemUptime + timeout
-        func checkStatus() -> HeaderApplyOutcome? {
-            if let applied = (try? String(contentsOf: dir.appendingPathComponent("applied"), encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines), applied == revision {
-                return .applied
-            }
-            if let failed = (try? String(contentsOf: dir.appendingPathComponent("failed"), encoding: .utf8))?
-                .trimmingCharacters(in: .whitespacesAndNewlines), failed == revision {
-                return .failed
-            }
-            if !isCurrent(revision) {
-                return .superseded
-            }
-            return nil
+        try snapshotQueue.sync {
+            let revision = UUID().uuidString
+            let encoder = JSONEncoder()
+            try encoder.encode(Snapshot(revision: revision, rules: rules, siteExceptions: siteExceptions))
+                .write(to: directory.appendingPathComponent("rules.json"), options: .atomic)
+            try encoder.encode(["revision": revision]).write(to: directory.appendingPathComponent("revision.json"), options: .atomic)
+            expectBlockNetworkRules(!rules.isEmpty)
+            return revision
         }
-        while ProcessInfo.processInfo.systemUptime < deadline {
-            if let outcome = checkStatus() { return outcome }
-            try? await Task.sleep(nanoseconds: 25_000_000)
-        }
-        return checkStatus() ?? .timedOut
     }
 
-    private static func writeSnapshot(
-        blockRules: [DesktopNetworkRules.Rule],
-        siteExceptions: [DesktopNetworkRules.Rule],
-        headerRules: [BrowserHeaders.DNRModifyHeadersRule]
-    ) throws -> (revision: String, expectsApplied: Bool) {
-        let allowedBlockCount = max(0, maxDynamicDNRRules - headerRules.count)
-        let boundedBlockRules = blockRules.count > allowedBlockCount ? Array(blockRules.prefix(allowedBlockCount)) : blockRules
-        let revision = UUID().uuidString
-        let encoder = JSONEncoder()
-        let snapshot = Snapshot(
-            revision: revision,
-            rules: boundedBlockRules,
-            siteExceptions: siteExceptions,
-            headerRules: headerRules
-        )
-        try encoder.encode(snapshot).write(to: directory.appendingPathComponent("rules.json"), options: .atomic)
-        try encoder.encode(["revision": revision]).write(to: directory.appendingPathComponent("revision.json"), options: .atomic)
-        let expectsApplied = !boundedBlockRules.isEmpty || !headerRules.isEmpty
-        expectNetworkRules(expectsApplied)
-        return (revision, expectsApplied)
+    static func expectBlockNetworkRules(_ expected: Bool) {
+        demandLock.lock()
+        blockRulesExpected = expected
+        let combined = blockRulesExpected || headerRulesExpected
+        demandLock.unlock()
+        applyExpectedNetworkRules(combined)
+    }
+
+    static func setHeaderRulesExpected(_ expected: Bool) {
+        demandLock.lock()
+        headerRulesExpected = expected
+        let combined = blockRulesExpected || headerRulesExpected
+        demandLock.unlock()
+        applyExpectedNetworkRules(combined)
     }
 
     /// Frameworks that provision the helper per profile also wait for its first
     /// ruleset before navigating in a new profile. The setter is thread-safe.
     static func expectNetworkRules(_ expected: Bool) {
+        expectBlockNetworkRules(expected)
+    }
+
+    private static func applyExpectedNetworkRules(_ expected: Bool) {
         let selector = NSSelectorFromString("setBundledNetworkRulesExpected:")
         if CraCEFRuntime.responds(to: selector) {
             CraCEFRuntime.setBundledNetworkRulesExpected(expected)
@@ -185,11 +144,21 @@ enum ChromiumFilterLists {
         let pending = DispatchSource.makeTimerSource(queue: queue)
         var last = Data()
         var awaiting: String?
+        var awaitingHeader: String?
         func send(_ payload: Data) {
             var size = UInt32(payload.count).littleEndian
             do {
                 try output.write(contentsOf: withUnsafeBytes(of: &size) { Data($0) } + payload)
             } catch { exit(0) }
+        }
+        func updatePendingTimer() {
+            if awaiting == nil && awaitingHeader == nil {
+                pending.schedule(deadline: .distantFuture)
+            } else {
+                // A newly started background worker can defer promise continuations
+                // until its next port event. Wake it only while an update is pending.
+                pending.schedule(deadline: .now() + 1, repeating: 1)
+            }
         }
         // A message from a native host is limited to 1 MiB. Read one atomic
         // file version, in chunks small enough even after Base64 encoding.
@@ -205,6 +174,22 @@ enum ChromiumFilterLists {
                 send(Data("{\"id\":\"\(revision)\",\"error\":true}".utf8))
             }
         }
+        func sendHeaderPayload(_ revision: String, _ payloadData: Data) {
+            do {
+                send(try JSONEncoder().encode(["headerRevision": revision]))
+                var offset = 0
+                let chunkSize = 384 * 1024
+                while offset < payloadData.count {
+                    let end = min(offset + chunkSize, payloadData.count)
+                    let chunk = payloadData[offset..<end]
+                    send(try JSONEncoder().encode(["headerId": revision, "chunk": chunk.base64EncodedString()]))
+                    offset = end
+                }
+                send(try JSONEncoder().encode(["headerId": revision, "done": "1"]))
+            } catch {
+                send(Data("{\"headerId\":\"\(revision)\",\"error\":true}".utf8))
+            }
+        }
         func notify() {
             guard let contents = try? Data(contentsOf: dir.appendingPathComponent("revision.json")),
                   contents != last,
@@ -214,16 +199,22 @@ enum ChromiumFilterLists {
             awaiting = revision
             send(contents)
             sendSnapshot(revision)
-            // A newly started background worker can defer promise continuations
-            // until its next port event. Wake it only while this update is pending.
-            pending.schedule(deadline: .now() + 1, repeating: 1)
+            updatePendingTimer()
         }
+        let headerClient = HeaderBridgeClient(socketPath: ProcessInfo.processInfo.environment[headerSocketEnvKey]) { revision, payloadData in
+            queue.async {
+                awaitingHeader = revision
+                sendHeaderPayload(revision, payloadData)
+                updatePendingTimer()
+            }
+        }
+        headerClient.start()
         pending.setEventHandler { send(Data("{}".utf8)) }
         pending.resume()
         events.setEventHandler { notify() }
         events.resume()
         queue.async { notify() }
-        // The helper reports the outcome of Chromium’s atomic update.
+        // The helper reports the outcome of Chromium’s atomic updates and tab-id probes.
         func read(_ length: Int) -> Data? {
             var data = Data()
             while data.count < length {
@@ -234,18 +225,40 @@ enum ChromiumFilterLists {
         }
         while let header = read(4) {
             let size = header.enumerated().reduce(0) { $0 | (Int($1.element) << (8 * $1.offset)) }
-            guard (1...256).contains(size), let payload = read(size) else { break }
-            guard let reply = try? JSONDecoder().decode([String: String].self, from: payload), reply.count == 1,
-                  let (status, revision) = reply.first, UUID(uuidString: revision) != nil else { continue }
-            switch status {
-            case "applied", "failed":
+            guard (1...4096).contains(size), let payload = read(size) else { break }
+            guard let reply = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any] else { continue }
+            if let revision = reply["applied"] as? String, UUID(uuidString: revision) != nil {
                 queue.sync {
                     guard awaiting == revision else { return }
-                    pending.schedule(deadline: .distantFuture)
                     awaiting = nil
-                    try? Data(revision.utf8).write(to: dir.appendingPathComponent(status), options: .atomic)
+                    updatePendingTimer()
+                    try? Data(revision.utf8).write(to: dir.appendingPathComponent("applied"), options: .atomic)
                 }
-            default: continue
+            } else if let revision = reply["failed"] as? String, UUID(uuidString: revision) != nil {
+                queue.sync {
+                    guard awaiting == revision else { return }
+                    awaiting = nil
+                    updatePendingTimer()
+                    try? Data(revision.utf8).write(to: dir.appendingPathComponent("failed"), options: .atomic)
+                }
+            } else if let revision = reply["headerApplied"] as? String, UUID(uuidString: revision) != nil {
+                queue.sync {
+                    if awaitingHeader == revision {
+                        awaitingHeader = nil
+                        updatePendingTimer()
+                    }
+                }
+                headerClient.sendReply(payload)
+            } else if let revision = reply["headerFailed"] as? String, UUID(uuidString: revision) != nil {
+                queue.sync {
+                    if awaitingHeader == revision {
+                        awaitingHeader = nil
+                        updatePendingTimer()
+                    }
+                }
+                headerClient.sendReply(payload)
+            } else if reply["tabProbe"] is String {
+                headerClient.sendReply(payload)
             }
         }
         exit(0)

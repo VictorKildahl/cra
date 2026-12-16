@@ -178,7 +178,7 @@ extension MainWindowController {
         // One pill per window (#579): the whole pill only over the agent's tab, from the moment it is in front.
         followAgentPill()
         shell.updateHeaderOverrideBanner(
-            summary: BrowserHeadersService.shared.bannerSummary,
+            summary: isIncognito ? nil : BrowserHeadersService.shared.bannerSummary,
             dismissed: BrowserHeadersService.shared.bannerDismissed
         )
         shell.layoutContentChildren()

@@ -513,26 +513,38 @@ public struct MCPNetworkLog: Sendable {
         return result
     }
 
-    public mutating func recordEvent(method: String, params: [String: Any], extraVisibleHeaders: Set<String> = []) {
-        recordEvent(method: method, params: params, capturing: isCapturing, extraVisibleHeaders: extraVisibleHeaders)
+    public mutating func recordEvent(
+        method: String,
+        params: [String: Any],
+        extraVisibleRequestHeaders: Set<String> = [],
+        extraVisibleResponseHeaders: Set<String> = []
+    ) {
+        recordEvent(
+            method: method,
+            params: params,
+            capturing: isCapturing,
+            extraVisibleRequestHeaders: extraVisibleRequestHeaders,
+            extraVisibleResponseHeaders: extraVisibleResponseHeaders
+        )
     }
 
     public mutating func recordEvent(
         method: String,
         params: [String: Any],
         capturing: Bool,
-        extraVisibleHeaders: Set<String> = []
+        extraVisibleRequestHeaders: Set<String> = [],
+        extraVisibleResponseHeaders: Set<String> = []
     ) {
         guard let requestID = Self.nonEmpty(params["requestId"]) else { return }
         switch method {
         case "Network.requestWillBeSent":
-            recordRequestWillBeSent(requestID: requestID, params: params, capturing: capturing, extraVisibleHeaders: extraVisibleHeaders)
+            recordRequestWillBeSent(requestID: requestID, params: params, capturing: capturing, extraVisibleHeaders: extraVisibleRequestHeaders)
         case "Network.requestWillBeSentExtraInfo":
-            recordRequestExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
+            recordRequestExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleRequestHeaders)
         case "Network.responseReceived":
-            recordResponseReceived(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
+            recordResponseReceived(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleResponseHeaders)
         case "Network.responseReceivedExtraInfo":
-            recordResponseExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleHeaders)
+            recordResponseExtraInfo(requestID: requestID, params: params, extraVisibleHeaders: extraVisibleResponseHeaders)
         case "Network.loadingFinished":
             recordLoadingFinished(requestID: requestID, params: params)
         case "Network.loadingFailed":

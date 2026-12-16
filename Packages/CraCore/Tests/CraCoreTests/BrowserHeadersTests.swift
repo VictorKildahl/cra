@@ -24,34 +24,57 @@ struct BrowserHeadersTests {
             "responseHeaders": ["x-resp": "ok"],
         ]) == nil)
 
-        for reqHeader in ["Host", "Content-Length", "Cookie", "Authorization", "Proxy-Authorization"] {
-            let err = BrowserHeaders.problem(arguments: [
+        for reqHeader in [
+            "Host", "Content-Length", "Cookie", "Authorization", "Proxy-Authorization",
+            "Origin", "Referer", "Sec-Fetch-Site", "Sec-Fetch-Mode", "sec-ch-ua", "Sec-WebSocket-Key",
+        ] {
+            let errSet = BrowserHeaders.problem(arguments: [
                 "action": "set",
                 "domains": ["*"],
                 "requestHeaders": [reqHeader: "bad"],
             ])
-            #expect(err != nil, "Expected \(reqHeader) to be blocked")
+            let errRemove = BrowserHeaders.problem(arguments: [
+                "action": "set",
+                "domains": ["*"],
+                "requestHeaders": [reqHeader: NSNull()],
+            ])
+            #expect(errSet?.contains("blocked") == true, "Expected setting \(reqHeader) to be blocked")
+            #expect(errRemove?.contains("blocked") == true, "Expected removing \(reqHeader) to be blocked")
         }
 
-        for respHeader in ["Transfer-Encoding", "Connection", "Set-Cookie"] {
-            let err = BrowserHeaders.problem(arguments: [
+        for respHeader in [
+            "Transfer-Encoding", "Connection", "Set-Cookie",
+            "Content-Security-Policy", "Content-Security-Policy-Report-Only",
+            "Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Headers",
+            "X-Frame-Options", "Strict-Transport-Security",
+            "Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy",
+            "Clear-Site-Data", "Location", "Refresh",
+        ] {
+            let errSet = BrowserHeaders.problem(arguments: [
                 "action": "set",
                 "domains": ["*"],
                 "responseHeaders": [respHeader: "bad"],
             ])
-            #expect(err != nil, "Expected \(respHeader) to be blocked")
+            let errRemove = BrowserHeaders.problem(arguments: [
+                "action": "set",
+                "domains": ["*"],
+                "responseHeaders": [respHeader: NSNull()],
+            ])
+            #expect(errSet?.contains("blocked") == true, "Expected setting \(respHeader) to be blocked")
+            #expect(errRemove?.contains("blocked") == true, "Expected removing \(respHeader) to be blocked")
         }
     }
 
-    @Test func dnrCompilationSupportsGlobalWildcardAndOmitsValueOnRemove() throws {
+    @Test func dnrCompilationScopesToOwnerTabsAndSideSpecificUnredaction() throws {
         var store = BrowserHeaders.Store()
-        let owner = UUID()
+        let ownerA = UUID()
+        let ownerB = UUID()
         let res1 = store.set(arguments: [
             "id": "global",
             "domains": ["*"],
-            "requestHeaders": ["x-canary-env": "canary-all", "x-drop": NSNull()],
+            "requestHeaders": ["x-canary-env": "canary-all", "x-drop": NSNull(), "x-server-secret": "dummy"],
             "responseHeaders": ["x-resp-debug": "on"],
-        ], ownerID: owner, agentName: "Claude Code")
+        ], ownerID: ownerA, agentName: "Claude Code")
         guard case .success = res1 else { Issue.record("Expected global rule set"); return }
 
         let res2 = store.set(arguments: [
@@ -59,19 +82,31 @@ struct BrowserHeadersTests {
             "domains": ["*.com"],
             "urlFilter": "/api/",
             "requestHeaders": ["x-route-tag": "staging-1"],
-        ], ownerID: owner, agentName: "Claude Code")
+        ], ownerID: ownerA, agentName: "Claude Code")
         guard case .success = res2 else { Issue.record("Expected tld rule set"); return }
 
-        let compiled = BrowserHeaders.compileDNR(rules: store.rules)
+        let resB = store.set(arguments: [
+            "id": "global",
+            "domains": ["*"],
+            "requestHeaders": ["x-other-agent": "b"],
+        ], ownerID: ownerB, agentName: "Other")
+        guard case .success = resB else { Issue.record("Expected ownerB rule set"); return }
+
+        #expect(BrowserHeaders.compileDNR(rules: store.rules, tabIDsByOwner: [:]).isEmpty)
+
+        let compiled = BrowserHeaders.compileDNR(rules: store.rules, tabIDsByOwner: [ownerA: [21, 9, 21, -1]])
         #expect(compiled.count == 2)
         #expect(compiled[0].id == BrowserHeaders.dnrRuleIDStart)
+        #expect(compiled[0].condition.tabIds == [9, 21])
         #expect(compiled[0].condition.requestDomains == nil)
+        #expect(compiled[1].condition.tabIds == [9, 21])
         #expect(compiled[1].condition.requestDomains == ["com"])
         #expect(compiled[1].condition.urlFilter == "/api/")
 
         let encoded = try JSONEncoder().encode(compiled[0])
         let json = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         let cond = try #require(json["condition"] as? [String: Any])
+        #expect(cond["tabIds"] as? [Int] == [9, 21])
         #expect(cond["requestDomains"] == nil)
         let action = try #require(json["action"] as? [String: Any])
         let reqs = try #require(action["requestHeaders"] as? [[String: Any]])
@@ -79,7 +114,15 @@ struct BrowserHeadersTests {
         #expect(drop["operation"] as? String == "remove")
         #expect(drop["value"] == nil)
 
-        #expect(store.visibleHeaderNames(forURL: "https://app.example.com/api/v1") == ["x-canary-env", "x-resp-debug", "x-route-tag"])
+        let visA = store.visibleHeaders(forURL: "https://app.example.com/api/v1", owners: [ownerA])
+        #expect(visA.request == ["x-canary-env", "x-server-secret", "x-route-tag"])
+        #expect(visA.response == ["x-resp-debug"])
+        #expect(!visA.response.contains("x-server-secret"))
+        #expect(store.visibleHeaders(forURL: "https://app.example.com/api/v1", owners: []) == .empty)
+
+        #expect(store.clearOwner(ownerA) == 2)
+        #expect(store.rules(for: ownerA).isEmpty)
+        #expect(store.rules(for: ownerB).count == 1)
     }
 
     @Test func wireConflictDetectionAndNoticesWorkWithoutExtensionLists() {
@@ -130,5 +173,33 @@ struct BrowserHeadersTests {
         let conflictText = BrowserHeaders.formatNotice(.conflict(badReq, networkExtensions: ["ModHeader"]))
         #expect(conflictText.contains("overwritten_by_modheader") && conflictText.contains("ModHeader"))
         #expect(BrowserHeaders.formatNotice(.abortedByUser).contains("Abort"))
+
+        let otherOwner = UUID()
+        let listForOwner = store.listPayload(for: owner, conflicts: badReq)
+        let listForOther = store.listPayload(for: otherOwner, conflicts: badReq)
+        #expect((listForOwner["conflicts"] as? [[String: Any]])?.count == 2)
+        #expect(listForOther["conflicts"] == nil)
+    }
+
+    @Test func compiledMappingAndTargetedRollbackPreserveValidRules() {
+        var store = BrowserHeaders.Store()
+        let owner = UUID()
+        _ = store.set(arguments: ["id": "good", "domains": ["*"], "requestHeaders": ["X-Good": "1"]], ownerID: owner, agentName: "A")
+        _ = store.set(arguments: ["id": "bad", "domains": ["*"], "urlFilter": "||*", "requestHeaders": ["X-Bad": "1"]], ownerID: owner, agentName: "A")
+
+        let mapped = BrowserHeaders.compileDNRWithMapping(rules: store.rules, tabIDsByOwner: [owner: [42]])
+        #expect(mapped.count == 2)
+        #expect(mapped[0].dnrRule.id == BrowserHeaders.dnrRuleIDStart && mapped[0].ruleID == "good")
+        #expect(mapped[1].dnrRule.id == BrowserHeaders.dnrRuleIDStart + 1 && mapped[1].ruleID == "bad")
+
+        let errMsg = "Rule with id \(BrowserHeaders.dnrRuleIDStart + 1) specifies an incorrect value for the \"urlFilter\" key."
+        let badID = BrowserHeaders.failingDNRRuleID(from: errMsg)
+        #expect(badID == BrowserHeaders.dnrRuleIDStart + 1)
+        #expect(BrowserHeaders.failingDNRRuleID(from: "unrelated error") == nil)
+
+        let victim = mapped.first { $0.dnrRule.id == badID }?.ruleID
+        #expect(victim == "bad")
+        #expect(store.removeRule(id: "bad", ownerID: owner) == true)
+        #expect(store.rules(for: owner).map(\.id) == ["good"])
     }
 }

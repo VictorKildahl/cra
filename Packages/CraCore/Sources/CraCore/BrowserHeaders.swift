@@ -1,7 +1,7 @@
 import Foundation
 
-/// Runtime-only, browser-instance scoped HTTP request/response header overrides for MCP (`browser_headers`).
-/// Rules live purely in memory (never written to disk) and clear automatically when Cra quits or the user aborts.
+/// Runtime-only, agent-tab scoped HTTP request/response header overrides for MCP (`browser_headers`).
+/// Rules live purely in memory via Chromium DNR session rules (never written to disk) and clear when the session ends, on Take Over, Abort, or quit.
 public enum BrowserHeaders {
     public static let disabledReason = "browser_headers is off. The user can turn on Settings ▸ AI ▸ Agents ▸ Let agents run JavaScript in pages."
     public static let maxRules = 32
@@ -23,16 +23,29 @@ public enum BrowserHeaders {
         "websocket", "webtransport", "webbundle", "other",
     ]
 
-    /// Transport and credential request headers blocked from agent modification to protect HTTP framing and user auth.
+    /// Transport, credential, and security request headers blocked from agent modification.
     public static let forbiddenRequestHeaders: Set<String> = [
         "host", "content-length", "transfer-encoding", "connection",
         "keep-alive", "upgrade", "te",
         "cookie", "authorization", "proxy-authorization",
+        "origin", "referer",
     ]
 
-    /// Transport and session-cookie response headers blocked from agent modification.
+    public static let forbiddenRequestHeaderPrefixes: [String] = [
+        "sec-",
+    ]
+
+    /// Transport, session-cookie, and browser security response headers blocked from agent modification.
     public static let forbiddenResponseHeaders: Set<String> = [
         "transfer-encoding", "connection", "keep-alive", "upgrade", "set-cookie",
+        "content-security-policy", "content-security-policy-report-only",
+        "x-frame-options", "strict-transport-security",
+        "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy",
+        "clear-site-data", "location", "refresh",
+    ]
+
+    public static let forbiddenResponseHeaderPrefixes: [String] = [
+        "access-control-allow-",
     ]
 
     /// Credential headers never revealed in plaintext by `page_network` or conflict reports.
@@ -92,6 +105,18 @@ public enum BrowserHeaders {
         }
     }
 
+    public struct VisibleHeaders: Equatable, Sendable {
+        public let request: Set<String>
+        public let response: Set<String>
+
+        public static let empty = VisibleHeaders()
+
+        public init(request: Set<String> = [], response: Set<String> = []) {
+            self.request = request
+            self.response = response
+        }
+    }
+
     public struct Conflict: Equatable, Hashable, Sendable {
         public let target: HeaderTarget
         public let headerName: String
@@ -99,6 +124,7 @@ public enum BrowserHeaders {
         public let actual: String?
         public let url: String
         public let ruleID: String
+        public let ownerID: UUID?
 
         public init(
             target: HeaderTarget,
@@ -106,7 +132,8 @@ public enum BrowserHeaders {
             expected: HeaderValue,
             actual: String?,
             url: String,
-            ruleID: String
+            ruleID: String,
+            ownerID: UUID? = nil
         ) {
             self.target = target
             self.headerName = headerName
@@ -114,6 +141,7 @@ public enum BrowserHeaders {
             self.actual = actual
             self.url = url
             self.ruleID = ruleID
+            self.ownerID = ownerID
         }
     }
 
@@ -266,8 +294,12 @@ public enum BrowserHeaders {
 
     public static func isForbiddenHeaderName(_ lowerName: String, target: HeaderTarget) -> Bool {
         switch target {
-        case .request: return forbiddenRequestHeaders.contains(lowerName)
-        case .response: return forbiddenResponseHeaders.contains(lowerName)
+        case .request:
+            return forbiddenRequestHeaders.contains(lowerName)
+                || forbiddenRequestHeaderPrefixes.contains(where: { lowerName.hasPrefix($0) })
+        case .response:
+            return forbiddenResponseHeaders.contains(lowerName)
+                || forbiddenResponseHeaderPrefixes.contains(where: { lowerName.hasPrefix($0) })
         }
     }
 
@@ -380,7 +412,7 @@ public enum BrowserHeaders {
             }
             let lower = name.lowercased()
             if isForbiddenHeaderName(lower, target: target) {
-                return .failure(Failure(message: "Header \"\(name)\" cannot be modified on \(target.rawValue)s for security and protocol integrity."))
+                return .failure(Failure(message: "Header \"\(name)\" is blocked on \(target.rawValue)s and cannot be modified for security and protocol integrity."))
             }
             guard seen.insert(lower).inserted else {
                 return .failure(Failure(message: "Duplicate \(target.rawValue) header \"\(name)\"."))
@@ -454,7 +486,7 @@ public enum BrowserHeaders {
                 ownerID: ownerID,
                 agentName: agentName
             )
-            if let idx = rules.firstIndex(where: { $0.id == id }) {
+            if let idx = rules.firstIndex(where: { $0.id == id && $0.ownerID == ownerID }) {
                 rules[idx] = rule
             } else {
                 guard rules.count < BrowserHeaders.maxRules else {
@@ -462,62 +494,113 @@ public enum BrowserHeaders {
                 }
                 rules.append(rule)
             }
+            let ownerCount = ownerID.map { id in rules.filter { $0.ownerID == id }.count } ?? rules.count
             return .success([
-                "scope": "browser",
+                "scope": "agent_tabs",
+                "clearsOnSessionEnd": true,
                 "clearsOnQuit": true,
                 "rule": Self.rulePayload(rule),
-                "ruleCount": rules.count,
+                "ruleCount": ownerCount,
             ])
         }
 
-        public func listPayload(conflicts: [Conflict] = []) -> [String: Any] {
+        public func rules(for ownerID: UUID?) -> [Rule] {
+            guard let ownerID else { return rules }
+            return rules.filter { $0.ownerID == ownerID }
+        }
+
+        public func hasRules(for ownerID: UUID) -> Bool {
+            rules.contains { $0.ownerID == ownerID }
+        }
+
+        public func hasRules(forAny owners: Set<UUID>) -> Bool {
+            guard !owners.isEmpty else { return false }
+            return rules.contains { $0.ownerID.map(owners.contains) == true }
+        }
+
+        public func listPayload(for ownerID: UUID? = nil, conflicts: [Conflict] = []) -> [String: Any] {
+            let scopedRules = rules(for: ownerID)
+            let scopedConflicts = ownerID.map { id in conflicts.filter { $0.ownerID == id } } ?? conflicts
             var out: [String: Any] = [
-                "scope": "browser",
+                "scope": "agent_tabs",
+                "clearsOnSessionEnd": true,
                 "clearsOnQuit": true,
-                "ruleCount": rules.count,
-                "rules": rules.map(Self.rulePayload),
+                "ruleCount": scopedRules.count,
+                "rules": scopedRules.map(Self.rulePayload),
             ]
-            if !conflicts.isEmpty {
-                out["conflicts"] = conflicts.map(Self.conflictPayload)
+            if !scopedConflicts.isEmpty {
+                out["conflicts"] = scopedConflicts.map(Self.conflictPayload)
             }
             return out
         }
 
-        public mutating func clear(arguments: [String: Any]) -> Result<[String: Any], Failure> {
+        public mutating func clear(arguments: [String: Any], ownerID: UUID? = nil) -> Result<[String: Any], Failure> {
             if let issue = BrowserHeaders.clearProblem(arguments: arguments) {
                 return .failure(Failure(message: issue))
             }
-            let removed: Int
+            let before = rules.count
             if let rawID = arguments["id"] as? String {
                 let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
-                let before = rules.count
-                rules.removeAll { $0.id == id }
-                removed = before - rules.count
+                rules.removeAll { $0.id == id && (ownerID == nil || $0.ownerID == ownerID) }
+            } else if let ownerID {
+                rules.removeAll { $0.ownerID == ownerID }
             } else {
-                removed = rules.count
                 rules.removeAll()
             }
-            return .success(["removed": removed, "ruleCount": rules.count])
+            let removed = before - rules.count
+            let remaining = rules(for: ownerID).count
+            return .success(["removed": removed, "ruleCount": remaining])
+        }
+
+        @discardableResult
+        public mutating func clearOwner(_ ownerID: UUID) -> Int {
+            let before = rules.count
+            rules.removeAll { $0.ownerID == ownerID }
+            return before - rules.count
+        }
+
+        @discardableResult
+        public mutating func removeRule(id: String, ownerID: UUID) -> Bool {
+            let before = rules.count
+            rules.removeAll { $0.id == id && $0.ownerID == ownerID }
+            return rules.count != before
         }
 
         public mutating func clearAll() {
             rules.removeAll()
         }
 
-        public func matchingRules(forURL urlString: String) -> [Rule] {
-            rules.filter { BrowserHeaders.rule($0, matchesURL: urlString) }
+        public func matchingRules(forURL urlString: String, owners: Set<UUID>? = nil) -> [Rule] {
+            rules.filter { rule in
+                if let owners {
+                    guard let ownerID = rule.ownerID, owners.contains(ownerID) else { return false }
+                }
+                return BrowserHeaders.rule(rule, matchesURL: urlString)
+            }
         }
 
-        public func visibleHeaderNames(forURL urlString: String) -> Set<String> {
-            var names = Set<String>()
-            for rule in matchingRules(forURL: urlString) {
-                for entry in rule.requestHeaders + rule.responseHeaders {
-                    if case .set = entry.value, !BrowserHeaders.alwaysRedactedHeaders.contains(entry.lowerName) {
-                        names.insert(entry.lowerName)
+        /// Side-specific unredaction: setting a request header only reveals that request header, never a same-named response header.
+        public func visibleHeaders(forURL urlString: String, owners: Set<UUID>? = nil) -> VisibleHeaders {
+            if let owners, owners.isEmpty { return .empty }
+            var reqNames = Set<String>()
+            var respNames = Set<String>()
+            for rule in matchingRules(forURL: urlString, owners: owners) {
+                for entry in rule.requestHeaders {
+                    if case .set = entry.value,
+                       !BrowserHeaders.alwaysRedactedHeaders.contains(entry.lowerName),
+                       !BrowserHeaders.isForbiddenHeaderName(entry.lowerName, target: .request) {
+                        reqNames.insert(entry.lowerName)
+                    }
+                }
+                for entry in rule.responseHeaders {
+                    if case .set = entry.value,
+                       !BrowserHeaders.alwaysRedactedHeaders.contains(entry.lowerName),
+                       !BrowserHeaders.isForbiddenHeaderName(entry.lowerName, target: .response) {
+                        respNames.insert(entry.lowerName)
                     }
                 }
             }
-            return names
+            return VisibleHeaders(request: reqNames, response: respNames)
         }
 
         public func bannerSummary(conflicts: [Conflict]) -> BannerSummary? {
