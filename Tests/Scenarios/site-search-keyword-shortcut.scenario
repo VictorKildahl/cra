@@ -1,0 +1,30 @@
+# promise: #1785
+# A site search added on chrome://settings/searchEngines whose address has no %s is a shortcut to that address, as in
+# Chromium's omnibox and Arc: its keyword typed out in full puts the address first, Return goes there, and the search
+# of the text comes second. Tab doesn't scope the bar to it. Cra scoped the bar to it, where Return did nothing
+# (XQ-Gang, #1777). The decision is CraCore's ChromiumSearchEngine.shortcut (KeywordShortcutTests); this is the wiring.
+budget rss=650 stalls50=12
+cra://open?url=chrome%3A%2F%2Fsettings%2FsearchEngines
+expect-log loaded settings \(HTTP 200\)
+wait 2
+cra://debug?cdp=Runtime.evaluate&params=%7B%22expression%22%3A%22chrome.send%28%27searchEngineEditStarted%27%2C%5Bnull%5D%29%3Bchrome.send%28%27searchEngineEditCompleted%27%2C%5B%27Cra%20repo%27%2C%27sdghcra%27%2C%27https%3A%2F%2Fgithub.com%2FVictorKildahl%2Fcra%27%5D%29%3B%20%27saved-1785%27%22%2C%22returnByValue%22%3Atrue%7D
+expect-log Cra cdp Runtime.evaluate.*saved-1785
+# Chromium batches keyword database writes for five seconds.
+wait 6
+cra://commandbar?query=sdghcra
+wait 1
+cra://debug?commandBarRows=shortcut
+expect-log Cra command bar rows shortcut: open=1 mode=newTab selected=0 other:https://github\.com/VictorKildahl/cra \| other:\S*sdghcra
+cra://debug?commandBarTarget=shortcut
+expect-log command bar target shortcut: typed sdghcra preview=-$
+cra://debug?commandBarScope=enter
+wait 1
+expect-log command bar scope enter: none
+# Words after the keyword: no shortcut, the words are searched.
+cra://commandbar?query=sdghcra%20issues
+wait 1
+cra://debug?commandBarRows=words
+expect-log Cra command bar rows words: open=1 .*selected=0 other:\S*sdghcra(\+|%20)issues
+reject-log Cra command bar rows words: open=1 .*selected=0 other:https://github\.com/VictorKildahl/cra( |$)
+cra://dismiss
+reject-log fault:

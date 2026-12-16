@@ -21,6 +21,8 @@ public enum ExtensionActionMenu {
         /// Remove the extension, after asking.
         case remove
         case unpin
+        /// Pin it to the toolbar: the Site Control Center's tile of an extension that isn't pinned (#1769).
+        case pin
         case manage
         case webPermissions
         case icon
@@ -32,6 +34,7 @@ public enum ExtensionActionMenu {
             case .options: "Options"
             case .remove: "Remove from Cra"
             case .unpin: "Unpin"
+            case .pin: "Pin"
             case .manage: "Manage Extension"
             case .webPermissions: "View Web Permissions"
             case .icon: "Icon"
@@ -39,9 +42,13 @@ public enum ExtensionActionMenu {
         }
     }
 
-    public static func rows(name: String, hasOptions: Bool, fromWebStore: Bool) -> [Row] {
+    /// `pinned`: whether the extension is in the toolbar. A pinned one's menu is the toolbar button's; one that isn't (its
+    /// tile in the Site Control Center, #1769) offers Pin where Unpin was, and no Icon: it has no toolbar button to draw.
+    public static func rows(name: String, hasOptions: Bool, fromWebStore: Bool, pinned: Bool = true) -> [Row] {
         [.name(name, opensWebStore: fromWebStore), .separator, .ownItems, .siteAccess]
-            + (hasOptions ? [.options] : []) + [.remove, .unpin, .separator, .manage, .webPermissions, .separator, .icon]
+            + (hasOptions ? [.options] : [])
+            + (pinned ? [.remove, .unpin, .separator, .manage, .webPermissions, .separator, .icon]
+                      : [.remove, .pin, .separator, .manage, .webPermissions])
     }
 
     public static func webStorePage(id: String) -> String { "https://chromewebstore.google.com/detail/\(id)" }

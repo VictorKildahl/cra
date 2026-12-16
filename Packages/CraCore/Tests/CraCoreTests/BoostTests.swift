@@ -1,5 +1,6 @@
 import CraCore
 import Foundation
+import JavaScriptCore
 import Testing
 
 /// Arc's Boosts (Arc 1.172.1): per-site restyles from the editor's controls.
@@ -157,3 +158,40 @@ struct BoostEditorMotionTests {
         #expect(BoostEditorMotion.resizeDuration(fromWidth: 183, to: 183) == 0)
     }
 }
+
+/// A boost's JavaScript runs only on its own site (`Boost.script(_:forPageAt:)`, GitHub #1740), checked by running it.
+struct BoostScriptSiteTests {
+    /// Runs `script` as a page at `hostname` would, and says whether the boost's own line ran.
+    private func runs(_ script: String, onPageAt hostname: String) -> Bool {
+        let context = JSContext()!
+        context.evaluateScript("var location = { hostname: \(String(data: try! JSONEncoder().encode(hostname), encoding: .utf8)!) }; var ran = false;")
+        context.evaluateScript(script)
+        return context.objectForKeyedSubscript("ran").toBool()
+    }
+
+    /// A redirect from the boosted site to another one commits while Cra still holds the boosted site's address: the
+    /// script Cra hands the new page doesn't run there.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptStaysOffAnotherSite() {
+        let script = Boost.script("ran = true", forPageAt: "https://x.com/i/redirect?to=nitter")
+        #expect(!runs(script, onPageAt: "nitter.net"))
+        #expect(!runs(script, onPageAt: "notx.com"))
+    }
+
+    /// On its own site it runs, with or without "www.", in any case.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptRunsOnItsSite() {
+        let script = Boost.script("ran = true", forPageAt: "https://www.x.com/home")
+        #expect(runs(script, onPageAt: "x.com"))
+        #expect(runs(script, onPageAt: "www.x.com"))
+        #expect(runs(script, onPageAt: "X.com"))
+        #expect(runs(Boost.script("ran = true", forPageAt: "http://127.0.0.1:8080/page.html"), onPageAt: "127.0.0.1"))
+    }
+
+    /// The boost's own top-level declarations stay top-level: a later run of another script still sees them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1740")) func theScriptKeepsItsTopLevel() {
+        let context = JSContext()!
+        context.evaluateScript("var location = { hostname: \"x.com\" };")
+        context.evaluateScript(Boost.script("var kept = 1; function helper() { return 2 }", forPageAt: "https://x.com/"))
+        #expect(context.evaluateScript("kept + helper()").toInt32() == 3)
+    }
+}
+

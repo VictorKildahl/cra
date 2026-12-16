@@ -311,6 +311,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         browsers.siteControlsAnchor = { [weak self] id in self?.siteControlsAnchor(for: id) }
         browsers.holdSiteControls = { [weak self] on in (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessories(on) }
+        siteControlCenter.onShown = { [weak self] on in (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessoriesForSiteControls(on) }
         shell.dropTarget = splitDrop
         shell.registerForSplitDrops()
         shell.makeToolbar = { [weak self] id in

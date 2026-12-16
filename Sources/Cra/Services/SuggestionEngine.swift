@@ -105,7 +105,10 @@ final class SuggestionEngine {
         }
 
         var items: [Suggestion] = []
-        let typed = typedRow(query: query)
+        // A site search with no %s typed out in full ("ghcra" for github.com/VictorKildahl/cra) goes to its address
+        // on Return, above the search of the text, as in Chromium's omnibox (#1785).
+        let shortcut = ChromiumSearchEngine.shortcut(for: query, among: engines.keywords)
+        let typed = shortcut.map(shortcutRow) ?? typedRow(query: query)
         // One clock reading for the keystroke, not two per matching row (#617).
         now = Date()
         items.append(contentsOf: tabSuggestions(q, excluding: currentTabID))
@@ -152,7 +155,8 @@ final class SuggestionEngine {
         // A trailing space rejects the site's completion, as in Arc: the site stays listed, but Return searches.
         // A space the text names still leads with the completing row one down (#911).
         if endsInSpace, space == nil { completion = nil }
-        let first = CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
+        if shortcut != nil { completion = nil }
+        let first = shortcut != nil ? .typed : CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
                                                command: namedCommand)
         func liftNamedCommand() {
             guard let slot = CommandBarRanking.namedCommandSlot(first), let id = namedCommandID,
@@ -175,6 +179,11 @@ final class SuggestionEngine {
             items.insert(typed, at: 1)
         case .typed:
             items.insert(typed, at: 0)
+            if let shortcut {
+                // Its page from history or the top sites would only repeat the row; an open tab still offers to switch.
+                items.removeAll { ($0.kind == .history || $0.kind == .topDomain) && $0.url == shortcut.url }
+                items.insert(typedRow(query: query, id: "typedSearch"), at: 1)
+            }
         }
         if case .newTab = mode, let folderSpace, let space = store.space(folderSpace) {
             // The bar shows `maxRows` rows: a folder named as typed comes first, and otherwise at most one
@@ -522,15 +531,21 @@ final class SuggestionEngine {
 
     static func urlFromInput(_ s: String) -> String { TypedURL.fromInput(s) }
 
-    private func typedRow(query: String) -> Suggestion {
+    private func typedRow(query: String, id: String = "typed") -> Suggestion {
         if Self.looksLikeURL(query) {
             let url = Self.urlFromInput(query)
-            return Suggestion(id: "typed", kind: .navigate, title: query, subtitle: "Open URL", url: url,
+            return Suggestion(id: id, kind: .navigate, title: query, subtitle: "Open URL", url: url,
                               faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil, score: 1000)
         }
         let engine = searchEngine
-        return Suggestion(id: "typed", kind: .search, title: query, subtitle: "Search \(engine.name)",
+        return Suggestion(id: id, kind: .search, title: query, subtitle: "Search \(engine.name)",
                           url: engine.searchURL(query), faviconKey: nil, symbol: "magnifyingglass", trailing: nil, score: 1000)
+    }
+
+    /// The typed row for a keyword shortcut: its name and its address, as Chromium's omnibox lists one (#1785).
+    private func shortcutRow(_ engine: ChromiumSearchEngine) -> Suggestion {
+        Suggestion(id: "typed", kind: .navigate, title: engine.name, subtitle: Self.humanURL(engine.url), url: engine.url,
+                   faviconKey: FaviconKey.sectionKey(for: engine.url), symbol: "globe", trailing: nil, score: 1000)
     }
 
     // MARK: Sources

@@ -31,3 +31,22 @@ struct ExtensionActionMenuTests {
         #expect(ExtensionActionMenu.optionsPage(id: Self.id, path: "/settings/index.html") == "chrome-extension://\(Self.id)/settings/index.html")
     }
 }
+
+/// Right-clicking an extension's tile in the Site Control Center (giladgd, #1769): Arc's menu there, from its screenshot:
+/// the name, the site access line, Options, Remove, then Pin for one not in the toolbar (Unpin for one that is), Manage
+/// Extension and View Web Permissions.
+struct ExtensionActionMenuTileTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1769"))
+    func anUnpinnedExtensionsMenuOffersPin() {
+        #expect(ExtensionActionMenu.rows(name: "iCloud Passwords", hasOptions: true, fromWebStore: true, pinned: false)
+                == [.name("iCloud Passwords", opensWebStore: true), .separator, .ownItems, .siteAccess, .options, .remove, .pin,
+                    .separator, .manage, .webPermissions])
+        #expect(ExtensionActionMenu.Row.pin.title == "Pin")
+    }
+
+    /// A pinned one's menu is the toolbar button's, Unpin and Cra's Icon choices included.
+    @Test func aPinnedExtensionsMenuIsTheToolbarOne() {
+        #expect(ExtensionActionMenu.rows(name: "A", hasOptions: false, fromWebStore: false, pinned: true)
+                == ExtensionActionMenu.rows(name: "A", hasOptions: false, fromWebStore: false))
+    }
+}

@@ -17,6 +17,8 @@ struct SiteControlCenterActions {
     var capture: () -> Void = {}
     var captureFullPage: () -> Void = {}
     var runExtension: (String) -> Void = { _ in }
+    /// A page of an extension's right-click menu (Options, Manage Extension…) in a new tab (#1769).
+    var openURL: (String) -> Void = { _ in }
     var addExtension: () -> Void = {}
     var manageExtensions: () -> Void = {}
     var clearCache: () -> Void = {}
@@ -208,6 +210,11 @@ final class SiteControlCenterView: NSView {
                                                  ExtensionStore.shared.setPinned(e.extensionID, !ExtensionStore.shared.isPinned(e.extensionID, inProfile: profile), inProfile: profile)
                                              })
                 tile.show(icon: liveIcon(e))
+                // Arc: a right-click on the tile is the extension's menu, Pin or Unpin by where it is (#1769).
+                tile.contextMenu = { [profile, actions] in
+                    ExtensionsMenu.actionMenu(for: e, profile: profile, pinned: ExtensionStore.shared.isPinned(e.extensionID, inProfile: profile),
+                                              open: actions.openURL)
+                }
                 extensionTiles[e.extensionID] = tile
                 return tile
             }
@@ -499,6 +506,11 @@ private final class SiteExtensionTile: SiteTile {
     /// next to the tile in the grid, above it, so nothing clips it (SwiftUI's .offset).
     let badge = SiteHoverView()
     private let pinGlyph = NSImageView()
+
+    /// The extension's right-click menu, as its toolbar button's (#1769).
+    var contextMenu: (() -> NSMenu)?
+
+    override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }
 
     /// Set when the extension does nothing on this page (a WebKit page and no popup): the tile dims, says why
     /// in its tooltip, and a click does nothing. Its pin still works.
@@ -1074,12 +1086,15 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
         p.contentViewController = host
         popover = p
         p.show(relativeTo: rect, of: view, preferredEdge: .minY)
+        onShown(true)
         showPicked()
         if letGoBeforeShown { letGo() }
     }
 
     /// An old popover closing for a new one: a picker started for the new one goes on.
     private var replacing = false
+    /// While the popover is open the URL field keeps its buttons, so it hangs from its sliders, as in Arc (#1769).
+    var onShown: (Bool) -> Void = { _ in }
 
     func close() { popover?.performClose(nil) }
 
@@ -1232,6 +1247,15 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
             func more(_ v: NSView) -> SiteMoreButton? { (v as? SiteMoreButton) ?? v.subviews.lazy.compactMap(more).first }
             return CraLog.note("site controls \(more(root)?.debugPick(String(label.dropFirst(5))) ?? "more menu: no button")")
         }
+        // "Menu:<extension>": the rows of an extension tile's right-click menu (#1769), which a scenario can't pop up.
+        if label.hasPrefix("Menu:") {
+            let name = String(label.dropFirst(5))
+            guard let tile = find(root, name) as? SiteExtensionTile, let menu = tile.contextMenu?() else {
+                return CraLog.note("site controls menu \(name): no tile")
+            }
+            let rows = menu.items.map { $0.isSeparatorItem ? "-" : $0.title }.joined(separator: "|")
+            return CraLog.note("site controls menu \(name): \(rows)")
+        }
         // "Hover:<button>" / "Unhover:<button>": the pointer onto an action button or off it (#1215).
         for (prefix, on) in [("Hover:", true), ("Unhover:", false)] where label.hasPrefix(prefix) {
             guard let b = find(root, String(label.dropFirst(prefix.count))) as? SiteActionButton else {
@@ -1256,6 +1280,7 @@ final class SiteControlCenterPopover: NSObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         guard (notification.object as? NSPopover) === popover else { return }
         popover = nil
+        onShown(false)
         if !replacing { endPicking() }
     }
 }

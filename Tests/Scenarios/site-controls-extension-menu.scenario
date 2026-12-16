@@ -1,0 +1,22 @@
+# promise: #1769
+# A right-click on an extension's tile in the Site Control Center opens the extension's menu, as Arc's does: the name,
+# Options, Remove from Cra, Pin (Unpin and the Icon choices once it is in the toolbar), Manage Extension and View Web
+# Permissions. Cra's tiles had no menu. The rows are CraCore's ExtensionActionMenu (ExtensionActionMenuTileTests); this
+# is the wiring, the menu the tile itself returns.
+budget rss=700 stalls50=8
+extension ${FIXTURES}/Extension
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=menu
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?siteControls=1
+wait 2
+cra://debug?siteControlsPress=Menu:Cra%20Scenario%20Fixture
+expect-log site controls menu Cra Scenario Fixture: Cra Scenario Fixture\|-\|Options\|Remove from Cra\|Pin\|-\|Manage Extension\|View Web Permissions$
+
+# Pinned (the Site Control Center builds itself again), its tile's menu is the toolbar button's: Unpin, then Cra's Icon choices.
+cra://debug?pinExtension=jeackjeedkojbpbfclolioidbpgjnnjg
+wait 2
+cra://debug?siteControlsPress=Menu:Cra%20Scenario%20Fixture
+expect-log site controls menu Cra Scenario Fixture: Cra Scenario Fixture\|-\|Options\|Remove from Cra\|Unpin\|-\|Manage Extension\|View Web Permissions\|-\|Icon$
+reject-log fault:

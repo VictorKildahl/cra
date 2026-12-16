@@ -474,6 +474,9 @@ final class SidebarGlyphButton: NSView {
         if let tip { (tip.text, tip.keys) = ArcTooltipLabel.split(help) } else if !help.isEmpty { tip = ArcTooltipAnchorView.attach(to: self, help: help) }
     }
 
+    /// Scenarios (#1769): the tooltip's text, "-" without one.
+    var debugTip: String { tip.map { $0.text } ?? "-" }
+
     /// Arc 1.170 draws these glyphs at roughly 26% black while the app is in the background; with
     /// the app active its header glyphs darken to ~59% black, disabled ones stay at ~24%.
     private func refresh(hoverChanged: Bool = false) {
