@@ -1426,6 +1426,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         normal.showWindow(nil)
     }
 
+    /// Settings ▸ Profiles' pages (Clear Browsing Data, Search Settings…): Chromium's page for that profile (nil: Default),
+    /// one tab of it per profile, in a normal window, which comes back for the caller to show.
+    func openProfilePage(_ url: String, profileID: UUID?) -> MainWindowController {
+        let window = useNormalWindow()
+        openExtensionPage(url, window: window.windowID, profile: store.profile(profileID)?.directoryName ?? "Default", singleton: true)
+        return window
+    }
+
     /// The normal window and the space on Default a tab opened straight into a container goes to (Discussion #1749): the
     /// window's own space when it is on Default, else the first on Default, a new one when every space is on a profile.
     func useContainerSpace() -> (MainWindowController, UUID) {
@@ -2903,9 +2911,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 },
                 openProfilePage: { [weak self] url, profileID in
                     guard let self else { return }
-                    let window = self.useNormalWindow()
-                    self.openExtensionPage(url, window: window.windowID,
-                                           profile: self.store.profile(profileID)?.directoryName ?? "Default", singleton: true)
+                    let window = self.openProfilePage(url, profileID: profileID)
                     self.settingsWindow?.close()
                     window.showWindow(nil)
                 },

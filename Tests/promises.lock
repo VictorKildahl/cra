@@ -3383,6 +3383,7 @@
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::startersAreFirefoxsFour  3b7fa09019b6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theFileHoldsContainersOnlyOnceChanged  006990c2d2c6
 #1535  Packages/CraCore/Tests/CraCoreTests/TabContainerTests.swift::theSidebarFileKeepsContainersAndOlderFilesHaveNone  0e817801aed9
+#1535  Tests/Scenarios/tab-container-clear-data-profile.scenario  fcca9f8759b8
 #1535  Tests/Scenarios/tab-container-clear-data.scenario  d13a72116771
 #1535  Tests/Scenarios/tab-container-clear-site.scenario  1ba539bcdc08
 #1535  Tests/Scenarios/tab-container-extension-data.scenario  3edf223cba48
