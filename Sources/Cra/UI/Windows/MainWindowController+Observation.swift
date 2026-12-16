@@ -430,6 +430,8 @@ extension MainWindowController {
         }
         let place = parent.isFolder ? (parent.title ?? "folder") : (store.isPinned(tab.id) ? "Pinned" : "Today")
         CraLog.note("dropLink: opened \(link.url) in \(place) at \(parent.children.firstIndex(of: tab.id) ?? -1)")
+        // The row's title before the page loads (#1800): "" leaves it to the page.
+        CraLog.note("dropLink: titled \"\(tab.tab?.savedTitle ?? "")\"")
     }
 
     /// `cra://debug?pickedMenu=<n>`: picks the focused space's first n listed tabs, as ⌘-click does,

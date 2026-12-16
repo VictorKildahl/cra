@@ -157,7 +157,7 @@ extension AppDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 MainActor.assumeIsolated {
                     CraLog.note("library bin hover \(label): hovered=\(ui.libraryHovered ? 1 : 0) list=\(ui.downloadsListOpen ? "open" : "closed")")
-                    PointerHover.pointer = PointerHover.realPointer
+                    PointerHover.useRealPointer()
                     PointerHover.sweep(window: w)
                 }
             }

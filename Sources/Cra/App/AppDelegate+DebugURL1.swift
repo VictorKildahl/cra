@@ -398,6 +398,14 @@ extension AppDelegate {
             CraLog.note("clear container data: \(name)")
             return true
         }
+        // clearProfileData=<profile name>|Default: Settings ▸ Profiles ▸ Clear Browsing Data for it.
+        if let name = dict["clearProfileData"] {
+            let profile = store.profiles.first { $0.name == name }
+            guard profile != nil || name == "Default" else { CraLog.note("clear profile data: no \(name)"); return true }
+            openProfilePage(BrowsingDataClear.pageURL, profileID: profile?.id).showWindow(nil)
+            CraLog.note("clear profile data: \(name)")
+            return true
+        }
         // rowContainer=<label>&row=<text in its address>[&move=<container name>|none]: its tab container (#1535).
         if let label = dict["rowContainer"], let part = dict["row"] {
             CraLog.note(main.rowContainerReadout(label, row: part, move: dict["move"]))
@@ -632,8 +640,16 @@ extension AppDelegate {
             return true
         }
         // reopen=1: the reopen event a Dock click or a launcher (Raycast, `open -a`) sends Cra while it runs, once it has
-        // brought Cra forward (a scenario's `cover link`). Windows on screen stay as macOS put them.
-        if dict["reopen"] == "1" { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true); return true }
+        // brought Cra forward (a scenario's `cover link`). The window with the keyboard comes in front. &behind=1 first
+        // sends that window behind the others, as a Raycast hotkey left it behind the other app's (#1789).
+        if dict["reopen"] == "1" {
+            if dict["behind"] == "1", let key = NSApp.keyWindow {
+                key.orderBack(nil)
+                CraLog.note("reopen: the window with the keyboard sent behind")
+            }
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+            return true
+        }
         // secureInput=<label>: whether macOS Secure Input is on (it is for one app at a time, and it stops
         // every other app's global shortcuts), whether Chromium holds it for a page's password field, and
         // whether Cra is the app in front (#511).
@@ -839,6 +855,12 @@ extension AppDelegate {
             CraLog.note("favorites grid \(label): \(FavoritesGridView.debugGrid(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // favoritesIcons=<label>: "favorites icons <label>: pixels=<on>/<n> off=<px>", whether the shown favorites' icons sit
+        // on whole device pixels at their cells' middles (#1763).
+        if let label = dict["favoritesIcons"] {
+            CraLog.note("favorites icons \(label): \(FavoritesGridView.debugIcons(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
         // stretchLastFavoritesRowOn=1|0: Settings ▸ Tabs ▸ "Stretch the last row of favorites" switched (Discussions #1456).
         if let v = dict["stretchLastFavoritesRowOn"] { store.settings.stretchLastFavoritesRow = v == "1"; return true }
         // favoritesLastRow=<label>: "favorites last row <label>: tiles=<n> tile=<w>x<h>", the shown favorites' last row.
@@ -853,6 +875,11 @@ extension AppDelegate {
                 main.sidebarUI.spaceSwipe = CGFloat(progress)
             }
             CraLog.note("space dock ink \(label): \(SpaceDockView.debugInk(ui: main.sidebarUI) ?? "none")")
+            return true
+        }
+        // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
+        if let arg = dict["spaceDockDrag"] {
+            CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
             return true
         }
         if let label = dict["spaceDock"] {

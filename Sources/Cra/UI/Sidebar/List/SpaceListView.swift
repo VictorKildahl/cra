@@ -2940,7 +2940,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         return SidebarLinkDrop.tab(from: (pb.pasteboardItems ?? []).map {
             SidebarLinkDrop.Item(url: $0.string(forType: .URL), name: $0.string(forType: .urlName), text: $0.string(forType: .string),
                                  file: $0.string(forType: .fileURL))
-        }, search: engine.map { e in { e.searchURL($0) } })
+        }, search: engine.map { e in { e.searchURL($0) } }, searchName: engine?.searchEngine.name)
     }
 
     /// `cra://debug?dropLink`: where a link is let go, in the list's coordinates: on the upper

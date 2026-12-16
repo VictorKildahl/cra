@@ -1,0 +1,22 @@
+# promise: #1670
+# Settings ▸ Sync ▸ Sync through CloudKit (#1670): per Mac in sync.json, off by default. A copy whose sync.json has it on
+# but whose build isn't signed for CloudKit (every scenario copy) makes no CKContainer, which would trap at launch, syncs
+# nothing through CloudKit, and shows the switch under Sync with iCloud, in line with the page's rows. Settings search
+# finds it.
+budget rss=600 stalls50=20
+seed sync.json {"cloudKit": true, "devices": []}
+cra://open?url=${PAGE}?n=cloudkit
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?sync=switch
+expect-log sync switch: .* cloudKitSwitch=on signedForCloudKit=false throughCloudKit=false
+cra://action/settings
+wait 1
+cra://debug?settingsPane=sync
+wait 1
+cra://debug?settingsRows=cloudkit&find=Sync through CloudKit|Sync with iCloud
+expect-log settings rows cloudkit: Sync through CloudKit=shown, Sync with iCloud=shown$
+cra://debug?settingsLayout=sync
+expect-log settings layout sync: ok
+cra://debug?settingsSearch=cloudkit
+expect-log settings search: "cloudkit" found [1-9][0-9]*, first \S+ / Sync through CloudKit

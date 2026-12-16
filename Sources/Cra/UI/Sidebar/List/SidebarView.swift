@@ -740,6 +740,8 @@ final class SidebarTopBarView: NSView {
     private let actions: SidebarActions
     private var colors = SidebarColors()
     private var compact = false
+    /// ← → ↻ in the title row: the toolbar hidden and no split, whose panes have them in their bars (#1796).
+    private var navRow = false
     /// Toolbar hidden and the sidebar under 214 pt: ← → ••• with no toggle (#287).
     private var narrow = false
     /// The sidebar is under 212 pt, whatever the header carries.
@@ -956,6 +958,8 @@ final class SidebarTopBarView: NSView {
         // Arc's developer title row, ← → ↻⌄, whether or not the toolbar is shown (#1544): the ⌄ is how a Developer
         // Mode site's refresh menu opens.
         devNav = tab?.tab.map { store.settings.isDeveloperMode(url: $0.url) } ?? false
+        let splitShown = tab.map { store.paneTabIDs(for: $0.id).count > 1 } ?? false
+        navRow = SidebarHeaderLayout.titleRowButtons(toolbarShown: !compact, splitShown: splitShown, developerMode: devNav) == .navigation
         let active = ui.appActive
         // A Peek in front takes the address row while the address is in the sidebar, as in Arc (#648).
         let peek = PeekAddress.sidebarShows(peek: ui.peekPage, showToolbar: store.settings.showToolbar)
@@ -977,7 +981,7 @@ final class SidebarTopBarView: NSView {
         // a Developer Mode page) the toggle goes and ← → ••• take its place, Reload and Toggle
         // Sidebar under the •••; with only the toggle, the toggle shrinks to 28 pt.
         narrowWidth = SidebarHeaderLayout.isNarrow(width: Double(bounds.width))
-        narrow = (compact || devNav) && narrowWidth
+        narrow = (navRow || devNav) && narrowWidth
         if !narrow, let p = morePanel {
             morePanel = nil
             p.onClose = nil
@@ -1001,7 +1005,7 @@ final class SidebarTopBarView: NSView {
             shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
             if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
-        } else if compact {
+        } else if navRow {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
@@ -1092,7 +1096,7 @@ final class SidebarTopBarView: NSView {
         // With no traffic lights in fullscreen, the toggle occupies their spot.
         let afterLights: CGFloat = fullscreen ? 13 : 79
         // Leave 2 pt before the navigation buttons when they are also in the header.
-        let x = (compact || devNav) && !narrow
+        let x = (navRow || devNav) && !narrow
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights
         let size = toggle.size.width
@@ -1123,7 +1127,7 @@ final class SidebarTopBarView: NSView {
         }
         if compact {
             // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
-            if !narrow, !devNav {
+            if navRow, !narrow {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
                     b.frame = NSRect(x: box.x, y: CraMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
                     b.glyphDrop = 0
@@ -2082,6 +2086,8 @@ final class SpaceDockView: NSView {
     private var colors = SidebarColors()
     private var hovered: UUID? { didSet { if hovered != oldValue { hoverChanged() } } }
     private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool)?
+    /// How often the held cell was taken out and added back to bring it in front (scenarios, #1764).
+    private var frontMoves = 0
     private var syncQueued = false
     /// The new space's item while Arc's Create a Space page is up; not a space of the store's.
     private static let pendingID = UUID()
@@ -2342,6 +2348,38 @@ final class SpaceDockView: NSView {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
     }
 
+    /// Scenarios (cra://debug?spaceDockDrag=<cell>,<dx> | release): a press on that cell and a drag by dx points, as
+    /// the mouse gives them, then the window laid out while the space is held, as the 1.0 crash came (#1764). Says
+    /// whether the dragged cell is in front; "release" lets go.
+    static func debugDrag(ui: SidebarUIState, _ arg: String) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }), let window = dock.window else { return nil }
+        func send(_ type: NSEvent.EventType, _ p: NSPoint) {
+            guard let e = NSEvent.mouseEvent(with: type, location: dock.convert(p, to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            switch type {
+            case .leftMouseDown: dock.mouseDown(with: e)
+            case .leftMouseDragged: dock.mouseDragged(with: e)
+            default: dock.mouseUp(with: e)
+            }
+        }
+        let y = dock.bounds.midY
+        if arg == "release" {
+            let x = dock.reorder.map { dock.cellXs[$0.from] + dock.cellWidths[$0.from] / 2 } ?? 0
+            send(.leftMouseUp, NSPoint(x: x, y: y))
+            return "released"
+        }
+        let parts = arg.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 2, dock.cellXs.indices.contains(Int(parts[0])) else { return nil }
+        let i = Int(parts[0]), x = dock.cellXs[i] + dock.cellWidths[i] / 2
+        send(.leftMouseDown, NSPoint(x: x, y: y))
+        for step in 1...4 { send(.leftMouseDragged, NSPoint(x: x + CGFloat(parts[1]) * CGFloat(step) / 4, y: y)) }
+        let moves = dock.frontMoves
+        for _ in 0..<3 { dock.needsLayout = true; window.layoutIfNeeded() }
+        let front = dock.reorder.flatMap { dock.cells[$0.id] }.map { dock.subviews.last === $0 } ?? false
+        return "held cell \(i), in front \(front), re-added \(dock.frontMoves - moves) times in 3 layout passes"
+    }
+
     /// The dock's ink and any settle's starting opacity, in dock order, for scenarios.
     static func debugInk(ui: SidebarUIState) -> String? {
         guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
@@ -2391,7 +2429,9 @@ final class SpaceDockView: NSView {
             let f = NSRect(x: x, y: y, width: ws[i], height: Self.cell.height)
             if animated && reorder?.id != id { c.animator().frame = f } else { c.frame = f }
         }
-        if let r = reorder, let c = cells[r.id] { c.removeFromSuperview(); addSubview(c) }
+        // The held space draws over the ones it passes. Only moved once: taking a subview out and adding it back asks
+        // the window for another layout pass, so doing it on every layout() looped until AppKit threw (#1764).
+        if let r = reorder, let c = cells[r.id], subviews.last !== c { c.removeFromSuperview(); addSubview(c); frontMoves += 1 }
     }
 
     private func index(at p: NSPoint) -> Int? {

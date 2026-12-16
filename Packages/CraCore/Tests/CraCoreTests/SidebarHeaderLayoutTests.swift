@@ -130,4 +130,17 @@ struct SidebarHeaderLayoutTests {
         #expect(box.y + 16 + SidebarHeaderLayout.titleRowBoxRaise == centre, "the glyph, dropped by the raise, is on the lights' centre")
         #expect(SidebarHeaderLayout.titleRowBoxRaise == 1)
     }
+
+    /// With combined tabs (a split) and the toolbar hidden, each pane's bar has ← → and ↻, so the sidebar's title row
+    /// keeps only the toggle, as Arc's does; a single tab keeps ← → ↻ there, and the toolbar shown never has them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1796"))
+    func aSplitLeavesTheTitleRowToTheToggle() {
+        typealias L = SidebarHeaderLayout
+        #expect(L.titleRowButtons(toolbarShown: false, splitShown: true, developerMode: false) == .toggleOnly)
+        #expect(L.titleRowButtons(toolbarShown: false, splitShown: false, developerMode: false) == .navigation)
+        #expect(L.titleRowButtons(toolbarShown: true, splitShown: false, developerMode: false) == .toggleOnly)
+        #expect(L.titleRowButtons(toolbarShown: true, splitShown: true, developerMode: false) == .toggleOnly)
+        #expect(L.titleRowButtons(toolbarShown: true, splitShown: false, developerMode: true) == .developer)
+        #expect(L.titleRowButtons(toolbarShown: false, splitShown: false, developerMode: true) == .developer)
+    }
 }

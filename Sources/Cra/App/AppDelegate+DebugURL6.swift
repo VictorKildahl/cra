@@ -369,7 +369,7 @@ extension AppDelegate {
                 let p = NSPoint(x: xy[0], y: (w.contentView?.bounds.height ?? 0) - xy[1])
                 PointerHover.pointer = { win in win === w ? p : win.convertPoint(fromScreen: w.convertPoint(toScreen: p)) }
             } else {
-                PointerHover.pointer = PointerHover.realPointer
+                PointerHover.useRealPointer()
             }
             PointerHover.sweep(window: w)
             CraLog.note("hover pointer \(at)")

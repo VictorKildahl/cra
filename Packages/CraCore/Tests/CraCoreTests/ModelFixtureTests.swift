@@ -376,6 +376,52 @@ struct ModelFixtureTests {
         #expect(NSDictionary(dictionary: saved).isEqual(to: file))
     }
 
+    /// sync.json as Cra before Sync through CloudKit reads it (SettingsSyncService.State, Cra 0.1.71): synthesized,
+    /// so it ignores keys it doesn't know.
+    private struct OlderSyncState: Decodable {
+        enum Location: Decodable, Equatable {
+            case iCloud
+            case folder(String)
+        }
+        var location: Location?
+        var lastApplied: SyncManifest?
+        var lastWritten: SyncManifest?
+        var devices: [String] = []
+        var phonePins: [String: Date]?
+    }
+
+    /// GitHub #1670: Settings ▸ Sync ▸ "Sync through CloudKit" is per Mac, so it's saved in sync.json (which never
+    /// syncs), not settings.json, as an optional key: there only while on, and an older Cra reading the file still finds
+    /// its location and last bundle. A sync.json from before the switch loads with it off and saves as it was.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func syncStateLoadsAsRecordedWithTheCloudKitSwitch() throws {
+        let (loaded, recorded) = try Self.load("sync.json", as: SyncState.self)
+        #expect(loaded == recorded)
+        #expect(loaded.cloudKit == true && loaded.throughCloudKit)
+        #expect(loaded.location == .iCloud && loaded.devices == ["MacBook Air"] && loaded.lastWritten?.device == "Studio")
+        #expect(loaded.phonePinsHandled.keys.map(\.uuidString) == ["E1000000-0000-0000-0000-000000000001"])
+        #expect(try Self.roundTrips(loaded))
+        let saved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(loaded)) as? [String: Any])
+        let file = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "sync.json")) as? [String: Any])
+        #expect(NSDictionary(dictionary: saved).isEqual(to: file))
+
+        let older = try Self.decoder.decode(OlderSyncState.self, from: Self.encoder.encode(loaded))
+        #expect(older.location == .iCloud && older.lastWritten == loaded.lastWritten && older.devices == loaded.devices,
+                "an older Cra reads the file the switch is saved in")
+
+        let (legacy, legacyRecorded) = try Self.load("sync-legacy.json", as: SyncState.self)
+        #expect(legacy == legacyRecorded && legacy.cloudKit == nil && !legacy.throughCloudKit, "a file from before the switch: off")
+        #expect(legacy.location == .folder("/Users/someone/Dropbox"))
+        let legacySaved = try #require(JSONSerialization.jsonObject(with: Self.encoder.encode(legacy)) as? [String: Any])
+        #expect(legacySaved["cloudKit"] == nil, "off is saved as no key, so the file is as an older Cra wrote it")
+        let legacyFile = try #require(JSONSerialization.jsonObject(with: Self.data("recorded", "sync-legacy.json")) as? [String: Any])
+        #expect(NSDictionary(dictionary: legacySaved).isEqual(to: legacyFile))
+
+        var turnedOff = loaded
+        turnedOff.throughCloudKit = false
+        #expect(turnedOff.cloudKit == nil, "turned off, the key goes")
+    }
+
     /// Since easels sync, each bundle in sync-history.json keeps its easels (without pictures), what
     /// Easel.merge merges against. An entry, or a whole history, from an older Cra has none.
     @Test func syncHistoryWithEaselsLoadsAsRecorded() throws {

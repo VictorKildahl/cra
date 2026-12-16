@@ -54,6 +54,17 @@ struct PhonePinsTests {
 
     // MARK: A Mac carries out the requests
 
+    /// GitHub #1670: a Mac on CloudKit reads the phone's file in its mirror and in the Documents container
+    /// (CloudSyncRoute.phonePinsFolders), so it can see one request twice. It is carried out once.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aRequestReadFromTwoFoldersIsCarriedOutOnce() {
+        let s = Sidebar()
+        let request = pin("https://phone.example/a", in: s.work.id)
+        let plan = PhonePins.plan([request, request], in: s.doc, handled: [], now: now)
+        #expect(plan.handled == [request.id])
+        #expect(plan.steps.count == 1)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/829"))
     func aPinLandsAtTheEndOfTheSpacesPinnedTabsAsTheRequestsTab() throws {
         let s = Sidebar()

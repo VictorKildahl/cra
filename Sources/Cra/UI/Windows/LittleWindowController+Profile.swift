@@ -416,7 +416,7 @@ extension LittleWindowController {
         // Its page is being asked: the answer closes it or brings it back (#944).
         guard closeQuestion == nil else { return }
         if isPeek, !closingPeek {
-            if hasPage, !promoted, let parent = peekParent {
+            if hasPage, !promoted, !closedForDownload, let parent = peekParent {
                 closedPeekBefore = parent.closedPeek
                 parent.closedPeek = (currentURL, peekSourceTab, store.clock.now)
             }

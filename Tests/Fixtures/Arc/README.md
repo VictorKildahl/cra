@@ -11,7 +11,12 @@ space, work.example.com to a Little Arc in Work (written by hand in Arc, #258) a
 "Is equal to" route to Home, with Little Arc as the default.
 company.thebrowser.Browser.plist stands in for Arc's preferences: domainToProfilePreferences,
 the profile picked for a site in a Little Arc (example.com on Default, work.example.com on
-Profile 2, other.example.com on a Profile 9 no space is on).
+Profile 2, other.example.com on a Profile 9 no space is on), and five of the switches the
+import brings with Settings ticked (#1726): Peek on links to other sites off (modalEnabled),
+Shift-click Peek off through Arc's other key for it, disableShiftClickToOpenLinksInModal, the
+opposite way round (this file has no shiftClickModalEntryPointEnabled), Little Arc on ⌥⌘-click
+and Tidy Tabs on, both as in Cra (⌥⌘-click since #1771), and renameDownloadsEnabled stored as
+the number 1, which isn't a value of the switch and stays behind.
 User Data/Default/History is a Chromium History with only the `urls` columns the import reads:
 example.com/ typed 12 times, the Today tab example.com/today/1 once and today/2 visited but never
 typed, so ⌘T completes "example" to example.com after an import (#809).

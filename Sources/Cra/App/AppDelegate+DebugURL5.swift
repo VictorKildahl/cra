@@ -95,6 +95,14 @@ extension AppDelegate {
             }
             return true
         }
+        // deleteTestZone: a test copy's CloudKit zone (CRA_SYNC_CLOUDKIT_ZONE) goes, never CraSync (#1670).
+        if dict["sync"] == "deleteTestZone" {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                CraLog.note("sync deleteTestZone: \(await composition.sync.deleteTestZone())")
+            }
+            return true
+        }
         // What the Dock tile and the ⌘-Tab switcher show for Cra (#319).
         // What the last look at the sync folder found, and whether a mix is being waited out (#378).
         if let label = dict["sync"] { CraLog.note("sync \(label): \(composition.sync.readout())"); return true }
@@ -362,6 +370,13 @@ extension AppDelegate {
             CraLog.note("settings layout \(label): " + (problems.isEmpty ? "ok, \(SettingsRowLayout.rows.count) rows" : problems.joined(separator: "; ")))
             return true
         }
+        // settingsLabels=<label>: "settings labels <label>: Corners 1, Height 1, Text 1", how many lines each probed label on
+        // the open Settings page takes (SettingsLabelLines), by name.
+        if let label = dict["settingsLabels"] {
+            let lines = SettingsLabelLines.lines.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }
+            CraLog.note("settings labels \(label): " + (lines.isEmpty ? "none" : lines.joined(separator: ", ")))
+            return true
+        }
         // settingsSwitches=<label>: "settings switches <label>: <n> macOS switches, <m> on", the system's own switches on the
         // open Settings page (#1772); Cra drew its own before, so there were none.
         if let label = dict["settingsSwitches"] {
@@ -470,6 +485,11 @@ extension AppDelegate {
         }
         // pasteAndGo=<text>: ⌥⌘V with that text in place of the clipboard, which a test copy shares with the Mac (#610).
         if let text = dict["pasteAndGo"] { pasteAndGo(clipboard: text, in: main); return true }
+        // pasteboard=<label>: "pasteboard <label>: <text>", what the CRA_TEST_PASTEBOARD board holds (#1758).
+        if let label = dict["pasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
+            CraLog.note("pasteboard \(label): \(Self.pasteboard.string(forType: .string) ?? "nothing")")
+            return true
+        }
         // setPasteboard=<text>: what ⌥⌘V reads next, on the CRA_TEST_PASTEBOARD board only (#610).
         if let text = dict["setPasteboard"], ProcessInfo.processInfo.environment["CRA_TEST_PASTEBOARD"] != nil {
             Self.pasteboard.clearContents()

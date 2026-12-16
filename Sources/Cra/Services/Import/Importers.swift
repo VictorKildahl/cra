@@ -111,10 +111,12 @@ struct ImportedSettings {
     var defaultLinkDestination: ImportedLinkDestination?
     /// Arc's domainToProfilePreferences, by site, so two reads of one file are equal.
     var siteProfiles: [ImportedSiteProfile] = []
+    /// Arc's switches it stored a value for (ArcHabitsImport, #1726), in that table's order.
+    var habits: [ArcHabitsImport.Value] = []
 
     var isEmpty: Bool {
         autoArchive == nil && sidebarWidth == nil && showToolbar == nil && toolbarShowsFullURL == nil && linkRoutes.isEmpty && defaultLinkDestination == nil
-            && siteProfiles.isEmpty
+            && siteProfiles.isEmpty && habits.isEmpty
     }
 }
 
@@ -240,6 +242,17 @@ enum ArcImporter {
             return NSDictionary(contentsOf: supportDir.appendingPathComponent("company.thebrowser.Browser.plist"))?[key] as? [String: String] ?? [:]
         }
         return UserDefaults(suiteName: "company.thebrowser.Browser")?.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+
+    /// The preferences Arc's switches are read from (ArcHabitsImport.arcKeys, #1726). Under CRA_ARC_DIR they are the
+    /// fixture's company.thebrowser.Browser.plist, like siteProfileFolders, so a test never reads this Mac's Arc.
+    static var habitPreferences: [String: Any] {
+        if ProcessInfo.processInfo.environment["CRA_ARC_DIR"] != nil {
+            let plist = NSDictionary(contentsOf: supportDir.appendingPathComponent("company.thebrowser.Browser.plist"))
+            return ArcHabitsImport.arcKeys.reduce(into: [:]) { out, key in out[key] = plist?[key] }
+        }
+        let defaults = UserDefaults(suiteName: "company.thebrowser.Browser")
+        return ArcHabitsImport.arcKeys.reduce(into: [:]) { out, key in out[key] = defaults?.object(forKey: key) }
     }
 
     /// The editor's pad for a space imported from Arc (#1330): the dots Arc's own editor shows, from its file; nil for
@@ -412,6 +425,7 @@ enum ArcImporter {
         plan.settings.showToolbar = showsToolbar
         plan.settings.toolbarShowsFullURL = showsFullURL
         plan.settings.siteProfiles = siteProfileFolders.sorted { $0.key < $1.key }.map { ImportedSiteProfile(site: $0.key, folder: $0.value) }
+        plan.settings.habits = ArcHabitsImport.values(in: habitPreferences)
         if let ldata = try? Data(contentsOf: supportDir.appendingPathComponent("StorableLinkRouting.json")),
            let lroot = try? JSONSerialization.jsonObject(with: ldata) as? [String: Any] {
             plan.settings.defaultLinkDestination = linkDestination(lroot["defaultDestination"], spaceTitles: spaceTitleByID)
@@ -639,6 +653,8 @@ extension SidebarStore {
         var historySources: [ImportHistorySource] = []
         /// How much of the plan is in Cra, and what was left out, a tile each.
         var report = ImportReports(tabs: 0, favorites: [], archive: 0, skipped: [])
+        /// How many of Cra's switches took Arc's value (#1726); none when they already had it.
+        var habits = 0
     }
 
     /// Add a plan to the sidebar. Like Dia, every imported space is a new one (importing
@@ -828,6 +844,13 @@ extension SidebarStore {
             if let w = plan.settings.sidebarWidth { prefs.sidebarWidth = SidebarWidth.clamped(w) }
             if let t = plan.settings.showToolbar { settings.showToolbar = t }
             if let f = plan.settings.toolbarShowsFullURL { settings.toolbarShowsFullURL = f }
+            // Arc's switches (#1726), on a copy: setting `settings` saves it and runs its hooks, so only when one changed.
+            var switches = settings
+            result.habits = ArcHabitsImport.apply(plan.settings.habits, to: &switches)
+            if result.habits > 0 {
+                settings = switches
+                CraLog.note("import: \(result.habits) of Arc's switches")
+            }
             // Air Traffic Control, pointed at the spaces of the same name.
             func destination(_ d: ImportedLinkDestination) -> LinkDestination {
                 switch d {

@@ -589,6 +589,7 @@ extension MainWindowController {
         guard let tip = w.popoverTip else { return CraLog.note("extension page window \(label): window") }
         CraLog.note("extension page window \(label): popover, tip \(debugButton(under: tip)), "
                     + "top=\(Int((w.frame.maxY - tip.y).rounded())) movable=\(w.isMovable ? 1 : 0)")
+        CraLog.note("extension page window \(label) page: \(w.debugPageLayering)")
     }
 
     /// Scenario hook (#531): "floating sidebar <step>: out" or "in".

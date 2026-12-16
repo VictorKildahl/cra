@@ -519,3 +519,10 @@ switch, idle CPU, idle wakeups: "Speed, 14 Nov" below) are fixed ("15 Nov, -7").
   forward still take the cache; a form post's page still comes from the cache only. Scenario `restored-tab-loads-fresh`
   (/fresh, no-cache, titled with the server's count): "fresh 1" after sleep and after relaunch on -28, "fresh 2" and
   "fresh 3" with the scroll position kept on -29.
+- 16 Dec 2026: **engine-159.0.8154.108-1**, Chrome 159.0.8154.108 for the security fixes of Chrome stable's 15 Dec
+  update (236 CVEs, 11 critical; #1784), a newer build on the same branch, so the checkout was reused. Two of the three
+  carried CVE patches are in the tag and are gone (`blink-webxr-swap-chain-uaf.patch`,
+  `blink-replaced-selection-resource-subtree.patch`); `blink-xr-camera-update-uaf.patch` (CVE-2026-141848) still isn't
+  on 159's branch and stays. `cra-cast-dialog.patch` moved with Chrome's change to `CastDialogCoordinator::Show`, which
+  now returns whether the dialog is still up: `ShowDialogCentered` passes Cra's parent window into the call Chrome now
+  wraps in an `if`. Every other patch applied unchanged. `scripts/check-engine-update.sh --check` passes.

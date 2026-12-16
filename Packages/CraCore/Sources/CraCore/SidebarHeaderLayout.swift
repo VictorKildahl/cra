@@ -21,6 +21,25 @@ public enum SidebarHeaderLayout {
 
     public static func isNarrow(width: Double) -> Bool { width < narrowBelow }
 
+    /// What the title row carries after the toggle (or in its place when narrow).
+    public enum TitleRowButtons: Equatable {
+        /// The toggle alone (28 pt when narrow).
+        case toggleOnly
+        /// ← → ↻, or ← → ••• when narrow.
+        case navigation
+        /// A Developer Mode page's ← → ↻⌄ (#1544).
+        case developer
+    }
+
+    /// ← → ↻ stand in the title row only while the page has no bar of its own: with the toolbar hidden, a split's panes
+    /// still carry a bar each with ← → (↻ on the focused one), so the row keeps only the toggle, as with the toolbar
+    /// shown. The address field stays (Arc 1.177, offline over AX, 16 Dec 2026, #1796). A Developer Mode page keeps
+    /// its row whatever the toolbar does (#1544); in a split that row was not measured, and it stays.
+    public static func titleRowButtons(toolbarShown: Bool, splitShown: Bool, developerMode: Bool) -> TitleRowButtons {
+        if developerMode { return .developer }
+        return toolbarShown || splitShown ? .toggleOnly : .navigation
+    }
+
     /// A narrow sidebar's ← → ••• sit this far in, docked or floating, 2 pt nearer the edge than Arc's docked 6 pt, so
     /// the row stays put when the sidebar floats (#1472). From Victor's 2x capture of Arc's floating sidebar beside
     /// Cra's (9 Dec 2026, #1400) Arc's ← starts 3 pt right of Cra's. By eye, 3 and 4.5 pt in read too far right, 5 and

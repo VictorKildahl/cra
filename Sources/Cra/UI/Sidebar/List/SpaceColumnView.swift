@@ -993,6 +993,24 @@ final class FavoritesGridView: NSView {
         return "tiles=0"
     }
 
+    /// Scenarios (cra://debug?favoritesIcons=, #1763): "pixels=<on>/<n> off=<px>", the shown favorites' icons that start
+    /// on a whole device pixel and the farthest any sits from its cell's middle, or "tiles=0" when no shown grid has a tile.
+    static func debugIcons(ui: SidebarUIState) -> String? {
+        for grid in all.allObjects where grid.ui === ui {
+            guard grid.window?.isVisible == true, !grid.isHiddenOrHasHiddenAncestor else { continue }
+            let shown = grid.order.compactMap { grid.tiles[$0] }.filter { $0.frame.height > 0 }
+            guard !shown.isEmpty else { continue }
+            var on = 0, total = 0, off: CGFloat = 0
+            for t in shown {
+                t.layoutSubtreeIfNeeded()
+                let p = t.debugIconPixels
+                on += p.onPixel; total += p.total; off = max(off, p.off)
+            }
+            return String(format: "pixels=%d/%d off=%.2f", on, total, off)
+        }
+        return "tiles=0"
+    }
+
     private let spaceID: UUID
     let store: SidebarStore
     let ui: SidebarUIState
@@ -2624,8 +2642,12 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         }
         let cells = cellFrames
         let side = FavoriteTileMetrics.favicon
+        // On whole device pixels at the cell's middle, as Arc's: floored in the tile's own points, an icon in a tile at a
+        // fractional point blurred and sat up to a pixel left (#1763, giladgd's 1x captures).
+        let scale = window?.backingScaleFactor ?? 2
         for (f, r) in zip(favicons, cells) {
-            f.frame = NSRect(x: (r.midX - side / 2).rounded(.down), y: (r.midY - side / 2).rounded(.down), width: side, height: side)
+            let centred = NSRect(x: r.midX - side / 2, y: r.midY - side / 2, width: side, height: side)
+            f.frame = convert(PixelGrid.snapped(convert(centred, to: nil), scale: scale), from: nil)
         }
         if cells.count > 1, layer?.mask != nil {
             // The cuts are holes in the tile (even-odd), so fill, rim and focus ring all stop at them.
@@ -2692,6 +2714,33 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         super.updateTrackingAreas()
         for t in trackingAreas where t.owner === self { removeTrackingArea(t) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    /// A tile that moves without changing size, or a window that moves to a screen of another scale, lays its icons
+    /// out again, so they stay on whole pixels (#1763).
+    override func setFrameOrigin(_ newOrigin: NSPoint) {
+        let moved = newOrigin != frame.origin
+        super.setFrameOrigin(newOrigin)
+        if moved { needsLayout = true }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsLayout = true
+    }
+
+    /// Scenarios (cra://debug?favoritesIcons=, #1763): how many of the tile's icons start on a whole device pixel, and
+    /// the farthest one sits from its cell's middle, in device pixels.
+    var debugIconPixels: (onPixel: Int, total: Int, off: CGFloat) {
+        let scale = window?.backingScaleFactor ?? 2
+        var on = 0, off: CGFloat = 0
+        for (f, r) in zip(favicons, cellFrames) {
+            let w = convert(f.frame, to: nil)
+            let x = w.minX * scale, y = w.minY * scale
+            if abs(x - x.rounded()) < 0.01, abs(y - y.rounded()) < 0.01 { on += 1 }
+            off = max(off, abs(f.frame.midX - r.midX) * scale, abs(f.frame.midY - r.midY) * scale)
+        }
+        return (on, min(favicons.count, cellFrames.count), off)
     }
 
     private var cellFrames: [CGRect] {
