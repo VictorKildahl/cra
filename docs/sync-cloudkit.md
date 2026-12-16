@@ -164,7 +164,7 @@ content.
   **Copy Report** copies those lines as plain text (no file's contents, no path on the Mac). **Fetch Everything Again**
   drops the change token and the record index (`CloudSyncState.refetch`, keeping `synced`), so the next round reads the
   whole zone again: for a download that never became whole.
-- **`cra://debug?sync=`** adds `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
+- **`cra://debug?sync=`** adds `zone=` (the zone this copy uses, CraSync or a test zone), `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
   `progress=`, and the Details fields as one word each (`lastAttempt= lastSuccess=` in seconds since 1970, `lastRound=
   sent= received= waiting= lastError= account= push=`).
 
@@ -190,9 +190,44 @@ content.
   it (the current Developer ID profile does: `icloud-services = *`), and `aps-environment` when the
   profile carries it.
 
+## Trying it on one Mac
+
+Two copies of Cra on Victor's own Mac and Apple ID can sync with each other through CloudKit without touching his real
+sync, which his released Cra keeps in the zone `CraSync` and the Documents container.
+
+- **`CRA_SYNC_CLOUDKIT_ZONE=<name>`** (`CloudSyncZone`, CraCore) names another zone, with its own subscription
+  (`cra-sync-changes-<name>`). Only 1 to 64 of `A-Z a-z 0-9 _ -`, not starting with `_`, and never `CraSync` in any case:
+  anything else is ignored and the copy uses `CraSync` (the launch log says `ignored`), so check `zone=` before turning
+  sync on.
+- **A test zone never touches the Documents container.** With it, `copiesToDocuments` is false whatever iCloud Drive is
+  (`CloudSyncRoute.choose(_:hasDriveIdentity:testZone:)`): nothing is copied there and nothing is taken from there, so a
+  test bundle never reaches the folder the released Cra syncs from. A copy that names a test zone but has CloudKit off
+  (no `CRA_SYNC_CLOUDKIT=1`, or a signature without the entitlement) can't turn "Sync with iCloud" on at all
+  (`CloudSyncZone.withoutCloudKit`), rather than sync through that container.
+- **`cra://debug?sync=deleteTestZone`** deletes the test zone and its subscription through the transport
+  (`CloudSyncTransport.deleteZone()`) and forgets it in `cloud-sync.json` (`CloudSyncState.forgetDeletedTestZone`). It
+  logs `sync deleteTestZone: deleted zone=<name> syncOn=<bool>`, or `refused: zone=CraSync is not a test zone` on a copy
+  without the switch: it never deletes `CraSync`.
+
+Steps:
+
+1. Two copies of Cra signed with the Developer ID profile, which grants CloudKit (`scripts/build.sh` with the signing
+   environment and `CRA_SYNC_CLOUDKIT=1`). Keep the bundle id `dk.kildahl.cra`: the profile and the container are for
+   it. A Developer ID build uses the Production environment, so the record types must be deployed there first (Apple
+   portal, step 4).
+2. Launch each from a shell (`<copy>.app/Contents/MacOS/Cra`) with its own data folder outside `~/Documents` (https
+   fails from a data folder there): `CRA_SYNC_CLOUDKIT=1 CRA_SYNC_CLOUDKIT_ZONE=CraSyncTest
+   CRA_DATA_DIR=/private/tmp/cra-sync-a CRA_SYNC_DEVICE=Test-A` for one, the same with `cra-sync-b` and `Test-B` for the
+   other (`CRA_SYNC_DEVICE` tells the two apart: they share the Mac's name and hardware).
+3. `cra://debug?sync=check` in each: the log line must say `zone=CraSyncTest` and `copiesToDocuments=false`. Then turn
+   on Settings ▸ Sync ▸ Sync with iCloud in both.
+4. When done: turn sync off in both, then `cra://debug?sync=deleteTestZone` in one (the other's next round would make the
+   zone again while its sync is on), and delete the two data folders.
+
 ## Left to do
 
-1. The Apple portal steps below (Victor), then a build with `CRA_SYNC_CLOUDKIT=1` against the Development environment.
+1. The Apple portal steps below (Victor), then a build with `CRA_SYNC_CLOUDKIT=1` against the Development environment, or
+   two test copies on one Mac ("Trying it on one Mac").
 2. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
 3. Older Cra: done as option A above. An older Cra's changes reach the CloudKit Macs only through a Mac on CloudKit
    with iCloud Drive on; with every Mac's iCloud Drive off there is no container to meet in. Drop the take once older

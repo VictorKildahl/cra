@@ -61,8 +61,13 @@ protocol CloudSyncTransport: AnyObject {
     func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String]
     /// What CloudKit says of the iCloud account (CloudSyncAvailability.choose).
     func account() async -> CloudSyncAvailability.Account
-    /// Makes the zone's subscription (CloudSync.subscriptionID): a silent push when another Mac saves.
+    /// The zone it syncs through: CraSync, or a test copy's (CloudSyncZone, CRA_SYNC_CLOUDKIT_ZONE).
+    var zone: CloudSyncZone { get }
+    /// Makes the zone's subscription (CloudSyncZone.subscriptionID): a silent push when another Mac saves.
     func subscribe() async throws
+    /// Deletes the zone, its records and its subscription. Only for a test zone (CloudSyncMirror.deleteTestZone); a zone
+    /// that isn't there counts as deleted.
+    func deleteZone() async throws
     /// Posted when the iCloud account changes (CKAccountChanged); nil for a transport whose account doesn't.
     var accountChanged: Notification.Name? { get }
 }
@@ -140,8 +145,12 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
     }
 
     let server: Server
+    let zone: CloudSyncZone
 
-    init(server: Server) { self.server = server }
+    init(server: Server, zone: CloudSyncZone = .standard) {
+        self.server = server
+        self.zone = zone
+    }
 
     private static func token(_ n: Int) -> Data { withUnsafeBytes(of: Int64(n).littleEndian) { Data($0) } }
 
@@ -153,6 +162,11 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
     func account() async -> CloudSyncAvailability.Account { server.account }
 
     func subscribe() async throws { server.countSubscription() }
+
+    func deleteZone() async throws {
+        try server.take { _ in }
+        server.deleteZone()
+    }
 
     var accountChanged: Notification.Name? { nil }
 

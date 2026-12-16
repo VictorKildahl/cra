@@ -281,6 +281,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Sync through CloudKit records (#1670): only in a build that asks for it (CloudKitSyncTransport.isEnabled) until
         // the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md).
         if let transport = CloudKitSyncTransport() {
+            // A test copy's zone (CRA_SYNC_CLOUDKIT_ZONE), or CraSync when it names none or one that doesn't count.
+            if let asked = ProcessInfo.processInfo.environment[CloudSyncZone.environmentKey] {
+                CraLog.note("sync: \(CloudSyncZone.environmentKey)=\(asked) \(transport.zone.isTest ? "used" : "ignored, zone=\(transport.zone.name)")")
+            }
             composition.sync.useCloudKit(CloudSyncMirror(folder: AppPaths.file(CloudSync.mirrorFolderName), transport: transport))
             composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
         }

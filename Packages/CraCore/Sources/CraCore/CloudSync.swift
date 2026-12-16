@@ -50,8 +50,12 @@ public enum CloudSyncAvailability: Equatable, Sendable {
     /// what CloudKit says of the iCloud account; ignored without `cloudKit`. `hasDriveIdentity`: macOS gives Cra an
     /// iCloud Drive identity (`ubiquityIdentityToken`), which a profile that turns iCloud Drive off takes away (#1670).
     /// With CloudKit the Documents container is never used instead, so two Macs never sync through different stores.
-    public static func choose(cloudKit: Bool, account: Account, hasDriveIdentity: Bool) -> CloudSyncAvailability {
+    ///
+    /// `testZone`: this copy names a test zone (CloudSyncZone, `CRA_SYNC_CLOUDKIT_ZONE`). It syncs only through CloudKit:
+    /// without it the switch stays off rather than reach the Documents container a released Cra syncs through.
+    public static func choose(cloudKit: Bool, account: Account, hasDriveIdentity: Bool, testZone: Bool = false) -> CloudSyncAvailability {
         guard cloudKit else {
+            if testZone { return .unavailable(CloudSyncZone.withoutCloudKit) }
             return hasDriveIdentity ? .documents : .unavailable(ICloudSyncUnavailable.reason(hasIdentity: false))
         }
         switch account {
@@ -93,12 +97,57 @@ public struct CloudSyncRoute: Equatable, Sendable {
         return folder == .mirror && copiesToDocuments ? [.mirror, .documents] : [folder]
     }
 
-    public static func choose(_ availability: CloudSyncAvailability, hasDriveIdentity: Bool) -> CloudSyncRoute {
+    /// `testZone`: the zone is a test zone (CloudSyncZone.isTest). Then the Documents container is never copied to or
+    /// taken from, whatever iCloud Drive is: it is the folder a released Cra syncs through, and a test copy's bundle
+    /// stays out of it.
+    public static func choose(_ availability: CloudSyncAvailability, hasDriveIdentity: Bool, testZone: Bool = false) -> CloudSyncRoute {
         switch availability {
-        case .cloudKit: return CloudSyncRoute(folder: .mirror, copiesToDocuments: hasDriveIdentity)
+        case .cloudKit: return CloudSyncRoute(folder: .mirror, copiesToDocuments: hasDriveIdentity && !testZone)
         case .documents: return CloudSyncRoute(folder: .documents, copiesToDocuments: false)
         case .unavailable: return CloudSyncRoute(folder: nil, copiesToDocuments: false)
         }
+    }
+}
+
+/// The zone a copy of Cra syncs through: `CloudSync.zoneName`, or a test zone named by `CRA_SYNC_CLOUDKIT_ZONE`, so two
+/// test copies on the person's own Mac and Apple ID sync with each other and never touch the zone a released Cra uses.
+/// The subscription is the test zone's own too. Read once, at launch.
+public struct CloudSyncZone: Equatable, Sendable {
+    /// The environment variable that names a test zone.
+    public static let environmentKey = "CRA_SYNC_CLOUDKIT_ZONE"
+    /// The zone every released Cra syncs through.
+    public static let standard = CloudSyncZone(name: CloudSync.zoneName)
+    /// The line under the switch when a copy names a test zone but doesn't sync through CloudKit.
+    public static let withoutCloudKit = "This copy names a test zone (\(environmentKey)), which syncs only through CloudKit, and CloudKit is off in it."
+
+    public let name: String
+
+    private init(name: String) { self.name = name }
+
+    /// A test zone, or nil when `value` doesn't name one: 1 to 64 of A-Z, a-z, 0-9, "_" and "-", not starting with "_"
+    /// (CloudKit's own zones do, as `_defaultZone`), and not `CloudSync.zoneName` in any case. Anything else is ignored,
+    /// and the copy uses the standard zone.
+    public static func test(_ value: String?) -> CloudSyncZone? {
+        guard let value, (1...64).contains(value.utf8.count), !value.hasPrefix("_"),
+              value.utf8.allSatisfy({ isNameByte($0) }),
+              value.lowercased() != CloudSync.zoneName.lowercased() else { return nil }
+        return CloudSyncZone(name: value)
+    }
+
+    /// The zone a copy launched with `environment` uses.
+    public static func from(environment: [String: String]) -> CloudSyncZone {
+        test(environment[environmentKey]) ?? .standard
+    }
+
+    /// Whether this is a test zone: never copied to the Documents container (CloudSyncRoute), and the one zone
+    /// `cra://debug?sync=deleteTestZone` may delete.
+    public var isTest: Bool { name != CloudSync.zoneName }
+
+    /// The zone's subscription: `CloudSync.subscriptionID`, or the test zone's own beside it.
+    public var subscriptionID: String { isTest ? "\(CloudSync.subscriptionID)-\(name)" : CloudSync.subscriptionID }
+
+    private static func isNameByte(_ b: UInt8) -> Bool {
+        (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F || b == 0x2D
     }
 }
 
@@ -188,7 +237,8 @@ public struct CloudSyncDownloadPlan: Equatable, Sendable {
 public enum CloudSync {
     /// The CloudKit container: the same identifier as the iCloud Documents container, so one App ID capability holds both.
     public static let containerID = "iCloud.dk.kildahl.cra"
-    /// The custom zone in the private database. Custom, for atomic saves and change tokens.
+    /// The custom zone in the private database. Custom, for atomic saves and change tokens. A test copy uses another
+    /// (CloudSyncZone).
     public static let zoneName = "CraSync"
     /// The subscription that wakes Cra when another Mac saves (a silent push).
     public static let subscriptionID = "cra-sync-changes"
@@ -634,6 +684,12 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public mutating func refetch() {
         changeToken = nil
         records = [:]
+    }
+
+    /// The test zone was deleted on purpose (`cra://debug?sync=deleteTestZone`): nothing of it is kept, not even what this
+    /// Mac last moved, so turning sync on again starts as on a new Mac.
+    public mutating func forgetDeletedTestZone() {
+        self = CloudSyncState()
     }
 
     /// Forget the zone: its change token expired, or the zone was deleted. The next fetch reads every record again.

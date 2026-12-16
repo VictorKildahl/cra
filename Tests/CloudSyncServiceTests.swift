@@ -22,6 +22,7 @@ enum CloudSyncServiceTests {
         await anAccountCheckThatNeverAnswersGivesUpAndAsksAgain(data)
         await syncedMeansEveryChangeIsInICloud(data)
         await theDetailsSheetSaysWhatTheRoundsDid(data)
+        await aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -233,6 +234,101 @@ enum CloudSyncServiceTests {
     }
 
     // promise: #1670
+    /// Trying CloudKit sync with two test copies on Victor's own Mac and Apple ID (CRA_SYNC_CLOUDKIT_ZONE) must not touch
+    /// his real sync. A copy on a test zone, with iCloud Drive on, writes nothing into the iCloud Documents container and
+    /// takes nothing from it, though a released Cra syncs a bundle there; `zone=` in the readout says which zone it uses;
+    /// `deleteTestZone` deletes the test zone and forgets it, and never deletes CraSync. A copy that names a test zone but
+    /// runs without CloudKit can't turn "Sync with iCloud" on.
+    private static func aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted(_ data: URL) async {
+        let start = Date(timeIntervalSince1970: 1_800_500_000)
+        let container = data.appendingPathComponent("container-test-zone", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+
+        // The released Cra on the same Apple ID syncs its bundle through the Documents container.
+        let realClock = ManualScheduler(now: start)
+        let realStore = SidebarStore(clock: realClock)
+        _ = realStore.createSpace(title: "Real Space", emoji: "🏠")
+        let real = SettingsSyncService(store: realStore, clock: realClock, device: "Real Mac", deviceID: "realmac",
+                                       easels: data.appendingPathComponent("Real Mac/Easels", isDirectory: true))
+        _ = real.enableICloud()
+        expect(sidebarHolds("Real Space", in: documents), "the released Cra's bundle is in the Documents container")
+        let manifestURL = documents.appendingPathComponent(SettingsSync.manifestName)
+        let sidebarURL = documents.appendingPathComponent(SettingsSync.sidebarName)
+        let realManifest = try? Data(contentsOf: manifestURL), realSidebar = try? Data(contentsOf: sidebarURL)
+        real.disable()
+        realStore.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+
+        // A test copy, iCloud Drive on, on the test zone.
+        let zone = CloudSyncZone.test("CraSyncTest")!
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = Mac("Test A", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start),
+                    transport: InMemoryCloudSyncTransport(server: server, zone: zone))
+        _ = a.store.createSpace(title: "Test Space", emoji: "🧪")
+        await a.sync.refreshCloudAccount()
+        expect(a.sync.cloudAvailability == .cloudKit, "the test copy syncs through CloudKit")
+        expect(a.sync.readout().contains(" zone=CraSyncTest ") && a.sync.readout().contains("copiesToDocuments=false"),
+               "the readout names the test zone, and no Documents copy though iCloud Drive is on")
+        _ = a.sync.enableICloud()
+        await a.settle()
+        expect(a.sync.isEnabled && server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Test Space") } == true,
+               "the test copy's bundle is in the test zone")
+        _ = a.store.createSpace(title: "Second Test Space", emoji: "🧫")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Second Test Space") } == true,
+               "a change goes up to the test zone")
+        expect((try? Data(contentsOf: manifestURL)) == realManifest && (try? Data(contentsOf: sidebarURL)) == realSidebar,
+               "nothing of the test copy reached the Documents container: the released Cra's bundle there is as it wrote it")
+        expect(!a.store.orderedSpaces.map(\.title).contains("Real Space"), "and nothing was taken from it")
+
+        // Done: turn sync off, then delete the test zone. It goes from iCloud and from cloud-sync.json.
+        a.sync.disable()
+        let deleted = await a.sync.deleteTestZone()
+        expect(deleted == "deleted zone=CraSyncTest syncOn=false", "deleteTestZone says what it did: \(deleted)")
+        expect(server.paths.isEmpty, "the test zone's records are gone")
+        let stateFile = data.appendingPathComponent("Test A/\(CloudSync.mirrorFolderName)/\(CloudSync.stateFileName)")
+        let saved = (try? Data(contentsOf: stateFile)).flatMap { try? JSONDecoder().decode(CloudSyncState.self, from: $0) }
+        expect(saved == CloudSyncState() && a.sync.cloud?.state == CloudSyncState(), "cloud-sync.json forgot the zone")
+
+        // A copy on CraSync: deleteTestZone asks nothing of CloudKit and deletes nothing.
+        a.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let realServer = InMemoryCloudSyncTransport.Server()
+        let b = Mac("Standard", server: realServer, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        _ = b.store.createSpace(title: "Standard Space", emoji: "🌍")
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        expect(b.sync.readout().contains(" zone=CraSync "), "a copy without the switch uses CraSync")
+        let paths = realServer.paths, requests = realServer.requests
+        b.sync.disable()
+        let refused = await b.sync.deleteTestZone()
+        expect(refused == "refused: zone=CraSync is not a test zone", "never CraSync: \(refused)")
+        expect(!paths.isEmpty && realServer.paths == paths && realServer.requests == requests, "CraSync's records stay, nothing was asked")
+
+        // A copy that names a test zone but has no CloudKit can't sync through the Documents container.
+        b.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let lostClock = ManualScheduler(now: start)
+        let lostStore = SidebarStore(clock: lostClock)
+        _ = lostStore.createSpace(title: "Lost Space", emoji: "❓")
+        let lost = SettingsSyncService(store: lostStore, clock: lostClock, device: "No CloudKit", deviceID: "nocloudkit",
+                                       easels: data.appendingPathComponent("No CloudKit/Easels", isDirectory: true))
+        lost.namesTestZone = { true }
+        expect(lost.enableICloud() == .failed(CloudSyncZone.withoutCloudKit) && lost.location == nil,
+               "a test copy without CloudKit can't turn Sync with iCloud on")
+        lostClock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect((try? Data(contentsOf: manifestURL)) == realManifest && (try? Data(contentsOf: sidebarURL)) == realSidebar,
+               "and wrote nothing into the Documents container")
+    }
+
+    // promise: #1670
     /// The iPhone writes its "Pin to Space:" requests (`phone-pins-<device>.json`) only into the Documents container. A
     /// Mac on CloudKit read the phone's file only in its mirror, which the zone never fills with it, so a pin from the
     /// phone never reached a Mac on CloudKit. Now a Mac that keeps the Documents copy reads it there, carries it out once,
@@ -388,12 +484,12 @@ enum CloudSyncServiceTests {
     /// The zone in memory, with an account check that doesn't answer until the test says so, as
     /// `CKContainer.accountStatus()` can hang.
     private final class SilentAccountTransport: CloudSyncTransport {
-        let zone: InMemoryCloudSyncTransport
+        let memory: InMemoryCloudSyncTransport
         private(set) var asked = 0
         private var waiting: [CheckedContinuation<CloudSyncAvailability.Account, Never>] = []
         private var answer: CloudSyncAvailability.Account?
 
-        init(server: InMemoryCloudSyncTransport.Server) { zone = InMemoryCloudSyncTransport(server: server) }
+        init(server: InMemoryCloudSyncTransport.Server) { memory = InMemoryCloudSyncTransport(server: server) }
 
         @MainActor func answers(_ account: CloudSyncAvailability.Account) {
             answer = account
@@ -407,11 +503,13 @@ enum CloudSyncServiceTests {
             return await withCheckedContinuation { waiting.append($0) }
         }
 
-        func fetchChanges(since token: Data?) async throws -> CloudSyncChanges { try await zone.fetchChanges(since: token) }
+        func fetchChanges(since token: Data?) async throws -> CloudSyncChanges { try await memory.fetchChanges(since: token) }
         func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String] {
-            try await zone.save(records, tags: tags, delete: delete, atomically: atomically)
+            try await memory.save(records, tags: tags, delete: delete, atomically: atomically)
         }
-        func subscribe() async throws { try await zone.subscribe() }
+        func subscribe() async throws { try await memory.subscribe() }
+        var zone: CloudSyncZone { memory.zone }
+        func deleteZone() async throws { try await memory.deleteZone() }
         var accountChanged: Notification.Name? { nil }
     }
 

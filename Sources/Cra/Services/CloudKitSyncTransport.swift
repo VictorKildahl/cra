@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 /// Settings ▸ Sync's records in the person's own iCloud private database (#1670, docs/sync-cloudkit.md): the zone
-/// `CloudSync.zoneName` in container `CloudSync.containerID`. No Cra server sees them, and the Chromium profile
+/// `CloudSync.zoneName` (or a test copy's, `CRA_SYNC_CLOUDKIT_ZONE`, CloudSyncZone) in container `CloudSync.containerID`. No Cra server sees them, and the Chromium profile
 /// (logins, cookies, history) is never among them.
 ///
 /// Off unless `CRA_SYNC_CLOUDKIT=1` until the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md,
@@ -30,13 +30,16 @@ final class CloudKitSyncTransport: CloudSyncTransport {
 
     private let container: CKContainer
     private let database: CKDatabase
-    private let zoneID = CKRecordZone.ID(zoneName: CloudSync.zoneName, ownerName: CKCurrentUserDefaultName)
+    let zone: CloudSyncZone
+    private let zoneID: CKRecordZone.ID
 
-    /// Nil unless `isEnabled`.
-    init?() {
+    /// Nil unless `isEnabled`. `zone`: CraSync, or the test zone the environment names.
+    init?(zone: CloudSyncZone = CloudSyncZone.from(environment: ProcessInfo.processInfo.environment)) {
         guard Self.isEnabled else { return nil }
         container = CKContainer(identifier: CloudSync.containerID)
         database = container.privateCloudDatabase
+        self.zone = zone
+        zoneID = CKRecordZone.ID(zoneName: zone.name, ownerName: CKCurrentUserDefaultName)
     }
 
     /// CloudSyncAvailability's account, from CloudKit.
@@ -55,11 +58,32 @@ final class CloudKitSyncTransport: CloudSyncTransport {
     /// A silent push when another Mac saves in the zone. The app registers for remote notifications and runs a
     /// CloudSyncMirror round when one comes; without push, the round runs on the service's poll.
     func subscribe() async throws {
-        let subscription = CKRecordZoneSubscription(zoneID: zoneID, subscriptionID: CloudSync.subscriptionID)
+        let subscription = CKRecordZoneSubscription(zoneID: zoneID, subscriptionID: zone.subscriptionID)
         let info = CKSubscription.NotificationInfo()
         info.shouldSendContentAvailable = true
         subscription.notificationInfo = info
         try await mapped { _ = try await self.database.modifySubscriptions(saving: [subscription], deleting: []) }
+    }
+
+    /// The test zone, its records and its subscription. CloudSyncMirror.deleteTestZone asks only for a test zone; this
+    /// refuses CraSync as well.
+    func deleteZone() async throws {
+        guard zone.isTest else { return }
+        // The subscription first: a zone's subscription may outlive it. One that isn't there is fine.
+        _ = try? await database.modifySubscriptions(saving: [], deleting: [zone.subscriptionID])
+        let gone: (Error) -> Bool = { [.zoneNotFound, .userDeletedZone].contains(($0 as? CKError)?.code) }
+        do {
+            let result = try await database.modifyRecordZones(saving: [], deleting: [zoneID])
+            for (_, r) in result.deleteResults {
+                if case .failure(let error) = r, !gone(error) { throw Self.map(error) }
+            }
+        } catch let error as CKError where gone(error) {
+            return
+        } catch let error as CKError where error.code == .partialFailure && (error.partialErrorsByItemID ?? [:]).values.allSatisfy(gone) {
+            return
+        } catch let error as CKError {
+            throw Self.map(error)
+        }
     }
 
     // MARK: CloudSyncTransport

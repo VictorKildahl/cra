@@ -96,6 +96,55 @@ struct CloudSyncTests {
         #expect(CloudSyncRoute(folder: nil, copiesToDocuments: false).phonePinsFolders == [])
     }
 
+    // MARK: A test zone (CRA_SYNC_CLOUDKIT_ZONE): two test copies on one Mac and Apple ID
+
+    /// GitHub #1670: trying CloudKit sync with two copies of Cra on Victor's own Mac and Apple ID must not touch his real
+    /// sync. `CRA_SYNC_CLOUDKIT_ZONE` names another zone, with its own subscription; only a plain name counts, and never
+    /// CraSync itself, so a typo can't make a test copy delete or write the real zone as a "test" one.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aTestZoneIsReadFromTheEnvironmentAndOnlyAPlainNameCounts() {
+        let test = CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: "CraSyncTest"])
+        #expect(test.name == "CraSyncTest" && test.isTest)
+        #expect(test.subscriptionID == "cra-sync-changes-CraSyncTest", "the test zone's subscription is its own")
+        #expect(CloudSyncZone.from(environment: [:]) == .standard)
+        #expect(CloudSyncZone.standard.name == CloudSync.zoneName && !CloudSyncZone.standard.isTest)
+        #expect(CloudSyncZone.standard.subscriptionID == CloudSync.subscriptionID)
+        #expect(CloudSyncZone.test("a-b_C9")?.name == "a-b_C9")
+        #expect(CloudSyncZone.test(String(repeating: "z", count: 64)) != nil)
+        for ignored in ["", "CraSync", "crasync", "CRASYNC", "Cra Sync", "Cra/Sync", "_defaultZone", "Crå", "zone.test",
+                        String(repeating: "z", count: 65), "CraSyncTest\n"] {
+            #expect(CloudSyncZone.test(ignored) == nil, "\(ignored) is ignored")
+            #expect(CloudSyncZone.from(environment: [CloudSyncZone.environmentKey: ignored]) == .standard)
+        }
+    }
+
+    /// GitHub #1670: a copy on a test zone never copies its bundle to, or takes one from, the iCloud Documents container,
+    /// whatever iCloud Drive is: that is the folder a released Cra on the same Apple ID syncs through. And a copy that names
+    /// a test zone but runs without CloudKit can't turn "Sync with iCloud" on, rather than sync through that container.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aTestZoneNeverReachesTheDocumentsContainer() {
+        #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
+        #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: false, testZone: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: false))
+        #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true, testZone: true).phonePinsFolders == [.mirror])
+        #expect(CloudSyncAvailability.choose(cloudKit: true, account: .available, hasDriveIdentity: true, testZone: true) == .cloudKit)
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true, testZone: true)
+                == .unavailable(CloudSyncZone.withoutCloudKit))
+        #expect(CloudSyncAvailability.choose(cloudKit: false, account: .available, hasDriveIdentity: true) == .documents)
+    }
+
+    /// GitHub #1670: deleting the test zone forgets everything cloud-sync.json held of it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func deletingTheTestZoneForgetsItInTheStateFile() {
+        var state = CloudSyncState()
+        state.apply(changed: [CloudSyncRecord(name: CloudSync.manifestRecordName, kind: .manifest, path: SettingsSync.manifestName, hash: "m")],
+                    tags: [CloudSync.manifestRecordName: "t"], deleted: [], token: Data([1]))
+        state.synced = "m"
+        state.subscribed = true
+        state.upToDateAt = Self.when
+        state.forgetDeletedTestZone()
+        #expect(state == CloudSyncState())
+    }
+
     @Test func withoutCloudKitTheRouteIsTheDocumentsContainerOrNone() {
         #expect(CloudSyncRoute.choose(.documents, hasDriveIdentity: true) == CloudSyncRoute(folder: .documents, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.unavailable("x"), hasDriveIdentity: true) == CloudSyncRoute(folder: nil, copiesToDocuments: false))

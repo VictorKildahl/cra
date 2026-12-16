@@ -95,6 +95,14 @@ extension AppDelegate {
             }
             return true
         }
+        // deleteTestZone: a test copy's CloudKit zone (CRA_SYNC_CLOUDKIT_ZONE) goes, never CraSync (#1670).
+        if dict["sync"] == "deleteTestZone" {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                CraLog.note("sync deleteTestZone: \(await composition.sync.deleteTestZone())")
+            }
+            return true
+        }
         // What the Dock tile and the ⌘-Tab switcher show for Cra (#319).
         // What the last look at the sync folder found, and whether a mix is being waited out (#378).
         if let label = dict["sync"] { CraLog.note("sync \(label): \(composition.sync.readout())"); return true }

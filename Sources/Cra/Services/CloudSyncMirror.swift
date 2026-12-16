@@ -67,6 +67,20 @@ final class CloudSyncMirror {
     /// What CloudKit says of the iCloud account.
     func account() async -> CloudSyncAvailability.Account { await transport.account() }
 
+    /// The zone the rounds go through: CraSync, or a test copy's (CRA_SYNC_CLOUDKIT_ZONE).
+    var zone: CloudSyncZone { transport.zone }
+
+    /// A test copy is done (`cra://debug?sync=deleteTestZone`): its zone goes from iCloud, and cloud-sync.json and the
+    /// fetched records forget it. Never CraSync: false, and nothing is asked of CloudKit.
+    func deleteTestZone() async throws -> Bool {
+        guard zone.isTest else { return false }
+        try await transport.deleteZone()
+        state.forgetDeletedTestZone()
+        try? FileManager.default.removeItem(at: remote)
+        try saveState()
+        return true
+    }
+
     /// Posted when the iCloud account changes.
     var accountChanged: Notification.Name? { transport.accountChanged }
 
