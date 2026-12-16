@@ -1,0 +1,21 @@
+# promise: #1826
+# With a Peek open, the card behind draws back as a whole, as in Arc 1.177 (giladgd's recording, 16 Dec 2026):
+# the fill under the fading page shrinks with it to 98.5 %, so the card's edge moves in with its shadow. The fill
+# stayed the content area's full size, so the card looked as large as ever and only the page inside it shrank.
+# It comes back whole when the Peek goes.
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "peekInEveryTab": true}
+
+cra://open?url=${PAGE}?n=under
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=peek'))","userGesture":true}
+expect-log peek: from
+wait 1.5
+cra://debug?peekShown=open
+expect-log Cra peek shown open: veiled=1 alpha=0\.28 scale=0\.985 ground=1 groundScale=0\.985 
+cra://action/closeTab
+wait 1
+cra://debug?peekShown=closed
+expect-log Cra peek shown closed: veiled=0 alpha=1\.00 scale=1\.000 ground=0 groundScale=0\.000 

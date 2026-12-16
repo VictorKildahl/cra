@@ -266,3 +266,17 @@ struct PeekLayoutTests {
         #expect(PeekLayout.closing(from: held, to: area, swiped: false, at: 0.05).column == column)
     }
 }
+
+/// The card behind a Peek, as Arc 1.177 draws it (#1826): the whole card draws back, and it turns see-through
+/// rather than darker, so a dark theme is what makes it look dark.
+struct PeekBackdropCardTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1826"))
+    func theWholeCardDrawsBackAndTurnsSeeThrough() {
+        let veiled = PeekLayout.backdrop(veiled: true, edgeToEdge: false)
+        #expect(veiled.scale == PeekLayout.pageScale && veiled.scale < 1)
+        #expect(veiled.alpha == PeekLayout.pageAlpha && veiled.alpha < 1)
+        // Edge to edge there is no card to draw back, only the fade.
+        #expect(PeekLayout.backdrop(veiled: true, edgeToEdge: true).scale == 1)
+        #expect(PeekLayout.backdrop(veiled: false, edgeToEdge: false) == .init(alpha: 1, scale: 1))
+    }
+}
