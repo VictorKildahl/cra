@@ -2,7 +2,7 @@ import AppKit
 import CraCore
 
 /// `ext+container:` links from other apps, scripts and the command line (#1716): a page in a new tab in the named tab
-/// container, in the space in use, the container made first when there is none by that name. The format is the Firefox
+/// container, in the space in use when it is on Default, else in one on Default, the container made first when there is none by that name. The format is the Firefox
 /// extension's (ContainerLink), so tools that sign in to several accounts of one site work with Cra as with Firefox.
 /// Asked about first, as that extension asks about a link it can't check, and as a boost link is: a link could
 /// otherwise put a page in the container that holds the person's sign-ins, or fill the list with containers.
@@ -36,10 +36,12 @@ enum ContainerLinkOpen {
             // The list may have changed while the question was up.
             let container = parsed.existing(in: store.tabContainers)
                 ?? store.addContainer(name: parsed.name, color: parsed.colorForNew(among: store.tabContainers))
-            let normal = app.useNormalWindow()
-            _ = store.createTab(url: parsed.url, select: true, container: container.id)
+            // In a space on Default: a space on a profile has no containers (Discussion #1749).
+            let (normal, space) = app.useContainerSpace()
+            _ = store.createTab(url: parsed.url, in: space, select: true, window: normal.windowID, container: container.id)
             normal.showWindow(nil)
             CraLog.note("container link: opened \(site) in \(container.name) (\(container.color.rawValue)), \(store.tabContainers.count) containers")
+            CraLog.note("container link: space \(store.space(space)?.title ?? "?") profile=\(store.profileName(store.space(space)?.profileID))")
         }
     }
 

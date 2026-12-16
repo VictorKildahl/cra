@@ -1,0 +1,22 @@
+# Each space uses a profile or tab containers, never both (Discussion #1749, way 3, Victor 16 Dec 2026). A 1.0 setup:
+# Acme, on the Acme profile, holds a tab in Work. Shown, Acme asks once what to do with it, naming Home as the space on
+# Default it would go to. Keep in Acme takes it out of Work: it loads again with Acme's sign-ins, and after a relaunch
+# nothing is left to ask about. Home keeps offering containers.
+budget rss=900 stalls50=10
+port 47749
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000002","A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"},{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":["E0000000-0000-0000-0000-000000000001"],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"E0000000-0000-0000-0000-000000000001","parentID":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"tab":{"_0":{"url":"http://127.0.0.1:47749/page.html?n=old-boxed","savedTitle":"Old","timeLastActiveAt":"2026-11-06T08:00:00Z","containerID":"C0A7A1E5-0000-4000-8000-000000000002"}}}}],"tabContainers":[{"id":"C0A7A1E5-0000-4000-8000-000000000001","name":"Personal","color":"blue"},{"id":"C0A7A1E5-0000-4000-8000-000000000002","name":"Work","color":"orange"},{"id":"C0A7A1E5-0000-4000-8000-000000000003","name":"Banking","color":"green"},{"id":"C0A7A1E5-0000-4000-8000-000000000004","name":"Shopping","color":"pink"}]}
+expect-log container question Acme: asked tabs=1 target=Home$
+cra://debug?containerSpaces=asked
+expect-log container spaces asked: Acme profile=Acme offers=0 containerTabs=1 \| Home profile=Default offers=1 containerTabs=0$
+cra://debug?answerDialog=Keep in Acme
+expect-log container question Acme: kept 1, left=0$
+cra://debug?selectTab=n=old-boxed
+expect-log loaded 127\.0\.0\.1
+wait 2
+cra://debug?rowContainer=kept&row=n=old-boxed
+expect-log row container kept: none bar=none folder=Profile [0-9A-F-]+$
+relaunch
+cra://debug?containerSpaces=relaunched
+expect-log container spaces relaunched: Acme profile=Acme offers=0 containerTabs=0 \| Home profile=Default offers=1 containerTabs=0$
+reject-log fault:

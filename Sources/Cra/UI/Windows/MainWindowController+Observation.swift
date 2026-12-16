@@ -154,6 +154,7 @@ extension MainWindowController {
         }
         syncVideoSpaceStandIns()
         syncElsewhereStandIns()
+        askAboutContainerTabsSoon()
         sidebarUI.splitPaneIDs = panes.count > 1 ? panes : []
         // Arc keeps the find bar with the tab it was opened on: it goes when you switch away (before
         // browsers.show, so the old page stops finding) and comes back when you return.
@@ -472,7 +473,8 @@ extension MainWindowController {
     /// name in edit if the row opened one. `group`: the n-th Tidy Tabs header's menu. `run=Color <name>` picks a color
     /// from a group's swatches (Open folders on cards), as a click on it does; `run=Color custom` presses the ring after
     /// them, which opens its picker beside the group.
-    func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false) {
+    func testTabMenu(_ n: Int, label: String, run: String?, icons: Bool = false, split: Bool = false, folder: Bool = false, group: Bool = false,
+                     show: TimeInterval? = nil) {
         let kind = group ? "group menu" : folder ? "folder menu" : split ? "split menu" : "tab menu"
         func rows(in v: NSView) -> [SidebarRowView] {
             if let r = v as? TabRowView, !split, !folder, !group { return [r] }
@@ -513,6 +515,16 @@ extension MainWindowController {
         }
         guard let menu else { CraLog.note("\(kind) \(label): no menu"); return }
         CraLog.note("\(kind) \(label): \(Self.menuReadout(menu))")
+        // show=<seconds>: the menu on screen at the row for that long, as a right-click opens it, for a picture of it.
+        if let show {
+            let close = Timer(timeInterval: show, repeats: false) { _ in menu.cancelTracking() }
+            RunLoop.main.add(close, forMode: .eventTracking)
+            DispatchQueue.main.async {
+                CraLog.note("\(kind) \(label) shown")
+                menu.popUp(positioning: nil, at: NSPoint(x: row.bounds.midX, y: row.bounds.midY), in: row)
+            }
+            return
+        }
         // Every row, submenus' rows too at any depth (a live folder's Pull Requests ▸ Single Sign-On ▸ Required, #1279).
         func flat(_ m: NSMenu) -> [NSMenuItem] { m.items.flatMap { [$0] + ($0.submenu.map(flat) ?? []) } }
         for item in flat(menu) where item.title == "Single Sign-On" {

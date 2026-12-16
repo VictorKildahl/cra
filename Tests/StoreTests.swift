@@ -203,6 +203,7 @@ enum StoreTests {
             { duplicateFavoritesAndSplits() },
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
+            { aSpaceUsesAProfileOrContainers() },
             { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
             { windowsShareTheSidebar() },
@@ -6844,29 +6845,82 @@ enum StoreTests {
     }
 
     // promise: #1535
-    /// A container is one Chromium folder for every space, whatever the space's profile, so its logins are the same in
-    /// each (Victor, 15 Dec 2026, after Macstein23's 1Password ask on Discord: the container gets the profiles'
-    /// extensions in that one folder). Removing the container deletes it.
+    /// A container is one Chromium folder for every space, so its logins are the same in each (Victor, 15 Dec 2026, after
+    /// Macstein23's 1Password ask on Discord: the container gets the profiles' extensions in that one folder). Since way 3
+    /// (Discussion #1749, Victor 16 Dec 2026) only spaces on Default have containers, so that is every space on Default.
+    /// Removing the container deletes it.
     @MainActor
     private static func tabContainersShareTheirLoginsAcrossSpaces() {
         let store = AppComposition(clock: ManualScheduler()).store
         let home = store.createSpace(title: "Home", emoji: "🏠").id
-        let hobbies = store.createProfile(name: "Hobbies")
         let side = store.createSpace(title: "Side", emoji: "🎲").id
-        store.setProfile(hobbies.id, forSpace: side)
         guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
         let here = store.createTab(url: "https://mail.example.com/", in: home)
         let there = store.createTab(url: "https://mail.example.com/", in: side)
         store.setContainer(work.id, forTabs: [here.id, there.id])
         let path = AppPaths.chromiumCache.appendingPathComponent(work.directoryName, isDirectory: true).path
         expect(store.profilePath(item: here.id) == path && store.profilePath(item: there.id) == path,
-               "Work in a Default space and in a Hobbies space: the same folder, so the same logins")
+               "Work in two spaces on Default: the same folder, so the same logins")
         expect(store.chromiumFolders.filter(ChromiumProfileFolder.isContainer).contains(work.directoryName)
                && store.chromiumFolders.filter { $0.hasPrefix(work.directoryName) }.count == 1,
                "the settings Cra keeps in each folder (and the containers' extensions) reach its one folder")
         store.removeContainer(work.id)
         expect(Set(JSONStore<[String]>("deleted-profiles.json").load(or: { [] })).contains(work.directoryName),
                "removing a container deletes its folder")
+    }
+
+    /// Each space uses a profile or containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026): a space on
+    /// a profile has no containers, a tab that lands in one takes its profile, a tab opened straight into a container goes
+    /// to a space on Default (one is made when there is none), and a profile space with container tabs is asked about them.
+    @MainActor
+    private static func aSpaceUsesAProfileOrContainers() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.createSpace(title: "Home", emoji: "🏠").id
+        let acme = store.createProfile(name: "Acme")
+        let side = store.createSpace(title: "Side", emoji: "🎲").id
+        store.setProfile(acme.id, forSpace: side)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        expect(store.offersContainers(space: home) && !store.offersContainers(space: side), "only the space on Default offers containers")
+        let mail = store.createTab(url: "https://mail.example.com/", in: home)
+        store.setContainer(work.id, forTabs: [mail.id])
+        let there = store.createTab(url: "https://mail.example.com/", in: side)
+        store.setContainer(work.id, forTabs: [there.id])
+        expect(store.container(ofItem: mail.id)?.id == work.id && store.container(ofItem: there.id) == nil,
+               "Move to Container puts a Default space's tab in Work and leaves a profile space's tab out")
+        let link = store.createTab(url: "https://mail.example.com/inbox", in: side, select: false, referrer: mail.id)
+        expect(store.container(ofItem: link.id) == nil && store.profilePath(item: link.id) == store.profilePath(item: there.id),
+               "a Work tab's link opened in the profile space takes its profile")
+        let routed = store.createTab(url: "https://mail.example.com/routed", in: home, select: false, referrer: mail.id)
+        expect(store.container(ofItem: routed.id)?.id == work.id, "in the space on Default it stays in Work")
+        store.rerouteTab(routed.id, toSpace: side, window: nil)
+        expect(store.spaceID(ofItem: routed.id) == side && store.container(ofItem: routed.id) == nil,
+               "Air Traffic Control sending it to the profile space takes it out of Work")
+        expect(store.spaceForContainerTab(window: nil, make: false) != nil, "a container link has a space on Default to go to")
+        expect(!store.asksAboutContainerTabs(inSpace: home) && !store.asksAboutContainerTabs(inSpace: side),
+               "nobody is asked while each space holds only its own kind of tab")
+        // Home gets a profile too (rule 4): it asks, and Move makes a space on Default, there being none left.
+        for s in store.orderedSpaces where s.id != home { store.setProfile(acme.id, forSpace: s.id) }
+        let spacesBefore = store.orderedSpaces.count
+        store.setProfile(acme.id, forSpace: home)
+        expect(store.asksAboutContainerTabs(inSpace: home) && store.containerTabs(inSpace: home) == [mail.id],
+               "a Default space with a Work tab that gets a profile asks about it")
+        store.containerQuestionAsked.insert(home)
+        expect(!store.asksAboutContainerTabs(inSpace: home), "once a session")
+        guard let target = store.moveContainerTabs(ofSpace: home, window: nil) else { return expect(false, "Move finds a space") }
+        expect(store.orderedSpaces.count == spacesBefore + 1 && store.space(target)?.title == "Containers"
+               && store.space(target)?.profileID == nil, "with no space on Default left, one named Containers is made")
+        expect(store.spaceID(ofItem: mail.id) == target && store.container(ofItem: mail.id)?.id == work.id
+               && store.containerTabs(inSpace: home).isEmpty, "the tab goes there and keeps Work, sign-ins and all")
+        // Keep: a profile space's 1.0 container tab leaves its container.
+        let old = store.createTab(url: "https://bank.example.com/", in: target)
+        store.setContainer(work.id, forTabs: [old.id])
+        store.setProfile(acme.id, forSpace: target)
+        expect(store.asksAboutContainerTabs(inSpace: target) && store.spaceForContainerTab(window: nil, make: false) == nil,
+               "every space on a profile: asked, with no space on Default to name")
+        store.keepContainerTabs(inSpace: target)
+        expect(store.containerTabs(inSpace: target).isEmpty && store.container(ofItem: old.id) == nil
+               && !store.asksAboutContainerTabs(inSpace: target), "Keep takes them out of their containers, so it never asks again")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
     }
 
     // promise: #600

@@ -347,6 +347,25 @@ extension AppDelegate {
             CraLog.note("containers \(label): \(store.tabContainers.map(\.name).joined(separator: ",")) saved=\(store.document.tabContainers == nil ? 0 : 1) folders=\(folders)")
             return true
         }
+        // containerSpaces=<label>: each space in order, its profile, whether it offers containers and how many of its tabs are
+        // in one (Discussion #1749: a space uses a profile or containers, never both).
+        if let label = dict["containerSpaces"] {
+            let rows = store.orderedSpaces.map { s in
+                "\(s.title) profile=\(store.profileName(s.profileID)) offers=\(store.offersContainers(space: s.id) ? 1 : 0) "
+                    + "containerTabs=\(store.containerTabs(inSpace: s.id).count)"
+            }
+            CraLog.note("container spaces \(label): \(rows.joined(separator: " | "))")
+            return true
+        }
+        // spaceProfile=<profile name, made when there is none, or Default>[&space=<title>]: the window's space (or that one)
+        // moves to the profile, as its menu's profile picker does.
+        if let name = dict["spaceProfile"] {
+            let sid = dict["space"].flatMap { t in store.orderedSpaces.first { $0.title == t }?.id } ?? main.focusedSpaceID
+            let profile = name == "Default" ? nil : (store.profiles.first { $0.name == name } ?? store.createProfile(name: name)).id
+            store.setProfile(profile, forSpace: sid)
+            CraLog.note("space profile \(store.space(sid)?.title ?? "?"): \(store.profileName(store.space(sid)?.profileID))")
+            return true
+        }
         // clearContainerData=<container name>: Settings ▸ Containers ▸ Clear Data… for it (#1535).
         if let name = dict["clearContainerData"] {
             guard let c = store.tabContainers.first(where: { $0.name == name }) else { CraLog.note("clear container data: no \(name)"); return true }

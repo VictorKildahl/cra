@@ -1,0 +1,59 @@
+import Foundation
+
+/// Each space uses a profile or tab containers, never both (Discussion #1749, Toni's "way 3", Victor 16 Dec 2026). Containers
+/// work in spaces on Default and are the same in each of them; a space on a profile keeps that profile's sign-ins and shows
+/// no containers, as Arc's profiles have none. A tab that goes into a profile space takes the space's profile, and tabs a
+/// 1.0 setup left in containers in a profile space (or a Default space that gets a profile) are asked about once.
+public enum SpaceContainerRule {
+    /// Whether a space offers containers (Move to Container ▸ and what a tab opens in): on Default only, never incognito.
+    public static func offers(spaceProfile: UUID?, incognito: Bool) -> Bool { spaceProfile == nil && !incognito }
+
+    /// The container a tab keeps where it is now: its own in a space on Default, none in a space on a profile, where its
+    /// pages load in the space's profile. A link or pop-up opened from a container's tab into a profile space (Air Traffic
+    /// Control, a Little Window sent there) and a tab moved or dragged there go by this.
+    public static func kept(_ container: UUID?, spaceProfile: UUID?) -> UUID? { spaceProfile == nil ? container : nil }
+
+    /// The space a tab opened straight into a container goes to (an `ext+container:` link, #1716, or Settings ▸ Containers ▸
+    /// Clear Data…): the window's own space when it is on Default, else the first space on Default in the sidebar's order;
+    /// nil when every space is on a profile, and a space on Default is made for it.
+    /// `spaces`: id and profile of each space, in order.
+    public static func spaceForContainerTab(focused: UUID, spaces: [(id: UUID, profile: UUID?)]) -> UUID? {
+        if let f = spaces.first(where: { $0.id == focused }), f.profile == nil { return f.id }
+        return spaces.first { $0.profile == nil }?.id
+    }
+
+    /// The title of the space on Default made when there is none (every space on a profile).
+    public static let newSpaceTitle = "Containers"
+
+    /// Whether a space asks what to do with its container tabs: a space on a profile that still holds tabs in containers,
+    /// from 1.0 or from before it got the profile, and that has not been asked yet this session (`asked`). Answering empties
+    /// it of container tabs, so the question doesn't come back, and nothing new is saved in sidebar.json.
+    public static func asks(spaceProfile: UUID?, incognito: Bool, containerTabs: Int, asked: Bool) -> Bool {
+        spaceProfile != nil && !incognito && containerTabs > 0 && !asked
+    }
+
+    /// The one-time question, as Toni put it.
+    public struct Question: Equatable, Sendable {
+        public let title: String
+        public let message: String
+        /// Suggested: the tabs go to a space on Default, keeping their containers and sign-ins.
+        public let move: String
+        /// The tabs leave their containers and load again with the space's sign-ins.
+        public let keep: String
+    }
+
+    /// `space`: the space's title; `profile`: its profile's name; `tabs`: how many of its tabs are in containers;
+    /// `target`: the space on Default they would go to, nil when a new one is made.
+    public static func question(space: String, profile: String, tabs: Int, target: String?) -> Question {
+        let one = tabs == 1
+        let these = one ? "1 tab in “\(space)” is in a container" : "\(tabs) tabs in “\(space)” are in containers"
+        let them = one ? "it" : "them"
+        let destination = target.map { "to “\($0)”, a space on Default," } ?? "to a new space on Default"
+        return Question(
+            title: "Containers Work in Spaces on Default",
+            message: "\(these), but “\(space)” uses the \(profile) profile. Move \(them) \(destination) to keep "
+                + (one ? "its container" : "their containers") + " and sign-ins, or keep \(them) here: "
+                + (one ? "it leaves its container and loads" : "they leave their containers and load") + " again with \(profile)’s sign-ins.",
+            move: "Move to a Default Space", keep: "Keep in \(space)")
+    }
+}

@@ -1,0 +1,60 @@
+# Each space uses a profile or tab containers, never both (Discussion #1749, Toni's way 3, Victor 16 Dec 2026). Home is on
+# Default, Acme on the Acme profile. In Home a tab goes in a container (Move to Container ▸ is on its menu); Acme's menu has
+# none. A link from a Work tab that Air Traffic Control sends to Acme takes Acme's profile, without Work's cookie, and an
+# ext+container: link (#1716) asked for from Acme opens in Home. When Home gets a profile too, it asks once what to do with
+# its container tabs; Move to a Default Space makes a space on Default (there is none left) and they keep Work.
+budget rss=900 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "defaultLinkDestination": {"littleWindow": {}}, "linkRoutes": [{"id": "E0000000-0000-0000-0000-000000000001", "match": "contains", "text": "n=routed", "destination": {"space": {"_0": "A0000000-0000-0000-0000-000000000002"}}}]}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001","A0000000-0000-0000-0000-000000000002"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Home","emoji":"🏠","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"},{"id":"A0000000-0000-0000-0000-000000000002","title":"Acme","emoji":"💼","theme":{"colors":["#8389FF","#8389FF"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#8389FF","solid":true,"key":["#8389FF"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000021","pinnedContainerID":"C0000000-0000-0000-0000-000000000022","todayContainerID":"C0000000-0000-0000-0000-000000000023","createdAt":"2026-11-06T08:00:00Z","profileID":"B0000000-0000-0000-0000-000000000001"}],"profiles":[{"id":"B0000000-0000-0000-0000-000000000001","name":"Acme"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000021","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000022","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}},{"id":"C0000000-0000-0000-0000-000000000023","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000002"}}}}}]}
+cra://open?url=${PAGE}?n=boxed
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?currentSpace=start
+expect-log current space start: Home profile=Default$
+cra://debug?rowContainer=moved&row=n=boxed&move=Work
+wait 3
+cra://debug?rowContainer=boxed&row=n=boxed
+expect-log row container boxed: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"document.cookie='who=work; path=/';'work cookie: ['+document.cookie+']'"}
+expect-log work cookie: \[who=work\]
+cra://debug?tabMenu=1&label=home
+expect-log tab menu home: .*\|Move to Container ▸\|
+cra://debug?containerSpaces=start
+expect-log container spaces start: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=0 containerTabs=0$
+# Air Traffic Control sends the Work tab's link to Acme: it loads in Acme's profile, not in Work.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"String(!!window.open('${PAGE}?n=routed'))","userGesture":true}
+wait 3
+cra://debug?currentSpace=routed
+expect-log current space routed: Acme profile=Acme$
+cra://debug?rowContainer=routed&row=n=routed
+expect-log row container routed: none bar=none folder=Profile [0-9A-F-]+$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'routed cookie: ['+document.cookie+']'"}
+expect-log routed cookie: \[\]
+# Acme's tab menu has no Move to Container ▸, and nothing puts its tab in one.
+cra://debug?tabMenu=1&label=acme
+expect-log tab menu acme: .*\|Duplicate\|Move to ▸\|Move to Folder ▸\|
+cra://debug?rowContainer=refused&row=n=routed&move=Work
+expect-log row container refused: none bar=none folder=Profile [0-9A-F-]+$
+cra://debug?containerSpaces=routed
+expect-log container spaces routed: Home profile=Default offers=1 containerTabs=1 \| Acme profile=Acme offers=0 containerTabs=0$
+# An ext+container: link asked for while Acme is in front opens in Home, the space on Default.
+cra://debug?externalURL=ext%2Bcontainer%3Aname%3Dwork%26url%3D${PAGE}%253Fn%253Dlinked
+expect-log container link from another app offers 127\.0\.0\.1 in existing container$
+cra://debug?answerDialog=Open
+expect-log container link: opened 127\.0\.0\.1 in Work \(orange\), 4 containers$
+expect-log container link: space Home profile=Default$
+wait 2
+cra://debug?rowContainer=linked&row=n=linked
+expect-log row container linked: Work bar=#FF9F00 folder=container Work$
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'linked cookie: ['+document.cookie+']'"}
+expect-log linked cookie: \[who=work\]
+# Home gets a profile: asked once, with no space on Default left, so a new one.
+cra://debug?spaceProfile=Acme&space=Home
+expect-log space profile Home: Acme$
+expect-log container question Home: asked tabs=2 target=new$
+wait 1
+cra://debug?answerDialog=Move to a Default Space
+expect-log container question Home: moved 2 to Containers profile=Default$
+cra://debug?containerSpaces=moved
+expect-log container spaces moved: Home profile=Acme offers=0 containerTabs=0 \| Acme profile=Acme offers=0 containerTabs=0 \| Containers profile=Default offers=1 containerTabs=2$
+reject-log fault:

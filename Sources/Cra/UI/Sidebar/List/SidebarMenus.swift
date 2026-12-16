@@ -260,9 +260,10 @@ enum SidebarMenus {
 
     /// Move to Container ▸ (#1535, not in Arc; Firefox's and Ardia's tab containers): No Container, then each container with
     /// its colour, ✓ on the tab's, then New Container. The page loads again in the container's own cookies and storage.
+    /// Only in a space on Default: a space on a profile has none, as in Arc (Discussion #1749), and incognito none either.
     private static func containerItems(_ menu: NSMenu, _ ids: [UUID], list: SpaceListView) {
         let store = list.store
-        guard ids.contains(where: { !store.isIncognito(item: $0) }) else { return }
+        guard ids.contains(where: { store.offersContainers(item: $0) }) else { return }
         let sub = submenu(menu, "Move to Container")
         let own = ids.first.flatMap { store.container(ofItem: $0)?.id }
         let offered = store.containersForMenu
