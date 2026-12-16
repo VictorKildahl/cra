@@ -3527,14 +3527,17 @@
 #1668  Packages/CraCore/Tests/CraCoreTests/SplitPaneLayoutTests.swift::stackedPanesShareAnOddHeightInWholePoints  8b4c6c2851e2
 #1668  Tests/Scenarios/split-stacked-resize.scenario  dec58f9ec544
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aCopyByAnotherCloudKitMacIsLeftToTheZone  89f87fd98c2b
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aMacOnCloudKitReadsThePhonesPinsInTheDocumentsContainer  c336e968bb75
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::anOlderCrasBundleInTheDocumentsContainerIsTakenIntoTheMirror  1a01289d86a1
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitKeepsTheBundleInTheMirrorAndCopiesItForTheIPhoneWhenItCan  0a1fe9b6e424
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::cloudKitSyncsWithICloudDriveOff  2e84016ee4b6
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::theCopyNeverWritesOverABundleNotYetTaken  1cd1e90fbb42
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::whatThisMacHasIsCopiedForTheIPhoneAndOlderCra  8df636ead050
 #1670  Packages/CraCore/Tests/CraCoreTests/ICloudSyncContainerTests.swift::cloudKitIsClaimedWhenTheProfileAllowsIt  c4620d81a160
+#1670  Packages/CraCore/Tests/CraCoreTests/PhonePinsTests.swift::aRequestReadFromTwoFoldersIsCarriedOutOnce  e9bce1841db3
 #1670  Tests/CloudSyncMirrorTests.swift::twoMacsRoundTrip  b37569a0376c
 #1670  Tests/CloudSyncServiceTests.swift::anOlderCraOnTheDocumentsContainerKeepsSyncing  994196d063d6
+#1670  Tests/CloudSyncServiceTests.swift::theIPhonesPinsReachAMacOnCloudKit  db2fb0246a86
 #1670  Tests/CloudSyncServiceTests.swift::twoMacsSyncThroughCloudKitWithICloudDriveOff  31eb68c979e7
 #1671  Tests/Scenarios/sidebar-header-double-click-developer.scenario  a714ae92fd07
 #1671  Tests/Scenarios/sidebar-header-double-click.scenario  0021d3400e94

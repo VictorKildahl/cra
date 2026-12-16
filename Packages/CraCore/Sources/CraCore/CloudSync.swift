@@ -77,6 +77,14 @@ public struct CloudSyncRoute: Equatable, Sendable {
         self.copiesToDocuments = copiesToDocuments
     }
 
+    /// Where a Mac reads the iPhone's "Pin to Space:" requests (PhonePins): the folder it syncs, and the Documents
+    /// container too while it keeps a copy there, because the phone writes its file only into the Documents container.
+    /// A request seen in both is carried out once (PhonePins.plan skips a repeated id).
+    public var phonePinsFolders: [Folder] {
+        guard let folder else { return [] }
+        return folder == .mirror && copiesToDocuments ? [.mirror, .documents] : [folder]
+    }
+
     public static func choose(_ availability: CloudSyncAvailability, hasDriveIdentity: Bool) -> CloudSyncRoute {
         switch availability {
         case .cloudKit: return CloudSyncRoute(folder: .mirror, copiesToDocuments: hasDriveIdentity)

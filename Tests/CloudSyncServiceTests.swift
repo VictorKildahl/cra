@@ -16,6 +16,7 @@ enum CloudSyncServiceTests {
         setenv("CRA_DATA_DIR", data.path, 1)
         await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
         await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
+        await theIPhonesPinsReachAMacOnCloudKit(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -223,5 +224,68 @@ enum CloudSyncServiceTests {
         a.sync.disable()
         b.sync.disable()
         old.disable()
+    }
+
+    // promise: #1670
+    /// The iPhone writes its "Pin to Space:" requests (`phone-pins-<device>.json`) only into the Documents container. A
+    /// Mac on CloudKit read the phone's file only in its mirror, which the zone never fills with it, so a pin from the
+    /// phone never reached a Mac on CloudKit. Now a Mac that keeps the Documents copy reads it there, carries it out once,
+    /// lists it as handled in the copy the phone reads, and sends it to the zone for the Mac with iCloud Drive off.
+    private static func theIPhonesPinsReachAMacOnCloudKit(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_200_000)
+        let container = data.appendingPathComponent("container-phone", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+
+        let a = Mac("Desk", server: server, data: data, drive: false, push: true, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Desk Space", emoji: "🗂️")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let b = Mac("Travel", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        guard let space = b.store.orderedSpaces.first(where: { $0.title == "Desk Space" }) else {
+            return expect(false, "the Mac with iCloud Drive on has the other Mac's Space")
+        }
+        expect(sidebarHolds("Desk Space", in: documents), "and keeps the copy the iPhone reads")
+
+        // The phone pins a page: it writes only its own file, into the Documents container.
+        let request = PhonePins.Request.pin(url: "https://phone.example/pinned", title: "From the phone", spaceID: space.id,
+                                            at: b.clock.now)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let file = documents.appendingPathComponent(PhonePins.fileName(device: "phone-1670"))
+        try? encoder.encode(PhonePins(requests: [request])).write(to: file)
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        let pinned = b.store.document.items.filter { $0.id == request.id }
+        expect(pinned.count == 1 && pinned.first?.parentID == space.pinnedContainerID,
+               "the Mac on CloudKit carries out the phone's pin from the Documents container, once")
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let manifest = (try? Data(contentsOf: documents.appendingPathComponent(SettingsSync.manifestName)))
+            .flatMap { try? decoder.decode(SyncManifest.self, from: $0) }
+        expect(manifest?.phonePinsHandled[request.id] != nil, "the copy the phone reads lists the request as handled, so it stops asking")
+
+        // Looked at again: nothing more happens.
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(b.store.document.items.filter { $0.id == request.id }.count == 1, "a request read again is not carried out twice")
+
+        a.sync.remoteNotification()
+        await a.settle()
+        expect(a.store.document.items.contains { $0.id == request.id }, "the Mac with iCloud Drive off gets the pin through the zone")
+
+        a.sync.disable()
+        b.sync.disable()
     }
 }

@@ -71,6 +71,17 @@ struct CloudSyncTests {
         #expect(CloudSyncRoute.choose(.cloudKit, hasDriveIdentity: true) == CloudSyncRoute(folder: .mirror, copiesToDocuments: true))
     }
 
+    /// GitHub #1670: the iPhone writes its "Pin to Space:" requests (PhonePins) only into the Documents container, so a
+    /// Mac on CloudKit that keeps a copy there reads them there as well as in its mirror. Before, it read only the mirror,
+    /// which the zone never fills with a phone's file, and the phone's pins never reached it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aMacOnCloudKitReadsThePhonesPinsInTheDocumentsContainer() {
+        #expect(CloudSyncRoute(folder: .mirror, copiesToDocuments: true).phonePinsFolders == [.mirror, .documents])
+        #expect(CloudSyncRoute(folder: .mirror, copiesToDocuments: false).phonePinsFolders == [.mirror])
+        #expect(CloudSyncRoute(folder: .documents, copiesToDocuments: false).phonePinsFolders == [.documents])
+        #expect(CloudSyncRoute(folder: nil, copiesToDocuments: false).phonePinsFolders == [])
+    }
+
     @Test func withoutCloudKitTheRouteIsTheDocumentsContainerOrNone() {
         #expect(CloudSyncRoute.choose(.documents, hasDriveIdentity: true) == CloudSyncRoute(folder: .documents, copiesToDocuments: false))
         #expect(CloudSyncRoute.choose(.unavailable("x"), hasDriveIdentity: true) == CloudSyncRoute(folder: nil, copiesToDocuments: false))
