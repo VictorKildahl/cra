@@ -178,8 +178,9 @@ final class SettingsSyncService {
         CloudSyncZone.from(environment: ProcessInfo.processInfo.environment)
     }
 
-    /// Whether this build is signed with `aps-environment`, so registering for remote notifications can work.
-    @ObservationIgnored var hasPushEntitlement: () -> Bool = { SettingsSyncService.signedWith("aps-environment") }
+    /// Whether this build is signed for push (CloudSync.pushEntitlement, the Mac's key), so registering for remote
+    /// notifications can work.
+    @ObservationIgnored var hasPushEntitlement: () -> Bool = { CloudSync.signedForPush(SettingsSyncService.signedWith) }
 
     /// Registers for remote notifications (AppDelegate: NSApp.registerForRemoteNotifications), once CloudSync says to.
     @ObservationIgnored var registerForPush: @MainActor () -> Void = {}
@@ -2056,6 +2057,7 @@ extension SettingsSyncService {
             downloaded = outcome == .downloaded
             wentThrough = true
             cloudOutcome = "\(outcome)"
+            if outcome != .idle { CraLog.note("sync: CloudKit round \(outcome)") }
             cloudPause.reset()
             showCloudFailure(nil)
             cloudDetails.lastSuccess = clock.now

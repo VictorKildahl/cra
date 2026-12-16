@@ -3528,6 +3528,7 @@
 #1668  Tests/Scenarios/split-stacked-resize.scenario  dec58f9ec544
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aCopyByAnotherCloudKitMacIsLeftToTheZone  89f87fd98c2b
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aFirstUploadOfMoreThan400RecordsGoesInChunks  cf31b98550fa
+#1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aMacBuildIsSignedForPushByTheMacsOwnKey  f9c2c3e0f720
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aMacOnCloudKitReadsThePhonesPinsInTheDocumentsContainer  c336e968bb75
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aRateLimitHoldsRoundsForAsLongAsCloudKitAsks  017bcd083089
 #1670  Packages/CraCore/Tests/CraCoreTests/CloudSyncTests.swift::aRecordNameDoesntSayWhichFileItHolds  c538a3d91fb2

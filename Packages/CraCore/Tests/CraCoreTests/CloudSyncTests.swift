@@ -363,6 +363,17 @@ struct CloudSyncTests {
         #expect(pause.limited(retryAfter: .nan, at: Self.when) > 0, "a broken one waits as if none was given")
     }
 
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aMacBuildIsSignedForPushByTheMacsOwnKey() {
+        // scripts/build.sh signs the Mac app with com.apple.developer.aps-environment; "aps-environment" is the iPhone's
+        // key. Asking for the iPhone's found nothing on a Mac signed for push, so pushes never registered (16 Dec, two
+        // signed copies on real CloudKit said push=false).
+        let signedByBuild: (String) -> Bool = { $0 == "com.apple.developer.aps-environment" }
+        #expect(CloudSync.signedForPush(signedByBuild))
+        #expect(!CloudSync.signedForPush { $0 == "aps-environment" }, "the iPhone's key isn't the Mac's")
+        #expect(!CloudSync.signedForPush { _ in false })
+    }
+
     @Test func pushOnlyWithCloudKitAndTheEntitlement() {
         #expect(CloudSync.registersForPush(.cloudKit, hasPushEntitlement: true))
         #expect(!CloudSync.registersForPush(.cloudKit, hasPushEntitlement: false))

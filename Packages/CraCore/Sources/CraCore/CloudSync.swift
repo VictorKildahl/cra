@@ -396,8 +396,17 @@ public enum CloudSync {
         containers.contains(containerID) && (services.contains("CloudKit") || services.contains("*"))
     }
 
+    /// The push entitlement a Mac app is signed with (scripts/build.sh claims it when the profile grants it). The iPhone's
+    /// is plain "aps-environment"; asking a Mac for that one finds nothing, and pushes never registered (#1670).
+    public static let pushEntitlement = "com.apple.developer.aps-environment"
+
+    /// Whether this build is signed for push: `isSigned` says whether the process carries an entitlement.
+    public static func signedForPush(_ isSigned: (String) -> Bool) -> Bool {
+        isSigned(pushEntitlement)
+    }
+
     /// Whether Cra registers for remote notifications: a silent push from the zone's subscription runs a round as soon as
-    /// another Mac saves. Only with CloudKit, and only in a build signed with `aps-environment` (registering without it
+    /// another Mac saves. Only with CloudKit, and only in a build signed with `pushEntitlement` (registering without it
     /// fails); otherwise the service's 30-second poll runs the rounds.
     public static func registersForPush(_ availability: CloudSyncAvailability, hasPushEntitlement: Bool) -> Bool {
         availability == .cloudKit && hasPushEntitlement

@@ -916,7 +916,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// The zone's subscription (CloudSync.subscriptionID): another Mac saved, so a sync round runs now.
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        CraLog.note("sync: push from iCloud, a round now")
         composition.sync.remoteNotification()
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        CraLog.note("sync: registered for push")
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
