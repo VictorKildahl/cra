@@ -114,7 +114,12 @@ final class PaneCardView: NSView {
     /// Whether a card with no page is drawn light: Arc's appearance (the space's Light or Dark, macOS on Auto), as
     /// the empty card's veil follows it (#669).
     var emptyCardIsLight: Bool {
-        SpaceTheme.isLight(ground.appearance, systemDark: SystemAppearance.shared.isDark, forcedDark: SystemAppearance.shared.forcedDark)
+        IncognitoLook.cardLight(ground.appearance, systemDark: SystemAppearance.shared.isDark,
+                                forcedDark: SystemAppearance.shared.forcedDark, incognito: incognito)
+    }
+    /// A card in an Incognito window: with no page it stays dark under View ▸ Appearance ▸ Light, as Arc's (#1702).
+    var incognito = false {
+        didSet { if incognito != oldValue { refreshBackground() } }
     }
     /// The dark veil the home page's card takes with New Tab ▸ Home Page on a dark appearance (CraCore
     /// HomePage.dimsCard): how much #121212 lies over the space's colour. Nil keeps Arc's empty card.
@@ -136,10 +141,11 @@ final class PaneCardView: NSView {
     private var swipedNoTabVeil: CGFloat?
     private static let veilSettleKey = "spaceVeilSettle"
 
-    static func noTabVeil(for ground: (appearance: String, lightness: Double)) -> CGFloat {
-        CGFloat(CardVeil.noTabCard(light: SpaceTheme.isLight(ground.appearance,
-                                                            systemDark: SystemAppearance.shared.isDark,
-                                                            forcedDark: SystemAppearance.shared.forcedDark),
+    static func noTabVeil(for ground: (appearance: String, lightness: Double), incognito: Bool) -> CGFloat {
+        CGFloat(CardVeil.noTabCard(light: IncognitoLook.cardLight(ground.appearance,
+                                                                 systemDark: SystemAppearance.shared.isDark,
+                                                                 forcedDark: SystemAppearance.shared.forcedDark,
+                                                                 incognito: incognito),
                                   groundLightness: ground.lightness))
     }
 
@@ -156,7 +162,7 @@ final class PaneCardView: NSView {
 
     func settleNoTabVeil(to ground: (appearance: String, lightness: Double), velocity: Double) {
         guard let last = swipedNoTabVeil else { return }
-        let target = Self.noTabVeil(for: ground)
+        let target = Self.noTabVeil(for: ground, incognito: incognito)
         // Update the ground while the swipe still owns the visible veil. The later window refresh
         // sees this same ground, so it cannot change the brightness a second time.
         CATransaction.begin()
@@ -178,7 +184,7 @@ final class PaneCardView: NSView {
             refreshBackground()
             return
         }
-        let target = Self.noTabVeil(for: ground)
+        let target = Self.noTabVeil(for: ground, incognito: incognito)
         let shown = layer.presentation()?.backgroundColor?.alpha ?? start
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -405,7 +411,7 @@ final class PaneCardView: NSView {
         let noTab = tabID == ShellView.noTabID || homeView != nil
         // With no tab Arc's card follows its appearance (the space's Light or Dark, macOS on Auto), not how dark the
         // theme reads: white on Light, faint on Dark, a light theme too (#669).
-        let veil = noTab ? swipedNoTabVeil ?? Self.noTabVeil(for: ground)
+        let veil = noTab ? swipedNoTabVeil ?? Self.noTabVeil(for: ground, incognito: incognito)
             : CGFloat(CardVeil.white(noTab: false, dark: isDark))
         setCardVeil(veil)
         let bar = developerBar ?? toolbarColor.map { NSColor(Color(hex: $0)) } ?? .white

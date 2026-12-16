@@ -1,0 +1,49 @@
+# An Incognito window stays dark, as Arc's does, whatever macOS or View ▸ Appearance say: its card with no tab keeps
+# Arc's faint veil over the dark Incognito colours and its command bar is dark. Under View ▸ Appearance ▸ Light, Cra 1.0
+# drew that card white (veil 0.65, a light grey beside the dark sidebar) and the bar light; on a Mac set to Light the
+# bar was light too (#1702, after ⇧⌘N from full screen). A normal window keeps following View ▸ Appearance. pixel= is
+# the middle of the bar's own window as the window server has it: 383838 dark, EDEDED light on macOS 26.7.
+# promise: #1702
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=first
+wait 3
+# A Mac set to Light: the Incognito bar is dark.
+cra://debug?systemAppearance=light
+wait 1
+cra://action/newIncognitoWindow
+wait 3
+cra://debug?emptyCard=mac-light
+expect-log empty card mac-light: veil=0\.(0|1)\d shadow=1
+cra://debug?commandBarLook=mac-light
+expect-log command bar look mac-light: open=1 dark=1 panel=#1A1A1A at 0\.85 pixel=[0-5][0-9A-F]
+cra://dismiss
+cra://action/closeWindow
+wait 2
+cra://debug?systemAppearance=system
+wait 1
+# View ▸ Appearance ▸ Light: the Incognito card and bar stay dark.
+cra://action/appearanceLight
+wait 1
+cra://action/newIncognitoWindow
+wait 3
+cra://debug?emptyCard=forced-light
+expect-log empty card forced-light: veil=0\.(0|1)\d shadow=1
+reject-log empty card forced-light: veil=0\.6
+cra://debug?commandBarLook=forced-light
+expect-log command bar look forced-light: open=1 dark=1 panel=#1A1A1A at 0\.85 pixel=[0-5][0-9A-F]
+cra://dismiss
+cra://action/closeWindow
+wait 2
+# A normal window with no tab still follows View ▸ Appearance ▸ Light: white card, light bar.
+cra://action/closeTab
+wait 1
+cra://debug?emptyCard=normal-forced-light
+expect-log empty card normal-forced-light: veil=0\.65 shadow=1
+cra://action/newTab
+wait 1
+cra://debug?commandBarLook=normal-forced-light
+expect-log command bar look normal-forced-light: open=1 dark=0 panel=#FFFFFF at 0\.94 pixel=[C-F][0-9A-F]
+cra://dismiss
+cra://action/appearanceAutomatic
+wait 1

@@ -257,6 +257,15 @@ extension AppDelegate {
             CraLog.note("command bar keys \(label): open=\(main.commandBar.isOpen ? 1 : 0) panelKey=\(main.commandPanel.isKeyWindow ? 1 : 0) craActive=\(NSApp.isActive ? 1 : 0) level=\(main.commandPanel.level.rawValue)")
             return true
         }
+        // commandBarLook=<label>: whether the front window's bar is open and draws dark, and its tint over the material
+        // ("#RRGGBB at <alpha>"): an Incognito window's bar is dark whatever View ▸ Appearance says (#1702).
+        if let label = dict["commandBarLook"] {
+            let dark = main.commandPanel.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            // pixel=: the middle of the bar's own window as the window server has it ("RRGGBBAA"), what a person sees.
+            let pixel = WindowColourProbe.ownPixel(main.commandPanel) ?? "-"
+            CraLog.note("command bar look \(label): open=\(main.commandBar.isOpen ? 1 : 0) dark=\(dark ? 1 : 0) panel=\(main.commandHost.debugPanel) pixel=\(pixel)")
+            return true
+        }
         // Insert through the live AppKit editor and read it before a queued view update can hide a gap.
         if let input = dict["commandBarEdit"], let editor = main.commandPanel.firstResponder as? NSTextView {
             editor.insertText(input, replacementRange: editor.selectedRange())
