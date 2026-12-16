@@ -163,6 +163,8 @@ final class CloudKitSyncTransport: CloudSyncTransport {
             let codes = errors.map(\.code)
             if codes.contains(.serverRecordChanged) || codes.contains(.unknownItem) { return CloudSyncTransportError.changedOnServer }
             if codes.contains(.zoneNotFound) || codes.contains(.userDeletedZone) { return CloudSyncTransportError.zoneGone }
+            if codes.contains(.quotaExceeded) { return CloudSyncTransportError.quotaExceeded }
+            if codes.contains(.notAuthenticated) { return CloudSyncTransportError.notAuthenticated }
             let limited = errors.filter { slowDown.contains($0.code) }
             if !limited.isEmpty {
                 let after = (limited.compactMap(\.retryAfterSeconds) + [error.retryAfterSeconds].compactMap { $0 }).max()
@@ -173,7 +175,9 @@ final class CloudKitSyncTransport: CloudSyncTransport {
         case .zoneNotFound, .userDeletedZone: return CloudSyncTransportError.zoneGone
         case .requestRateLimited, .serviceUnavailable, .zoneBusy:
             return CloudSyncTransportError.rateLimited(retryAfter: error.retryAfterSeconds)
-        case .notAuthenticated, .networkUnavailable, .networkFailure, .accountTemporarilyUnavailable, .quotaExceeded:
+        case .quotaExceeded: return CloudSyncTransportError.quotaExceeded
+        case .notAuthenticated: return CloudSyncTransportError.notAuthenticated
+        case .networkUnavailable, .networkFailure, .accountTemporarilyUnavailable:
             return CloudSyncTransportError.notAvailable
         default: return error
         }

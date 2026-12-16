@@ -18,6 +18,7 @@ enum CloudSyncServiceTests {
         await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
         await theIPhonesPinsReachAMacOnCloudKit(data)
         await aRateLimitHoldsEveryRoundUntilCloudKitsWaitIsOver(data)
+        await whySyncStoppedIsSaidUnderTheSwitch(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -330,6 +331,53 @@ enum CloudSyncServiceTests {
         expect(zoneHolds("Waiting Space", server) && zoneHolds("Another Waiting Space", server),
                "after it, a round sends what changed meanwhile")
         expect(a.sync.cloudPause.until == nil, "a round that went through ends the wait")
+        a.sync.disable()
+    }
+
+    // promise: #1670
+    /// A full iCloud (quotaExceeded), an account CloudKit doesn't take (notAuthenticated) and a rate limit stopped sync
+    /// with nothing under the switch: the round's failure went only to the log, and Settings ▸ Sync said "Synced 2 hours
+    /// ago". Each now says why in Settings ▸ Sync's red line (`error`), until a round goes through.
+    private static func whySyncStoppedIsSaidUnderTheSwitch(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let a = Mac("Stopped", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: Date(timeIntervalSince1970: 1_800_400_000)))
+        _ = a.store.createSpace(title: "Stopped Space", emoji: "🛑")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        expect(a.sync.isEnabled && a.sync.error == nil, "sync is on, with no error")
+
+        let cases: [(CloudSyncTransportError, String, String)] = [
+            (.quotaExceeded, "Your iCloud storage is full, so Sync with iCloud can't save.", "Full Space"),
+            (.notAuthenticated, "signed in to iCloud", "Unsigned Space"),
+            (.rateLimited(retryAfter: 60), "tries again", "Busy Space"),
+        ]
+        for (failure, words, title) in cases {
+            server.nextError = failure
+            _ = a.store.createSpace(title: title, emoji: "📦")
+            a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+            await a.settle()
+            expect(a.sync.error?.contains(words) == true, "\(failure): the line under the switch says why sync stopped")
+            expect(a.sync.error == failure.failure.line, "\(failure): in CloudSyncFailure's words")
+            if case .rateLimited = failure {
+                _ = a.store.createSpace(title: "\(title) 2", emoji: "📦")
+                a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+                await a.settle()
+                expect(a.sync.error == failure.failure.line, "a bundle written while rounds wait doesn't take the line away")
+                a.clock.advance(by: 60)
+            } else {
+                a.clock.advance(by: SettingsSyncService.pollInterval)
+            }
+            await a.settle()
+            expect(a.sync.error == nil && zoneHolds(title, server), "\(failure): the next round that goes through takes the line away")
+        }
+
+        // A blip says nothing, and leaves no line.
+        server.nextError = .notAvailable
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(a.sync.error == nil, "the network coming and going is no red line")
         a.sync.disable()
     }
 }

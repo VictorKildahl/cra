@@ -135,6 +135,9 @@ content.
 - **Rate limits** (`CloudSyncPause`, CraCore): `requestRateLimited`, `serviceUnavailable` and `zoneBusy` come with
   `retryAfterSeconds`. No round runs until then, whatever asks for one (poll, push, write), and one runs when the wait is
   over. Without a retry-after the wait starts at 30 s and doubles; never more than an hour.
+- **Why it stopped** (`CloudSyncFailure`, CraCore): a full iCloud (`quotaExceeded`), an account CloudKit doesn't take
+  (`notAuthenticated`) and a rate limit put a plain line in Settings ▸ Sync's red status (`error`) until a round goes
+  through. Network blips say nothing; the next round gets past them.
 - **Push** (`CloudSync.registersForPush`): only with CloudKit and only in a build signed with `aps-environment`. Then
   `NSApp.registerForRemoteNotifications()`, and `application(_:didReceiveRemoteNotification:)` runs a round. Without it
   the poll does the job. The zone's subscription is made after the first round, once (`cloud-sync.json` `subscribed`),

@@ -33,6 +33,20 @@ enum CloudSyncTransportError: Error, Equatable {
     /// CloudKit asked Cra to slow down (requestRateLimited, serviceUnavailable, zoneBusy), for `retryAfter` seconds when
     /// it said: no round until then (CloudSyncPause).
     case rateLimited(retryAfter: TimeInterval?)
+    /// quotaExceeded: the person's iCloud storage is full.
+    case quotaExceeded
+    /// notAuthenticated: CloudKit doesn't take the iCloud account.
+    case notAuthenticated
+
+    /// What the line under the switch says of it (CloudSyncFailure.line).
+    var failure: CloudSyncFailure {
+        switch self {
+        case .rateLimited: return .rateLimited
+        case .quotaExceeded: return .storageFull
+        case .notAuthenticated: return .notSignedIn
+        case .changedOnServer, .tokenExpired, .zoneGone, .notAvailable: return .transient
+        }
+    }
 }
 
 protocol CloudSyncTransport: AnyObject {

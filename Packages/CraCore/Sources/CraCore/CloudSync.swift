@@ -316,6 +316,33 @@ public enum CloudSync {
     }
 }
 
+/// Why a CloudKit round stopped, as far as the person can do something about it or should know: Settings ▸ Sync's red
+/// line under the switch (SettingsSyncService.error) says it in plain words until a round goes through.
+public enum CloudSyncFailure: Equatable, Sendable {
+    /// quotaExceeded: the person's iCloud storage is full. Fetching still works; nothing more can be saved.
+    case storageFull
+    /// notAuthenticated: CloudKit doesn't take the account, though macOS still shows one signed in.
+    case notSignedIn
+    /// requestRateLimited, serviceUnavailable, zoneBusy: rounds wait (CloudSyncPause).
+    case rateLimited
+    /// The network, a blip, anything a later round gets past by itself: no line.
+    case transient
+
+    /// The line under the switch, or nil for a failure that passes by itself.
+    public var line: String? {
+        switch self {
+        case .storageFull:
+            return "Your iCloud storage is full, so Sync with iCloud can't save. Free up space or get more in System Settings ▸ Apple Account ▸ iCloud."
+        case .notSignedIn:
+            return "iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings."
+        case .rateLimited:
+            return "iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself."
+        case .transient:
+            return nil
+        }
+    }
+}
+
 /// How long CloudKit rounds wait after CloudKit asked Cra to slow down (requestRateLimited, serviceUnavailable, zoneBusy).
 /// Until then no round runs, whether the poll, a push or a write asks for one: each would be refused again and keep the
 /// limit going. CloudKit says how long (`retryAfterSeconds`); when it doesn't, the wait doubles with each limit in a row.

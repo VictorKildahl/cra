@@ -144,6 +144,10 @@ final class SettingsSyncService {
 
     @ObservationIgnored private var cloudResume: ScheduledWork?
 
+    /// The line the last CloudKit round left under the switch (CloudSyncFailure.line), shown as `error` until a round goes
+    /// through.
+    @ObservationIgnored private var cloudFailureLine: String?
+
     @ObservationIgnored private var cloudAccountObserver: NSObjectProtocol?
 
     /// Whether macOS gives Cra an iCloud Drive identity, which a profile that turns iCloud Drive off takes away (#1670).
@@ -1905,7 +1909,8 @@ extension SettingsSyncService {
         guard let cloud, location == .iCloud, cloudRoute.folder == .mirror else { return }
         if cloudRunning { cloudAgain = true; return }
         // CloudKit asked Cra to slow down: the poll's, a push's or a write's round waits; one runs when the wait is over.
-        guard cloudPause.allows(clock.now) else { return }
+        // A write meanwhile cleared the line under the switch: it still says why nothing goes up.
+        guard cloudPause.allows(clock.now) else { showCloudFailure(cloudFailureLine); return }
         cloudRunning = true
         var downloaded = false
         do {
@@ -1913,9 +1918,11 @@ extension SettingsSyncService {
             downloaded = outcome == .downloaded
             cloudOutcome = "\(outcome)"
             cloudPause.reset()
+            showCloudFailure(nil)
         } catch CloudSyncTransportError.rateLimited(let retryAfter) {
             let wait = cloudPause.limited(retryAfter: retryAfter, at: clock.now)
             cloudOutcome = "rate limited for \(Int(wait))s"
+            showCloudFailure(CloudSyncFailure.rateLimited.line)
             CraLog.note("sync: CloudKit asked to wait \(Int(wait)) s")
             cloudResume?.cancel()
             cloudResume = clock.after(wait) { [weak self] in self?.scheduleCloudRound() }
@@ -1929,6 +1936,8 @@ extension SettingsSyncService {
             return
         } catch {
             cloudOutcome = "failed: \(error)"
+            // Storage full or an account CloudKit doesn't take: said under the switch. A blip leaves the line as it is.
+            if let line = (error as? CloudSyncTransportError)?.failure.line { showCloudFailure(line) }
             CraLog.note("sync: CloudKit round failed: \(error)")
         }
         // Option A: the Documents container is kept in step both ways while iCloud Drive is on, so an older Cra on
@@ -1948,6 +1957,17 @@ extension SettingsSyncService {
             cloudAgain = false
             await cloudRound()
         }
+    }
+
+    /// Shows why CloudKit rounds stopped under the switch (`error`), or takes the line away (nil) once a round went
+    /// through. Any other error the service shows stays: only this line replaces or clears this line.
+    private func showCloudFailure(_ line: String?) {
+        if let line {
+            if error == nil || error == cloudFailureLine { error = line }
+        } else if let shown = cloudFailureLine, error == shown {
+            error = nil
+        }
+        cloudFailureLine = line
     }
 
     /// The first round after "Sync with iCloud" was turned on is done: the mirror holds the zone's bundle, if it had one,

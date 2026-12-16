@@ -127,6 +127,20 @@ struct CloudSyncTests {
         #expect(pause.until == nil && pause.strikes == 0 && pause.allows(Self.when))
     }
 
+    /// GitHub #1670: a full iCloud, an account CloudKit doesn't take and a rate limit stopped sync with no word: the
+    /// round's failure went only to the log. Each says why under the switch, in plain words; a blip says nothing.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aStoppedSyncSaysWhy() {
+        #expect(CloudSyncFailure.storageFull.line?.hasPrefix("Your iCloud storage is full, so Sync with iCloud can't save.") == true)
+        #expect(CloudSyncFailure.notSignedIn.line?.contains("signed in to iCloud in System Settings") == true)
+        #expect(CloudSyncFailure.rateLimited.line?.contains("tries again") == true)
+        #expect(CloudSyncFailure.transient.line == nil, "the network coming and going isn't worth a red line")
+        let lines = [CloudSyncFailure.storageFull, .notSignedIn, .rateLimited].compactMap(\.line)
+        #expect(Set(lines).count == 3, "each says its own thing")
+        #expect(lines.allSatisfy { !$0.contains("CKError") && !$0.contains("quota") && !$0.contains("rate") },
+                "in plain words, not CloudKit's")
+    }
+
     @Test func aRateLimitWithoutARetryAfterDoublesTheWait() {
         var pause = CloudSyncPause()
         #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait)
