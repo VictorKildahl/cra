@@ -17,6 +17,46 @@ struct MCPReferencesTests {
         var other = MCPReferences()
         #expect(other.reference(node: 7, document: "doc2") != next)
     }
+    @Test func compactFormatAndCrossInstanceIsolation() throws {
+        var refs = MCPReferences()
+        let firstValue = refs.reference(node: 10, document: "doc1")
+        let secondValue = refs.reference(node: 20, document: "doc1")
+        let navigatedValue = refs.reference(node: 10, document: "doc2")
+        let first = try #require(firstValue)
+        let second = try #require(secondValue)
+        let navigated = try #require(navigatedValue)
+        let pattern = #"^e-[0-9a-f]{8}-[1-9][0-9]*$"#
+        for ref in [first, second, navigated] {
+            #expect(ref.range(of: pattern, options: .regularExpression) != nil)
+        }
+        #expect(first.hasSuffix("-1") && second.hasSuffix("-2") && navigated.hasSuffix("-3"))
+        #expect(first.utf8.count == 12 && navigated.utf8.count == 12)
+        #expect(first.prefix(10) == second.prefix(10) && first.prefix(10) == navigated.prefix(10))
+
+        var prefixes: Set<Substring> = []
+        for _ in 0..<20 {
+            var instance = MCPReferences()
+            let refValue = instance.reference(node: 1, document: "doc")
+            let ref = try #require(refValue)
+            #expect(ref.range(of: #"^e-[0-9a-f]{8}-1$"#, options: .regularExpression) != nil)
+            prefixes.insert(ref.dropFirst(2).prefix(8))
+        }
+        #expect(prefixes.count == 20)
+    }
+    @Test func compactRefsShrinkHundredElementSnapshot() throws {
+        var refs = MCPReferences()
+        let elements: [[String: Any]] = try (1...100).map { index in
+            let refValue = refs.reference(node: index, document: "doc")
+            let ref = try #require(refValue)
+            return ["role": "button", "name": "Action \(index)", "ref": ref]
+        }
+        let snapshot: [String: Any] = ["url": "https://example.com", "elements": elements, "truncated": false, "frames": 0, "contentTrust": "untrusted", "document": "doc"]
+        let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes]
+        let fullBytes = try JSONSerialization.data(withJSONObject: snapshot, options: options).count
+        let compactBytes = try JSONSerialization.data(withJSONObject: MCPSnapshotCompact.encode(snapshot), options: options).count
+        #expect(fullBytes == 5_999)
+        #expect(compactBytes == 4_039)
+    }
     @Test func boundedWithoutEviction() {
         var refs = MCPReferences()
         let first = refs.reference(node: 1, document: "doc")!
