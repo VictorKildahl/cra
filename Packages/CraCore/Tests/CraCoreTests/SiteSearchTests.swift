@@ -5,6 +5,45 @@ import Testing
 /// Chromium's search engines in the command bar: its default searches what is typed, and its
 /// keywords take Tab next to Arc's sites (reported on X, 2 Nov 2026).
 struct SiteSearchTests {
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1777"))
+    func pathShortcutIsScopedToOneTabMatch() throws {
+        let github = ChromiumSearchEngine(name: "GitHub", keyword: "gh", url: "https://github.com/{searchTerms}")
+        let path = try #require(SiteSearch.match("gh/", completion: nil, keywords: [github]))
+        #expect(path.searchURL("VictorKildahl/cra") == "https://github.com/VictorKildahl/cra")
+        #expect(path.searchURL("a b/猫/100%?#&+\\") == "https://github.com/a%20b/%E7%8C%AB/100%25%3F%23%26%2B%5C")
+        #expect(path.searchURL(".github/a..b/%2F/%2e%2e") == "https://github.com/.github/a..b/%252F/%252e%252e")
+        #expect(path.searchURL("single") == "https://github.com/single")
+        for input in ["", ".", "..", "./a", "a/.", "a/../b", "../b", "a/..", "/a", "a/", "a//b", "//host"] {
+            #expect(path.searchURL(input) == "about:blank")
+        }
+        let plain = SiteSearch.match("gh", completion: nil, keywords: [github])
+        #expect(plain?.searchURL("a/b") == "https://github.com/a%2Fb")
+        #expect(SiteSearch.spaceMatch(before: "gh", after: "gh ", typed: true, keywords: [github],
+                                      spaceTriggers: true)?.searchURL("a/b") == "https://github.com/a%2Fb")
+        #expect(github.searchURL("a/b") == "https://github.com/a%2Fb")
+    }
+
+    @Test func pathShortcutRequiresAnExactKeywordAndAWholePathSegment() throws {
+        let foo = ChromiumSearchEngine(name: "Foo", keyword: "foo", url: "https://example.org/r/{searchTerms}/files?q={searchTerms}#cra:search-path")
+        let slash = ChromiumSearchEngine(name: "Slash", keyword: "foo/", url: "https://example.org/?q={searchTerms}")
+        let exact = SiteSearch.match("foo/", completion: nil, keywords: [foo, slash])
+        #expect(exact?.searchURL("a/b ?#") == "https://example.org/?q=a%2Fb%20%3F%23")
+        #expect(foo.searchURL("a/b") == "https://example.org/r/a%2Fb/files?q=a%2Fb#cra:search-path")
+        let path = try #require(SiteSearch.match("FOO/", completion: nil, keywords: [foo]))
+        #expect(path.searchURL("a/b") == "https://example.org/r/a/b/files?q=a%2Fb#cra:search-path")
+        for text in ["fo/", "foo//", "foo/bar", "www.foo/", "unknown/", "/"] {
+            #expect(SiteSearch.match(text, completion: nil, keywords: [foo]) == nil)
+        }
+        for url in ["https://e.test/?q=/{searchTerms}", "https://e.test/#/{searchTerms}", "https://{searchTerms}/",
+                    "https://e.test/pre-{searchTerms}", "https://e.test/{searchTerms}.txt", "file://host/{searchTerms}"] {
+            var other = foo
+            other.url = url
+            #expect(SiteSearch.match("foo/", completion: nil, keywords: [other]) == nil)
+        }
+        let legacy = SiteSearch(name: "Legacy", host: "legacy", url: "https://example.org/%s", color: nil)
+        #expect(legacy.searchURL("a/b") == "https://example.org/a/b")
+    }
+
     @Test func suggestionTemplateKeepsEscapesInSearchTerms() {
         let engine = ChromiumSearchEngine(name: "Shop", keyword: "shop", url: "https://example.org/?q={searchTerms}",
                                           suggestURL: "https://example.org/suggest?type[]=item&q={searchTerms}")

@@ -95,10 +95,10 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
     }
 
     /// Unreserved characters stay, everything else is %-encoded (a space as %20).
+    fileprivate static let unreserved = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+
     private static func encode(_ s: String) -> String {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
+        s.addingPercentEncoding(withAllowedCharacters: unreserved) ?? s
     }
 
     /// Drops what emptied placeholders leave in the query: "search?q=a&&gs_ri=&ie=UTF-8&" →
@@ -234,6 +234,8 @@ public struct SiteSearch: Equatable, Sendable {
     public let url: String
     /// The pill's colour, "#RRGGBB"; nil takes the space's, as the tabs scope does.
     public let color: String?
+    /// Only the scope entered with keyword/ Tab carries this slot. The saved engine stays unchanged.
+    private var pathSlot: Range<String.Index>?
 
     public init(name: String, host: String, url: String, color: String?) {
         self.name = name
@@ -252,17 +254,43 @@ public struct SiteSearch: Equatable, Sendable {
     }
 
     /// The hint at the field's end while Tab offers it: "Search YouTube", or Arc's "Ask ChatGPT" (#828).
-    public var hint: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : "Search \(name)" }
+    public var hint: String {
+        if pathSlot != nil { return "Open path on \(name)" }
+        return self == ChatGPTCommandBar.site ? ChatGPTCommandBar.ask : "Search \(name)"
+    }
     /// The scoped field's placeholder: "Search…", or ChatGPT's "Send a Message…".
     public var placeholder: String { self == ChatGPTCommandBar.site ? ChatGPTCommandBar.placeholder : "Search…" }
     /// The scoped row's caption: "Search YouTube"; ChatGPT's row has none.
     public var rowCaption: String? { self == ChatGPTCommandBar.site ? nil : "Search \(name)" }
 
     public func searchURL(_ query: String) -> String {
+        if let pathSlot {
+            // Split after escaping so a typed %2F stays %252F. A browser normalizes even %2E
+            // and %2E%2E as dot segments. Never hand it an ambiguous path or a raw fallback.
+            guard let escaped = query.addingPercentEncoding(withAllowedCharacters: ChromiumSearchEngine.unreserved) else { return "about:blank" }
+            let parts = escaped.components(separatedBy: "%2F")
+            guard parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { return "about:blank" }
+            let template = url.replacingCharacters(in: pathSlot, with: parts.joined(separator: "/"))
+            return ChromiumSearchEngine.expand(template, query: query)
+        }
         if url.contains("{") { return ChromiumSearchEngine.expand(url, query: query) }
         let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)?
             .replacingOccurrences(of: "&", with: "%26") ?? query
         return url.replacingOccurrences(of: "%s", with: q)
+    }
+
+    /// GitHub #1777: only a whole path segment after a fixed HTTP(S) authority. Leave the
+    /// query and fragment to ordinary expansion, even when they also use the search terms.
+    private static func pathScope(_ engine: ChromiumSearchEngine) -> SiteSearch? {
+        let url = engine.url
+        guard let slot = url.range(of: "/{searchTerms}"),
+              slot.upperBound == url.endIndex || "/?#".contains(url[slot.upperBound]),
+              let base = URLComponents(string: String(url[..<slot.lowerBound]), encodingInvalidCharacters: false),
+              let scheme = base.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = base.host, !host.isEmpty, base.query == nil, base.fragment == nil else { return nil }
+        var site = SiteSearch(engine)
+        site.pathSlot = url.index(after: slot.lowerBound)..<slot.upperBound
+        return site
     }
 
     /// "twit" offers X (twitter.com) though it completes to twitch.tv; the completed host
@@ -271,6 +299,12 @@ public struct SiteSearch: Equatable, Sendable {
     /// sites have had their turn, and from two letters on.
     public static func match(_ q: String, completion: String?, keywords: [ChromiumSearchEngine] = [], sites: [SiteSearch] = all) -> SiteSearch? {
         var t = q.lowercased()
+        if t.hasSuffix("/"), t.count > 1, !t.dropLast().contains("/"), !t.contains(" ") {
+            let offered = keywords.filter(\.takesTab)
+            if let exact = offered.first(where: { $0.keyword.lowercased() == t }) { return SiteSearch(exact) }
+            let keyword = t.dropLast()
+            return offered.first { $0.keyword.lowercased() == keyword }.flatMap(pathScope)
+        }
         if t.hasPrefix("www.") { t.removeFirst(4) }
         guard !t.isEmpty, !t.contains(" "), !t.contains("/") else { return nil }
         let offered = keywords.filter(\.takesTab)

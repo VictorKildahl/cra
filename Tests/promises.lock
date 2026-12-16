@@ -3680,6 +3680,7 @@
 #1774  Tests/Scenarios/fullscreen-shared-tab-stays-on-space.scenario  be04fb3b6fdd
 #1775  Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::aCommandTheTextStartsGoesAboveThePages  0b593e9f3fcd
 #1775  Tests/Scenarios/command-bar-extension-over-history.scenario  ea545b5301ea
+#1777  Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::pathShortcutIsScopedToOneTabMatch  98e6a856ced8
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aFrameWithoutATapDoesNothing  ddb0de68baae
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::aTappedLinkToAnotherAppsAddressOpensThatApp  4c21b7b69b3b
 crash-1086-external-schemes Packages/CraCore/Tests/CraCoreTests/MobileExternalLinksTests.swift::theAppsOwnAddressesStay  6d4433526f85
