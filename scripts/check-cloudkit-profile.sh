@@ -2,9 +2,8 @@
 # scripts/check-cloudkit-profile.sh <profile.plist>: a Developer ID profile (decoded, or a plain plist) grants what Sync
 # with iCloud through CloudKit needs (#1670, docs/sync-cloudkit.md): CloudKit among its iCloud services ("*" or CloudKit
 # listed) and aps-environment (CloudKit's silent pushes). scripts/build.sh claims each only when the profile grants it,
-# silently: a release with CloudKit sync on (CRA_SYNC_CLOUDKIT=1, the condition CloudKitSyncTransport.isEnabled reads)
-# stops here instead of shipping an app that quietly stays on the Documents container (build.sh before signing,
-# scripts/check-entitlements.sh on the embedded profile after).
+# silently: every signed release stops here instead of shipping an app whose Settings ▸ Sync ▸ Sync through CloudKit
+# can't turn on (build.sh before signing, scripts/check-entitlements.sh on the embedded profile after).
 set -euo pipefail
 PROFILE="${1:?usage: check-cloudkit-profile.sh <profile.plist>}"
 PB=/usr/libexec/PlistBuddy

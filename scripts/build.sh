@@ -367,10 +367,11 @@ sign_wait
 # CRA_PROVISIONING_PROFILE=<Developer ID profile> the app embeds it and claims what
 # it allows; macOS refuses to launch an app that claims more. See docs/release.md.
 APP_ENTITLEMENTS="$ROOT/resources/Cra.entitlements"
-# A release with Sync with iCloud through CloudKit on (#1670): CRA_SYNC_CLOUDKIT=1, the condition the app reads
-# (CloudKitSyncTransport.isEnabled), until it's dropped for the entitlement alone; then this is every release.
+# Every signed release (#1670): any Mac can turn Settings ▸ Sync ▸ Sync through CloudKit on, so the profile must grant
+# CloudKit and push and the signed app claim them, or the switch stays greyed out for everyone. An ad-hoc run of the
+# pipeline (no identity) and CRA_SKIP_ENTITLEMENTS="<why>" (scripts/release.sh's way past its own check) skip it.
 CLOUDKIT_RELEASE=0
-[ "${CRA_RELEASE:-}" = 1 ] && [ "${CRA_SYNC_CLOUDKIT:-}" = 1 ] && CLOUDKIT_RELEASE=1
+[ "${CRA_RELEASE:-}" = 1 ] && [ "$IDENTITY" != "-" ] && [ -z "${CRA_SKIP_ENTITLEMENTS:-}" ] && CLOUDKIT_RELEASE=1
 if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
   PB=/usr/libexec/PlistBuddy
   PROFILE="$STAGE/profile.plist"
@@ -416,9 +417,10 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
     done
     $PB -c "Add :com.apple.developer.icloud-services array" -c "Add :com.apple.developer.icloud-services:0 string CloudDocuments" "$APP_ENTITLEMENTS"
     # Sync through CloudKit records (#1670, docs/sync-cloudkit.md), which works with iCloud Drive off: the same container,
-    # claimed when the profile allows CloudKit ("*" or CloudKit listed). The code stays off unless CRA_SYNC_CLOUDKIT=1.
-    # A silent push wakes Cra when another Mac saves, once the App ID has Push Notifications and the profile carries it.
-    # A release with CloudKit sync on stops here when the profile grants either one not, rather than leaving it out.
+    # claimed when the profile allows CloudKit ("*" or CloudKit listed). The app uses it once Settings ▸ Sync ▸ Sync
+    # through CloudKit is on (or CRA_SYNC_CLOUDKIT=1). A silent push wakes Cra when another Mac saves, once the App ID has
+    # Push Notifications and the profile carries it. A release stops here when the profile grants either one not, rather
+    # than leaving it out.
     [ "$CLOUDKIT_RELEASE" = 0 ] || scripts/check-cloudkit-profile.sh "$PROFILE" || exit 1
     services="$($PB -c "Print :Entitlements:com.apple.developer.icloud-services" "$PROFILE" 2>/dev/null || true)"
     if [ "$services" = "*" ] || grep -qx '[[:space:]]*CloudKit' <<<"$services"; then
@@ -441,7 +443,7 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
     [ "$CLOUDKIT_RELEASE" = 0 ] || { echo "CloudKit sync: the provisioning profile grants no iCloud container" >&2; exit 1; }
   fi
 elif [ "$CLOUDKIT_RELEASE" = 1 ]; then
-  echo "CloudKit sync: a release with CRA_SYNC_CLOUDKIT=1 needs CRA_PROVISIONING_PROFILE and a signing identity" >&2
+  echo "CloudKit sync: a signed release needs CRA_PROVISIONING_PROFILE (CRA_SKIP_ENTITLEMENTS=\"<why>\" to build without)" >&2
   exit 1
 fi
 sign "$APP" "$APP_ENTITLEMENTS"

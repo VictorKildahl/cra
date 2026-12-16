@@ -272,8 +272,9 @@ the App ID's Capabilities, and the "Cra Developer ID" profile regenerated the sa
 the keychain group, iCloud Keychain), because macOS refuses to launch an
 app that claims an entitlement its profile lacks. Ad-hoc builds never get them.
 `release.sh` then runs `scripts/check-entitlements.sh`, which stops a signed release that lacks
-any of them (Touch ID and iCloud Keychain passkeys, the iCloud container) or whose profile expires
-within 30 days; `CRA_SKIP_ENTITLEMENTS="<why>"` releases anyway.
+any of them (Touch ID and iCloud Keychain passkeys, the iCloud container, CloudKit and push for Sync
+through CloudKit) or whose profile expires within 30 days; `CRA_SKIP_ENTITLEMENTS="<why>"` releases
+anyway (and skips `build.sh`'s CloudKit check too).
 
 ## iCloud sync
 
@@ -309,9 +310,13 @@ account's iCloud and sync within seconds; two Macs on one Apple ID is the full t
 `CRA_SYNC_ICLOUD_DIR=<folder>` makes any build treat a folder as the container, for the
 store test and a check without an entitlement.
 
-Sync through CloudKit records, which works on Macs whose iCloud Drive is off (#1670), needs Push
-Notifications on the App ID and a regenerated profile: [sync-cloudkit.md](sync-cloudkit.md) has the
-design and the portal steps.
+Sync through CloudKit records, which works on Macs whose iCloud Drive is off (#1670), is Settings ▸
+Sync ▸ Sync through CloudKit, per Mac and off by default. It needs CloudKit and Push Notifications on
+the App ID, in the profile (`icloud-services` `*` and `aps-environment`, the profile since 16 Dec
+2026) and the record types deployed to Production. Every signed release checks the profile and the
+signed app for CloudKit and push (`scripts/build.sh`, `scripts/check-entitlements.sh`), since any Mac
+can turn the switch on: [sync-cloudkit.md](sync-cloudkit.md) has the design, the rollout and the
+portal steps.
 
 ## Safe Browsing
 
