@@ -1,18 +1,18 @@
 import AppKit
 
-/// Which list a drop belongs to. The sidebar draws the pinned tabs and Today as two panes, so
-/// each pane only shows the insertion line its own list resolved; the Spaces page draws them
-/// as one list (`.all`).
-enum SidebarListScope: Equatable {
-    case all
-    case pinned
-    case today
-}
-
 /// What releasing a sidebar drag over the space's list would do right now. The
 /// rows read it to draw the live preview (insertion line, rows easing apart,
 /// the row a drop would combine with) and SpaceListView applies it on drop.
 struct SidebarListDrop: Equatable {
+    /// Which list a drop belongs to. The sidebar draws the pinned tabs and Today as two panes, so
+    /// each pane only shows the insertion line its own list resolved; the Spaces page draws them
+    /// as one list (`all`). Nested so a harness that compiles this struct alone still has it.
+    enum Scope: Equatable {
+        case all
+        case pinned
+        case today
+    }
+
     enum Target: Equatable {
         /// Before the child at `index` of `parent` (`index == count` appends).
         case insert(parent: UUID, index: Int)
@@ -32,7 +32,7 @@ struct SidebarListDrop: Equatable {
     /// The dragged row, or `link` for a link from a page or another app (#419).
     var draggedID: UUID
     /// The list that resolved the drop.
-    var scope: SidebarListScope = .all
+    var scope: Scope = .all
     /// The fixed band between the panes resolved it, not a pane: a pane's drag exit must not
     /// clear it when the pointer leaves that pane for the band.
     var fromDivider = false
@@ -290,3 +290,6 @@ final class CombineDropPreview: NSView {
         Self.spring(line.layer, "opacity", from: 0.0, to: 1.0)
     }
 }
+
+/// The pane a drop belongs to, named for the panes that read it (`SidebarListDrop.Scope`).
+typealias SidebarListScope = SidebarListDrop.Scope
