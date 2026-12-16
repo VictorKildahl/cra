@@ -73,7 +73,7 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
     ]
 
     /// Chromium's TemplateURLRef replacement for a typed query: `{searchTerms}` is the query
-    /// percent-encoded, `{language}` the first preferred language, the known Google ones their
+    /// percent-encoded (as a path where it lies in the path, #1777), `{language}` the first preferred language, the known Google ones their
     /// values, and every other placeholder, optional (`{startPage?}`) or not, nothing. A query
     /// parameter left without a value goes too.
     public static func expand(_ template: String, query: String, language: String = "en") -> String {
@@ -84,7 +84,7 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
             guard let close = rest[open...].firstIndex(of: "}") else { out += rest[open...]; rest = ""; break }
             let name = String(rest[rest.index(after: open)..<close])
             switch name {
-            case "searchTerms": out += encode(query)
+            case "searchTerms": out += inPath(out) ? encodePath(query) : encode(query)
             case "language": out += language
             default: out += fixed[name] ?? ""
             }
@@ -92,6 +92,20 @@ public struct ChromiumSearchEngine: Equatable, Sendable {
         }
         out += rest
         return tidyQuery(out)
+    }
+
+    /// Whether a placeholder after `prefix` lies in the address's path: past the host, before any ? or #.
+    private static func inPath(_ prefix: String) -> Bool {
+        guard let scheme = prefix.range(of: "://"), !prefix.contains("?"), !prefix.contains("#") else { return false }
+        return prefix[scheme.upperBound...].contains("/")
+    }
+
+    /// Words in the path, as Chromium's TemplateURLRef escapes them there (base::EscapePath, #1777): printable ASCII stays
+    /// but for space and "#%:<>?[\]^`{|}, so a slash stays a slash ("github.com/%s" with "owner/repo").
+    private static func encodePath(_ s: String) -> String {
+        var allowed = CharacterSet(charactersIn: Unicode.Scalar(0x21)...Unicode.Scalar(0x7E))
+        allowed.remove(charactersIn: "\"#%:<>?[\\]^`{|}")
+        return s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
     }
 
     /// Unreserved characters stay, everything else is %-encoded (a space as %20).
