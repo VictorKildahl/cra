@@ -454,6 +454,11 @@ final class PaneCardView: NSView {
         })
     }
 
+    /// `cra://debug?paneBars`: the bar's height and how far below the card's top edge the page starts (#1829).
+    var debugBarReadout: String {
+        String(format: "bar=%.0f page=%.0f", toolbarInSight ? toolbarHost.frame.height : 0, bounds.height - webArea.frame.maxY)
+    }
+
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
     var toolbarInSight: Bool { !toolbarHost.isHidden && bounds.intersects(toolbarHost.frame) }
 

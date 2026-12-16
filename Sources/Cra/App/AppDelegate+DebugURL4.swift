@@ -867,6 +867,12 @@ extension AppDelegate {
             CraLog.note(String(format: "split look \(label): gap=%.0f ", gap) + "\(pills.isEmpty ? "pill=none" : pills) glow=\(cards.map { $0.glows ? "1" : "0" }.joined(separator: ","))")
             return true
         }
+        // paneBars=<label>: each pane card's bar and where its page starts below the card's top edge, in pane order:
+        // "pane bars <label>: bar=32 page=32 | bar=32 page=32" (Arc 1.177's split, #1829).
+        if let label = dict["paneBars"] {
+            CraLog.note("pane bars \(label): \(main.shell.paneCards.map(\.debugBarReadout).joined(separator: " | "))")
+            return true
+        }
         // paneCards=<label>: each pane card in pane order, its size and whether it shows: "pane cards <label>:
         // 1200x748 shown | 595x748 hidden" (a page in full screen hides the other panes, #1111).
         if let label = dict["paneCards"] {
