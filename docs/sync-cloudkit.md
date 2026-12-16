@@ -5,7 +5,8 @@ Settings ▸ General ▸ Sync's "Sync with iCloud" goes through Cra's iCloud Doc
 Drive off (`allowCloudDocumentSync`) gives Cra no ubiquity identity, and the switch can't turn on
 ([#1670](https://github.com/VictorKildahl/cra/issues/1670)). Arc synced through CloudKit records
 (`iCloud.net.arc.sidebar`, CloudKit only), which such a profile leaves on. This page is the plan for
-moving Cra's sync to CloudKit records, and what the branch `issue-1670-cloudkit-sync` holds of it.
+moving Cra's sync to CloudKit records, and what the branch `issue-1670-cloudkit-sync` holds of it. For now it is a
+switch, Settings ▸ Sync ▸ **Sync through CloudKit**, per Mac and off by default ("The switch", "Rollout").
 
 ## Design: a mirror folder
 
@@ -82,9 +83,37 @@ Mac last uploaded or downloaded (`synced`).
 `cloud-sync.json`, beside the mirror, holds the change token, every record's path, hash and tag,
 and `synced`. Unknown keys are ignored, so a newer Cra's file reads.
 
-## Which way the switch goes
+## The switch: Sync through CloudKit
 
-`CloudSyncAvailability.choose(cloudKit:account:hasDriveIdentity:)`:
+Settings ▸ Sync, under "Sync with iCloud": **Sync through CloudKit**, with the line "Syncs even with iCloud Drive off.
+While iCloud Drive is on, your other Macs and iPhone keep syncing with this Mac either way." (Victor, 16 Dec 2026: the
+next release ships it off by default; the reporter of #1670 turns it on.)
+
+- **Per Mac:** `cloudKit` in `sync.json` (CraCore's `SyncState`, moved there from the service for its fixtures), not
+  `settings.json`, which syncs. Saved only while on (`"cloudKit": true`); an older Cra reading the file ignores the key,
+  and a file without it is off (`Fixtures/Model/sync.json`, `sync-legacy.json`). Turning "Sync with iCloud" off keeps it.
+- **The decision** (`CloudKitSwitch`, CraCore): CloudKit when the switch is on or `CRA_SYNC_CLOUDKIT=1` (kept for test
+  copies), and the build is signed for CloudKit (`CloudSync.signedForCloudKit`). In a build that isn't, the switch is
+  greyed out with "This build of Cra isn't signed for CloudKit, so it can't sync this way. The signed release can.", and
+  nothing makes a CKContainer: the app hands the service a factory (`offerCloudKit(signed:make:)`) that runs only when the
+  decision says CloudKit. With `CRA_SYNC_CLOUDKIT=1` it's on and greyed out, with a line that says why.
+- **With it off and iCloud Drive off**, "Sync with iCloud" can't turn on, and its line (`CloudKitSwitch.unavailableLine`)
+  adds "Or turn on Sync through CloudKit below, which works with iCloud Drive off."
+- **Flipped while sync runs**, it takes effect at once, no restart (`SettingsSyncService.setThroughCloudKit`):
+  - **On**, with "Sync with iCloud" on the Documents container: the mirror is made, the account checked, and sync turns
+    on again through the zone as turning it on does today: a round first, then the question about another Mac's bundle
+    there (or this Mac's bundle goes up into an empty zone). With "Sync with iCloud" off, the switch only makes it
+    possible to turn on (with iCloud Drive off too).
+  - **Off**, with iCloud Drive on: back on the Documents container. Option A kept this Mac's copy there, so the look finds
+    its own bundle and nothing is asked; what changes next goes there, nothing more to the zone. With iCloud Drive off
+    there's nowhere to go: "Sync with iCloud" goes off, and its line says why and points at the switch. Also off when the
+    question about the zone's bundle was still open, or the first round hadn't ended.
+  - A round still running when the switch goes off finds its mirror gone (`cloud` is another object) and changes nothing
+    when it ends; an account check about the old mirror is dropped the same way.
+
+## Which way "Sync with iCloud" goes
+
+`CloudSyncAvailability.choose(cloudKit:account:hasDriveIdentity:)`, once the switch said CloudKit:
 
 - A build that syncs through CloudKit uses it whenever the iCloud account is there, **with iCloud
   Drive on or off** (the fix for #1670). With no account, a restricted one or CloudKit out of reach,
@@ -128,7 +157,10 @@ content.
 - **The Documents container** (`CloudSync.documentsStep`, CraCore): after each round, from manifest hashes. A bundle
   there that is neither this Mac's last copy (`documentsSynced` in `cloud-sync.json`) nor the mirror's was written by
   someone else. If the zone holds it, another Mac on CloudKit copied it and it comes through the zone (wait, and don't
-  copy over it until this Mac has downloaded it). Otherwise an older Cra wrote it: once whole, it's **taken** into the
+  copy over it until this Mac has downloaded it). A bundle this Mac wrote there itself (its manifest's `deviceID`,
+  `CloudSync.writtenBy`: its last write before the switch went on) is seen, and copied over once the mirror has been
+  looked at, never taken: taken, the service found its own old bundle in the mirror, wrote nothing over it, and the round
+  after sent it up over the newer one. Otherwise an older Cra wrote it: once whole, it's **taken** into the
   mirror, files first and manifest last (`CloudSyncMirror.takeBundle`), and the service looks right away and merges it as
   it merges a zone download; what it writes goes up next round and is copied back. Otherwise the mirror's whole bundle is
   **copied** there. Nothing is taken in a round that downloaded from the zone (the service looks at that first) or while
@@ -154,7 +186,7 @@ content.
   `NSApp.registerForRemoteNotifications()`, and `application(_:didReceiveRemoteNotification:)` runs a round. Without it
   the poll does the job. The zone's subscription is made after the first round, once (`cloud-sync.json` `subscribed`),
   and again after the zone was deleted.
-- **Settings ▸ Sync:** the same switch. Its line comes from `CloudSyncAvailability.switchDetail`: with CloudKit it says
+- **Settings ▸ Sync:** the same "Sync with iCloud" switch, and Sync through CloudKit under it. Its line comes from `CloudSyncAvailability.switchDetail`: with CloudKit it says
   iCloud Drive can be on or off, without an account it says what to do. The status says "Synced <time>" only for a round
   that left nothing to send or get (`CloudSyncProgress`, its time kept as `upToDateAt` in `cloud-sync.json`); while the
   mirror holds a bundle the zone hasn't had it says "Sending to iCloud…", and "Getting changes from iCloud…" the other way.
@@ -166,7 +198,8 @@ content.
   whole zone again: for a download that never became whole.
 - **`cra://debug?sync=`** adds `zone=` (the zone this copy uses: CraSync, a test zone, or `invalid`; also without CloudKit when `CRA_SYNC_CLOUDKIT_ZONE` is set), `cloudKit=`, `round=` (what the last round did, or why it failed), `copiesToDocuments=`,
   `progress=`, and the Details fields as one word each (`lastAttempt= lastSuccess=` in seconds since 1970, `lastRound=
-  sent= received= waiting= lastError= account= push=`).
+  sent= received= waiting= lastError= account= push=`). Where the switch is on or could be: `cloudKitSwitch=on|off
+  signedForCloudKit= throughCloudKit=`.
 
 ## On the branch
 
@@ -174,10 +207,10 @@ content.
   the rules above.
 - `Sources/Cra/Services/CloudSyncTransport.swift`: the protocol and the in-memory server.
 - `Sources/Cra/Services/CloudSyncMirror.swift`: the rounds, the subscription and the copy to the Documents container.
-- `Sources/Cra/Services/CloudKitSyncTransport.swift`: the real transport. **Off** unless
-  `CRA_SYNC_CLOUDKIT=1`, and off whatever that says in a build whose signature doesn't list `iCloud.dk.kildahl.cra`
-  in `icloud-container-identifiers` and `CloudKit` (or `*`) in `icloud-services` (`CloudSync.signedForCloudKit`):
-  `CKContainer` traps in such a build, so nothing makes one there. It compiles without the entitlement.
+- `Sources/Cra/Services/CloudKitSyncTransport.swift`: the real transport. Made only when the switch (or
+  `CRA_SYNC_CLOUDKIT=1`) asks for it, and never in a build whose signature doesn't list `iCloud.dk.kildahl.cra`
+  in `icloud-container-identifiers` and `CloudKit` (or `*`) in `icloud-services` (`CloudSync.signedForCloudKit`,
+  `isEnabled`): `CKContainer` traps in such a build, so nothing makes one there. It compiles without the entitlement.
 - `Sources/Cra/Services/SettingsSyncService.swift`, `Sources/Cra/App/AppDelegate.swift`,
   `Sources/Cra/UI/Settings/SyncSection.swift`: the wiring above.
 - `scripts/test-cloud-sync.sh`: `Tests/CloudSyncMirrorTests.swift` (two Macs through the in-memory server, both
@@ -185,10 +218,12 @@ content.
   damaged record) and `Tests/CloudSyncServiceTests.swift` (the service on a manual clock: a Mac with iCloud Drive off
   turns sync on, a second Mac is asked about its bundle and gets the Documents copy, changes go both ways by push and by
   poll, a signed-out account saves nothing and resumes; an older Cra on the Documents container gets the CloudKit Macs'
-  changes through the copy, and theirs reach them through the take, with no bundle going back and forth after).
+  changes through the copy, and theirs reach them through the take, with no bundle going back and forth after; the
+  switch turned on and off while sync runs, with iCloud Drive on and off, across a relaunch and in an unsigned build).
+- `scripts/test-entitlements.sh`: the release check below on stand-in apps and profiles.
 - `scripts/build.sh` claims `icloud-services` CloudKit beside CloudDocuments when the profile allows
   it (the current Developer ID profile does: `icloud-services = *`), and `aps-environment` when the
-  profile carries it.
+  profile carries it (it does since 16 Dec 2026).
 
 ## Trying it on one Mac
 
@@ -214,39 +249,52 @@ sync, which his released Cra keeps in the zone `CraSync` and the Documents conta
 Steps:
 
 1. Two copies of Cra signed with the Developer ID profile, which grants CloudKit (`scripts/build.sh` with the signing
-   environment and `CRA_SYNC_CLOUDKIT=1`). Keep the bundle id `dk.kildahl.cra`: the profile and the container are for
+   environment). Keep the bundle id `dk.kildahl.cra`: the profile and the container are for
    it. A Developer ID build uses the Production environment, so the record types must be deployed there first (Apple
    portal, step 4).
 2. Launch each from a shell (`<copy>.app/Contents/MacOS/Cra`) with its own data folder outside `~/Documents` (https
    fails from a data folder there): `CRA_SYNC_CLOUDKIT=1 CRA_SYNC_CLOUDKIT_ZONE=CraSyncTest
    CRA_DATA_DIR=/private/tmp/cra-sync-a CRA_SYNC_DEVICE=Test-A` for one, the same with `cra-sync-b` and `Test-B` for the
-   other (`CRA_SYNC_DEVICE` tells the two apart: they share the Mac's name and hardware).
+   other (`CRA_SYNC_DEVICE` tells the two apart: they share the Mac's name and hardware). Without `CRA_SYNC_CLOUDKIT=1`,
+   turn on Settings ▸ Sync ▸ Sync through CloudKit in each instead.
 3. `cra://debug?sync=check` in each: the log line must say `zone=CraSyncTest` and `copiesToDocuments=false`. Then turn
    on Settings ▸ Sync ▸ Sync with iCloud in both.
 4. When done: turn sync off in both, then `cra://debug?sync=deleteTestZone` in one (the other's next round would make the
    zone again while its sync is on), and delete the two data folders.
 
+## Rollout
+
+1. **Next release: opt in.** Sync through CloudKit ships off by default. The reporter of #1670 (iCloud Drive off by
+   MDM) turns it on and checks that his Macs sync; anyone else can too. Macs without it keep the Documents container, and
+   a Mac with it and iCloud Drive on keeps that container in step (option A), so nobody's sync splits.
+2. **A later release: the default.** CloudKit for every Mac, the switch gone, and the Documents path removed: the
+   service's container code, `CloudSyncAvailability.documents`, and once older Cras are gone the take (option A).
+3. **The iPhone reads the zone** (the same rules are in CraCore). Until then a Mac on CloudKit keeps writing its bundle
+   to the Documents container while iCloud Drive is on, and a Mac whose iCloud Drive is off has no iPhone sync. When the
+   iPhone reads the zone, the Documents copy can go.
+
 ## Left to do
 
-1. The Apple portal steps below (Victor), then a build with `CRA_SYNC_CLOUDKIT=1` against the Development environment, or
-   two test copies on one Mac ("Trying it on one Mac").
-2. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
+1. Done 16 Dec 2026: the Apple portal steps below (CloudKit and Push Notifications on the App ID, the profile with
+   `icloud-services` `*` and `aps-environment`, installed locally and in the `MACOS_PROVISIONING_PROFILE` secret, the record
+   types deployed to Production), and two Developer ID copies synced through real CloudKit ("Trying it on one Mac").
+2. The reporter's check with the switch on (Rollout 1): two Macs on one Apple ID, one with iCloud Drive off, then a
+   managed Mac.
 3. Older Cra: done as option A above. An older Cra's changes reach the CloudKit Macs only through a Mac on CloudKit
    with iCloud Drive on; with every Mac's iCloud Drive off there is no container to meet in. Drop the take once older
    Cras are gone (and the copy once the iPhone reads the zone).
-4. The iPhone reads the zone (the same rules are in CraCore), then the Documents copy can go.
-5. Deploy the schema to Production (below) before the first release that turns it on, and drop `CRA_SYNC_CLOUDKIT`
-   for the entitlement check alone. Drop it in `scripts/build.sh` and `scripts/check-entitlements.sh` too, where it gates
-   the release check below, so every release is checked from then on.
+4. The iPhone reads the zone (Rollout 3), then the Documents copy can go.
+5. Rollout 2: CloudKit the default, the switch and the Documents path gone. `CRA_SYNC_CLOUDKIT` can go with the switch.
 
-**The release check.** A release with CloudKit sync on (`CRA_RELEASE=1` and `CRA_SYNC_CLOUDKIT=1`, the condition the
-app reads) stops rather than ship an app that quietly stays on the Documents container: `scripts/build.sh` refuses a
-profile that doesn't grant CloudKit (`icloud-services` `*` or listing `CloudKit`) and `aps-environment`
-(`scripts/check-cloudkit-profile.sh`), or no profile at all, and after signing reads `codesign -d --entitlements :-` for
-both; `scripts/check-entitlements.sh`, which `scripts/release.sh` runs on the signed app, checks the embedded profile and
-that the app claims CloudKit, `iCloud.dk.kildahl.cra` in `icloud-container-identifiers` and `aps-environment`
-(`CloudSync.signedForCloudKit`'s test). `scripts/test-entitlements.sh` covers both on stand-in apps and profiles.
-Releases without `CRA_SYNC_CLOUDKIT` are checked as before.
+**The release check.** Every signed release (`CRA_RELEASE=1` with a signing identity), since any Mac can turn Sync
+through CloudKit on: `scripts/build.sh` refuses a profile that doesn't grant CloudKit (`icloud-services` `*` or listing
+`CloudKit`) and `aps-environment` (`scripts/check-cloudkit-profile.sh`), or no profile at all, and after signing reads
+`codesign -d --entitlements :-` for both; `scripts/check-entitlements.sh`, which `scripts/release.sh` runs on the signed
+app, checks the embedded profile and that the app claims CloudKit, `iCloud.dk.kildahl.cra` in
+`icloud-container-identifiers` and `aps-environment` (`CloudSync.signedForCloudKit`'s test). Without them the switch would
+ship greyed out for everyone. `CRA_SKIP_ENTITLEMENTS="<why>"` skips both, as it skips the rest of the entitlement check;
+an ad-hoc run of the pipeline (no identity) isn't checked. `scripts/test-entitlements.sh` covers both on stand-in apps and
+profiles.
 
 ## Apple portal (Victor)
 

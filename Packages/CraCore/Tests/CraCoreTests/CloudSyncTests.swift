@@ -25,6 +25,65 @@ struct CloudSyncTests {
         return try e.encode(m)
     }
 
+    // MARK: The switch: Settings ▸ Sync ▸ Sync through CloudKit
+
+    /// GitHub #1670: CloudKit sync ships behind a per-Mac switch, off by default (Victor, 16 Dec 2026): before, only
+    /// CRA_SYNC_CLOUDKIT=1 turned it on, which no one using a release sets. The switch or that variable turns it on, and
+    /// neither does in a build not signed for CloudKit, where CKContainer traps.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func cloudKitWhenTheSwitchOrTheEnvironmentAsksInABuildSignedForIt() {
+        let cases: [(setting: Bool, environment: [String: String], signed: Bool, uses: Bool, canChange: Bool)] = [
+            (false, [:], true, false, true),
+            (true, [:], true, true, true),
+            (false, ["CRA_SYNC_CLOUDKIT": "1"], true, true, false),
+            (true, ["CRA_SYNC_CLOUDKIT": "1"], true, true, false),
+            (false, ["CRA_SYNC_CLOUDKIT": "0"], true, false, true),
+            (true, [:], false, false, false),
+            (false, ["CRA_SYNC_CLOUDKIT": "1"], false, false, false),
+            (false, [:], false, false, false),
+        ]
+        for c in cases {
+            let s = CloudKitSwitch(setting: c.setting, environment: c.environment, signed: c.signed)
+            #expect(s.usesCloudKit == c.uses, "setting \(c.setting) env \(c.environment) signed \(c.signed)")
+            #expect(s.canChange == c.canChange, "setting \(c.setting) env \(c.environment) signed \(c.signed)")
+        }
+        #expect(CloudKitSwitch.environmentKey == "CRA_SYNC_CLOUDKIT")
+        #expect(!SyncState().throughCloudKit, "off by default: a new sync.json has no key")
+    }
+
+    /// GitHub #1670: in a build not signed for CloudKit the switch can't turn on, and its line says so; a copy the
+    /// environment holds on says that. A switch that works needs no line beyond what it does.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func theSwitchSaysWhyItCantBeFlipped() {
+        #expect(CloudKitSwitch(setting: false, forced: false, signed: false).note == CloudKitSwitch.unsignedLine)
+        #expect(CloudKitSwitch(setting: true, forced: false, signed: false).note == CloudKitSwitch.unsignedLine,
+                "on in sync.json but unsigned: still off, and why")
+        #expect(CloudKitSwitch.unsignedLine.contains("isn't signed for CloudKit"))
+        #expect(CloudKitSwitch(setting: false, forced: true, signed: true).note?.contains("CRA_SYNC_CLOUDKIT=1") == true)
+        #expect(CloudKitSwitch(setting: false, forced: false, signed: true).note == nil)
+        #expect(CloudKitSwitch(setting: true, forced: false, signed: true).note == nil)
+    }
+
+    /// GitHub #1670: with iCloud Drive off, "Sync with iCloud" can't turn on through the Documents container, and its line
+    /// sent people to turn iCloud Drive on, which a managed Mac can't. With Sync through CloudKit there to turn on, the line
+    /// points at it; where that switch can't help (unsigned, or already on) the line is as before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func withICloudDriveOffTheLinePointsAtTheSwitch() {
+        let before = ICloudSyncUnavailable.reason(hasIdentity: false)
+        let line = CloudKitSwitch(setting: false, forced: false, signed: true).unavailableLine(hasIdentity: false)
+        #expect(line.hasPrefix(before) && line.contains("Sync through CloudKit") && line.contains("iCloud Drive off"))
+        #expect(CloudKitSwitch(setting: false, forced: false, signed: false).unavailableLine(hasIdentity: false) == before,
+                "unsigned: the switch can't help")
+        #expect(CloudKitSwitch(setting: true, forced: false, signed: true).unavailableLine(hasIdentity: false) == before)
+        #expect(CloudKitSwitch(setting: false, forced: false, signed: true).unavailableLine(hasIdentity: true)
+                == ICloudSyncUnavailable.reason(hasIdentity: true), "iCloud Drive on: it isn't what stops sync")
+        // The line names the switch by the title Settings shows (the index is read from the pane).
+        let entry = SettingsIndex.entries.first { $0.title == "Sync through CloudKit" }
+        #expect(entry?.tab == .sync && entry?.section == "Sync")
+        #expect(entry?.detail.contains("iCloud Drive off") == true, "the switch says what it does")
+        #expect(SettingsSearch.results(for: "cloudkit").first?.title == "Sync through CloudKit", "Settings search finds it")
+    }
+
     // MARK: Availability: the fix for #1670
 
     /// GitHub #1670: a managed Mac whose profile turns iCloud Drive off (allowCloudDocumentSync) gives Cra no ubiquity

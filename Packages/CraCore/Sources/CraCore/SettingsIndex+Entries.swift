@@ -15,6 +15,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .sync, section: "", title: "Import", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "", title: "Sync", detail: "", marked: true),
         SettingsEntry(tab: .sync, section: "Sync", title: "iCloud Settings…", detail: "", marked: false),
+        SettingsEntry(tab: .sync, section: "Sync", title: "Sync through CloudKit", detail: "Syncs even with iCloud Drive off. While iCloud Drive is on, your other Macs and iPhone keep syncing with this Mac either way.", marked: true),
         SettingsEntry(tab: .sync, section: "Sync", title: "Stop Syncing", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Use a Folder…", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Details…", detail: "", marked: false),

@@ -278,8 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let self else { return }
             for id in removed { self.closeEasel(id) { self.main?.closeTab($0) } }
         }
-        // Sync through CloudKit records (#1670): only in a build that asks for it (CloudKitSyncTransport.isEnabled) until
-        // the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md).
+        // Sync through CloudKit records (#1670): when Settings ▸ Sync ▸ "Sync through CloudKit" (or CRA_SYNC_CLOUDKIT=1)
+        // asks for it, and only in a build signed for CloudKit (CloudKitSyncTransport.isEnabled, CloudKitSwitch).
         // A test copy's zone (CRA_SYNC_CLOUDKIT_ZONE), or CraSync when it isn't set. One that isn't a test zone's name gets no
         // transport and no sync at all (CloudSyncZone.Setting.invalid), never CraSync.
         let zoneSetting = CloudSyncZone.from(environment: ProcessInfo.processInfo.environment)
@@ -288,10 +288,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case .test(let zone): CraLog.note("sync: \(CloudSyncZone.environmentKey) test zone=\(zone.name)")
         case .invalid(let value): CraLog.note("sync: zone=invalid, Sync with iCloud stays off: \(CloudSyncZone.invalidLine(value))")
         }
-        if let zone = zoneSetting.zone, let transport = CloudKitSyncTransport(zone: zone) {
-            composition.sync.useCloudKit(CloudSyncMirror(folder: AppPaths.file(CloudSync.mirrorFolderName), transport: transport))
-            composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
+        composition.sync.offerCloudKit(signed: CloudKitSyncTransport.isEnabled) {
+            guard let zone = zoneSetting.zone, let transport = CloudKitSyncTransport(zone: zone) else { return nil }
+            return CloudSyncMirror(folder: AppPaths.file(CloudSync.mirrorFolderName), transport: transport)
         }
+        composition.sync.registerForPush = { NSApp.registerForRemoteNotifications() }
         composition.sync.start()
         SharingService.shared.start(store: store, clock: composition.clock)
         observeSystemWake()

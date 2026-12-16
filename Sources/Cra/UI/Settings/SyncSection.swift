@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// Settings' first tab ▸ Sync: iCloud keeps the sidebar, the settings, the shortcuts and the easels the
-/// same on the user's Macs (SettingsSyncService), through CloudKit records in a build that has them (#1670, with
-/// iCloud Drive on or off) or the iCloud Documents container; a folder a provider syncs is the other way.
+/// same on the user's Macs (SettingsSyncService), through the iCloud Documents container, or through CloudKit records
+/// (with iCloud Drive on or off) on a Mac whose "Sync through CloudKit" is on (#1670); a folder a provider syncs is the
+/// other way.
 /// Off, the card is one switch and "Use a folder instead…"; on, the state and Stop Syncing.
 /// The same bundle backs Export… and Import… for people with one Mac.
 struct SyncSection: View {
@@ -46,6 +47,17 @@ struct SyncSection: View {
             }) {
                 // macOS doesn't tell apps which Apple Account is signed in; System Settings shows it.
                 Button("iCloud Settings…") { NSWorkspace.shared.open(Self.appleAccountSettings) }
+            }
+            // Per Mac, off by default until CloudKit is the only way (#1670, CloudKitSwitch). Takes effect at once.
+            SettingsCardDivider()
+            SettingsPlainRow("Sync through CloudKit",
+                             detail: "Syncs even with iCloud Drive off. While iCloud Drive is on, your other Macs and iPhone keep syncing with this Mac either way.",
+                             trailing: {
+                Toggle("Sync through CloudKit", isOn: Binding(get: { sync.cloudKitSwitch.usesCloudKit }, set: { sync.setThroughCloudKit($0) }))
+                    .settingsSwitch().labelsHidden()
+                    .disabled(!sync.cloudKitSwitch.canChange)
+            }) {
+                if let note = sync.cloudKitSwitch.note { Text(note).foregroundStyle(.secondary) }
             }
             if case .folder(let path)? = sync.location {
                 SettingsCardDivider()
@@ -95,8 +107,9 @@ struct SyncSection: View {
 
     static let appleAccountSettings = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")!
 
+    /// With iCloud Drive off, it points at Sync through CloudKit when that could turn on.
     private var iCloudUnavailableReason: String {
-        ICloudSyncUnavailable.reason(hasIdentity: FileManager.default.ubiquityIdentityToken != nil)
+        sync.cloudKitSwitch.unavailableLine(hasIdentity: FileManager.default.ubiquityIdentityToken != nil)
     }
 
     private var status: String {

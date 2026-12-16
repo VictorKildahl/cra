@@ -24,6 +24,8 @@ enum CloudSyncServiceTests {
         await theDetailsSheetSaysWhatTheRoundsDid(data)
         await aTestZoneStaysOutOfTheDocumentsContainerAndCanBeDeleted(data)
         await anInvalidTestZoneSyncsNothing(data)
+        await theCloudKitSwitchMovesSyncAndBackWithICloudDriveOn(data)
+        await theCloudKitSwitchOffWithICloudDriveOffTurnsSyncOff(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -44,8 +46,13 @@ enum CloudSyncServiceTests {
         var rounds: [@MainActor () async -> Void] = []
         var pushes = 0
 
+        /// Mirrors the switch made (`offered`).
+        var mirrorsMade = 0
+
+        /// `offered`: CloudKit waits for Settings ▸ Sync ▸ Sync through CloudKit (offerCloudKit, a build signed for it)
+        /// rather than being on from the start (useCloudKit).
         init(_ name: String, server: InMemoryCloudSyncTransport.Server, data: URL, drive: Bool, push: Bool, clock: ManualScheduler,
-             transport: CloudSyncTransport? = nil) {
+             transport: CloudSyncTransport? = nil, offered: Bool = false, signed: Bool = true) {
             self.clock = clock
             store = SidebarStore(clock: clock)
             let home = data.appendingPathComponent(name, isDirectory: true)
@@ -55,8 +62,16 @@ enum CloudSyncServiceTests {
             sync.hasPushEntitlement = { push }
             sync.registerForPush = { [unowned self] in pushes += 1 }
             sync.startCloudRound = { [unowned self] round in rounds.append(round) }
-            sync.useCloudKit(CloudSyncMirror(folder: home.appendingPathComponent(CloudSync.mirrorFolderName, isDirectory: true),
-                                             transport: transport ?? InMemoryCloudSyncTransport(server: server)))
+            let transport = transport ?? InMemoryCloudSyncTransport(server: server)
+            let mirror = { CloudSyncMirror(folder: home.appendingPathComponent(CloudSync.mirrorFolderName, isDirectory: true), transport: transport) }
+            if offered {
+                sync.offerCloudKit(signed: signed, environment: [:]) { [unowned self] in
+                    mirrorsMade += 1
+                    return mirror()
+                }
+            } else {
+                sync.useCloudKit(mirror())
+            }
         }
 
         /// Runs the rounds asked for, and the ones they ask for, until none is left.
@@ -715,5 +730,212 @@ enum CloudSyncServiceTests {
                "every record is fetched again, and the bundle is in step without sending anything")
         expect(a.sync.lastSync == a.clock.now && a.sync.cloudProgress == .upToDate, "and it says so")
         a.sync.disable()
+    }
+
+    /// The zone in memory, with a fetch the test can hold: a round waits inside it until `release()`.
+    private final class HeldFetchTransport: CloudSyncTransport {
+        let memory: InMemoryCloudSyncTransport
+        var holds = false
+        private var waiting: CheckedContinuation<Void, Never>?
+        private(set) var held = false
+
+        init(server: InMemoryCloudSyncTransport.Server) { memory = InMemoryCloudSyncTransport(server: server) }
+
+        @MainActor func release() {
+            holds = false
+            waiting?.resume()
+            waiting = nil
+        }
+
+        @MainActor func fetchChanges(since token: Data?) async throws -> CloudSyncChanges {
+            if holds {
+                held = true
+                await withCheckedContinuation { waiting = $0 }
+            }
+            return try await memory.fetchChanges(since: token)
+        }
+        func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String] {
+            try await memory.save(records, tags: tags, delete: delete, atomically: atomically)
+        }
+        func account() async -> CloudSyncAvailability.Account { await memory.account() }
+        func subscribe() async throws { try await memory.subscribe() }
+        var zone: CloudSyncZone { memory.zone }
+        func deleteZone() async throws { try await memory.deleteZone() }
+        var accountChanged: Notification.Name? { nil }
+    }
+
+    private static func savedSyncState() -> SyncState? {
+        (try? Data(contentsOf: AppPaths.file("sync.json"))).flatMap {
+            let d = JSONDecoder()
+            d.dateDecodingStrategy = .iso8601
+            return try? d.decode(SyncState.self, from: $0)
+        }
+    }
+
+    // promise: #1670
+    /// GitHub #1670: CloudKit sync ships behind Settings ▸ Sync ▸ Sync through CloudKit, per Mac and off by default, and
+    /// flipping it while "Sync with iCloud" runs takes effect at once. On: the Mac moves from the Documents container to
+    /// the zone as turning sync on through CloudKit does, a round first and the question about another Mac's bundle
+    /// there. Off, with iCloud Drive on: back to the Documents container, where it kept its copy, with no question, and
+    /// nothing more goes to the zone. A round that was running when it went off does nothing when it ends.
+    private static func theCloudKitSwitchMovesSyncAndBackWithICloudDriveOn(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_600_000)
+        let container = data.appendingPathComponent("container-switch", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        try? FileManager.default.removeItem(at: AppPaths.file("sync.json"))
+
+        // A Mac already on CloudKit, with iCloud Drive off: its bundle is in the zone, not in the Documents container.
+        let cloudMac = Mac("Cloud Mac", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start))
+        _ = cloudMac.store.createSpace(title: "Cloud Space", emoji: "☁️")
+        await cloudMac.sync.refreshCloudAccount()
+        _ = cloudMac.sync.enableICloud()
+        await cloudMac.settle()
+        expect(zoneHolds("Cloud Space", server), "the CloudKit Mac's bundle is in the zone")
+        cloudMac.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+
+        // This Mac, iCloud Drive on, a build signed for CloudKit with the switch off: the Documents container, as before.
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let held = HeldFetchTransport(server: server)
+        let a = Mac("Switch Desk", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start), transport: held, offered: true)
+        _ = a.store.createSpace(title: "Desk Space", emoji: "🗄️")
+        a.sync.start()
+        expect(!a.sync.cloudKitSwitch.usesCloudKit && a.sync.cloudKitSwitch.canChange && a.sync.cloud == nil && a.mirrorsMade == 0,
+               "off by default: no CloudKit, nothing made for it")
+        expect(a.sync.readout().contains(" cloudKitSwitch=off signedForCloudKit=true throughCloudKit=false"), "the readout says so")
+        expect(a.sync.enableICloud() == .synced && sidebarHolds("Desk Space", in: documents), "Sync with iCloud runs on the Documents container")
+        let zoneSaves = server.saves
+
+        // On: a round first, then the question about the zone's bundle, as when Sync with iCloud is turned on.
+        await a.sync.setThroughCloudKit(true)?.value
+        expect(a.sync.cloud != nil && a.mirrorsMade == 1 && a.sync.cloudAvailability == .cloudKit, "turned on, this Mac syncs through CloudKit at once")
+        a.sync.flushSaves()
+        expect(savedSyncState()?.cloudKit == true && savedSyncState()?.location == .iCloud, "the switch is saved in sync.json")
+        expect(a.sync.awaitingDownload && a.sync.pendingChoice == nil, "nothing is asked before the zone was fetched")
+        await a.settle()
+        expect(a.sync.pendingChoice?.device == "Cloud Mac", "the CloudKit Mac's bundle in the zone is asked about")
+        expect(server.saves == zoneSaves, "and nothing of this Mac's went up before the answer")
+        a.sync.useRemote()
+        await a.settle()
+        expect(a.store.orderedSpaces.map(\.title).contains("Cloud Space"), "Use That Sidebar takes the zone's spaces")
+        _ = a.store.createSpace(title: "Both Space", emoji: "🤝")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        expect(zoneHolds("Both Space", server) && sidebarHolds("Both Space", in: documents),
+               "a change goes up to the zone, and the copy in the Documents container keeps step (iCloud Drive on)")
+
+        // A round is inside its fetch when the switch goes off: when it ends, it changes nothing.
+        held.holds = true
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        guard !a.rounds.isEmpty else { return expect(false, "the poll asks for a round") }
+        let round = a.rounds.removeFirst()
+        let running = Task { @MainActor in await round() }
+        await turns { held.held }
+        expect(held.held, "a round waits inside its fetch")
+
+        // Off, iCloud Drive on: back on the Documents container, no question.
+        a.sync.setThroughCloudKit(false)
+        expect(a.sync.cloud == nil && a.sync.cloudAvailability == nil && !a.sync.cloudKitSwitch.usesCloudKit, "turned off, CloudKit is gone at once")
+        expect(a.sync.location == .iCloud && a.sync.isEnabled && a.sync.pendingChoice == nil && a.sync.error == nil,
+               "Sync with iCloud stays on, through the Documents container, and nothing is asked: the copy there is this Mac's")
+        expect(a.sync.folder?.standardizedFileURL == documents.standardizedFileURL, "its folder is the Documents container's again")
+        a.sync.flushSaves()
+        expect(savedSyncState()?.cloudKit == nil, "off is saved as no key")
+        let saves = server.saves
+        held.release()
+        await running.value
+        await a.settle()
+        expect(a.sync.cloud == nil && a.sync.folder?.standardizedFileURL == documents.standardizedFileURL && a.sync.isEnabled,
+               "the round that was running didn't turn CloudKit back on")
+        expect(a.sync.cloudProgress == nil && a.sync.cloudDetails.lastSuccess == nil,
+               "nor left its progress for the status line, which is the Documents container's again")
+        _ = a.store.createSpace(title: "Documents Again Space", emoji: "📁")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(sidebarHolds("Documents Again Space", in: documents), "a change goes into the Documents container")
+        expect(server.saves == saves && !zoneHolds("Documents Again Space", server) && a.rounds.isEmpty,
+               "and nothing goes to the zone any more")
+
+        a.sync.disable()
+        cloudMac.sync.disable()
+        try? FileManager.default.removeItem(at: AppPaths.file("sync.json"))
+    }
+
+    // promise: #1670
+    /// GitHub #1670: on a Mac with iCloud Drive off, Sync with iCloud can't turn on through the Documents container; with
+    /// Sync through CloudKit on it can. Turned off again there, sync has nowhere to go: it goes off, and the switch's line
+    /// says why. The switch is kept across a relaunch, and a build not signed for CloudKit makes no mirror whatever sync.json
+    /// says, and can't flip it.
+    private static func theCloudKitSwitchOffWithICloudDriveOffTurnsSyncOff(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_700_000)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        try? FileManager.default.removeItem(at: AppPaths.file("sync.json"))
+
+        let a = Mac("Switch Managed", server: server, data: data, drive: false, push: false, clock: ManualScheduler(now: start), offered: true)
+        _ = a.store.createSpace(title: "Managed Space", emoji: "🏛️")
+        a.sync.start()
+        expect(!a.sync.iCloudAvailable && a.sync.cloud == nil, "iCloud Drive off, the switch off: Sync with iCloud can't turn on")
+        expect(a.sync.cloudKitSwitch.unavailableLine(hasIdentity: false).contains("Sync through CloudKit"), "and its line points at the switch")
+        guard case .failed = a.sync.enableICloud() else { return expect(false, "Sync with iCloud fails on the Documents container") }
+
+        await a.sync.setThroughCloudKit(true)?.value
+        expect(a.sync.iCloudAvailable && a.sync.cloudAvailability == .cloudKit && a.sync.location == nil,
+               "with the switch on, Sync with iCloud can turn on; it isn't turned on by itself")
+        expect(a.sync.enableICloud() == .downloading, "turning it on fetches the zone first")
+        await a.settle()
+        expect(a.sync.isEnabled && zoneHolds("Managed Space", server), "the bundle is in the zone with iCloud Drive off")
+
+        // A relaunch keeps the switch: the next copy is on CloudKit from the start.
+        a.sync.flushSaves()
+        a.store.flushSaves()
+        let clock = ManualScheduler(now: start)
+        let relaunched = SettingsSyncService(store: SidebarStore(clock: clock), clock: clock, device: "Switch Managed", deviceID: "switch managed",
+                                             easels: data.appendingPathComponent("Switch Managed/Easels", isDirectory: true))
+        relaunched.hasDriveIdentity = { false }
+        relaunched.startCloudRound = { _ in }
+        var made = 0
+        relaunched.offerCloudKit(signed: true, environment: [:]) {
+            made += 1
+            return CloudSyncMirror(folder: data.appendingPathComponent("Switch Managed relaunched/CloudSync", isDirectory: true),
+                                   transport: InMemoryCloudSyncTransport(server: server))
+        }
+        relaunched.start()
+        expect(made == 1 && relaunched.cloud != nil && relaunched.cloudKitSwitch.usesCloudKit, "after a relaunch, CloudKit is on from the start")
+
+        // A build not signed for CloudKit, the same sync.json: no mirror, no CKContainer, and the switch can't be flipped.
+        let unsigned = SettingsSyncService(store: SidebarStore(clock: clock), clock: clock, device: "Switch Managed", deviceID: "switch managed",
+                                           easels: data.appendingPathComponent("Switch Managed/Easels", isDirectory: true))
+        unsigned.hasDriveIdentity = { false }
+        var unsignedMade = 0
+        unsigned.offerCloudKit(signed: false, environment: [:]) {
+            unsignedMade += 1
+            return nil
+        }
+        unsigned.start()
+        expect(unsignedMade == 0 && unsigned.cloud == nil && !unsigned.cloudKitSwitch.usesCloudKit && !unsigned.iCloudAvailable,
+               "unsigned: the saved switch makes nothing, and sync can't run")
+        expect(unsigned.cloudKitSwitch.note == CloudKitSwitch.unsignedLine && unsigned.setThroughCloudKit(false) == nil && unsigned.cloudKitSwitch.setting,
+               "the switch says why, and flipping it changes nothing")
+        expect(unsigned.readout().contains(" cloudKitSwitch=on signedForCloudKit=false throughCloudKit=false"), "the readout says so")
+
+        // Off, iCloud Drive off: sync goes off, and the line says why and points at the switch again.
+        a.sync.setThroughCloudKit(false)
+        expect(a.sync.cloud == nil && a.sync.location == nil && !a.sync.iCloudAvailable && a.sync.error == nil,
+               "nowhere to go: Sync with iCloud goes off")
+        expect(a.sync.cloudKitSwitch.unavailableLine(hasIdentity: false).contains("Sync through CloudKit"), "its line points at the switch")
+        let saves = server.saves
+        _ = a.store.createSpace(title: "Off Space", emoji: "🚫")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        a.clock.advance(by: SettingsSyncService.pollInterval)
+        await a.settle()
+        expect(server.saves == saves && a.rounds.isEmpty, "nothing more goes to the zone")
+        a.sync.flushSaves()
+        expect(savedSyncState().map { $0.cloudKit == nil && $0.location == nil } == true, "sync.json: off, and the switch off")
+        try? FileManager.default.removeItem(at: AppPaths.file("sync.json"))
     }
 }

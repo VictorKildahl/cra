@@ -6,17 +6,15 @@ import Security
 /// `CloudSync.zoneName` (or a test copy's, `CRA_SYNC_CLOUDKIT_ZONE`, CloudSyncZone) in container `CloudSync.containerID`. No Cra server sees them, and the Chromium profile
 /// (logins, cookies, history) is never among them.
 ///
-/// Off unless `CRA_SYNC_CLOUDKIT=1` until the Developer ID profile carries CloudKit and push (docs/sync-cloudkit.md,
-/// "Apple portal"), and off in a build signed without the CloudKit entitlement for Cra's container whatever the variable
-/// says: CKContainer traps there, so nothing makes one until `isEnabled` says so. The file compiles without the
-/// entitlement.
+/// Made only when Settings ▸ Sync ▸ "Sync through CloudKit" (or `CRA_SYNC_CLOUDKIT=1`) asks for it (CloudKitSwitch), and
+/// never in a build signed without the CloudKit entitlement for Cra's container: CKContainer traps there, so nothing
+/// makes one unless `isEnabled` says so. The file compiles without the entitlement.
 final class CloudKitSyncTransport: CloudSyncTransport {
-    /// Whether this build syncs through CloudKit: only when asked to, for now, and only when signed for it
-    /// (CloudSync.signedForCloudKit).
+    /// Whether this build can sync through CloudKit: signed for it (CloudSync.signedForCloudKit). Whether it does is the
+    /// switch's (CloudKitSwitch.usesCloudKit).
     static var isEnabled: Bool {
-        ProcessInfo.processInfo.environment["CRA_SYNC_CLOUDKIT"] == "1"
-            && CloudSync.signedForCloudKit(containers: entitlement(CloudSync.containersEntitlement),
-                                           services: entitlement(CloudSync.servicesEntitlement))
+        CloudSync.signedForCloudKit(containers: entitlement(CloudSync.containersEntitlement),
+                                    services: entitlement(CloudSync.servicesEntitlement))
     }
 
     /// An entitlement's value in this process's signature, as strings: a list, or one string. Empty when it isn't there.

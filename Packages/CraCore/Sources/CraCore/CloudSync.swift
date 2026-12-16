@@ -69,6 +69,60 @@ public enum CloudSyncAvailability: Equatable, Sendable {
     }
 }
 
+/// Settings ▸ Sync ▸ "Sync through CloudKit" (#1670): whether "Sync with iCloud" goes through CloudKit records on this
+/// Mac rather than the iCloud Documents container. Per Mac (sync.json's `cloudKit`, SyncState), off by default while
+/// CloudKit sync is new: the person whose Mac has iCloud Drive off turns it on. A later release makes CloudKit the only
+/// way and drops the switch and the Documents path (docs/sync-cloudkit.md, "Rollout").
+public struct CloudKitSwitch: Equatable, Sendable {
+    /// The switch, as sync.json keeps it.
+    public var setting: Bool
+    /// `CRA_SYNC_CLOUDKIT=1`: a test copy syncs through CloudKit whatever the switch says.
+    public var forced: Bool
+    /// Signed for CloudKit (CloudSync.signedForCloudKit). CKContainer traps in a build that isn't, so there nothing makes
+    /// one, whatever the switch or the environment says.
+    public var signed: Bool
+
+    public init(setting: Bool, forced: Bool, signed: Bool) {
+        self.setting = setting
+        self.forced = forced
+        self.signed = signed
+    }
+
+    /// `environment`: the process's, for `CRA_SYNC_CLOUDKIT`.
+    public init(setting: Bool, environment: [String: String], signed: Bool) {
+        self.init(setting: setting, forced: environment[Self.environmentKey] == "1", signed: signed)
+    }
+
+    /// The environment variable that turns CloudKit on for a test copy, as it did before the switch.
+    public static let environmentKey = "CRA_SYNC_CLOUDKIT"
+
+    /// Whether "Sync with iCloud" goes through CloudKit on this Mac: the switch or the environment asks for it, and the
+    /// build is signed for it.
+    public var usesCloudKit: Bool { signed && (setting || forced) }
+
+    /// Whether the person can flip the switch: only in a build signed for CloudKit, and not while the environment
+    /// holds it on.
+    public var canChange: Bool { signed && !forced }
+
+    /// The line under the switch's description when it can't be flipped, or nil.
+    public var note: String? {
+        if !signed { return Self.unsignedLine }
+        if forced { return "On for this copy of Cra, which was opened with \(Self.environmentKey)=1." }
+        return nil
+    }
+
+    public static let unsignedLine = "This build of Cra isn't signed for CloudKit, so it can't sync this way. The signed release can."
+
+    /// The line under "Sync with iCloud" when it can't turn on (ICloudSyncUnavailable). With iCloud Drive off (or nobody
+    /// signed in: macOS doesn't tell the two apart) and this switch off but there to turn on, it points at the switch,
+    /// which syncs with iCloud Drive off.
+    public func unavailableLine(hasIdentity: Bool) -> String {
+        let line = ICloudSyncUnavailable.reason(hasIdentity: hasIdentity)
+        guard !hasIdentity, canChange, !usesCloudKit else { return line }
+        return line + " Or turn on Sync through CloudKit below, which works with iCloud Drive off."
+    }
+}
+
 /// Where "Sync with iCloud" keeps its bundle on this Mac. SettingsSyncService syncs with one folder; with CloudKit that is
 /// the mirror (CloudSyncMirror moves it to and from the zone), else the iCloud Documents container.
 public struct CloudSyncRoute: Equatable, Sendable {

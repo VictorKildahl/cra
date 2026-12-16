@@ -123,6 +123,18 @@ final class SettingsSyncService {
     /// Which way "Sync with iCloud" goes, once CloudKit said whether the account is there. Nil without CloudKit.
     private(set) var cloudAvailability: CloudSyncAvailability?
 
+    /// Makes the mirror on the real transport when "Sync through CloudKit" asks for it (`offerCloudKit`). Nil in a copy
+    /// that can't: then nothing makes a CKContainer.
+    @ObservationIgnored private var makeCloudMirror: (@MainActor () -> CloudSyncMirror?)?
+
+    /// This build is signed for CloudKit (CloudSync.signedForCloudKit), and whether CRA_SYNC_CLOUDKIT=1 holds the switch on.
+    private var cloudKitSigned = false
+    private var cloudKitForced = false
+
+    /// "Sync through CloudKit" was turned on while "Sync with iCloud" ran on the Documents container: once CloudKit says
+    /// the account is there, it turns on again through the zone.
+    @ObservationIgnored private var movingToCloudKit = false
+
     @ObservationIgnored private var cloudRoute = CloudSyncRoute(folder: nil, copiesToDocuments: false)
 
     /// What the last round did, or why it failed (the `cra://debug?sync=` readout).
@@ -295,31 +307,11 @@ final class SettingsSyncService {
 
 extension SettingsSyncService {
     /// Where the bundle lives.
-    enum Location: Codable, Equatable {
-        case iCloud
-        case folder(String)
-    }
+    typealias Location = SyncLocation
 
-    /// What survives a relaunch: the location and the last bundle written or applied, so a
-    /// bundle seen before is not applied again and an unchanged sidebar is not written again.
-    struct State: Codable, Equatable {
-        var location: Location?
-        var lastApplied: SyncManifest?
-        var lastWritten: SyncManifest?
-        var devices: [String] = []
-        /// The iPhone's pin requests this Mac handled, or saw a manifest list, by id string → when (PhonePins).
-        /// Missing in a sync.json from an older Cra.
-        var phonePins: [String: Date]?
-
-        var phonePinsHandled: [UUID: Date] {
-            get {
-                var out: [UUID: Date] = [:]
-                for (k, v) in phonePins ?? [:] { if let id = UUID(uuidString: k) { out[id] = v } }
-                return out
-            }
-            set { phonePins = newValue.isEmpty ? nil : Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.uuidString, $0.value) }) }
-        }
-    }
+    /// What survives a relaunch (sync.json, CraCore's SyncState): the location and the last bundle written or applied,
+    /// and the "Sync through CloudKit" switch.
+    typealias State = SyncState
 
     /// What turning sync on leads to: the bundle went up; a bundle from another Mac is there and
     /// the user picks which sidebar to keep (`useRemote`, `useLocal`); iCloud still has to
@@ -383,6 +375,8 @@ extension SettingsSyncService {
 
     /// Picks up where the last run left off, and finds out whether iCloud is there.
     func start() {
+        // Through CloudKit when the switch (or CRA_SYNC_CLOUDKIT=1) says so, in a build signed for it.
+        if cloud == nil, cloudKitSwitch.usesCloudKit, let mirror = makeCloudMirror?() { useCloudKit(mirror) }
         resolveICloud()
         identityObserver = NotificationCenter.default.addObserver(forName: .NSUbiquityIdentityDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.resolveICloud() }
@@ -399,8 +393,13 @@ extension SettingsSyncService {
         }
         // A test copy without CloudKit, or an invalid test zone: never the Documents container.
         if let line = zoneSetting().blocks(cloudKit: false) { iCloudGone(line); return }
-        guard ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] == nil else { resumeICloud(); return }
-        guard FileManager.default.ubiquityIdentityToken != nil else { iCloudGone(); return }
+        if let dir = ProcessInfo.processInfo.environment["CRA_SYNC_ICLOUD_DIR"] {
+            iCloudContainer = URL(fileURLWithPath: dir, isDirectory: true)
+            iCloudAvailable = true
+            resumeICloud()
+            return
+        }
+        guard hasDriveIdentity() else { iCloudGone(); return }
         Task.detached(priority: .utility) {
             let url = FileManager.default.url(forUbiquityContainerIdentifier: nil)
             await MainActor.run { [weak self] in
@@ -586,8 +585,9 @@ extension SettingsSyncService {
         picturesRunning = nil
         unreadableFiles = [:]
         error = nil
-        // The phone's handled requests stay: sync turned on again must not pin what was unpinned here since.
-        state = State(devices: state.devices, phonePins: state.phonePins)
+        // The phone's handled requests stay: sync turned on again must not pin what was unpinned here since. So does
+        // "Sync through CloudKit", a choice about this Mac rather than about this sync.
+        state = State(devices: state.devices, phonePins: state.phonePins, cloudKit: state.cloudKit)
         stateFile.saveNow(state)
         history = SyncHistory()
         historyFile.saveNow(history)
@@ -1413,6 +1413,9 @@ extension SettingsSyncService {
             + "lastWritten=\(state.lastWritten?.writtenAt.timeIntervalSince1970 ?? 0) error=\(error ?? "-") "
             + "encodes=\(localEncodes) decodes=\(folderDecodes) easelReads=\(easelReads) writes=\(bundleWrites)"
             + (cloud == nil && zoneSetting() == .standard ? "" : " zone=\(cloudZoneSetting.readout)")
+            // Settings ▸ Sync ▸ Sync through CloudKit, wherever it's on or could be.
+            + (cloudKitSigned || state.throughCloudKit || cloudKitForced
+                ? " cloudKitSwitch=\(state.throughCloudKit ? "on" : "off") signedForCloudKit=\(cloudKitSigned) throughCloudKit=\(cloud != nil)" : "")
             + (cloud == nil ? "" : " cloudKit=\(cloudAvailability.map { "\($0)" } ?? "-") round=\(cloudOutcome ?? "-") copiesToDocuments=\(cloudRoute.copiesToDocuments) "
                                 + "progress=\(cloudProgress.map { "\($0)" } ?? "-") \(cloudDetails.readout)")
     }
@@ -1878,7 +1881,98 @@ extension SettingsSyncService {
 // MARK: CloudKit
 
 extension SettingsSyncService {
-    /// This build syncs through CloudKit: "Sync with iCloud" keeps its bundle in `mirror`'s folder. Before `start()`.
+    /// Before `start()`: this copy can sync through CloudKit when Settings ▸ Sync ▸ "Sync through CloudKit" (or
+    /// CRA_SYNC_CLOUDKIT=1) asks for it. `signed`: the build is signed for CloudKit (CloudSync.signedForCloudKit); `make`
+    /// makes the mirror on the real transport, and runs only when the switch's decision says CloudKit (CloudKitSwitch),
+    /// so an unsigned build never makes a CKContainer.
+    func offerCloudKit(signed: Bool, environment: [String: String] = ProcessInfo.processInfo.environment,
+                       make: @escaping @MainActor () -> CloudSyncMirror?) {
+        cloudKitSigned = signed
+        cloudKitForced = CloudKitSwitch(setting: false, environment: environment, signed: signed).forced
+        makeCloudMirror = make
+    }
+
+    /// Settings ▸ Sync ▸ "Sync through CloudKit" on this Mac (sync.json).
+    var cloudKitSwitch: CloudKitSwitch {
+        CloudKitSwitch(setting: state.throughCloudKit, forced: cloudKitForced, signed: cloudKitSigned)
+    }
+
+    /// The person flipped "Sync through CloudKit". It takes effect now, without a restart. On: "Sync with iCloud", if on,
+    /// moves to the zone as turning it on through CloudKit does (a round first, then the question about another Mac's
+    /// bundle). Off: it goes back to the Documents container, where with iCloud Drive on this Mac kept its copy (option
+    /// A), so nothing is asked; with iCloud Drive off there's nowhere to go, and it goes off, its line saying why.
+    /// Returns the account check it started, which a test waits for.
+    @discardableResult
+    func setThroughCloudKit(_ on: Bool) -> Task<Void, Never>? {
+        guard cloudKitSwitch.canChange, state.throughCloudKit != on else { return nil }
+        state.throughCloudKit = on
+        stateFile.saveNow(state)
+        CraLog.note("sync: Sync through CloudKit turned \(on ? "on" : "off")")
+        if cloudKitSwitch.usesCloudKit { return startCloudKit() }
+        stopCloudKit()
+        return nil
+    }
+
+    /// From the Documents container (or from nothing) to CloudKit: the mirror is made, and the account check decides.
+    private func startCloudKit() -> Task<Void, Never>? {
+        guard cloud == nil, let mirror = makeCloudMirror?() else { return nil }
+        if case .iCloud? = location {
+            stopWatching()
+            error = nil
+            movingToCloudKit = true
+        }
+        useCloudKit(mirror)
+        // Not before CloudKit says the account is there.
+        iCloudAvailable = false
+        return Task { @MainActor [weak self] in await self?.refreshCloudAccount() }
+    }
+
+    /// From CloudKit back to the Documents container: the mirror and everything about its rounds go; a round still
+    /// running finds itself dropped (`cloud` is another) and stops.
+    private func stopCloudKit() {
+        guard cloud != nil else { return }
+        let wasOn = location == .iCloud
+        stopWatching()
+        if let observer = cloudAccountObserver { NotificationCenter.default.removeObserver(observer) }
+        cloudAccountObserver = nil
+        accountRetry?.cancel()
+        accountRetry = nil
+        accountCheck = nil
+        cloudResume?.cancel()
+        cloudResume = nil
+        cloud = nil
+        cloudAvailability = nil
+        cloudRoute = CloudSyncRoute(folder: nil, copiesToDocuments: false)
+        cloudProgress = nil
+        cloudOutcome = nil
+        cloudDetails = CloudSyncDetails()
+        cloudDetails.push = registeredForPush
+        cloudRunning = false
+        cloudAgain = false
+        pollAfterCloud = false
+        refetchAfterRound = false
+        enablingCloud = false
+        movingToCloudKit = false
+        cloudPause = CloudSyncPause()
+        showCloudFailure(nil)
+        if wasOn {
+            folder = nil
+            awaitingDownload = false
+            // Nothing to go back to: iCloud Drive is off, or this Mac never synced on the Documents container nor through
+            // the zone yet (the question about the zone's bundle still open). Sync goes off; the switch's line says why.
+            if !hasDriveIdentity() || pendingChoice != nil || !hasSynced {
+                disable()
+            } else {
+                error = nil
+                lastSync = state.lastWritten?.writtenAt ?? state.lastApplied?.writtenAt
+            }
+        }
+        // Resumes on the Documents container, or says why "Sync with iCloud" can't run there.
+        resolveICloud()
+    }
+
+    /// This build syncs through CloudKit: "Sync with iCloud" keeps its bundle in `mirror`'s folder. Before `start()`, or
+    /// when "Sync through CloudKit" is turned on.
     func useCloudKit(_ mirror: CloudSyncMirror) {
         cloud = mirror
         if case .iCloud? = location {
@@ -1899,6 +1993,8 @@ extension SettingsSyncService {
     func refreshCloudAccount() async {
         guard let cloud else { return }
         let account = await askAccount(cloud)
+        // "Sync through CloudKit" was turned off (or off and on) meanwhile: this answer is about a mirror that's gone.
+        guard self.cloud === cloud else { return }
         cloudDetails.account = account
         // iCloud couldn't say (or didn't answer in time): ask again on the next poll, as the switch's line promises.
         accountRetry?.cancel()
@@ -1917,6 +2013,7 @@ extension SettingsSyncService {
                 iCloudContainer = URL(fileURLWithPath: dir, isDirectory: true)
             } else {
                 iCloudContainer = await Task.detached(priority: .utility) { FileManager.default.url(forUbiquityContainerIdentifier: nil) }.value
+                guard self.cloud === cloud else { return }
             }
         }
         if !registeredForPush, CloudSync.registersForPush(availability, hasPushEntitlement: hasPushEntitlement()) {
@@ -1926,6 +2023,13 @@ extension SettingsSyncService {
         }
         guard iCloudAvailable else { iCloudGone(availability.reason ?? ""); return }
         guard case .iCloud? = location else { return }
+        // "Sync through CloudKit" turned on while this synced through the Documents container: on again through the zone,
+        // as turning "Sync with iCloud" on does, so another Mac's bundle there is asked about before anything goes up.
+        if movingToCloudKit {
+            movingToCloudKit = false
+            if case .failed(let reason) = enableICloud() { error = reason }
+            return
+        }
         if enablingCloud { scheduleCloudRound(); return }
         resumeICloud()
         scheduleCloudRound()
@@ -2054,6 +2158,8 @@ extension SettingsSyncService {
         var downloaded = false, wentThrough = false
         do {
             let outcome = try await cloud.sync()
+            // "Sync through CloudKit" was turned off meanwhile: this round's mirror is gone, and so is what it did.
+            guard self.cloud === cloud else { return }
             downloaded = outcome == .downloaded
             wentThrough = true
             cloudOutcome = "\(outcome)"
@@ -2069,6 +2175,7 @@ extension SettingsSyncService {
             }
             cloudDetails.lastFailure = nil
         } catch CloudSyncTransportError.rateLimited(let retryAfter) {
+            guard self.cloud === cloud else { return }
             let wait = cloudPause.limited(retryAfter: retryAfter, at: clock.now)
             cloudOutcome = "rate limited for \(Int(wait))s"
             cloudDetails.lastRound = .rateLimited
@@ -2087,6 +2194,7 @@ extension SettingsSyncService {
             cloudRoundEnded(cloud, wentThrough: false)
             return
         } catch {
+            guard self.cloud === cloud else { return }
             cloudOutcome = "failed: \(error)"
             cloudDetails.lastRound = .failed
             cloudDetails.lastFailure = (error as? CloudSyncTransportError)?.failure ?? .onThisMac
@@ -2098,6 +2206,7 @@ extension SettingsSyncService {
         // another Mac still syncs. While turning on nothing is taken: the zone's bundle is asked about first.
         let documents = cloudRoute.copiesToDocuments ? iCloudContainer.map(Self.bundleFolder(inContainer:)) : nil
         let took = await cloud.afterRound(documents: documents, downloaded: downloaded || enablingCloud, deviceID: deviceID)
+        guard self.cloud === cloud else { return }
         cloudRunning = false
         guard location == .iCloud else { return }
         if enablingCloud {
