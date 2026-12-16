@@ -14,6 +14,7 @@ struct BrowserHeadersTests {
 
         if case .failure = BrowserHeaders.normalizeDomains(["foo.*.com"]) {} else { Issue.record("Expected middle wildcard rejection") }
         if case .failure = BrowserHeaders.normalizeDomains(["user@example.com"]) {} else { Issue.record("Expected userinfo rejection") }
+        if case .failure = BrowserHeaders.normalizeDomains(["*", "bad domain!"]) {} else { Issue.record("Expected invalid domain rejection alongside wildcard") }
     }
 
     @Test func securityGuardrailsBlockTransportAndCredentialHeaders() {

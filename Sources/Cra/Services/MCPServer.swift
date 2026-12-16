@@ -1153,7 +1153,7 @@ extension MCPServer {
             } else {
                 browser = nil
             }
-            guard let browser, !browser.isClosed, !browser.isIncognito else { continue }
+            guard let browser, !browser.isClosed, !browser.isIncognito, !(browser is WebKitBrowser) else { continue }
             liveIDs.insert(id)
             if seen.insert(ObjectIdentifier(browser)).inserted {
                 browsers.append(browser)

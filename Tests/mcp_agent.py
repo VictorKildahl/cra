@@ -1624,12 +1624,13 @@ try:
     check("browser_headers clear confirms removal",
           hdr_clear.get("applied") is True and hdr_clear.get("ruleCount") == 0, hdr_clear)
     value(client.tool("page_network", tabId=hdr_tab, clear=True))
-    hdr_after_clear = js(hdr_tab, "fetch('/api/headers-echo?step=2').then(r => r.json())")
+    hdr_after_clear = js(hdr_tab, "fetch('/api/headers-echo?step=2').then(async r => ({body: await r.json(), resp: r.headers.get('x-origin-resp')}))")
     hdr_after_reqs = eventually(lambda: [r for r in value(client.tool("page_network", tabId=hdr_tab))["requests"] if "/api/headers-echo?step=2" in r["url"]])
     hdr_after_detail = value(client.tool("page_network", tabId=hdr_tab, id=hdr_after_reqs[-1]["id"]))
-    check("cleared browser_headers stops injecting and restores origin response header",
-          "x-canary-env" not in hdr_after_clear.get("headers", {})
-          and hdr_after_detail.get("responseHeaders", {}).get("x-origin-resp") == "original",
+    check("cleared browser_headers stops injecting, restores origin response header, and resumes redaction",
+          "x-canary-env" not in hdr_after_clear.get("body", {}).get("headers", {})
+          and hdr_after_clear.get("resp") == "original"
+          and hdr_after_detail.get("responseHeaders", {}).get("x-origin-resp") == "…",
           (hdr_after_clear, hdr_after_detail))
     check("browser_headers test tab closes cleanly", value(client.tool("tab_close", tabId=hdr_tab)).get("status") == "closed")
 

@@ -883,7 +883,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     @objc private func headerOverridesChanged() {
         let svc = BrowserHeadersService.shared
-        shell.updateHeaderOverrideBanner(summary: svc.bannerSummary, dismissed: svc.bannerDismissed)
+        shell.updateHeaderOverrideBanner(summary: isIncognito ? nil : svc.bannerSummary, dismissed: svc.bannerDismissed)
     }
 
     @objc private func videoPlaybackChanged(_ notification: Notification) {
