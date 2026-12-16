@@ -1,0 +1,48 @@
+# promise: #1818
+# Arc's sidebar player takes a tab as it is left while playing, or as it starts playing out of sight. A tab left
+# while paused gets no card: Cra gave one to every tab that had played since it loaded (GitHub #1818, giladgd).
+# A card it has stays while paused, and a tab brought back and left paused again goes without one.
+budget rss=800 stalls50=30
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+pace 0.5
+
+cra://open?url=file://${FIXTURES}/Pages/sounds.html
+expect-log loaded file:
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"track(120)"}
+expect-log "value":"track:playing"
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"returnByValue":true,"expression":"pauseTrack()"}
+expect-log "value":"track:paused"
+wait 1
+# Left while paused: listed, but no card.
+cra://open?url=${PAGE}?n=other
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?nowPlaying=state&label=left-paused
+expect-log Cra nowPlaying\[left-paused\] .*playing=0
+reject-log Cra nowPlaying\[left-paused\] card
+
+# Back, playing, and left again: a card, which stays once paused from it.
+cra://debug?selectTab=sounds.html
+wait 1
+cra://debug?cdp=Runtime.evaluate&params={"userGesture":true,"awaitPromise":true,"returnByValue":true,"expression":"resumeTrack()"}
+expect-log "value":"track:playing"
+wait 1
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?nowPlaying=state&label=left-playing
+expect-log Cra nowPlaying\[left-playing\] card arc
+cra://debug?nowPlaying=toggle&label=card-paused
+wait 2
+cra://debug?nowPlaying=state&label=card-paused-after
+expect-log Cra nowPlaying\[card-paused-after\] .*playing=0
+expect-log Cra nowPlaying\[card-paused-after\] card arc
+
+# Back on screen, then left paused again: no card.
+cra://debug?selectTab=sounds.html
+wait 1
+cra://debug?selectTab=n=other
+wait 1
+cra://debug?nowPlaying=state&label=left-paused-again
+reject-log Cra nowPlaying\[left-paused-again\] card
