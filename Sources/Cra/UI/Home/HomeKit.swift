@@ -318,6 +318,8 @@ final class HomeSuggestionList: NSView {
         }
         let nh = CGFloat(SearchSuggestionsNotice.bannerHeight)
         notice.frame = NSRect(x: 0, y: height(rows: shownRows), width: bounds.width, height: nh)
+        // The rows moved under a resting pointer sends no mouseEntered or mouseExited (#1765, #1546).
+        PointerHover.sweep(self)
     }
 
     override func layout() {
@@ -798,8 +800,8 @@ final class HomeRowView: NSView, HomeRow {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for a in trackingAreas { removeTrackingArea(a) }
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // From the pointer, also when it is already inside (#1765).
+        trackPointer(options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect])
     }
 
     override func mouseEntered(with event: NSEvent) { hovered = true; needsLayout = true }
@@ -807,6 +809,15 @@ final class HomeRowView: NSView, HomeRow {
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick() }
+    }
+}
+
+extension HomeRowView: PointerHovering {
+    var pointerHovered: Bool { hovered }
+    func pointerHoverChecked(_ inside: Bool) {
+        guard hovered != inside else { return }
+        hovered = inside
+        needsLayout = true
     }
 }
 
