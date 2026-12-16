@@ -3676,6 +3676,9 @@
 #1752  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1753  Packages/CraCore/Tests/CraCoreTests/BrowsingDataClearTests.swift::webKitClearFollowsTheDialog  53642b5ca8ee
 #1753  Tests/Scenarios/tab-container-clear-data-webkit.scenario  2c6cd83395ba
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aSitesRootReadsWithoutItsSlash  0d5656d01fd1
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandShiftSaysTheNewTabComesToTheFront  fd0d3c0a42b1
+#1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
 #1774  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::aWindowOnAnotherSpaceWaitsUntilItIsBack  9c8e1d490354
 #1774  Tests/Scenarios/fullscreen-shared-tab-stays-on-space.scenario  be04fb3b6fdd
 #1775  Packages/CraCore/Tests/CraCoreTests/CommandBarRankingTests.swift::aCommandTheTextStartsGoesAboveThePages  0b593e9f3fcd

@@ -1,0 +1,29 @@
+# promise: #1771
+# Holding ⇧⌘ over a link says the click opens it in a new tab in front, as Arc's link preview does: "Open <address> in a
+# new tab and focus it". ⌘ alone still says "in a new tab". The words are CraCore's LinkPreview (LinkPreviewArcWordsTests);
+# this is the wiring, keys through the app's event queue as in link-preview-arc.
+budget rss=900 stalls50=40
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=plain
+expect-log Cra link preview plain: shown=yes text=example\.com/hovered bright=-
+
+# ⇧⌘ (1<<17 | 1<<20): a new tab in front.
+cra://debug?linkPreviewKeys=1179648
+wait 0.5
+cra://debug?linkPreview=command-shift
+expect-log Cra link preview command-shift: shown=yes text=Open https://example\.com/hovered in a new tab and focus it bright=https://example\.com/hovered
+
+# ⌘ alone (1<<20): a new tab, behind.
+cra://debug?linkPreviewKeys=1048576
+wait 0.5
+cra://debug?linkPreview=command
+expect-log Cra link preview command: shown=yes text=Open https://example\.com/hovered in a new tab bright=
+reject-log fault:

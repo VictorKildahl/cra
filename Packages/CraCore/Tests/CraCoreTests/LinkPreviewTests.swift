@@ -73,3 +73,31 @@ struct LinkPreviewTests {
         #expect(LinkPreview.click("mailto:someone@example.com", modifiers: Self.option | Self.shift, peekOnShiftClick: true, optionShiftOpensTab: true) == nil)
     }
 }
+
+/// Arc's link preview with ⇧⌘ and over a site's root, from giladgd's Arc screenshots (#1771): "Open https://fast.com in a
+/// new tab and focus it".
+struct LinkPreviewArcWordsTests {
+    static let command = KeyChord.Modifiers.command.rawValue
+    static let shift = KeyChord.Modifiers.shift.rawValue
+    static let option = KeyChord.Modifiers.option.rawValue
+
+    /// ⇧⌘-click opens the tab in front, and Arc says so; ⌘ alone stays "in a new tab".
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func commandShiftSaysTheNewTabComesToTheFront() {
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command | Self.shift, peekOnShiftClick: true)
+                == .init(lead: "Open ", emphasis: "https://fast.com", trail: " in a new tab and focus it"))
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command, peekOnShiftClick: true).trail == " in a new tab")
+        // ⌥⇧ where "⌥⇧-click opens tab in group" takes it: a tab, as before.
+        #expect(LinkPreview.text("https://fast.com/a", modifiers: Self.option | Self.shift, peekOnShiftClick: true,
+                                 optionShiftOpensTab: true).trail == " in a new tab")
+    }
+
+    /// A link to a site's root reads without the slash Chromium adds ("https://fast.com"); a path keeps its address as
+    /// the page gave it.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aSitesRootReadsWithoutItsSlash() {
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com")
+        #expect(LinkPreview.text("https://fast.com/a/", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com/a/")
+        #expect(LinkPreview.text("https://fast.com/?q=1", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com/?q=1")
+    }
+}
