@@ -3707,6 +3707,7 @@
 #1771  Tests/LinkPreviewBubbleHarnessTests.swift::theCapsuleTakesTheSpaceColour  7d803ff712d3
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
 #1771  Tests/Scenarios/link-preview-space-colour.scenario  0ef92e558865
+#1771  Tests/Scenarios/link-preview-split.scenario  f66070aabf40
 #1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1772  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
 #1772  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353

@@ -512,8 +512,10 @@ extension AppDelegate {
         }
         if let st = dict["status"] { main.browserManager(statusMessage: st, tabID: nil); return true }
         // linkPreview=<label>: what the link preview over the page shows (#689). linkPreviewKeys=<modifier
-        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue.
+        // bits>: keys pressed or let go, as a flagsChanged event through the app's event queue. linkPreviewPlace=<label>:
+        // which pane's page the preview sits on (#1771).
         if let label = dict["linkPreview"] { CraLog.note(main.statusBubble?.readout(label) ?? "Cra link preview \(label): none"); return true }
+        if let label = dict["linkPreviewPlace"] { CraLog.note(main.linkPreviewPlaceReadout(label)); return true }
         if let bits = dict["linkPreviewKeys"].flatMap(UInt.init), let w = main.window {
             TestGesture.flags(NSEvent.ModifierFlags(rawValue: bits), in: w)
             return true
