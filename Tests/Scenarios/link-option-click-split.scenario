@@ -1,13 +1,14 @@
 # Option-click on a link opens it in Split View beside the page, as in Arc (GitHub #298). Chromium
 # makes an Option-click "download this link"; Cra opens the pane instead and nothing downloads. A
-# target=_blank link does the same, and so does ⌘⌥-click (Chromium's own split view click). The
+# target=_blank link does the same, and so does ⌘⌥-click (Chromium's own split view click) with Settings ▸ Links ▸
+# "⌥⌘-click opens a Little Window" turned off (on by default since #1771, as Arc's). The
 # clicks go through the app's event queue, as the pointer's do. A WebKit tab's posted click never
 # reaches its page behind other windows: docs/release-checklist.md has that one.
 # promise: #298
 budget rss=900 stalls50=40
 pace 0.5
 home
-seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "littleWindowOnOptionCommandClick": false, "littleWindowOnOptionCommandClickDefaultMigrated": true}
 
 cra://debug?windowSize=1200x800
 cra://open?url=${PAGE}?n=source

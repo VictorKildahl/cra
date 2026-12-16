@@ -100,4 +100,18 @@ struct LinkPreviewArcWordsTests {
         #expect(LinkPreview.text("https://fast.com/a/", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com/a/")
         #expect(LinkPreview.text("https://fast.com/?q=1", modifiers: Self.command, peekOnShiftClick: true).emphasis == "https://fast.com/?q=1")
     }
+
+    /// ⌘⌥ opens a Little Window where Settings ▸ Links' switch takes the click (on by default, as Arc's), and the preview
+    /// says so, as Arc's "Open https://fast.com in Little Arc"; with the switch off it is Split View, as ⌥ alone is.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func commandOptionSaysLittleWindowWhereTheSwitchTakesIt() {
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command | Self.option, peekOnShiftClick: true,
+                                 optionCommandOpensLittleWindow: true)
+                == .init(lead: "Open ", emphasis: "https://fast.com", trail: " in a Little Window"))
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.command | Self.option, peekOnShiftClick: true).trail == " in Split View")
+        #expect(LinkPreview.text("https://fast.com/", modifiers: Self.option, peekOnShiftClick: true,
+                                 optionCommandOpensLittleWindow: true).trail == " in Split View")
+        #expect(LinkPreview.click("mailto:a@b.c", modifiers: Self.command | Self.option, peekOnShiftClick: true,
+                                  optionCommandOpensLittleWindow: true) == nil)
+    }
 }

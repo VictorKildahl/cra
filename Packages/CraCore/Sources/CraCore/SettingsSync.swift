@@ -379,6 +379,7 @@ public extension AppSettings {
         s.commandBarScopeMigrated = true
         s.splitStacksDefaultMigrated = true
         s.backgroundTabsBelowCurrentDefaultMigrated = true
+        s.littleWindowOnOptionCommandClickDefaultMigrated = true
         return s
     }
 
@@ -404,6 +405,7 @@ public extension AppSettings {
         s.commandBarScopeMigrated = true
         s.splitStacksDefaultMigrated = true
         s.backgroundTabsBelowCurrentDefaultMigrated = true
+        s.littleWindowOnOptionCommandClickDefaultMigrated = true
         return s
     }
 }

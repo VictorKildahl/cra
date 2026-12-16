@@ -737,9 +737,12 @@ public struct AppSettings: Codable, Equatable {
     public var littleWindowShortcutEverywhere: Bool = true
     /// Arc's "Open Little Arc when clicking on links with ⌥⌘ held" (optionCommandClickLittleArcEntryPointEnabled,
     /// on in the Arc 1.172.2 measured on 11 Nov 2026): a link clicked with both keys down opens in a Little Window
-    /// (LittleWindowTrigger). Off in Cra, unlike Arc: since 0.1.38 a ⌘⌥-click opens Split View (#298,
-    /// Chromium 156's own split view click), and this switch takes that click over.
-    public var littleWindowOnOptionCommandClick: Bool = false
+    /// (LittleWindowTrigger). On by default, as Arc's (Victor, #1771); off, a ⌘⌥-click is Chromium 156's own split view
+    /// click, Split View (#298), as ⌥ alone is.
+    public var littleWindowOnOptionCommandClick: Bool = true
+    /// Cra saved `littleWindowOnOptionCommandClick` off for everyone while it was off by default (#373 to #1771);
+    /// settings without this mark turn it on once.
+    public var littleWindowOnOptionCommandClickDefaultMigrated: Bool = true
     /// A page's "Open Link in New Tab" switches to the tab it opens (LinkMenu). Off as in Arc, whose
     /// item leaves the page in front and the tab loading behind it (GitHub #276). A new key: #183's
     /// openLinksInBackground was off (switch) in every settings.json that never turned it on.
@@ -1499,7 +1502,9 @@ extension AppSettings {
         peekExpandInSourceTab = try c.decodeIfPresent(Bool.self, forKey: .peekExpandInSourceTab) ?? false
         peekOnShiftClick = try c.decodeIfPresent(Bool.self, forKey: .peekOnShiftClick) ?? true
         littleWindowShortcutEverywhere = try c.decodeIfPresent(Bool.self, forKey: .littleWindowShortcutEverywhere) ?? true
-        littleWindowOnOptionCommandClick = try c.decodeIfPresent(Bool.self, forKey: .littleWindowOnOptionCommandClick) ?? false
+        if try c.decodeIfPresent(Bool.self, forKey: .littleWindowOnOptionCommandClickDefaultMigrated) == true {
+            littleWindowOnOptionCommandClick = try c.decodeIfPresent(Bool.self, forKey: .littleWindowOnOptionCommandClick) ?? true
+        }
         openLinksInForeground = try c.decodeIfPresent(Bool.self, forKey: .openLinksInForeground) ?? false
         splitMorePanes = try c.decodeIfPresent(Bool.self, forKey: .splitMorePanes) ?? false
         splitGrid = try c.decodeIfPresent(Bool.self, forKey: .splitGrid) ?? false

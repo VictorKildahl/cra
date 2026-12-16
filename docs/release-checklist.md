@@ -311,7 +311,7 @@ built release app with a test profile. Note anything that fails in the release's
   once and the video comes home. Needs YouTube: a plain video passes 12 fast returns, and the stuck state (the page
   keeps its video in Picture in Picture after the browser's session is gone) was never reached in a test copy. The fix is
   in the engine (`cra-pip-session-gone.patch`: a session the browser drops ends Picture in Picture in the page).
-- **#373:** with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" on (it is off by default), hold ⌥ and ⌘ and
+- **#373:** with Settings ▸ Links ▸ "⌥⌘-click opens a Little Window" on (on by default since #1771), hold ⌥ and ⌘ and
   click a link on a page with the pointer: the link opens in a Little Window and the page stays where it is, from
   a normal tab, a pinned tab, a target=_blank link and a WebKit tab (a DRM site, whose page gets no posted click). With the switch off, ⌥⌘-click opens Split View (#298);
   with ⇧ or ⌃ down as well, it is another click. (`option-command-click-little-window` posts the click through

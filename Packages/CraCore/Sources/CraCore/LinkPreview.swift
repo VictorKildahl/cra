@@ -3,11 +3,12 @@ import Foundation
 /// What the link preview at the page's bottom left says about the link under the pointer, as in
 /// Arc 1.17x (GitHub #689, the reporter's screenshots and recording of Arc): the address without
 /// its scheme or a trailing slash ("adblock-tester.com/ad-blockers"), and while a key is held, what
-/// a click will do: "Open <the whole address> in Peek" (⇧), "in Split View" (⌥), "in a new tab" (⌘) or
-/// "in a new tab and focus it" (⇧⌘, #1771), the address bright and the rest dim.
+/// a click will do: "Open <the whole address> in Peek" (⇧), "in Split View" (⌥), "in a new tab" (⌘),
+/// "in a new tab and focus it" (⇧⌘, #1771) or "in a Little Window" (⌘⌥, Arc's "in Little Arc", #1771), the address
+/// bright and the rest dim.
 public enum LinkPreview {
     public enum Click: Equatable, Sendable {
-        case peek, splitView, newTab
+        case peek, splitView, newTab, littleWindow
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -30,10 +31,13 @@ public enum LinkPreview {
     /// `status`: what the page reports for the link (its address). `modifiers`: the keys held now
     /// (AppKit's flags). `peekOnShiftClick`: Settings ▸ Links' Shift-click Peek (incognito windows too, #907),
     /// which has no Peek. `optionShiftOpensTab`: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" takes a ⌥⇧-click
-    /// in this page (the switch is on and its tab is in a group, `GroupLinkClick`).
-    public static func text(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false) -> Text {
+    /// in this page (the switch is on and its tab is in a group, `GroupLinkClick`). `optionCommandOpensLittleWindow`: Settings ▸
+    /// Links ▸ "⌥⌘-click opens a Little Window" takes a ⌘⌥-click in this page (LittleWindowTrigger; not incognito).
+    public static func text(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false,
+                            optionCommandOpensLittleWindow: Bool = false) -> Text {
         guard let click = click(status, modifiers: modifiers, peekOnShiftClick: peekOnShiftClick,
-                                optionShiftOpensTab: optionShiftOpensTab) else {
+                                optionShiftOpensTab: optionShiftOpensTab,
+                                optionCommandOpensLittleWindow: optionCommandOpensLittleWindow) else {
             return Text(lead: "", emphasis: "", trail: shortAddress(status))
         }
         // ⇧⌘-click opens the tab in front, and Arc says so (#1771); ⌘ alone and ⌥⇧'s group tab open it behind.
@@ -41,6 +45,7 @@ public enum LinkPreview {
         let trail = switch click {
         case .peek: " in Peek"
         case .splitView: " in Split View"
+        case .littleWindow: " in a Little Window"
         case .newTab: inFront ? " in a new tab and focus it" : " in a new tab"
         }
         return Text(lead: "Open ", emphasis: fullAddress(status), trail: trail)
@@ -55,13 +60,16 @@ public enum LinkPreview {
     }
 
     /// What a click on a link to `status` with these keys does in Cra, when it is one the preview
-    /// names. ⇧ (also ⌥⇧) is a Peek (PeekTrigger), ⌥ and ⌘⌥ a split (LinkSplitClick), ⌘ and ⌘⇧ a
+    /// names. ⇧ (also ⌥⇧) is a Peek (PeekTrigger), ⌥ a split (LinkSplitClick), ⌘⌥ a Little Window where the switch
+    /// takes it and a split otherwise, ⌘ and ⌘⇧ a
     /// tab, and ⌥⇧ a tab too where "⌥⇧-click opens tab in group" takes it (GroupLinkClick). ⌃ makes
     /// any click a right-click. Web addresses only: a mail or script link opens in none.
-    public static func click(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false) -> Click? {
+    public static func click(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false,
+                             optionCommandOpensLittleWindow: Bool = false) -> Click? {
         guard isWebAddress(status) else { return nil }
         let keys = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant)
         if keys.contains(.control) { return nil }
+        if keys == [.option, .command], optionCommandOpensLittleWindow { return .littleWindow }
         if keys == .option || keys == [.option, .command] { return .splitView }
         if keys.contains(.command) { return .newTab }
         if keys == [.option, .shift], optionShiftOpensTab { return .newTab }

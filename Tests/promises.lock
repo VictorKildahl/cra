@@ -505,7 +505,7 @@
 #298   Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::optionClickedLinkOpensInSplitInsteadOfDownloading  0bb35690a4d5
 #298   Packages/CraCore/Tests/CraCoreTests/LinkSplitClickTests.swift::otherDownloadsStayDownloads  d9fe10373142
 #298   Tests/BrowserManagerLifecycleTests.swift::optionClickSplitCase  aa8e58149cbf
-#298   Tests/Scenarios/link-option-click-split.scenario  6d9f4aa10ef3
+#298   Tests/Scenarios/link-option-click-split.scenario  320bc078aa44
 #299   Packages/CraCore/Tests/CraCoreTests/DataFolderOwnerTests.swift::aFolderNoOneLocksIsFree  23be5ccbb5d0
 #299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::aManifestKeyGivesBothTheSameID  01c437e8c044
 #299   Packages/CraCore/Tests/CraCoreTests/UnpackedCopiesTests.swift::addUnpackedCopyOfAFolderLoadedInPlace  525ccb2ef3b7
@@ -694,7 +694,7 @@
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyAClickInThisPageJustNowCounts  28d9c5ecab0f
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::onlyPagesATabCanShowOpenOne  4f0de1686b25
 #373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::theKeysAreTheClicksNotTheOnesHeldWhenChromiumAsks  f11c691ec55b
-#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::theSwitchIsKeptInSettingsAndOlderFilesGetTheDefault  ec1e9914a05e
+#373   Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::theSwitchIsKeptInSettingsAndOlderFilesGetTheDefault  e7f261461a85
 #373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::aFileWithNothingToForgetIsLeftAlone  e3968b3e5341
 #373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::aProfileThatIsNotLoadedHasItsFileReset  67524aae3776
 #373   Packages/CraCore/Tests/CraCoreTests/TranslateResetTests.swift::theOfferSwitchAndYourLanguagesStay  6207148a36a6
@@ -3685,8 +3685,11 @@
 #1769  Tests/Scenarios/sidebar-site-controls-tip.scenario  5f2f6eb150ef
 #1769  Tests/Scenarios/site-controls-extension-menu.scenario  62241468e2a5
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aSitesRootReadsWithoutItsSlash  0d5656d01fd1
+#1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandOptionSaysLittleWindowWhereTheSwitchTakesIt  87138f9d57aa
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandShiftSaysTheNewTabComesToTheFront  fd0d3c0a42b1
+#1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
+#1771  Tests/Scenarios/option-command-click-little-window-default.scenario  3bba334e98c8
 #1772  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
 #1772  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1774  Packages/CraCore/Tests/CraCoreTests/ChildWindowRaiseTests.swift::aWindowOnAnotherSpaceWaitsUntilItIsBack  9c8e1d490354

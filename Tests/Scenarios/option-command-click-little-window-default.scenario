@@ -1,0 +1,35 @@
+# promise: #1771
+# ⌘⌥-click opens a link in a Little Window by default, as Arc's does ("Open Little Arc when clicking on links with ⌥⌘
+# held" is on in Arc), and the link preview says so while ⌘⌥ is held: "Open <address> in a Little Window", where Arc
+# says "in Little Arc". Cra had the switch off since #373, so every settings.json saved it off: one saved that way,
+# without the mark of the change, turns it on once. With the switch off it stays Split View: link-option-click-split.
+budget rss=900 stalls50=40
+pace 0.5
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "littleWindowOnOptionCommandClick": false}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+# ⌘⌥ (1<<19 | 1<<20).
+cra://debug?linkPreviewKeys=1572864
+wait 0.5
+cra://debug?linkPreview=command-option
+expect-log Cra link preview command-option: shown=yes text=Open https://example\.com/hovered in a Little Window bright=https://example\.com/hovered
+
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=source
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+# A link over the whole page, so a click anywhere on it lands on the link.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(a=>(a.href='${PAGE}?n=littleLink',a.textContent='link',a.style.cssText='position:fixed;inset:0;z-index:9;background:pink',document.body.append(a),'placed'))(document.createElement('a'))"}
+expect-log Cra cdp Runtime.evaluate .*"value":"placed"
+cra://debug?clickAt=760,400&mods=1572864
+wait 2
+cra://debug?littleShown=older
+expect-log little shown older: windows=1 space=Personal profile=Default
+cra://debug?split=older
+expect-log split older: panes=none selected=\S+n=source downloads=0$
+reject-log fault:

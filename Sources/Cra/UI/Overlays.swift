@@ -44,6 +44,8 @@ final class StatusBubbleView: NSView {
     var peekOnShiftClick: () -> Bool = { true }
     /// Settings ▸ Links ▸ "⌥⇧-click opens tab in group" takes a ⌥⇧-click in the page shown.
     var optionShiftOpensTab: () -> Bool = { false }
+    /// Whether a ⌘⌥-click here opens a Little Window (Settings ▸ Links, LittleWindowTrigger), which the preview then names (#1771).
+    var optionCommandOpensLittleWindow: () -> Bool = { false }
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
     private(set) var text = LinkPreview.Text(lead: "", emphasis: "", trail: "")
@@ -93,7 +95,7 @@ final class StatusBubbleView: NSView {
     private func render() {
         let status = overlay.status
         text = LinkPreview.text(status, modifiers: modifiers.rawValue, peekOnShiftClick: peekOnShiftClick(),
-                                optionShiftOpensTab: optionShiftOpensTab())
+                                optionShiftOpensTab: optionShiftOpensTab(), optionCommandOpensLittleWindow: optionCommandOpensLittleWindow())
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingMiddle
         let shown = NSMutableAttributedString()

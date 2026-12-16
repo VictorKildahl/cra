@@ -63,12 +63,34 @@ struct LittleWindowTriggerTests {
     /// view click), and the switch would take that click over.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/373"))
     func theSwitchIsKeptInSettingsAndOlderFilesGetTheDefault() throws {
-        #expect(!AppSettings().littleWindowOnOptionCommandClick)
+        // On by default since #1771, as Arc's (Victor's call): see aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce.
+        #expect(AppSettings().littleWindowOnOptionCommandClick)
         var s = AppSettings()
-        s.littleWindowOnOptionCommandClick = true
+        s.littleWindowOnOptionCommandClick = false
         let data = try JSONEncoder().encode(s)
-        #expect(try JSONDecoder().decode(AppSettings.self, from: data).littleWindowOnOptionCommandClick)
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: data).littleWindowOnOptionCommandClick)
         // A settings.json from before the key existed.
-        #expect(try !JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).littleWindowOnOptionCommandClick)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).littleWindowOnOptionCommandClick)
+    }
+
+    /// On by default, as Arc's switch (#1771): for new settings, for ones saved before the key existed, and for ones that
+    /// saved it off while Cra had it off by default (no mark), which turn it on once. A file saved after that keeps what it
+    /// says, so a switch turned off stays off, and settings from another Mac never undo this Mac's mark.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce() throws {
+        func load(_ json: String) throws -> AppSettings { try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8)) }
+        #expect(AppSettings().littleWindowOnOptionCommandClick && AppSettings().littleWindowOnOptionCommandClickDefaultMigrated)
+        #expect(try load(#"{"littleWindowOnOptionCommandClick": false}"#).littleWindowOnOptionCommandClick)
+        #expect(try !load(#"{"littleWindowOnOptionCommandClick": false, "littleWindowOnOptionCommandClickDefaultMigrated": true}"#)
+            .littleWindowOnOptionCommandClick)
+        var off = AppSettings()
+        off.littleWindowOnOptionCommandClick = false
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off))
+        #expect(!saved.littleWindowOnOptionCommandClick)
+        #expect(AppSettings().applyingSynced(saved).littleWindowOnOptionCommandClickDefaultMigrated)
+        #expect(UsageStats.unreportedSettings.contains("littleWindowOnOptionCommandClickDefaultMigrated"))
+        // With it on, a ⌘⌥-clicked link is a Little Window, and Split View stays ⌥ alone.
+        #expect(Self.opens { _ in })
+        #expect(!LittleWindowTrigger.opens(Self.link, clickModifiers: Self.option, clickAge: 0.05, enabled: true))
     }
 }

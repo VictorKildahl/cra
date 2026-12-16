@@ -22,8 +22,8 @@ struct LinksPane: View {
                                           detail: "Wherever you are on your Mac, \(shortcut) opens a Little Window over it for a quick look.",
                                           isOn: $store.settings.littleWindowShortcutEverywhere) { SettingsArt.littleWindowShortcut }
                         SettingsCardDivider()
-                        // Arc: "Open Little Arc when clicking on links with ⌥⌘ held" (#373). Off in Cra: a ⌘⌥-click opens
-                        // Split View otherwise (#298).
+                        // Arc: "Open Little Arc when clicking on links with ⌥⌘ held" (#373), on by default as Arc's (#1771).
+                        // Off, a ⌘⌥-click opens Split View (#298).
                         SettingsSwitchRow("Open Little Window when clicking on links with ⌥⌘ held",
                                           detail: "A link you click with ⌥⌘ held opens in a Little Window. Off, a ⌥⌘-click opens the link in Split View.",
                                           isOn: $store.settings.littleWindowOnOptionCommandClick) { SettingsArt.littleWindowOptionCommandClick }

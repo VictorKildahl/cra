@@ -3,7 +3,8 @@
 # held"), turned on: a link ⌥⌘-clicked opens in a Little Window and the page stays as it was, no split pane.
 # The keys are the click's own, as an Option-click's (#298): these clicks go through the app's event queue
 # with the keys on the event, and none is held on the keyboard. A ⌘-click stays a background tab. With the
-# switch off (the default) a ⌘⌥-click opens Split View: link-option-click-split.
+# switch off a ⌘⌥-click opens Split View: link-option-click-split. On by default since #1771:
+# option-command-click-little-window-default.
 budget rss=900 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "littleWindowOnOptionCommandClick": true}
