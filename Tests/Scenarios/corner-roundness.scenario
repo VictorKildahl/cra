@@ -1,0 +1,32 @@
+# Settings ▸ Design ▸ Sidebar ▸ Corners (Ideas #1755, not in Arc): every corner Cra draws in the sidebar and the page card
+# as a share of Arc's. At Arc's 100 % they are Arc's (a row's 10, a tile's 12, the address field's 12); moved while Cra
+# runs, the rows, tiles, address field and page take the new corner at once and keep it after a relaunch. 0 % is
+# square; 200 % rounds a row into a capsule (half its 40 pt) and holds every other corner to half its shape.
+budget rss=700 stalls50=15
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=home
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+cra://action/favoriteTab
+wait 1
+cra://open?url=${PAGE}?n=one
+cra://open?url=${PAGE}?n=two
+cra://open?url=${PAGE}?n=three
+wait 2
+cra://debug?corners=arc
+expect-log corners arc: row=10 tile=12 pill=12 page=[0-9]+$
+cra://debug?cornerRoundness=0
+wait 1
+cra://debug?corners=square
+expect-log corners square: row=0 tile=0 pill=0 page=0$
+cra://debug?cornerRoundness=200
+wait 1
+cra://debug?corners=round
+expect-log corners round: row=20 tile=2[0-4] pill=1[0-9] page=[0-9]+$
+relaunch
+wait 3
+cra://debug?corners=relaunched
+expect-log corners relaunched: row=20 tile=2[0-4] pill=1[0-9] page=[0-9]+$
+cra://debug?cornerRoundness=100
+wait 1
+cra://debug?corners=back
+expect-log corners back: row=10 tile=12 pill=12 page=[0-9]+$

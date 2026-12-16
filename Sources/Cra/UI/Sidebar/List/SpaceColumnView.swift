@@ -920,6 +920,17 @@ final class FavoritesGridView: NSView {
         }
     }
 
+    /// Scenarios (cra://debug?corners=<label>, Ideas #1755): the shown grid's first tile's corner as drawn, as
+    /// "tile=<r>", or nil without one.
+    static func debugTileCorner(ui: SidebarUIState) -> String? {
+        for g in all.allObjects where g.ui === ui {
+            guard let w = g.window, w.isVisible, !g.isHiddenOrHasHiddenAncestor,
+                  let t = g.order.lazy.compactMap({ g.tiles[$0] }).first(where: { $0.frame.height > 0 }) else { continue }
+            return String(format: "tile=%.0f", t.layer?.cornerRadius ?? -1)
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?sidebarRowMetrics=<label>, Discussions #637): the shown grid's first tile, as
     /// "tile=<width>x<height>", or nil without one.
     static func debugTileMetrics(ui: SidebarUIState) -> String? {

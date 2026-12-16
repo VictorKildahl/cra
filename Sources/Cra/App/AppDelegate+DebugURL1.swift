@@ -735,6 +735,17 @@ extension AppDelegate {
             CraLog.note("sidebar rows \(label): \(rows) \(tiles) \(text)")
             return true
         }
+        // corners=<label>: "corners <label>: row=<r> tile=<r> pill=<r> page=<r>", the corners Settings ▸ Design ▸ Sidebar ▸
+        // Corners scales (Ideas #1755) as drawn: a tab row's, the first favorite tile's, the sidebar's address field's and
+        // the page card's.
+        if let label = dict["corners"] {
+            let rows = SpaceListView.debugRowMetrics(ui: main.sidebarUI)
+            let row = rows?.split(separator: " ").first { $0.hasPrefix("corner=") }.map { "row=" + $0.dropFirst("corner=".count) } ?? "row=none"
+            let tile = FavoritesGridView.debugTileCorner(ui: main.sidebarUI) ?? "tile=none"
+            let pill = (ViewSnapshot.find("SidebarURLPill", in: main.window)?.layer?.cornerRadius).map { String(format: "pill=%.0f", $0) } ?? "pill=none"
+            CraLog.note("corners \(label): \(row) \(tile) \(pill) " + String(format: "page=%.0f", main.shell.paneCornerRadius))
+            return true
+        }
         // libraryClickBesideOn=1|0: Settings ▸ Tabs ▸ "Click beside the Library closes it" switched (LibraryClickBeside).
         // libraryClickBeside=<label>: "library click beside <label>: on|off library=<page>|closed keys=page|<class>",
         // the switch, the Library's page and where the window's keys go.
