@@ -1,0 +1,49 @@
+# Settings ▸ Design ▸ Sidebar ▸ Translucent sidebar ▸ Panels too (Ideas #290, not in Arc): the ⌘T bar takes the
+# translucent sidebar's glass in the space's colour. Arc's own bar with either switch off; Cra's backdrop with both on;
+# Liquid Glass when the sidebar's controls wear it (macOS 26 and later); flat under Reduce transparency.
+requires layer-backdrop it reads the blur the CABackdropLayer path draws; the material path reads "material"
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+cra://debug?windowSize=1280x800
+cra://debug?reduceTransparency=off
+cra://debug?systemAppearance=dark
+cra://open?url=${PAGE}?n=glass
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://debug?glassPanels=on
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=glass-alone
+wait 1
+expect-log command bar scope glass-alone: .*surface arc$
+cra://dismiss
+wait 1
+cra://debug?translucentSidebar=on
+wait 1
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=backdrop
+wait 1
+expect-log command bar scope backdrop: .*surface backdrop dark blur$
+cra://dismiss
+wait 1
+cra://debug?reduceTransparency=on
+wait 1
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=reduced
+wait 1
+expect-log command bar scope reduced: .*surface backdrop dark flat$
+cra://dismiss
+wait 1
+cra://debug?reduceTransparency=off
+cra://debug?glassPanels=off
+wait 1
+cra://commandbar?query=
+wait 1
+cra://debug?commandBarScope=panels-off
+wait 1
+expect-log command bar scope panels-off: none, fill default, panel #1A1A1A at 0\.85, .*surface arc$
+cra://dismiss
+wait 1
+cra://debug?systemAppearance=system
