@@ -17,6 +17,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .sync, section: "Sync", title: "iCloud Settings…", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Stop Syncing", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Use a Folder…", detail: "", marked: false),
+        SettingsEntry(tab: .sync, section: "Sync", title: "Details…", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Export…", detail: "", marked: false),
         SettingsEntry(tab: .sync, section: "Sync", title: "Import…", detail: "", marked: false),
         SettingsEntry(tab: .general, section: "", title: "Address bar", detail: "", marked: true),
