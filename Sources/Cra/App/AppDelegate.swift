@@ -2591,6 +2591,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "closeWindow": main.window?.performClose(nil)
         case "reopenClosedTab": reopenClosedTab()
         case "copyURL":
+            // With the command bar open, Arc copies the address in the bar (#1758). Arc closes the bar as well; Cra
+            // keeps it, as a shortcut that works in the bar does (#1428, command-bar-shortcut-closes).
+            if let url = main.commandBarAddress() {
+                copy(url)
+                main.showToast("Copied Current URL", action: .share(url))
+                break
+            }
             // Arc: "Copy the current tab's URL without trackers"; with tabs picked in the sidebar,
             // every picked tab's, one per line ("Copied item links", #322).
             let ids = CleanURL.tabsToCopy(picked: main.sidebarUI.multiSelection,

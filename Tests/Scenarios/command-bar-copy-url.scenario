@@ -1,0 +1,45 @@
+# ⇧⌘C with the command bar open copies the address in the bar, as Arc does (#1758): "you" completed to youtube.com
+# puts https://youtube.com/ on the clipboard (the issue's video of Arc). Cra copied the page behind the bar. The bar
+# stays open, as for any shortcut that works in it (#1428). With nothing typed, and with the bar closed, ⇧⌘C copies
+# the page. cra://debug?commandBarCopy runs Copy URL as the Edit menu does and gives the clipboard back; a posted ⇧⌘C
+# never reaches the menu in a background test copy.
+# promise: #1758
+budget rss=900 stalls50=20
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "searchSuggestions": false}
+
+cra://open?url=${PAGE}?n=behind
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+
+# The issue's steps: "you", completed to youtube.com.
+cra://commandbar?query=you
+wait 1
+cra://debug?commandBarCopy=you
+expect-log command bar copy you: https://youtube\.com/ open=1
+
+# A typed address, without its trackers.
+cra://commandbar?query=example.com/docs?utm_source=x
+wait 1
+cra://debug?commandBarCopy=path
+expect-log command bar copy path: https://example\.com/docs open=1
+
+# Words: the search Return would run.
+cra://commandbar?query=copied words
+wait 1
+cra://debug?commandBarCopy=search
+expect-log command bar copy search: \S*copied\S*words\S* open=1
+
+# Nothing typed: the page behind the bar.
+cra://action/closeTab
+wait 1
+cra://commandbar
+wait 1
+cra://debug?commandBarCopy=empty
+expect-log command bar copy empty: \S*n=behind open=1
+
+# The bar closed: the page, as before.
+cra://action/closeTab
+wait 1
+cra://debug?commandBarCopy=closed
+expect-log command bar copy closed: \S*n=behind open=0

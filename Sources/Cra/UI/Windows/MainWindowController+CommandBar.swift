@@ -489,6 +489,12 @@ extension MainWindowController {
         return true
     }
 
+    /// ⇧⌘C with the bar open (#1758): the address in the bar, Return's page; nil copies the page behind the bar.
+    func commandBarAddress() -> String? {
+        guard commandBar.isOpen, let (s, typed) = commandBar.target else { return nil }
+        return CommandBarCopy.address(query: commandBar.query, page: pageURL(s, typed: typed))
+    }
+
     /// The page a row opens anew (⌘Return, ⌥Return), nil for rows that open none.
     private func pageURL(_ s: Suggestion?, typed: String) -> String? {
         let url: String?

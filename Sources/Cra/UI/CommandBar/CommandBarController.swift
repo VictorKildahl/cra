@@ -438,7 +438,7 @@ extension CommandBarController {
     }
 
     /// The row Return runs and the text it takes, nil when it runs nothing.
-    private var target: (Suggestion?, String)? {
+    var target: (Suggestion?, String)? {
         if quiet { return nil }
         let selected = result.items.indices.contains(selectedIndex) ? result.items[selectedIndex] : nil
         // No tab or action matched: Return has nowhere to go, and neither scope searches the web.

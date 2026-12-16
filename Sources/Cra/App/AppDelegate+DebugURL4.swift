@@ -112,6 +112,13 @@ extension AppDelegate {
             CraLog.note("command bar target \(label): \(main.commandBar.debugTarget)")
             return true
         }
+        // commandBarCopy=<label>: ⇧⌘C as the Edit menu's Copy URL runs it, and what it copied ("command bar copy <label>:
+        // <text, or -> open=0|1"); the clipboard gets its old contents back (#1758).
+        if let label = dict["commandBarCopy"] {
+            let copied = MainWindowController.probeClipboard { perform("copyURL") }
+            CraLog.note("command bar copy \(label): \(copied) open=\(main.commandBar.isOpen ? 1 : 0)")
+            return true
+        }
         // commandBarDelete=<text> (#779): the open bar's row whose address holds <text> selected, then "command bar
         // delete point: <x> <y>", its ✕ in top-left screen points for scenario.sh's `click bar-delete <text>`, or "none".
         if let text = dict["commandBarDelete"] {
