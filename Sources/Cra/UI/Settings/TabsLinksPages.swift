@@ -56,6 +56,11 @@ struct BehaviorPage: View {
                                   detail: "After tabs you haven’t used are archived, a toast says how many, and clicking it opens the Archive. Off, tabs are still archived, without the toast. On, as in Arc.",
                                   isOn: $store.settings.autoArchiveToast)
                 SettingsCardDivider()
+                // Discussion #1807: read through a batch of links without returning to the page that opened them.
+                SettingsToggleRow("Follow sidebar order when closing tabs",
+                                  detail: "When you close the current Today tab, switch to the tab below it. At the bottom of the list, switch to the one above.",
+                                  isOn: $store.settings.followSidebarOrderOnClose)
+                SettingsCardDivider()
                 // GitHub #601, not in Arc: Arc's ⇧⌘T switches to the space of the tab closed last.
                 SettingsToggleRow("Reopen tabs from this Space only",
                                   detail: "Restore Last Closed Tab (⇧⌘T) brings back the tab you closed last in the Space you’re in, instead of switching to another Space.",
