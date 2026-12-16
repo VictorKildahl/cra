@@ -2762,6 +2762,17 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
     private(set) var model: SplitRowModel?
     private(set) var cells: [SplitCellView] = []
     private var separators: [NSView] = []
+
+    /// cra://debug?splitLine= (#1817): "row=<h> line=<y>+<h> icon=<y>+<h>", in the row's points from its bottom.
+    var debugSplitLine: String {
+        func f(_ v: Double) -> String { String(format: "%g", v) }
+        let line = separators.first { !$0.isHidden }.map { "\(f($0.frame.minY))+\(f($0.frame.height))" } ?? "none"
+        let icon = cells.first.map { c -> String in
+            let r = c.convert(c.debugFaviconFrame, to: self)
+            return "\(f(r.minY))+\(f(r.height))"
+        } ?? "none"
+        return "row=\(f(bounds.height)) line=\(line) icon=\(icon)"
+    }
     private var focusRing: FocusRingLayer?
     private let countBadge = SplitCountBadgeView()
     private let iconView = NSImageView()
@@ -2933,8 +2944,9 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
         var x = fill.minX + SplitRowMetrics.cellInset
         for (i, c) in cells.enumerated() {
             if i > 0 {
-                separators[i - 1].frame = NSRect(x: x - gap / 2 - 0.5, y: SplitRowMetrics.separatorInset, width: 1,
-                                                 height: bounds.height - 2 * SplitRowMetrics.separatorInset)
+                // As tall as the panes' site icons, centred on the row, as Arc's (#1817).
+                let line = SplitRowSeparator.frame(rowHeight: Double(bounds.height), iconSize: Double(CraMetrics.favicon))
+                separators[i - 1].frame = NSRect(x: x - gap / 2 - 0.5, y: CGFloat(line.y), width: 1, height: CGFloat(line.height))
             }
             var cw = w
             // The row's button takes the end of the last pane (Arc shortens its pill to 5 pt before it).
@@ -3034,7 +3046,6 @@ final class SplitRowView: SidebarRowView, NSTextFieldDelegate, ArcTooltipTarget 
 
 /// Arc 1.171, measured at 1x (GitHub #139): panes 4 pt inside the fill and 4 pt apart, buttons 24 pt.
 enum SplitRowMetrics {
-    static let separatorInset: CGFloat = 9
     static let cellInset: CGFloat = 4
     static let cellGap: CGFloat = 4
     static let button: CGFloat = 24
@@ -3085,6 +3096,8 @@ final class SplitCellView: NSView, ArcTooltipTarget {
     let cellID: UUID
     private weak var row: SplitRowView?
     private let favicon = SidebarFaviconView()
+    /// Where its site icon is (cra://debug?splitLine=, #1817).
+    var debugFaviconFrame: NSRect { favicon.frame }
     private let titleLabel = NSTextField.sidebarLabel(size: CraMetrics.titleSize)
     private let pill = CALayer()
     private var close: SidebarGlyphButton?

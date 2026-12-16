@@ -1821,6 +1821,18 @@ final class SpaceListView: NSView, NSDraggingSource {
         return nil
     }
 
+    /// Scenarios (cra://debug?splitLine=<id>, #1817): that split's row, "row=<h> line=<y>+<h> icon=<y>+<h>": its first
+    /// line between panes and its first pane's site icon, in the row's points from its bottom.
+    static func debugSplitLine(_ itemID: UUID, ui: SidebarUIState) -> String? {
+        for l in all.allObjects where l.ui === ui {
+            guard let row = l.views[.item(itemID)] as? SplitRowView, let w = row.window, w.isVisible,
+                  !row.isHiddenOrHasHiddenAncestor else { continue }
+            w.contentView?.layoutSubtreeIfNeeded()
+            return row.debugSplitLine
+        }
+        return nil
+    }
+
     /// Scenarios (cra://debug?rowShadowFalls=<id>, #831): where that item's row casts its shadow.
     static func debugRowShadowFalls(_ itemID: UUID, ui: SidebarUIState) -> String? {
         for l in all.allObjects where l.ui === ui {

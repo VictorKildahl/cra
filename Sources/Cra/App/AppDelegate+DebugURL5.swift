@@ -787,6 +787,13 @@ extension AppDelegate {
             CraLog.note("row look \(dict["label"] ?? r): \(look ?? "none")")
             return true
         }
+        // splitLine=<id>&label=<label> (#1817): "split line <label>: row=<h> line=<y>+<h> icon=<y>+<h>", the line between that
+        // split row's panes and its first pane's site icon, or "none" where no row shows it.
+        if let r = dict["splitLine"] {
+            let line = UUID(uuidString: r).flatMap { SpaceListView.debugSplitLine($0, ui: main.sidebarUI) }
+            CraLog.note("split line \(dict["label"] ?? r): \(line ?? "none")")
+            return true
+        }
         // rowShadow=<id>&label=<label> (#831): "row shadow <label>: opacity=<o> radius=<r> drop=<points below the row>"
         // or "none", the shadow that item's sidebar row casts now; "absent" where no row shows it.
         if let r = dict["rowShadow"] {
