@@ -120,7 +120,7 @@ struct ProfilesPane: View {
                 SettingsCardDivider()
                 SettingsCardRow { Text("Include search engine suggestions").font(.system(size: 13)) } trailing: {
                     Toggle("Include search engine suggestions", isOn: $store.settings.searchSuggestions)
-                        .toggleStyle(.arcSwitch).labelsHidden()
+                        .settingsSwitch().labelsHidden()
                 }
             }
             SettingsCard {
@@ -181,7 +181,7 @@ struct ProfilesPane: View {
                     .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(page.color))
                 Text(page.title).font(.system(size: 13))
                 Spacer(minLength: 8)
-                Image(systemName: "arrow.right").font(.system(size: 11)).foregroundStyle(Color.settingsBlue)
+                Image(systemName: "arrow.right").font(.system(size: 11)).foregroundStyle(Color.settingsAccent)
             }
             .padding(.horizontal, SettingsMetrics.cardRowInset)
             .frame(height: 34)
@@ -274,7 +274,7 @@ struct ProfilesPane: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } trailing: {
-            Toggle("Check spelling while typing", isOn: on).toggleStyle(.arcSwitch).labelsHidden()
+            Toggle("Check spelling while typing", isOn: on).settingsSwitch().labelsHidden()
                 .disabled(!hasSpace)
                 .help(hasSpace ? "" : "Set this Profile on a Space first.")
         }

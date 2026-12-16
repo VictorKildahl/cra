@@ -264,7 +264,7 @@ struct SettingsRoot: View {
         .overlay(alignment: .topTrailing) {
             Button { nav.searching ? nav.endSearch() : nav.startSearch() } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(nav.searching ? Color.settingsBlue : Color.secondary)
+                    .foregroundStyle(nav.searching ? Color.settingsAccent : Color.secondary)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -389,7 +389,7 @@ private struct SettingsTabButton: View {
                     .frame(height: 24)
                 Text(tab.title(fullName: store.memberFullName)).font(.system(size: 12))
             }
-            .foregroundStyle(selected ? Color.settingsBlue : Color.secondary)
+            .foregroundStyle(selected ? Color.settingsAccent : Color.secondary)
             .padding(.horizontal, 5.5)
             .frame(minWidth: SettingsMetrics.tabMinWidth, minHeight: SettingsMetrics.tabPillHeight)
             .background {
@@ -520,7 +520,7 @@ private struct SettingsSearchRow: View {
         Button(action: pick) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: entry.tab.symbol).font(.system(size: 14))
-                    .foregroundStyle(Color.settingsBlue)
+                    .foregroundStyle(Color.settingsAccent)
                     .frame(width: 22, height: 18)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.title).font(.system(size: 13))
@@ -534,7 +534,7 @@ private struct SettingsSearchRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: SettingsMetrics.cardCorner, style: .continuous)
-                .fill(Color.settingsBlue.opacity(selected ? 0.16 : hovered ? 0.08 : 0)))
+                .fill(Color.settingsAccent.opacity(selected ? 0.16 : hovered ? 0.08 : 0)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

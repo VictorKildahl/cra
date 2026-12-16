@@ -1,0 +1,20 @@
+# promise: #1772
+# Settings' switches are the macOS switch, small, in the accent colour chosen in System Settings, as Arc 1.17x's
+# Settings (giladgd's captures in #1772). Cra drew its own 36 x 16 pt capsule in a fixed blue, so the page held no
+# macOS switch and the accent never showed. Pacct's layout (tabs and pages) stays as Victor chose it.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=switches
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 1
+cra://action/settings
+wait 1
+cra://debug?settingsPane=profiles
+wait 1
+cra://debug?settingsSwitches=profiles
+expect-log settings switches profiles: [1-9][0-9]* macOS switches
+cra://debug?settingsPane=privacy
+wait 1
+cra://debug?settingsSwitches=privacy
+expect-log settings switches privacy: [1-9][0-9]* macOS switches
+reject-log fault:

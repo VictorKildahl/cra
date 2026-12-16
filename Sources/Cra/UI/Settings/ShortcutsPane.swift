@@ -50,7 +50,7 @@ struct ShortcutsPane: View {
                 Label("Learn the Essential Shortcuts", systemImage: "command.circle.fill")
                     .font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.settingsBlue))
+                    .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.settingsAccent))
             }
             .buttonStyle(.plain)
         }
@@ -250,11 +250,11 @@ struct ShortcutRecorder: View {
         } label: {
             Text(recording ? "Press keys…" : (action.shortcuts.isEmpty ? "Record Shortcut" : "Change Shortcut"))
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(recording ? Color.settingsBlue : Color.primary)
+                .foregroundStyle(recording ? Color.settingsAccent : Color.primary)
                 .frame(maxWidth: .infinity)
                 .frame(height: SettingsMetrics.controlHeight)
                 .background(RoundedRectangle(cornerRadius: 5.5, style: .continuous).fill(Color.primary.opacity(0.1)))
-                .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(recording ? Color.settingsBlue : Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: 5.5, style: .continuous).strokeBorder(recording ? Color.settingsAccent : Color.clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -252,7 +252,7 @@ private struct BlockListRows: View {
                 get: { store.settings.customBlocklists.contains(address) },
                 set: { store.settings.setFilterList(address, enabled: $0) }
             ))
-            .toggleStyle(.arcSwitch).labelsHidden()
+            .settingsSwitch().labelsHidden()
             .accessibilityLabel(Text(verbatim: name == detail ? name : name + ", " + detail))
             .help(address)
         }) {
