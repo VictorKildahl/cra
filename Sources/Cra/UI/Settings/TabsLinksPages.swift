@@ -150,7 +150,7 @@ struct BehaviorPage: View {
             SettingsFeatureCard {
                 // Discord #ideas (9 Dec 2026), not in Arc: Arc takes the whole window full screen with the video.
                 SettingsSwitchRow("Full-screen videos in their own Space",
-                                  detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.",
+                                  detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was, back on the tab you had open before. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.",
                                   isOn: $store.settings.fullscreenVideosOwnSpace) { SettingsArt.fullscreenVideosOwnSpace }
             }
             // Arc's Advanced ▸ the third card's first switch.

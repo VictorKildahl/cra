@@ -53,4 +53,13 @@ public struct FullscreenVideoSpaces: Equatable, Sendable {
     /// tab. Otherwise (the tab closed, or the page left its full screen while the user worked in the browser window)
     /// nothing moves: the browser window keeps the tab it shows.
     public static func showsTab(afterClosing spaceWasKey: Bool) -> Bool { spaceWasKey }
+
+    /// The tab the browser window shows once `video`'s page is full screen in its Space: the one shown before it, so a
+    /// swipe back to the browser window lands on what the user was doing, not on the video's stand-in card. `recent`:
+    /// the space's tabs as ⌃Tab lists them, the one on screen first (RecentTabOrder). A tab whose own video is in a
+    /// Space has nothing to show either. Nil keeps the video's tab and its card: the video's tab is a split's pane (its
+    /// other panes are still there to use), or no other tab was shown this session.
+    public func tabShown(whileAway video: UUID, recent: [UUID], inSplit: Bool) -> UUID? {
+        inSplit ? nil : recent.first { $0 != video && !tabs.contains($0) }
+    }
 }

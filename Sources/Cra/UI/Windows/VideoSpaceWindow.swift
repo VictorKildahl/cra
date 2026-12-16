@@ -14,6 +14,8 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     /// Told once the window has left full screen some other way than the page leaving its own (its green button, ⌃⌘F,
     /// Mission Control), failed to go full screen, or closed: the page leaves its full screen and comes home.
     private let onLeft: (UUID) -> Void
+    /// Told once the window is full screen on its own Space, out of the browser window's way.
+    var onEntered: (() -> Void)?
     /// Closing on the page's word: the way out of full screen is ours, not the user's.
     private var closing = false
     private var notified = false
@@ -120,6 +122,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
         if let text = ExclusiveAccessNotice.pageFullscreenToast(.enter)?.text {
             toast.show(text, page: content.bounds, in: window, theme: theme)
         }
+        onEntered?()
     }
 
     func windowDidFailToEnterFullScreen(_ window: NSWindow) {

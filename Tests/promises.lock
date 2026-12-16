@@ -3319,7 +3319,7 @@
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::aSharedLinkLosesItsCampaignKeys  fc4469964024
 #1517  Packages/CraCore/Tests/CraCoreTests/CleanURLTests.swift::arcsAnalyticsKeysGoToo  260c4dc8d3e3
 #1517  Tests/Scenarios/copy-url-without-trackers.scenario  06a2a292ad61
-#1518  Tests/Scenarios/fullscreen-video-own-space.scenario  cab50401d33a
+#1518  Tests/Scenarios/fullscreen-video-own-space.scenario  593f02a62c87
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::aWindowOfItsOwnKeepsIt  1b575b180ee9
 #1519  Packages/CraCore/Tests/CraCoreTests/DialogHostTests.swift::theFloatingSidebarsPanelHandsItToItsWindow  cb3aec4d1185
 #1519  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarKeepOutTests.swift::aSheetOnItsWindowKeepsIt  539af67d9f4a
@@ -3394,7 +3394,7 @@
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::arcsNameAndWords  4d47f2ebf7b2
 #1537  Packages/CraCore/Tests/CraCoreTests/ReplacePinCommandTests.swift::offeredOnlyForAPinThatLeftItsPage  557d469b4ea2
 #1537  Tests/Scenarios/command-bar-replace-pin.scenario  784ff337fdfd
-#1538  Tests/Scenarios/fullscreen-video-own-space.scenario  cab50401d33a
+#1538  Tests/Scenarios/fullscreen-video-own-space.scenario  593f02a62c87
 #1539  Packages/CraCore/Tests/CraCoreTests/SidebarCloseTests.swift::optionSeparatesPane  63a05a4324bd
 #1539  Tests/Scenarios/split-pane-option-separate.scenario  becc7a949a78
 #1540  Packages/CraCore/Tests/CraCoreTests/SiteEnginesTests.swift::aMixedSitesPagesHaveTheSwitchToo  5112e15796d7
@@ -3503,7 +3503,7 @@
 #1651  Packages/CraCore/Tests/CraCoreTests/FullScreenTitleBarTests.swift::aPageInItsOwnFullScreenGetsASolidBar  e5828a69a12f
 #1651  Packages/CraCore/Tests/CraCoreTests/FullScreenTitleBarTests.swift::aSolidBarHasCrasOwnOpaqueBacking  cc6a22945073
 #1651  Tests/FloatingSidebarTests.swift::fullScreenTitleBarBacking  dc4e21fbd8a3
-#1651  Tests/Scenarios/fullscreen-video-own-space.scenario  cab50401d33a
+#1651  Tests/Scenarios/fullscreen-video-own-space.scenario  593f02a62c87
 #1651  Tests/Scenarios/fullscreen-video-title-bar.scenario  ec8b924d8bbe
 #1654  Packages/CraCore/Tests/CraCoreTests/ExtensionPopupToggleTests.swift::runningTheOpenPopupsExtensionClosesIt  9b5a20b40603
 #1654  Tests/Scenarios/extension-popup-toggle.scenario  bdca1e8a0241

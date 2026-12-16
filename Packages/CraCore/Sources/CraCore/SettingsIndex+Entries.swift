@@ -119,7 +119,7 @@ extension SettingsIndex {
         SettingsEntry(tab: .tabs, page: .behavior, section: "Links", title: "Apps…", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Links", title: "Links to other sites in apps", detail: "", marked: false),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Videos", detail: "", marked: true),
-        SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Full-screen videos in their own Space", detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.", marked: true),
+        SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Full-screen videos in their own Space", detail: "A video you make full screen gets a Space of its own, and the browser window stays where it was, back on the tab you had open before. Swipe with three fingers or press ⌃← or ⌃→ to go between them. Its tab says where it is. Esc, the player’s exit button or closing the tab brings the video back.", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Enable Picture in Picture when you leave a video tab", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "Videos", title: "Also when you switch to another space", detail: "", marked: true),
         SettingsEntry(tab: .tabs, page: .behavior, section: "", title: "Match", detail: "", marked: false),

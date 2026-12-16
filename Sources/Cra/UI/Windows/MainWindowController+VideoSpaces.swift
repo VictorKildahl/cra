@@ -17,6 +17,7 @@ extension MainWindowController {
             self?.videoSpaceLeft(id)
         }
         videoSpaceWindows[tabID] = space
+        space.onEntered = { [weak self] in self?.showTabBeforeVideo(tabID) }
         space.open(page: page)
         syncVideoSpaceStandIns()
     }
@@ -37,6 +38,23 @@ extension MainWindowController {
         space.close()
         syncVideoSpaceStandIns()
         if wasKey, !isTornDown, !isPutAway { comeForward(withKeysFor: pageStays ? tabID : nil) }
+    }
+
+    /// The video's Space is on screen: the browser window goes back to the tab shown before the video's, so a swipe back
+    /// lands there rather than on the video's card (FullscreenVideoSpaces.tabShown). Switched once the Space has slid in,
+    /// so the browser window doesn't change under the video as it grows.
+    private func showTabBeforeVideo(_ tabID: UUID) {
+        guard selectedTabID == tabID else { return }
+        let recent = store.recentTabs(in: focusedSpaceID, limit: 13, window: windowID)
+        guard let shown = browsers.videoSpaces.tabShown(whileAway: tabID, recent: recent,
+                                                        inSplit: store.splitContaining(tabID) != nil) else { return }
+        CraLog.note("video space: the browser window shows the tab before the video's")
+        store.selectTab(shown, window: windowID)
+        // Not focused: focusing its page would take the keys, and macOS would slide back to this window's Space. Its page
+        // is only the window's first responder, so the keys reach it once a swipe brings the window back.
+        refresh(focusPageOnSelectionChange: false)
+        if let render = browsers.runtime(for: shown)?.pageViews.last.flatMap(EmbeddedPages.renderView(in:)),
+           render.window === window { window?.makeFirstResponder(render) }
     }
 
     /// The browser window comes forward after the user's video Space closed. The page that came home keeps the keys it

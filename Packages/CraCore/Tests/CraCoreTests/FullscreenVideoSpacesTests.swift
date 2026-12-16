@@ -75,4 +75,31 @@ struct FullscreenVideoSpacesTests {
         #expect(FullscreenVideoSpaces.showsTab(afterClosing: true))
         #expect(!FullscreenVideoSpaces.showsTab(afterClosing: false))
     }
+
+    @Test func theBrowserWindowGoesBackToTheTabShownBefore() {
+        var s = FullscreenVideoSpaces()
+        _ = s.page(video, fullscreen: true, setting: true, movable: true, closing: false)
+        let older = UUID()
+        #expect(s.tabShown(whileAway: video, recent: [video, other, older], inSplit: false) == other,
+                "a swipe back lands on the tab the user was on, not on the video's card")
+        #expect(s.tabShown(whileAway: video, recent: [video], inSplit: false) == nil,
+                "no other tab shown this session: the video's card stays")
+    }
+
+    @Test func aTabWhoseVideoIsAwayIsPassedOver() {
+        var s = FullscreenVideoSpaces()
+        _ = s.page(other, fullscreen: true, setting: true, movable: true, closing: false)
+        _ = s.page(video, fullscreen: true, setting: true, movable: true, closing: false)
+        let older = UUID()
+        #expect(s.tabShown(whileAway: video, recent: [video, other, older], inSplit: false) == older,
+                "the tab before it has its own video in a Space: only a card to show")
+        #expect(s.tabShown(whileAway: video, recent: [video, other], inSplit: false) == nil)
+    }
+
+    @Test func aSplitKeepsItsOtherPanes() {
+        var s = FullscreenVideoSpaces()
+        _ = s.page(video, fullscreen: true, setting: true, movable: true, closing: false)
+        #expect(s.tabShown(whileAway: video, recent: [video, other], inSplit: true) == nil,
+                "the split's other panes are still on screen beside the video's card")
+    }
 }

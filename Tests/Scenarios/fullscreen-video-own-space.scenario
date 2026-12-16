@@ -1,7 +1,8 @@
 # Settings ▸ Advanced ▸ "Full-screen videos in their own Space" (Discord #ideas, 9 Dec 2026, not in Arc, off by default):
 # a video's full screen takes the page alone into a window of its own, full screen on a Space of its own, and the
-# browser window stays as it was. Another tab shown there leaves the video full screen and playing in its Space (no
-# Picture in Picture); the video's tab shows a card over its blurred page with Go to Video. Esc in the video's Space
+# browser window goes back to the tab shown before the video's, so a swipe back lands on what the user was doing, with
+# the keys in its page, not on the video's card. Another tab on screen there leaves the video full screen and playing in
+# its Space (no Picture in Picture); the video's tab shows a card over its blurred page with Go to Video. Esc in the video's Space
 # brings the page back into its tab, and the browser window comes forward on it. Leaving the Space's full screen with
 # its green button does the same, and ⌘W on the tab closes the Space with it. Off, the window goes full screen with
 # the page, as in Arc (page-fullscreen-close-tab). The decision is FullscreenVideoSpacesTests; the harness half is
@@ -35,9 +36,11 @@ expect-log "value":"entered"
 expect-log page full screen in its own Space
 expect-log video space: full screen
 wait 2
-# The video alone is full screen, in its window; the browser window is not, and its tab shows the card.
+# The video alone is full screen, in its window; the browser window is not, and shows the tab from before the video's
+# rather than the video's card.
+expect-log video space: the browser window shows the tab before the video's
 cra://debug?videoSpace=entered
-expect-log video space entered: main0 spaces=1 standIns=1 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=1 page=1 barFill=solid_backing=opaque
+expect-log video space entered: main0 spaces=1 standIns=0 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=1 page=1 barFill=solid_backing=opaque
 expect-log video space entered: key=video
 # The pointer resting at the top of the video's Space: the bar that slides down is drawn solid, not see-through (#1651).
 click screen-top move
@@ -47,16 +50,21 @@ expect-log video space top: main0 spaces=1 .* barFill=solid_backing=opaque_pixel
 cra://debug?windowState=entered
 expect-log window state entered: main0 fullscreen=0 visible=1
 
-# Another tab shown in the browser window (⌃Tab): the video stays full screen in its Space, playing, with no Picture in
-# Picture.
-cra://action/recentTab
-wait 3
+# The tab from before shown in the browser window: the video stays full screen in its Space, playing, with no Picture
+# in Picture.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"'other:'+location.search"}
+expect-log Cra cdp Runtime.evaluate .*"value":"other:\?n=behind"
 cra://debug?videoSpace=other
 expect-log video space other: main0 spaces=1 standIns=0 window fullscreen=0 [0-9A-F]{8} fullscreen=1 key=[01] page=1
 cra://debug?pip=other
 expect-log Cra pip other: windows=0
+# Back in the browser window (a three-finger swipe): the keys go to that tab's page, so Space or the arrows reach it.
+cra://debug?activate=1
+wait 2
+cra://debug?keys=swipedBack
+expect-log keys swipedBack: window, to RenderWidgetHostViewCocoa
 
-# Back on the video's tab: its card stands in; Go to Video takes the keys back to the video's Space.
+# Back on the video's tab (⌃Tab): its card stands in; Go to Video takes the keys back to the video's Space.
 cra://action/recentTab
 wait 2
 cra://debug?videoSpace=back
@@ -102,6 +110,9 @@ expect-log "value":"third"
 wait 3
 cra://debug?activate=1
 wait 1
+# The browser window went back to the tab from before: ⌃Tab to the video's.
+cra://action/recentTab
+wait 2
 cra://action/closeTab
 expect-log video space: closes, the page went with its tab
 wait 3
