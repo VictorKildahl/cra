@@ -5,10 +5,28 @@ import Foundation
 /// its scheme or a trailing slash ("adblock-tester.com/ad-blockers"), and while a key is held, what
 /// a click will do: "Open <the whole address> in Peek" (⇧), "in Split View" (⌥), "in a new tab" (⌘),
 /// "in a new tab and focus it" (⇧⌘, #1771) or "in a Little Window" (⌘⌥, Arc's "in Little Arc", #1771), the address
-/// bright and the rest dim.
+/// bright and the rest dim. What it names is what Cra does with that click where the link is (`Surface`, `click`).
 public enum LinkPreview {
     public enum Click: Equatable, Sendable {
         case peek, splitView, newTab, littleWindow
+    }
+
+    /// Where the link is: the same keys open a link elsewhere from a Peek or a Little Window than from a tab (#1771).
+    public enum Surface: Equatable, Sendable {
+        /// A tab of a browser window, each pane of a split too.
+        case tab
+        /// A tab whose links to other sites open in a Peek (`surface(pinned:webKit:settings:)`).
+        case pinnedTab
+        case peek
+        case littleWindow
+    }
+
+    /// A tab's surface: `.pinnedTab` where Settings ▸ Links peeks its links to other sites (a pinned tab or a favorite, or
+    /// every tab with "Peek in every tab", PeekTrigger.opens) and Chromium makes its new tabs, so one asked for in front
+    /// peeks too (PeekPage.engineMakes, PeekTrigger.popUpPeeks), a ⇧⌘-clicked link's included. A WebKit page opens that
+    /// tab itself.
+    public static func surface(pinned: Bool, webKit: Bool, settings: AppSettings) -> Surface {
+        settings.peekLinksToOtherSites && (settings.peekInEveryTab || pinned) && !webKit ? .pinnedTab : .tab
     }
 
     /// The preview's text: `emphasis` shows bright between the dim `lead` and `trail`.
@@ -33,9 +51,10 @@ public enum LinkPreview {
     /// which has no Peek. `optionShiftOpensTab`: Settings ▸ Links ▸ "⌥⇧-click opens tab in group" takes a ⌥⇧-click
     /// in this page (the switch is on and its tab is in a group, `GroupLinkClick`). `optionCommandOpensLittleWindow`: Settings ▸
     /// Links ▸ "⌥⌘-click opens a Little Window" takes a ⌘⌥-click in this page (LittleWindowTrigger; not incognito).
-    public static func text(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false,
-                            optionCommandOpensLittleWindow: Bool = false) -> Text {
-        guard let click = click(status, modifiers: modifiers, peekOnShiftClick: peekOnShiftClick,
+    /// `surface`: where the link is.
+    public static func text(_ status: String, modifiers: UInt, surface: Surface = .tab, peekOnShiftClick: Bool,
+                            optionShiftOpensTab: Bool = false, optionCommandOpensLittleWindow: Bool = false) -> Text {
+        guard let click = click(status, modifiers: modifiers, surface: surface, peekOnShiftClick: peekOnShiftClick,
                                 optionShiftOpensTab: optionShiftOpensTab,
                                 optionCommandOpensLittleWindow: optionCommandOpensLittleWindow) else {
             return Text(lead: "", emphasis: "", trail: shortAddress(status))
@@ -59,22 +78,60 @@ public enum LinkPreview {
         return String(status.dropLast())
     }
 
-    /// What a click on a link to `status` with these keys does in Cra, when it is one the preview
-    /// names. ⇧ (also ⌥⇧) is a Peek (PeekTrigger), ⌥ a split (LinkSplitClick), ⌘⌥ a Little Window where the switch
-    /// takes it and a split otherwise, ⌘ and ⌘⇧ a
-    /// tab, and ⌥⇧ a tab too where "⌥⇧-click opens tab in group" takes it (GroupLinkClick). ⌃ makes
-    /// any click a right-click. Web addresses only: a mail or script link opens in none.
-    public static func click(_ status: String, modifiers: UInt, peekOnShiftClick: Bool, optionShiftOpensTab: Bool = false,
-                             optionCommandOpensLittleWindow: Bool = false) -> Click? {
+    /// What a click on a link to `status` with these keys does in Cra where the link is, when it is one the preview
+    /// names; nil shows the address alone. One line per surface and keys, each saying which code decides that click on
+    /// Chromium's engine, so that a change to a click, or a word measured in Arc, changes one line (#1771). ⌃ makes any
+    /// click a right-click. Web addresses only: a mail or script link opens in none.
+    public static func click(_ status: String, modifiers: UInt, surface: Surface = .tab, peekOnShiftClick: Bool,
+                             optionShiftOpensTab: Bool = false, optionCommandOpensLittleWindow: Bool = false) -> Click? {
         guard isWebAddress(status) else { return nil }
-        let keys = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant)
-        if keys.contains(.control) { return nil }
-        if keys == [.option, .command], optionCommandOpensLittleWindow { return .littleWindow }
-        if keys == .option || keys == [.option, .command] { return .splitView }
-        if keys.contains(.command) { return .newTab }
-        if keys == [.option, .shift], optionShiftOpensTab { return .newTab }
-        if keys.contains(.shift) { return peekOnShiftClick ? .peek : nil }
-        return nil
+        let held = KeyChord.Modifiers(rawValue: modifiers).intersection(relevant)
+        if held.contains(.control) { return nil }
+        let shiftPeeks: Click? = peekOnShiftClick ? .peek : nil
+        switch (surface, Keys(held)) {
+        // A tab. A plain click loads in it; on a pinned tab a link to another site peeks (PeekTrigger.opens), which the
+        // preview doesn't name: Arc's on a pinned tab isn't measured.
+        case (.tab, .none), (.pinnedTab, .none): return nil
+        case (.tab, .shift), (.pinnedTab, .shift): return shiftPeeks                       // PeekTrigger.opens
+        case (.tab, .option), (.pinnedTab, .option): return .splitView                     // LinkSplitClick, #298
+        case (.tab, .command), (.pinnedTab, .command): return .newTab                      // behind
+        case (.tab, .shiftCommand), (.tab, .optionShiftCommand): return .newTab            // in front
+        case (.pinnedTab, .shiftCommand), (.pinnedTab, .optionShiftCommand): return .peek  // PeekTrigger.popUpPeeks
+        case (.tab, .optionCommand), (.pinnedTab, .optionCommand):                         // LittleWindowTrigger
+            return optionCommandOpensLittleWindow ? .littleWindow : .splitView
+        case (.tab, .optionShift), (.pinnedTab, .optionShift):                             // GroupLinkClick, else ⇧
+            return optionShiftOpensTab ? .newTab : shiftPeeks
+        // A Peek: ⇧ (Chromium's new window) loads in the Peek (LittleWindowController's opensPeekForURL).
+        case (.peek, .none), (.peek, .shift), (.peek, .optionShift): return nil
+        case (.peek, .option): return nil                                                  // Chromium's download: no split
+        case (.peek, .optionCommand): return nil                                           // no hook of a Peek takes it
+        case (.peek, .command): return .newTab                                             // behind, openTabFromPeek
+        case (.peek, .shiftCommand), (.peek, .optionShiftCommand): return .newTab          // in front, PeekTrigger.leavesPeek
+        // A Little Window: what asks for a new window or a tab in front loads in it (LittleWindowLinks.loadsInWindow).
+        case (.littleWindow, .none), (.littleWindow, .shift), (.littleWindow, .optionShift),
+             (.littleWindow, .shiftCommand), (.littleWindow, .optionShiftCommand): return nil
+        case (.littleWindow, .option): return nil                                          // Chromium's download: no split
+        case (.littleWindow, .optionCommand): return nil                                   // no hook of a Little Window takes it
+        case (.littleWindow, .command): return .littleWindow                               // another one behind, popupHostForURL
+        }
+    }
+
+    /// The keys of a click, ⌃ aside.
+    private enum Keys {
+        case none, shift, option, command, optionShift, shiftCommand, optionCommand, optionShiftCommand
+
+        init(_ held: KeyChord.Modifiers) {
+            switch (held.contains(.option), held.contains(.shift), held.contains(.command)) {
+            case (false, false, false): self = .none
+            case (false, true, false): self = .shift
+            case (true, false, false): self = .option
+            case (false, false, true): self = .command
+            case (true, true, false): self = .optionShift
+            case (false, true, true): self = .shiftCommand
+            case (true, false, true): self = .optionCommand
+            case (true, true, true): self = .optionShiftCommand
+            }
+        }
     }
 
     /// A web address without "https://" or "http://" and without the slash ending its path; anything
