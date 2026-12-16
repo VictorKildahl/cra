@@ -28,6 +28,7 @@ enum FloatingSidebarTests {
         hiddenSidebarForgetsTheSwipe()
         tintHandoffAndColourProbe()
         fullScreenTitleBarBacking()
+        scenarioPointerStandsForAnActiveUser()
         ReduceTransparency.shared.force(nil)
         let window = ButtonWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
                               styleMask: [.borderless], backing: .buffered, defer: false)
@@ -189,6 +190,34 @@ enum FloatingSidebarTests {
         NotificationCenter.default.post(name: NSApplication.didResignActiveNotification, object: NSApp)
         window.close()
         print("Floating sidebar: \(checks) checks passed")
+    }
+
+    // promise: #1765
+    /// A scenario's pointer (cra://debug?hoverPointer=) stands for someone using Cra: a view whose hover needs Cra active
+    /// (the Home Page's rows, the Library's grids) hovers under it in a test copy behind other apps, and stops once the
+    /// real pointer is back while Cra isn't active. The harness app is never active.
+    @MainActor
+    private static func scenarioPointerStandsForAnActiveUser() {
+        final class Row: NSView, PointerHovering {
+            var on = false
+            var pointerHovered: Bool { on }
+            var pointerHoverNeedsActiveApp: Bool { true }
+            func pointerHoverChecked(_ inside: Bool) { on = inside }
+        }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 100), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let row = Row(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        window.contentView = row
+        window.orderFront(nil)
+        defer { PointerHover.useRealPointer(); window.close() }
+        expect(!NSApp.isActive, "the harness app is in the background, as a scenario's test copy")
+        PointerHover.pointer = { _ in NSPoint(x: 50, y: 50) }
+        row.recheckPointer()
+        expect(PointerHover.scenarioPointer && row.on, "a scenario's pointer on a view that needs Cra active hovers it")
+        PointerHover.useRealPointer()
+        row.recheckPointer()
+        expect(!PointerHover.scenarioPointer && !row.on, "the real pointer back, Cra in the background, it doesn't")
     }
 
     /// The native menu lives outside the panel's hit region. It owns the sidebar during

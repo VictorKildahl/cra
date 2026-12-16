@@ -3408,7 +3408,7 @@
 #1546  Packages/CraCore/Tests/CraCoreTests/PointerInsideTests.swift::aLibraryRowsShadeWaitsForCraToBeActive  5422cc8c5f25
 #1546  Packages/CraCore/Tests/CraCoreTests/PointerInsideTests.swift::aVisibleRectAsBigAsTheWindowStillEndsAtTheView  f3c79489d6de
 #1546  Packages/CraCore/Tests/CraCoreTests/PointerInsideTests.swift::theShadeFollowsWhereThePointerIs  5721aa1d5176
-#1546  Tests/Scenarios/hover-follows-resting-pointer.scenario  8919d7e15ac2
+#1546  Tests/Scenarios/hover-follows-resting-pointer.scenario  6e106118c9fc
 #1547  Packages/CraCore/Tests/CraCoreTests/FloatingSidebarGeometryTests.swift::itComesOutOverAFullscreenPage  325d7f5e73d9
 #1547  Tests/Scenarios/fullscreen-video-edge-reveal.scenario  fc9055aad8ba
 #1548  Packages/CraCore/Tests/CraCoreTests/TrafficLightLayoutTests.swift::theThreeLightsAreEqualDiscs  7c7b654478a1
@@ -3693,6 +3693,8 @@
 #1753  Packages/CraCore/Tests/CraCoreTests/BrowsingDataClearTests.swift::webKitClearFollowsTheDialog  53642b5ca8ee
 #1753  Tests/Scenarios/tab-container-clear-data-webkit.scenario  2c6cd83395ba
 #1764  Tests/Scenarios/space-dock-drag.scenario  90a428d7be63
+#1765  Tests/FloatingSidebarTests.swift::scenarioPointerStandsForAnActiveUser  13741515c3d1
+#1765  Tests/Scenarios/home-page-row-hover.scenario  955866fae17b
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::aBoostOnForTheSiteLightsTheButton  3ee32e3c6be4
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theBoostedGlyphIsTheSquircleFilledWithItsSlidersCutOut  96239658dc8c
 #1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theSparksTwinkleInArcsOrderAndComeBack  fc77e9a04799
