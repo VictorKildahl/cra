@@ -217,13 +217,44 @@ final class CloudSyncMirror {
         payloads.append(CloudSyncPayload(record: CloudSyncRecord(kind: .manifest, path: SettingsSync.manifestName,
                                                                  hash: Self.hash(manifest), hashing: Self.hash), data: manifest))
         let delete = plan.delete.map { CloudSync.recordName(path: $0, hash: Self.hash) }
-        let tags = Dictionary(uniqueKeysWithValues: payloads.compactMap { p in state.tag(for: p.record.name).map { (p.record.name, $0) } })
-        let saved = try await transport.save(payloads, tags: tags, delete: delete)
-        for p in payloads { try write(p.data, to: remoteURL(p.record.name)) }
-        for name in delete { try? FileManager.default.removeItem(at: remoteURL(name)) }
-        state.apply(changed: payloads.map(\.record), tags: saved, deleted: delete, token: nil)
+        // At most CloudSync.maxItemsPerSave a request: new records first, in chunks; then what another Mac reads, in one
+        // atomic save with the manifest; then records no manifest lists. A final save over the limit sends nothing.
+        let listed = Set(((try? Data(contentsOf: remoteURL(CloudSync.manifestRecordName))).map(CloudSync.listedPaths) ?? [])
+            .map { CloudSync.recordName(path: $0, hash: Self.hash) })
+        guard let batches = CloudSync.saveBatches(save: payloads.map(\.record.name), known: Set(state.records.keys), delete: delete,
+                                                  listed: listed) else {
+            throw CloudSyncTransportError.tooMuchAtOnce
+        }
+        let byName = Dictionary(payloads.map { ($0.record.name, $0) }) { a, _ in a }
+        for chunk in batches.fresh {
+            // Saved on their own: if the round stops after, they're records no manifest lists, deleted by a later upload.
+            let sending = chunk.compactMap { byName[$0] }
+            let saved = try await transport.save(sending, tags: [:], delete: [], atomically: false)
+            for p in sending { try write(p.data, to: remoteURL(p.record.name)) }
+            state.apply(changed: sending.map(\.record), tags: saved, deleted: [], token: nil)
+            try saveState()
+        }
+        let sending = batches.save.compactMap { byName[$0] }
+        let tags = Dictionary(uniqueKeysWithValues: sending.compactMap { p in state.tag(for: p.record.name).map { (p.record.name, $0) } })
+        let saved = try await transport.save(sending, tags: tags, delete: batches.delete, atomically: true)
+        for p in sending { try write(p.data, to: remoteURL(p.record.name)) }
+        for name in batches.delete { try? FileManager.default.removeItem(at: remoteURL(name)) }
+        state.apply(changed: sending.map(\.record), tags: saved, deleted: batches.delete, token: nil)
         state.synced = Self.hash(manifest)
         try saveState()
+        for chunk in batches.orphans {
+            // The bundle is up; a delete that fails now is tried again with the next upload. Only a limit stops the round.
+            do {
+                _ = try await transport.save([], tags: [:], delete: chunk, atomically: false)
+            } catch CloudSyncTransportError.rateLimited(let after) {
+                throw CloudSyncTransportError.rateLimited(retryAfter: after)
+            } catch {
+                break
+            }
+            for name in chunk { try? FileManager.default.removeItem(at: remoteURL(name)) }
+            state.apply(changed: [], deleted: chunk, token: nil)
+            try saveState()
+        }
         return .uploaded
     }
 

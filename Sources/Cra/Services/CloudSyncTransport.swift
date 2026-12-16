@@ -37,6 +37,8 @@ enum CloudSyncTransportError: Error, Equatable {
     case quotaExceeded
     /// notAuthenticated: CloudKit doesn't take the iCloud account.
     case notAuthenticated
+    /// One request would hold more than CloudKit takes (limitExceeded, CloudSync.maxItemsPerSave). Nothing was saved.
+    case tooMuchAtOnce
 
     /// What the line under the switch says of it (CloudSyncFailure.line).
     var failure: CloudSyncFailure {
@@ -44,6 +46,7 @@ enum CloudSyncTransportError: Error, Equatable {
         case .rateLimited: return .rateLimited
         case .quotaExceeded: return .storageFull
         case .notAuthenticated: return .notSignedIn
+        case .tooMuchAtOnce: return .tooMuchAtOnce
         case .changedOnServer, .tokenExpired, .zoneGone, .notAvailable: return .transient
         }
     }
@@ -52,9 +55,10 @@ enum CloudSyncTransportError: Error, Equatable {
 protocol CloudSyncTransport: AnyObject {
     /// The changes since `token` (nil: every record in the zone). A zone not made yet has none.
     func fetchChanges(since token: Data?) async throws -> CloudSyncChanges
-    /// Saves and deletes in one atomic step, each record over the version its `tags` entry names (none: only when the
-    /// server has no such record). Returns record name → new tag for every saved record.
-    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String]
+    /// Saves and deletes, each record over the version its `tags` entry names (none: only when the server has no such
+    /// record), at most CloudSync.maxItemsPerSave of them. `atomically`: all or nothing; else each on its own, and a
+    /// record refused makes it throw after the others were saved. Returns record name → new tag for every saved record.
+    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String]
     /// What CloudKit says of the iCloud account (CloudSyncAvailability.choose).
     func account() async -> CloudSyncAvailability.Account
     /// Makes the zone's subscription (CloudSync.subscriptionID): a silent push when another Mac saves.
@@ -79,6 +83,10 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
         var pageSize = Int.max
         /// What the next fetch or save throws instead, once.
         var nextError: CloudSyncTransportError?
+        /// What the next atomic save throws instead, once: a round that fails after its non-atomic chunks went.
+        var nextAtomicSaveError: CloudSyncTransportError?
+        /// The most saves and deletes one request takes, as CloudKit's limit: more throws tooMuchAtOnce.
+        var maxItemsPerSave = CloudSync.maxItemsPerSave
         /// What `account()` says, for every Mac on this server.
         var account: CloudSyncAvailability.Account = .available
         /// How many times a Mac made the subscription.
@@ -166,11 +174,12 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
         }
     }
 
-    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String] {
+    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String] {
         try server.take { s in
-            for p in records where s.records[p.record.name]?.tag != tags[p.record.name] {
-                throw CloudSyncTransportError.changedOnServer
-            }
+            if atomically, let error = s.nextAtomicSaveError { s.nextAtomicSaveError = nil; throw error }
+            guard records.count + delete.count <= s.maxItemsPerSave else { throw CloudSyncTransportError.tooMuchAtOnce }
+            let refused = records.filter { s.records[$0.record.name]?.tag != tags[$0.record.name] }
+            if atomically, !refused.isEmpty { throw CloudSyncTransportError.changedOnServer }
             s.countSave()
             s.beforeLastSave = s.sequence
             var saved: [String: String] = [:]
@@ -179,13 +188,15 @@ final class InMemoryCloudSyncTransport: CloudSyncTransport {
                 s.records[name] = nil
                 s.deletions[name] = s.sequence
             }
-            for p in records {
+            let refusedNames = Set(refused.map(\.record.name))
+            for p in records where !refusedNames.contains(p.record.name) {
                 s.sequence += 1
                 let tag = UUID().uuidString
                 s.records[p.record.name] = Server.Stored(payload: p, tag: tag, sequence: s.sequence)
                 s.deletions[p.record.name] = nil
                 saved[p.record.name] = tag
             }
+            if !refused.isEmpty { throw CloudSyncTransportError.changedOnServer }
             return saved
         }
     }

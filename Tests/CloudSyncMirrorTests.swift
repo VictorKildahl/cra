@@ -19,6 +19,9 @@ enum CloudSyncMirrorTests {
         try await theStateOutlivesTheMirror()
         try await aDamagedRecordIsNeverWritten()
         aBuildWithoutTheEntitlementMakesNoContainer()
+        try await aFirstUploadOfMoreThan400RecordsGoesInChunks()
+        try await aFinalSaveOverTheLimitSendsNothing()
+        try await recordsLeftByAFailedRoundAreDeletedByTheNextUpload()
         print("CloudKit sync mirror: \(checks) checks passed")
     }
 
@@ -232,5 +235,87 @@ enum CloudSyncMirrorTests {
         defer { unsetenv("CRA_SYNC_CLOUDKIT") }
         check(!CloudKitSyncTransport.isEnabled, "without the entitlement CloudKit stays off")
         check(CloudKitSyncTransport() == nil, "and nothing makes a CKContainer")
+    }
+
+    /// The bundle with an easel of `pictures` pictures: one record each.
+    private static func bundle(pictures: Int, content: String = "PNG") -> [String: String] {
+        var files = bundle
+        for i in 0..<pictures { files["Easels/\(easelID.uuidString)/p\(i).png"] = "\(content) \(i)" }
+        return files
+    }
+
+    // promise: #1670
+    /// CloudKit refuses a request of more than 400 saves and deletes (limitExceeded). The first upload of a bundle with
+    /// many easels and pictures passed it in one atomic save, and every round failed for ever. Its new records now go
+    /// first, 400 at a time, and the manifest last, in an atomic save of its own; the other Mac gets the whole bundle.
+    private static func aFirstUploadOfMoreThan400RecordsGoesInChunks() async throws {
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = try Mac(server), b = try Mac(server)
+        let big = bundle(pictures: 900)
+        try a.writeBundle(big)
+        check(try await a.mirror.sync() == .uploaded, "a bundle of 906 records goes up")
+        check(server.saves == 4, "in three chunks of at most 400 and the final save")
+        check(Set(server.paths.values) == Set(big.keys).union([SettingsSync.manifestName]), "every record is in the zone")
+        check(try await b.mirror.sync() == .downloaded, "the other Mac takes it")
+        check(big.allSatisfy { b.text($0.key) == $0.value }, "every file arrives")
+        check(try await a.mirror.sync() == .idle && server.saves == 4, "and nothing goes again")
+
+        // A change to a few of them is one atomic save, as before.
+        var next = big
+        next["sidebar.json"] = #"{"items":["after the big one"]}"#
+        next["Easels/\(easelID.uuidString)/p7.png"] = "PNG changed"
+        try a.writeBundle(next, device: "A")
+        check(try await a.mirror.sync() == .uploaded && server.saves == 5, "a small change is one save")
+        check(try await b.mirror.sync() == .downloaded && b.text("Easels/\(easelID.uuidString)/p7.png") == "PNG changed", "and arrives")
+    }
+
+    private static func aFinalSaveOverTheLimitSendsNothing() async throws {
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = try Mac(server)
+        try a.writeBundle(bundle(pictures: 450))
+        _ = try await a.mirror.sync()
+        let saves = server.saves, requests = server.requests
+        // Every picture changed at once: each overwrites a record another Mac reads, so they can only go together.
+        try a.writeBundle(bundle(pictures: 450, content: "JPEG"), device: "A")
+        do {
+            _ = try await a.mirror.sync()
+            check(false, "an upload whose final save is over the limit can't go")
+        } catch let error as CloudSyncTransportError {
+            check(error == .tooMuchAtOnce && error.failure == .tooMuchAtOnce, "it fails with a line that says why")
+        }
+        check(server.saves == saves && server.requests == requests + 1, "after the fetch, nothing is sent")
+        check(server.data(path: "Easels/\(easelID.uuidString)/p1.png") == Data("PNG 1".utf8), "and the zone's bundle is whole as it was")
+    }
+
+    private static func recordsLeftByAFailedRoundAreDeletedByTheNextUpload() async throws {
+        let server = InMemoryCloudSyncTransport.Server()
+        let a = try Mac(server)
+        try a.writeBundle(bundle)
+        _ = try await a.mirror.sync()
+        // A big easel's new records go up, then the round stops before its manifest.
+        let big = bundle(pictures: 450)
+        let other = UUID().uuidString
+        var bigger = big
+        bigger["Easels/\(other).json"] = #"{"easel":2}"#
+        try a.writeBundle(bigger, device: "A")
+        server.nextAtomicSaveError = .notAvailable
+        do {
+            _ = try await a.mirror.sync()
+            check(false, "the round fails at its final save")
+        } catch {}
+        check(server.paths.count > 450, "its new records are in the zone, which no manifest lists")
+        let b = try Mac(server)
+        check(try await b.mirror.sync() == .downloaded && !b.exists("Easels/\(easelID.uuidString)/p1.png"),
+              "another Mac reads only what the zone's manifest lists")
+
+        // The easel goes before the next round: its records in the zone go with that round's upload.
+        for path in big.keys where path.contains("/p") { try FileManager.default.removeItem(at: a.mirror.bundle.appendingPathComponent(path)) }
+        var after = bundle
+        after["Easels/\(other).json"] = #"{"easel":2}"#
+        try a.writeBundle(after, device: "A")
+        check(try await a.mirror.sync() == .uploaded, "the next upload goes")
+        check(Set(server.paths.values) == Set(after.keys).union([SettingsSync.manifestName]),
+              "and the zone holds only what its manifest lists: no record of the failed round is left")
+        check(try await b.mirror.sync() == .downloaded && b.text("Easels/\(other).json") == #"{"easel":2}"#, "the other Mac gets it")
     }
 }

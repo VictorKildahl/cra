@@ -153,6 +153,30 @@ public struct CloudSyncUploadPlan: Equatable, Sendable {
     public var manifest: Bool
 }
 
+/// One upload in the requests CloudKit takes: no request holds more than `CloudSync.maxItemsPerSave` saves and deletes
+/// (CloudKit refuses more with limitExceeded). Record names. In order: `fresh`, then the final atomic save (`save`,
+/// `delete`), then `orphans`. A bundle that fits in one request is one atomic save, as it always was.
+public struct CloudSyncSaveBatches: Equatable, Sendable {
+    /// Records the zone has never held, in chunks sent first, each on its own (not atomic). A record name no manifest in
+    /// the zone lists can't change what another Mac reads, so saving these early is harmless if the round fails after:
+    /// a download reads only paths a manifest lists.
+    public var fresh: [[String]]
+    /// The final atomic save: every record saved over another version, the manifest last. All or nothing, so another
+    /// Mac never reads a half-changed bundle.
+    public var save: [String]
+    /// Deleted in the final save: records the zone's manifest lists, so they go with the manifest that drops them.
+    public var delete: [String]
+    /// Deleted after the final save, in chunks: records no manifest lists (left by a round that failed after `fresh`).
+    public var orphans: [[String]]
+
+    public init(fresh: [[String]] = [], save: [String], delete: [String], orphans: [[String]] = []) {
+        self.fresh = fresh
+        self.save = save
+        self.delete = delete
+        self.orphans = orphans
+    }
+}
+
 /// Moves a whole bundle down into the mirror: write and remove the files, then the manifest last, as a Mac writes a
 /// bundle (SettingsSync), so the service never reads a manifest whose files aren't there yet.
 public struct CloudSyncDownloadPlan: Equatable, Sendable {
@@ -232,6 +256,30 @@ public enum CloudSync {
         return CloudSyncUploadPlan(save: all.keys.filter { remote.files[$0] != all[$0] }.sorted(),
                                    delete: remote.files.keys.filter { all[$0] == nil }.sorted(),
                                    manifest: true)
+    }
+
+    /// The most saves and deletes CloudKit takes in one request.
+    public static let maxItemsPerSave = 400
+
+    /// How an upload goes in requests of at most `limit` items. `save`: the record names it saves, the manifest last;
+    /// `known`: the record names the zone holds; `delete`: the ones it deletes; `listed`: the ones the zone's manifest
+    /// lists. A first upload of a bundle with many easels and pictures can pass the limit: its new records go first, in
+    /// chunks. Nil when the final save alone, what overwrites or deletes records another Mac reads plus the manifest,
+    /// is over the limit: it can't be split without another Mac reading half of it, so nothing is sent.
+    public static func saveBatches(save: [String], known: Set<String>, delete: [String], listed: Set<String>,
+                                   limit: Int = maxItemsPerSave) -> CloudSyncSaveBatches? {
+        if save.count + delete.count <= limit { return CloudSyncSaveBatches(save: save, delete: delete) }
+        let fresh = save.filter { !known.contains($0) && $0 != manifestRecordName }
+        let isFresh = Set(fresh)
+        let final = save.filter { !isFresh.contains($0) }
+        let finalDelete = delete.filter(listed.contains)
+        guard final.count + finalDelete.count <= limit else { return nil }
+        return CloudSyncSaveBatches(fresh: chunks(fresh, of: limit), save: final, delete: finalDelete,
+                                    orphans: chunks(delete.filter { !listed.contains($0) }, of: limit))
+    }
+
+    private static func chunks(_ names: [String], of size: Int) -> [[String]] {
+        stride(from: 0, to: names.count, by: max(size, 1)).map { Array(names[$0..<min($0 + max(size, 1), names.count)]) }
     }
 
     /// The download of the zone's bundle into the mirror, or nil when the zone holds no whole bundle (empty, or a fetch
@@ -333,6 +381,9 @@ public enum CloudSyncFailure: Equatable, Sendable {
     case notSignedIn
     /// requestRateLimited, serviceUnavailable, zoneBusy: rounds wait (CloudSyncPause).
     case rateLimited
+    /// The final save of an upload holds more than CloudKit takes in one request (CloudSync.saveBatches), or CloudKit
+    /// said limitExceeded: nothing was sent.
+    case tooMuchAtOnce
     /// The network, a blip, anything a later round gets past by itself: no line.
     case transient
 
@@ -345,6 +396,8 @@ public enum CloudSyncFailure: Equatable, Sendable {
             return "iCloud didn't let Cra in, so Sync with iCloud can't save. Check that you're signed in to iCloud in System Settings."
         case .rateLimited:
             return "iCloud asked Cra to wait a little, so Sync with iCloud tries again in a few minutes by itself."
+        case .tooMuchAtOnce:
+            return "So much changed at once that iCloud can't take it in one go, so Sync with iCloud can't send it."
         case .transient:
             return nil
         }

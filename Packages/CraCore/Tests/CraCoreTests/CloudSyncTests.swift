@@ -155,6 +155,49 @@ struct CloudSyncTests {
                 "in plain words, not CloudKit's")
     }
 
+    /// GitHub #1670: CloudKit refuses one request of more than 400 saves and deletes (limitExceeded), and the first upload
+    /// of a bundle with many easels and pictures passed that: every round failed for ever. New records go first, in
+    /// chunks of at most 400; what another Mac reads changes in one atomic save after them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aFirstUploadOfMoreThan400RecordsGoesInChunks() throws {
+        let pictures = (0..<850).map { String(format: "Easels/E/p%03d.png", $0) }
+        let save = ["settings.json", "sidebar.json"] + pictures + [CloudSync.manifestRecordName]
+        let batches = try #require(CloudSync.saveBatches(save: save, known: [], delete: [], listed: []))
+        #expect(batches.fresh.map(\.count) == [400, 400, 52], "the new records, 400 at a time")
+        #expect(batches.fresh.flatMap { $0 } == Array(save.dropLast()), "every file once, in order")
+        #expect(batches.save == [CloudSync.manifestRecordName], "the manifest last, alone in the final atomic save")
+        #expect(batches.delete.isEmpty && batches.orphans.isEmpty)
+        let all = batches.fresh + [batches.save + batches.delete] + batches.orphans
+        #expect(all.allSatisfy { $0.count <= CloudSync.maxItemsPerSave }, "no request over CloudKit's limit")
+    }
+
+    @Test func anUploadThatFitsIsOneAtomicSaveAsBefore() throws {
+        let save = ["sidebar.json", "new.json", CloudSync.manifestRecordName]
+        let batches = try #require(CloudSync.saveBatches(save: save, known: ["sidebar.json"], delete: ["gone.json"],
+                                                         listed: [], limit: 4))
+        #expect(batches == CloudSyncSaveBatches(save: save, delete: ["gone.json"]),
+                "under the limit nothing is split, deletes and new records included")
+    }
+
+    @Test func recordsSavedOverAnotherVersionStayInTheFinalSave() throws {
+        let save = ["a", "b", "c", "d", "e", CloudSync.manifestRecordName]
+        let batches = try #require(CloudSync.saveBatches(save: save, known: ["a", "b", CloudSync.manifestRecordName],
+                                                         delete: ["x", "y", "z"], listed: ["x"], limit: 4))
+        #expect(batches.fresh == [["c", "d", "e"]], "only records the zone never held go early")
+        #expect(batches.save == ["a", "b", CloudSync.manifestRecordName], "what another Mac reads changes with the manifest")
+        #expect(batches.delete == ["x"], "a record the zone's manifest lists goes with the manifest that drops it")
+        #expect(batches.orphans == [["y", "z"]], "records no manifest lists go after, in chunks of their own")
+    }
+
+    @Test func aFinalSaveOverTheLimitSendsNothing() {
+        let save = ["a", "b", "c", "d", CloudSync.manifestRecordName]
+        #expect(CloudSync.saveBatches(save: save, known: Set(save), delete: [], listed: [], limit: 4) == nil,
+                "five records saved over others can't be split without another Mac reading half of them")
+        #expect(CloudSync.saveBatches(save: ["a", "b", CloudSync.manifestRecordName], known: Set(save), delete: ["x", "y"],
+                                      listed: ["x", "y"], limit: 4) == nil, "deletes another Mac reads count too")
+        #expect(CloudSyncFailure.tooMuchAtOnce.line?.contains("can't send it") == true, "and the line under the switch says so")
+    }
+
     @Test func aRateLimitWithoutARetryAfterDoublesTheWait() {
         var pause = CloudSyncPause()
         #expect(pause.limited(retryAfter: nil, at: Self.when) == CloudSyncPause.firstWait)

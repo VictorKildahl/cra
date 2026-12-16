@@ -58,6 +58,12 @@ Mac last uploaded or downloaded (`synced`).
    atomic save, each record saved over the version this Mac last fetched (`savePolicy`
    `.ifServerRecordUnchanged`, with the record's archived system fields kept as its tag in
    `cloud-sync.json`).
+   CloudKit takes at most 400 saves and deletes in one request (`limitExceeded`), and the first upload of a bundle with
+   many easels and pictures can pass that. Then `CloudSync.saveBatches` sends the records the zone never held first, in
+   non-atomic chunks of at most 400 (a record no manifest lists changes nothing another Mac reads), then everything
+   that overwrites or deletes what the zone's manifest lists, with the manifest, in the one atomic save. Records no
+   manifest lists (left by a round that failed after its chunks) are deleted after it. A final save of more than 400
+   is not sent; the line under the switch says so.
 3. **Another Mac saved in between:** CloudKit refuses the whole save (`serverRecordChanged`), nothing
    of this Mac's is saved, and the round fetches and downloads instead. Rule 1 takes over.
 4. **No echo:** a bundle just downloaded has `synced` equal to the zone's manifest, so it isn't sent
@@ -138,7 +144,7 @@ content.
   `retryAfterSeconds`. No round runs until then, whatever asks for one (poll, push, write), and one runs when the wait is
   over. Without a retry-after the wait starts at 30 s and doubles; never more than an hour.
 - **Why it stopped** (`CloudSyncFailure`, CraCore): a full iCloud (`quotaExceeded`), an account CloudKit doesn't take
-  (`notAuthenticated`) and a rate limit put a plain line in Settings ▸ Sync's red status (`error`) until a round goes
+  (`notAuthenticated`), a rate limit and an upload too big for one atomic save put a plain line in Settings ▸ Sync's red status (`error`) until a round goes
   through. Network blips say nothing; the next round gets past them.
 - **Push** (`CloudSync.registersForPush`): only with CloudKit and only in a build signed with `aps-environment`. Then
   `NSApp.registerForRemoteNotifications()`, and `application(_:didReceiveRemoteNotification:)` runs a round. Without it

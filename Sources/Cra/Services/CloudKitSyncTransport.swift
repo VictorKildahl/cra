@@ -88,7 +88,7 @@ final class CloudKitSyncTransport: CloudSyncTransport {
         }
     }
 
-    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String] {
+    func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String] {
         var files: [URL] = []
         defer { files.forEach { try? FileManager.default.removeItem(at: $0) } }
         var saving: [CKRecord] = []
@@ -105,18 +105,30 @@ final class CloudKitSyncTransport: CloudSyncTransport {
             saving.append(record)
         }
         let deleting = delete.map { CKRecord.ID(recordName: $0, zoneID: zoneID) }
+        let result: (saveResults: [CKRecord.ID: Result<CKRecord, Error>], deleteResults: [CKRecord.ID: Result<Void, Error>])
         do {
             // Atomic in a custom zone: all or nothing. A record saved without its tag, or over an older one, fails with
-            // serverRecordChanged, and so does the whole save.
-            let result = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .ifServerRecordUnchanged, atomically: true)
-            var saved: [String: String] = [:]
-            for (id, r) in result.saveResults {
-                saved[id.recordName] = Self.tag(try r.get())
-            }
-            return saved
+            // serverRecordChanged, and so does the whole save. Not atomic (new records sent ahead, CloudSync.saveBatches):
+            // each on its own.
+            result = try await database.modifyRecords(saving: saving, deleting: deleting, savePolicy: .ifServerRecordUnchanged,
+                                                      atomically: atomically)
         } catch {
             throw Self.map(error)
         }
+        var saved: [String: String] = [:]
+        var failed: [Error] = []
+        for (id, r) in result.saveResults {
+            switch r {
+            case .success(let record): saved[id.recordName] = Self.tag(record)
+            case .failure(let error): failed.append(error)
+            }
+        }
+        for (_, r) in result.deleteResults {
+            if case .failure(let error) = r { failed.append(error) }
+        }
+        // In an atomic save the records that were fine fail with batchRequestFailed: the one that wasn't says why.
+        if !failed.isEmpty { throw Self.map(failed) }
+        return saved
     }
 
     // MARK: Records
@@ -156,30 +168,30 @@ final class CloudKitSyncTransport: CloudSyncTransport {
 
     private static func map(_ error: Error) -> Error {
         guard let error = error as? CKError else { return error }
-        switch error.code {
-        case .serverRecordChanged, .unknownItem: return CloudSyncTransportError.changedOnServer
-        case .partialFailure:
-            let errors = (error.partialErrorsByItemID ?? [:]).values.compactMap { $0 as? CKError }
-            let codes = errors.map(\.code)
-            if codes.contains(.serverRecordChanged) || codes.contains(.unknownItem) { return CloudSyncTransportError.changedOnServer }
-            if codes.contains(.zoneNotFound) || codes.contains(.userDeletedZone) { return CloudSyncTransportError.zoneGone }
-            if codes.contains(.quotaExceeded) { return CloudSyncTransportError.quotaExceeded }
-            if codes.contains(.notAuthenticated) { return CloudSyncTransportError.notAuthenticated }
-            let limited = errors.filter { slowDown.contains($0.code) }
-            if !limited.isEmpty {
-                let after = (limited.compactMap(\.retryAfterSeconds) + [error.retryAfterSeconds].compactMap { $0 }).max()
-                return CloudSyncTransportError.rateLimited(retryAfter: after)
-            }
-            return CloudSyncTransportError.notAvailable
-        case .changeTokenExpired: return CloudSyncTransportError.tokenExpired
-        case .zoneNotFound, .userDeletedZone: return CloudSyncTransportError.zoneGone
-        case .requestRateLimited, .serviceUnavailable, .zoneBusy:
-            return CloudSyncTransportError.rateLimited(retryAfter: error.retryAfterSeconds)
-        case .quotaExceeded: return CloudSyncTransportError.quotaExceeded
-        case .notAuthenticated: return CloudSyncTransportError.notAuthenticated
-        case .networkUnavailable, .networkFailure, .accountTemporarilyUnavailable:
-            return CloudSyncTransportError.notAvailable
-        default: return error
+        if error.code == .partialFailure {
+            return map(Array((error.partialErrorsByItemID ?? [:]).values), retryAfter: error.retryAfterSeconds, partial: true)
         }
+        return map([error])
+    }
+
+    /// What a set of CloudKit errors (one request's, or one record's each) means for a round: the one that decides most.
+    private static func map(_ errors: [Error], retryAfter: Double? = nil, partial: Bool = false) -> Error {
+        let ck = errors.compactMap { $0 as? CKError }
+        let codes = Set(ck.map(\.code))
+        if codes.contains(.serverRecordChanged) || codes.contains(.unknownItem) { return CloudSyncTransportError.changedOnServer }
+        if codes.contains(.zoneNotFound) || codes.contains(.userDeletedZone) { return CloudSyncTransportError.zoneGone }
+        if codes.contains(.changeTokenExpired) { return CloudSyncTransportError.tokenExpired }
+        if codes.contains(.limitExceeded) { return CloudSyncTransportError.tooMuchAtOnce }
+        if codes.contains(.quotaExceeded) { return CloudSyncTransportError.quotaExceeded }
+        if codes.contains(.notAuthenticated) { return CloudSyncTransportError.notAuthenticated }
+        let limited = ck.filter { slowDown.contains($0.code) }
+        if !limited.isEmpty {
+            return CloudSyncTransportError.rateLimited(retryAfter: (limited.compactMap(\.retryAfterSeconds) + [retryAfter].compactMap { $0 }).max())
+        }
+        if !codes.isDisjoint(with: [.networkUnavailable, .networkFailure, .accountTemporarilyUnavailable, .batchRequestFailed]) {
+            return CloudSyncTransportError.notAvailable
+        }
+        if !partial, errors.count == 1 { return errors[0] }
+        return CloudSyncTransportError.notAvailable
     }
 }

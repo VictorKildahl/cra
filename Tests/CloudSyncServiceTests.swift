@@ -406,8 +406,8 @@ enum CloudSyncServiceTests {
         }
 
         func fetchChanges(since token: Data?) async throws -> CloudSyncChanges { try await zone.fetchChanges(since: token) }
-        func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String]) async throws -> [String: String] {
-            try await zone.save(records, tags: tags, delete: delete)
+        func save(_ records: [CloudSyncPayload], tags: [String: String], delete: [String], atomically: Bool) async throws -> [String: String] {
+            try await zone.save(records, tags: tags, delete: delete, atomically: atomically)
         }
         func subscribe() async throws { try await zone.subscribe() }
         var accountChanged: Notification.Name? { nil }
