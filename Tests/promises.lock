@@ -3704,6 +3704,7 @@
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::neverStopWhenIgnoringCacheOrInDeveloperMode  b4722f5b0eba
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::spinCurveMatchesTheCapture  1a7091758ce0
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::stopShowsOnlyAfterTheDelay  2eefd3ba75d7
+#1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::theGlyphSwapEasesOutOver150ms  31aaadcc92e6
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerFollowsTheLoad  3f39ceecddc4
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshButtonTests.swift::trackerSpinsForIgnoreCache  3ffcba0c155a
 #1733  Packages/CraCore/Tests/CraCoreTests/RefreshMenuChevronTests.swift::menuOpensAtTheClick  fbbb034ea787
@@ -3712,6 +3713,7 @@
 #1733  Packages/CraCore/Tests/CraCoreTests/ToolbarCompositionTests.swift::reloadMatchesArcsRing  3f816dacfde6
 #1733  Tests/Scenarios/refresh-button-arc.scenario  8043e0fc5aab
 #1733  Tests/Scenarios/refresh-button-size.scenario  06b7e7545b9a
+#1733  Tests/Scenarios/refresh-swap-ease-out.scenario  3166e01b247d
 #1733  Tests/Scenarios/split-pane-reload-menu.scenario  7aab41fa3c2d
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::onlyTheDuoOffersTheSetting  cb5caf87ef1e
 #1734  Packages/CraCore/Tests/CraCoreTests/MobileDuoLayoutTests.swift::settingsKeepTheLayoutAndOlderFilesLoadTheSideColumn  68a9fe8f641e

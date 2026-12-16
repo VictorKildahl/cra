@@ -168,10 +168,13 @@ enum SidebarSymbols {
     }
 }
 
+/// For scenarios (cra://debug?refreshSwap, #1733): the last ↻ ⇄ ✕ swap's duration and curve.
+@MainActor enum SymbolSwapLog { static var last = "none" }
+
 extension NSImageView {
-    /// Arc's refresh ⇄ stop swap, fitted frame by frame to a 120 fps capture of Arc 1.170 (30 Oct): over
-    /// ~90 ms the old glyph fades while shrinking to 0.7 and the new one fades in growing from 0.7,
-    /// both easing in and out. (The system's Replace transition un-draws arrow.clockwise over 0.8 s.)
+    /// Arc's refresh ⇄ stop swap (RefreshButton.swapDuration, #1733): the old glyph fades while shrinking to 0.7 and
+    /// the new one fades in growing from 0.7, both at once, easing out over 150 ms as in Arc 1.177. (The system's
+    /// Replace transition un-draws arrow.clockwise over 0.8 s.)
     func swapSymbol(_ image: NSImage?) {
         guard let superview, window != nil, let old = self.image, image != nil else { self.image = image; return }
         let ghost = NSImageView(frame: frame)
@@ -202,7 +205,7 @@ extension NSImageView {
     private static func swapAnimation(_ layer: CALayer, fadeIn: Bool) -> CAAnimationGroup {
         let c = centre(of: layer)
         var small = CATransform3DMakeTranslation(c.x, c.y, 0)
-        small = CATransform3DScale(small, 0.7, 0.7, 1)
+        small = CATransform3DScale(small, RefreshButton.swapScale, RefreshButton.swapScale, 1)
         small = CATransform3DTranslate(small, -c.x, -c.y, 0)
         // Added to whatever turn the glyph has.
         let scale = CABasicAnimation(keyPath: "transform")
@@ -214,8 +217,10 @@ extension NSImageView {
         fade.toValue = fadeIn ? 1 : 0
         let group = CAAnimationGroup()
         group.animations = [scale, fade]
-        group.duration = 0.09
-        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        group.duration = RefreshButton.swapDuration
+        let k = RefreshButton.swapCurve.map { Float($0) }
+        group.timingFunction = CAMediaTimingFunction(controlPoints: k[0], k[1], k[2], k[3])
+        if fadeIn { SymbolSwapLog.last = "\(group.duration) \(RefreshButton.swapCurve.map { "\($0)" }.joined(separator: ","))" }
         return group
     }
 

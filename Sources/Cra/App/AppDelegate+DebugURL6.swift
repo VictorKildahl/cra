@@ -14,6 +14,12 @@ extension AppDelegate {
             main.debugHiddenLibraryReveal(CGFloat(Double(r) ?? 0), lift: r == "lift")
             return true
         }
+        // refreshSwap=<label>[&reset=1]: the last ↻ ⇄ ✕ swap's duration and timing curve, or "none" since a reset (#1733).
+        if let label = dict["refreshSwap"] {
+            if dict["reset"] == "1" { SymbolSwapLog.last = "none" }
+            CraLog.note("refresh swap \(label): \(SymbolSwapLog.last)")
+            return true
+        }
         // refreshButton=<label>[&menuClick=<x>,<y>|none][&height=1]: the sidebar header's ↻ and the toolbar's, the turns the
         // double-headed ↻ has made so far, and where Developer Mode's ⌄ would open its menu for a press at that point of
         // it (its own coordinates, as AppKit gives them) or for one from Accessibility, and the header ↻'s height (#1733).
