@@ -10,6 +10,21 @@ struct FullScreenTitleBarTests {
                 "a video full screen: the bar that slides down has a fill, not the video behind the lights")
     }
 
+    /// macOS 27's bar is see-through even with its fill asked for (Cra 1.0, macOS 27.3): Cra's own opaque backing goes
+    /// on that fill, behind the lights, whenever the bar has a fill, and never where it stays clear.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1651"))
+    func aSolidBarHasCrasOwnOpaqueBacking() {
+        #expect(FullScreenTitleBar.backed(windowFullScreen: true, pageFullscreen: true),
+                "a video full screen: an opaque view of Cra's own behind the lights, whatever macOS's fill is")
+        for window in [false, true] {
+            for page in [false, true] {
+                #expect(FullScreenTitleBar.backed(windowFullScreen: window, pageFullscreen: page)
+                        == !FullScreenTitleBar.transparent(windowFullScreen: window, pageFullscreen: page),
+                        "the backing comes and goes with the fill: window \(window), page \(page)")
+            }
+        }
+    }
+
     @Test func theWindowsOwnFullScreenKeepsTheSidebarUnderTheBar() {
         #expect(FullScreenTitleBar.transparent(windowFullScreen: true, pageFullscreen: false),
                 "window full screen without a page's: the bar shows the sidebar's colour under the lights, as before")

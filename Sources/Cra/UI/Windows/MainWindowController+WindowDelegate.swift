@@ -310,22 +310,25 @@ extension MainWindowController {
     }
 
     /// What the title bar that slides down in full screen draws behind the lights: "solid" (macOS's own fill), "clear"
-    /// (what is under it shows through, #1651), or "-" out of full screen; then the middle pixel of the bar's own
-    /// window, "RRGGBBAA" (AA 00 where it draws nothing).
+    /// (what is under it shows through, #1651), or "-" out of full screen; whether Cra's own opaque backing is behind
+    /// the lights, over macOS's fill (FullScreenTitleBarBacking.readout); then the middle pixel of the bar's own window,
+    /// "RRGGBBAA" (AA 00 where it draws nothing).
     static func fullScreenTitleBarFill(_ window: NSWindow) -> String {
         guard window.styleMask.contains(.fullScreen) else { return "-" }
         guard let bar = window.standardWindowButton(.closeButton)?.window, bar !== window else { return "none" }
-        return (window.titlebarAppearsTransparent ? "clear" : "solid") + " pixel=" + (WindowColourProbe.ownPixel(bar) ?? "-")
+        return (window.titlebarAppearsTransparent ? "clear" : "solid") + " backing=" + FullScreenTitleBarBacking.readout(window)
+            + " pixel=" + (WindowColourProbe.ownPixel(bar) ?? "-")
             + " shown=" + (bar.isVisible ? WindowColourProbe.shownPixel(middleOf: bar) ?? "-" : "-")
     }
 
     /// The bar that slides down in full screen: solid over a page in its own full screen, clear over Cra's own top (#1651).
     func updateTitleBarFill() {
         guard let window else { return }
-        let transparent = FullScreenTitleBar.transparent(
-            windowFullScreen: window.styleMask.contains(.fullScreen) && !fullScreenTransitioning,
-            pageFullscreen: shell.contentFullscreen)
+        let windowFullScreen = window.styleMask.contains(.fullScreen) && !fullScreenTransitioning
+        let transparent = FullScreenTitleBar.transparent(windowFullScreen: windowFullScreen, pageFullscreen: shell.contentFullscreen)
         if window.titlebarAppearsTransparent != transparent { window.titlebarAppearsTransparent = transparent }
+        FullScreenTitleBarBacking.update(window, backed: FullScreenTitleBar.backed(
+            windowFullScreen: windowFullScreen, pageFullscreen: shell.contentFullscreen))
     }
 
     private func updateFullscreenLayout(_ event: WindowFullscreenLayout.Event) {
