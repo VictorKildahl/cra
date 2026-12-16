@@ -110,7 +110,7 @@ extension BrowserHeadersService {
     /// Clears rules belonging to a single MCP session (disconnect, Take Over, or session close).
     func clearRules(for owner: UUID) {
         ownerMutationEpoch[owner, default: 0] &+= 1
-        let hadRules = hasActiveRules
+        let hadOwnerRules = hasRules(for: owner)
         let removed = store.clearOwner(owner)
         conflicts.removeAll { $0.ownerID == owner }
         pendingConflictsByOwner.removeValue(forKey: owner)
@@ -123,7 +123,7 @@ extension BrowserHeadersService {
         }
         guard removed > 0 else { return }
         notifyChanged()
-        if hadRules != hasActiveRules {
+        if hadOwnerRules != hasRules(for: owner) {
             onRulesChanged?(hasActiveRules)
         }
         Task { @MainActor in
@@ -267,6 +267,7 @@ extension BrowserHeadersService {
         isSessionActive: @MainActor () -> Bool
     ) async -> Result<[String: Any], BrowserHeaders.Failure> {
         let hadRules = hasActiveRules
+        let hadOwnerRules = hasRules(for: owner)
         let action = arguments["action"] as? String ?? ""
         switch action {
         case "clear":
@@ -290,7 +291,7 @@ extension BrowserHeadersService {
                 pendingAbortOwners.remove(owner)
                 pendingErrorByOwner.removeValue(forKey: owner)
                 notifyChanged()
-                if hadRules != hasActiveRules {
+                if hadOwnerRules != hasRules(for: owner) {
                     onRulesChanged?(hasActiveRules)
                 }
                 switch await syncSessionRulesLocked(failingOwner: nil) {
@@ -360,7 +361,7 @@ extension BrowserHeadersService {
                     pendingAbortOwners.remove(owner)
                     pendingErrorByOwner.removeValue(forKey: owner)
                     notifyChanged()
-                    if hadRules != hasActiveRules {
+                    if hadOwnerRules != hasRules(for: owner) {
                         onRulesChanged?(hasActiveRules)
                     }
                     payload["applied"] = true
@@ -370,10 +371,13 @@ extension BrowserHeadersService {
                     store = next
                     if !hadRules { bannerDismissed = false }
                     conflicts.removeAll { $0.ownerID == owner }
+                    pendingConflictsByOwner.removeValue(forKey: owner)
+                    pendingConflictKeysByOwner.removeValue(forKey: owner)
+                    pendingConflictExtensionsByOwner.removeValue(forKey: owner)
                     pendingAbortOwners.remove(owner)
                     pendingErrorByOwner.removeValue(forKey: owner)
                     notifyChanged()
-                    if hadRules != hasActiveRules {
+                    if hadOwnerRules != hasRules(for: owner) {
                         onRulesChanged?(hasActiveRules)
                     }
                     payload["applied"] = false
