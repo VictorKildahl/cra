@@ -367,6 +367,10 @@ sign_wait
 # CRA_PROVISIONING_PROFILE=<Developer ID profile> the app embeds it and claims what
 # it allows; macOS refuses to launch an app that claims more. See docs/release.md.
 APP_ENTITLEMENTS="$ROOT/resources/Cra.entitlements"
+# A release with Sync with iCloud through CloudKit on (#1670): CRA_SYNC_CLOUDKIT=1, the condition the app reads
+# (CloudKitSyncTransport.isEnabled), until it's dropped for the entitlement alone; then this is every release.
+CLOUDKIT_RELEASE=0
+[ "${CRA_RELEASE:-}" = 1 ] && [ "${CRA_SYNC_CLOUDKIT:-}" = 1 ] && CLOUDKIT_RELEASE=1
 if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
   PB=/usr/libexec/PlistBuddy
   PROFILE="$STAGE/profile.plist"
@@ -414,6 +418,8 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
     # Sync through CloudKit records (#1670, docs/sync-cloudkit.md), which works with iCloud Drive off: the same container,
     # claimed when the profile allows CloudKit ("*" or CloudKit listed). The code stays off unless CRA_SYNC_CLOUDKIT=1.
     # A silent push wakes Cra when another Mac saves, once the App ID has Push Notifications and the profile carries it.
+    # A release with CloudKit sync on stops here when the profile grants either one not, rather than leaving it out.
+    [ "$CLOUDKIT_RELEASE" = 0 ] || scripts/check-cloudkit-profile.sh "$PROFILE" || exit 1
     services="$($PB -c "Print :Entitlements:com.apple.developer.icloud-services" "$PROFILE" 2>/dev/null || true)"
     if [ "$services" = "*" ] || grep -qx '[[:space:]]*CloudKit' <<<"$services"; then
       $PB -c "Add :com.apple.developer.icloud-services:1 string CloudKit" "$APP_ENTITLEMENTS"
@@ -432,9 +438,19 @@ if [ -n "${CRA_PROVISIONING_PROFILE:-}" ] && [ "$IDENTITY" != "-" ]; then
         -c "Add :NSUbiquitousContainers:$CONTAINER:NSUbiquitousContainerSupportedFolderLevels string Any" "$APP/Contents/Info.plist"
   else
     echo "Note: the provisioning profile grants no iCloud container; iCloud sync stays off" >&2
+    [ "$CLOUDKIT_RELEASE" = 0 ] || { echo "CloudKit sync: the provisioning profile grants no iCloud container" >&2; exit 1; }
   fi
+elif [ "$CLOUDKIT_RELEASE" = 1 ]; then
+  echo "CloudKit sync: a release with CRA_SYNC_CLOUDKIT=1 needs CRA_PROVISIONING_PROFILE and a signing identity" >&2
+  exit 1
 fi
 sign "$APP" "$APP_ENTITLEMENTS"
+if [ "$CLOUDKIT_RELEASE" = 1 ]; then
+  # What the signed app carries, as macOS reads it: without these CKContainer would trap, so the app stays off CloudKit.
+  claimed="$(codesign -d --entitlements :- "$APP" 2>/dev/null)"
+  grep -q '<string>CloudKit</string>' <<<"$claimed" && grep -q '<key>com.apple.developer.aps-environment</key>' <<<"$claimed" ||
+    { echo "CloudKit sync: the signed app doesn't claim CloudKit and aps-environment" >&2; exit 1; }
+fi
 if [ "$IDENTITY" != "-" ]; then
   codesign --verify --deep --strict --verbose=2 "$APP"
   # What notarization checks in every Mach-O: the identity's team and a secure timestamp. --deep passes a

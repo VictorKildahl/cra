@@ -8,7 +8,8 @@
 #     .secure-payment-confirmation
 #   - iCloud Keychain passkeys and the iCloud Passwords extension (#188): web-browser.public-key-credential
 #     (Apple approved it for dk.kildahl.cra on 8 Dec 2026)
-#   - iCloud sync: the ubiquity container
+#   - iCloud sync: the ubiquity container; with CloudKit sync on (CRA_SYNC_CLOUDKIT=1, #1670) also CloudKit in
+#     icloud-services, the container in icloud-container-identifiers and aps-environment, granted and claimed
 #   - every one of those granted by the embedded profile (macOS refuses to launch an app that claims more)
 # A profile that isn't CMS-signed (the test's) is read as it is.
 set -euo pipefail
@@ -55,4 +56,17 @@ done
 CONTAINER="$(granted com.apple.developer.ubiquity-container-identifiers:0)" || fail "the profile grants no iCloud container (sync)"
 [ "$(claimed com.apple.developer.ubiquity-container-identifiers:0)" = "$CONTAINER" ] || fail "the app doesn't claim iCloud container $CONTAINER (sync)"
 
-echo "Entitlements: $APP_ID claims Touch ID and iCloud Keychain passkeys and $CONTAINER, as its profile grants (until $EXPIRES)"
+# Sync with iCloud through CloudKit (#1670): only while a release turns it on, as the app does (CRA_SYNC_CLOUDKIT=1 and
+# CloudSync.signedForCloudKit). Without these the app stays on the Documents container without a word.
+CLOUDKIT=""
+if [ "${CRA_SYNC_CLOUDKIT:-}" = 1 ]; then
+  "$(dirname "$0")/check-cloudkit-profile.sh" "$T/profile.plist" || fail "the embedded profile doesn't grant CloudKit sync"
+  CLAIMED_SERVICES="$(claimed com.apple.developer.icloud-services || true)"
+  grep -qx '[[:space:]]*CloudKit' <<<"$CLAIMED_SERVICES" || fail "the app doesn't claim CloudKit in icloud-services (CloudKit sync)"
+  grep -qx "[[:space:]]*iCloud.dk.kildahl.cra" <<<"$(claimed com.apple.developer.icloud-container-identifiers || true)" ||
+    fail "the app doesn't claim iCloud.dk.kildahl.cra in icloud-container-identifiers (CloudKit sync)"
+  claimed com.apple.developer.aps-environment > /dev/null || fail "the app doesn't claim aps-environment (CloudKit's pushes)"
+  CLOUDKIT=", CloudKit and push"
+fi
+
+echo "Entitlements: $APP_ID claims Touch ID and iCloud Keychain passkeys and $CONTAINER$CLOUDKIT, as its profile grants (until $EXPIRES)"

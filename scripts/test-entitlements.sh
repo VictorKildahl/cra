@@ -11,7 +11,8 @@ PB=/usr/libexec/PlistBuddy
 fail() { echo "check-entitlements: $*" >&2; exit 1; }
 
 APP_ID=673A7J2J54.dk.kildahl.cra
-# profile <file> <expires> [pkc]: a stand-in profile (plain plist) for dk.kildahl.cra.
+# profile <file> <expires> [pkc] [services] [aps]: a stand-in profile (plain plist) for dk.kildahl.cra; `services`: the
+# icloud-services value as plist XML, `aps`: grants aps-environment.
 profile() {
   cat > "$1" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -23,6 +24,8 @@ profile() {
     <key>keychain-access-groups</key><array><string>673A7J2J54.*</string></array>
     <key>com.apple.developer.ubiquity-container-identifiers</key><array><string>iCloud.dk.kildahl.cra</string></array>
     ${3:+<key>com.apple.developer.web-browser.public-key-credential</key><true/>}
+    ${4:+<key>com.apple.developer.icloud-services</key>$4}
+    ${5:+<key>com.apple.developer.aps-environment</key><string>production</string>}
   </dict>
 </dict></plist>
 EOF
@@ -45,6 +48,15 @@ app() {
   codesign --force --sign - --entitlements "$E" "$1" 2> /dev/null
 }
 passes() { scripts/check-entitlements.sh "$1" > /dev/null 2>&1; }
+# claim_cloudkit <app> [no-aps]: re-signs the stand-in app claiming what build.sh adds for CloudKit sync (#1670).
+claim_cloudkit() {
+  $PB -c "Add :com.apple.developer.icloud-container-identifiers array" \
+      -c "Add :com.apple.developer.icloud-container-identifiers:0 string iCloud.dk.kildahl.cra" \
+      -c "Add :com.apple.developer.icloud-services array" -c "Add :com.apple.developer.icloud-services:0 string CloudDocuments" \
+      -c "Add :com.apple.developer.icloud-services:1 string CloudKit" "$T/app.entitlements"
+  [ -n "${2:-}" ] || $PB -c "Add :com.apple.developer.aps-environment string production" "$T/app.entitlements"
+  codesign --force --sign - --entitlements "$T/app.entitlements" "$1" 2> /dev/null
+}
 
 LATER="$(date -u -v+5y +%Y-%m-%dT%H:%M:%SZ)"
 SOON="$(date -u -v+10d +%Y-%m-%dT%H:%M:%SZ)"
@@ -83,4 +95,45 @@ app "$T/Cra.app" dk.kildahl.cra pkc
 cp "$T/soon.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
 passes "$T/Cra.app" && fail "a build whose profile expires in 10 days passed"
 
-echo "Entitlements: a release claims Touch ID and iCloud Keychain passkeys and sync as its profile grants, or stops"
+# CloudKit sync (#1670): checked only while a release turns it on (CRA_SYNC_CLOUDKIT=1), as the app reads it.
+ANY='<string>*</string>'
+LISTED='<array><string>CloudDocuments</string><string>CloudKit</string></array>'
+DOCUMENTS='<array><string>CloudDocuments</string></array>'
+profile "$T/ck.plist" "$LATER" pkc "$ANY" aps
+profile "$T/ck-listed.plist" "$LATER" pkc "$LISTED" aps
+profile "$T/ck-nopush.plist" "$LATER" pkc "$ANY"
+profile "$T/ck-documents.plist" "$LATER" pkc "$DOCUMENTS" aps
+for p in ck ck-listed; do
+  scripts/check-cloudkit-profile.sh "$T/$p.plist" || fail "a profile granting CloudKit ($p) and push was refused"
+done
+scripts/check-cloudkit-profile.sh "$T/new.plist" 2> /dev/null && fail "a profile without CloudKit passed the CloudKit check"
+scripts/check-cloudkit-profile.sh "$T/ck-documents.plist" 2> /dev/null && fail "a profile with iCloud Documents alone passed the CloudKit check"
+scripts/check-cloudkit-profile.sh "$T/ck-nopush.plist" 2> /dev/null && fail "a profile without aps-environment passed the CloudKit check"
+{ scripts/check-cloudkit-profile.sh "$T/ck-nopush.plist" 2>&1 || true; } | grep -q "aps-environment" || fail "the refusal doesn't say what's missing"
+
+app "$T/Cra.app" dk.kildahl.cra pkc
+cp "$T/new.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
+CRA_SYNC_CLOUDKIT=1 passes "$T/Cra.app" && fail "a release with CloudKit sync on and a profile without CloudKit passed"
+passes "$T/Cra.app" || fail "while CloudKit sync is off, a release doesn't need it"
+
+app "$T/Cra.app" dk.kildahl.cra pkc
+claim_cloudkit "$T/Cra.app"
+cp "$T/ck.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
+CRA_SYNC_CLOUDKIT=1 passes "$T/Cra.app" || { CRA_SYNC_CLOUDKIT=1 scripts/check-entitlements.sh "$T/Cra.app" || true; fail "a release that claims CloudKit and push as its profile grants stopped"; }
+CRA_SYNC_CLOUDKIT=1 scripts/check-entitlements.sh "$T/Cra.app" | grep -q "CloudKit and push" || fail "the check doesn't say it checked CloudKit"
+
+app "$T/Cra.app" dk.kildahl.cra pkc
+claim_cloudkit "$T/Cra.app" no-aps
+cp "$T/ck.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
+CRA_SYNC_CLOUDKIT=1 passes "$T/Cra.app" && fail "a release with CloudKit sync on that doesn't claim aps-environment passed"
+
+app "$T/Cra.app" dk.kildahl.cra pkc
+cp "$T/ck.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
+CRA_SYNC_CLOUDKIT=1 passes "$T/Cra.app" && fail "a release with CloudKit sync on that doesn't claim CloudKit passed"
+
+app "$T/Cra.app" dk.kildahl.cra pkc
+claim_cloudkit "$T/Cra.app"
+cp "$T/ck-nopush.plist" "$T/Cra.app/Contents/embedded.provisionprofile"
+CRA_SYNC_CLOUDKIT=1 passes "$T/Cra.app" && fail "a release with CloudKit sync on and a profile without push passed"
+
+echo "Entitlements: a release claims Touch ID and iCloud Keychain passkeys and sync (CloudKit and push when on) as its profile grants, or stops"

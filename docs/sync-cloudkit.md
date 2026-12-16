@@ -199,7 +199,17 @@ content.
    Cras are gone (and the copy once the iPhone reads the zone).
 4. The iPhone reads the zone (the same rules are in CraCore), then the Documents copy can go.
 5. Deploy the schema to Production (below) before the first release that turns it on, and drop `CRA_SYNC_CLOUDKIT`
-   for the entitlement check alone.
+   for the entitlement check alone. Drop it in `scripts/build.sh` and `scripts/check-entitlements.sh` too, where it gates
+   the release check below, so every release is checked from then on.
+
+**The release check.** A release with CloudKit sync on (`CRA_RELEASE=1` and `CRA_SYNC_CLOUDKIT=1`, the condition the
+app reads) stops rather than ship an app that quietly stays on the Documents container: `scripts/build.sh` refuses a
+profile that doesn't grant CloudKit (`icloud-services` `*` or listing `CloudKit`) and `aps-environment`
+(`scripts/check-cloudkit-profile.sh`), or no profile at all, and after signing reads `codesign -d --entitlements :-` for
+both; `scripts/check-entitlements.sh`, which `scripts/release.sh` runs on the signed app, checks the embedded profile and
+that the app claims CloudKit, `iCloud.dk.kildahl.cra` in `icloud-container-identifiers` and `aps-environment`
+(`CloudSync.signedForCloudKit`'s test). `scripts/test-entitlements.sh` covers both on stand-in apps and profiles.
+Releases without `CRA_SYNC_CLOUDKIT` are checked as before.
 
 ## Apple portal (Victor)
 
@@ -211,7 +221,8 @@ On developer.apple.com, as the Account Holder:
 2. **Profiles → the Developer ID profile for `dk.kildahl.cra` → Edit → Save**, download it, and
    check it carries both: `security cms -D -i Cra.provisionprofile | grep -A2 -E
    'icloud-services|aps-environment'` (`icloud-services` `*` or a list with `CloudKit`;
-   `aps-environment` `production`).
+   `aps-environment` `production`). `security cms -D -i Cra.provisionprofile -o /tmp/p.plist &&
+   scripts/check-cloudkit-profile.sh /tmp/p.plist` says the same, as a release with CloudKit on will.
 3. **Replace the `MACOS_PROVISIONING_PROFILE` secret** (`base64 -i Cra.provisionprofile | pbcopy`).
 4. **CloudKit Console** (icloud.developer.apple.com) → `iCloud.dk.kildahl.cra` → Development:
    add the record types `BundleFile` and `Manifest`, each with `path` and `hash` as **Encrypted String** fields (the
