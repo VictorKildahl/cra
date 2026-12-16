@@ -44,7 +44,7 @@ struct ElsewhereStandIn: View {
 
     var body: some View {
         PageStandInCard(symbol: "macwindow.on.rectangle", title: "Open in another window",
-                        message: "A page shows in one window at a time. Click here to move it to this window.") {
+                        message: "A page shows in one window at a time. Click here to see it in this window.") {
             DialogButton(title: "Show Here", key: "", enabled: true, style: .accent, action: showHere)
         }
     }
