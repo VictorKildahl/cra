@@ -2,10 +2,12 @@
 //   key previous-space <pid>   ⌃← (Mission Control's "Move left a space"), as a three-finger swipe to the right does:
 //                        from <pid>'s full-screen window's Space to the desktop beside it (#1275); prints "space changed"
 //                        once that window is off screen, or "no space change" and exits 3
+//   key next-window <pid>      ⌘` (macOS's "Move focus to next window"), with <pid> in front: AppKit moves the keyboard to
+//                        <pid>'s next window in its cycle (#1051); prints "pressed", or what is in front and exits 3
 //   key previous-app <pid>     ⌘⇥, as a hand switches back to the app it was in: brings <pid> forward if it was the app
 //                        before the one in front (#1280); prints "front" once <pid> is the frontmost app, or what is in
 //                        front instead and exits 3
-// Built by scripts/scenario.sh's `space` and `app` lines.
+// Built by scripts/scenario.sh's `space`, `app` and `window` lines.
 #import <AppKit/AppKit.h>
 
 /// Whether <pid> has a window on screen that covers most of a display: its full-screen window (its Picture in Picture
@@ -43,11 +45,27 @@ static BOOL InFront(pid_t pid) {
 
 int main(int argc, const char* argv[]) {
   @autoreleasepool {
-    if (argc < 3 || (strcmp(argv[1], "previous-space") != 0 && strcmp(argv[1], "previous-app") != 0)) {
-      fprintf(stderr, "usage: key previous-space|previous-app <pid>\n");
+    if (argc < 3 || (strcmp(argv[1], "previous-space") != 0 && strcmp(argv[1], "previous-app") != 0
+                     && strcmp(argv[1], "next-window") != 0)) {
+      fprintf(stderr, "usage: key previous-space|previous-app|next-window <pid>\n");
       return 2;
     }
     pid_t pid = atoi(argv[2]);
+    if (strcmp(argv[1], "next-window") == 0) {
+      if (!InFront(pid)) {
+        NSRunningApplication* front = NSWorkspace.sharedWorkspace.frontmostApplication;
+        printf("not front: %s (pid %d) is\n", front.localizedName.UTF8String ?: "nothing", front.processIdentifier);
+        return 3;
+      }
+      // Command held around the key above tab (50 on every layout: the shortcut is stored by key code), as a keyboard sends them.
+      CGKeyCode keys[4] = {55, 50, 50, 55};
+      bool downs[4] = {true, true, false, false};
+      CGEventFlags flags[4] = {kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, kCGEventFlagMaskCommand, 0};
+      Press(4, keys, downs, flags);
+      [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+      printf("pressed\n");
+      return 0;
+    }
     if (strcmp(argv[1], "previous-app") == 0) {
       // Command held around the tab, as a keyboard sends them (55: left command, 48: tab).
       CGKeyCode keys[4] = {55, 48, 48, 55};

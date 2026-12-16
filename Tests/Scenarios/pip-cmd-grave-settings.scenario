@@ -1,0 +1,41 @@
+# promise: #1051
+# With a video in Picture in Picture, ⌘` goes between the browser window and Settings as it does without one. Cra keeps
+# Chromium's Picture in Picture window from ever being key (#262), yet it stayed in AppKit's window cycle: ⌘` from the
+# browser window picked it, it refused the keyboard, and the browser window kept it, so Settings never came forward.
+# A real ⌘` through the window server, so it needs the screen.
+requires screen
+env CRA_TEST_BACKGROUND=0
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://debug?windowSize=1000x700
+cra://open?url=file://${FIXTURES}/Pages/video.html
+expect-log loaded file:
+wait 2
+cra://debug?cdp=Runtime.evaluate&params={"expression":"(v=>(v.muted=false,v.volume=1,'unmuted'))(document.getElementById('v'))","userGesture":true}
+expect-log Cra cdp Runtime.evaluate .*"value":"unmuted"
+# The unmute's own activation runs out after five seconds.
+wait 6
+
+# Leaving the video's tab puts the video in Picture in Picture; the browser window keeps the keyboard.
+cra://open?url=${PAGE}?n=away
+expect-log enters Picture in Picture
+wait 1
+cra://debug?pip=away
+expect-log Cra pip away: windows=1 key=0 .* cycle=0
+cra://debug?activate=1
+wait 1
+cra://action/settings
+wait 2
+cra://debug?keyWindow=settings
+expect-log key window settings: settings active=1
+
+# ⌘` to the browser window, and ⌘` back to Settings, past the Picture in Picture window.
+window next
+cra://debug?keyWindow=browser
+expect-log key window browser: main active=1
+window next
+cra://debug?keyWindow=back
+expect-log key window back: settings active=1
+cra://debug?pip=end
+expect-log Cra pip end: windows=1 key=0

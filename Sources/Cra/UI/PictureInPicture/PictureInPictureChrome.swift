@@ -250,6 +250,7 @@ final class PictureInPictureChrome {
         if window.responds(to: NSSelectorFromString("setPreventKeyWindow:")) {
             window.setValue(false, forKey: "preventKeyWindow")
         }
+        window.collectionBehavior.remove(.ignoresCycle)
     }
 
     /// Only the overlay takes the pointer, and Chromium's window is never key: a key PiP window
@@ -264,6 +265,9 @@ final class PictureInPictureChrome {
         if window.responds(to: NSSelectorFromString("setPreventKeyWindow:")) {
             window.setValue(true, forKey: "preventKeyWindow")
         }
+        // A window that never takes the keyboard has no place in ⌘`'s cycle: on macOS 27 ⌘` from the browser window
+        // picked it, it refused the keys and Settings never came forward (#1051).
+        if !window.collectionBehavior.contains(.ignoresCycle) { window.collectionBehavior.insert(.ignoresCycle) }
         // Chromium's view tracks the pointer over a floating window whatever is in front of it
         // (an always-active tracking area, crbug.com/1214013), and `ignoresMouseEvents` doesn't
         // take the area away. Its mouse-entered and -moved events fade Chrome's own controls in,
@@ -371,7 +375,7 @@ final class PictureInPictureChrome {
         let shown = overlays.values.compactMap { o in o.parent.map { (o, $0) } }
         guard !shown.isEmpty else { return "windows=0" }
         return "windows=\(shown.count) " + shown.map { o, w in
-            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0)"
+            "key=\(w.isKeyWindow ? 1 : 0) appKey=\(NSApp.keyWindow === w ? 1 : 0) mouse=\(w.ignoresMouseEvents ? 0 : 1) preventKey=\(Self.preventsKey(w) ? 1 : 0) chrome=\(Self.chromeButtonsShown(in: w)) hover=\(Self.hoverTracking(w).count) heard=\(Self.chromiumHearsPointer(w)) width=\(Int(w.frame.width)) share=\(Self.share(of: w)) \(o.controls.readout) frame=\(Int(w.frame.minX)),\(Int(w.frame.minY)),\(Int(w.frame.width)),\(Int(w.frame.height)) onScreen=\(PictureInPictureLayout.landing(afterDropping: w.frame, displays: NSScreen.screens.map(Self.display)) == nil ? 1 : 0) overlay=\(o.isVisible ? 1 : 0) videoCrop=\((w.contentView?.layer?.sublayerTransform.m11 ?? 1) > 1 ? 1 : 0) cycle=\(w.collectionBehavior.contains(.ignoresCycle) ? 0 : 1)"
         }.joined(separator: " | ")
     }
 
