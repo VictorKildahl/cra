@@ -3772,6 +3772,8 @@
 #1785  Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::aKeywordWithoutSearchTermsOpensItsAddress  8602668fd739
 #1785  Packages/CraCore/Tests/CraCoreTests/SiteSearchTests.swift::aKeywordWithoutSearchTermsTakesNoTab  0842a8943d35
 #1785  Tests/Scenarios/site-search-keyword-shortcut.scenario  44d917fd0ab8
+#1787  Tests/ExtensionPopupWindowTests.swift::popoverPageLiesBesideItsMaterial  60eaf32ed165
+#1787  Tests/Scenarios/extension-popup-popover-no-tab.scenario  685763e83a13
 #1788  Tests/Scenarios/settings-native-switches.scenario  8c985c0ae6bb
 #1788  Tests/SettingsSwitchesTests.swift::settingsSwitchesAreMacOSSwitches  6f81b2feb353
 #1789  Packages/CraCore/Tests/CraCoreTests/ReopenWindowTests.swift::withNoWindowHoldingTheKeyboardTheFrontOneComesForward  64aa81ea858d
