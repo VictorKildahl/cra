@@ -35,8 +35,12 @@ database, custom zone `CraSync`. A custom zone gives atomic saves and change tok
 
 | Record type | Record name | Fields |
 |---|---|---|
-| `BundleFile` | the bundle path, e.g. `sidebar.json`, `Easels/<id>.json`, `Easels/<id>/<picture>`; bytes CloudKit can't take in a name as `%XX`; past 255 bytes `hash/<sha256 of the path>` | `path` (string), `hash` (SHA-256 hex, as the manifest lists it), `payload` (asset) |
+| `BundleFile` | the bundle path, e.g. `sidebar.json`, `Easels/<id>.json`, `Easels/<id>/<picture>`; bytes CloudKit can't take in a name as `%XX`; past 255 bytes `hash/<sha256 of the path>` | `path` (encrypted string), `hash` (encrypted string: SHA-256 hex, as the manifest lists it), `payload` (asset) |
 | `Manifest` | `manifest` | the same, for `manifest.json` |
+
+`path` and `hash` are in the record's `encryptedValues`: encrypted with a key only the person's devices hold, as
+CloudKit encrypts an asset's bytes, so Apple's servers see neither a picture's name nor a hash. The record name is not
+encrypted (CloudKit can't): for an easel picture it still carries the easel's UUID and the picture's file name.
 
 Only paths `CloudSync.isBundlePath` accepts travel: the three files and the easels' files. Conflict
 copies (`sidebar 2.json`), iCloud placeholders and anything else in the folder stay on the Mac, and a
@@ -200,8 +204,9 @@ On developer.apple.com, as the Account Holder:
    `aps-environment` `production`).
 3. **Replace the `MACOS_PROVISIONING_PROFILE` secret** (`base64 -i Cra.provisionprofile | pbcopy`).
 4. **CloudKit Console** (icloud.developer.apple.com) → `iCloud.dk.kildahl.cra` → Development:
-   add the record types `BundleFile` and `Manifest`, each with `path` and `hash` (String) and
-   `payload` (Asset), or let a development-signed build save once and they appear. No index is
+   add the record types `BundleFile` and `Manifest`, each with `path` and `hash` as **Encrypted String** fields (the
+   Console's "Encrypted" type; a plain String field of the same name won't take an encrypted value) and `payload`
+   (Asset), or let a development-signed build save once and they appear. No index is
    needed: the zone is read by change token. Then **Deploy Schema Changes** to Production. Developer
    ID builds use Production (`icloud-container-environment`), which saves only deployed types.
 5. For the iPhone later: the same Push Notifications capability on the iOS App ID's profile, and

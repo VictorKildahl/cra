@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 
 /// Settings ▸ Sync through CloudKit (#1670): two Macs' mirror folders kept in step through one zone, the in-memory
@@ -22,6 +23,7 @@ enum CloudSyncMirrorTests {
         try await aFirstUploadOfMoreThan400RecordsGoesInChunks()
         try await aFinalSaveOverTheLimitSendsNothing()
         try await recordsLeftByAFailedRoundAreDeletedByTheNextUpload()
+        try aRecordsPathAndHashAreEncrypted()
         print("CloudKit sync mirror: \(checks) checks passed")
     }
 
@@ -317,5 +319,25 @@ enum CloudSyncMirrorTests {
         check(Set(server.paths.values) == Set(after.keys).union([SettingsSync.manifestName]),
               "and the zone holds only what its manifest lists: no record of the failed round is left")
         check(try await b.mirror.sync() == .downloaded && b.text("Easels/\(other).json") == #"{"easel":2}"#, "the other Mac gets it")
+    }
+
+    // promise: #1670
+    /// A record's path (an easel picture's name) and hash were plain fields, which Apple's servers can read; only the
+    /// asset's bytes were encrypted. Both go in `encryptedValues` now, and the transport reads them back from there.
+    private static func aRecordsPathAndHashAreEncrypted() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("cra-cloud-asset-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("PNG".utf8).write(to: file)
+        let path = "Easels/\(easelID.uuidString)/Holiday.png"
+        let id = CKRecord.ID(recordName: CloudSync.recordName(path: path, hash: CloudSyncMirror.hash),
+                             zoneID: CKRecordZone.ID(zoneName: CloudSync.zoneName, ownerName: CKCurrentUserDefaultName))
+        let record = CKRecord(recordType: CloudSync.fileRecordType, recordID: id)
+        CloudKitSyncTransport.fill(record, path: path, hash: CloudSyncMirror.hash(Data("PNG".utf8)), payload: file)
+        check(record[CloudSync.pathField] == nil && record[CloudSync.hashField] == nil, "no plain path or hash field")
+        check(record.encryptedValues[CloudSync.pathField] as? String == path, "the path is an encrypted field")
+        check(record.encryptedValues[CloudSync.hashField] as? String == CloudSyncMirror.hash(Data("PNG".utf8)), "and the hash")
+        check(record[CloudSync.payloadField] is CKAsset, "the bytes stay an asset, which CloudKit encrypts")
+        let read = CloudKitSyncTransport.payload(record)
+        check(read?.record.path == path && read?.record.kind == .file && read?.data == Data("PNG".utf8), "and it reads back")
     }
 }

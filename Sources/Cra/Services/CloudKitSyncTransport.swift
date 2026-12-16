@@ -99,9 +99,7 @@ final class CloudKitSyncTransport: CloudSyncTransport {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("cra-sync-\(UUID().uuidString)")
             try p.data.write(to: file)
             files.append(file)
-            record[CloudSync.pathField] = p.record.path as NSString
-            record[CloudSync.hashField] = p.record.hash as NSString
-            record[CloudSync.payloadField] = CKAsset(fileURL: file)
+            Self.fill(record, path: p.record.path, hash: p.record.hash, payload: file)
             saving.append(record)
         }
         let deleting = delete.map { CKRecord.ID(recordName: $0, zoneID: zoneID) }
@@ -137,8 +135,17 @@ final class CloudKitSyncTransport: CloudSyncTransport {
         try await mapped { _ = try await self.database.modifyRecordZones(saving: [CKRecordZone(zoneID: self.zoneID)], deleting: []) }
     }
 
-    private static func payload(_ record: CKRecord) -> CloudSyncPayload? {
-        guard let path = record[CloudSync.pathField] as? String, let hash = record[CloudSync.hashField] as? String,
+    /// A record's fields. The path (names of easels' pictures) and the hash go in `encryptedValues`, encrypted with a key
+    /// only the person's devices hold, as CloudKit already does with an asset's bytes: Apple's servers see neither.
+    static func fill(_ record: CKRecord, path: String, hash: String, payload file: URL) {
+        record.encryptedValues[CloudSync.pathField] = path as NSString
+        record.encryptedValues[CloudSync.hashField] = hash as NSString
+        record[CloudSync.payloadField] = CKAsset(fileURL: file)
+    }
+
+    static func payload(_ record: CKRecord) -> CloudSyncPayload? {
+        guard let path = record.encryptedValues[CloudSync.pathField] as? String,
+              let hash = record.encryptedValues[CloudSync.hashField] as? String,
               let url = (record[CloudSync.payloadField] as? CKAsset)?.fileURL, let data = try? Data(contentsOf: url) else { return nil }
         let kind: CloudSyncRecord.Kind = record.recordType == CloudSync.manifestRecordType ? .manifest : .file
         return CloudSyncPayload(record: CloudSyncRecord(name: record.recordID.recordName, kind: kind, path: path, hash: hash), data: data)
