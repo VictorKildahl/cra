@@ -1620,9 +1620,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Creates a little window without showing it (`url` nil = popup host).
-    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil) -> LittleWindowController {
+    func makeLittleWindow(url: String?, opener: CraBrowser? = nil, space: UUID? = nil, fromTab: UUID? = nil) -> LittleWindowController {
         leaveMenuBarForWindow()
-        let w = LittleWindowController(app: self, url: url, opener: opener, space: space)
+        let w = LittleWindowController(app: self, url: url, opener: opener, fromTab: fromTab, space: space)
         littleWindows.append(w)
         return w
     }
@@ -1633,9 +1633,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return w
     }
 
+    /// `fromTab`: the tab a link came from, whose profile and container the window takes (a container's ⌥⌘-click, #1751).
     @discardableResult
     func openLittleWindow(url: String, activate: Bool = true, opener: CraBrowser? = nil, space: UUID? = nil,
-                          fromOtherApp: Bool = false) -> LittleWindowController {
+                          fromOtherApp: Bool = false, fromTab: UUID? = nil) -> LittleWindowController {
         // The browser windows stay where they were (#607): for a link, where they were before Cra came forward for it.
         // They go back at once, before the Little Window is made, and again as it comes up.
         var behind = BrowserWindowsBehind.none
@@ -1644,7 +1645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             behind = BrowserWindowsBehind(mainWindows.compactMap(\.window), stack: before ?? StackedWindow.onScreen())
             behind.putBack(clickedIfKey: false)
         }
-        let w = makeLittleWindow(url: url, opener: opener, space: space)
+        let w = makeLittleWindow(url: url, opener: opener, space: space, fromTab: fromTab)
         // Opened over another app (a link from it, the shortcut pressed in it): it goes back there (#430).
         if activate {
             w.focusReturn = LittleWindowReturn(app: frontmostApps.returnApp(at: store.clock.now))

@@ -315,7 +315,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
 
     /// `url` nil makes a popup host: the browser adopts the next window.open
     /// CEF hands it (see `CraBrowserDelegate.browser:popupHostForURL:`).
-    /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from.
+    /// `opener` is the page a link or popup came from; `fromTab` the tab a Peek came from, or a container's tab whose
+    /// ⌥⌘-clicked link the window opens (#1751): it takes that tab's profile and container.
     /// `space` is the space a cra://open asked for (#168).
     init(app: AppDelegate, url: String?, peekOver parent: MainWindowController? = nil, opener: CraBrowser? = nil, fromTab: UUID? = nil,
          space: UUID? = nil, adopting adoptedBrowser: CraBrowser? = nil, handoff: AgentHandoffSession? = nil) {

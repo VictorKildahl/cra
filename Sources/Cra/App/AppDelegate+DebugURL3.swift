@@ -645,6 +645,15 @@ extension AppDelegate {
             CraLog.note("tab devtools \(label) chrome subroles: \(subroles.isEmpty ? "-" : subroles.joined(separator: ","))")
             return true
         }
+        // littleContainer=<label> (#1751): "little container <label>: <container or none> folder=<the Chromium folder its
+        // page loads in>" for the newest Little Window, as rowContainer reads a tab's.
+        if let label = dict["littleContainer"] {
+            guard let w = littleWindows.last else { CraLog.note("little container \(label): no window"); return true }
+            let folder = w.browser.map { $0.profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default" } ?? "unloaded"
+            let named = store.tabContainers.first { $0.directoryName == folder }.map { "container " + $0.name } ?? folder
+            CraLog.note("little container \(label): \(store.container(w.state.containerID)?.name ?? "none") folder=\(named)")
+            return true
+        }
         if let label = dict["littleShown"] {
             var space = "-", profile = "-", shown = ""
             if let w = littleWindows.last {

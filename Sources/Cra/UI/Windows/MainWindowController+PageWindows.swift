@@ -789,7 +789,7 @@ extension MainWindowController {
     }
 
     /// `cra://debug?rowContainer=<label>&row=<address part>` (#1535): "row container <label>: <container or none>
-    /// bar=<colour or none> folder=<the Chromium folder its page loads in>". With `move=<container name or none>` the tab
+    /// bar=<colour, none, or split for a pane of a split> folder=<the Chromium folder its page loads in>". With `move=<container name or none>` the tab
     /// goes there first, as Move to Container ▸ does.
     func rowContainerReadout(_ label: String, row part: String, move: String?) -> String {
         func matches(_ id: UUID) -> Bool { (browsers.runtime(for: id)?.browser.currentURL ?? store.item(id)?.tab?.url ?? "").contains(part) }
@@ -800,12 +800,17 @@ extension MainWindowController {
         }
         window?.contentView?.layoutSubtreeIfNeeded()
         let rows = (window?.contentView.map { Self.views(TabRowView.self, in: $0) } ?? []).filter { !$0.isHiddenOrHasHiddenAncestor }
-        guard let row = rows.first(where: { r in r.model.map { matches($0.id) } ?? false }), let id = row.model?.id else {
+        // A pane of a split sits in its split's row, which draws no bar: "bar=split" (#1752).
+        let row = rows.first(where: { r in r.model.map { matches($0.id) } ?? false })
+        let pane = row == nil ? (window?.contentView.map { Self.views(SplitRowView.self, in: $0) } ?? [])
+            .filter { !$0.isHiddenOrHasHiddenAncestor }.lazy.compactMap { $0.model?.cells.map(\.id).first(where: matches) }.first : nil
+        guard let id = row?.model?.id ?? pane else {
             return "row container \(label): no row at \(part)"
         }
         let folder = browsers.runtime(for: id).map { $0.browser.profilePath.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Default" } ?? "unloaded"
         let folderName = folder.hasPrefix("Container ") ? store.tabContainers.first { $0.directoryName == folder }.map { "container " + $0.name } ?? folder : folder
-        return "row container \(label): \(store.container(ofItem: id)?.name ?? "none") bar=\(row.shownContainerColor ?? "none") folder=\(folderName)"
+        let bar = row.map { $0.shownContainerColor ?? "none" } ?? "split"
+        return "row container \(label): \(store.container(ofItem: id)?.name ?? "none") bar=\(bar) folder=\(folderName)"
     }
 
     func tabSharingReadout(_ label: String, hover: String?, press: Bool, done: @escaping (String) -> Void) {
@@ -1166,10 +1171,13 @@ extension MainWindowController {
 
     /// Arc's ⌥⌘-click (LittleWindowTrigger, decided by BrowserManager): the link opens in a Little Window and the
     /// tab stays put. After Chromium's call returns, as a split pane opens: the window makes a page of its own.
+    /// A container's tab passes itself, so the Little Window is in that container, as its ⌘-clicked links' tabs are (#1751);
+    /// any other tab's ⌥⌘-click opens one as before.
     func browserManagerOpensLittleWindow(url: String, fromTab tabID: UUID) -> Bool {
         guard !isIncognito else { return false }
         let space = focusedSpaceID
-        DispatchQueue.main.async { [weak self] in _ = self?.app.openLittleWindow(url: url, space: space) }
+        let fromTab = store.container(ofItem: tabID) != nil ? tabID : nil
+        DispatchQueue.main.async { [weak self] in _ = self?.app.openLittleWindow(url: url, space: space, fromTab: fromTab) }
         return true
     }
 

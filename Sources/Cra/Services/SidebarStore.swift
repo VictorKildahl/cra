@@ -1889,14 +1889,14 @@ extension SidebarStore {
     /// window as it is: the split shows when the user next picks it.
     @discardableResult
     func addEmptyPane(nextTo tabID: UUID, placement: NewPanePlacement = .afterAnchor, url: String = "", title: String = "",
-                      window: UUID? = nil, select: Bool = true) -> SidebarItem? {
+                      window: UUID? = nil, select: Bool = true, container: UUID? = nil) -> SidebarItem? {
         guard let anchor = items[tabID], anchor.isTab else { return nil }
         let split: SidebarItem
         if let s = splitContaining(tabID) { split = s } else if let s = createSplit(with: [tabID]) { split = s } else { return nil }
         guard let anchorPane = paneID(for: tabID, in: items[split.id] ?? split),
               let idx = items[split.id]?.children.firstIndex(of: anchorPane) else { return nil }
         var tab = SidebarItem.tab(url, title: title, parent: split.id)
-        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; return t }())
+        tab.data = .tab({ var t = TabData(url: url, title: title); t.activeTabBeforeCreationID = tabID; t.containerID = container; return t }())
         items[tab.id] = tab
         var sp = items[split.id]!
         sp.children.insert(tab.id, at: placement.index(anchor: idx, count: sp.children.count))
@@ -1910,11 +1910,15 @@ extension SidebarStore {
     /// Arc (`NewPanePlacement.openLink`, #1112); an agent's tab beside a tab passes `.afterAnchor`.
     /// Nil when the split already has its most panes, Arc's four or Cra's eight (`splitPaneLimit`; the
     /// window says "Cannot Add New Pane").
+    /// The pane is in the clicked tab's container, as a ⌘-clicked link's tab is (#1751, #1752): with none, an ⌥-click's
+    /// page loaded in the space's profile, and a middle click's, which keeps its opener's folder, sat on a row showing none.
+    /// An agent's page beside a tab (MCP tab_open's splitWith, `byPage` false) is no link of the tab's: it has none.
     @discardableResult
     func openLinkInSplit(_ url: String, from tabID: UUID, window: UUID? = nil, select: Bool = true,
-                         placement: NewPanePlacement = .openLink) -> SidebarItem? {
+                         placement: NewPanePlacement = .openLink, byPage: Bool = true) -> SidebarItem? {
         guard items[tabID]?.isTab == true, paneTabIDs(for: tabID).count < splitPaneLimit else { return nil }
-        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select)
+        let container = byPage ? TabContainerRule.inherited(from: items[tabID]?.tab?.containerID, in: tabContainers) : nil
+        return addEmptyPane(nextTo: tabID, placement: placement, url: url, window: window, select: select, container: container)
     }
 
     /// Add an existing tab as a pane of a split (Arc: onDropSidebarItem). A

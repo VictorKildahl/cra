@@ -203,6 +203,7 @@ enum StoreTests {
             { duplicateFavoritesAndSplits() },
             { tabContainersFollowTheirTabs() },
             { tabContainersShareTheirLoginsAcrossSpaces() },
+            { aSplitPaneALinkOpensStaysInItsContainer() },
             { optionDragCopiesTab() },
             { windowsShareTheSidebar() },
             { clearTodayArchivesInOnePass() },
@@ -6807,6 +6808,39 @@ enum StoreTests {
         let emptied = (try? JSONEncoder().encode(store.document)).flatMap { try? JSONDecoder().decode(SidebarDocument.self, from: $0) }
         expect(emptied?.tabContainers == [] && TabContainerRule.shown(saved: emptied?.tabContainers).isEmpty,
                "with every container removed the list stays empty after a relaunch; the starters don't come back")
+    }
+
+    // promise: #1751 #1752
+    /// A link a container's tab opens in Split View (an ⌥-click, Open Link in Split View, a middle click in a split) is a
+    /// pane in the same container, as a ⌘-click's tab is. The pane had none: an ⌥-click's page loaded in the space's
+    /// profile, signed in to another account (#1751), and a middle click's page, which keeps its opener's folder, sat on
+    /// a row that showed no container (#1752). Toni Biočić's tests on Cra 1.0 (Discussion #1749).
+    @MainActor
+    private static func aSplitPaneALinkOpensStaysInItsContainer() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let sid = store.createSpace(title: "Split", emoji: "🪟").id
+        let mail = store.createTab(url: "https://mail.example.com/", title: "Mail", in: sid)
+        guard let work = store.containersForMenu.first(where: { $0.name == "Work" }) else { return expect(false, "Work is offered") }
+        store.moveTabs([mail.id], to: work, offered: store.containersForMenu)
+        guard let pane = store.openLinkInSplit("https://mail.example.com/inbox", from: mail.id) else {
+            return expect(false, "the link opens in a pane beside the tab")
+        }
+        expect(store.container(ofItem: pane.id)?.id == work.id
+               && store.profilePath(item: pane.id) == store.profilePath(item: mail.id),
+               "the pane is in the tab's container and loads in its folder")
+        guard let next = store.openLinkInSplit("https://mail.example.com/sent", from: pane.id) else {
+            return expect(false, "a link in that pane opens another pane")
+        }
+        expect(store.container(ofItem: next.id)?.id == work.id, "and a pane that pane opens stays in it too")
+        let plain = store.createTab(url: "https://example.com/", in: sid)
+        let plainPane = store.openLinkInSplit("https://example.com/next", from: plain.id)
+        expect(plainPane.flatMap { store.container(ofItem: $0.id) } == nil, "a tab in no container opens a pane in none")
+        let agentBesidePlain = store.openLinkInSplit("https://example.com/agent", from: plain.id, byPage: false)
+        let agentBesideMail = store.openLinkInSplit("https://example.com/agent2", from: mail.id, byPage: false)
+        expect(agentBesidePlain != nil && agentBesideMail.flatMap { store.container(ofItem: $0.id) } == nil,
+               "an agent's page beside a tab (MCP tab_open's splitWith) is no link of the tab's: it has none")
+        let empty = store.addEmptyPane(nextTo: mail.id)
+        expect(empty.flatMap { store.container(ofItem: $0.id) } == nil, "an empty pane the person adds (⌘T in a split) has none")
     }
 
     // promise: #1535
