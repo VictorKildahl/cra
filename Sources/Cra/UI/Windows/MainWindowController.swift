@@ -615,6 +615,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The find bar went away because that tab was switched away from, and comes back with it.
     var findParked = false
+    /// ChildWindowRaise (#1774): the panels wait to go back on top until the window is on the Space in front again.
+    var overlayRaiseWaits = false
 
     /// ⌘F waiting for the page's selection (FindCommand.selectionWait); a newer ⌘F replaces it.
     var findSelectionWait: ScheduledWork?

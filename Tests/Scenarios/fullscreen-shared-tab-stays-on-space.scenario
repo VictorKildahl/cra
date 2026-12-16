@@ -1,0 +1,55 @@
+# promise: #1774
+# A tab selected in two full-screen windows, each on a macOS Space of its own: the window in use switching to another
+# tab gives the page back to the other window in the background (#1499), and that window stays on its own Space. macOS
+# switched to the other window's Space each time it got the page back, and on several displays a display left on a
+# desktop came back to Cra. The readout says which windows are on the Space in front.
+# It takes over Spaces, so it runs only with CRA_SCENARIO_SCREEN=1.
+requires screen
+budget rss=1200 stalls50=40   # two windows go into full screen
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false, "autoArchiveEnabled": false}
+seed sidebar.json {"version": 1, "spaceOrder": ["A0000000-0000-0000-0000-000000000001"], "spaces": [{"id": "A0000000-0000-0000-0000-000000000001", "title": "Home", "emoji": "\ud83c\udfe0", "theme": {"colors": ["#8389FF", "#8389FF"], "intensity": 0.5, "noise": 0, "appearance": "light", "accent": "#8389FF", "solid": true, "key": ["#8389FF"]}, "favoritesContainerID": "C0000000-0000-0000-0000-000000000011", "pinnedContainerID": "C0000000-0000-0000-0000-000000000012", "todayContainerID": "C0000000-0000-0000-0000-000000000013", "createdAt": "2026-11-30T18:00:00Z"}], "items": [{"id": "C0000000-0000-0000-0000-000000000011", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"favorites": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000012", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"pinned": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "C0000000-0000-0000-0000-000000000013", "children": ["B0000000-0000-0000-0000-000000000101", "B0000000-0000-0000-0000-000000000102", "B0000000-0000-0000-0000-000000000103"], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"container": {"_0": {"today": {"spaceID": "A0000000-0000-0000-0000-000000000001"}}}}}, {"id": "B0000000-0000-0000-0000-000000000101", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=one", "savedURL": "http://127.0.0.1/page.html?n=one", "savedTitle": "One"}}}}, {"id": "B0000000-0000-0000-0000-000000000102", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=two", "savedURL": "http://127.0.0.1/page.html?n=two", "savedTitle": "Two"}}}}, {"id": "B0000000-0000-0000-0000-000000000103", "parentID": "C0000000-0000-0000-0000-000000000013", "children": [], "isUnread": false, "createdAt": "2026-11-30T18:00:00Z", "data": {"tab": {"_0": {"url": "http://127.0.0.1/page.html?n=three", "savedURL": "http://127.0.0.1/page.html?n=three", "savedTitle": "Three"}}}}]}
+pace 0.5
+wait 2
+cra://debug?selectTab=n=one
+wait 2
+cra://debug?fullscreen=1
+wait 3
+
+# New Window from a window in full screen goes full screen on a Space of its own, in front.
+cra://action/newWindow
+wait 4
+cra://dismiss
+cra://debug?windowState=start
+expect-log window state start: main0 fullscreen=1 visible=1 onSpace=0 
+expect-log window state start: main1 fullscreen=1 visible=1 onSpace=1 
+
+# The second window takes the first window's tab, then switches to another tab: the first gets its page back.
+cra://debug?selectTab=n=one&window=1
+wait 2
+cra://debug?pagesElsewhere=taken
+expect-log pages elsewhere taken: w0 live=- blurred=n=one \| w1 live=n=one blurred=-$
+cra://debug?selectTab=n=two&window=1
+wait 3
+cra://debug?pagesElsewhere=switched
+expect-log pages elsewhere switched: w0 live=n=one blurred=- \| w1 live=n=two blurred=-$
+# The second window's Space stays in front.
+cra://debug?windowState=switched
+expect-log window state switched: main0 fullscreen=1 visible=1 onSpace=0 
+expect-log window state switched: main1 fullscreen=1 visible=1 onSpace=1 
+
+# Back and forth, as in the report.
+cra://debug?selectTab=n=one&window=1
+wait 2
+cra://debug?selectTab=n=two&window=1
+wait 3
+cra://debug?windowState=again
+expect-log window state again: main0 fullscreen=1 visible=1 onSpace=0 
+expect-log window state again: main1 fullscreen=1 visible=1 onSpace=1 
+
+# Going to the first window takes its Space, and its panels (status bubble, find bar) go back on top there.
+cra://debug?activate=1&window=0
+wait 3
+expect-log window back on the Space in front: its panels go back on top
+cra://debug?windowState=back
+expect-log window state back: main0 fullscreen=1 visible=1 onSpace=1 
+reject-log fault:

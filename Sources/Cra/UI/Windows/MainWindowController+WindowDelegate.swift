@@ -97,6 +97,7 @@ extension MainWindowController {
         updateFullscreenLayout(.becameKey)
         if let host = browsers.visibleRuntime?.hostWindow { ChromiumPageFocus.focus(host) }
         refreshMaterialActive()
+        raiseOverlayPanelsIfBack()
         // Cra came forward for a press on Picture in Picture's window only (#741): this window is still behind the app in
         // use, and an automatic Picture in Picture's video stays out.
         if !PictureInPictureChrome.shared.isInFrontForWindow { browsers.windowVisibilityChanged(covered: false) }
@@ -345,6 +346,15 @@ extension MainWindowController {
         leaveIfCovered()
         startCoverageRecheck()
         comeHomeIfBackInSight()
+        raiseOverlayPanelsIfBack()
+    }
+
+    /// ChildWindowRaise (#1774): the panels that waited while the window was on another Space go back on top once it is
+    /// in sight again (seen, or made key), each in its place.
+    func raiseOverlayPanelsIfBack() {
+        guard overlayRaiseWaits, let window, window.isOnActiveSpace else { return }
+        CraLog.note("window back on the Space in front: its panels go back on top")
+        raiseOverlayPanels()
     }
 
     /// AeroSpace put a window it had parked off the displays back in its tile (WindowCoverage.Leaving): the video comes
