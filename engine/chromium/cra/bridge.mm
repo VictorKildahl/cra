@@ -1911,6 +1911,14 @@ class StrayWindows : public BrowserCollectionObserver, public TabStripModelObser
       [g_host_windows removeObject:window];
       window.excludedFromWindowsMenu = NO;
       window.sharingType = NSWindowSharingReadOnly;
+      // Through the widget, not the window: a worker's DevTools (chrome://extensions ▸ Inspect views ▸ service worker)
+      // can't dock, so Chrome showed it while it was still made (DevToolsWindow::ScheduleShow), before this, at the
+      // alpha 0 MakeHostWindow gave it. Showing before its first frame, Chrome kept that 0 to put back when the frame
+      // came (kAlphaInsteadOfCATransaction), over the 1 set on the window here: the window took the keys and was
+      // never seen (GitHub #1823). The widget's opacity is the one Chrome puts back.
+      if (views::Widget* widget = views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(window))) {
+        widget->SetOpacity(1.f);
+      }
       window.alphaValue = 1;
       window.ignoresMouseEvents = NO;
       return;
