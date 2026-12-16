@@ -1888,13 +1888,16 @@ extension SettingsSyncService {
             cloudOutcome = "failed: \(error)"
             CraLog.note("sync: CloudKit round failed: \(error)")
         }
-        await cloud.afterRound(copyTo: cloudRoute.copiesToDocuments ? iCloudContainer.map(Self.bundleFolder(inContainer:)) : nil)
+        // Option A: the Documents container is kept in step both ways while iCloud Drive is on, so an older Cra on
+        // another Mac still syncs. While turning on nothing is taken: the zone's bundle is asked about first.
+        let documents = cloudRoute.copiesToDocuments ? iCloudContainer.map(Self.bundleFolder(inContainer:)) : nil
+        let took = await cloud.afterRound(documents: documents, downloaded: downloaded || enablingCloud)
         cloudRunning = false
         guard location == .iCloud else { return }
         if enablingCloud {
             enablingCloud = false
             _ = enableMirror(cloud)
-        } else if downloaded || pollAfterCloud {
+        } else if downloaded || took || pollAfterCloud {
             pollAfterCloud = false
             poll()
         }

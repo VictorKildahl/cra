@@ -67,8 +67,9 @@ public struct CloudSyncRoute: Equatable, Sendable {
 
     /// Nil: "Sync with iCloud" can't run here (the switch's line says why).
     public var folder: Folder?
-    /// Copy each whole bundle from the mirror into the Documents container as well. The iPhone (SyncedSidebar) and an
-    /// older Cra on another Mac read only there, so a Mac on CloudKit keeps writing it while iCloud Drive lets it.
+    /// Keep the Documents container in step as well: each whole bundle from the mirror is copied there, and a bundle an
+    /// older Cra wrote there is taken into the mirror (CloudSync.documentsStep, option A). The iPhone (SyncedSidebar) and
+    /// an older Cra on another Mac read only there, so a Mac on CloudKit keeps it while iCloud Drive lets it.
     public var copiesToDocuments: Bool
 
     public init(folder: Folder?, copiesToDocuments: Bool) {
@@ -245,6 +246,54 @@ public enum CloudSync {
         if let local, local != remote { return .upload }
         return .idle
     }
+
+    /// What a round does with the iCloud Documents container while this Mac keeps a copy there (CloudSyncRoute
+    /// `copiesToDocuments`). Option A (Victor, 15 Dec 2026): an older Cra on another Mac syncs only through that container,
+    /// so a Mac on CloudKit reads it as well as writing it, until older Cras are gone.
+    public enum DocumentsStep: Equatable, Sendable {
+        /// Bring the container's bundle into the mirror: the service merges it as it merges a zone download, and what it
+        /// writes goes up to the zone and back into the container.
+        case take
+        /// Copy the mirror's whole bundle into the container, for the iPhone and older Cra.
+        case copy
+        /// Leave the container alone this round: a bundle there isn't whole yet, the zone is about to bring it, or the
+        /// service hasn't looked at the mirror's new download.
+        case wait
+        case idle
+    }
+
+    /// The Documents step, from manifest hashes: the mirror's (`mirror`), the container's (`documents`, whole or not),
+    /// the container bundle this Mac last copied or took (`documentsSynced`), the zone's (`zone`) and the one this Mac
+    /// last moved through the zone (`synced`). `mirrorUnlooked`: this round downloaded into the mirror, and the service
+    /// looks at that before anything replaces it.
+    /// A bundle there that isn't this Mac's last copy, nor the mirror's, was written by someone else. When the zone holds
+    /// it, another Mac on CloudKit copied it, and it comes through the zone. Otherwise an older Cra wrote it: it's taken,
+    /// once whole. Only a container whose bundle this Mac has seen is written over, so nothing there is lost unseen.
+    public static func documentsStep(mirror: String?, documents: String?, documentsWhole: Bool, documentsSynced: String?,
+                                     zone: String?, synced: String?, mirrorUnlooked: Bool) -> DocumentsStep {
+        if let documents, documents != documentsSynced, documents != mirror {
+            if documents == zone { return zone == synced && mirror != nil ? .copy : .wait }
+            return documentsWhole && !mirrorUnlooked ? .take : .wait
+        }
+        if let mirror, mirror != documents { return .copy }
+        return .idle
+    }
+
+    /// The container bundle this Mac has seen after `step`: what it took or copied, or the mirror's when the two are in step.
+    public static func documentsSynced(after step: DocumentsStep, mirror: String?, documents: String?, previous: String?) -> String? {
+        switch step {
+        case .take: return documents
+        case .copy: return mirror
+        case .idle: return documents != nil && documents == mirror ? documents : previous
+        case .wait: return previous
+        }
+    }
+
+    /// Every path a manifest lists, sorted: the files a container bundle still being downloaded asks iCloud for.
+    public static func listedPaths(_ manifest: Data) -> [String] {
+        guard let listing = try? JSONDecoder().decode(Listing.self, from: manifest) else { return [] }
+        return listing.all.keys.sorted()
+    }
 }
 
 /// What this Mac knows of the zone, kept in `CloudSync.stateFileName` beside the mirror: the change token of the last
@@ -266,6 +315,8 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
     public var synced: String?
     /// The zone's subscription (CloudSync.subscriptionID) is made: once, and again after the zone was deleted.
     public var subscribed = false
+    /// The hash of the Documents container's manifest this Mac last copied there or took from there (CloudSync.documentsStep).
+    public var documentsSynced: String?
 
     public init() { records = [:] }
 
@@ -275,6 +326,7 @@ public struct CloudSyncState: Codable, Equatable, Sendable {
         records = try c.decodeIfPresent([String: Entry].self, forKey: .records) ?? [:]
         synced = try c.decodeIfPresent(String.self, forKey: .synced)
         subscribed = try c.decodeIfPresent(Bool.self, forKey: .subscribed) ?? false
+        documentsSynced = try c.decodeIfPresent(String.self, forKey: .documentsSynced)
     }
 
     /// The zone's bundle files, by path.

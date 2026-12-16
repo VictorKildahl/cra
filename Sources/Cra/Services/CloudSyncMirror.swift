@@ -93,10 +93,52 @@ final class CloudSyncMirror {
         return true
     }
 
-    /// After a round: the subscription, once, and the copy for the Documents container's readers (CloudSyncRoute).
-    func afterRound(copyTo folder: URL?) async {
+    /// Brings the bundle in `folder` (the Documents container's `Cra`, written by an older Cra) into the mirror, files first
+    /// and the manifest last, as a zone download does; bundle files it doesn't list go, conflict copies stay. False when
+    /// it isn't whole: files iCloud hasn't downloaded are asked for, and the next round looks again.
+    func takeBundle(from folder: URL) throws -> Bool {
+        let there = Self.read(folder)
+        guard let manifest = there.manifest, let all = CloudSync.wholeBundle(there) else {
+            if let manifest = there.manifest {
+                for path in CloudSync.listedPaths(manifest) {
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: folder.appendingPathComponent(path))
+                }
+            }
+            return false
+        }
+        let local = readMirror()
+        for (path, hash) in all.sorted(by: { $0.key < $1.key }) where local.files[path] != hash {
+            try write(Data(contentsOf: folder.appendingPathComponent(path)), to: bundleURL(path))
+        }
+        for path in local.files.keys where all[path] == nil { try? FileManager.default.removeItem(at: bundleURL(path)) }
+        try write(manifest, to: bundle.appendingPathComponent(SettingsSync.manifestName))
+        return true
+    }
+
+    /// After a round: the subscription, once, and the Documents container kept in step for its readers (CloudSyncRoute,
+    /// CloudSync.documentsStep): this Mac's bundle copied there, or an older Cra's taken from there. `downloaded`: this
+    /// round downloaded into the mirror. True when it took a bundle: the service looks at the mirror next.
+    @discardableResult
+    func afterRound(documents folder: URL?, downloaded: Bool) async -> Bool {
         await subscribeOnce()
-        if let folder { _ = try? copyBundle(to: folder) }
+        guard let folder else { return false }
+        let local = readMirror(), there = Self.read(folder)
+        let mirror = local.manifest.map(Self.hash), documents = there.manifest.map(Self.hash)
+        let step = CloudSync.documentsStep(mirror: mirror, documents: documents, documentsWhole: CloudSync.wholeBundle(there) != nil,
+                                           documentsSynced: state.documentsSynced, zone: state.remoteManifest, synced: state.synced,
+                                           mirrorUnlooked: downloaded)
+        var done = step
+        switch step {
+        case .take: if (try? takeBundle(from: folder)) != true { done = .wait }
+        case .copy: if (try? copyBundle(to: folder)) == nil { done = .wait }
+        case .wait, .idle: break
+        }
+        let seen = CloudSync.documentsSynced(after: done, mirror: mirror, documents: documents, previous: state.documentsSynced)
+        if seen != state.documentsSynced {
+            state.documentsSynced = seen
+            try? saveState()
+        }
+        return done == .take
     }
 
     /// Whether the mirror holds a bundle the zone hasn't had from this Mac: a round would upload it.

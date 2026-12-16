@@ -104,15 +104,27 @@ content.
   SyncedSidebar.swift`). Until it reads the zone too, a Mac on CloudKit also writes its bundle to
   the Documents container when iCloud Drive is on, and a Mac whose iCloud Drive is off has no
   iPhone sync.
-- **Older Cra** on another Mac keeps syncing through the Documents container. A Mac on CloudKit
-  keeps writing there (when it can) until older Cras are gone.
+- **Older Cra** on another Mac keeps syncing through the Documents container. A Mac on CloudKit with
+  iCloud Drive on keeps that container in step both ways until older Cras are gone (option A, Victor,
+  15 Dec 2026): it copies its bundle there, and takes a bundle an older Cra wrote there into the mirror,
+  where the service merges it and sends the result up to the zone. Below, "The Documents container".
 
 ## How it is wired
 
 - **The route** (`CloudSyncRoute`, CraCore): with CloudKit, "Sync with iCloud" keeps its bundle in the mirror, with
   iCloud Drive on or off. The location in `sync.json` stays `iCloud`, so the file's format doesn't change and an older
-  Cra reads it. With iCloud Drive on, each whole bundle is also copied into the Documents container (`copiesToDocuments`)
-  for the iPhone and older Cra, which read only there.
+  Cra reads it. With iCloud Drive on (`copiesToDocuments`), the Documents container is kept in step for the iPhone and
+  older Cra, which read only there.
+- **The Documents container** (`CloudSync.documentsStep`, CraCore): after each round, from manifest hashes. A bundle
+  there that is neither this Mac's last copy (`documentsSynced` in `cloud-sync.json`) nor the mirror's was written by
+  someone else. If the zone holds it, another Mac on CloudKit copied it and it comes through the zone (wait, and don't
+  copy over it until this Mac has downloaded it). Otherwise an older Cra wrote it: once whole, it's **taken** into the
+  mirror, files first and manifest last (`CloudSyncMirror.takeBundle`), and the service looks right away and merges it as
+  it merges a zone download; what it writes goes up next round and is copied back. Otherwise the mirror's whole bundle is
+  **copied** there. Nothing is taken in a round that downloaded from the zone (the service looks at that first) or while
+  the switch is turning on (the zone's bundle is asked about first), and a container bundle this Mac hasn't seen is
+  never written over. A file iCloud hasn't downloaded yet is asked for (`startDownloadingUbiquitousItem`) and the next
+  round looks again.
 - **The service** (`SettingsSyncService`, the CloudKit extension at its end): `useCloudKit(_:)` before `start()`;
   `refreshCloudAccount()` at launch and on `CKAccountChanged` asks CloudKit about the account and turns the switch on
   or off by `CloudSyncAvailability`. Turning the switch on runs a round first, so another Mac's bundle is in the mirror
@@ -143,7 +155,8 @@ content.
   changing, a save another Mac beat, half bundles, paged fetches, an expired token, a deleted zone, a deleted easel, a
   damaged record) and `Tests/CloudSyncServiceTests.swift` (the service on a manual clock: a Mac with iCloud Drive off
   turns sync on, a second Mac is asked about its bundle and gets the Documents copy, changes go both ways by push and by
-  poll, a signed-out account saves nothing and resumes).
+  poll, a signed-out account saves nothing and resumes; an older Cra on the Documents container gets the CloudKit Macs'
+  changes through the copy, and theirs reach them through the take, with no bundle going back and forth after).
 - `scripts/build.sh` claims `icloud-services` CloudKit beside CloudDocuments when the profile allows
   it (the current Developer ID profile does: `icloud-services = *`), and `aps-environment` when the
   profile carries it.
@@ -152,9 +165,9 @@ content.
 
 1. The Apple portal steps below (Victor), then a build with `CRA_SYNC_CLOUDKIT=1` against the Development environment.
 2. Try it with two Macs on one Apple ID, one with iCloud Drive off, then a managed Mac.
-3. An older Cra writing into the Documents container while a Mac on CloudKit copies its bundle there: the older Mac's
-   changes reach the other Macs only through a Mac still on the Documents container. Decide whether a Mac on CloudKit
-   also reads the Documents container until older Cras are gone, or whether the release notes say to update every Mac.
+3. Older Cra: done as option A above. An older Cra's changes reach the CloudKit Macs only through a Mac on CloudKit
+   with iCloud Drive on; with every Mac's iCloud Drive off there is no container to meet in. Drop the take once older
+   Cras are gone (and the copy once the iPhone reads the zone).
 4. The iPhone reads the zone (the same rules are in CraCore), then the Documents copy can go.
 5. Deploy the schema to Production (below) before the first release that turns it on, and drop `CRA_SYNC_CLOUDKIT`
    for the entitlement check alone.

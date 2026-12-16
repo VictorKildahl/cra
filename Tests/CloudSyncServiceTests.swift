@@ -15,6 +15,7 @@ enum CloudSyncServiceTests {
         defer { try? FileManager.default.removeItem(at: data) }
         setenv("CRA_DATA_DIR", data.path, 1)
         await twoMacsSyncThroughCloudKitWithICloudDriveOff(data)
+        await anOlderCraOnTheDocumentsContainerKeepsSyncing(data)
         print("CloudKit sync service: \(checks) checks passed")
     }
 
@@ -139,5 +140,88 @@ enum CloudSyncServiceTests {
 
         a.sync.disable()
         b.sync.disable()
+    }
+
+    private static func sidebarHolds(_ text: String, in folder: URL) -> Bool {
+        (try? Data(contentsOf: folder.appendingPathComponent(SettingsSync.sidebarName))).map { String(decoding: $0, as: UTF8.self).contains(text) } == true
+    }
+
+    // promise: #1670
+    /// Option A (Victor, 15 Dec 2026): a Mac on CloudKit also reads the iCloud Documents container while it keeps a copy
+    /// there, so a Mac still on an older Cra, which syncs only through that container, keeps syncing both ways. Before,
+    /// the older Mac's changes reached no Mac on CloudKit, and the next copy wrote over them.
+    private static func anOlderCraOnTheDocumentsContainerKeepsSyncing(_ data: URL) async {
+        let server = InMemoryCloudSyncTransport.Server()
+        let start = Date(timeIntervalSince1970: 1_800_100_000)
+        let container = data.appendingPathComponent("container-older", isDirectory: true)
+        let documents = container.appendingPathComponent("Documents/Cra", isDirectory: true)
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+
+        // Two Macs on CloudKit: one with iCloud Drive off, one with it on (which keeps the Documents container).
+        let a = Mac("Office", server: server, data: data, drive: false, push: true, clock: ManualScheduler(now: start))
+        _ = a.store.createSpace(title: "Office Space", emoji: "🏢")
+        await a.sync.refreshCloudAccount()
+        _ = a.sync.enableICloud()
+        await a.settle()
+        a.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        setenv("CRA_SYNC_ICLOUD_DIR", container.path, 1)
+        defer { unsetenv("CRA_SYNC_ICLOUD_DIR") }
+        let b = Mac("Laptop", server: server, data: data, drive: true, push: false, clock: ManualScheduler(now: start))
+        await b.sync.refreshCloudAccount()
+        _ = b.sync.enableICloud()
+        await b.settle()
+        b.sync.useRemote()
+        await b.settle()
+        expect(sidebarHolds("Office Space", in: documents), "the Mac with iCloud Drive on copies the bundle into the Documents container")
+
+        // A third Mac still on an older Cra: it knows only the Documents container.
+        b.store.flushSaves()
+        try? FileManager.default.removeItem(at: AppPaths.file("sidebar.json"))
+        let oldClock = ManualScheduler(now: b.clock.now)
+        let oldStore = SidebarStore(clock: oldClock)
+        let old = SettingsSyncService(store: oldStore, clock: oldClock, device: "Old iMac", deviceID: "oldimac",
+                                      easels: data.appendingPathComponent("Old iMac/Easels", isDirectory: true))
+        guard case .bundleFound = old.enableICloud() else { return expect(false, "the older Cra is asked about the copied bundle") }
+        old.useRemote()
+        expect(oldStore.orderedSpaces.map(\.title).contains("Office Space"), "the older Cra takes it")
+
+        // The older Cra changes something: it writes into the Documents container only.
+        _ = oldStore.createSpace(title: "Old Cra Space", emoji: "🖥️")
+        oldClock.advance(by: SettingsSync.writeSoonDelay + 1)
+        expect(sidebarHolds("Old Cra Space", in: documents), "the older Cra wrote its bundle into the Documents container")
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(b.store.orderedSpaces.map(\.title).contains("Old Cra Space"),
+               "the Mac on CloudKit with iCloud Drive on takes the older Cra's bundle from the Documents container")
+        expect(server.data(path: SettingsSync.sidebarName).map { String(decoding: $0, as: UTF8.self).contains("Old Cra Space") } == true,
+               "and sends it up to the zone")
+        a.sync.remoteNotification()
+        await a.settle()
+        expect(a.store.orderedSpaces.map(\.title).contains("Old Cra Space"), "so a Mac with iCloud Drive off gets the older Cra's change too")
+
+        // A change on CloudKit reaches the older Cra through the copy.
+        _ = a.store.createSpace(title: "New Cra Space", emoji: "✨")
+        a.clock.advance(by: SettingsSync.writeSoonDelay + 1)
+        await a.settle()
+        b.sync.remoteNotification()
+        await b.settle()
+        expect(sidebarHolds("New Cra Space", in: documents) && sidebarHolds("Old Cra Space", in: documents),
+               "the copy in the Documents container holds both changes; nothing of the older Cra's was written over")
+        oldClock.advance(by: SettingsSyncService.pollInterval)
+        expect(oldStore.orderedSpaces.map(\.title).contains("New Cra Space"), "the older Cra gets the change from CloudKit")
+
+        // In step: no bundle goes back and forth.
+        let saves = server.saves
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        oldClock.advance(by: SettingsSyncService.pollInterval)
+        b.clock.advance(by: SettingsSyncService.pollInterval)
+        await b.settle()
+        expect(server.saves == saves, "once every Mac has every change, nothing more goes up")
+
+        a.sync.disable()
+        b.sync.disable()
+        old.disable()
     }
 }

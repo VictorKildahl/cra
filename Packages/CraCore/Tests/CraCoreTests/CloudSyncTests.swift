@@ -263,4 +263,76 @@ struct CloudSyncTests {
         let read = try JSONDecoder().decode(CloudSyncState.self, from: newer)
         #expect(read.remoteFiles == ["a": "b"] && read.synced == "s" && read.changeToken == nil)
     }
+
+    // MARK: Older Cra on the Documents container (option A)
+
+    /// Victor (15 Dec 2026, option A): a Mac on CloudKit also reads the Documents container while it keeps a copy there,
+    /// so a Mac still on an older Cra, which syncs only through that container, keeps syncing both ways. Without it the
+    /// older Mac's changes reached nobody on CloudKit and the copy wrote over them.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func anOlderCrasBundleInTheDocumentsContainerIsTakenIntoTheMirror() {
+        // The Documents copy was this Mac's ("D"); an older Cra wrote "O" over it, whole.
+        #expect(CloudSync.documentsStep(mirror: "D", documents: "O", documentsWhole: true, documentsSynced: "D",
+                                        zone: "D", synced: "D", mirrorUnlooked: false) == .take)
+        // Even when this Mac has a newer bundle of its own waiting to go up: the service merges, as with a zone download.
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "O", documentsWhole: true, documentsSynced: "D",
+                                        zone: "D", synced: "D", mirrorUnlooked: false) == .take)
+        #expect(CloudSync.documentsSynced(after: .take, mirror: "L", documents: "O", previous: "D") == "O",
+                "what was taken isn't taken again")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func theCopyNeverWritesOverABundleNotYetTaken() {
+        // The older Cra's bundle is still arriving (iCloud downloading, or the older Cra still writing): wait, don't copy.
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "O", documentsWhole: false, documentsSynced: "D",
+                                        zone: "D", synced: "D", mirrorUnlooked: false) == .wait)
+        // The round just downloaded another Mac's bundle into the mirror: the service looks at that first, so the
+        // older Cra's bundle waits for the next round rather than replacing it unseen.
+        #expect(CloudSync.documentsStep(mirror: "Z", documents: "O", documentsWhole: true, documentsSynced: "D",
+                                        zone: "Z", synced: "Z", mirrorUnlooked: true) == .wait)
+        #expect(CloudSync.documentsSynced(after: .wait, mirror: "Z", documents: "O", previous: "D") == "D")
+    }
+
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func whatThisMacHasIsCopiedForTheIPhoneAndOlderCra() {
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "D", documentsWhole: true, documentsSynced: "D",
+                                        zone: "D", synced: "D", mirrorUnlooked: false) == .copy)
+        #expect(CloudSync.documentsStep(mirror: "L", documents: nil, documentsWhole: false, documentsSynced: nil,
+                                        zone: nil, synced: nil, mirrorUnlooked: false) == .copy, "an empty container gets the bundle")
+        #expect(CloudSync.documentsSynced(after: .copy, mirror: "L", documents: "D", previous: "D") == "L")
+        // In step: nothing to do, and the bundle there counts as seen.
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "L", documentsWhole: true, documentsSynced: "D",
+                                        zone: "L", synced: "L", mirrorUnlooked: false) == .idle)
+        #expect(CloudSync.documentsSynced(after: .idle, mirror: "L", documents: "L", previous: "D") == "L")
+        #expect(CloudSync.documentsStep(mirror: nil, documents: nil, documentsWhole: false, documentsSynced: nil,
+                                        zone: nil, synced: nil, mirrorUnlooked: false) == .idle)
+    }
+
+    /// Another Mac on CloudKit copied the zone's bundle there too: it comes through the zone, not the Documents container,
+    /// so the same bundle never reaches the service twice.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1670"))
+    func aCopyByAnotherCloudKitMacIsLeftToTheZone() {
+        // This Mac hasn't downloaded "Z" yet: wait for the zone round, and don't copy over it meanwhile.
+        #expect(CloudSync.documentsStep(mirror: "L", documents: "Z", documentsWhole: true, documentsSynced: "D",
+                                        zone: "Z", synced: "D", mirrorUnlooked: false) == .wait)
+        // It has, and has written a merged bundle since: that one is copied over it.
+        #expect(CloudSync.documentsStep(mirror: "M", documents: "Z", documentsWhole: true, documentsSynced: "D",
+                                        zone: "Z", synced: "Z", mirrorUnlooked: false) == .copy)
+    }
+
+    @Test func theDocumentsDownloadsAskForEveryListedFile() throws {
+        let m = Self.manifest(files: ["sidebar.json": Data("s".utf8), "settings.json": Data("t".utf8)],
+                              easels: ["Easels/\(Self.easelID.uuidString).json": Data("e".utf8)])
+        #expect(CloudSync.listedPaths(try Self.encoded(m)) == ["Easels/\(Self.easelID.uuidString).json", "settings.json", "sidebar.json"])
+        #expect(CloudSync.listedPaths(Data("not json".utf8)).isEmpty)
+    }
+
+    @Test func theDocumentsCopysStateIsKept() throws {
+        var state = CloudSyncState()
+        state.documentsSynced = "d"
+        let data = try JSONEncoder().encode(state)
+        #expect(try JSONDecoder().decode(CloudSyncState.self, from: data).documentsSynced == "d")
+        // A file from before option A has none: the first look treats the container's bundle as not seen.
+        #expect(try JSONDecoder().decode(CloudSyncState.self, from: Data(#"{"records":{}}"#.utf8)).documentsSynced == nil)
+    }
 }
