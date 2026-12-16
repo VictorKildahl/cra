@@ -3684,9 +3684,15 @@
 #1752  Tests/StoreTests.swift::aSplitPaneALinkOpensStaysInItsContainer  3e0792f04970
 #1753  Packages/CraCore/Tests/CraCoreTests/BrowsingDataClearTests.swift::webKitClearFollowsTheDialog  53642b5ca8ee
 #1753  Tests/Scenarios/tab-container-clear-data-webkit.scenario  2c6cd83395ba
+#1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::aBoostOnForTheSiteLightsTheButton  3ee32e3c6be4
+#1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theBoostedGlyphIsTheSquircleFilledWithItsSlidersCutOut  96239658dc8c
+#1769  Packages/CraCore/Tests/CraCoreTests/BoostSparksTests.swift::theSparksTwinkleInArcsOrderAndComeBack  fc77e9a04799
 #1769  Packages/CraCore/Tests/CraCoreTests/ExtensionActionMenuTests.swift::anUnpinnedExtensionsMenuOffersPin  b5295ed2f5fb
+#1769  Packages/CraCore/Tests/CraCoreTests/SiteControlCenterTonesTests.swift::theDarkFootersButtonsAreFourPercentWhite  80859c175fe2
+#1769  Tests/Scenarios/sidebar-site-controls-boosted.scenario  75f9a84fccdc
 #1769  Tests/Scenarios/sidebar-site-controls-tip.scenario  5f2f6eb150ef
 #1769  Tests/Scenarios/site-controls-extension-menu.scenario  62241468e2a5
+#1769  Tests/Scenarios/site-controls-footer-fill.scenario  10e43e4de962
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::aSitesRootReadsWithoutItsSlash  0d5656d01fd1
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandOptionSaysLittleWindowWhereTheSwitchTakesIt  87138f9d57aa
 #1771  Packages/CraCore/Tests/CraCoreTests/LinkPreviewTests.swift::commandShiftSaysTheNewTabComesToTheFront  fd0d3c0a42b1

@@ -1,0 +1,14 @@
+# promise: #1769
+# The Site Control Center's Secure pill and its "…" are Arc's translucent fills, both alike: on a dark popover 4 % white
+# over its translucent background (giladgd's capture in #1769; SiteControlCenterTonesTests). Cra filled them with opaque
+# greys, the Secure pill darker than the popover round it ("#363536 1.00"). A light Mac reads the light pair, unchanged.
+budget rss=700 stalls50=8
+cra://debug?windowSize=1280x800
+cra://open?url=${PAGE}?n=footer
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?siteControls=1
+wait 2
+cra://debug?siteControlsPress=Footer:
+expect-log site controls footer: (pill=white 0\.04 more=white 0\.04|pill=black 0\.05 more=black 0\.08)$
+reject-log fault:

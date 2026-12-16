@@ -56,10 +56,12 @@ enum SidebarSymbols {
     static let ignoreCacheReload = "cra.arrow.clockwise.ignoringCache"
     /// Arc's squircle site controls glyph (CraCore SiteControlsGlyph, #1742), `size` points square.
     static let siteControls = "cra.siteControls"
-    private static func siteControlsImage(size: CGFloat) -> NSImage {
+    /// Arc's boosted glyph, the squircle filled with its sliders cut out (CraCore BoostSparks, #1769).
+    static let siteControlsBoosted = "cra.siteControls.boosted"
+    private static func siteControlsImage(size: CGFloat, boosted: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             guard let cg = NSGraphicsContext.current?.cgContext else { return false }
-            cg.addPath(SiteControlsGlyph.outline(side: Double(size)))
+            cg.addPath(boosted ? SiteControlsGlyph.filledOutline(side: Double(size)) : SiteControlsGlyph.outline(side: Double(size)))
             cg.setFillColor(NSColor.black.cgColor)
             cg.fillPath()
             return true
@@ -76,6 +78,7 @@ enum SidebarSymbols {
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
         if name == siteControls { return siteControlsImage(size: size) }
+        if name == siteControlsBoosted { return siteControlsImage(size: size, boosted: true) }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
@@ -476,6 +479,44 @@ final class SidebarGlyphButton: NSView {
 
     /// Scenarios (#1769): the tooltip's text, "-" without one.
     var debugTip: String { tip.map { $0.text } ?? "-" }
+
+    /// Arc's boost sparks round the site controls glyph (CraCore BoostSparks, #1769): three stars that grow and shrink
+    /// round its corners, from now and again every period, in the glyph's colour. None with Reduce Motion on.
+    private var sparks: [CAShapeLayer] = []
+    func showSparks(_ on: Bool, color: NSColor) {
+        sparks.forEach { $0.removeFromSuperlayer() }
+        sparks = []
+        guard on, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, let layer else { return }
+        let box = CGFloat(SiteControlsGlyph.box)
+        let origin = CGPoint(x: (bounds.width - box) / 2, y: (bounds.height - box) / 2)
+        let steps = 120
+        let times = (0...steps).map { Double($0) / Double(steps) * BoostSparks.period }
+        let curves = times.map(BoostSparks.scales(at:))
+        let now = CACurrentMediaTime()
+        for (i, spark) in BoostSparks.sparks.enumerated() {
+            let star = CAShapeLayer()
+            star.path = BoostSparks.star(radius: spark.radius)
+            effectiveAppearance.performAsCurrentDrawingAppearance { star.fillColor = color.cgColor }
+            // The box is flipped (y down); this layer isn't.
+            star.position = CGPoint(x: origin.x + spark.x, y: isFlipped ? origin.y + spark.y : bounds.height - origin.y - spark.y)
+            star.setAffineTransform(CGAffineTransform(scaleX: 0, y: 0))
+            let grow = CAKeyframeAnimation(keyPath: "transform.scale")
+            grow.values = curves.map { $0[i] }
+            grow.keyTimes = times.map { NSNumber(value: $0 / BoostSparks.period) }
+            grow.duration = BoostSparks.period
+            grow.repeatCount = .infinity
+            grow.beginTime = now
+            grow.isRemovedOnCompletion = false
+            star.add(grow, forKey: "sparks")
+            layer.addSublayer(star)
+            sparks.append(star)
+        }
+    }
+    /// Scenarios (#1769): " sparks=<n> period=<s>" while the sparks twinkle, "" otherwise.
+    var debugSparks: String {
+        guard let grow = sparks.first?.animation(forKey: "sparks") else { return "" }
+        return " sparks=\(sparks.count) period=\(String(format: "%.2f", grow.duration))"
+    }
 
     /// Arc 1.170 draws these glyphs at roughly 26% black while the app is in the background; with
     /// the app active its header glyphs darken to ~59% black, disabled ones stay at ~24%.

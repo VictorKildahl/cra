@@ -1,0 +1,26 @@
+# promise: #1769
+# With a Boost of the user's own on for the page's site, the site controls button over the sidebar's address field is
+# Arc's boosted one (giladgd's recordings in #1769): the squircle filled with its sliders cut out, and three sparks that
+# twinkle round its corners from the moment the button shows, again every 4.08 s (CraCore BoostSparks, BoostSparksTests).
+# Turned off, the button is the plain glyph again. Cra drew the plain glyph with a Boost on.
+budget rss=600 stalls50=10
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
+seed windows.json {"sidebarWidth": 240}
+seed boosts.json [{"id":"0E5B6E0A-5C3B-4F8D-9C55-4A7C5F2B9E11","host":"127.0.0.1","name":"Test Boost","enabled":true,"hue":0,"strength":0,"invert":false,"contrast":50,"brightness":50,"saturation":50,"textScale":1,"textCase":"none","zapped":[],"css":"","js":""}]
+cra://debug?windowSize=1200x760
+cra://open?url=${PAGE}?n=boosted
+expect-log GET /page.html\?n=boosted
+wait 2
+cra://debug?urlFieldHover=1
+expect-log url field: .*siteControls
+cra://debug?urlFieldEdit=sitecontrols
+expect-log url field site controls: cra\.siteControls\.boosted 18x18 sparks=3 period=4\.08$
+# The Boost off in the Site Control Center: the plain glyph, no sparks.
+cra://debug?siteControls=1
+wait 1
+cra://debug?siteControlsPress=Test Boost, Enabled
+expect-log site controls pressed Test Boost, Enabled
+wait 1
+cra://debug?urlFieldEdit=sitecontrols
+expect-log url field site controls: cra\.siteControls 18x18$
+reject-log fault:

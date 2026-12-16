@@ -1368,6 +1368,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var colors = SidebarColors()
     private var hasTab = false
     private var url = ""
+    private var watchingBoosts = false
     /// The address the field stands for (its tip), for scenarios.
     var shownURL: String { url }
     /// What the field reads, for scenarios (#1148).
@@ -1630,6 +1631,16 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// which show with no extension installed too (#226).
     private func refreshAccessories(animated: Bool) {
         shownItems = []
+        // A Boost turned on or off changes the site controls button (#1769).
+        if !watchingBoosts {
+            // Once per field: a Boost turned on or off redraws the button (its first call is this one).
+            watchingBoosts = true
+            var first = true
+            observeChanges(of: { BoostStore.shared.boosts }) { [weak self] _ in
+                if first { first = false; return }
+                self?.refreshAccessories(animated: false)
+            }
+        }
         guard showAccessories, hasTab, field == nil, let m = model, let actions else {
             showAccessoryStrip(false, animated: animated)
             return
@@ -1670,8 +1681,16 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
                 r.active = m.active
                 accessories.append(r)
             case .extensions:
-                let e = SidebarGlyphButton(symbol: SidebarSymbols.siteControls, size: 28, height: 28, iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Site Control Center", colors: colors) { actions.showExtensionsMenu() }
+                // A Boost of the user's own on for the site: Arc's filled squircle and its sparks (#1769).
+                let boosted = BoostSparks.lit(url: url, boosts: BoostStore.shared.boosts, isBuiltIn: BuiltInBoosts.isBuiltIn)
+                let e = SidebarGlyphButton(symbol: boosted ? SidebarSymbols.siteControlsBoosted : SidebarSymbols.siteControls, size: 28, height: 28,
+                                           iconSize: CGFloat(SiteControlsGlyph.box), weight: accessoryWeight, help: "Site Control Center", colors: colors) { actions.showExtensionsMenu() }
                 e.active = m.active
+                if boosted {
+                    // Arc's boosted glyph is near white on a dark space, brighter than its plain one.
+                    e.tint = colors.monoGlyph
+                    e.showSparks(true, color: colors.monoGlyph)
+                }
                 accessories.append(e)
             default:
                 continue
@@ -1814,7 +1833,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         guard let i = shownItems.firstIndex(of: .extensions), i < accessories.count,
               let b = accessories[i] as? SidebarGlyphButton else { return "-" }
         let size = b.subviews.compactMap { ($0 as? NSImageView)?.image?.size }.first ?? .zero
-        return "\(b.debugSymbol) \(Int(size.width))x\(Int(size.height))"
+        return "\(b.debugSymbol) \(Int(size.width))x\(Int(size.height))" + b.debugSparks
     }
 
     var debugSiteControlsTip: String {

@@ -20,4 +20,14 @@ struct SiteControlCenterTonesTests {
         // The action buttons' hairline: #ADB0B8 round a #FBFBFB button.
         #expect(abs(SiteControlCenterTones.lightOutlineOpacity - 0.31) < 0.03)
     }
+
+    /// The footer's Secure pill and "…" on a dark popover are Arc's 4 % white over the popover, both alike: over the
+    /// popover's 86 and 45 in giladgd's capture that reads 93 and 52, as Arc's do, within a level or two.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1769"))
+    func theDarkFootersButtonsAreFourPercentWhite() {
+        func over(_ bg: Double, _ white: Double) -> Double { bg + white * (255 - bg) }
+        #expect(abs(over(86, SiteControlCenterTones.darkFooterWhite) - 93) <= 1)
+        #expect(abs(over(45, SiteControlCenterTones.darkFooterWhite) - 52) <= 2)
+        #expect(SiteControlCenterTones.darkFooterHoverWhite > SiteControlCenterTones.darkFooterWhite)
+    }
 }
