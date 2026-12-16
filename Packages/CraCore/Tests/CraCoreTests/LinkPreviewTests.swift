@@ -114,4 +114,17 @@ struct LinkPreviewArcWordsTests {
         #expect(LinkPreview.click("mailto:a@b.c", modifiers: Self.command | Self.option, peekOnShiftClick: true,
                                   optionCommandOpensLittleWindow: true) == nil)
     }
+
+    /// Arc's capsule is the space colour at HSL lightness 0.065, opaque (live Arc 1.177, 16 Dec 2026): a yellow
+    /// space came out (33, 26, 0), a colourless one #121212 as on the reporter's capture; Cra drew it black before.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1771"))
+    func theCapsuleIsTheSpaceColourDarkenedAsArcs() {
+        func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
+        let yellow = bytes(LinkPreview.fill(themeColor: "#F7D459"))
+        #expect(zip(yellow, [33, 26, 0]).allSatisfy { abs($0 - $1) <= 2 })
+        #expect(bytes(LinkPreview.fill(themeColor: nil)) == [18, 18, 18])
+        #expect(bytes(LinkPreview.fill(themeColor: "#808080")) == [18, 18, 18])
+        let blue = LinkPreview.fill(themeColor: "#2F6BFF")
+        #expect(blue.b > blue.r && blue.b > blue.g && max(blue.r, blue.g, blue.b) < 0.14)
+    }
 }

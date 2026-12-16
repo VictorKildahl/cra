@@ -23,8 +23,8 @@ final class OverlayState {
     var findActiveMatch = 0
 }
 
-/// The link under the pointer, bottom left over the page, as Arc's link preview (#689): a black
-/// capsule with the address in dim 12 pt text, and while ⇧, ⌥ or ⌘ is held what a click will do
+/// The link under the pointer, bottom left over the page, as Arc's link preview (#689): a dark
+/// capsule in the space's colour (LinkPreview.fill, #1771) with the address in dim 12 pt text, and while ⇧, ⌥ or ⌘ is held what a click will do
 /// ("Open <address> in Peek"), the address bright (LinkPreview). AppKit: it changes on every link
 /// the pointer crosses.
 final class StatusBubbleView: NSView {
@@ -33,7 +33,7 @@ final class StatusBubbleView: NSView {
     static let height: CGFloat = 24
     static let padding: CGFloat = 10
     static let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-    /// Opaque: the capsule is opaque black, and white at 69 % drew twice came out at 230.
+    /// Opaque: the capsule is opaque, and white at 69 % drew twice came out at 230.
     static let dim = NSColor(srgbRed: 175.0 / 255, green: 175.0 / 255, blue: 175.0 / 255, alpha: 1)
     static let bright = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
 
@@ -46,6 +46,9 @@ final class StatusBubbleView: NSView {
     var optionShiftOpensTab: () -> Bool = { false }
     /// Whether a ⌘⌥-click here opens a Little Window (Settings ▸ Links, LittleWindowTrigger), which the preview then names (#1771).
     var optionCommandOpensLittleWindow: () -> Bool = { false }
+    /// The focused space's colour (its accent or first colour), which the capsule is a dark shade of (#1771).
+    var themeColor: () -> String? = { nil }
+    private var fill = LinkPreview.fill(themeColor: nil)
     private var modifiers: NSEvent.ModifierFlags = []
     private var flagsMonitor: Any?
     private(set) var text = LinkPreview.Text(lead: "", emphasis: "", trail: "")
@@ -54,7 +57,7 @@ final class StatusBubbleView: NSView {
         self.overlay = overlay
         super.init(frame: .zero)
         bubble.wantsLayer = true
-        bubble.layer?.backgroundColor = NSColor.black.cgColor
+        bubble.layer?.backgroundColor = NSColor(srgbRed: fill.r, green: fill.g, blue: fill.b, alpha: 1).cgColor
         bubble.layer?.cornerRadius = Self.height / 2
         bubble.layer?.cornerCurve = .continuous
         bubble.layer?.borderWidth = 1
@@ -103,6 +106,10 @@ final class StatusBubbleView: NSView {
             shown.append(NSAttributedString(string: part, attributes: [.font: Self.font, .foregroundColor: color, .paragraphStyle: paragraph]))
         }
         label.attributedStringValue = shown
+        if !status.isEmpty {
+            fill = LinkPreview.fill(themeColor: themeColor())
+            bubble.layer?.backgroundColor = NSColor(srgbRed: fill.r, green: fill.g, blue: fill.b, alpha: 1).cgColor
+        }
         bubble.isHidden = status.isEmpty
         label.isHidden = status.isEmpty
         needsLayout = true
@@ -123,7 +130,7 @@ final class StatusBubbleView: NSView {
     func readout(_ label: String) -> String {
         let shown = !bubble.isHidden && !overlay.status.isEmpty
         return "Cra link preview \(label): shown=\(shown ? "yes" : "no") text=\(text.string) bright=\(text.emphasis.isEmpty ? "-" : text.emphasis)"
-            + " height=\(Int(bubble.frame.height)) radius=\(Int(bubble.layer?.cornerRadius ?? 0)) fill=\(bubble.layer?.backgroundColor == NSColor.black.cgColor ? "black" : "other")"
+            + " height=\(Int(bubble.frame.height)) radius=\(Int(bubble.layer?.cornerRadius ?? 0)) fill=\(String(format: "#%02X%02X%02X", Int((fill.r * 255).rounded()), Int((fill.g * 255).rounded()), Int((fill.b * 255).rounded())))"
     }
 }
 

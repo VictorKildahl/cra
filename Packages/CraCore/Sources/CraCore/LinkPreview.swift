@@ -86,6 +86,20 @@ public enum LinkPreview {
         return rest
     }
 
+    /// The capsule's fill, as Arc 1.177 draws it (measured live 16 Dec 2026, #1771): opaque, the space
+    /// colour's hue and saturation at HSL lightness 0.065, the same over a white and a dark page and in
+    /// either appearance. A yellow space (#F7D459) came out (33, 26, 0); a colourless space #121212, as
+    /// on the reporter's capture. Before #1771 Cra drew it black. The rim stays white at 20 % over it.
+    public static func fill(themeColor hex: String?) -> RGB {
+        let neutral = RGB(18.0 / 255, 18.0 / 255, 18.0 / 255)
+        guard let c = HexColor.components(hex ?? "") else { return neutral }
+        let (h, s, _) = SpaceTheme.hsl(RGB(c.r, c.g, c.b))
+        guard s > 0.02 else { return neutral }
+        let l = 0.065, chroma = (1 - abs(2 * l - 1)) * s, m = l - chroma / 2
+        let o = SpaceTheme.rgb(h: h, s: 1, v: 1)
+        return RGB(m + o.0 * chroma, m + o.1 * chroma, m + o.2 * chroma)
+    }
+
     private static func isWebAddress(_ status: String) -> Bool {
         guard let url = URL(string: status), let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
         return scheme == "http" || scheme == "https"

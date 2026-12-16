@@ -244,6 +244,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, self.app.store.settings.optionShiftClickOpensTabInGroup, let id = self.browsers.visibleTabID else { return false }
             return GroupLinkClick.groupSlot(of: id, atTop: self.app.store.settings.newTabsAtTop, item: { self.app.store.item($0) }) != nil
         }
+        // The capsule is a dark shade of the focused space's colour, as Arc's (#1771).
+        statusBubble.themeColor = { [weak self] in
+            guard let self else { return nil }
+            return self.app.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark).paletteSource
+        }
         // ⌘⌥ says "in a Little Window" where the switch takes that click, as BrowserManager decides (not incognito, #1771).
         statusBubble.optionCommandOpensLittleWindow = { [weak self] in
             guard let self else { return false }

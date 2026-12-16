@@ -1,0 +1,17 @@
+# promise: #1771
+# The link preview's capsule is a dark shade of the space's colour, as Arc 1.177's (measured live 16 Dec
+# 2026): a yellow space (#F7D459) drew it (33, 26, 0), where Cra drew every capsule black. The rule is
+# LinkPreview.fill in CraCore; this is the wiring, from the focused space's theme to the drawn capsule.
+budget rss=900 stalls50=40
+home
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+seed sidebar.json {"version":1,"spaceOrder":["A0000000-0000-0000-0000-000000000001"],"spaces":[{"id":"A0000000-0000-0000-0000-000000000001","title":"Yellow","emoji":"🌼","theme":{"colors":["#F7D459","#F7D459"],"intensity":0.5,"noise":0,"appearance":"light","accent":"#F7D459","solid":true,"key":["#F7D459"]},"favoritesContainerID":"C0000000-0000-0000-0000-000000000011","pinnedContainerID":"C0000000-0000-0000-0000-000000000012","todayContainerID":"C0000000-0000-0000-0000-000000000013","createdAt":"2026-11-06T08:00:00Z"}],"items":[{"id":"C0000000-0000-0000-0000-000000000011","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"favorites":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000012","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"pinned":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}},{"id":"C0000000-0000-0000-0000-000000000013","children":[],"isUnread":false,"createdAt":"2026-11-06T08:00:00Z","data":{"container":{"_0":{"today":{"spaceID":"A0000000-0000-0000-0000-000000000001"}}}}}]}
+
+cra://open?url=${ORIGIN}/link-hover.html
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+
+cra://debug?cdp=Input.dispatchMouseEvent&params={"type":"mouseMoved","x":120,"y":70}
+wait 1
+cra://debug?linkPreview=yellow
+expect-log Cra link preview yellow: shown=yes text=example\.com/hovered bright=- height=24 radius=12 fill=#(1F|20|21|22)(18|19|1A|1B)0[0-2]$
