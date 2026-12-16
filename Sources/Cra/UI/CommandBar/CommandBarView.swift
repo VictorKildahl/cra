@@ -14,6 +14,8 @@ final class CommandBarView: NSView {
     private let controller: CommandBarController
     private let favicons: FaviconCache
     private let material = NSVisualEffectView()
+    /// The bar's glass under "Panels too" (SurfaceLook, Ideas #290); hidden in Arc's look, where `material` and `tint` draw.
+    private let background = ChromeBackground()
     private let tint = NSView()
     private let border = CAShapeLayer()
     private let shape = CAShapeLayer()
@@ -153,7 +155,7 @@ final class CommandBarView: NSView {
         keycap.addSubview(keycapLabel)
         list.wantsLayer = true
         list.layer?.masksToBounds = true
-        for v in [material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, divider, list, notice] as [NSView] { addSubview(v) }
+        for v in [background, material, tint, leadingIcon, text.field, info, closeTile, pill, hint, keycap, divider, list, notice] as [NSView] { addSubview(v) }
         layer?.addSublayer(border)
         border.zPosition = 10
         shadowLayer.shadowColor = NSColor.black.cgColor
@@ -188,6 +190,8 @@ final class CommandBarView: NSView {
         guard let f = shownFill else { return "default" }
         return String(format: "#%02X%02X%02X", Int((f.r * 255).rounded()), Int((f.g * 255).rounded()), Int((f.b * 255).rounded()))
     }
+    /// The bar's background look (ChromeBackground.readout): "arc" unless "Panels too" is on.
+    var debugSurface: String { background.readout }
     /// The tint as drawn over the material, "#RRGGBB at <alpha>" in sRGB (#502).
     var debugPanel: String {
         guard let c = tint.layer?.backgroundColor.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB) else { return "none" }
@@ -201,8 +205,12 @@ final class CommandBarView: NSView {
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        // The glass views change on a turn of their own, not inside AppKit's appearance pass (ChromeBackground.showSoon).
+        appearanceChanging = true
         sync()
+        appearanceChanging = false
     }
+    private var appearanceChanging = false
 
     private var rowsInView: Range<Int> {
         CommandBarRowWindow.Offset.rowsInView(Double(offset), count: controller.result.items.count, shown: shownRows,
@@ -293,8 +301,15 @@ final class CommandBarView: NSView {
         text.setCompact(compact, barFont: developer?.font)
         // Arc's dark bar shows the page through it: 26 over black, ≈ 47 over white (CraCore CommandBarTones.panel, #502).
         material.material = dark ? .hudWindow : .popover
+        // Not in Arc (Ideas #290): under "Panels too" the bar is the translucent sidebar's glass, in the space's colour,
+        // instead of the material and the panel tint. The Little Window's card keeps its own opaque bar.
+        let look = card != nil ? SurfaceLook.arc : SurfaceLook.resolve(
+            .commandBar, settings: c.store.settings, theme: c.theme, dark: dark,
+            reduceTransparency: ReduceTransparency.shared.isOn, liquidGlassAvailable: SidebarControlGlass.isSupported)
+        let radius = min(radii.top, radii.bottom)
+        if appearanceChanging { background.showSoon(look, cornerRadius: radius) } else { background.show(look, cornerRadius: radius) }
         let panel = CommandBarTones.panel(dark: dark)
-        tint.layer?.backgroundColor = Self.ink(panel.rgb, panel.alpha).cgColor
+        tint.layer?.backgroundColor = look == .arc ? Self.ink(panel.rgb, panel.alpha).cgColor : nil
         // Arc 1.172.1 live: the badge is the space's backgroundExtra, its glyph (148,146,140) on a gold space.
         let tones = self.tones(dark: dark)
         info.layer?.backgroundColor = Self.ink(tones.badge).cgColor
@@ -302,7 +317,7 @@ final class CommandBarView: NSView {
         border.strokeColor = NSColor.labelColor.withAlphaComponent(dark ? 0.12 : 0.08).cgColor
         divider.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.08).cgColor
         // The card's bar is Little Arc's own: opaque, a light hairline round it, a ✕ tile (Arc 1.172.1, #337).
-        material.isHidden = card != nil
+        material.isHidden = card != nil || look != .arc
         closeTile.isHidden = card == nil
         if card != nil {
             tint.layer?.backgroundColor = LittlePalette.cardBar.cgColor
@@ -446,6 +461,14 @@ final class CommandBarView: NSView {
         needsLayout = true
     }
 
+    /// The outline's top and bottom corners: the card's, the developer bar's, the sidebar address panel's (#663) or the
+    /// centred bar's 12 (10 attached).
+    private var radii: (top: CGFloat, bottom: CGFloat) {
+        let radius = CGFloat(SidebarAddressPanel.cornerRadius)
+        return (card?.top ?? developer?.topRadius ?? (compact ? radius : attached ? 10 : 12),
+                card?.bottom ?? (developer != nil ? CGFloat(DeveloperBarPanel.bottomRadius) : compact ? radius : 12))
+    }
+
     override func layout() {
         super.layout()
         // The outline's mask and border are layers of their own, which Core Animation moves to a new size over a quarter
@@ -458,12 +481,11 @@ final class CommandBarView: NSView {
         // Tab into a scope empties the list and the panel shrinks to the field after the glow
         // started: the glow follows, or it stays centred on the old list below the bar.
         if let splash, let window { splash.setFrame(window.frame.insetBy(dx: -Self.splashMargin, dy: -Self.splashMargin), display: false) }
+        background.frame = b
         material.frame = b
         tint.frame = b
         defer { syncShadow() }
-        let radius = CGFloat(SidebarAddressPanel.cornerRadius)
-        let top: CGFloat = card?.top ?? developer?.topRadius ?? (compact ? radius : attached ? 10 : 12)
-        let path = Self.path(b, top: top, bottom: card?.bottom ?? (developer != nil ? CGFloat(DeveloperBarPanel.bottomRadius) : compact ? radius : 12))
+        let path = Self.path(b, top: radii.top, bottom: radii.bottom)
         shape.frame = b
         shape.path = path
         border.frame = b

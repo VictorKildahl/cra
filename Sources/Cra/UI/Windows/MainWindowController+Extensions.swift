@@ -648,7 +648,7 @@ extension MainWindowController {
             guard let self else { return }
             CraLog.note("command bar scope \(step): \(self.commandBar.scope?.name ?? "none"), fill \(self.commandHost.debugFill), "
                 + "panel \(self.commandHost.debugPanel), placeholder \(self.commandBar.placeholder), "
-                + "hint \(self.commandBar.result.scope?.hint ?? "-")")
+                + "hint \(self.commandBar.result.scope?.hint ?? "-"), surface \(self.commandHost.debugSurface)")
         }
     }
 

@@ -1068,6 +1068,9 @@ public struct AppSettings: Codable, Equatable {
     /// Ideas #366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
+    /// Ideas #290, not in Arc: with `translucentSidebar` on, the panels round the pages (the command bar, find bar,
+    /// hover card and the rest, ChromeSurface) turn to the same glass (SurfaceLook). Off by default, every panel Arc's.
+    public var glassPanels: Bool = false
     /// Native Liquid Glass behind the sidebar’s Favorites and address field.
     public var liquidGlassSidebarControls: Bool = false
     /// Limit the material to the selected sidebar item and the address field during in-place editing.
@@ -1602,6 +1605,7 @@ extension AppSettings {
         adaptiveDarkSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .adaptiveDarkSites))
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
+        glassPanels = (try? c.decodeIfPresent(Bool.self, forKey: .glassPanels)) ?? false
         liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
         sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
         sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false

@@ -670,6 +670,8 @@ extension AppDelegate {
         if let v = dict["edgeToEdgeSetting"] { store.settings.edgeToEdgeContent = v == "on"; return true }
         // translucentSidebar=on|off: Settings ▸ Tabs ▸ "Translucent sidebar" switched (Ideas #366).
         if let v = dict["translucentSidebar"] { store.settings.translucentSidebar = v == "on"; return true }
+        // glassPanels=on|off: Settings ▸ Design ▸ Sidebar ▸ "Panels too" switched (Ideas #290; only with translucentSidebar).
+        if let v = dict["glassPanels"] { store.settings.glassPanels = v == "on"; return true }
         // sidebarFollowsPage=on|off: Settings ▸ Tabs ▸ "Sidebar follows the page" switched (PageTint).
         if let v = dict["sidebarFollowsPage"] { store.settings.sidebarFollowsPage = v == "on"; return true }
         // reduceTransparency=on|off|system: stands in for System Settings ▸ Accessibility ▸ Display ▸ Reduce transparency.

@@ -73,6 +73,13 @@ struct DesignSidebarPage: View {
                 SettingsSwitchRow("Translucent sidebar",
                                   detail: "The sidebar and the window around your pages turn to glass, so what’s behind the window shows through, darkened on a dark theme. The floating sidebar lets the page under it show through, and the now-playing player turns to glass with it.",
                                   isOn: $store.settings.translucentSidebar) { SettingsArt.translucentSidebar }
+                // Ideas #290, not in Arc: the panels round the pages turn to the same glass (SurfaceLook).
+                if SettingsGate.glassPanels.isOpen(gate) {
+                    SettingsCardDivider()
+                    SettingsSwitchRow("Panels too",
+                                      detail: "The command bar turns to the same glass, tinted with the space’s color. On macOS 26 and later it is Liquid Glass wherever the sidebar’s Favorites wear it.",
+                                      isOn: $store.settings.glassPanels) { SettingsArt.translucentSidebar }
+                }
                 SettingsCardDivider()
                 SettingsSwitchRow("Liquid Glass sidebar controls",
                                   detail: "Use Liquid Glass behind Favorites tiles, the sidebar address bar, and the active sidebar tab. Requires macOS 26 or later.",

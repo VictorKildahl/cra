@@ -8,6 +8,7 @@ import Foundation
 public enum SettingsGate: CaseIterable, Sendable {
     case siteIconsOnFolders
     case roundedCorners
+    case glassPanels
     case toolbarFullURL, toolbarSuggestions, toolbarAutoHide
     case sitesKeptLight
     case peekInEveryTab
@@ -30,6 +31,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         switch self {
         case .siteIconsOnFolders: "Site icons on folders"
         case .roundedCorners: "Rounded corners"
+        case .glassPanels: "Panels too"
         case .toolbarFullURL: "Show full URL"
         case .toolbarSuggestions: "Show suggestions under the toolbar’s address"
         case .toolbarAutoHide: "Hide the toolbar until you need it"
@@ -54,6 +56,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         switch self {
         case .siteIconsOnFolders: "Open folders on cards"
         case .roundedCorners: "Page edges"
+        case .glassPanels: "Translucent sidebar"
         case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: "Address bar"
         case .sitesKeptLight: "Dark websites"
         case .peekInEveryTab: "Open a Peek window when clicking on links to other sites"
@@ -79,6 +82,7 @@ public enum SettingsGate: CaseIterable, Sendable {
         switch self {
         case .siteIconsOnFolders: return s.folderCards
         case .roundedCorners: return s.edgeToEdgeContent
+        case .glassPanels: return s.translucentSidebar
         case .toolbarFullURL, .toolbarSuggestions, .toolbarAutoHide: return s.addressBarPlacement == .toolbar
         case .sitesKeptLight: return s.darkenWebsites
         case .peekInEveryTab: return s.peekLinksToOtherSites
