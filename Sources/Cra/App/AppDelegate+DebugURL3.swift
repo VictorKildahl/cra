@@ -118,6 +118,11 @@ extension AppDelegate {
             AppLinkPrompt.debugSchemesOwnedByCra = scheme.isEmpty ? [] : [scheme.lowercased()]
             return true
         }
+        // appLinkOpenedByApp=<scheme>: another app stands as the Mac's app for it, and opens nothing (AppLinkPrompt).
+        if let scheme = dict["appLinkOpenedByApp"] {
+            AppLinkPrompt.debugSchemesOpenedByApp = scheme.isEmpty ? [] : [scheme.lowercased()]
+            return true
+        }
         // airTrafficControl=<png path>: the Air Traffic Control sheet with the current routes,
         // drawn off screen (#258), so its popups can be checked without taking the screen.
         if let out = dict["airTrafficControl"] {
