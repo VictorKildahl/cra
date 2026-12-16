@@ -21,7 +21,8 @@ public enum SelectedTabGlow: String, Codable, CaseIterable, Sendable {
 
 /// How the open tab's row is drawn under Selected tab glow: what the app's row layers take (SidebarRowViews).
 public struct SelectedTabLook: Equatable, Sendable {
-    /// The row's fill: white at 24 % over a dark space, 80 % over a light one.
+    /// The row's fill: near-black (18, 18, 18) at 50 % over a dark space, so the open row sits
+    /// darker than the sidebar with the glow lighting round it, and white at 70 % over a light one.
     public var fill: ArcThemeData.Color
     /// The hairline round the fill, `hairlineWidth` wide, a vertical gradient from its top edge to its bottom one.
     public var hairlineTop: ArcThemeData.Color
@@ -41,7 +42,7 @@ public struct SelectedTabLook: Equatable, Sendable {
         let white = RGB(1, 1, 1), black = RGB(0, 0, 0)
         let glow = dark ? ArcThemeData.Color(white, 0.15 * mode.opacityScale) : ArcThemeData.Color(black, 0.12 * mode.opacityScale)
         return SelectedTabLook(
-            fill: ArcThemeData.Color(white, dark ? 0.24 : 0.8),
+            fill: dark ? ArcThemeData.Color(RGB(18.0 / 255, 18.0 / 255, 18.0 / 255), 0.5) : ArcThemeData.Color(white, 0.7),
             hairlineTop: dark ? ArcThemeData.Color(white, 0.15) : ArcThemeData.Color(white, 0.98),
             hairlineBottom: dark ? ArcThemeData.Color(white, 0.15) : ArcThemeData.Color(black, 0.06),
             glow: glow,
@@ -180,24 +181,134 @@ public enum ClearGlass {
         return ArcThemeData.Color(RGB(c.r, c.g, c.b), 0.9)
     }
 
-    /// The wash of the icon's colour behind the open favorite's glass: its hue at full brightness, lifted 35 % toward
-    /// white, as strong as the colour is saturated (half again its chroma). Nil for an icon without a colourful one.
-    public static func washColour(mainColor hex: String?) -> ArcThemeData.Color? {
-        guard isColourful(hex), let hex, let c = HexColor.components(hex) else { return nil }
+    /// The wash of the icon's colour inside the open favorite's glass, clipped to the tile: the icon's mean colour at
+    /// full brightness, lifted 35 % toward white, as strong as the colour is saturated (half again its chroma). Nil for a
+    /// grey icon.
+    public static func washColour(mean c: RGB) -> ArcThemeData.Color? {
         let top = max(c.r, c.g, c.b), chroma = top - min(c.r, c.g, c.b)
+        guard top > 0, chroma > 0 else { return nil }
         func lift(_ v: Double) -> Double { let full = v / top; return full + (1 - full) * 0.35 }
         return ArcThemeData.Color(RGB(lift(c.r), lift(c.g), lift(c.b)), min(1, chroma * 1.5))
+    }
+
+    /// A favorite's own fill over its glass at rest (the open one's too): white at 10 % over a dark space, black at 5 %
+    /// over a light one.
+    public static func tileRest(dark: Bool) -> ArcThemeData.Color {
+        dark ? ArcThemeData.Color(RGB(1, 1, 1), 0.10) : ArcThemeData.Color(RGB(0, 0, 0), 0.05)
     }
 
     /// A hovered favorite's wash over its glass (the open one takes none): white at 16 % over a dark space, 55 % over
     /// a light one.
     public static func tileHover(dark: Bool) -> ArcThemeData.Color { ArcThemeData.Color(RGB(1, 1, 1), dark ? 0.16 : 0.55) }
 
-    /// The wash layer's own opacity, and how far it reaches past the tile on each side as a share of the tile.
+    /// The wash layer's own opacity.
     public static func washOpacity(dark: Bool) -> Double { dark ? 0.35 : 0.30 }
-    public static let washOutset = 0.75
+
+    /// The open favorite's ring for a colourful icon: the icon fitted within `iconSide` points, blurred with a Gaussian
+    /// of σ `ringBlur` on a clear margin of `ringMargin`, spread over `ringSpread` times the tile round its middle, and
+    /// shown only in the ring's band, so each side of the ring takes the colour of the icon's side.
+    public static let iconSide = 32
+    public static let ringBlur = 5.0
+    public static let ringMargin = 15
+    public static let ringSpread = 2.5
 
     /// The sheen over the open favorite: white at its top, gone 60 % of the way down.
     public static func sheenTop(dark: Bool) -> Double { dark ? 0.12 : 0.40 }
     public static let sheenEnd = 0.6
+}
+
+/// What a favorite's icon is, for its ring and wash under Clear glass: its opaque pixels' mean colour and how far they
+/// lie from it on average. Colourful (`spread` ≥ 0.055) wears the blurred icon as its ring; any other the soft white one.
+public struct TileIcon: Equatable, Sendable {
+    public var mean: RGB
+    public var spread: Double
+    public var colourful: Bool { spread >= 0.055 }
+
+    /// Straight-alpha pixels of the icon fitted within `ClearGlass.iconSide`; pixels under 97.5 % opaque don't count.
+    /// Nil for an icon with none opaque.
+    public static func classify(_ pixels: [(r: Double, g: Double, b: Double, a: Double)]) -> TileIcon? {
+        let opaque = pixels.filter { $0.a >= 0.975 }
+        guard !opaque.isEmpty else { return nil }
+        let n = Double(opaque.count)
+        let mean = opaque.reduce(RGB(0, 0, 0)) { RGB($0.r + $1.r / n, $0.g + $1.g / n, $0.b + $1.b / n) }
+        let spread = opaque.reduce(0.0) { sum, p in
+            let (dr, dg, db) = (p.r - mean.r, p.g - mean.g, p.b - mean.b)
+            return sum + (dr * dr + dg * dg + db * db).squareRoot()
+        } / n
+        return TileIcon(mean: mean, spread: spread)
+    }
+
+    public init(mean: RGB, spread: Double) { self.mean = mean; self.spread = spread }
+}
+
+/// Selected tab glow's glide: when another tab opens, the open row's fill, hairline and glow slide from the row that
+/// was open to the new one in 165 ms on a quick ease-out (cubic-bezier 0.23, 1, 0.32, 1), and a glide already under way
+/// turns from where it has got to. Arc's selection jumps, so the glide comes only with the glow. It jumps as well when
+/// the move is under a point, when the old row is off screen, while a drag, a space swipe or the list's own move is
+/// under way, under Reduce Motion, and on a row that wears Liquid Glass (the glass is a view of its own and would stay).
+public enum SelectionGlide {
+    public static let duration: Double = 0.165
+    /// The curve's two control points, as CSS and Core Animation take them.
+    public static let controlPoints: (x1: Double, y1: Double, x2: Double, y2: Double) = (0.23, 1, 0.32, 1)
+    /// A smaller move than this is drawn as a jump.
+    public static let minimumTravel: CGFloat = 1
+
+    /// What the list knows when the open row changes.
+    public struct Moment: Sendable {
+        public var glow: SelectedTabGlow
+        /// The old row's fill where it is drawn now (mid-glide too), and the new row's, in the list's coordinates.
+        public var from: CGRect?
+        public var to: CGRect
+        /// The part of the list on screen.
+        public var shown: CGRect
+        public var rowGlass = false
+        public var dragging = false
+        public var paging = false
+        public var listMoving = false
+        public var reduceMotion = false
+
+        public init(glow: SelectedTabGlow, from: CGRect?, to: CGRect, shown: CGRect, rowGlass: Bool = false,
+                    dragging: Bool = false, paging: Bool = false, listMoving: Bool = false, reduceMotion: Bool = false) {
+            self.glow = glow; self.from = from; self.to = to; self.shown = shown; self.rowGlass = rowGlass
+            self.dragging = dragging; self.paging = paging; self.listMoving = listMoving; self.reduceMotion = reduceMotion
+        }
+    }
+
+    /// Where the glide starts, or nil when the fill jumps.
+    public static func start(_ m: Moment) -> CGRect? {
+        guard m.glow != .off, !m.rowGlass, !m.dragging, !m.paging, !m.listMoving, !m.reduceMotion,
+              let from = m.from, from.intersects(m.shown), !m.to.isEmpty else { return nil }
+        let travel = max(abs(from.minX - m.to.minX), abs(from.minY - m.to.minY),
+                         abs(from.width - m.to.width), abs(from.height - m.to.height))
+        return travel >= minimumTravel ? from : nil
+    }
+
+    /// The move that puts a fill drawn at `to` where `from` is: a translation of its middle and a scale of its size about
+    /// its middle, as a layer's transform takes them.
+    public static func offset(from: CGRect, to: CGRect) -> (dx: CGFloat, dy: CGFloat, sx: CGFloat, sy: CGFloat) {
+        (from.midX - to.midX, from.midY - to.midY,
+         to.width > 0 ? from.width / to.width : 1, to.height > 0 ? from.height / to.height : 1)
+    }
+
+    /// The inverse of `offset`: where a fill drawn at `rect` shows under that move.
+    public static func shown(_ rect: CGRect, dx: CGFloat, dy: CGFloat, sx: CGFloat, sy: CGFloat) -> CGRect {
+        let w = rect.width * sx, h = rect.height * sy
+        return CGRect(x: rect.midX + dx - w / 2, y: rect.midY + dy - h / 2, width: w, height: h)
+    }
+
+    /// How far along the curve the glide is at `t` of its time (0…1), for tests and readouts.
+    public static func progress(at t: Double) -> Double {
+        let (x1, y1, x2, y2) = controlPoints
+        func bez(_ s: Double, _ a: Double, _ b: Double) -> Double {
+            let u = 1 - s
+            return 3 * u * u * s * a + 3 * u * s * s * b + s * s * s
+        }
+        let t = min(max(t, 0), 1)
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<40 {
+            let mid = (lo + hi) / 2
+            if bez(mid, x1, x2) < t { lo = mid } else { hi = mid }
+        }
+        return bez((lo + hi) / 2, y1, y2)
+    }
 }

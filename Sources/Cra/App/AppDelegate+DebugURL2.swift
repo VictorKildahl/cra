@@ -938,6 +938,14 @@ extension AppDelegate {
             NSLog("Cra favorite rims %@: %@", label, rims.isEmpty ? "none" : rims.joined(separator: ", "))
             return true
         }
+        // favoriteClear=<label>: under Glass style ▸ Clear, each open favorite tile's ring and wash, "tile1 ring=<icon|soft|none>
+        // wash=<alpha|none>", in grid order (ClearGlass, TileIcon).
+        if let label = dict["favoriteClear"] {
+            let tiles = visibleFavoriteTiles()
+            let open = tiles.enumerated().compactMap { i, t in t.debugClearSelection.map { "tile\(i + 1) \($0)" } }
+            NSLog("Cra favorite clear %@: %@", label, open.isEmpty ? "none" : open.joined(separator: ", "))
+            return true
+        }
         // favoriteFills=<label>: the open favorite tiles' fills (colour and opacity), in grid order (#1396).
         if let label = dict["favoriteFills"] {
             let tiles = visibleFavoriteTiles()

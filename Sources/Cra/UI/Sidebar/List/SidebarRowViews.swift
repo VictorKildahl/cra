@@ -1233,6 +1233,47 @@ class SidebarRowView: NSView {
         glass.fit(to: fillRect)
     }
 
+    /// Selected tab glow's glide (CraCore SelectionGlide): a row that can carry it draws its own fill, hairline and glow,
+    /// with no Liquid Glass over them (the glass is a view of its own and would not move with them).
+    var canGlide: Bool { selectionGlass == nil && decor.combine == nil && !boxed && colors.selectedTab != nil }
+
+    /// Where the fill shows now, in this row's coordinates: part way along a glide, or where it rests.
+    var shownFillRect: CGRect {
+        guard fillLayer.animation(forKey: Self.glideKey) != nil, let t = fillLayer.presentation()?.transform else { return fillLayer.frame }
+        return SelectionGlide.shown(fillLayer.frame, dx: t.m41, dy: t.m42, sx: t.m11, sy: t.m22)
+    }
+
+    private static let glideKey = "selectionGlide"
+
+    /// The fill, its hairline and its glow (both its sublayers) slide in from `from`, in this row's coordinates, to where
+    /// they rest. The row goes under the rows it passes, so their titles stay over the fill.
+    func glide(from: CGRect) {
+        let o = SelectionGlide.offset(from: from, to: fillLayer.frame)
+        var t = CATransform3DMakeTranslation(o.dx, o.dy, 0)
+        t = CATransform3DScale(t, o.sx, o.sy, 1)
+        let slide = CABasicAnimation(keyPath: "transform")
+        slide.fromValue = NSValue(caTransform3D: t)
+        slide.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        slide.duration = SelectionGlide.duration
+        let c = SelectionGlide.controlPoints
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
+        layer?.zPosition = -0.5
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            guard let self, self.fillLayer.animation(forKey: Self.glideKey) == nil else { return }
+            self.layer?.zPosition = 0
+        }
+        fillLayer.add(slide, forKey: Self.glideKey)
+        CATransaction.commit()
+    }
+
+    /// A glide stops where it is: the row lost the selection, or the next glide starts from here.
+    func stopGlide() {
+        guard fillLayer.animation(forKey: Self.glideKey) != nil else { return }
+        fillLayer.removeAnimation(forKey: Self.glideKey)
+        layer?.zPosition = 0
+    }
+
     /// The open row's shadow around its fill, on light themes only: Arc's, tight and below the row, so the row reads
     /// as lifted (CraCore SidebarRowShadow, #831). A layer of the fill's casts it, not the view's own layer: AppKit owns
     /// that layer's shadow and cleared it when the sidebar moved into the floating panel, so the open row there lay flat

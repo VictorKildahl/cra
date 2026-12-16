@@ -2542,7 +2542,8 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         func fill(_ palette: SpacePalette) -> NSColor {
             // Clear glass: no fill under the glass; a hovered tile that isn't open takes a wash over it.
             if model.clearGlass, glassStyle != nil {
-                return model.selected || !hovering ? .clear : NSColor(ClearGlass.tileHover(dark: palette.isDark))
+                return model.selected || !hovering ? NSColor(ClearGlass.tileRest(dark: palette.isDark))
+                    : NSColor(ClearGlass.tileHover(dark: palette.isDark))
             }
             if usesMonochromeGlass { return NSColor(palette.selectedFill) }
             guard model.selected else { return NSColor(hovering ? palette.pillHoverFill : palette.pillFill) }
@@ -2602,20 +2603,21 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
             rim.opacity = 0.9
         }
         let clear = m.clearGlass && glassStyle != nil
+        let openCell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
+        let art = clear && m.selected ? openCell?.icon.map(ClearTileIconArt.of) : nil
         if clear && !agentRim {
-            // Clear glass: a solid ring on the open tile's edge, over its glass, in the icon's colour.
-            let cell = m.cells.first { $0.id == m.openCell } ?? m.cells.first
-            let ring = NSColor(ClearGlass.ring(mainColor: cell?.rimColor)).cgColor
+            // Clear glass: the soft white ring on the open tile's edge for an icon that isn't colourful; a colourful
+            // one's ring is its blurred icon (updateClearSelection).
+            let ring = NSColor(ClearGlass.ring(mainColor: nil)).cgColor
             rim.colors = [ring, ring]
             rim.opacity = 1
         }
-        rim.isHidden = (!m.selected || monochrome) && !agentRim
+        rim.isHidden = (!m.selected || monochrome || (clear && art?.blurred != nil)) && !agentRim
         let glassOpacity = m.selected && !agentRim && !monochrome && !clear ? glassStyle?.opacity : nil
         // The glass sits at -0.5. Keep the colored outline beneath it and the agent mark above it.
         rim.zPosition = glassOpacity == nil ? 5 : -0.75
         updateInnerRim(glassOpacity: glassOpacity)
-        updateClearSelection(clear && m.selected ? (m.cells.first { $0.id == m.openCell } ?? m.cells.first)?.rimColor : nil,
-                             on: clear && m.selected, dark: dark)
+        updateClearSelection(art, on: clear && m.selected, ring: !agentRim, dark: dark)
         // Arc's soft shadow under the open tile (#1237), down whichever way the layer is flipped; under clear glass the
         // glass's own tight shadow under every tile.
         let shadow: FavoriteTileShadow? = clear
@@ -2692,32 +2694,59 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
 
     /// Crossfade from the normal rim beneath the glass to the 52% accent at full glass.
     /// Account for the backing still showing through so the two strokes don't add a bright band.
-    private var clearWash: CAGradientLayer?
+    private var clearWash: CALayer?
     private var clearSheen: CAGradientLayer?
+    /// A colourful icon's ring: its blurred icon spread round the tile, seen only through the ring's band.
+    private var clearRing: CALayer?
+    private var clearRingImage: CALayer?
+    private let clearRingBand = CAShapeLayer()
 
-    /// Clear glass's open tile: a wash of the icon's colour reaching past the tile under its glass, and a sheen over it.
-    private func updateClearSelection(_ mainColor: String?, on: Bool, dark: Bool) {
+    /// Clear glass's open tile: a wash of the icon's mean colour inside the tile, over its glass, the blurred icon as
+    /// the ring of a colourful one, and a sheen over it all.
+    private func updateClearSelection(_ art: ClearTileIconArt?, on: Bool, ring: Bool, dark: Bool) {
         guard on else {
             clearWash?.removeFromSuperlayer(); clearWash = nil
             clearSheen?.removeFromSuperlayer(); clearSheen = nil
+            clearRing?.removeFromSuperlayer(); clearRing = nil; clearRingImage = nil
             return
         }
-        if let wash = ClearGlass.washColour(mainColor: mainColor) {
+        if let mean = art?.icon?.mean, let wash = ClearGlass.washColour(mean: mean) {
             let layer = clearWash ?? {
-                let l = CAGradientLayer()
-                l.type = .radial
-                l.startPoint = CGPoint(x: 0.5, y: 0.5)
-                l.endPoint = CGPoint(x: 1, y: 1)
-                l.zPosition = -1
+                let l = CALayer()
+                l.cornerCurve = .continuous
+                l.masksToBounds = true
+                l.zPosition = -0.4
                 self.layer?.addSublayer(l)
                 clearWash = l
                 return l
             }()
-            let c = NSColor(wash)
-            layer.colors = [c.cgColor, c.withAlphaComponent(0).cgColor]
+            layer.backgroundColor = NSColor(wash).cgColor
             layer.opacity = Float(ClearGlass.washOpacity(dark: dark))
         } else {
             clearWash?.removeFromSuperlayer(); clearWash = nil
+        }
+        if ring, let blurred = art?.blurred {
+            let holder = clearRing ?? {
+                let l = CALayer()
+                clearRingBand.fillColor = nil
+                clearRingBand.strokeColor = NSColor.black.cgColor
+                clearRingBand.lineWidth = CGFloat(ClearGlass.ringWidth)
+                l.mask = clearRingBand
+                l.zPosition = 5
+                let image = CALayer()
+                image.contentsGravity = .resizeAspectFill
+                image.minificationFilter = .linear
+                image.magnificationFilter = .linear
+                l.addSublayer(image)
+                clearRingImage = image
+                self.layer?.addSublayer(l)
+                clearRing = l
+                return l
+            }()
+            clearRingImage?.contents = blurred
+            holder.isHidden = false
+        } else {
+            clearRing?.removeFromSuperlayer(); clearRing = nil; clearRingImage = nil
         }
         let sheen = clearSheen ?? {
             let l = CAGradientLayer()
@@ -2733,17 +2762,36 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
     }
 
     private func placeClearSelection() {
-        let b = bounds
-        let out = CGFloat(ClearGlass.washOutset)
-        clearWash?.frame = b.insetBy(dx: -b.width * out, dy: -b.height * out)
+        let b = bounds, corner = FavoriteTileMetrics.corner
+        if let wash = clearWash {
+            wash.frame = b
+            wash.cornerRadius = corner
+        }
+        if let ring = clearRing {
+            ring.frame = b
+            clearRingBand.frame = b
+            let w = CGFloat(ClearGlass.ringWidth)
+            clearRingBand.path = FavoriteTileMetrics.outline(in: b, inset: w / 2)
+            let spread = CGFloat(ClearGlass.ringSpread)
+            clearRingImage?.frame = b.insetBy(dx: -b.width * (spread - 1) / 2, dy: -b.height * (spread - 1) / 2)
+        }
         if let sheen = clearSheen {
             sheen.frame = b
-            sheen.cornerRadius = FavoriteTileMetrics.corner
+            sheen.cornerRadius = corner
             // Top to bottom whichever way the layer is flipped.
             let flipped = layer?.contentsAreFlipped() ?? true
             sheen.startPoint = CGPoint(x: 0.5, y: flipped ? 0 : 1)
             sheen.endPoint = CGPoint(x: 0.5, y: flipped ? 1 : 0)
         }
+    }
+
+    /// cra://debug?favoriteRims=: under Clear, the open tile's ring and wash, "ring=<icon|soft|none> wash=<alpha|none>".
+    var debugClearSelection: String? {
+        guard clearSheen != nil else { return nil }
+        let ring = clearRing != nil ? "icon" : rim.isHidden ? "none" : "soft"
+        let wash = clearWash.flatMap { $0.backgroundColor.flatMap(NSColor.init(cgColor:)) }
+            .map { String(format: "%.2f", $0.alphaComponent) } ?? "none"
+        return "ring=\(ring) wash=\(wash)"
     }
 
     private func updateInnerRim(glassOpacity: CGFloat?) {

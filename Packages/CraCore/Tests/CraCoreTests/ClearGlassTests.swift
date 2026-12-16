@@ -39,11 +39,12 @@ import Testing
     @Test func selectedTabLook() throws {
         #expect(SelectedTabLook.look(.off, dark: true) == nil && SelectedTabLook.look(.off, dark: false) == nil)
         let dark = try #require(SelectedTabLook.look(.full, dark: true))
-        #expect(dark.fill == ArcThemeData.Color(RGB(1, 1, 1), 0.24))
+        // The open row darker than a dark sidebar, lit round its edge.
+        #expect(dark.fill == ArcThemeData.Color(RGB(18.0 / 255, 18.0 / 255, 18.0 / 255), 0.5))
         #expect(dark.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.hairlineBottom == dark.hairlineTop)
         #expect(dark.glow == ArcThemeData.Color(RGB(1, 1, 1), 0.15) && dark.glowRadius == 15 && dark.glowDrop == 0.5)
         let light = try #require(SelectedTabLook.look(.full, dark: false))
-        #expect(light.fill == ArcThemeData.Color(RGB(1, 1, 1), 0.8))
+        #expect(light.fill == ArcThemeData.Color(RGB(1, 1, 1), 0.7))
         #expect(light.hairlineTop == ArcThemeData.Color(RGB(1, 1, 1), 0.98) && light.hairlineBottom == ArcThemeData.Color(RGB(0, 0, 0), 0.06))
         #expect(light.glow == ArcThemeData.Color(RGB(0, 0, 0), 0.12) && light.glowRadius == 12.5)
         let soft = try #require(SelectedTabLook.look(.soft, dark: true))
@@ -105,20 +106,86 @@ import Testing
         if case .liquidGlass(let g) = tinted { #expect(g.tint != ClearGlass.panelTint(dark: true)) } else { Issue.record("Tinted stays Liquid Glass") }
     }
 
-    /// The open favorite's ring and wash come from a colourful icon; a grey one gets the neutral ring and no wash.
+    /// The open favorite's ring and wash come from its icon: a colourful one wears the blurred icon as its ring, any
+    /// other the soft white ring; the wash is the icon's mean colour, none for a grey one.
     @Test func ringAndWash() throws {
         #expect(ClearGlass.ring(mainColor: nil) == ArcThemeData.Color(RGB(1, 1, 1), 0.3))
         #expect(ClearGlass.ring(mainColor: "#808080") == ArcThemeData.Color(RGB(1, 1, 1), 0.3), "grey is not colourful")
-        #expect(ClearGlass.ring(mainColor: "#FF0000") == ArcThemeData.Color(RGB(1, 0, 0), 0.9))
-        #expect(ClearGlass.washColour(mainColor: "#7F7F80") == nil)
-        let red = try #require(ClearGlass.washColour(mainColor: "#FF0000"))
+        #expect(ClearGlass.washColour(mean: RGB(0.5, 0.5, 0.5)) == nil)
+        let red = try #require(ClearGlass.washColour(mean: RGB(1, 0, 0)))
         #expect(close(red.rgb.r, 1) && close(red.rgb.g, 0.35) && close(red.rgb.b, 0.35) && red.alpha == 1)
         // A dark, muted blue: full brightness first, so the wash is the hue's, not the icon's darkness.
-        let blue = try #require(ClearGlass.washColour(mainColor: "#203060"))
+        let blue = try #require(ClearGlass.washColour(mean: RGB(0x20 / 255.0, 0x30 / 255.0, 0x60 / 255.0)))
         #expect(close(blue.rgb.b, 1) && blue.rgb.r < blue.rgb.g && blue.rgb.g < blue.rgb.b)
         #expect(close(blue.alpha, min(1, (0x60 - 0x20) / 255.0 * 1.5)))
+        #expect(ClearGlass.tileRest(dark: true) == ArcThemeData.Color(RGB(1, 1, 1), 0.10))
+        #expect(ClearGlass.tileRest(dark: false) == ArcThemeData.Color(RGB(0, 0, 0), 0.05))
+        #expect(ClearGlass.ringSpread == 2.5 && ClearGlass.ringBlur == 5 && ClearGlass.iconSide == 32)
         #expect(ClearGlass.washOpacity(dark: true) == 0.35 && ClearGlass.washOpacity(dark: false) == 0.30)
         #expect(ClearGlass.sheenTop(dark: true) == 0.12 && ClearGlass.sheenTop(dark: false) == 0.40)
+    }
+}
+
+@Suite struct TileIconTests {
+    /// YouTube's red with a white play mark is colourful; a one-colour glyph isn't; see-through pixels don't count.
+    @Test func classify() throws {
+        let red = (r: 1.0, g: 0.0, b: 0.0, a: 1.0), white = (r: 1.0, g: 1.0, b: 1.0, a: 1.0), clear = (r: 0.0, g: 0.0, b: 1.0, a: 0.5)
+        let youtube = try #require(TileIcon.classify(Array(repeating: red, count: 12) + Array(repeating: white, count: 4) + [clear]))
+        #expect(youtube.colourful)
+        #expect(abs(youtube.mean.r - 1) < 1e-9 && abs(youtube.mean.g - 0.25) < 1e-9 && abs(youtube.mean.b - 0.25) < 1e-9)
+        let glyph = try #require(TileIcon.classify(Array(repeating: red, count: 16) + [clear]))
+        #expect(!glyph.colourful && glyph.spread < 1e-9)
+        #expect(TileIcon.classify([clear]) == nil && TileIcon.classify([]) == nil)
+    }
+}
+
+@Suite struct SelectionGlideTests {
+    let shown = CGRect(x: 0, y: 0, width: 240, height: 600)
+    let one = CGRect(x: 8, y: 50, width: 224, height: 36)
+    let three = CGRect(x: 8, y: 132, width: 224, height: 36)
+
+    @Test func glidesFromTheOldRowWithTheGlowOn() {
+        #expect(SelectionGlide.start(.init(glow: .full, from: one, to: three, shown: shown)) == one)
+        #expect(SelectionGlide.start(.init(glow: .soft, from: three, to: one, shown: shown)) == three)
+    }
+
+    @Test func arcsSelectionJumps() {
+        #expect(SelectionGlide.start(.init(glow: .off, from: one, to: three, shown: shown)) == nil)
+    }
+
+    @Test func jumpsWhenSomethingElseMovesOrMotionIsReduced() {
+        for m in [SelectionGlide.Moment(glow: .full, from: one, to: three, shown: shown, rowGlass: true),
+                  .init(glow: .full, from: one, to: three, shown: shown, dragging: true),
+                  .init(glow: .full, from: one, to: three, shown: shown, paging: true),
+                  .init(glow: .full, from: one, to: three, shown: shown, listMoving: true),
+                  .init(glow: .full, from: one, to: three, shown: shown, reduceMotion: true)] {
+            #expect(SelectionGlide.start(m) == nil)
+        }
+    }
+
+    @Test func jumpsWithNoOldRowOneOffScreenOrUnderAPoint() {
+        #expect(SelectionGlide.start(.init(glow: .full, from: nil, to: three, shown: shown)) == nil)
+        #expect(SelectionGlide.start(.init(glow: .full, from: one.offsetBy(dx: 0, dy: 900), to: three, shown: shown)) == nil)
+        #expect(SelectionGlide.start(.init(glow: .full, from: three.offsetBy(dx: 0, dy: 0.5), to: three, shown: shown)) == nil)
+        #expect(SelectionGlide.start(.init(glow: .full, from: three.offsetBy(dx: 0, dy: 1), to: three, shown: shown)) != nil)
+    }
+
+    @Test func theOffsetPutsTheNewFillWhereTheOldOneWas() {
+        let narrow = CGRect(x: 20, y: 132, width: 212, height: 36)
+        let o = SelectionGlide.offset(from: one, to: narrow)
+        let back = SelectionGlide.shown(narrow, dx: o.dx, dy: o.dy, sx: o.sx, sy: o.sy)
+        #expect(abs(back.minX - one.minX) < 0.001 && abs(back.minY - one.minY) < 0.001)
+        #expect(abs(back.width - one.width) < 0.001 && abs(back.height - one.height) < 0.001)
+        #expect(SelectionGlide.offset(from: three, to: three) == (0, 0, 1, 1))
+    }
+
+    @Test func aQuickEaseOutIn165ms() {
+        #expect(SelectionGlide.duration == 0.165)
+        #expect(SelectionGlide.progress(at: 0) < 0.001)
+        #expect(SelectionGlide.progress(at: 1) > 0.999)
+        // Most of the way there in the first third: the fill leaves at once and settles.
+        #expect(SelectionGlide.progress(at: 1.0 / 3) > 0.85)
+        #expect(SelectionGlide.progress(at: 0.5) < SelectionGlide.progress(at: 0.6))
     }
 }
 
