@@ -26,6 +26,14 @@ struct AppIconBundleTests {
         #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff, "and one an earlier Cra put there comes off")
     }
 
+    /// GitHub #1746: a site's notification shows Cra's own icon, not the pick. macOS draws a notification with the
+    /// icon of the app that posts it, read from its bundle; there is no icon of a notification's own to set. The pick
+    /// could only get there on Cra.app, which breaks its signature (#724), so notifications keep Cra's icon.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1746")) func notificationsShowCrasOwnIcon() {
+        #expect(AppIconBundle.change(bundleHasFinderIcon: false) == .none, "the pick never goes on Cra.app")
+        #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff, "and one an earlier Cra put there comes off")
+    }
+
     /// One that 0.1.54 or 0.1.55 put there comes off at the next launch or pick, so the signature holds again.
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/724")) func anIconAnEarlierCraPutOnTheAppComesOff() {
         #expect(AppIconBundle.change(bundleHasFinderIcon: true) == .takeOff)

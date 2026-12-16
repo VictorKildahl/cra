@@ -360,7 +360,10 @@ extension MainWindowController {
             let ui = sidebarUI, space = focusedSpaceID
             DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
         case .moveToFolder(let id):
-            if let t = selectedTabID { store.moveTabToFolder(t, folder: id, window: windowID) }
+            // Arc's toast says which folder took it, as ⌘D's says which space (#1503).
+            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+                showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
+            }
         }
     }
 

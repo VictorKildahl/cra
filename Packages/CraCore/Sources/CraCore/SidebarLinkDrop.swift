@@ -41,8 +41,10 @@ public enum SidebarLinkDrop {
     /// With `search`, selected text that is no address (words from a page, Notes, Mail) becomes a tab
     /// searching for it with the default engine, as in Arc (#926): its lines joined into one search. Text
     /// that names another kind of address (file:, javascript:) and drags that carry a file or a URL that
-    /// isn't a web page's still open nothing.
-    public static func tab(from items: [Item], search: ((String) -> String)? = nil) -> Tab? {
+    /// isn't a web page's still open nothing. The search's tab opens in the background, not loaded, so it carries the
+    /// title the engine's page gives it ("apple - Google Search" for `searchName` Google), as Arc's row shows at once
+    /// (#1800); the page's own title replaces it once it loads.
+    public static func tab(from items: [Item], search: ((String) -> String)? = nil, searchName: String? = nil) -> Tab? {
         for item in items {
             if let file = item.file.flatMap(shownFile) { return Tab(url: file, title: "") }
             if let url = item.url.flatMap(Easel.webAddress) {
@@ -57,7 +59,8 @@ public enum SidebarLinkDrop {
         // As the address bar reads typed text: an address without its scheme (example.com/news) opens as itself.
         // A path is searched for, not opened: dropped text never opens a file (#900).
         if TypedURL.looksLikeURL(query, filePaths: false) { return Easel.webAddress(TypedURL.fromInput(query)).map { Tab(url: $0, title: "") } }
-        return Tab(url: search(query), title: "")
+        let name = searchName?.trimmingCharacters(in: .whitespaces) ?? ""
+        return Tab(url: search(query), title: name.isEmpty ? "" : "\(query) - \(name) Search")
     }
 
     /// Dropped text as one search: its words on one line, at most 512 characters.

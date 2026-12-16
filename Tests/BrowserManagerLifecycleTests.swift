@@ -372,6 +372,7 @@ enum BrowserManagerLifecycleTests {
         themeDataCase()
         adoptedStyleCase()
         pageStyleRefreshCase()
+        await canvasFallbackAfterBoostOffCase()
         keptLightCase()
         keptLightSkippedWhenEngineHandlesAdaptiveDarkCase()
         boostAfterLateAddressCase()
@@ -2042,6 +2043,43 @@ enum BrowserManagerLifecycleTests {
         manager.reapplyBoosts(host: "hide.test")
         expect(rt.browser.isolatedParams.contains { $0.contains("__craBoost") && $0.contains("invert(1)") }, "its site's boost goes on the page")
         expect(rt.browser.isolatedParams.contains { $0.contains("__craBoostCanvas") }, "and a filter asks whether the page needs the Canvas background")
+    }
+
+    // promise: #1741
+    /// A filtered boost asks once whether the page needs Cra's Canvas background, and the answer can come seconds later
+    /// (after the page's load). If the boost was switched off, or edited to drop its filter, by then, the answer adds no
+    /// Canvas background to a page that no longer has the boost. It's kept for the document, so the filter coming back
+    /// gets the background without asking again (#846).
+    @MainActor
+    private static func canvasFallbackAfterBoostOffCase() async {
+        let store = SidebarStore()
+        let manager = BrowserManager(store: store, favicons: FaviconCache(), container: NSView())
+        defer { BrowserManager.boostFor = nil; manager.closeAll() }
+        let rt = manager.ensureRuntime(for: store.createTab(url: "https://slow.test/a").id)!
+        let filtered: (String, Bool) -> (css: String, js: String, tint: String?)? = { url, _ in
+            url.contains("slow.test") ? (css: "html { filter: invert(1) }", js: "", tint: nil) : nil
+        }
+        let canvasOn = { rt.browser.isolatedParams.filter { $0.contains("__craBoostCanvas") && $0.contains("Canvas !important") }.count }
+        let probes = { rt.browser.isolatedParams.filter { $0.contains("__craBoostCanvas") && $0.contains("getComputedStyle") }.count }
+        for (change, later) in [("switched off", nil), ("edited to drop its filter", "h1 { color: red }")] as [(String, String?)] {
+            BrowserManager.boostFor = nil
+            rt.browser.navigate(to: "https://slow.test/a")
+            manager.browser(rt.browser, didChangeCommittedLoad: true)
+            BrowserManager.boostFor = filtered
+            manager.reapplyBoosts(host: "slow.test")
+            guard let probe = rt.browser.replies.firstIndex(where: { $0.params.contains("__craBoostCanvas") && $0.params.contains("getComputedStyle") }) else {
+                expect(false, "a filtered boost asks whether the page needs the Canvas background"); return
+            }
+            let before = canvasOn(), asked = probes()
+            BrowserManager.boostFor = later.map { css in { url, _ in url.contains("slow.test") ? (css: css, js: "", tint: nil) : nil } }
+            manager.reapplyBoosts(host: "slow.test")
+            rt.browser.replies.remove(at: probe).completion(#"{"result":{"type":"string","value":"yes"}}"#, nil)
+            await drainMainQueue()
+            expect(canvasOn() == before, "a boost \(change) before the Canvas check answered gets no Canvas background")
+            BrowserManager.boostFor = filtered
+            manager.reapplyBoosts(host: "slow.test")
+            expect(canvasOn() == before + 1 && probes() == asked, "its filter back, the page gets the background from the kept answer")
+        }
     }
 
     // promise: #1739

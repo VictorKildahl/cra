@@ -31,14 +31,18 @@ public enum ExtensionPagePlacement {
     ///   - profile: the profile the page comes from, nil when it's the focused page's own.
     ///   - openTabs: tabs already showing the page, with their spaces; only singleton pages
     ///     (options pages) reuse one.
+    ///   - containerTabs: those of them in a tab container (#1535). Each loads in the container's own Chromium folder,
+    ///     another profile's copy of the page, so none is reused: Settings ▸ Profiles ▸ Clear Browsing Data selected the
+    ///     tab Settings ▸ Containers ▸ Clear Data… had opened, and its Delete emptied the container, not the profile.
     public static func target(focused: Space, spaces: [Space], profile: String?,
-                              openTabs: [(tab: UUID, space: UUID)], singleton: Bool) -> Target {
+                              openTabs: [(tab: UUID, space: UUID)], containerTabs: Set<UUID> = [], singleton: Bool) -> Target {
         let home = profile.flatMap { p in focused.profile == p ? focused : spaces.first { $0.profile == p } } ?? focused
         guard singleton else { return .create(inSpace: home.id) }
-        if let open = openTabs.first(where: { $0.space == home.id }) { return .select(tab: open.tab) }
+        let reusable = openTabs.filter { !containerTabs.contains($0.tab) }
+        if let open = reusable.first(where: { $0.space == home.id }) { return .select(tab: open.tab) }
         // From an incognito space only its own tabs count: a normal one can't show there.
         if spaces.contains(home),
-           let open = openTabs.first(where: { t in spaces.contains { $0.id == t.space && $0.profile == home.profile } }) {
+           let open = reusable.first(where: { t in spaces.contains { $0.id == t.space && $0.profile == home.profile } }) {
             return .select(tab: open.tab)
         }
         return .create(inSpace: home.id)

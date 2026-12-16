@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>askOnPageEnabled</key>
+	<true/>
+	<key>disableShiftClickToOpenLinksInModal</key>
+	<false/>
+	<key>globalLittleBrowserHotkeyEnabled</key>
+	<false/>
+	<key>hoverCardsEnabled</key>
+	<true/>
+	<key>instantLinksEnabled</key>
+	<true/>
+	<key>modalEnabled</key>
+	<false/>
+	<key>optionCommandClickLittleArcEntryPointEnabled</key>
+	<false/>
+	<key>renameDownloadsEnabled</key>
+	<true/>
+	<key>renamePinnedTabsEnabled</key>
+	<true/>
+	<key>shiftClickModalEntryPointEnabled</key>
+	<false/>
+	<key>tidyTabsEnabled</key>
+	<false/>
+</dict>
+</plist>

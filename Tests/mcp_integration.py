@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import select
 import socket
 import struct
@@ -523,6 +524,7 @@ try:
     name_ref = next(e["ref"] for e in snapshot["elements"] if e["role"] == "textbox" and e["name"].casefold() == "your name")
     again = value(client.tool("page_snapshot", {"tabId": tab}))
     check("snapshot keeps stable refs", name_ref in [e.get("ref") for e in again["elements"]])
+    check("snapshot refs use compact e-<8hex>-<seq> format", bool(re.fullmatch(r"e-[0-9a-f]{8}-[1-9][0-9]*", name_ref)), name_ref)
     check("snapshot omits value properties", all("value" not in e for e in snapshot["elements"]))
     value(input_tool("page_fill", "#name", text="snapshot-private-marker"))
     masked = value(client.tool("page_snapshot", {"tabId": tab}))

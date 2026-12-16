@@ -221,6 +221,30 @@ struct AppLinksHandedBackTests {
         #expect(!AppLinks.closesRequester(currentURL: "about:blank", canGoBack: true, committedLoad: false, navigationStarts: 1))
     }
 
+    /// Slack's "Open <workspace>" link opens https://<team>.slack.com/ssb/redirect in a new tab, which the server sends on
+    /// to slack:// before it shows anything. On a Mac without the Slack app nothing opens it, and Cra closed the tab
+    /// anyway, so the click did nothing at all. Chrome closes that tab only once an app launches
+    /// (external_protocol_dialog.cc: no app, "don't bother", the tab stays). A tab that never showed a page keeps
+    /// closing on the address rule, app or not: it has nothing to show.
+    @Test func aNewTabWhoseFirstLoadWentToNoAppStays() {
+        let slack = "https://civo-community.slack.com/ssb/redirect"
+        #expect(!AppLinks.closesRequester(currentURL: slack, canGoBack: false, committedLoad: false, navigationStarts: 1,
+                                          appOpens: false),
+                "nothing opened the address, so the tab is all the person has")
+        #expect(AppLinks.closesRequester(currentURL: slack, canGoBack: false, committedLoad: false, navigationStarts: 1,
+                                         appOpens: true),
+                "Slack's app opened it: the tab only took it there (#1221)")
+        #expect(AppLinks.closesRequester(currentURL: "about:blank", canGoBack: false, committedLoad: false, navigationStarts: 1,
+                                         appOpens: false),
+                "a blank window.open() window shows nothing either way (#684)")
+        #expect(AppLinks.closesRequester(currentURL: "mailto:a@example.com", canGoBack: false, committedLoad: false,
+                                         navigationStarts: 0, appOpens: false),
+                "a window opened on the app's own address shows nothing either way (#821)")
+        #expect(!AppLinks.closesRequester(currentURL: slack, canGoBack: false, committedLoad: true, navigationStarts: 1,
+                                          appOpens: true),
+                "it showed a page, then a link on it went to the app")
+    }
+
     /// Typed in the command bar, such an address has no other app to open it: searched, as Chrome does (#604).
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/821"))
     func aTypedAddressWhoseAppIsCraIsSearched() {

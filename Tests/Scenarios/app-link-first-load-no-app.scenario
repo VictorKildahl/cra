@@ -1,0 +1,21 @@
+# A new tab opened on a web address whose first load is sent on to an app's address that no app on the Mac opens
+# stays. Slack's "Open <workspace>" opens https://<team>.slack.com/ssb/redirect in a new tab and the server sends it
+# on to slack://; on a Mac without Slack's app Cra closed the tab anyway (the #1221 rule), so the click did nothing.
+# Chrome closes that tab only once an app launches. Here the fixture server's 302 goes to craslacknoapp:, which no app
+# opens; the page's own redirect gets its one go without a click (RedirectGuard).
+budget rss=900 stalls50=40
+pace 0.5
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true}
+cra://open?url=${PAGE}?n=stays
+expect-log loaded 127\.0\.0\.1 \(HTTP 200\)
+wait 2
+cra://debug?back=start
+expect-log back start: selected=.*page\.html\?n=stays .*today=1
+cra://open?url=${ORIGIN}/redirect?to=craslacknoapp%3A%2F%2Fopen
+expect-log page 127\.0\.0\.1 wants craslacknoapp:, no app opens it
+expect-log new page stays: nothing opened craslacknoapp:
+wait 2
+reject-log blank page closes: it only took craslacknoapp:
+reject-log closed by its page
+cra://debug?back=after
+expect-log back after: .*today=2

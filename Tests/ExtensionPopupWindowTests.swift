@@ -89,6 +89,7 @@ enum ExtensionPopupWindowTests {
         // Before the drag tests: they dequeue events themselves, after which an await never resumes in this harness.
         await takesItsBubbleBackFromChrome()
         try! fallbackPopupLifecycle()
+        popoverPageLiesBesideItsMaterial()
         hangsUnderItsButtonUntilDragged()
         hangsFromTheWindowCornerWithoutAButton()
         keepsItsPageInTheFrameWhenChromeMovesItMidDrag()
@@ -656,6 +657,30 @@ enum ExtensionPopupWindowTests {
                            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
+
+    // promise: #1787
+    /// "Attach popups to their icon" with no tab open: the popup's page shows in Cra's own window, a popover. The page lay
+    /// inside the popover's material (an NSVisualEffectView), which blended into it, a light grey wash over a dark
+    /// popup (#1787). It lies beside the material now, above it, and rounds its own corners as the body did.
+    @MainActor
+    private static func popoverPageLiesBesideItsMaterial() {
+        ExtensionPopupWindow.style = { .popover }
+        defer { ExtensionPopupWindow.style = { .window } }
+        let app = AppDelegate()
+        let owner = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 240, height: 180),
+                             styleMask: [.borderless], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        owner.orderFront(nil)
+        defer { ExtensionPageWindow.dismiss(owner: owner); owner.orderOut(nil) }
+        ExtensionPageWindow.open(url: "chrome-extension://popover/popup.html", anchor: NSPoint(x: -8800, y: -8850), app: app,
+                                 owner: owner, profilePath: "test")
+        guard let popup = owner.childWindows?.first(where: { $0 is ExtensionPageWindow }) as? ExtensionPageWindow,
+              let root = popup.contentView else { fatalError("The popover page window should open") }
+        expect(!(root is NSVisualEffectView) && root.subviews.first is ExtensionPopoverBackground,
+               "the material is the popover's first layer, under the page (#1787)")
+        expect(popup.debugPageLayering == "page beside the material, corners=\(Int(ExtensionPopover.cornerRadius))",
+               "the page lies beside the material and rounds its own corners (#1787)")
+    }
 
     // Drive the real fallback window with the same replies Chromium supplies, but no live extension.
     @MainActor

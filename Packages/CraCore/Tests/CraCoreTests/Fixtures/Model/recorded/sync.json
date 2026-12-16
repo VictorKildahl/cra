@@ -1,0 +1,29 @@
+{
+  "cloudKit" : true,
+  "devices" : [
+    "MacBook Air"
+  ],
+  "lastWritten" : {
+    "device" : "Studio",
+    "deviceID" : "5f0c3a9e1b7d42c8a6e0f1d2c3b4a596",
+    "files" : {
+      "keybindings.json" : "3c3f7a1e",
+      "settings.json" : "9b2d4f60",
+      "sidebar.json" : "a71e0c55"
+    },
+    "id" : "5D0C2F2E-7A61-4C5B-9E3A-1B7F3C2D4E02",
+    "parentIDs" : [
+      "5D0C2F2E-7A61-4C5B-9E3A-1B7F3C2D4E01"
+    ],
+    "version" : 1,
+    "writtenAt" : "2026-12-16T09:00:00Z"
+  },
+  "location" : {
+    "iCloud" : {
+
+    }
+  },
+  "phonePins" : {
+    "E1000000-0000-0000-0000-000000000001" : "2026-12-15T08:00:00Z"
+  }
+}
