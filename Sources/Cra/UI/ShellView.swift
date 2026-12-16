@@ -245,7 +245,7 @@ final class ShellView: NSView {
     var edgeToEdgeRoundedCorners = false { didSet { if edgeToEdgeRoundedCorners != oldValue { needsLayout = true } } }
     /// Settings ▸ General ▸ Pages ▸ Margin (Ideas #366): the room round the card, Arc's 10 pt by default (PageMargin).
     var pageMargin = PageMargin.arc { didSet { if pageMargin != oldValue { needsLayout = true } } }
-    /// Settings ▸ Design ▸ Sidebar ▸ Corners (CornerRoundness): the card's corner as a share of Arc's.
+    /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (CornerRoundness): the card's corner as a share of Arc's.
     var cornerRoundness = CornerRoundness.arc { didSet { if cornerRoundness != oldValue { needsLayout = true } } }
     /// The card's inset from the window's edges as it stands: 0 where it fills the window.
     var cardInset: CGFloat { CGFloat(PageMargin.inset(margin: pageMargin, fillsWindow: fillsWindow)) }

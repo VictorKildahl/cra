@@ -687,7 +687,7 @@ extension AppDelegate {
         // tabHeight=<points>, tabTextSize=<points>: Settings ▸ Tabs ▸ Tab height / Text size moved there, as the sliders do.
         if let v = dict["tabHeight"].flatMap(Double.init) { store.settings.tabHeight = v; return true }
         if let v = dict["tabTextSize"].flatMap(Double.init) { store.settings.tabTextSize = v; return true }
-        // cornerRoundness=<percent>: Settings ▸ Design ▸ Sidebar ▸ Corners (CornerRoundness), as the slider sets it.
+        // cornerRoundness=<percent>: Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (CornerRoundness), as the slider sets it.
         if let v = dict["cornerRoundness"].flatMap(Double.init) { store.settings.cornerRoundness = CornerRoundness.clampedPercent(v); return true }
         // showSpaceHeader=on|off: Settings ▸ Tabs ▸ "Space header" switched. spaceHeader=<label>: "space header <label>:
         // header=shown|hidden icons=<n>", the shown list's header and the dock's space icons.

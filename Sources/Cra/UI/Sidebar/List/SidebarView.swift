@@ -1418,7 +1418,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     /// The field shows a Peek's page (#648): Copy Link is its only accessory.
     private var showsPeek = false
 
-    /// Arc's 12 pt continuous corner on the field; Settings ▸ Design ▸ Sidebar ▸ Corners scales it (CornerRoundness).
+    /// Arc's 12 pt continuous corner on the field; Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners scales it (CornerRoundness).
     static let arcCorner: CGFloat = 12
     private static let all = NSHashTable<SidebarURLPill>.weakObjects()
 

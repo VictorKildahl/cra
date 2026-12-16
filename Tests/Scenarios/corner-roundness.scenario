@@ -1,4 +1,4 @@
-# Settings ▸ Design ▸ Sidebar ▸ Corners (Ideas #1755, not in Arc): every corner Cra draws in the sidebar and the page card
+# Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Ideas #1755, not in Arc): every corner Cra draws in the sidebar and the page card
 # as a share of Arc's. At Arc's 100 % they are Arc's (a row's 10, a tile's 12, the address field's 12); moved while Cra
 # runs, the rows, tiles, address field and page take the new corner at once and keep it after a relaunch. 0 % is
 # square; 200 % rounds a row into a capsule (half its 40 pt) and holds every other corner to half its shape.

@@ -2073,7 +2073,7 @@ final class FavoritePeekBadge: NSView {
 
 enum FavoriteTileMetrics {
     /// Arc 1.177 uses the same continuous corner on every tile, including the last row: 12 pt, times Settings ▸
-    /// Design ▸ Sidebar ▸ Corners (TabSize.tileCorner). The grid remakes its tiles when it changes (densityChanged).
+    /// Design ▸ Sidebar ▸ Tab size ▸ Corners (TabSize.tileCorner). The grid remakes its tiles when it changes (densityChanged).
     static var corner: CGFloat { CraMetrics.tileCorner }
 
     static func outline(in rect: CGRect, inset: CGFloat = 0) -> CGPath {

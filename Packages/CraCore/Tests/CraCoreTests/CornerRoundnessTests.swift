@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import CraCore
 
-/// Settings ▸ Design ▸ Sidebar ▸ Corners (Ideas #1755, not in Arc): Cra's own corners as a share of Arc's, square to
+/// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Ideas #1755, not in Arc): Cra's own corners as a share of Arc's, square to
 /// round, Arc's at 100 %.
 @Suite struct CornerRoundnessTests {
     private static let heights = Array(stride(from: 28.0, through: 44.0, by: 1))

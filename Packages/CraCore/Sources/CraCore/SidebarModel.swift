@@ -1117,7 +1117,7 @@ public struct AppSettings: Codable, Equatable {
     }
     /// Settings ▸ Tabs ▸ Text size (not in Arc): the sidebar rows' titles, 11 to Arc's 14 pt (TabSize).
     public var tabTextSize: Double = TabSize.arcText
-    /// Settings ▸ Design ▸ Sidebar ▸ Corners (Cra's own, not in Arc, Ideas #1755): Cra's own corners as a share of Arc's,
+    /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Cra's own, not in Arc, Ideas #1755): Cra's own corners as a share of Arc's,
     /// in whole percent, 0 (square) to 200 (CornerRoundness). Arc's 100 by default.
     public var cornerRoundness: Double = CornerRoundness.arcPercent
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions #988, tronic1983; not in Arc), off by default:

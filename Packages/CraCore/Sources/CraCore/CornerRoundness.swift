@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Settings ▸ Design ▸ Sidebar ▸ Corners (Cra's own, not in Arc, Ideas #1755): how round Cra's own shapes are, as a
+/// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Cra's own, not in Arc, Ideas #1755): how round Cra's own shapes are, as a
 /// share of Arc's corners. Arc's corners aren't one number but a family measured from Arc (a row's 10 pt at 40, a tab's
 /// fill's 12, a favorite tile's 12, the page card's 6), so one slider scales them all together rather than setting a
 /// single radius that would leave the rest behind. 100 % is Arc's, and every corner is then exactly what it was; 0 is

@@ -163,7 +163,7 @@ struct ArtTabRow: View {
     var height: CGFloat = 9
     /// The title's size against Arc's 14 pt (Settings ▸ Tabs ▸ Text size).
     var text: CGFloat = 1
-    /// The selected fill's corner (Settings ▸ Design ▸ Sidebar ▸ Corners); Arc's at 2.5.
+    /// The selected fill's corner (Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners); Arc's at 2.5.
     var corner: CGFloat = 2.5
 
     var body: some View {

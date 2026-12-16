@@ -52,7 +52,7 @@ public struct TabSize: Equatable, Sendable {
     /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions #1456, as in Zen; not in Arc, off by default):
     /// a short last row's tiles share the whole width (`FavoritesLayout`).
     public let stretchLastFavoritesRow: Bool
-    /// Settings ▸ Design ▸ Sidebar ▸ Corners (Cra's own, not in Arc): the rows' and tiles' corners as a share of Arc's
+    /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Cra's own, not in Arc): the rows' and tiles' corners as a share of Arc's
     /// (`CornerRoundness`).
     public let roundness: CornerRoundness
 

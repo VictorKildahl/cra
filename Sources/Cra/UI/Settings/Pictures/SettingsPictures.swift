@@ -146,38 +146,14 @@ extension SettingsArt {
         let h = size.rowHeight * 9 / 40, text = size.textSize / 14
         return ArtCanvas(tint: t) {
             ArtSidebar(tint: t) {
-                ArtTabRow(favicon: green, title: 0.6, selected: true, height: h, text: text)
+                ArtTabRow(favicon: green, title: 0.6, selected: true, height: h, text: text,
+                          corner: min(2.5 * size.roundness.factor, h / 2))
                 ForEach(rows.indices, id: \.self) { i in
                     ArtTabRow(favicon: rows[i].0, title: rows[i].1, height: h, text: text)
                 }
             }
             .clipped()
             .at(18, 3)
-        }
-    }
-
-    /// Corners (Ideas #1755, not in Arc): a row of favorites over a selected tab, their corners Arc's times the
-    /// roundness, a capsule at the round end.
-    static func corners(_ roundness: CornerRoundness) -> some View {
-        let t = ArtTint.peach
-        let k = roundness.factor
-        let tile: CGFloat = 10, row: CGFloat = 11
-        return ArtCanvas(tint: t) {
-            ArtSidebar(tint: t, width: 58, height: 40) {
-                HStack(spacing: 2) {
-                    ForEach([blue, red, yellow, green].indices, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: min(2.6 * k, tile / 2), style: .continuous)
-                            .fill(Color.white.opacity(0.85))
-                            .overlay(RoundedRectangle(cornerRadius: 1.2, style: .continuous)
-                                .fill([blue, red, yellow, green][i]).frame(width: 4, height: 4))
-                            .frame(width: 11.5, height: tile)
-                    }
-                }
-                .padding(.bottom, 3)
-                ArtTabRow(favicon: green, width: 52, title: 0.6, selected: true, height: row, corner: min(3 * k, row / 2))
-                ArtTabRow(favicon: blue, width: 52, title: 0.45, height: row)
-            }
-            .at(12, 8)
         }
     }
 
