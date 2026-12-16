@@ -96,6 +96,25 @@ extension AppDelegate {
             CraLog.note("page click \(label): sent at \(Int(x)),\(Int(y)) hit=\(type(of: page))")
             return true
         }
+        // pagePointer=<label>&x=<pt>&y=<pt>: the pointer moved to that point of the front tab's page on Safari's engine (top
+        // left origin), handed to its web view as AppKit hands it the mouse's moves, so the page's events are the pointer's
+        // own (isTrusted), as no page script's are; Input.dispatchMouseEvent is Chromium's (#1771). WebKit takes a move only
+        // in the key window: "key=0" says the scenario left Cra behind.
+        if let label = dict["pagePointer"] {
+            guard let page = (main.currentBrowser as? WebKitBrowser)?.webView, let window = page.window else {
+                CraLog.note("page pointer \(label): no page on Safari's engine")
+                return true
+            }
+            let x = Double(dict["x"] ?? "") ?? Double(page.bounds.midX)
+            let y = Double(dict["y"] ?? "") ?? Double(page.bounds.midY)
+            let at = page.convert(NSPoint(x: x, y: page.isFlipped ? y : Double(page.bounds.height) - y), to: nil)
+            if let e = NSEvent.mouseEvent(with: .mouseMoved, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) {
+                page.mouseMoved(with: e)
+            }
+            CraLog.note("page pointer \(label): moved to \(Int(x)),\(Int(y)) key=\(window.isKeyWindow ? 1 : 0)")
+            return true
+        }
         // actionState=<extension id>: what the extension set on its toolbar action, as Cra's buttons show it
         // (chrome.action.setTitle, setBadgeText; GitHub #106).
         if let id = dict["actionState"] {

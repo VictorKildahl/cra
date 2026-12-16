@@ -8,9 +8,11 @@
 <p>The frame below holds link-hover.html, its link 240 to 300 px down the page.</p>
 <iframe id="frame" src="link-hover.html"></iframe>
 <script>
-  function frameLink() { return document.getElementById('frame').contentDocument.getElementById('link'); }
-  // A page on Safari's engine takes no pointer from a scenario: the events the pointer makes coming onto the frame's
-  // link, and leaving the frame's page (a mouseout with nothing to go to in it).
-  function enterFrameLink() { frameLink().dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); return 'entered'; }
-  function leaveFrame() { frameLink().dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: null })); return 'left'; }
+  // The frame's own script fires the events the pointer makes coming onto its link, as a page can: they are not the
+  // pointer's (isTrusted is false), so they must not reach the link preview.
+  function fakeFrameLinkHover() {
+    document.getElementById('frame').contentWindow.eval(
+      "document.getElementById('link').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))");
+    return 'faked';
+  }
 </script>

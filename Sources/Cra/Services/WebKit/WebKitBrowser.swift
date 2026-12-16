@@ -923,13 +923,16 @@ final class WebKitBrowser: CraBrowser, WKNavigationDelegate, WKUIDelegate, WKDow
         const f = Math.random().toString(36).slice(2);
         let last = '';
         const hover = url => { if (url !== last) { last = url; post({ t: 'hover', url, f }); } };
+        // The pointer's own events only (isTrusted): a page's script, a frame from another site's too, can fire a
+        // mouseover on any link of its own, which would take the preview from the link the pointer is on.
         addEventListener('mouseover', e => {
+          if (!e.isTrusted) return;
           const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
           hover(a ? a.href : '');
         }, true);
         // Out of this frame's page: into its parent's or another frame's, or out of the window.
-        addEventListener('mouseout', e => { if (!e.relatedTarget) hover(''); }, true);
-        document.addEventListener('mouseleave', () => hover(''));
+        addEventListener('mouseout', e => { if (e.isTrusted && !e.relatedTarget) hover(''); }, true);
+        document.addEventListener('mouseleave', e => { if (e.isTrusted) hover(''); });
       }
     })();
     """

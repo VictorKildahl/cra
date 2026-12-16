@@ -1,8 +1,13 @@
 # promise: #1771
 # A link inside a frame of the page shows the link preview, on both engines. Chromium reports any frame's link. A page on
 # Safari's engine (${WEBKIT}) reported only its top frame's (WebKitBrowser's page script), so a frame's link showed no
-# preview before #1771; now each frame reports its own, and the frame's leaving clears it. Safari's engine takes no
-# pointer from a scenario, so its page gets the events the pointer makes (link-hover-frame.html).
+# preview before #1771; now each frame reports its own, and the frame's leaving clears it. The script takes the pointer's
+# own events only: a mouseover the frame's script fires on its link leaves the preview as it is. WebKit takes the
+# pointer only in the key window, so Cra comes to the front, and the pointer's moves reach the page's web view as
+# AppKit hands them over (pagePointer), not through a page script.
+requires screen
+# Cra has to come to the front to have a key window; a WebKit page only takes the pointer in one.
+env CRA_TEST_BACKGROUND=0
 budget rss=1200 stalls50=40
 pace 0.5
 seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": false}
@@ -20,19 +25,27 @@ wait 1
 cra://debug?linkPreview=chromium-off
 expect-log Cra link preview chromium-off: shown=no
 
-# Safari's engine.
+# Safari's engine, Cra in front.
 cra://open?url=${WEBKIT}/link-hover-frame.html
 wait 3
 cra://debug?cdp=Runtime.evaluate&params={"expression":"'engine '.concat('userAgentData' in navigator ? 'chromium' : 'webkit')"}
 expect-log Cra cdp Runtime.evaluate .*"value":"engine webkit"
-cra://debug?cdp=Runtime.evaluate&params={"expression":"enterFrameLink()"}
-expect-log Cra cdp Runtime.evaluate .*"value":"entered"
+cra://debug?activate=1
+wait 1
+cra://debug?pagePointer=webkit-on&x=120&y=270
+expect-log page pointer webkit-on: moved to 120,270 key=1
 wait 1
 cra://debug?linkPreview=webkit-frame
 expect-log Cra link preview webkit-frame: shown=yes text=example\.com/hovered bright=-
-cra://debug?cdp=Runtime.evaluate&params={"expression":"leaveFrame()"}
-expect-log Cra cdp Runtime.evaluate .*"value":"left"
+cra://debug?pagePointer=webkit-off&x=20&y=100
 wait 1
 cra://debug?linkPreview=webkit-off
 expect-log Cra link preview webkit-off: shown=no
+
+# The frame's script fakes the pointer coming onto its link: no preview.
+cra://debug?cdp=Runtime.evaluate&params={"expression":"fakeFrameLinkHover()"}
+expect-log Cra cdp Runtime.evaluate .*"value":"faked"
+wait 1
+cra://debug?linkPreview=webkit-fake
+expect-log Cra link preview webkit-fake: shown=no
 reject-log fault:

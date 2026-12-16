@@ -3712,7 +3712,7 @@
 #1771  Packages/CraCore/Tests/CraCoreTests/LittleWindowTriggerTests.swift::aSwitchCraSavedOffWhileItWasTheDefaultTurnsOnOnce  5b0c36e36515
 #1771  Tests/LinkPreviewBubbleHarnessTests.swift::theCapsuleTakesTheSpaceColour  7d803ff712d3
 #1771  Tests/Scenarios/link-preview-command-shift.scenario  bd04679f8acb
-#1771  Tests/Scenarios/link-preview-frame.scenario  89dcd213d79a
+#1771  Tests/Scenarios/link-preview-frame.scenario  d740204dea2f
 #1771  Tests/Scenarios/link-preview-little-window.scenario  2c09433c3170
 #1771  Tests/Scenarios/link-preview-peek.scenario  addf5643c7c9
 #1771  Tests/Scenarios/link-preview-pinned-tab.scenario  b0b0b93df9cd
