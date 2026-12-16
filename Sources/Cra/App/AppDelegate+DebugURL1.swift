@@ -818,6 +818,11 @@ extension AppDelegate {
             CraLog.note("space dock ink \(label): \(SpaceDockView.debugInk(ui: main.sidebarUI) ?? "none")")
             return true
         }
+        // spaceDockDrag=<cell>,<dx> | release: a held, dragged space in the dock, then layout passes (#1764).
+        if let arg = dict["spaceDockDrag"] {
+            CraLog.note("space dock drag: \(SpaceDockView.debugDrag(ui: main.sidebarUI, arg) ?? "none")")
+            return true
+        }
         if let label = dict["spaceDock"] {
             CraLog.note("space dock \(label): \(SpaceDockView.debugLine(ui: main.sidebarUI) ?? "none")")
             return true

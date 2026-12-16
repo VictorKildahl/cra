@@ -2082,6 +2082,8 @@ final class SpaceDockView: NSView {
     private var colors = SidebarColors()
     private var hovered: UUID? { didSet { if hovered != oldValue { hoverChanged() } } }
     private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool)?
+    /// How often the held cell was taken out and added back to bring it in front (scenarios, #1764).
+    private var frontMoves = 0
     private var syncQueued = false
     /// The new space's item while Arc's Create a Space page is up; not a space of the store's.
     private static let pendingID = UUID()
@@ -2342,6 +2344,38 @@ final class SpaceDockView: NSView {
         all.allObjects.first { $0.ui === ui && $0.window != nil }.map(\.debugLine)
     }
 
+    /// Scenarios (cra://debug?spaceDockDrag=<cell>,<dx> | release): a press on that cell and a drag by dx points, as
+    /// the mouse gives them, then the window laid out while the space is held, as the 1.0 crash came (#1764). Says
+    /// whether the dragged cell is in front; "release" lets go.
+    static func debugDrag(ui: SidebarUIState, _ arg: String) -> String? {
+        guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }), let window = dock.window else { return nil }
+        func send(_ type: NSEvent.EventType, _ p: NSPoint) {
+            guard let e = NSEvent.mouseEvent(with: type, location: dock.convert(p, to: nil), modifierFlags: [],
+                                             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            switch type {
+            case .leftMouseDown: dock.mouseDown(with: e)
+            case .leftMouseDragged: dock.mouseDragged(with: e)
+            default: dock.mouseUp(with: e)
+            }
+        }
+        let y = dock.bounds.midY
+        if arg == "release" {
+            let x = dock.reorder.map { dock.cellXs[$0.from] + dock.cellWidths[$0.from] / 2 } ?? 0
+            send(.leftMouseUp, NSPoint(x: x, y: y))
+            return "released"
+        }
+        let parts = arg.split(separator: ",").compactMap { Double($0) }
+        guard parts.count == 2, dock.cellXs.indices.contains(Int(parts[0])) else { return nil }
+        let i = Int(parts[0]), x = dock.cellXs[i] + dock.cellWidths[i] / 2
+        send(.leftMouseDown, NSPoint(x: x, y: y))
+        for step in 1...4 { send(.leftMouseDragged, NSPoint(x: x + CGFloat(parts[1]) * CGFloat(step) / 4, y: y)) }
+        let moves = dock.frontMoves
+        for _ in 0..<3 { dock.needsLayout = true; window.layoutIfNeeded() }
+        let front = dock.reorder.flatMap { dock.cells[$0.id] }.map { dock.subviews.last === $0 } ?? false
+        return "held cell \(i), in front \(front), re-added \(dock.frontMoves - moves) times in 3 layout passes"
+    }
+
     /// The dock's ink and any settle's starting opacity, in dock order, for scenarios.
     static func debugInk(ui: SidebarUIState) -> String? {
         guard let dock = all.allObjects.first(where: { $0.ui === ui && $0.window != nil }) else { return nil }
@@ -2391,7 +2425,9 @@ final class SpaceDockView: NSView {
             let f = NSRect(x: x, y: y, width: ws[i], height: Self.cell.height)
             if animated && reorder?.id != id { c.animator().frame = f } else { c.frame = f }
         }
-        if let r = reorder, let c = cells[r.id] { c.removeFromSuperview(); addSubview(c) }
+        // The held space draws over the ones it passes. Only moved once: taking a subview out and adding it back asks
+        // the window for another layout pass, so doing it on every layout() looped until AppKit threw (#1764).
+        if let r = reorder, let c = cells[r.id], subviews.last !== c { c.removeFromSuperview(); addSubview(c); frontMoves += 1 }
     }
 
     private func index(at p: NSPoint) -> Int? {
