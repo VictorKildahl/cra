@@ -33,6 +33,8 @@ struct Suggestion: Identifiable, Equatable {
     var fromSearchEngine = false
     /// A space's row: the space's name, drawn in a pill after "Focus on" with its icon, as Arc does.
     var pillName: String? = nil
+    /// A command whose name the typed text starts (CraCore CommandBarRanking.namedCommand lifts it over the pages, #1775).
+    var startsName = false
     /// A site the user may never have been to, whose icon is not asked for (SiteIconQueue): anything but
     /// one of the user's tabs, archived tabs or visited pages.
     var isPresetSite: Bool {
@@ -135,8 +137,12 @@ final class SuggestionEngine {
         let endsInSpace = rawQuery.hasSuffix(" ")
         // Arc 1.171 lists a command the text names above it too: "sett" → Settings,
         // "clear" → Clear Cache and Refresh, "clear cook" → Clear Cookies and Refresh.
-        let namedCommand: Bool
-        if let top = items.first, case .command = top.kind, top.score >= 68 { namedCommand = true } else { namedCommand = false }
+        // And one whose name the text starts, over the pages that outrank it: "dar" → Extension: Dark Reader (#1775).
+        let namedCommandID = CommandBarRanking.namedCommand(q, in: items, named: { row in
+            if case .command = row.kind { return row.score >= 68 }
+            return false
+        }, startsName: \.startsName).map { items[$0].id }
+        let namedCommand = namedCommandID != nil
         // A space the text names, from wherever it ranked: "finan" → Focus on FINANCE (CraCore CommandBarRanking.firstRow).
         func spaceTitle(_ row: Suggestion) -> String? {
             if case .switchSpace(let id) = row.kind { return store.space(id)?.title }
@@ -146,8 +152,14 @@ final class SuggestionEngine {
         // A trailing space rejects the site's completion, as in Arc: the site stays listed, but Return searches.
         // A space the text names still leads with the completing row one down (#911).
         if endsInSpace, space == nil { completion = nil }
-        switch CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
-                                          command: namedCommand) {
+        let first = CommandBarRanking.firstRow(rawQuery, space: space, completion: completion.flatMap { c in items.firstIndex { $0.id == c.candidateID } },
+                                               command: namedCommand)
+        func liftNamedCommand() {
+            guard let slot = CommandBarRanking.namedCommandSlot(first), let id = namedCommandID,
+                  let at = items.firstIndex(where: { $0.id == id }), at != slot else { return }
+            items.insert(items.remove(at: at), at: min(slot, items.count - 1))
+        }
+        switch first {
         case .space(let lead):
             // The row that completed the text goes one row down, and the field completes nothing: Return goes to the space.
             let focus = items.remove(at: lead)
@@ -157,7 +169,9 @@ final class SuggestionEngine {
         case .completion(let idx):
             items.insert(items.remove(at: idx), at: 0)
             items.insert(typed, at: 1)
+            liftNamedCommand()
         case .command:
+            liftNamedCommand()
             items.insert(typed, at: 1)
         case .typed:
             items.insert(typed, at: 0)
@@ -606,6 +620,9 @@ final class SuggestionEngine {
         return out
     }
 
+    /// A command's name score when the typed text starts its name (`nameScore`, ExtensionCommand.score).
+    static let startsNameScore: Double = 80
+
     private func commandSuggestions(_ q: String, currentTabID: UUID?, spaceShown: UUID?) -> [Suggestion] {
         guard q.count >= 2 else { return [] }
         return actionRows(q, currentTabID: currentTabID, spaceShown: spaceShown).map { row in
@@ -637,7 +654,8 @@ final class SuggestionEngine {
             let s = nameScore(name, triggers: a.triggers)
             guard s > 0 else { continue }
             out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: name, subtitle: "Command",
-                                   url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s),
+                                   url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s,
+                                   startsName: s >= Self.startsNameScore),
                         store.ranking.commandUsage[a.id] ?? 0))
         }
         // The profile's "New documents" app as one command, "New Google Doc" (Arc, #375); none while it's "——".
@@ -646,7 +664,8 @@ final class SuggestionEngine {
             if s > 0 {
                 let id = NewDocumentApp.commandID
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: doc.commandName, subtitle: "Command",
-                                       url: nil, faviconKey: nil, symbol: "doc.badge.plus", trailing: nil, score: s),
+                                       url: nil, faviconKey: nil, symbol: "doc.badge.plus", trailing: nil, score: s,
+                                       startsName: s >= Self.startsNameScore),
                             store.ranking.commandUsage[id] ?? 0))
             }
         }
@@ -656,7 +675,8 @@ final class SuggestionEngine {
             if s > 0 {
                 let id = SafariEngineCommand.id
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Command",
-                                       url: nil, faviconKey: nil, symbol: "safari", trailing: nil, score: s),
+                                       url: nil, faviconKey: nil, symbol: "safari", trailing: nil, score: s,
+                                       startsName: s >= Self.startsNameScore),
                             store.ranking.commandUsage[id] ?? 0))
             }
         }
@@ -667,7 +687,8 @@ final class SuggestionEngine {
             if s > 0 {
                 let cid = ReplacePinCommand.id
                 out.append((Suggestion(id: "cmd:\(cid)", kind: .command(cid), title: ReplacePinCommand.title, subtitle: "Command",
-                                       url: nil, faviconKey: nil, symbol: ReplacePinCommand.symbol, trailing: nil, score: s),
+                                       url: nil, faviconKey: nil, symbol: ReplacePinCommand.symbol, trailing: nil, score: s,
+                                       startsName: s >= Self.startsNameScore),
                             store.ranking.commandUsage[cid] ?? 0))
             }
         }
@@ -681,7 +702,7 @@ final class SuggestionEngine {
                 let id = ExtensionCommand.commandID(e.extensionID)
                 out.append((Suggestion(id: "cmd:\(id)", kind: .command(id), title: title, subtitle: "Extension", url: nil,
                                        faviconKey: ExtensionCommand.iconKey(e.extensionID), symbol: "puzzlepiece.extension",
-                                       trailing: nil, score: s),
+                                       trailing: nil, score: s, startsName: s >= Self.startsNameScore),
                             store.ranking.commandUsage[id] ?? 0))
             }
         }

@@ -1,0 +1,30 @@
+# promise: #1775
+# Arc lists a command the text names near the top, above the pages ("sett" → Settings, "new" → Add Split View). Cra's
+# ⌘T led with one only when no page outranked it: with Dark Reader installed, "dar" listed darkreader.org, two Chrome Web
+# Store pages and an archived help tab first, and "Extension: Dark Reader" came a scroll away (mareszhar). Here six
+# visited pages titled "Cra Popup notes" outrank the fixture extension, Cra Popup Context Fixture. "cra" completes to one
+# of the pages, so the extension goes right under the typed row (row 2); "cra popup" completes nothing, so it goes first.
+# The decision is CommandBarRanking.namedCommand (CommandBarRankingTests); this is the wiring.
+budget rss=900 stalls50=20
+seed settings.json {"hasSeenImportPrompt": true, "toolbarDefaultMigrated": true, "showToolbar": true, "searchSuggestions": false}
+seed history.json [{"url":"https://crapopup01.example.com/","title":"Cra Popup notes 01","lastVisit":"2026-12-10T01:00:00Z","visitCount":20},{"url":"https://crapopup02.example.com/","title":"Cra Popup notes 02","lastVisit":"2026-12-10T02:00:00Z","visitCount":20},{"url":"https://crapopup03.example.com/","title":"Cra Popup notes 03","lastVisit":"2026-12-10T03:00:00Z","visitCount":20},{"url":"https://crapopup04.example.com/","title":"Cra Popup notes 04","lastVisit":"2026-12-10T04:00:00Z","visitCount":20},{"url":"https://crapopup05.example.com/","title":"Cra Popup notes 05","lastVisit":"2026-12-10T05:00:00Z","visitCount":20},{"url":"https://crapopup06.example.com/","title":"Cra Popup notes 06","lastVisit":"2026-12-10T06:00:00Z","visitCount":20}]
+cra://debug?installExtension=${FIXTURES}/PopupContextExtension
+relaunch
+cra://debug?windowSize=1200x800
+cra://open?url=${PAGE}?n=site
+wait 2
+cra://commandbar?mode=edit&query=cra
+wait 1
+cra://debug?commandBarRow=Extension:%20Cra%20Popup%20Context%20Fixture
+expect-log command bar row Extension: Cra Popup Context Fixture: 2 of
+cra://commandbar?mode=edit&query=cra%20popup
+wait 1
+cra://debug?commandBarRow=Extension:%20Cra%20Popup%20Context%20Fixture
+expect-log command bar row Extension: Cra Popup Context Fixture: 0 of
+# Two letters lift no command over the pages: "cr" keeps them first and the extension below them, out of view.
+cra://commandbar?mode=edit&query=cr
+wait 1
+cra://debug?commandBarRow=crapopup
+expect-log command bar row crapopup: 0 of
+cra://debug?commandBarRow=Extension:%20Cra%20Popup%20Context%20Fixture
+expect-log command bar row Extension: Cra Popup Context Fixture: ([5-9]|1[0-9]) of

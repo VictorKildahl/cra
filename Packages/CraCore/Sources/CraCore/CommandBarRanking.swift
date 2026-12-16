@@ -73,6 +73,33 @@ public enum CommandBarRanking {
         return typed.count <= words.count && zip(typed, words).allSatisfy { $1.hasPrefix($0) }
     }
 
+    /// Letters typed before a command whose name they start is lifted over the pages (`namedCommand`): two letters start
+    /// too many names ("re": Reload, Rename, Restore…) to pick one over the pages.
+    public static let liftsCommandFrom = 3
+
+    /// The command the bar lists among its first rows, as an index of the ranked `rows`, nil for none: the top row when
+    /// it's a command the text names (`named`: "sett", Settings), and otherwise, from `liftsCommandFrom` letters of `q`,
+    /// the best-ranked command whose name the text starts (`startsName`). Arc lists a command the text names near the top
+    /// in general ("new" → Add Split View, "clear" → Clear Cache and Refresh, above the typed row); Cra led with one only
+    /// when no page outranked it, so "dar" left "Extension: Dark Reader" under darkreader.org, two Chrome Web Store pages
+    /// and an archived help tab, out of the five rows in view (#1775, mareszhar).
+    public static func namedCommand<T>(_ q: String, in rows: [T], named: (T) -> Bool, startsName: (T) -> Bool) -> Int? {
+        if let first = rows.first, named(first) { return 0 }
+        guard q.trimmingCharacters(in: .whitespaces).count >= liftsCommandFrom else { return nil }
+        return rows.firstIndex(where: startsName)
+    }
+
+    /// Where `namedCommand`'s row goes once the first row is placed: first (`.command`), or right under the typed row
+    /// when the completing row leads, above the pages. A space's lead (its row, the completing row and the typed row)
+    /// leaves the command where it ranked, and `.typed` has none.
+    public static func namedCommandSlot(_ first: FirstRow) -> Int? {
+        switch first {
+        case .command: return 0
+        case .completion: return 2
+        case .space, .typed: return nil
+        }
+    }
+
     /// The row the command bar lists first and selects.
     public enum FirstRow: Equatable {
         /// The space's "Focus on" row at this index of the ranked rows. The row that completed the text, if any, comes
@@ -80,7 +107,7 @@ public enum CommandBarRanking {
         case space(Int)
         /// The row at this index, which supplies the inline completion; the typed row comes next.
         case completion(Int)
-        /// The command at the top of the ranked rows ("sett": Settings); the typed row comes next (Arc 1.171).
+        /// The command the text names (`namedCommand`: "sett", Settings); the typed row comes next (Arc 1.171).
         case command
         /// The typed row.
         case typed

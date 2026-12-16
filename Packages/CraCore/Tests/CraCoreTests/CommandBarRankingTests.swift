@@ -37,6 +37,36 @@ struct CommandBarRankingTests {
     /// Arc lists the space whose name starts with the typed text first and selects it: "finan" with a space called
     /// FINANCE. Cra's rows are ranked first, and an archived "… Financial …" page outscored "Switch to FINANCE", so
     /// the space never led. Rows are given in rank order, nil for a row that switches to no space.
+    /// A ranked row, for `namedCommand`: a page, or a command scored at `score` whose name the text may start.
+    struct Row { var command = false; var score = 100.0; var startsName = false }
+
+    /// "dar" with Dark Reader installed: darkreader.org completed the text, two Chrome Web Store pages and an archived help
+    /// tab outranked "Extension: Dark Reader" (80, the start of its name), and the bar's five rows showed only pages and
+    /// the typed search. Arc lists the extension. The command goes right under the typed row, above the pages; with
+    /// nothing completing it goes first.
+    @Test(.bug("https://github.com/VictorKildahl/cra/issues/1775"))
+    func aCommandTheTextStartsGoesAboveThePages() {
+        let rows = [Row(), Row(), Row(), Row(), Row(), Row(command: true, score: 80, startsName: true)]
+        func named(_ r: Row) -> Bool { r.command && r.score >= 68 }
+        let index = CommandBarRanking.namedCommand("dar", in: rows, named: named, startsName: \.startsName)
+        #expect(index == 5)
+        #expect(CommandBarRanking.firstRow("dar", space: nil, completion: 0, command: index != nil) == .completion(0))
+        #expect(CommandBarRanking.namedCommandSlot(.completion(0)) == 2)
+        #expect(CommandBarRanking.firstRow("dark", space: nil, completion: nil, command: index != nil) == .command)
+        #expect(CommandBarRanking.namedCommandSlot(.command) == 0)
+        // Two letters start too many names to lift one over the pages.
+        #expect(CommandBarRanking.namedCommand("da", in: rows, named: named, startsName: \.startsName) == nil)
+        // A command that only has a later word starting with the text stays where it ranked.
+        let later = [Row(), Row(command: true, score: 68)]
+        #expect(CommandBarRanking.namedCommand("dar", in: later, named: named, startsName: \.startsName) == nil)
+        // The top row named by the text leads as before, from any length ("sett", Settings).
+        let top = [Row(command: true, score: 80, startsName: true), Row()]
+        #expect(CommandBarRanking.namedCommand("se", in: top, named: named, startsName: \.startsName) == 0)
+        // A space's lead and the typed row keep the command where it ranked.
+        #expect(CommandBarRanking.namedCommandSlot(.space(1)) == nil)
+        #expect(CommandBarRanking.namedCommandSlot(.typed) == nil)
+    }
+
     @Test(.bug("https://github.com/VictorKildahl/cra/issues/911"))
     func aSpaceTheTextStartsLeads() {
         let rows: [String?] = [nil, nil, "FINANCE", nil]
